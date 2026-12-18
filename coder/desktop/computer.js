@@ -297,7 +297,13 @@ function typedCheck(text, r) {
 /** The chat's tools (container/coder-computer.mjs has their definitions); the voice's copies have a 2 (the naming rule). */
 // (No screenshot tool: the screen is seen through the feed, computer-feed.js; look waits for it to change. Owner, 2026-12-17.)
 const CHAT_TOOL_NAMES = Object.freeze(["look", "list_elements", "click", "double_click", "right_click", "type", "key", "scroll", "drag", "open_app", "show_on_screen"]);
+/**
+ * THE STEPS THAT ACT (2026-12-18): clicking, typing, keys, dragging and opening an app. A chat's permission mode can hold them
+ * at the gate (computer-run.js act, `ctx.gate`): "manual" asks the person once per app each turn, "auto" has each one judged
+ * by the chat's safety check. Looking, listing, scrolling and pointing never wait there.
+ */
+const ACTING_STEPS = Object.freeze(["click", "double_click", "right_click", "type", "key", "drag", "open_app"]);
 const VOICE_EXTRA = Object.freeze(["resume_computer"]);
 const base = (n) => String(n || "").replace(/2$/, "");
 
-module.exports = { MODES, SHELL_APPS, isShell, DEFAULT_BLOCKED, MAX_APPS, SHOT_MAX_W, SHOT_MAX_H, IDLE_MS, WAIT_MS, RISKY_PAUSE_MS, ESC_GAP_MS, cleanApp, cleanApps, cleanSettings, makeSettingsStore, words, appMatches, namesOf, shownName, decide, makeGrants, makeLine, makeTakeover, makeEscTwice, riskyStep, shotSize, toScreen, toShot, rectToShot, parseKeys, typedCheck, FIELD_SHOWN_MAX, CHAT_TOOL_NAMES, VOICE_EXTRA, base };
+module.exports = { MODES, ACTING_STEPS, SHELL_APPS, isShell, DEFAULT_BLOCKED, MAX_APPS, SHOT_MAX_W, SHOT_MAX_H, IDLE_MS, WAIT_MS, RISKY_PAUSE_MS, ESC_GAP_MS, cleanApp, cleanApps, cleanSettings, makeSettingsStore, words, appMatches, namesOf, shownName, decide, makeGrants, makeLine, makeTakeover, makeEscTwice, riskyStep, shotSize, toScreen, toShot, rectToShot, parseKeys, typedCheck, FIELD_SHOWN_MAX, CHAT_TOOL_NAMES, VOICE_EXTRA, base };

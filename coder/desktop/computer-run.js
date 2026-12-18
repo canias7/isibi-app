@@ -95,7 +95,20 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
   }
   const viewText = (pic, front, lead = "") => (lead ? lead + " " : "") + (pic ? "The screen now, " + pic.width + "x" + pic.height + " (x and y in later steps are pixels in this view)." : "The screen hasn't changed since your last view.") + (front ? " The app in front: " + C.shownName(front) + "." : "") + (pic ? " Covered in grey: Go Farther's own window and blocked apps." : "");
 
-  /** One step. → { ok, text, image?, ask?, error? }. `ctx.label`: the chat's name for the tag. */
+  /**
+   * THE CHAT'S PERMISSION MODE AT THE GATE (2026-12-18): with `ctx.gate`, a step that acts (C.ACTING_STEPS) waits before it is
+   * done, and the chat is told which app it would touch (`gate`). "manual": until the person allowed that app this turn (a
+   * grant, "once" or "chat"); "auto": every step, until the chat's safety check passed it. `ctx.passed`: the apps already
+   * answered for this very step. Looking and listing never wait.
+   */
+  const held = (who, name, app, ctx) => {
+    if (!ctx || (ctx.gate !== "manual" && ctx.gate !== "auto") || !C.ACTING_STEPS.includes(name)) return false;
+    const passed = Array.isArray(ctx.passed) ? ctx.passed.map((x) => C.cleanApp(x).toLowerCase()) : [];
+    if (passed.includes(C.cleanApp(app).toLowerCase())) return false;
+    return ctx.gate === "auto" || !grantsOf(who).has(app);
+  };
+  const gateOf = (name, app) => ({ ok: false, gate: { app, step: name }, text: "Not done yet: waiting for this chat's permission check." });
+  /** One step. → { ok, text, image?, ask?, gate?, error? }. `ctx.label`: the chat's name for the tag. */
   async function act(who, name0, args0 = {}, ctx = {}) {
     const name = C.base(name0);
     const a = args0 && typeof args0 === "object" && !Array.isArray(args0) ? args0 : {};
@@ -140,6 +153,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     const d = C.decide({ settings: s, app, grants: grantsOf(who), self: !!isSelf(app), step: name });
     if (d.verdict === "off" || d.verdict === "self" || d.verdict === "blocked") return fail(d.why);
     if (d.verdict === "ask") return { ok: false, ask: { app: d.app, question: d.why, ...(d.shell ? { shell: true } : {}) }, text: "Not done yet: " + d.why };
+    if (held(who, name, d.app, ctx)) return gateOf(name, d.app);
     // (A STEP THAT SENDS OR DELETES: a few seconds with a Stop first.)
     const risky = C.riskyStep(name, a, p && p.element);
     if (risky && overlay && typeof overlay.countdown === "function") {
@@ -183,6 +197,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
         const dd = C.decide({ settings: s, app: dropApp, grants: grantsOf(who), self: !!isSelf(dropApp) });
         if (dd.verdict === "off" || dd.verdict === "self" || dd.verdict === "blocked") return fail(dd.why);
         if (dd.verdict === "ask") return { ok: false, ask: { app: dd.app, question: dd.why, ...(dd.shell ? { shell: true } : {}) }, text: "Not done yet: " + dd.why };
+        if (dd.app !== d.app && held(who, name, dd.app, ctx)) return gateOf(name, dd.app);
         takeover.ours(q.x, q.y, now() + 1500);
         await native.drag(p.x, p.y, q.x, q.y);
       } else {

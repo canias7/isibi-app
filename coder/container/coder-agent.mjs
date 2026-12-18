@@ -29,7 +29,7 @@ import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAu
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
-import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked } from "./coder-bashcheck.mjs";
+import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
 import { createHash, randomUUID } from "node:crypto";
@@ -53,7 +53,7 @@ import { envNet, envNetNote, webRefusal, fetchAsk as envFetchAsk, searchAsk as e
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
 // THE SCHEDULE PAGE'S TASKS FROM A LOCAL CHAT (2026-12-15): list_scheduled_tasks, create_scheduled_task, update_scheduled_task.
 import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, schedTaskCall, schedTaskVerb, schedTaskMode } from "./coder-schedtasks.mjs";
-import { COMPUTER_TOOLS, COMPUTER_TOOL_NAMES, computerCall, computerVerb, computerCard, liveVideoFeed } from "./coder-computer.mjs";
+import { COMPUTER_TOOLS, COMPUTER_TOOL_NAMES, computerCall, computerVerb, computerCard, computerGateMode, liveVideoFeed } from "./coder-computer.mjs";
 // ANOTHER CHAT IN SPLIT VIEW, FROM A LOCAL CHAT (2026-12-15): open_in_split_view, answered by the page (coder-splitview.mjs).
 import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat } from "./coder-splitview.mjs";
 import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf } from "./coder-hookevents.mjs";
@@ -3985,7 +3985,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       try {
         d = psSkill
           ? psDecision(cmd, { mode: skMode(), rules: ownRules, parsed: await psParse(cmd), cwd: root0, home: deps.home || "", dirs: [root0], pathAbs: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); return t ? pathPosix.resolve(root0, t) : null; }, inside: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); const a = t ? pathPosix.resolve(root0, t) : ""; return !!a && (a === root0 || a.startsWith(root0.replace(/\/$/, "") + "/")); } })
-          : bashDecision(cmd, { mode: skMode(), rules: ownRules, cwd: root0, workdirs: [root0], home: deps.home || "" });
+          : bashDecision(cmd, { mode: skMode(), rules: ownRules, cwd: root0, workdirs: [root0], home: deps.home || "", expand: (p) => expandGlob(p) });
       } catch { d = null; }
       return d && d.verdict;
     };
@@ -5863,7 +5863,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const command = pushCommandOf(kind, title);
     const m = modeNow();
     let d = null;
-    try { d = bashDecision(command, { mode: m, rules: ownRules, cwd: deps.root || "/", workdirs: [deps.root || "/"], home: deps.home || "" }); } catch { d = null; }
+    try { d = bashDecision(command, { mode: m, rules: ownRules, cwd: deps.root || "/", workdirs: [deps.root || "/"], home: deps.home || "", expand: (p) => expandGlob(p) }); } catch { d = null; }
     if (d && d.verdict === "deny" && d.rule) return { go: false, why: d.why };
     if (d && d.verdict === "ask" && d.rule) {
       const card = { tool: "bash", hookTool: ghTool, id, what: scrub(command).slice(0, 300), why: d.why, told: d.told || "" };
@@ -7222,7 +7222,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       const here = typeof deps.here === "function" ? String(deps.here() || "") : "";
       if (commandAsk(cmd, deps, here, { real: (q) => realPath(q), allowed: () => false })) return false;
       if (readBlock && readBlockWhy(cmd, { cwd: here || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (q) => realPath(q), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [deps.memFile, pathPosix.dirname(deps.memFile)] : [])], exists: (q) => pathExists(q) })) return false;
-      return bashDecision(cmd, { mode: "plan", rules: ownRules, cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }).verdict === "allow";
+      return bashDecision(cmd, { mode: "plan", rules: ownRules, cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }).verdict === "allow";
     };
     const startAhead = (x) => {
       const descIn = [x.args.description, x.args.command_description].find((d) => typeof d === "string" && d.trim());
@@ -7486,7 +7486,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (x.name === "bash") {
         if (!runsAhead(x, true, hooked) || (emailMark && await emailRefused("Bash", x.args, emailMark, { cwd: here || deps.root || "" }))) return;
         const command = x.args.command;
-        const ctxB = { cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" };
+        const ctxB = { cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" };
         if (!checker || mode0 !== "auto" || hookAllow || autoRulesCover(command, ctxB)) { early.start(x.id, "bash\n" + command, () => startAhead(x)); return; }
         const dec = bashDecision(command, { mode: "auto", rules: ownRules, ...ctxB, input: x.args, byCommand: fileEdits !== false });
         if (dec.verdict !== "allow" || dec.byRule || discardsWork(command)) return;
@@ -8005,7 +8005,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // person in Auto too, instead of refusing.)
         const rmSp = rmWhy ? specialOf("rm") : "";
         if (rmWhy && rmSp === "deny") { refuse(rmDenied(rmWhy)); continue; }
-        const rmAskRule = !!rmWhy && rmAuto && canAsk() && !github && (rmSp === "ask" || !!bashDecision(command, { mode: "auto", rules: { allow: [], deny: [], ask: (ownRules && ownRules.ask) || [] }, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "" }).byRule);
+        const rmAskRule = !!rmWhy && rmAuto && canAsk() && !github && (rmSp === "ask" || !!bashDecision(command, { mode: "auto", rules: { allow: [], deny: [], ask: (ownRules && ownRules.ask) || [] }, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), home: deps.home || "" }).byRule);
         const rmToChecker = !!rmWhy && rmAuto && !rmAskRule && !!checker && !!(rmChecksOff && rmChecksOff.timeout);
         // IN AUTO, REFUSED AT ONCE, AS CLAUDE CODE DOES AWAY FROM A TERMINAL (batch 7 of "Go Claude Code way", 2026-11-22,
         // item M-c-55): its docs, "auto | Asks you to approve it in the terminal, with a time limit. Elsewhere, denies it", and
@@ -8033,7 +8033,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // Monitor rule as written: namedForMonitor. Claude Code's own ask for the command, without auto mode, is its cloud's
         // "default", Accept edits with such commands asked about (decideIn("acceptEdits", false)): its card after a mode switch
         // while auto mode checked the command, and what Coder is told at the limit of blocks where no one can answer. Round 6.)
-        const decideIn = async (m, byCmd, rIn = null) => { const r0 = rIn || ownRules, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "", ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
+        const decideIn = async (m, byCmd, rIn = null) => { const r0 = rIn || ownRules, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "", ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
         let dec = github ? { verdict: "allow" } : tooLongToRead ? await (async () => { let d0 = null; try { d0 = await decideIn(modeB, fileEdits !== false); } catch { d0 = null; } return d0 && d0.verdict === "deny" && d0.rule ? d0 : { verdict: "ask", why: "", suggest: null }; })() : await decideIn(modeB, fileEdits !== false);
         if (dec.verdict === "deny") { const sh = c.ps ? "PowerShell" : "Bash"; refuse(dec.rule === sh && pageMadeRule(ownRules, sh) ? toolChoiceDenied(sh) : dec.why); continue; }
         // A COMMAND ROW'S ASK YIELDS TO THE OWNER'S OWN ALLOW RULE (the Permissions page, 2026-12-15): Bash(npm run *) asks for
@@ -10346,7 +10346,30 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (LIVE VIDEO: a model with the liveVideo flag gets the feed itself, attached once for the turn, deps.liveVideo being
         // its session's way in; Grok is handed frames with each step instead.)
         if (hub && hub.mode === "live-video" && !liveVideoOn && deps.liveVideo) liveVideoOn = !!liveVideoFeed({ mode: hub.mode, hub, session: deps.liveVideo });
-        const got = await computerCall(c.name, c.args || {}, { hub, mode: hub ? hub.mode || "frames" : "frames", plan: modeNow() === "plan", ask: async (app, more) => {
+        // THE CHAT'S PERMISSION MODE FOR A STEP THAT ACTS (2026-12-18; coder-computer.mjs COMPUTER_ACTING): Manual (and Accept
+        // edits) asks the person once per app each turn, on the same card as Limited's question; Auto has each step judged by
+        // the safety check, as a command is, and refuses what it blocks (no verdict: the person is asked, or the step is not
+        // done); Bypass permissions lets it go; Plan only looks (computerCall). A terminal still asks every typed text.
+        const gateMode = computerGateMode(modeNow(), { checker: !!checker && autoOff !== true });
+        const manualAsk = async (app, step, args) => {
+          if (!canAsk()) return { ok: false, text: "Not done: computer control asks before it acts in " + (app || "an app") + " in this mode, and no one could answer." };
+          const a = await askOwner(computerCard(c.id, app || "the app in front", { manual: true, step, args }));
+          if (!a) return { ok: false, text: "Not done: no one answered, so " + (app || "the app") + " was not used." };
+          const o = answerOutcome(a);
+          if (o === "stop") { stopAll = true; return { ok: false, stop: true, text: "stopped" }; }
+          if (o === "said") return { ok: false, no: true, text: "The person said no: don't use " + (app || "that app") + ". They said: " + String(a.comment || "").slice(0, 500) };
+          if (o === "no" || o === "time") { saidNo = true; return { ok: false, no: true, text: "The person said no: don't use " + (app || "that app") + ", and don't try to reach it another way." }; }
+          return { ok: true, scope: app ? (a.choice === "always" ? "chat" : "once") : "" };
+        };
+        const gateCheck = async (app, step, args) => {
+          if (gateMode === "manual") return manualAsk(app, step, args);
+          const v = await checkAction(deps, { model, convo, skipId: c.id, context, notes: checkerNotes, action: actionShown("computer", { step, app, ...(args || {}) }), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
+          if (v && v.usage) usage.push(v.usage);
+          if (!v || v.error) return canAsk() ? manualAsk(app, step, args) : { ok: false, text: "Not done: the safety check could not judge this step, and no one could answer." };
+          if (v.decision === "block") return { ok: false, text: autoDenied("[" + v.rule + "]" + (v.reason ? " " + v.reason : "")) };
+          return { ok: true };
+        };
+        const got = await computerCall(c.name, c.args || {}, { hub, mode: hub ? hub.mode || "frames" : "frames", plan: modeNow() === "plan", gate: gateMode, check: gateCheck, ask: async (app, more) => {
           if (!canAsk()) return null;
           const a = await askOwner(computerCard(c.id, app, more));
           if (!a) return null;

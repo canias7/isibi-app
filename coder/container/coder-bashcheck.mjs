@@ -2,7 +2,7 @@
 // double check again against the claude code docs pls"). Each is read from Claude Code's docs and from Claude Code 2.1.319
 // itself (its words, tried for real on 2026-11-09), on the command as coder-shell.mjs reads it.
 import { posix } from "node:path";
-import { lstatSync, readlinkSync, statSync } from "node:fs";
+import { lstatSync, readlinkSync, statSync, readdirSync } from "node:fs";
 import { parseShell, unwrapped, leadWords, topTexts, basename } from "./coder-shell.mjs";
 
 // ── WHAT AN EXIT CODE MEANS ──────────────────────────────────────────────────
@@ -105,6 +105,80 @@ export function writeTargets(command) {
  * can't be worked out: a loop, more than 40 links, a link that can't be read. Read on Coder's machine, where the AI's
  * commands see the same folders at the same places (the admin sandbox shows them where they are).
  */
+/**
+ * WHAT A WILDCARD NAMES ON THIS MACHINE (2026-12-18), for holding the owner's Read and Edit rules to it: a full pattern such as
+ * "/work/app/.en?" or "/work/app/*\/.env" → the full paths the shell would put in its place, as bash does it by default (`*`
+ * and `?` never match a name's leading dot unless the pattern's part starts with one; `[...]` and `[!...]` sets; a backslash
+ * keeps the next character as it is). [] when it names nothing; null when that can't be known (the folder it starts from is
+ * not there, a character class such as [:alpha:], more than `max` names looked at).
+ */
+export function expandGlob(pattern, { readdir = readdirSync, stat = statSync, lstat = lstatSync, max = 5000 } = {}) {
+  if (typeof pattern !== "string" || !pattern.startsWith("/")) return null;
+  const segs = pattern.split("/").filter((x) => x !== "" && x !== ".");
+  if (segs.includes("..")) return null;
+  const first = segs.findIndex(globbed);
+  if (first < 0) return [pattern];
+  const base = "/" + segs.slice(0, first).join("/");
+  try { if (!stat(base).isDirectory()) return null; } catch { return null; }
+  let cur = [base === "/" ? "" : base], looked = 0;
+  for (let i = first; i < segs.length; i++) {
+    const seg = segs[i], next = [];
+    if (!globbed(seg)) for (const c of cur) next.push(c + "/" + unescapeGlob(seg));
+    else {
+      const re = globSegmentRe(seg);
+      if (!re) return null;
+      for (const c of cur) {
+        let names;
+        try { names = readdir(c || "/"); } catch { continue; }
+        for (const n of names) {
+          if (++looked > max) return null;
+          const name = String(n);
+          if (name.startsWith(".") && !seg.startsWith(".")) continue;
+          if (re.test(name)) next.push(c + "/" + name);
+        }
+      }
+    }
+    cur = next;
+    if (!cur.length) return [];
+  }
+  return cur.filter((p) => { try { lstat(p); return true; } catch { return false; } });
+}
+/** Whether one part of a path has an unescaped wildcard. */
+function globbed(seg) {
+  for (let k = 0; k < seg.length; k++) { if (seg[k] === "\\") { k++; continue; } if (seg[k] === "*" || seg[k] === "?" || seg[k] === "[") return true; }
+  return false;
+}
+const unescapeGlob = (seg) => seg.replace(/\\(.)/g, "$1");
+/** One part of a pattern as a regular expression for one name; null for what isn't handled ([:class:], [=x=], [.x.]). */
+function globSegmentRe(seg) {
+  let out = "";
+  const esc = (c) => c.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+  for (let k = 0; k < seg.length; k++) {
+    const c = seg[k];
+    if (c === "\\") { k++; if (k < seg.length) out += esc(seg[k]); continue; }
+    if (c === "*") { out += "[^/]*"; continue; }
+    if (c === "?") { out += "[^/]"; continue; }
+    if (c === "[") {
+      let j = k + 1, neg = false;
+      if (seg[j] === "!" || seg[j] === "^") { neg = true; j++; }
+      let body = "", first = true;
+      while (j < seg.length && (seg[j] !== "]" || first)) {
+        if (seg[j] === "[" && /[:=.]/.test(seg[j + 1] || "")) return null;
+        const ch = seg[j] === "\\" && j + 1 < seg.length ? seg[++j] : seg[j];
+        if (ch === "-" && body && seg[j + 1] && seg[j + 1] !== "]") { body += "-"; first = false; j++; continue; }
+        body += ch === "-" ? "\\-" : esc(ch);
+        first = false;
+        j++;
+      }
+      if (j >= seg.length) { out += "\\["; continue; }
+      out += "[" + (neg ? "^" : "") + body + "]";
+      k = j;
+      continue;
+    }
+    out += esc(c);
+  }
+  try { return new RegExp("^" + out + "$"); } catch { return null; }
+}
 /** Whether something is at a full path on this machine, its links followed (the read block checks only words that name one). */
 export function pathExists(p) {
   if (typeof p !== "string" || !p.startsWith("/")) return false;

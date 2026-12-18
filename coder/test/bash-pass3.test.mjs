@@ -119,6 +119,7 @@ test("CD343 a write through a link to a protected file is asked about in every m
 
 test("CD344 the machine wires it in: both checks get the link resolver, the permission check the call's settings; the page's card for a write through a link", () => {
   const agent = src("coder-agent.mjs");
+  // (Since 2026-12-18 the permission check also gets the wildcard expander, expandGlob, for the owner's Read and Edit rules.)
   // (Since Bash docs pass 9: an Edit allow rule matching the path and where it leads, never a Bash rule.)
   // (Since 2026-12-14: an Edit rule on a path only, `pathOnly`; Always allow for Edit, a rule on the whole tool, no longer opens it.)
   assert.match(agent, /commandAsk\(command, deps, where0, \{ real: \(p\) => realPath\(p\), allowed: \(full\) => !github && !!fileRuleHit\(rulesB\.allow, "Edit", full, "allow", \{ root: deps\.root \|\| "\/", cwd: where0 \|\| deps\.root \|\| "\/", home: deps\.home \|\| "", real: \(p\) => realPath\(p\), pathOnly: true \}\), planFile: planPath\(\) \}\)/);
@@ -127,7 +128,7 @@ test("CD344 the machine wires it in: both checks get the link resolver, the perm
   // ask Claude Code's own ask; the command's own decision is decideIn(modeB, …), with Bash's rules and Monitor's in modeB.)
   // (Its rules can be given since 2026-12-15: a command row's Ask yielding to the person's own allow rule asks again with them.)
   assert.match(agent, /const decideIn = async \(m, byCmd, rIn = null\) => \{ const r0 = rIn \|\| ownRules, r = c\.monitor \? monitorRules\(r0, m\) : r0;/);
-  assert.match(agent, /bashDecision\(command, \{ mode: m, rules: r, cwd: where0 \|\| deps\.root \|\| "\/", workdirs, isProtected: isProt, real: \(p\) => realPath\(p\), input: c\.monitor \? c\.monitorArgs : c\.args, home: deps\.home \|\| "", ownDirs: ownDirsOf\(deps\), byCommand: byCmd, scratch: \[SCRATCH, \.\.\.sbxWritable\], planFile: planPath\(\), memoryDir: [^,]+, \.\.\.\(c\.monitor \? \{ settings: MONITOR_SETTINGS \} : \{\}\) \}\)/);
+  assert.match(agent, /bashDecision\(command, \{ mode: m, rules: r, cwd: where0 \|\| deps\.root \|\| "\/", workdirs, isProtected: isProt, real: \(p\) => realPath\(p\), expand: \(p\) => expandGlob\(p\), input: c\.monitor \? c\.monitorArgs : c\.args, home: deps\.home \|\| "", ownDirs: ownDirsOf\(deps\), byCommand: byCmd, scratch: \[SCRATCH, \.\.\.sbxWritable\], planFile: planPath\(\), memoryDir: [^,]+, \.\.\.\(c\.monitor \? \{ settings: MONITOR_SETTINGS \} : \{\}\) \}\)/);
   assert.match(agent, /let dec = github \? \{ verdict: "allow" \} : tooLongToRead \? await \(async \(\) => \{ [^\n]*d0\.verdict === "deny" \&\& d0\.rule \? d0 : \{ verdict: "ask", why: "", suggest: null \}; \}\)\(\) : await decideIn\(modeB, fileEdits !== false\);/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /link = e\.kind === 'link' && paths\.length/);
