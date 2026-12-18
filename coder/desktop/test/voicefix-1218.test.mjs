@@ -128,3 +128,25 @@ test("VF-tag Grok Voice's stray <ignore_this/> never reaches the Transcript or t
   assert.equal(L.plainSpeech("Use a <br/> here"), "Use a here".replace("a here", "a here"));
   assert.equal(L.plainSpeech("2 < 3 and 5 > 4"), "2 < 3 and 5 > 4", "plain comparisons stay");
 });
+
+test("VF-net a dead line is noticed and said; offline says the internet, not the sign-in; a lost line waits for talking (live test 2026-12-18)", () => {
+  const L = require("../voice-logic.js");
+  assert.equal(L.HEARD_MS, 8000);
+  assert.equal(L.NET_LOST, "Connection problem. Check your internet.");
+  // Always connected: after a lost line, it doesn't connect again by itself (no internet: no asking every moment) ...
+  const line = L.makeLine({ alwaysConnected: true });
+  assert.equal(line.step({ now: 0 }), "connect");
+  line.lost();
+  assert.equal(line.step({ now: 200 }), null);
+  assert.equal(line.step({ now: 60_000 }), null);
+  // ... and talking connects again.
+  assert.equal(line.step({ now: 60_200, talking: true }), "connect");
+  const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
+  assert.match(o, /if \(t && t !== "ping"\) W\.heardBy = 0;/, "anything from xAI but a ping says the line is alive");
+  assert.match(o, /if \(W\.ready && W\.wasTalking && !talkNow && !W\.heardBy\) W\.heardBy = Date\.now\(\) \+ L\.HEARD_MS;/);
+  assert.match(o, /if \(W\.ready && W\.heardBy && Date\.now\(\) > W\.heardBy\) lineLost\(\);/);
+  assert.match(o, /function lineLost\(\) \{[\s\S]{0,300}W\.line\.lost\(\);[\s\S]{0,200}say\(L\.NET_LOST\);/);
+  assert.match(o, /W\.line\.lost\(\); say\(!navigator\.onLine \? L\.NET_LOST :/);
+  const m = readFileSync(join(here, "..", "main.js"), "utf8");
+  assert.match(m, /net\.isOnline\(\); \} catch \{ \/\* unknown \*\/ \} return online \? t \|\| \{ error: "Open Go Farther and sign in to use voice mode\." \} : \{ error: VL\.NET_LOST \};/);
+});

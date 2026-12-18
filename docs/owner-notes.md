@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Voice tells you when the internet drops (release notes 0.1.79)
+
+Found in the voice tests: with the internet cut mid-call, what you said went nowhere and nothing told you. Now, once you stop
+talking, if nothing comes back from Grok within 8 seconds (its keep-alive pings don't count), the line is dropped and the
+message line above the wave says "Connection problem. Check your internet." Talking again connects again and carries on the same
+talk; the message goes away once it is connected. While the internet is down it doesn't keep trying by itself (also with Always
+connected), only when you talk. And with no internet at all, the message says that instead of "sign in". Tried live on the test
+app three times (internet cut in the voice window): the message came, and after the internet came back "Ten. That was the one
+right before you cut out." In the first try the message stayed up after reconnecting; it cleared in the next two, cause not
+found. Test VF-net.
+
 ## 2026-12-18: Three more voice limits tested on the test app (recorded)
 
 - Always connected, nobody talking: the line hung up 5 min 10 s after the last thing said. Pass.

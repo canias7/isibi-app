@@ -267,13 +267,14 @@
     const t = app ? await app.token(S.history, resume).catch(() => null) : null;
     W.connecting = false;
     if (!S.open) { W.line.dropped(); return; }
-    if (!t || !t.token) { W.line.dropped(); say((t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
+    if (!t || !t.token) { W.line.lost(); say(!navigator.onLine ? L.NET_LOST : (t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
     // (RESUMPTION: within 30 minutes of the last talk, xAI's own copy of it goes on; the app's summary isn't needed.)
     // (The server's limit for one connection, maxSeconds: the line closes within it. 2026-12-18.)
     W.line.setMax(Number(t.maxSeconds) > 0 ? Number(t.maxSeconds) * 1000 : 0);
     const ws = new WebSocket(L.lineUrl(t.url, resume ? S.conv : null), ["xai-client-secret." + t.token]);
     W.ws = ws;
     ws.onopen = () => {
+      W.heardBy = 0; W.wasTalking = false;
       const news = S.reports.splice(0);
       // (The context comes with the token: the status board, memory notes, past talks, the talk so far kept short.)
       if (Array.isArray(t.terms)) S.terms = t.terms;
@@ -300,6 +301,7 @@
   function hangUp() { const ws = W.ws; W.ws = null; W.ready = false; W.idle.disconnected(); S.aiBusy = false; try { if (ws) ws.close(); } catch (e) { /* closed */ } }
   async function onEvent(m) {
     const t = String((m && m.type) || "");
+    if (t && t !== "ping") W.heardBy = 0; // (the line is alive)
     if (S.conv) S.conv.at = Date.now();
     if (t === "conversation.created") { const id = String((m.conversation && m.conversation.id) || ""); if (id && (!S.conv || S.conv.id !== id)) S.conv = { id, at: Date.now(), seeded: W.seeded || "" }; return; }
     if (t === "response.output_audio.delta" || t === "response.audio.delta") {
@@ -412,12 +414,24 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { if (app) app.saveHistory(S.history).catch(() => {}); }, 800);
   }
+  /** The line went dead: dropped, and the person told; talking connects again (and carries on the same talk). */
+  function lineLost() {
+    const ws = W.ws;
+    W.ws = null; W.ready = false; W.heardBy = 0; W.wasTalking = false; W.line.lost(); W.idle.disconnected(); S.aiBusy = false;
+    try { if (ws) ws.close(); } catch (e) { /* gone */ }
+    say(L.NET_LOST);
+  }
   function sendForce(text) { S.forceNext++; W.send(L.forceMessage(text)); }
 
   // Every 200 ms: connect when the person talks, hang up after the quiet time (longer while the voice may still check in,
   // AFTER_CHECKIN_MS once it did), and keep xAI's idle timer on only when a check-in may come.
   setInterval(() => {
     const busy = S.aiBusy || playing() || S.calls > 0 || W.connecting;
+    // (A DEAD LINE: the person stopped talking and xAI sent nothing back but pings within HEARD_MS.)
+    const talkNow = A.vad.talking() && !S.muted;
+    if (W.ready && W.wasTalking && !talkNow && !W.heardBy) W.heardBy = Date.now() + L.HEARD_MS;
+    W.wasTalking = W.ready && talkNow;
+    if (W.ready && W.heardBy && Date.now() > W.heardBy) lineLost();
     if (W.ready) {
       if (A.vad.talking() && !busy) W.idle.spoke();
       // (xAI re-arms its idle timer after every answer: while the voice may not check in, "off" is said again after each answer
