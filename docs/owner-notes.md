@@ -21,7 +21,16 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Checked after:** Coder reads the field back (the screen-reader side of the Mac and Windows; never a password field). If it
   doesn't hold what was typed, Coder is told plainly: "the field now shows: …". If the field can't be read, nothing is added.
 - **New option:** clear, to empty the field first (select all, delete). Off unless Coder asks for it. The voice has it too.
-- **Live test:** RESULTS
+- **Live test (free, GitHub's own machines):** the Mac test now leaves the Mac's automatic capitals, smart quotes and smart
+  dashes ON. On macOS 15.8 and 26.7 (38 checks each) and Windows Server 2025 Notepad (34 checks), all passed: "hello from
+  Coder" reads back with a small h, and `say "hi" -- don't change` reads back with straight quotes and the double dash; the
+  field read back matched; the clipboard (text plus a second kind of data) was back after every type step; clear replaced
+  the whole text. Runs: Mac https://github.com/canias7/isibi-app/actions/runs/50199070178, Windows
+  https://github.com/canias7/isibi-app/actions/runs/50199067063.
+- **Found while testing:** in one Mac run GitHub's machine refused the Mac's keyboard helper (a permission box was up), so
+  cmd+v failed and the test's clipboard was left holding Coder's text. Fixed: the clipboard is now put back even when the
+  paste key itself fails. The same run's other failures were the machine's (the buttons list failed before any typing); the
+  next run passed.
 - **Desktop build:** yes (release notes 0.1.69). Tests: `coder/desktop/test/ccpaste-1218.test.mjs`. No AI call, no paid run.
 
 ## 2026-12-18: Computer control tested on a real Mac (GitHub's Mac machines; on a branch, nothing deployed)
