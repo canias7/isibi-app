@@ -171,6 +171,13 @@ test("VIDLE-ov1 the overlay, line on demand: idle_timeout_ms on the session; one
     await p.clock.runFor(400);
     log = await p.evaluate(() => window.__log);
     assert.deepEqual(idleSet({ sent: log.sent.slice(n) }), [null], "the timer is off while Coder works");
+    // (xAI's timer fires anyway while Coder works, as in the live test of 2026-12-18: the answer it starts is cancelled.)
+    n = await p.evaluate(() => window.__log.sent.length);
+    await p.evaluate(() => { window.__ev({ type: "input_audio_buffer.timeout_triggered" }); window.__ev({ type: "response.created", response: { id: "rcheck" } }); });
+    log = await p.evaluate(() => window.__log);
+    const dbg = await p.evaluate(() => ({ busy: window.VoiceOverlay.S.coderBusy, c: window.VoiceOverlay.S.cancelIdle, asked: window.VoiceOverlay.S.asked, spoke: window.VoiceOverlay.S.spokeSinceDone, exp: window.VoiceOverlay.S.expectIdle, fn: window.VoiceOverlay.S.forceNext }));
+    assert.ok(log.sent.slice(n).some((m) => m.type === "response.cancel" && m.response_id === "rcheck"), "no check-in while Coder works " + JSON.stringify(dbg) + JSON.stringify(log.sent.slice(n).map((m) => m.type)));
+    await p.evaluate(() => window.__ev({ type: "response.done", response: { id: "rcheck" } }));
     await p.clock.runFor(L.QUIET_MS + 500);
     assert.equal(await p.evaluate(() => window.__log.closed), 2, "while Coder works the line closes after the usual quiet time, no check-in");
   } finally { await b.close(); }

@@ -102,3 +102,7 @@ test("VF-9 a plan waiting for approval is reported with the plan itself; a step 
   const page = readFileSync(join(here, "..", "..", "public", "coder.js"), "utf8");
   assert.match(page, /\.\.\.\(cards\[0\]\.kind === 'plan' && cards\[0\]\.plan \? \{ plan: String\(cards\[0\]\.plan\)\.slice\(0, 4000\) \} : \{\}\)/, "the page's chat state carries the plan's text");
 });
+
+test("VF-10 the voice says it can't change its own voice or speed (live test 2026-12-18: it promised to talk slower and didn't)", () => {
+  assert.match(read("voice-logic.js"), /You can't change your own voice, speed or volume: the person sets them with the controls under the wave\. If asked, say so in a sentence; never promise to talk slower, faster or in another voice\./);
+});

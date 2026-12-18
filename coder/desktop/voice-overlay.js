@@ -291,6 +291,8 @@
       S.resp = String((m.response && m.response.id) || "");
       // (The response xAI makes for a force_message line we just sent: that line is said in full, never cut.)
       if (S.forceNext > 0) { S.forceNext--; if (S.resp) S.forcedResp.add(S.resp); }
+      // (Right after xAI's idle timer fired while no check-in may come: this answer is that check-in, cancelled.)
+      else if (S.cancelIdle > 0) { S.cancelIdle = 0; if (S.resp) { S.dropResp.add(S.resp); W.send({ type: "response.cancel", response_id: S.resp }); } }
       else if (S.asked > 0) S.asked--;
       else if (S.spokeSinceDone) S.spokeSinceDone = false; // (the answer to what the person said)
       // (An answer nobody asked for, with nobody talking: xAI's idle check-in. The first is kept, even if its event never
@@ -304,6 +306,10 @@
     if (t === "input_audio_buffer.speech_started") { S.inSpeech = true; S.spokeSinceDone = true; W.idle.spoke(); talkedOver(); return; } // (the person talks over the AI: it stops)
     // (THE ONE CHECK-IN: xAI's idle timer fired. Its documented event; a speech_stopped with no speech_started before it is
     // taken the same way, as one report says the OpenAI-style line sends that instead.)
+    // (While Coder works for the voice, or muted, no check-in at all: xAI's timer can still fire though it was told off (live test
+    //  2026-12-18: it fired 12 s after "off" while a task ran, and the voice said "it went quiet" and read the chat), so the answer
+    //  it starts is cancelled.)
+    if (t === "input_audio_buffer.timeout_triggered" && !mayCheckIn()) { S.cancelIdle = 1; const u = W.idle.sync(false); W.send(u || L.idleUpdate(null)); return; }
     if (t === "input_audio_buffer.timeout_triggered") { idleFired(false); return; }
     if (t === "input_audio_buffer.speech_stopped") { const orphan = !S.inSpeech; S.inSpeech = false; if (orphan && W.idle.on()) idleFired(false); return; }
     if (t === "response.output_audio_transcript.delta" && m.item_id && typeof m.delta === "string") { const k = String(m.item_id); S.tx.set(k, (S.tx.get(k) || "") + m.delta); if (S.tx.size > 50) S.tx.delete(S.tx.keys().next().value); return; }
