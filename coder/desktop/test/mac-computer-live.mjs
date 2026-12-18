@@ -267,10 +267,14 @@ function runInElectron() {
       await clipSeed();
       const typed3 = await native.type("cleared and replaced", { clear: true }).then((v) => v, (e) => ({ error: e.message }));
       log("type with clear answered", { method: typed3.method, error: typed3.error, field: typeof typed3.field === "string" ? typed3.field.slice(0, 80) : typed3.field });
-      await sleep(300);
+      const kept3 = await clipBoth();
+      check("the person's clipboard is back after the type step with clear", kept3.text === SEED && kept3.custom === "kept-type", JSON.stringify(kept3));
+      // (The checker's own reset first, as for the other read-backs: a copy right after a clipboard change can come back empty.)
+      await clipReset();
       await native.key(["cmd"], "a");
-      await sleep(200);
-      const cleared = await copied(native);
+      await sleep(300);
+      let cleared = await copied(native);
+      if (!cleared || cleared === "(nothing copied)") { log("read-back came back", JSON.stringify(cleared), "- copying again"); await sleep(500); cleared = await copied(native); }
       check("type with clear replaced the whole text", cleared === "cleared and replaced", JSON.stringify(cleared.slice(0, 200)));
       check("type with clear: the field read back is exactly the new text", typed3.field === "cleared and replaced", JSON.stringify(typeof typed3.field === "string" ? typed3.field.slice(0, 200) : typed3.field));
 
