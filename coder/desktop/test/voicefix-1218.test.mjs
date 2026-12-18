@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
 const V = require("../voice.js");
+
 const read = (f) => readFileSync(join(here, "..", f), "utf8");
 
 test("VF-1 switching to a chat that waits queues its 'needs you' for the new target, with the card", () => {
@@ -49,11 +50,36 @@ test("VF-4 the overlay holds the idle update after a response.create, until the 
   assert.match(o, /W\.ask = \(m\) => \{ S\.asked\+\+; if \(m && m\.type === "response\.create"\) S\.askAt = Date\.now\(\)/);
   assert.match(o, /const askHeld = \(\) => !!S\.askAt && Date\.now\(\) - S\.askAt < 4000;/);
   assert.match(o, /S\.aiBusy = true; S\.askAt = 0;/, "response.created clears the hold");
-  assert.match(o, /const u = askHeld\(\) \? null : W\.idle\.sync\(mayCheckIn\(\)\);/);
+  assert.match(o, /const u = askHeld\(\) \|\| \(S\.aiBusy && !mayCheckIn\(\)\) \? null : W\.idle\.sync\(mayCheckIn\(\)\);/);
 });
 
 test("VF-5 a report that comes while the voice is busy is kept and said once it is quiet", () => {
   const o = read("voice-overlay.js");
   assert.match(o, /if \(W\.ready && !S\.aiBusy && !S\.calls && !askHeld\(\)\) \{ W\.ask\(\{ type: "response\.create", response: \{ instructions: L\.retell\(r\) \} \}\); return; \}\s*\n\s*S\.reports\.push\(r\);/);
   assert.match(o, /if \(S\.reports\.length && !busy && !A\.vad\.talking\(\) && !askHeld\(\)\) \{ const news = S\.reports\.splice\(0\);/);
+});
+
+test("VF-6 'off' for the idle timer waits for the end of an answer and is said again after each one (xAI re-arms it), never mid-answer", () => {
+  const o = read("voice-overlay.js");
+  assert.match(o, /if \(t === "response\.done"\) \{ S\.aiBusy = false; S\.rearmOff = true;/);
+  assert.match(o, /else if \(S\.rearmOff && !askHeld\(\) && !S\.aiBusy\) \{ S\.rearmOff = false; if \(!mayCheckIn\(\)\) W\.send\(L\.idleUpdate\(null\)\); \}/);
+});
+
+test("VF-7 a cut answer keeps its words with '…' (cancelled while made: partial), the start of a sentence is kept while the line connects", () => {
+  const L = require("../voice-logic.js");
+  assert.equal(L.cutTranscript("Claro. Una API es un conjunto de reglas que permite que dos programas se comuniquen en un", 14000, 14100, true), "Claro. Una API es un conjunto de reglas que permite que dos programas se comuniquen en un\u2026");
+  assert.equal(L.cutTranscript("Once upon a time in a mountain kingdom where the rivers ran silver and the peaks scraped the clouds", 3000, 73000, true).endsWith("\u2026"), true);
+  assert.equal(L.cutTranscript("Whole answer.", 5000, 5000), "Whole answer.", "not partial: unchanged");
+  assert.equal(L.cutTranscript("Anything", 0, 5000, true), "", "nothing heard: no line");
+  const pre = L.makePreroll();
+  for (let t = 0; t <= 3000; t += 100) pre.push("c" + t, t, 8000);
+  assert.equal(pre.size(), 31, "while connecting nothing from the last 8 s is dropped");
+  const pre2 = L.makePreroll();
+  for (let t = 0; t <= 3000; t += 100) pre2.push("c" + t, t);
+  assert.ok(pre2.size() <= 7, "idle: only the last 600 ms");
+  const o = read("voice-overlay.js");
+  assert.match(o, /A\.pre\.push\(chunk, now, W\.connecting \|\| W\.ws \? 8000 : undefined\)/);
+  assert.match(o, /if \(t\) \{ remember\("ai", t, c\.item\); S\.cut\.get\(c\.item\)\.kept = true; \}/);
+  const ui = read("voice.html");
+  assert.match(ui, /\.slider\{[^}]*bottom:calc\(100% \+ 80px\)/);
 });

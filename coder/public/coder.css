@@ -3763,4 +3763,4 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 @media (max-width: 560px) { #gfApp .cd-sentf-row { flex-wrap: wrap; } #gfApp .cd-sentf-btns { width: 100%; padding-left: 46px; } }
 /* VOICE MODE, ONE CHAT AT A TIME (owner, 2026-12-17): the picked chat's sidebar line while the voice talks in it. The talk
    itself is not added to the chat (owner, 2026-12-17). */
-#gfApp .gf-item-voice { display: block; font-size: 11px; color: #8a8884; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+#gfApp .gf-item-voice { display: inline-block; margin-left: 8px; font-size: 11px; color: #8a8884; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }

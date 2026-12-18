@@ -235,7 +235,8 @@
   function makePreroll(ms = PREROLL_MS) {
     let q = [];
     return {
-      push(data, now) { q.push({ at: now, data }); while (q.length && now - q[0].at > ms) q.shift(); },
+      // (keepMs: while the line is still connecting the start of the sentence is kept, 8 s at most, so no first words are lost. 2026-12-18.)
+      push(data, now, keepMs = ms) { q.push({ at: now, data }); while (q.length && now - q[0].at > keepMs) q.shift(); },
       take() { const out = q.map((x) => x.data); q = []; return out; },
       size: () => q.length,
     };
@@ -436,14 +437,16 @@
    * An answer's line in the Transcript, cut to about the part that was heard: the share of its words that matches the share
    * of its audio played, then "…". The whole text when (nearly) all of it was heard; "" when none of it was.
    */
-  function cutTranscript(text, heardMs, totalMs) {
+  function cutTranscript(text, heardMs, totalMs, partial = false) {
     const s = String(text == null ? "" : text).trim();
     const heard = Number(heardMs), total = Number(totalMs);
-    if (!s || !(total > 0) || !Number.isFinite(heard) || heard >= total - 150) return s;
+    // (`partial`: the answer was cancelled while it was being made, so its words are unfinished by definition: they end with "…".)
+    const open = (t) => (partial && t ? t.replace(/[\s,;:.!?\u2026-]+$/, "") + "\u2026" : t);
+    if (!s || !(total > 0) || !Number.isFinite(heard) || heard >= total - 150) return open(s);
     if (heard <= 0) return "";
     const words = s.split(/\s+/);
     const n = Math.max(1, Math.min(words.length, Math.round(words.length * (heard / total))));
-    if (n >= words.length) return s;
+    if (n >= words.length) return open(s);
     return words.slice(0, n).join(" ").replace(/[\s,;:.!?\u2026-]+$/, "") + "\u2026";
   }
   // ── RESUMPTION (xAI: "History is dropped after 30 minutes of inactivity") ──

@@ -104,3 +104,18 @@ test("VL6 the page: the voice's tools done as the phone's commands are; settings
   assert.match(va, /x !== 'no' && x !== 'claudeDir'/);
   assert.doesNotMatch(js.slice(js.indexOf("function vmWatch("), js.indexOf("async function vmFolder(")), /kind: 'cards'/);
 });
+test("VL7 xAI answers /v1/tts with the raw audio bytes (found live, 2026-12-18): a sample and a spoken line are made from them", async () => {
+  const bytes = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0]);
+  const calls = [];
+  const raw = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return new Response(bytes, { status: 200, headers: { "content-type": "audio/mpeg" } }); };
+  const bucket = mem();
+  const t = await voiceTtsRoute(post({ text: "Done.", voice: "eve" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, raw);
+  assert.equal(t.status, 200);
+  assert.deepEqual(await t.json(), { audio: Buffer.from(bytes).toString("base64"), type: "audio/mpeg" });
+  const s = await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, raw);
+  assert.equal(s.status, 200); const sj = await s.json(); assert.equal(sj.audio, Buffer.from(bytes).toString("base64")); assert.equal(sj.cached, false);
+  const again = await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, raw);
+  assert.equal((await again.json()).cached, true, "kept for everyone");
+  const empty = async () => new Response(new Uint8Array(0), { status: 200, headers: { "content-type": "audio/mpeg" } });
+  assert.equal((await voiceSampleRoute(post({ voice: "leo" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, empty)).status, 502, "no audio is an error, not a silent sample");
+});

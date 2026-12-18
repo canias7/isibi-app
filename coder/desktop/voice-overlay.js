@@ -182,7 +182,7 @@
     A.vad.feed(S.level, now);
     const chunk = b64(L.floatToPcm16(f32));
     if (W.ready) W.send({ type: "input_audio_buffer.append", audio: chunk });
-    else A.pre.push(chunk, now);
+    else A.pre.push(chunk, now, W.connecting || W.ws ? 8000 : undefined);
   }
   function play(base64, item) {
     if (!A.ctx) return;
@@ -304,7 +304,7 @@
       const item = String(m.item_id || "");
       const c = item && S.cut.get(item);
       S.tx.delete(item);
-      if (c) { const text = L.cutTranscript(c.text || m.transcript, c.heardMs, c.sentMs); if (text) remember("ai", text, item); return; }
+      if (c) { if (c.kept) return; const text = L.cutTranscript(c.text || m.transcript, c.heardMs, c.sentMs, !!c.partial); if (text) remember("ai", text, item); return; }
       remember("ai", m.transcript, item);
       return;
     }
@@ -330,7 +330,7 @@
       if (!S.calls && !S.aiBusy) { S.callsInResponse = false; W.ask({ type: "response.create" }); }
       return;
     }
-    if (t === "response.done") { S.aiBusy = false; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; W.ask({ type: "response.create" }); } return; }
+    if (t === "response.done") { S.aiBusy = false; S.rearmOff = true; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; W.ask({ type: "response.create" }); } return; }
     // (Cancelling an answer xAI had already finished, or a cut it doesn't need, isn't a problem for the person.)
     if (t === "error" && S.cut.size && /cancel|truncat|no active response/i.test(String((m.error && (m.error.code + " " + m.error.message)) || ""))) return;
     // (A response.create xAI refused never starts: it isn't waited for.)
@@ -347,9 +347,14 @@
     if (msgs[0].type === "response.cancel") { if (S.resp) S.dropResp.add(S.resp); else S.dropAnon = true; }
     for (const c of cut) {
       if (c.forced) continue;
-      S.cut.set(c.item, { heardMs: c.heardMs, sentMs: c.sentMs, text: S.tx.get(c.item) || "" });
+      const partial = msgs[0].type === "response.cancel"; // (cancelled while being made: no "done" comes, its words so far are what there is)
+      S.cut.set(c.item, { heardMs: c.heardMs, sentMs: c.sentMs, text: S.tx.get(c.item) || "", partial });
       if (S.cut.size > 50) S.cut.delete(S.cut.keys().next().value);
       cutLine(c.item);
+      if (partial && !S.history.some((h) => h.who === "ai" && h.item === c.item)) {
+        const t = L.cutTranscript(S.tx.get(c.item) || "", c.heardMs, c.sentMs, true);
+        if (t) { remember("ai", t, c.item); S.cut.get(c.item).kept = true; }
+      }
     }
     for (const x of msgs) W.send(x);
   }
@@ -358,7 +363,7 @@
     const c = S.cut.get(item);
     const i = S.history.findIndex((h) => h.who === "ai" && h.item === item);
     if (!c || i < 0) return;
-    setLine(item, L.cutTranscript(S.history[i].text, c.heardMs, c.sentMs));
+    setLine(item, L.cutTranscript(S.history[i].text, c.heardMs, c.sentMs, !!c.partial));
   }
   function setLine(item, text) {
     const i = S.history.findIndex((h) => h.who === "ai" && h.item === item);
@@ -377,8 +382,11 @@
     const busy = S.aiBusy || playing() || S.calls > 0 || W.connecting;
     if (W.ready) {
       if (A.vad.talking() && !busy) W.idle.spoke();
-      const u = askHeld() ? null : W.idle.sync(mayCheckIn());
-      if (u) W.send(u);
+      // (xAI re-arms its idle timer after every answer: while the voice may not check in, "off" is said again after each answer
+      //  has ended, never in the middle of one. 2026-12-18.)
+      const u = askHeld() || (S.aiBusy && !mayCheckIn()) ? null : W.idle.sync(mayCheckIn());
+      if (u) { W.send(u); S.rearmOff = false; }
+      else if (S.rearmOff && !askHeld() && !S.aiBusy) { S.rearmOff = false; if (!mayCheckIn()) W.send(L.idleUpdate(null)); }
       // (News that came while the voice was busy, said now that it is quiet.)
       if (S.reports.length && !busy && !A.vad.talking() && !askHeld()) { const news = S.reports.splice(0); W.ask({ type: "response.create", response: { instructions: L.retell(news[news.length - 1]) } }); }
     }

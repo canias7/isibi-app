@@ -64,8 +64,16 @@ export async function voiceSessionRoute(request, env, bucket, uid, now = Date.no
 
 async function tts(env, fetchFn, { text, voice, speed }) {
   const r = await fetchFn("https://api.x.ai/v1/tts", { method: "POST", headers: { authorization: "Bearer " + String(env.XAI_API_KEY), "content-type": "application/json" }, body: JSON.stringify({ text, voice_id: voice, language: "auto", output_format: { codec: "mp3" }, ...(speed && speed !== 1 ? { speed } : {}) }) });
+  if (!r.ok) return null;
+  // (xAI answers /v1/tts with the raw audio bytes, content-type audio/mpeg (docs.x.ai, text to speech); a JSON body with base64
+  //  "audio" is still understood. It was only the JSON form before, so every ▶ sample and spoken report said it couldn't be made. 2026-12-18.)
+  const ct = String((r.headers && r.headers.get && r.headers.get("content-type")) || "");
+  if (/^audio\//i.test(ct) && typeof r.arrayBuffer === "function") {
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    return bytes.length ? { audio: toBase64(bytes), type: ct.split(";")[0].trim() } : null;
+  }
   const j = await r.json().catch(() => null);
-  if (!r.ok || !j || typeof j.audio !== "string" || !j.audio) return null;
+  if (!j || typeof j.audio !== "string" || !j.audio) return null;
   return { audio: j.audio, type: typeof j.content_type === "string" && /^audio\//.test(j.content_type) ? j.content_type : "audio/mpeg" };
 }
 

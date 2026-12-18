@@ -20,9 +20,14 @@ tasks, chats, spoken approvals and settings. Most checks pass. Two real bugs fou
 - **Switching to a chat that waits for you:** the voice said it was running, and "yes" went to the chat as a typed message. Now the
   chat's approval or plan is asked out loud after the switch.
 Tests: `coder/desktop/test/voicefix-1218.test.mjs` (new) and the two overlay idle tests updated; all 339 desktop tests pass.
-Still open (found, not fixed): a cut answer in the Transcript loses its "…" (and one interrupted line was missing); the first words
-after the line reconnects are cut; the idle check-in can fire while Coder works; the ▶ voice samples say "The sample couldn't be
-made"; the sidebar's "Voice chat in progress" label touches the chat's title; the volume popover covers the "Talking in" pill.
+Then the rest of the found bugs were fixed too (same day):
+- A cut answer keeps its words and ends in "…" (a long one cut off was missing from the Transcript altogether).
+- The first words after the line reconnects are kept (the microphone's start is held while the line connects, up to 8 s).
+- The idle check-in no longer fires while Coder works: "timer off" now waits for the end of an answer and is said again after each
+  one, because xAI re-arms the timer after every answer.
+- **The ▶ samples and the voice's spoken report lines never worked:** xAI answers its text-to-speech with raw audio bytes, our server
+  expected JSON. This one is on the Worker (needs a deploy of gofarther.dev, not an app build). New test VL7.
+- The sidebar label has a gap from the title; the volume and speed sliders sit above the "Talking in" name.
 Release notes for the next build (0.1.71) are in `coder/desktop/release-notes/0.1.71.md`.
 
 ## 2026-12-18: Computer control tested at its limits on GitHub's real Mac and Windows; 10 bugs fixed (on a branch, needs a desktop build)
