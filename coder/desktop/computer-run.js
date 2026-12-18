@@ -62,11 +62,20 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       const n = num(a.element);
       const el = Number.isInteger(n) ? list.find((e) => e.id === n) : list.find((e) => String(e.name || "").toLowerCase() === String(a.element).toLowerCase()) || list.find((e) => String(e.name || "").toLowerCase().includes(String(a.element).toLowerCase()));
       if (!el) return { error: list.length ? "No element \"" + String(a.element).slice(0, 60) + "\" in the last list_elements. Call list_elements again." : "Call list_elements first, or give x and y from the view." };
-      return { x: Math.round(el.x + el.width / 2), y: Math.round(el.y + el.height / 2), element: el };
+      const c = { x: Math.round(el.x + el.width / 2), y: Math.round(el.y + el.height / 2) };
+      // (An element whose middle is off the screen, 2026-12-18: not clicked at the screen's edge instead.)
+      if (shot && !C.toShot(c.x, c.y, shot, shot.bounds)) return { error: "Element " + String(a.element).slice(0, 60) + " is off the screen now. Scroll it into view, then call list_elements again." };
+      return { ...c, element: el };
     }
-    const x = num(a.x), y = num(a.y);
+    return point(shot, a.x, a.y);
+  }
+  /** x, y in the last view → the screen's point. Off the view is refused (2026-12-18: it was moved to the screen's edge and done
+   *  there, on whatever was at the edge). */
+  function point(shot, px, py) {
+    const x = num(px), y = num(py);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return { error: "Give x and y (pixels in the last view) or an element from list_elements." };
     if (!shot) return { error: "Look at the screen first (look): x and y are pixels in the view." };
+    if (x < 0 || y < 0 || x >= shot.width || y >= shot.height) return { error: "x " + Math.round(x) + ", y " + Math.round(y) + " is off the screen: the view is " + shot.width + "x" + shot.height + " pixels (x 0 to " + (shot.width - 1) + ", y 0 to " + (shot.height - 1) + "). Nothing was done." };
     return C.toScreen(x, y, shot, shot.bounds);
   }
   async function appAt(p) { try { return (p ? await native.appAt(p.x, p.y) : null) || (await native.frontApp()); } catch { return null; } }
@@ -157,12 +166,15 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       else if (name === "key") { const k = C.parseKeys(a.keys || a.key); if (k.error) return fail(k.error); quiet(300); await native.key(k.mods, k.key, Math.min(20, Math.max(1, Math.round(num(a.repeat) || 1)))); }
       else if (name === "scroll") { const dx = Math.round(num(a.dx) || 0), dy = Math.round(num(a.dy) || 0); const dir = String(a.direction || ""); const amt = Math.min(50, Math.max(1, Math.round(num(a.amount) || 5))); const sx = dx || (dir === "left" ? -amt : dir === "right" ? amt : 0), sy = dy || (dir === "up" ? -amt : dir === "down" ? amt : sx ? 0 : amt); quiet(600); await native.scroll(p.x, p.y, sx, sy); }
       else if (name === "drag") {
-        const shot = shots.get(who);
-        const tx = num(a.to_x), ty = num(a.to_y);
-        if (!Number.isFinite(tx) || !Number.isFinite(ty)) return fail("Give to_x and to_y: where to drop, in the view's pixels.");
-        const q = C.toScreen(tx, ty, shot, shot.bounds);
-        const dd = C.decide({ settings: s, app: (await appAt(q)) || app, grants: grantsOf(who), self: false });
-        if (dd.verdict === "blocked" || dd.verdict === "off") return fail(dd.why);
+        if (!Number.isFinite(num(a.to_x)) || !Number.isFinite(num(a.to_y))) return fail("Give to_x and to_y: where to drop, in the view's pixels.");
+        const q = point(shots.get(who), a.to_x, a.to_y);
+        if (q.error) return fail("The drop point: " + q.error);
+        // (Where it is dropped is checked like where it starts, 2026-12-18: Go Farther's own window was not refused there, and an
+        // app Limited doesn't list was not asked about.)
+        const dropApp = (await appAt(q)) || app;
+        const dd = C.decide({ settings: s, app: dropApp, grants: grantsOf(who), self: !!isSelf(dropApp) });
+        if (dd.verdict === "off" || dd.verdict === "self" || dd.verdict === "blocked") return fail(dd.why);
+        if (dd.verdict === "ask") return { ok: false, ask: { app: dd.app, question: dd.why }, text: "Not done yet: " + dd.why };
         takeover.ours(q.x, q.y, now() + 1500);
         await native.drag(p.x, p.y, q.x, q.y);
       } else {

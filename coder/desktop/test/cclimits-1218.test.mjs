@@ -1,0 +1,70 @@
+// COMPUTER CONTROL AT ITS LIMITS (2026-12-18), the bugs the limits run on GitHub's real Mac and Windows found or confirmed
+// (test/computer-limits-live.mjs, the "limits" suite of the Mac and Windows test buttons):
+//   L1 a point off the view (x or y below 0, or at or past the view's size) is refused, not moved to the screen's edge and done
+//      there; the edges themselves (0,0 and width-1,height-1) are done.
+//   L2 an element from list_elements whose middle is now off the screen is refused.
+//   L3 drag: the drop point is checked like the start: off the view refused, Go Farther's own window refused, a blocked app
+//      refused, an app Limited doesn't list asks; and a drag before any look says to look first (it crashed on no view).
+// No real mouse: the system helper and the screen are fakes.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const R = require("../computer-run.js");
+
+function rig({ mode = "full", apps = [], at = () => ({ name: "Notes" }), elements = [] } = {}) {
+  const did = [];
+  const native = {
+    frontApp: async () => ({ name: "Notes" }), appAt: async (x, y) => at(x, y), windows: async () => [],
+    click: async (...a) => { did.push(["click", ...a]); }, drag: async (...a) => { did.push(["drag", ...a]); },
+    scroll: async (...a) => { did.push(["scroll", ...a]); }, key: async () => {}, type: async () => ({}), openApp: async () => {}, elements: async () => ({ elements }),
+  };
+  const capture = async () => ({ type: "jpeg", data: "AAAA", width: 1372, height: 887, bounds: { x: 0, y: 0, width: 1728, height: 1117 } });
+  const comp = R.makeComputer({ settings: () => ({ mode, apps }), native, capture, isSelf: (a) => /go farther/i.test(a && a.name), sleep: async () => {}, settleMs: 0, riskyMs: 0 });
+  return { comp, did };
+}
+
+test("L1 off the view is refused; the view's own edges are done", async () => {
+  const { comp, did } = rig();
+  await comp.act("c", "look", {});
+  for (const [x, y] of [[-1, 10], [10, -1], [1372, 10], [10, 887], [99999, 99999], [-5000, -5000]]) {
+    for (const name of ["click", "double_click", "right_click", "scroll", "show_on_screen"]) {
+      const r = await comp.act("c", name, { x, y, direction: "down" });
+      assert.equal(r.ok, false, name + " " + x + "," + y);
+      assert.match(r.error, /off the screen: the view is 1372x887 pixels \(x 0 to 1371, y 0 to 886\)/);
+    }
+  }
+  assert.deepEqual(did, [], "nothing done");
+  assert.equal((await comp.act("c", "click", { x: 0, y: 0 })).ok, true);
+  assert.deepEqual(did.at(-1).slice(1, 3), [0, 0]);
+  assert.equal((await comp.act("c", "right_click", { x: 1371, y: 886 })).ok, true);
+  const [, x, y] = did.at(-1);
+  assert.ok(x >= 1725 && x <= 1727 && y >= 1114 && y <= 1116, "the bottom-right corner: " + x + "," + y);
+});
+
+test("L2 an element whose middle is off the screen is refused", async () => {
+  const { comp, did } = rig({ elements: [{ name: "Below", role: "button", x: 100, y: 1200, width: 50, height: 20 }, { name: "Here", role: "button", x: 100, y: 100, width: 50, height: 20 }] });
+  await comp.act("c", "look", {});
+  await comp.act("c", "list_elements", {});
+  assert.match((await comp.act("c", "click", { element: 1 })).error, /off the screen now/);
+  assert.match((await comp.act("c", "click", { element: "Below" })).error, /off the screen now/);
+  assert.equal((await comp.act("c", "click", { element: "Here" })).ok, true);
+  assert.equal(did.length, 1);
+});
+
+test("L3 a drag's drop point: off the view, Go Farther's own window and blocked apps refused; an unlisted app asks; no view yet", async () => {
+  const where = (x) => (x > 1500 ? { name: "Go Farther" } : x > 1000 ? { name: "1Password" } : x > 600 ? { name: "Microsoft Excel" } : { name: "Notes" });
+  const { comp, did } = rig({ mode: "limited", apps: ["Notes"], at: (x) => where(x) });
+  assert.match((await comp.act("c", "drag", { x: 10, y: 10, to_x: 20, to_y: 20 })).error, /Look at the screen first/, "no crash before a look");
+  await comp.act("c", "look", {});
+  assert.match((await comp.act("c", "drag", { x: 10, y: 10, to_x: 5000, to_y: 20 })).error, /The drop point: x 5000, y 20 is off the screen/);
+  assert.match((await comp.act("c", "drag", { x: 10, y: 10, to_x: 1300, to_y: 20 })).error, /Go Farther's own window/);
+  assert.match((await comp.act("c", "drag", { x: 10, y: 10, to_x: 900, to_y: 20 })).error, /blocked apps/);
+  const ask = await comp.act("c", "drag", { x: 10, y: 10, to_x: 600, to_y: 20 });
+  assert.equal(ask.ok, false); assert.equal(ask.ask.app, "Microsoft Excel");
+  assert.deepEqual(did, [], "nothing dragged");
+  comp.grant("c", "Microsoft Excel", "once");
+  assert.equal((await comp.act("c", "drag", { x: 10, y: 10, to_x: 600, to_y: 20 })).ok, true);
+  assert.equal((await comp.act("c", "drag", { x: 10, y: 10, to_x: 100, to_y: 20 })).ok, true, "within the listed app");
+  assert.equal(did.length, 2);
+});

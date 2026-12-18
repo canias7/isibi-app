@@ -21,6 +21,12 @@ on:
         description: "The branch to test"
         required: true
         default: "main"
+      suite:
+        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), or both"
+        required: false
+        default: "basic"
+        type: choice
+        options: [basic, limits, both]
 
 permissions:
   contents: read
@@ -29,7 +35,7 @@ jobs:
   computer:
     name: "Computer control on a real Mac screen (${{ matrix.os }}, ${{ matrix.tcc }})"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -87,11 +93,11 @@ jobs:
             if sudo sqlite3 "$1" "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags, last_modified) values ('$2', '$3', $4, 2, 4, 1, $indt, '$ind', 0, $now);" 2>/tmp/tccerr; then echo "granted $2 → $3${5:+ → $5} in $(basename "$(dirname "$(dirname "$1")")")"; else echo "COULD NOT grant $2 → $3 in $1: $(cat /tmp/tccerr)"; fi
           }
           for db in "$SYS" "$USR"; do
-            for svc in kTCCServiceAccessibility kTCCServiceScreenCapture kTCCServicePostEvent; do
+            for svc in kTCCServiceAccessibility kTCCServiceScreenCapture kTCCServicePostEvent kTCCServiceListenEvent; do
               for c in "$ELECTRON" /usr/bin/osascript "$NODE" /bin/bash /bin/zsh /bin/sh /usr/libexec/sshd-keygen-wrapper; do grant "$db" $svc "$c" 1; done
               grant "$db" $svc com.github.Electron 0
             done
-            for target in com.apple.systemevents com.apple.TextEdit; do
+            for target in com.apple.systemevents com.apple.TextEdit com.apple.calculator com.apple.keychainaccess; do
               for c in "$ELECTRON" /usr/bin/osascript "$NODE" /bin/bash /usr/libexec/sshd-keygen-wrapper; do grant "$db" kTCCServiceAppleEvents "$c" 1 $target; done
               grant "$db" kTCCServiceAppleEvents com.github.Electron 0 $target
             done
@@ -116,9 +122,29 @@ jobs:
           pkill -x TextEdit || true
           exit 0
       - name: Computer control on TextEdit
+        if: ${{ inputs.suite != 'limits' }}
         env:
           MACCC_OUT: ${{ runner.temp }}/maccc
         run: node test/mac-computer-live.mjs
+      # (THE LIMITS SUITE, 2026-12-18: every action and safety rule at its limits, through the app's own safety layer, its real
+      # overlay window and its key and mouse watcher; a fixture app it starts; frames and the overlay's look kept in ui/.)
+      - name: Computer control at its limits
+        if: ${{ !cancelled() && inputs.suite != 'basic' }}
+        env:
+          CCLIM_OUT: ${{ runner.temp }}/maccc/limits
+        run: node test/computer-limits-live.mjs
+      # (The page's computer-control card and settings, drawn by the page's own code in Chromium on this Mac, for their look.)
+      - name: The page's card and settings (screenshots)
+        if: ${{ !cancelled() && inputs.suite != 'basic' }}
+        continue-on-error: true
+        working-directory: coder
+        env:
+          COMPUTER_SHOTS: ${{ runner.temp }}/maccc/limits/ui/page
+        run: |
+          mkdir -p "$COMPUTER_SHOTS"
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install chromium
+          node --test --test-name-pattern="CC6|CC7" test/computer-1217.test.mjs
       - name: A screenshot at the end (screencapture)
         if: ${{ !cancelled() }}
         continue-on-error: true

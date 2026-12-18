@@ -28,6 +28,12 @@ on:
         default: "all"
         type: choice
         options: [all, computer]
+      suite:
+        description: "Computer control: basic (Notepad), limits (every action and safety rule at its limits), or both"
+        required: false
+        default: "basic"
+        type: choice
+        options: [basic, limits, both]
 
 permissions:
   contents: read
@@ -120,7 +126,7 @@ jobs:
   computer:
     name: "Computer control on a real Windows screen"
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     defaults:
       run:
         shell: pwsh
@@ -155,9 +161,27 @@ jobs:
           foreach ($s in [System.Windows.Forms.Screen]::AllScreens) { Write-Output "screen now: $($s.Bounds.Width)x$($s.Bounds.Height)" }
           exit 0
       - name: Computer control on Notepad
+        if: ${{ inputs.suite != 'limits' }}
         env:
           WINCC_OUT: ${{ runner.temp }}/wincc
         run: node test/win-computer-live.mjs
+      # (THE LIMITS SUITE, 2026-12-18: test/computer-limits-live.mjs, as on the Mac.)
+      - name: Computer control at its limits
+        if: ${{ !cancelled() && inputs.suite != 'basic' }}
+        env:
+          CCLIM_OUT: ${{ runner.temp }}/wincc/limits
+        run: node test/computer-limits-live.mjs
+      - name: The page's card and settings (screenshots)
+        if: ${{ !cancelled() && inputs.suite != 'basic' }}
+        continue-on-error: true
+        working-directory: coder
+        env:
+          COMPUTER_SHOTS: ${{ runner.temp }}/wincc/limits/ui/page
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:COMPUTER_SHOTS | Out-Null
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install chromium
+          node --test --test-name-pattern="CC6|CC7" test/computer-1217.test.mjs
       - name: Keep the frames and the log
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
