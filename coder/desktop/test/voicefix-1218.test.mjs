@@ -83,3 +83,10 @@ test("VF-7 a cut answer keeps its words with '…' (cancelled while made: partia
   const ui = read("voice.html");
   assert.match(ui, /\.slider\{[^}]*bottom:calc\(100% \+ 80px\)/);
 });
+
+test("VF-8 xAI's own cut words (conversation.item.truncated) also end with '…' in the Transcript", () => {
+  const o = read("voice-overlay.js");
+  assert.match(o, /if \(words && m\.item_id\) setLine\(String\(m\.item_id\), L\.cutTranscript\(words, 1, 1, true\)\);/);
+  const L = require("../voice-logic.js");
+  assert.equal(L.cutTranscript("There was once a robot named Bramble, built in a small workshop", 1, 1, true), "There was once a robot named Bramble, built in a small workshop\u2026");
+});

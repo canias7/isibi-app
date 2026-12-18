@@ -312,7 +312,8 @@
       // (If xAI sends the answer's words as cut on its side, those are what the Transcript keeps.)
       const it = m.item || {};
       const words = m.transcript || (Array.isArray(it.content) && it.content[0] && it.content[0].transcript) || "";
-      if (words && m.item_id) setLine(String(m.item_id), words);
+      // (A cut answer ends with "…", whoever cut its words: live test 2026-12-18 showed xAI's cut words replacing the line without it.)
+      if (words && m.item_id) setLine(String(m.item_id), L.cutTranscript(words, 1, 1, true));
       return;
     }
     if (/^conversation\.item\.input_audio_transcription\.(completed|done)$/.test(t) && m.transcript) { remember("person", m.transcript); return; }
