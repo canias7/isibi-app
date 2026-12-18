@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Three more voice limits tested on the test app (recorded)
+
+- Always connected, nobody talking: the line hung up 5 min 10 s after the last thing said. Pass.
+- The internet cut in the middle of a call: what the person said while it was cut was lost with no message, and the same line
+  worked again once it came back. Not fixed yet: the app doesn't notice a dead line, and with no internet at all it would say
+  "Voice couldn't connect. Open Go Farther and sign in.", which blames the sign-in.
+- A 35-minute call, talking every 4 min: xAI closed the first connection at about 13 minutes (no message from xAI); the app
+  reconnected by itself in 1.4 s and carried on the same talk (at the end it still knew the first check). The second connection
+  ran 22 minutes with no problem. The app's own 30-minute cut wasn't reached live (covered by the automated tests).
+About 43 more voice minutes.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when
