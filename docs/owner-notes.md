@@ -9,7 +9,7 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-18: Computer control tested at its limits on GitHub's real Mac and Windows; 9 bugs fixed (on a branch, needs a desktop build)
+## 2026-12-18: Computer control tested at its limits on GitHub's real Mac and Windows; 10 bugs fixed (on a branch, needs a desktop build)
 
 - **What was tested:** a new "limits" run of the Mac and Windows test buttons (pick suite "limits" or "both";
   `coder/desktop/test/computer-limits-live.mjs`). It drives the app's own code the way the app does, safety rules included:
@@ -30,6 +30,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   7. Mac: a 50-line scroll went no further than a 5-line one.
   8. Windows: apps built like a web page (Slack, Teams, VS Code) showed no buttons the first time.
   9. The words beside a circle or arrow ran off the screen near an edge.
+  10. Windows: Resume on the tag did nothing on a real click (the click's press never reached it); it now acts on the release
+      too. After this, the limits run passed every check on Windows (168 of 168) and on all three Macs (168 of 168).
   Smaller: "clear" could leave the last letter on a Mac; a blocked window is named as listed ("Credential Manager", not
   "Windows Explorer"); no app in front on a Mac gave "Invalid index".
 - **Not fixed, for you to decide:** on a Mac the buttons list can't see inside Chrome / Electron apps (Slack, VS Code), and a
@@ -37,8 +39,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   Look issues, design unchanged: on a Mac the tag sits over the middle of the menu bar; clicking the tag's Stop or Resume on a
   Mac brings Go Farther to the front, so Coder's next typing is refused until it clicks back into its app; an arrow pointed at
   the very top corner is drawn above the screen, out of sight (its label now stays on the screen: that was cut off and is
-  fixed); on Windows' blue wallpaper the blue border is hard to see; on Windows the tag's Resume didn't take the test's real
-  click (Stop did; on a Mac both did), to look at again; the chat shows "0 running tasks" above the Allow card.
+  fixed); on Windows' blue wallpaper the blue border is hard to see; the chat shows "0 running tasks" above the Allow card.
 - **Release notes:** `coder/desktop/release-notes/0.1.70.md`. The fixes are in the desktop app and its helpers, so they reach
   people with the next desktop build.
 
