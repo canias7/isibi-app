@@ -1,9 +1,9 @@
 # COMPUTER CONTROL ON WINDOWS (owner, 2026-12-17; computer-native.js keeps this running while computer control is used).
 # In: one line of JSON per step on stdin, { id, op, ... } with physical pixels. Out: one line of JSON per step,
-# { id, ok, value } or { id, ok: false, error }. Mouse and keys: SendInput. Which app is where: the window under a point and
+# { id, ok, value } or { id, ok: false, error }. Mouse and keys: SendInput. Typing: the clipboard and ctrl+v (TypeText). Which app is where: the window under a point and
 # its process. The buttons list: UI Automation on the window in front. Nothing is kept between steps; nothing is logged.
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -28,6 +28,7 @@ public static class GfInput {
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
   [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
+  [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int v, int size);
   public static void Mouse(uint flags, int data) { var i = new INPUT[1]; i[0].type = 0; i[0].u.mi.dwFlags = flags; i[0].u.mi.mouseData = data; SendInput(1, i, Marshal.SizeOf(typeof(INPUT))); }
   public static void Key(ushort vk, bool up) { var i = new INPUT[1]; i[0].type = 1; i[0].u.ki.wVk = vk; i[0].u.ki.dwFlags = (uint)(up ? 2 : 0) | (uint)(IsExtended(vk) ? 1 : 0); SendInput(1, i, Marshal.SizeOf(typeof(INPUT))); }
@@ -139,6 +140,69 @@ function VkOf([string]$k) {
   if ($k.Length -eq 1) { $c = [char]::ToUpper($k[0]); if (($c -ge 'A' -and $c -le 'Z') -or ($c -ge '0' -and $c -le '9')) { return [uint16][int]$c } }
   return [uint16]0
 }
+# TYPING (2026-12-18): by paste, not key by key, as on the Mac (where keystrokes were changed by the system's text
+# substitutions). Save the person's clipboard (every format it holds, as data; its text as a second copy), put the text on it,
+# ctrl+v, wait until the focused field shows it (or about a second), put the person's clipboard back unless something else was
+# copied in between. Key by key (SendInput's Unicode characters) only when the clipboard can't be used, or the focused field could
+# be read and didn't change (a field that refuses paste). Then the focused field is read back through UI Automation (its
+# ValuePattern, else its TextPattern; never a password field), so the chat can tell the model what it now shows.
+function TypeKeys([string]$t) { foreach ($c in $t.ToCharArray()) { if ($c -eq "`n") { [GfInput]::Key(0x0D, $false); [GfInput]::Key(0x0D, $true) } elseif ($c -ne "`r") { [GfInput]::Char($c) } } }
+function Combo([uint16]$mod, [uint16]$vk) { [GfInput]::Key($mod, $false); [GfInput]::Key($vk, $false); [GfInput]::Key($vk, $true); [GfInput]::Key($mod, $true) }
+function FieldValue() {
+  try {
+    $el = [System.Windows.Automation.AutomationElement]::FocusedElement
+    if ($el -eq $null -or $el.Current.IsPassword) { return $null }
+    $vp = $null
+    if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { $v = [string]$vp.Current.Value; if ($v.Length -gt 20000) { $v = $v.Substring(0, 20000) }; return $v }
+    $tp = $null
+    if ($el.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$tp)) { return [string]$tp.DocumentRange.GetText(20000) }
+  } catch { }
+  return $null
+}
+function ClipSave() {
+  $s = @{ data = $null; text = $null }
+  try {
+    $d = [System.Windows.Forms.Clipboard]::GetDataObject()
+    if ($d -ne $null) {
+      if ($d.GetDataPresent([System.Windows.Forms.DataFormats]::UnicodeText)) { $s.text = [string]$d.GetData([System.Windows.Forms.DataFormats]::UnicodeText) }
+      $copy = New-Object System.Windows.Forms.DataObject
+      $n = 0
+      foreach ($f in $d.GetFormats($false)) { try { $v = $d.GetData($f, $false); if ($v -ne $null) { $copy.SetData($f, $false, $v); $n++ } } catch { } }
+      if ($n -gt 0) { $s.data = $copy }
+    }
+  } catch { }
+  return $s
+}
+function ClipRestore($s) {
+  if ($s.data -ne $null) { try { [System.Windows.Forms.Clipboard]::SetDataObject($s.data, $true, 5, 60); return } catch { } }
+  if ($s.text -ne $null) { try { [System.Windows.Forms.Clipboard]::SetDataObject($s.text, $true, 5, 60); return } catch { } }
+  try { [System.Windows.Forms.Clipboard]::Clear() } catch { }
+}
+function TypeText($q) {
+  $t = ([string]$q.text) -replace "`r`n", "`n" -replace "`r", "`n"
+  if ($q.clear) { Combo 0x11 0x41; [GfInput]::Key(0x2E, $false); [GfInput]::Key(0x2E, $true); Start-Sleep -Milliseconds 100 }
+  if (-not $t) { return @{ method = 'none'; field = (FieldValue) } }
+  $before = FieldValue; $method = 'paste'; $saved = $null; $ours = [uint32]0
+  try {
+    $saved = ClipSave
+    [System.Windows.Forms.Clipboard]::SetDataObject(($t -replace "`n", "`r`n"), $true, 5, 60)
+    $ours = [GfInput]::GetClipboardSequenceNumber()
+  } catch { $method = 'keys' }
+  $after = $before
+  try {
+    if ($method -eq 'paste') {
+      Combo 0x11 0x56
+      Start-Sleep -Milliseconds 250
+      for ($i = 0; $i -lt 6; $i++) { $after = FieldValue; if ($after -eq $null -or $after -cne $before) { break }; Start-Sleep -Milliseconds 120 }
+    }
+  } finally {
+    # (The person's clipboard back, unless something else was copied meanwhile; also when ctrl+v itself failed.)
+    if ($saved -ne $null -and ($ours -eq 0 -or [GfInput]::GetClipboardSequenceNumber() -eq $ours)) { ClipRestore $saved }
+  }
+  if ($method -eq 'paste' -and $before -ne $null -and $after -ne $null -and $after -ceq $before -and -not ($after -replace "`r`n", "`n" -replace "`r", "`n").Contains($t)) { $method = 'keys' }
+  if ($method -eq 'keys') { TypeKeys $t; Start-Sleep -Milliseconds 200; $after = FieldValue }
+  return @{ method = $method; field = $after }
+}
 function Step($q) {
   switch ($q.op) {
     'frontApp' { return AppOf ([GfInput]::GetForegroundWindow()) }
@@ -172,7 +236,7 @@ function Step($q) {
       }
       return $true
     }
-    'type' { foreach ($c in ([string]$q.text).ToCharArray()) { if ($c -eq "`n") { [GfInput]::Key(0x0D, $false); [GfInput]::Key(0x0D, $true) } elseif ($c -ne "`r") { [GfInput]::Char($c) } }; return $true }
+    'type' { return TypeText $q }
     'openApp' {
       $name = [string]$q.name
       try { Start-Process -FilePath $name -ErrorAction Stop; return $true } catch { }

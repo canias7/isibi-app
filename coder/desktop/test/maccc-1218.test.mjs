@@ -2,8 +2,8 @@
 // (test/mac-computer-live.mjs). What its first runs found, on GitHub's macOS 15.8 and 26.7 runners (1024x768, scale 1):
 //   - computer-mac.jxa worked as it is: open_app, the elements list (text area, menu bar), click, type, cmd+a, scroll, drag,
 //     the save sheet's "Delete" button by name. The image's own TCC rows already allow Accessibility and Screen Recording.
-//   - The Mac's automatic capitalization turned the typed "hello" into "Hello"; the workflow turns the Mac's text
-//     substitutions off so text reads back as typed.
+//   - The Mac's automatic capitalization turned the typed "hello" into "Hello"; the workflow turned the Mac's text
+//     substitutions off so text read back as typed. Since typing is by paste (2026-12-18) they stay on.
 //   - Typing moved the probe's mean only 0.07-0.11 (under CHANGE_MIN 1.5): the feed saw it by the few-bytes rule, as on Windows.
 // These checks keep the button safe and wired; the live run itself moves the real mouse, so it is not part of npm test.
 import test from "node:test";
@@ -24,7 +24,8 @@ test("MACCC-1 the Mac button runs only when pressed, deploys nothing and keeps t
   assert.match(y, /macos-latest/);
   assert.match(y, /node test\/mac-computer-live\.mjs/);
   assert.match(y, /name: computer-control-mac-/);
-  assert.match(y, /for k in NSAutomaticCapitalizationEnabled .*\n.*defaults write -g \$k -bool false/);
+  // (2026-12-18, typing by paste: the Mac's text substitutions are no longer turned off; see ccpaste-1218.test.mjs.)
+  assert.doesNotMatch(y, /defaults write -g \$k -bool false/);
 });
 
 test("MACCC-2 the driver uses the app's own code, the way main.js does", () => {

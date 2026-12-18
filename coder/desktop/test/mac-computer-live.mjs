@@ -7,6 +7,9 @@
 // its scale (Retina or not) and the permissions logged; open it with a new document, list its elements (the text area and the
 // menu bar), click into it, type, cmd+a, read it back (cmd+c, then pbpaste), scroll after many lines, drag to select, frames
 // before and after typing, close it with the save sheet's button found by its name.
+// Typing is by paste (2026-12-18): the Mac's text substitutions stay ON on the runner (the workflow no longer turns them off), so
+// "hello" reading back lowercase and a line with straight quotes and a double dash reading back unchanged prove the paste path
+// avoids them. A clipboard of two types is put there first and must be back, both types, after each type step.
 //
 //   node test/mac-computer-live.mjs            (from coder/desktop, after npm ci: starts Electron on this same file)
 // Out: MACCC_OUT (default ./maccc-out): frame-before.jpg, frame-after.jpg, frame-scroll.jpg, log.txt, results.json.
@@ -69,6 +72,14 @@ function runInElectron() {
   const clipReset = () => sh("/usr/bin/pbcopy", [], "(nothing copied)");
   const clipRead = async () => (await sh("/usr/bin/pbpaste", [])).out;
   async function copied(native) { await native.key(["cmd"], "c"); await sleep(400); return (await clipRead()).replace(/\r\n?/g, "\n").replace(/\n$/, ""); }
+  // (The person's clipboard before a type step: text and a second, private type; both must be back after it.)
+  const SEED = "the person's clipboard 42", SEED_TYPE = "com.gofarther.test";
+  const clipSeed = () => sh("/usr/bin/osascript", ["-l", "JavaScript", "-e", 'ObjC.import("Cocoa"); var pb = $.NSPasteboard.generalPasteboard; pb.clearContents; pb.setStringForType($(' + JSON.stringify(SEED) + '), $.NSPasteboardTypeString); pb.setStringForType($("kept-type"), $(' + JSON.stringify(SEED_TYPE) + ')); "ok"']);
+  async function clipBoth() {
+    const r = await sh("/usr/bin/osascript", ["-l", "JavaScript", "-e", 'ObjC.import("Cocoa"); var pb = $.NSPasteboard.generalPasteboard; JSON.stringify({ text: ObjC.unwrap(pb.stringForType($.NSPasteboardTypeString)) || null, custom: ObjC.unwrap(pb.stringForType($(' + JSON.stringify(SEED_TYPE) + '))) || null, types: ObjC.deepUnwrap(pb.types) || [] })']);
+    try { return JSON.parse(r.out.trim().split("\n").pop()); } catch { return { error: (r.err || r.out).trim() }; }
+  }
+  const CODE_LINE = 'say "hi" -- don\'t change';
 
   /** What osascript itself is allowed, run from inside Electron the same way computer-native.js runs computer-mac.jxa. */
   async function osascriptPerms() {
@@ -101,7 +112,9 @@ function runInElectron() {
       try { scrE = systemPreferences.getMediaAccessStatus("screen"); } catch (e) { scrE = "error " + e.message; }
       const osa = await osascriptPerms();
       const subs = await sh("/usr/bin/defaults", ["read", "-g", "NSAutomaticCapitalizationEnabled"]);
-      log("automatic capitalization (the Mac's own text substitution; off for this test so text reads back as typed):", subs.out.trim() || subs.err.trim());
+      log("automatic capitalization (the Mac's own text substitution; left ON: typing is by paste, which it doesn't touch):", subs.out.trim() || subs.err.trim());
+      for (const k of ["NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticDashSubstitutionEnabled", "NSAutomaticSpellingCorrectionEnabled"]) log(k + ":", ((await sh("/usr/bin/defaults", ["read", "-g", k])).out.trim() || "(not set: the Mac's default)"));
+      for (const k of ["SmartQuotes", "SmartDashes", "CorrectSpellingAutomatically"]) log("TextEdit " + k + ":", ((await sh("/usr/bin/defaults", ["read", "com.apple.TextEdit", k])).out.trim() || "(not set: TextEdit's default)"));
       log("PERMISSIONS: Electron accessibility trusted:", axE, "| Electron screen recording:", scrE, "| osascript (from Electron):", osa);
       check("Accessibility is granted to osascript run from the app (computer-mac.jxa needs it)", osa && osa.ax === true, JSON.stringify(osa));
       check("Screen Recording is granted to Electron (the frames need it)", scrE === "granted", String(scrE));
@@ -181,8 +194,16 @@ function runInElectron() {
       for (let i = 0; i < 4; i++) { await sleep(270); await feed.tick(); log("  caret look " + (i + 1) + ":", statLast()); }
       const quiet = feed.seq() === seqBefore;
 
-      const typed = await native.type("hello from Coder").then(() => true, (e) => e.message);
-      check("type ran", typed === true, String(typed));
+      await clipSeed();
+      const typed = await native.type("hello from Coder").then((v) => v, (e) => ({ error: e.message }));
+      log("type answered", typed);
+      check("type ran", typed && !typed.error, JSON.stringify(typed));
+      check("type pasted (not key by key)", typed && typed.method === "paste", JSON.stringify(typed));
+      check("the field was read back after typing and holds the text (AXValue)", typed && typeof typed.field === "string" && typed.field.includes("hello from Coder"), JSON.stringify(typed && typed.field));
+      const kept = await clipBoth();
+      log("the clipboard after typing", kept);
+      check("the person's clipboard is back after typing: its text", kept.text === SEED, JSON.stringify(kept));
+      check("the person's clipboard is back after typing: its second type too", kept.custom === "kept-type", JSON.stringify(kept));
       await sleep(600);
       const af = await feed.view("test").catch((e) => ({ error: e.message }));
       log("probe difference after typing:", statLast(), "threshold", F.CHANGE_MIN, "seq", seqBefore, "→", feed.seq());
@@ -191,6 +212,17 @@ function runInElectron() {
       const after = af && af.frame ? af.frame : (await feed.view("test", { force: true }).catch(() => ({}))).frame;
       if (after) jpg("frame-after.jpg", after);
 
+      // ── A line like code, with straight quotes and a double dash (smart quotes and dashes would change them if typed) ──
+      await clipSeed();
+      const typed2 = await native.type("\n" + CODE_LINE).then((v) => v, (e) => ({ error: e.message }));
+      log("type (code line) answered", typed2);
+      check("the code line was pasted", typed2 && typed2.method === "paste", JSON.stringify(typed2));
+      const kept2 = await clipBoth();
+      check("the person's clipboard is back after the second type step", kept2.text === SEED && kept2.custom === "kept-type", JSON.stringify(kept2));
+      await sleep(300);
+      const af2 = await feed.view("test", { force: true }).catch(() => ({}));
+      if (af2 && af2.frame) jpg("frame-after-code.jpg", af2.frame);
+
       // ── cmd+a, then read it back: cmd+c and pbpaste ──
       await clipReset();
       const ka = await native.key(["cmd"], "a").then(() => true, (e) => e.message);
@@ -198,8 +230,9 @@ function runInElectron() {
       await sleep(300);
       const all = await copied(native);
       log("cmd+a, cmd+c: the clipboard holds", JSON.stringify(all));
-      check("typing reached TextEdit: the text reads back 'hello from Coder'", all.includes("hello from Coder"), JSON.stringify(all));
-      check("cmd+a selected the whole text (exactly what was typed)", all === "hello from Coder", JSON.stringify(all));
+      check("typing reached TextEdit: the text reads back 'hello from Coder', lowercase h (auto-capitalization is on)", all.includes("hello from Coder"), JSON.stringify(all));
+      check("the code line reads back unchanged (straight quotes, a double dash, an apostrophe)", all.includes(CODE_LINE), JSON.stringify(all));
+      check("cmd+a selected the whole text (exactly what was typed)", all === "hello from Coder\n" + CODE_LINE, JSON.stringify(all));
 
       // ── Scroll: enough lines to scroll, back to the top, then the wheel; the feed must see it move ──
       await native.key([], "right"); // the selection collapses at the end
@@ -229,6 +262,21 @@ function runInElectron() {
       log("drag from", { x: lx, y: ly }, "to", { x: lx + 60, y: ly }, "— cmd+c: the clipboard holds", JSON.stringify(part));
       check("drag ran", dr === true, String(dr));
       check("the drag selected part of the first line", part.length >= 3 && part.length < "hello from Coder".length && "hello from Coder".startsWith(part), JSON.stringify(part));
+
+      // ── clear: select all and delete, then paste ──
+      await clipSeed();
+      const typed3 = await native.type("cleared and replaced", { clear: true }).then((v) => v, (e) => ({ error: e.message }));
+      log("type with clear answered", { method: typed3.method, error: typed3.error, field: typeof typed3.field === "string" ? typed3.field.slice(0, 80) : typed3.field });
+      const kept3 = await clipBoth();
+      check("the person's clipboard is back after the type step with clear", kept3.text === SEED && kept3.custom === "kept-type", JSON.stringify(kept3));
+      // (The checker's own reset first, as for the other read-backs: a copy right after a clipboard change can come back empty.)
+      await clipReset();
+      await native.key(["cmd"], "a");
+      await sleep(300);
+      let cleared = await copied(native);
+      if (!cleared || cleared === "(nothing copied)") { log("read-back came back", JSON.stringify(cleared), "- copying again"); await sleep(500); cleared = await copied(native); }
+      check("type with clear replaced the whole text", cleared === "cleared and replaced", JSON.stringify(cleared.slice(0, 200)));
+      check("type with clear: the field read back is exactly the new text", typed3.field === "cleared and replaced", JSON.stringify(typeof typed3.field === "string" ? typed3.field.slice(0, 200) : typed3.field));
 
       // ── Close: cmd+w, then the save sheet's "Don't Save" (or "Delete", its name for a new document), found by name ──
       await native.key(["cmd"], "w");

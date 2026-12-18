@@ -255,6 +255,24 @@ function parseKeys(text) {
   return { mods, key };
 }
 
+// ── TYPING, READ BACK (2026-12-18) ──
+const FIELD_SHOWN_MAX = 400;
+const plainText = (s) => String(s == null ? "" : s).replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ");
+/**
+ * What the type step adds to its answer, from the helper's { method, field } (computer-native.js type). Nothing when the field
+ * couldn't be read or holds the text as typed; otherwise the field's text, plainly, so the model sees a change made by the
+ * app (autocorrect, a capital letter, a length limit, a mask). A note too when pasting didn't work and it was typed key by key.
+ */
+function typedCheck(text, r) {
+  const keys = r && r.method === "keys" ? " (The field took no paste, so it was typed key by key.)" : "";
+  if (!r || typeof r.field !== "string") return keys;
+  const want = plainText(text).replace(/\n+$/, "");
+  const field = plainText(r.field);
+  if (!want || field.includes(want)) return keys;
+  const shown = field.length > FIELD_SHOWN_MAX ? field.slice(0, FIELD_SHOWN_MAX) + "…" : field;
+  return keys + " The text isn't in the field as typed: the field now shows: " + JSON.stringify(shown) + ".";
+}
+
 // ── THE TOOLS' NAMES ──
 /** The chat's tools (container/coder-computer.mjs has their definitions); the voice's copies have a 2 (the naming rule). */
 // (No screenshot tool: the screen is seen through the feed, computer-feed.js; look waits for it to change. Owner, 2026-12-17.)
@@ -262,4 +280,4 @@ const CHAT_TOOL_NAMES = Object.freeze(["look", "list_elements", "click", "double
 const VOICE_EXTRA = Object.freeze(["resume_computer"]);
 const base = (n) => String(n || "").replace(/2$/, "");
 
-module.exports = { MODES, DEFAULT_BLOCKED, MAX_APPS, SHOT_MAX_W, SHOT_MAX_H, IDLE_MS, WAIT_MS, RISKY_PAUSE_MS, ESC_GAP_MS, cleanApp, cleanApps, cleanSettings, makeSettingsStore, words, appMatches, namesOf, shownName, decide, makeGrants, makeLine, makeTakeover, makeEscTwice, riskyStep, shotSize, toScreen, toShot, rectToShot, parseKeys, CHAT_TOOL_NAMES, VOICE_EXTRA, base };
+module.exports = { MODES, DEFAULT_BLOCKED, MAX_APPS, SHOT_MAX_W, SHOT_MAX_H, IDLE_MS, WAIT_MS, RISKY_PAUSE_MS, ESC_GAP_MS, cleanApp, cleanApps, cleanSettings, makeSettingsStore, words, appMatches, namesOf, shownName, decide, makeGrants, makeLine, makeTakeover, makeEscTwice, riskyStep, shotSize, toScreen, toShot, rectToShot, parseKeys, typedCheck, FIELD_SHOWN_MAX, CHAT_TOOL_NAMES, VOICE_EXTRA, base };

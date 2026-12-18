@@ -63,6 +63,12 @@ under "Built".
 - **The Limited question (owner, 2026-12-17):** "Coder wants to use Excel. Allow?" has two answers, both for that chat
   only: Allow once (this time; it asks again next time) and Always in this chat (no more asking about that app in that
   chat). Neither adds the app to the Limited list; a new chat asks again. Plus Deny.
+- **Typing by paste (2026-12-18, owner: "paste instead of key by key"):** the type step pastes the text and puts the
+  person's clipboard back, instead of pressing keys one by one: on GitHub's real Mac the keystrokes were changed by the
+  Mac's auto-capitalization ("hello" became "Hello"), and smart quotes and autocorrect would change code the same way
+  (Open Interpreter and Agent S paste for this reason). Keys stay for shortcuts and as the fallback for a field that refuses
+  paste. The field is read back after (as browser-use and Microsoft UFO do) and the model is told plainly when it shows
+  something else. An optional clear empties the field first. Built on `helper-ccpaste-1218`.
 - Still to decide: nothing; ready to build when the owner says.
 - (old list of open items, now settled):, the glowing border while it works, one chat at
   a time.
