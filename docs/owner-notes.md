@@ -40,6 +40,9 @@ workflow-audit-1218):
   public logs show counts and shortened ids only; "delete accounts" keeps the voice samples; the deploy uses a pinned wrangler;
   delete-old-stuff needs "DELETE OLD APP", deletes listed buckets only and fails on anything left; a live deploy that doesn't
   answer fails; read-only token by default.
+- **Live test after the deploy (2026-12-18):** a GitHub-event task for a repository GitHub doesn't show you was refused by the
+  server, but the Schedule page still showed it Active with no word, and the refusal also dropped the person's other
+  GitHub-event tasks. Now the other tasks are kept and the task says "Not watched: GitHub shows you no repository …". Test GA9e.
 - **Waiting on the owner:** a signing key for agent updates; a GitHub "production" environment for the live secrets; separate
   secrets for the test copies; whether closing the window should hide the app (voice mode on); the bucket list file before
   delete-old-stuff is pressed again; a Settings screen for the computers list.

@@ -411,15 +411,16 @@ async function ghAutoRouteIn(request, env, bucket, uid, parts, { fetchFn = fetch
       if (!t) return json({ error: "Connect GitHub in Connectors first." }, 400);
       for (const r of repos) {
         const acc = await repoAccess(t.token, r, { fetchFn }).catch(() => ({ ok: false }));
-        if (!acc.ok) return json({ error: "GitHub shows you no repository " + r + ". Is Coder's GitHub App installed on it?" }, 400);
-        const full = acc.data && typeof acc.data.full_name === "string" && REPO.test(acc.data.full_name) ? acc.data.full_name : "";
-        if (!full) return json({ error: "GitHub shows you no repository " + r + ". Is Coder's GitHub App installed on it?" }, 400);
-        found.set(r, { repo: full, rid: Number(acc.data.id) > 0 ? Number(acc.data.id) : null });
+        const full = acc.ok && acc.data && typeof acc.data.full_name === "string" && REPO.test(acc.data.full_name) ? acc.data.full_name : "";
+        if (full) found.set(r, { repo: full, rid: Number(acc.data.id) > 0 ? Number(acc.data.id) : null });
       }
     }
-    s.events = tasks.map((t) => { const f = found.get(t.repo.toLowerCase()); return { id: t.id, repo: f.repo, events: t.events, checked: true, ...(f.rid ? { rid: f.rid } : {}) }; });
+    // (A repository the person can't see is left out and named back in `refused`, so the Schedule page says so on that task;
+    //  the person's other GitHub-event tasks are kept. Live test 2026-12-18: one such task made the whole list fail unseen.)
+    const refused = repos.filter((r) => !found.has(r)).map((r) => ({ repo: r, error: "GitHub shows you no repository " + r + ". Is Coder's GitHub App installed on it?" }));
+    s.events = tasks.filter((t) => found.has(t.repo.toLowerCase())).map((t) => { const f = found.get(t.repo.toLowerCase()); return { id: t.id, repo: f.repo, events: t.events, checked: true, ...(f.rid ? { rid: f.rid } : {}) }; });
     await saveState(bucket, uid, s);
-    return json({ ok: true, events: shownEvents(s) });
+    return json({ ok: true, events: shownEvents(s), ...(refused.length ? { refused } : {}) });
   }
   if (what === "post") {
     const repo = String(b.repo || ""), n = Number(b.pr);

@@ -1187,6 +1187,13 @@
     if (/^[0-7]$/.test(f[4])) return { kind: 'weekly', day: +f[4] % 7, time };
     return null;
   }
+  /** Why a GitHub-event task isn't watched (the Worker refused its repository), or "". */
+  function lscRefused(t) {
+    const list = (typeof GHA !== 'undefined' && GHA && Array.isArray(GHA.refused)) ? GHA.refused : [];
+    const repo = String((t.schedule && t.schedule.repo) || '').toLowerCase();
+    const hit = list.find((x) => x && (x.repo === repo || !x.repo));
+    return hit ? hit.error : '';
+  }
   function lscWhen(s) {
     if (!s) return '';
     if (s.kind === 'hourly') return 'Every hour' + (s.minute ? ' at :' + String(s.minute).padStart(2, '0') : '');
@@ -1278,6 +1285,7 @@
         '<button type="button" class="cd-sc-new cd-sc-runnow" data-lsc-run' + (t.running ? ' disabled' : '') + '>' + (t.running ? 'Running…' : '▷ Run now') + '</button><span class="cd-sc-active">' + (t.enabled ? 'Active' : t.completed ? 'Completed' : 'Paused') + '</span>' +
         '<button type="button" class="cd-sc-tog' + (t.enabled ? ' is-on' : '') + '" role="switch" aria-checked="' + !!t.enabled + '" aria-label="Active" data-lsc-on></button></div>' +
       '<p class="cd-sc-dsub">' + esc(t.enabled ? (t.nextRunAt ? 'Next run ' + scAt(lscNext(t)) : 'No next run') : t.ended ? 'Done: it ' + t.ended : 'Paused: scheduled runs are off') + ' · on this computer</p>' +
+      (t.schedule && t.schedule.kind === 'github' && lscRefused(t) ? '<p class="cd-sc-dsub cd-sc-refused">Not watched: ' + esc(lscRefused(t)) + '</p>' : '') +
       (t.enabled && t.nextRunAt && lscDelay(t) ? '<p class="cd-sc-dsub cd-sc-delaywhy">' + esc(lscWhen(t.schedule)) + ': it ' + esc(lscDelay(t)) + '. ' + esc(LSC_DELAY_WHY) + '</p>' : '') +
       '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' + ((t.history || []).length ? t.history.slice(0, 30).map((h, k) => histRow(h, k === 0 && !!t.running && (h.status === 'starting' || h.status === 'started'))).join('') : '<p class="cd-list-none">No runs yet. Click Run now to try it and answer any permission prompts.</p>') + '</div>' +
       '<div class="cd-sc-side">' + sec('Instructions', '<p>' + esc(t.prompt) + '</p>') + sec('Repeats', '<p>' + esc(lscWhen(t.schedule)) + (lscDelay(t) ? ' · ' + esc(lscDelay(t)) : '') + '</p>') +
@@ -1397,7 +1405,7 @@
         sel = r.task.name; form = null; await load();
       });
     };
-    const load = async () => { try { tasks = await DESKTOP_SCHED.list(); lscCacheAll(tasks); } catch (er) { tasks = []; err = 'The desktop app did not answer.'; } if ((!sel || !shown().some((t) => t.name === sel)) && shown()[0]) sel = shown()[0].name; paint(); ghaSyncEvents().catch(() => {}); };
+    const load = async () => { try { tasks = await DESKTOP_SCHED.list(); lscCacheAll(tasks); } catch (er) { tasks = []; err = 'The desktop app did not answer.'; } if ((!sel || !shown().some((t) => t.name === sel)) && shown()[0]) sel = shown()[0].name; paint(); ghaSyncEvents().then(() => { if (GHA.refused && GHA.refused.length && body.isConnected) paint(); }).catch(() => {}); };
     // (The look that keeps it up to date. While the form is open the tasks are read but the page is not drawn again.)
     const fresh = async () => {
       if (!body.isConnected) { if (lscRefresh === fresh) lscRefresh = null; clearInterval(every); return; }
@@ -14641,7 +14649,9 @@
     const tasks = list.filter((t) => t && t.enabled && t.schedule && t.schedule.kind === 'github').map((t) => ({ id: t.name, repo: t.schedule.repo, events: t.schedule.events || [] }));
     const had = (GHA.state && GHA.state.events) || [];
     if (JSON.stringify(had) === JSON.stringify(tasks)) return;
-    await call('/gh-auto/events', { method: 'POST', body: JSON.stringify({ tasks }) }).catch(() => null);
+    const r = await call('/gh-auto/events', { method: 'POST', body: JSON.stringify({ tasks }) }).catch(() => null);
+    // (A repository GitHub doesn't show the person isn't watched: the Schedule page says so on its task. 2026-12-18.)
+    GHA.refused = r && r.data && Array.isArray(r.data.refused) ? r.data.refused : r && r.status === 400 && r.data && r.data.error ? [{ repo: '', error: String(r.data.error) }] : [];
     await ghaLoad();
   }
   /** The text of a chat's last answer, once its turn has ended (null after `ms`). */

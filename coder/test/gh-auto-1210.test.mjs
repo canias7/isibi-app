@@ -191,11 +191,13 @@ test("GA9 GitHub-event Schedule tasks: the desktop's tasks are told to the Worke
 test("GA9b 2026-12-18: GitHub-event tasks only for repositories the person can see, every one checked on each save", async () => {
   const w = await world();
   const bad = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "x", repo: "someone/private-repo", events: ["issues.opened"] }] } });
-  assert.equal(bad.status, 400); assert.match(bad.data.error, /shows you no repository someone\/private-repo/);
+  assert.equal(bad.status, 200); assert.match(bad.data.refused[0].error, /shows you no repository someone\/private-repo/);
   assert.deepEqual((await w.route(["gh-auto"])).data.events, [], "nothing was saved");
-  // (Several tasks: one bad repository refuses the whole list, nothing half-saved.)
+  // (Several tasks: a repository the person can't see is left out and named in refused; the others are kept. Live test
+  //  2026-12-18: one such task made the whole list fail, unseen.)
   const mixed = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "a", repo: REPO, events: ["push"] }, { id: "b", repo: "someone/private-repo", events: ["push"] }] } });
-  assert.equal(mixed.status, 400); assert.deepEqual((await w.route(["gh-auto"])).data.events, []);
+  assert.equal(mixed.status, 200); assert.deepEqual(mixed.data.refused.map((x) => x.repo), ["someone/private-repo"]);
+  assert.deepEqual((await w.route(["gh-auto"])).data.events, [{ id: "a", repo: REPO, events: ["push"] }]);
   // (The name is kept as GitHub answers it, with the repository's number, and the index uses it.)
   const ok = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "a", repo: "ANA/Shop", events: ["push"] }] } });
   assert.equal(ok.status, 200); assert.deepEqual(ok.data.events, [{ id: "a", repo: REPO, events: ["push"] }]);
@@ -341,4 +343,10 @@ test("GA16 localGithubEvent: nothing for a repository with no switch on (no prof
   let reads = 0; const g = w.b.get; w.b.get = async (k) => { reads++; return g(k); };
   const r = await localGithubEvent(w.env, w.deps, "push", { repository: { full_name: "x/y" } });
   assert.equal(r.queued, 0); assert.equal(reads, 1);
+});
+
+test("GA9e the Schedule page says on a GitHub-event task when its repository isn't watched", () => {
+  assert.match(PAGE, /GHA\.refused = r && r\.data && Array\.isArray\(r\.data\.refused\)/);
+  assert.match(PAGE, /<p class="cd-sc-dsub cd-sc-refused">Not watched: ' \+ esc\(lscRefused\(t\)\)/);
+  assert.match(PAGE, /ghaSyncEvents\(\)\.then\(\(\) => \{ if \(GHA\.refused && GHA\.refused\.length && body\.isConnected\) paint\(\); \}\)/);
 });
