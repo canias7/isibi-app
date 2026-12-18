@@ -147,7 +147,7 @@ test("VCUT-ov the overlay: talked over mid-answer sends cancel then truncate wit
     // xAI's own cut words, when it sends them, win.
     await p.evaluate(() => window.__ev({ type: "conversation.item.truncated", item_id: "i2", content_index: 0, audio_end_ms: 500, transcript: "Alpha beta" }));
     hist = await p.evaluate(() => window.VoiceOverlay.S.history.filter((h) => h.who === "ai").map((h) => h.text));
-    assert.equal(hist[1], "Alpha beta");
+    assert.equal(hist[1], "Alpha beta\u2026", "xAI's own cut words, ending with … (live test 2026-12-18)");
 
     // Audio with no item id: nothing extra (the playback still stops).
     await p.evaluate(() => { window.__ctx.currentTime = 20; window.__ev({ type: "response.created", response: { id: "r3" } }); window.__ev({ type: "response.output_audio.delta", delta: window.__sec }); window.__ev({ type: "response.done", response: { id: "r3" } }); window.__ctx.currentTime = 20.3; });
