@@ -150,5 +150,5 @@ test("BR5 main.js follows these rules: the window's links, every handler, and wh
   }
   assert.match(main, /const plugCall = \(fn\) => allowed\(/);
   assert.match(main, /const fromVoice = \(e\) => !!voiceWin && !voiceWin\.isDestroyed\(\) && e\.sender === voiceWin\.webContents;/);
-  assert.match(main, /const allowed = \(f\) => \(e, arg\) => \{ if \(!fromApp\(e\)\) throw new Error\("not allowed"\); return f\(arg\); \};/);
+  assert.match(main, /const allowed = \(f\) => guardIpc\(fromApp, f\);/);
 });

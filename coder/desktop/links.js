@@ -91,6 +91,12 @@ function fromAppFrame(e, win) {
   try { return !!e && !!e.senderFrame && !!e.sender && e.senderFrame === e.sender.mainFrame && !!win && e.sender === win.webContents && isAppRoute(e.senderFrame.url); } catch { return false; }
 }
 
+/** An IPC handler that answers only when `check(e)` passes, with every argument the page sent (2026-12-18: it passed only
+ *  the first, so a picked branch, a GitHub token and a worktree's chat never arrived). */
+function guardIpc(check, f) {
+  return (e, ...args) => { if (!check(e)) throw new Error("not allowed"); return f(...args); };
+}
+
 /** THE MICROPHONE, FOR VOICE DICTATION ONLY (2026-12-01): a "media" request is allowed only for the microphone (never the
  *  camera or the screen), only from gofarther.dev's own top page (never a page's own link /page/..., a frame inside it, or GitHub).
  *  Everything else the site may ask: notifications and copying, as before. */
@@ -126,4 +132,4 @@ function signinIdOf(raw) {
   return m ? m[1] : "";
 }
 
-module.exports = { HOME, APP_PATHS, MORE_PATHS, isAppPath, isAppRoute, isInsideFrame, whereTo, isSigninStart, signinIdOf, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame, mayAllow, mayCheckMedia };
+module.exports = { HOME, APP_PATHS, MORE_PATHS, isAppPath, isAppRoute, isInsideFrame, whereTo, isSigninStart, signinIdOf, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame, guardIpc, mayAllow, mayCheckMedia };

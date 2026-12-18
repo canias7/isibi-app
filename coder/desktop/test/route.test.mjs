@@ -90,7 +90,7 @@ test("D9 the page may ask the app only this: start, stop or nudge the link and r
   assert.match(main, /preload: path\.join\(__dirname, "preload\.js"\) \}/);
   assert.match(main, /contextIsolation: true, sandbox: true, nodeIntegration: false/);
   assert.match(main, /const fromApp = \(e\) => fromAppFrame\(e, win\);/); // (2026-11-30: the top frame of the app's window only, local.test.mjs LD5)
-  assert.match(main, /const allowed = \(f\) => \(e, arg\) => \{ if \(!fromApp\(e\)\) throw new Error\("not allowed"\); return f\(arg\); \};/);
+  assert.match(main, /const allowed = \(f\) => guardIpc\(fromApp, f\);/);
   for (const k of ["start", "stop", "kick", "status"]) assert.match(main, new RegExp('ipcMain\\.handle\\("route:' + k + '", allowed\\('));
   assert.match(main, /ipcMain\.handle\("key:get", allowed\(\(o\) => keys\.get\(o\)\)\);/, "your key, only for the app's own pages too");
   const { isAppPage } = require("../links.js");
@@ -250,7 +250,7 @@ test("D14 your security key for Gloopy's browser (2026-11-11; Grok Bot's \"Use h
   assert.match(seen.scripts[0][0], /^\(async function signIn\(o\) \{[\s\S]*\}\)\(\{"site":"github.com","request":\{"challenge":"[A-Za-z0-9_-]+","rpId":"github.com","timeout":120000,"userVerification":"preferred","allowCredentials":\[\{"id":"abc","transports":\[\]\}\]\}\}\)$/);
   assert.equal(seen.closed, 1, "the window goes");
   assert.equal(seen.unhandled, 1);
-  assert.match(seen.made[0], /^gofarther-security-key-\d+$/, "a session kept nowhere (no persist:)");
+  assert.match(seen.made[0], /^gofarther-security-key$/, "a session kept nowhere (no persist:)");
   // Only that one page, made by the app; anything else the window asks for is not found (never fetched from the site).
   const page = await handler({ url: "https://github.com" + KEY_PATH });
   assert.equal(await page.text(), KEY_PAGE);

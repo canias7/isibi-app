@@ -69,9 +69,11 @@ async function signIn(o) {
  * THE APP'S SECURITY KEY SIGN-INS. `deps`: Electron's BrowserWindow and session, and parent (the app's own window, for
  * the small one to sit on). One at a time.
  */
+const KEY_PARTITION = "gofarther-security-key";
+
 function makeKeys(deps) {
   const { BrowserWindow, session } = deps;
-  let busy = false, n = 0;
+  let busy = false;
   return {
     get: async ({ origin, request } = {}) => {
       let ask;
@@ -79,8 +81,11 @@ function makeKeys(deps) {
       if (busy) return { error: "InvalidStateError", message: "Your key is in use for another sign-in." };
       busy = true;
       // A session of its own, kept nowhere (no cookies of the site, none left after), whose https is only this page.
-      const part = session.fromPartition("gofarther-security-key-" + ++n);
+      // (ONE, USED AGAIN, 2026-12-18: Electron never frees a session, so a new one for each sign-in stayed until the app
+      // quit. Only one sign-in runs at a time (busy), and what it held is cleared after each.)
+      const part = session.fromPartition(KEY_PARTITION);
       const at = ask.origin + KEY_PATH;
+      try { if (typeof part.protocol.isProtocolHandled === "function" && part.protocol.isProtocolHandled("https")) part.protocol.unhandle("https"); } catch { /* not handled */ }
       part.protocol.handle("https", (req) => (req.url === at ? new Response(KEY_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } }) : new Response("", { status: 404 })));
       const parent = typeof deps.parent === "function" ? deps.parent() : null;
       const win = new BrowserWindow({ width: 440, height: 250, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, show: true, title: "Use your security key", autoHideMenuBar: true,
@@ -101,9 +106,10 @@ function makeKeys(deps) {
         busy = false;
         try { if (!win.isDestroyed()) win.close(); } catch { /* gone */ }
         try { part.protocol.unhandle("https"); } catch { /* gone */ }
+        try { if (typeof part.clearStorageData === "function") await part.clearStorageData(); } catch { /* nothing kept on disk anyway */ }
       }
     },
   };
 }
 
-module.exports = { makeKeys, keyAskOf, signIn, KEY_PATH, KEY_PAGE, KEY_MS };
+module.exports = { makeKeys, keyAskOf, signIn, KEY_PARTITION, KEY_PATH, KEY_PAGE, KEY_MS };

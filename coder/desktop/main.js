@@ -10,7 +10,7 @@ const { windowBounds } = require("./window-state");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
-const { HOME, signinIdOf, isInsideApp, isSafeOutside, whereTo, fromAppFrame, mayAllow, mayCheckMedia, isAppRoute } = require("./links");
+const { HOME, signinIdOf, isInsideApp, isSafeOutside, whereTo, fromAppFrame, guardIpc, mayAllow, mayCheckMedia, isAppRoute } = require("./links");
 const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
@@ -114,7 +114,8 @@ app.userAgentFallback = app.userAgentFallback + " GoFartherDesktop/" + app.getVe
 const route = makeRoute();
 // (Only the window's own top frame, on gofarther.dev: never a frame inside it, nor any other window. 2026-11-30.)
 const fromApp = (e) => fromAppFrame(e, win);
-const allowed = (f) => (e, arg) => { if (!fromApp(e)) throw new Error("not allowed"); return f(arg); };
+// (Every argument the page sent reaches the handler: links.js guardIpc, 2026-12-18.)
+const allowed = (f) => guardIpc(fromApp, f);
 ipcMain.handle("route:start", allowed((o) => route.start(o)));
 ipcMain.handle("route:stop", allowed(() => route.stop()));
 ipcMain.handle("route:kick", allowed(() => route.kick()));

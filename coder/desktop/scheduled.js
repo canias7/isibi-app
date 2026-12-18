@@ -453,9 +453,17 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       if (t.schedule.kind === "once") {
         const due = t.schedule.at + j;
         if (t.fired || n < due) continue;
+        const before = { lastFor: t.lastFor };
         t.fired = true; t.enabled = false; t.ended = "ran once"; t.lastFor = t.schedule.at;
         if (n - due > CATCH_UP_DAYS * DAY) { log(t, { status: "skipped", why: SKIP_WHY.asleep, scheduledFor: t.schedule.at, via: "schedule" }); save(); continue; }
-        start(t, { via: "schedule", scheduledFor: t.schedule.at, catchUp: n - due > 2 * MIN });
+        const r = start(t, { via: "schedule", scheduledFor: t.schedule.at, catchUp: n - due > 2 * MIN });
+        // NOT TAKEN, NOT LOST (2026-12-18): the window could not take it (on a Mac, the app open with its window closed) or
+        // other tasks filled every place: it stays on and is tried at the next check, noted once in its history.
+        if (r && (r.skipped === SKIP_WHY.page || r.skipped === SKIP_WHY.full)) {
+          t.fired = false; t.enabled = true; t.ended = ""; t.lastFor = before.lastFor;
+          const [last, prev] = t.history || [];
+          if (last && prev && prev.status === "skipped" && prev.why === last.why && prev.scheduledFor === last.scheduledFor) t.history.shift();
+        }
         continue;
       }
       const cron = cronOf(t.schedule);
