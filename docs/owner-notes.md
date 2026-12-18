@@ -15,6 +15,35 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 2. Computer control and terminals: typing or pressing keys in a terminal is asked about every time, with the text shown (tests CS1–CS5; release notes 0.1.72).
 3. Coder's browser opens web addresses only (http, https); a file the person opens in the pane themselves still works. Tests BS1–BS4.
 
+Then the rest of the audit (58 findings in all; the owner skipped the 5 about the phone app), done by six helpers and merged
+on this branch, each with tests (worker-audit-1218, page-fixes-1218, audit-agent-1218, auditdesk-1218, auditfix-1218b,
+workflow-audit-1218):
+- **Server:** stricter checks on saved GitHub-event repositories; counts kept safely when requests arrive together; dictation
+  counted by the recording's size; the desktop's AI calls pass only the fields Coder uses and no longer risk the Worker's
+  memory; a limit per address and per hour on sign-in codes (emails outside CODER_USERS see the same screen, but nothing is
+  sent); Remote Control answers can't both win; a list and remove route for this account's computers (no Settings screen yet).
+- **No voice or dictation limits for now** (owner: "i dont want voice limit … later on i will add limits on usage"; "no limit
+  per day rn"). Use is still counted per day; the Worker variable CODER_VOICE_LIMITS=on turns the caps back on.
+- **Page:** text after a web address in answers is kept; long emails wrap on the sign-in card; a step's label is escaped; no
+  emoji; /docs follows Dark; "Open in" doesn't wrap.
+- **Agent:** computer control follows Manual (asks once per app per turn) and Auto (each step goes to the checker); deny rules
+  hold for wildcards, diff --from-file and git's rev:path forms; du/readlink/realpath outside the folder ask; background
+  request files are private (0600). The prompt suggestion stays on (owner, 2026-11-17), its tests no longer trip on it.
+- **Desktop:** the browser pane grants sites no mic, camera, location or other permission and sends nothing to other apps; the
+  voice bubble can't turn itself back on after a quick close; a voice connection ends after 30 minutes or 5 quiet minutes with
+  Always connected (talking reconnects); stops and pauses are per chat; a send or delete step is cancelled if the person took
+  the mouse during its pause (found by the Mac test button); voice can only allow the app it was just asked about; blocked
+  apps are caught by their id too; Esc twice works while pasting; cloning keeps the picked branch and the GitHub login (broken
+  since 2026-11-11); the tray icon ships with the app; file paths checked properly (other drives, links); a one-time scheduled
+  task is kept until it runs; a crashed runner answers at once.
+- **Workflows:** a desktop release is published only from main; the live deploy and the delete buttons only from main;
+  public logs show counts and shortened ids only; "delete accounts" keeps the voice samples; the deploy uses a pinned wrangler;
+  delete-old-stuff needs "DELETE OLD APP", deletes listed buckets only and fails on anything left; a live deploy that doesn't
+  answer fails; read-only token by default.
+- **Waiting on the owner:** a signing key for agent updates; a GitHub "production" environment for the live secrets; separate
+  secrets for the test copies; whether closing the window should hide the app (voice mode on); the bucket list file before
+  delete-old-stuff is pressed again; a Settings screen for the computers list.
+
 ## 2026-12-18: Voice mode live test on real Grok Voice; two bugs fixed (on a branch, needs a desktop build)
 
 Tested the desktop app's voice mode live (about 21 voice minutes, recorded on video): basics, interruptions, silence, long

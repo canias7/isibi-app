@@ -1249,7 +1249,7 @@ test("CD42 @coder in GitHub comments: only signed notifications, only connected+
   const W = readFileSync(HERE("worker.js"), "utf8");
   assert.match(W, /async scheduled\(event, env, ctx\)/);
   assert.match(readFileSync(HERE("wrangler.jsonc"), "utf8"), /"triggers": \{ "crons": \[\] \}/);
-  assert.match(readFileSync(MAIN(".github/workflows/deploy-coder.yml"), "utf8"), /CODER_GITHUB_WEBHOOK_SECRET\n\s+CODER_GITHUB_APP_PRIVATE_KEY/);
+  assert.match(readFileSync(MAIN(".github/workflows/deploy-coder.yml"), "utf8"), /CODER_GITHUB_WEBHOOK_SECRET[^\n]*\n\s+CODER_GITHUB_APP_PRIVATE_KEY/);
 });
 
 test("CD43 undo the last job: its commit is reverted and saved to the branch (no force push); Coder is told; nothing left to undo after", async () => {
