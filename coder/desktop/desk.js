@@ -26,6 +26,15 @@ const LINUX_TERMS = ["x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-
 const NAME = /^[A-Za-z0-9 ._-]{1,60}$/;
 const TERM_ID = /^[a-z0-9-]{3,60}$/;
 
+/**
+ * INSIDE THE FOLDER (2026-12-18): `p` is below `folder` (never the folder itself, its parent, or another drive on Windows,
+ * where path.relative gives an absolute path). A folder named "..foo" is inside. `P`: path.win32 or path.posix, for tests.
+ */
+function isInside(folder, p, P = path) {
+  const rel = P.relative(folder, p);
+  return !!rel && rel !== ".." && !rel.startsWith(".." + P.sep) && !P.isAbsolute(rel);
+}
+
 /** JSON with comments (launch.json "supports JSON with comments"): // and block comments and trailing commas, outside strings. */
 function parseJsonc(text) {
   let out = "", i = 0, s = String(text || "");
@@ -228,7 +237,7 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     // ATTACH: a url and no command is a server you already run.
     if (!c.runtimeExecutable && !c.program) return open ? show(c.url, folder) : { ok: true, url: c.url };
     const cwd = c.cwd ? path.resolve(folder, c.cwd.replace(/\$\{workspaceFolder\}/g, folder)) : folder;
-    if (path.relative(folder, cwd).startsWith("..")) throw new Error(name + ": cwd must be inside the folder.");
+    if (path.relative(folder, cwd) && !isInside(folder, cwd)) throw new Error(name + ": cwd must be inside the folder.");
     let port = c.port;
     if (await busy(port)) {
       if (c.autoPort === false) throw new Error("Port " + port + " is in use, and " + name + " needs that exact port (autoPort is false). Free the port and start it again.");
@@ -280,13 +289,17 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     folder = trusted(folder);
     const full = path.resolve(folder, String(file || ""));
     const rel = path.relative(folder, full);
-    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("Only a file inside the chat's folder can be opened.");
+    if (!isInside(folder, full)) throw new Error("Only a file inside the chat's folder can be opened.");
     if (!FILE_KINDS.test(full)) throw new Error("Only HTML, PDF and video files open in the Browser pane.");
     if (!exists(full)) throw new Error("There is no file " + rel + ".");
-    return require("node:url").pathToFileURL(full).href;
+    // (WHERE IT REALLY IS, 2026-12-18: a link inside the folder that points outside it is refused, as desk-files.js does.)
+    let real;
+    try { real = fs.realpathSync(full); if (!isInside(fs.realpathSync(folder), real)) real = null; } catch { throw new Error("There is no file " + rel + "."); }
+    if (!real) throw new Error("Only a file inside the chat's folder can be opened.");
+    return require("node:url").pathToFileURL(real).href;
   }
   function stopAll() { for (const id of [...terms.keys()]) termStop({ id }); for (const s of servers.values()) kill(s.child); servers.clear(); }
   return { apps, openIn, termStart, termInput, termResize, termBuffer, termStop, previewList, previewStart, previewStop, previewLog, configFor, fileUrl, stopAll, running: () => ({ terms: [...terms.keys()], servers: [...servers.keys()].map((k) => k.split("\0")[1]) }) };
 }
 
-module.exports = { makeDesk, readLaunch, parseJsonc, checkConfig, rewritePort, portBusy, EDITORS, LOCALHOST };
+module.exports = { makeDesk, isInside, readLaunch, parseJsonc, checkConfig, rewritePort, portBusy, EDITORS, LOCALHOST };

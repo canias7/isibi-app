@@ -157,5 +157,5 @@ test("ME6 wired into the app: two handlers, this site's own pages only; the brid
   assert.match(preload, /memWrite: \(o\) => ipcRenderer\.invoke\("local:memwrite", \{ folder: String\(/);
   assert.match(preload, /memDelete: \(o\) => ipcRenderer\.invoke\("local:memdelete", \{ folder: String\(/);
   // (Every handler goes through `allowed`, which refuses a page that is not the app's own.)
-  assert.match(main, /const allowed = \(f\) => \(e, arg\) => \{ if \(!fromApp\(e\)\) throw new Error\("not allowed"\);/);
+  assert.match(main, /const allowed = \(f\) => guardIpc\(fromApp, f\);/);
 });

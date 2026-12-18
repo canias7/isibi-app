@@ -223,12 +223,19 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       return { status: 404, body: { error: "not running", notRunning: true, updated: true } };
     }
     try { await r.ready; } catch (e) { return { status: 503, body: { error: String((e && e.message) || e), notRunning: true } }; }
-    if (token) r.child.send({ type: "token", model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
+    // A RUNNER THAT ENDED AFTER IT WAS READY (2026-12-18): a send to it fails, or is dropped, so the call is told at once that
+    // it is not running (503), instead of waiting CALL_MS for an answer that never comes.
+    const ended = () => ({ status: 503, body: { error: gone.get(String(chat || "")) || "Coder stopped on this computer.", notRunning: true } });
+    const open = () => runners.get(String(chat || "")) === r && r.child.connected !== false;
+    if (!open()) return ended();
+    if (token) { try { r.child.send({ type: "token", model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } }); } catch { return ended(); } }
     const id = ++r.n;
     return new Promise((ok) => {
       const t = setTimeout(() => { r.waiting.delete(id); ok({ status: 504, body: { error: "no answer" } }); }, CALL_MS);
       r.waiting.set(id, (x) => { clearTimeout(t); ok(x); });
-      r.child.send({ type: "call", id, method: method === "POST" ? "POST" : "GET", path: String(p), body: body === undefined ? null : body });
+      let sent = true;
+      try { r.child.send({ type: "call", id, method: method === "POST" ? "POST" : "GET", path: String(p), body: body === undefined ? null : body }); } catch { sent = false; }
+      if ((!sent || !open()) && r.waiting.has(id)) { clearTimeout(t); r.waiting.delete(id); ok(ended()); }
     });
   }
 
@@ -244,7 +251,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     return new Promise((ok) => {
       const t = setTimeout(() => { r.waiting.delete(id); ok(null); }, 15_000);
       r.waiting.set(id, (x) => { clearTimeout(t); ok(x && x.status === 200 ? x.body : null); });
-      try { r.child.send({ type: "call", id, method, path: p, body: body === undefined ? null : body }); } catch { clearTimeout(t); r.waiting.delete(id); ok(null); }
+      try { r.child.send({ type: "call", id, method, path: p, body: body === undefined ? null : body }); } catch { clearTimeout(t); r.waiting.delete(id); ok(null); return; }
+      if (r.child.connected === false && r.waiting.has(id)) { clearTimeout(t); r.waiting.delete(id); ok(null); }
     });
   }
   /** `from` lists the other open chats ("list") or hands one a message ("deliver", { to, text, notify, kind, fromName }). */
