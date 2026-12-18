@@ -107,14 +107,17 @@ test("VF-10 the voice says it can't change its own voice or speed (live test 202
   assert.match(read("voice-logic.js"), /You can't change your own voice, speed or volume: the person sets them with the controls under the wave\. If asked, say so in a sentence; never promise to talk slower, faster or in another voice\./);
 });
 
-test("VF-sent a request handed to the chat comes back as only sent, never done (owner's Mac: 'There it is' a second after sending)", async () => {
+test("VF-sent handing work to the chat is not doing it: the instructions say so, and the tool's answer carries no note that would stay in the talk (live tests 2026-12-18)", async () => {
   const T = require("../voice-tools.js");
   const L = require("../voice-logic.js");
   const tools = T.makeVoiceTools({ page: async () => ({ ok: true }), looks: {}, target: () => "chat-1" });
-  const r = JSON.parse(await tools.run("send_to_chat", { text: "Type hello in TextEdit." }));
-  assert.equal(r.ok, true); assert.equal(r.done, false); assert.equal(r.sent, true);
-  assert.match(r.note, /nothing of it is done yet/); assert.match(r.note, /Never say it is done, typed, added/);
-  const bad = T.makeVoiceTools({ page: async () => ({ error: "nope" }), looks: {}, target: () => "chat-1" });
-  assert.equal(JSON.parse(await bad.run("send_to_chat", { text: "x" })).done, undefined, "an error stays an error");
-  assert.match(L.INSTRUCTIONS || JSON.stringify(L), /Handing it over is not doing it/);
+  assert.deepEqual(JSON.parse(await tools.run("send_to_chat", { text: "Type hello in TextEdit." })), { ok: true });
+  assert.match(L.INSTRUCTIONS, /Handing it over is not doing it/);
+});
+
+test("VF-retell a finished report tells the voice the wait is over: say how it went, never 'sent' again (live test 2026-12-18)", () => {
+  const L = require("../voice-logic.js");
+  const t = L.retell({ kind: "answer", asked: "sleep 20", answer: "It printed finished." });
+  assert.match(t, /has come back now: it is finished/); assert.match(t, /never "sent" or "I'll tell you" again/);
+  assert.doesNotMatch(L.retell({ kind: "needs", card: { kind: "file", what: "a.txt" } }), /has come back now/, "an approval is not a finish");
 });

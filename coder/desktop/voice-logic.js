@@ -361,7 +361,7 @@
     const o = r && typeof r === "object" ? r : { text: String(r || "") };
     const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Say in a sentence what the plan would do and ask if they want it." : "A NEW STEP after anything said before, and nothing of it has been done: Coder is stopped and waiting for the person's yes or no. Your whole answer is one short question asking whether Coder may do it" + (stepQuestion(o.card) ? ", such as: " + stepQuestion(o.card) : "") + ". Never say it is done, approved, in, running or underway.")
       : o.kind === "failed" ? "Say in a sentence what went wrong and ask what to do next."
-      : "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
+      : (o.elsewhere ? "" : "Coder's report on what was sent has come back now: it is finished, so this is the moment to say how it went (never \"sent\" or \"I'll tell you\" again). ") + "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
     return "Tell the person now, in your own words: " + how + " Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say \"Coder says\", and don't announce status (never \"Coder finished its turn\" or the STATUS label)" + (o.kind === "needs" ? "." : "; lead with the result.") + "\n\n" + reportBlock(o);
   }
   /**

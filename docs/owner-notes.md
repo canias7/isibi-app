@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
+
+Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when
+it's in" (good), but when the chat finished it said the same line again instead of the result. The "only sent" note in the
+tool's answer stayed in the talk and won. Now the tool's answer has no note; the voice's instructions say handing over isn't
+doing it, and the report that comes back says the wait is over. Re-tested live: "Passed it to Coder. I'll flag you when it
+lands", then "All good: the sleep finished and it printed all good". Tests VF-sent, VF-retell.
+
 ## 2026-12-18: Screen control button in voice mode (release notes 0.1.77)
 
 Your design: a "Screen control" button under the wave, between Auto and Transcript. On (white, like Transcript), the voice uses
