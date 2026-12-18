@@ -47,3 +47,27 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   .dc-main { padding-top: 16px; }
   .dc-main h1 { font-size: 26px; }
 }
+
+/* THE DARK THEME (2026-12-18): theme-boot.js marks the page html[data-theme="dark"] when this device chose Dark in Settings;
+   the colours are the app's dark ones (coder-dark.css, made by make-dark-css.mjs from the same light colours). */
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="dark"] body { background: #2b2a27; color: #ebedef; }
+html[data-theme="dark"] a { color: #a5e8e3; }
+html[data-theme="dark"] code { background: #32312f; border-color: #4f4c47; }
+html[data-theme="dark"] body::before { background: #252525; }
+html[data-theme="dark"] .dc-top { border-bottom-color: #494642; background: #252525; }
+html[data-theme="dark"] .dc-tag { color: #a5e8e3; background: #2a2d2c; border-color: #555e5d; }
+html[data-theme="dark"] .dc-open { border-color: #53514c; background: #252525; color: #ebedef; }
+html[data-theme="dark"] .dc-open:hover { background: #2f2e2c; }
+html[data-theme="dark"] .dc-navhead { color: #8a919d; }
+html[data-theme="dark"] .dc-nav a { color: #ebedef; }
+html[data-theme="dark"] .dc-nav a:hover { background: #363431; }
+html[data-theme="dark"] .dc-nav a.dc-sub { color: #abb1ba; }
+html[data-theme="dark"] .dc-main h2 { border-top-color: #494642; }
+html[data-theme="dark"] .dc-lead { color: #bfc4cb; }
+html[data-theme="dark"] .cl-tile { stroke: rgba(255,255,255,.16); stroke-width: 2; }
+@media (max-width: 760px) {
+  html[data-theme="dark"] .dc-nav { border-bottom-color: #494642; }
+  html[data-theme="dark"] .dc-nav a.dc-sub { color: #ebedef; }
+  html[data-theme="dark"] .dc-nav a { background: #252525; border-color: #494642; }
+}

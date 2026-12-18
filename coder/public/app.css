@@ -20,7 +20,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-gate { flex: 1; display: grid; place-items: center; padding: 24px 16px; }
 .gf-card { width: 100%; max-width: 380px; background: #fff; border: 1px solid #ece8e1; border-radius: 18px; padding: 28px 26px; box-shadow: 0 1px 2px rgba(13,27,42,.04), 0 10px 30px rgba(13,27,42,.06); display: flex; flex-direction: column; gap: 12px; }
 .gf-card h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
-.gf-sub { margin: 0 0 4px; color: #6b7280; }
+.gf-sub { margin: 0 0 4px; color: #6b7280; overflow-wrap: anywhere; } /* (2026-12-18: a long email address wraps inside the card.) */
 .gf-card label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 500; margin-bottom: 10px; }
 .gf-card input { border: 1px solid #e0dbd2; border-radius: 10px; padding: 10px 12px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; outline: none; }
 .gf-card input:focus { border-color: #0d1b2a; }

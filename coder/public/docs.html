@@ -8,11 +8,13 @@
   <!-- CODER'S DOCS (the owner, 2026-11-08): their own page, linked from the landing page's top bar ("put it on the
        landing page … don't put it inside the coding"), and only the tools tested so far ("Just make the docs for what
        we have tested right now, which is the read tool. That's it."). A tool is added once its live test passes.
-       Plain HTML and CSS: no script, so it works under the page's safety rules as it is. -->
+       Plain HTML and CSS, and no script but the app's own theme-boot.js (2026-12-18), which the page's safety rules allow. -->
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" />
   <link rel="stylesheet" href="/docs.css" />
+  <!-- (2026-12-18: the Dark theme chosen in Settings, set before the page is drawn; docs.css has its dark colours.) -->
+  <script src="/theme-boot.js"></script>
 </head>
 <body>
   <header class="dc-top">

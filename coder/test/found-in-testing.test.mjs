@@ -1491,7 +1491,10 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   assert.deepEqual(sections, ["read", "write", "edit", "bash", "connectors", "tool-search", "other-chats", "styles", "scheduled", "voice"]); // (styles: output styles, 2026-12-15)
   for (const other of ["Grep", "Glob", "Web fetch", "Testing", "Next"]) assert.ok(!new RegExp("<h[1-3][^>]*>" + other + "\\b").test(page) && !page.includes(">" + other + "</a>") && !page.includes(">" + other + "</span>"), other + " is not on the page yet");
   // Plain HTML and CSS, its links all go somewhere.
-  assert.doesNotMatch(page, /<script|\son[a-z]+=|javascript:/i, "no script of any kind (script-src 'self' would refuse an inline one)");
+  // (One script file of the page's own, the theme before first paint, 2026-12-18; nothing inline, which script-src 'self' would refuse.)
+  assert.equal((page.match(/<script/gi) || []).length, 1);
+  assert.match(page, /<script src="\/theme-boot\.js"><\/script>/);
+  assert.doesNotMatch(page.replace('<script src="/theme-boot.js"></script>', ""), /<script|\son[a-z]+=|javascript:/i, "no other script (script-src 'self' would refuse an inline one)");
   assert.match(page, /<link rel="stylesheet" href="\/docs\.css" \/>/);
   for (const href of [...page.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1])) assert.ok(href.startsWith("/") || href.startsWith("https://fonts.googleapis.com/"), href + " is allowed by style-src");
   assert.match(page, /<a class="dc-open" href="\/">Open Coder<\/a>/);

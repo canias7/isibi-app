@@ -4409,13 +4409,16 @@
   function inline(s) {
     const links = [];
     const keep = (html) => '\u0000' + (links.push(html) - 1) + '\u0000';
-    let h = esc(s)
+    // (2026-12-18: NUL marks where a link or `code` was set aside, so the text's own NULs are dropped and a bare address
+    // stops at one: "https://example.com/api`v2`" keeps its `v2`.)
+    let h = esc(String(s == null ? '' : s).replace(/\u0000/g, ''))
       .replace(/\[\[(\d{1,2})\]\]\((https:\/\/[^\s)]+)\)/g, (_, n, u) => keep('<a class="cd-cite" href="' + u + '" target="_blank" rel="noopener">' + n + '</a>'))
       .replace(/\[([^\]\n]{1,200})\]\((https:\/\/[^\s)]+)\)/g, (_, txt, u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + txt + '</a>'))
       .replace(/`([^`\n]+)`/g, (_, c) => keep('<code>' + c + '</code>'))
-      .replace(/(https:\/\/[^\s<*]+[^\s<.,;:!?)*])/g, (u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'))
+      .replace(/(https:\/\/[^\s<*\u0000]+[^\s<.,;:!?)*\u0000])/g, (u) => keep('<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'))
       .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
-    return h.replace(/\u0000(\d+)\u0000/g, (_, i) => links[Number(i)]);
+    for (let n = 0; n < 3 && h.indexOf('\u0000') >= 0; n++) h = h.replace(/\u0000(\d+)\u0000/g, (_, i) => links[Number(i)] || '');
+    return h.replace(/\u0000/g, '');
   }
   // A TABLE (the audit, 2026-11-10: answers showed "| Hotel | Price |" lines as they were): a header row, a line of dashes
   // (":---:" for centred, "---:" for right), then rows; the cells formatted as the rest of the answer is.
@@ -4845,7 +4848,7 @@
     // (A GitHub connector tool's step: "GitHub · Create pull request", as a connector tool's.)
     const ghVerb = !GLOOPY && GH_STEP[e.tool] ? 'GitHub · ' + (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]) : '';
     const verbOwn = e.verb ? (state === 'run' ? e.verb.replace(/^Read$/, 'Reading').replace(/^Wrote$/, 'Writing').replace(/^Edited$/, 'Editing').replace(/^Searched/, 'Searching').replace(/^Found$/, 'Finding').replace(/^Fetched$/, 'Fetching').replace(/^Opened$/, 'Opening').replace(/^Looked at$/, 'Looking at').replace(/^Clicked$/, 'Clicking').replace(/^Hovered$/, 'Hovering').replace(/^Typed into$/, 'Typing into').replace(/^Typed$/, 'Typing').replace(/^Pressed$/, 'Pressing').replace(/^Chose in$/, 'Choosing in').replace(/^Chose$/, 'Choosing').replace(/^Scrolled$/, 'Scrolling').replace(/^Went back$/, 'Going back') : notYet || fileFailed ? presentVerb(e.verb) : e.verb) : state === 'run' ? 'Running' : notYet ? 'Run' : 'Ran';
-    const verb = ghVerb ? esc(ghVerb) : verbOwn;
+    const verb = esc(ghVerb || verbOwn); // (2026-12-18: the step's own verb is text too.)
     // WHAT A BROWSER STEP DID, said in words once it is done ("Clicked “Go”"), in place of its verb and the element's number.
     const said = r && typeof r.label === 'string' && r.label ? r.label : '';
     // A HELPER'S STEP: its name first, then what it does (live test, 2026-11-10: "Searched the web for “Rome population” ·
@@ -6653,7 +6656,7 @@
       // THE WHOLE COMPUTER (owner, 2026-11-12: "yes build all four"; Grok Bot's live view is a real browser with its tabs
       // and address bar, and a terminal): Gloopy's tabs and its terminal, then the address row, as a browser has them.
       (w.lane ? '' : webTabsHTML(w)) +
-      (w.lane || S.webTerm ? '' : w.control ? webNavHTML() : '<div class="cd-web-tools cd-web-nav cd-web-ro"><button type="button" disabled aria-label="Back">‹</button><button type="button" disabled aria-label="Forward">›</button><button type="button" disabled aria-label="Reload">↻</button><span class="cd-web-lock" aria-hidden="true">' + (/^https:/.test(w.url || '') ? '🔒' : 'ⓘ') + '</span><span class="cd-web-full" id="cdWebFull" title="' + esc(w.url || '') + '">' + esc(w.url || '') + '</span></div>') +
+      (w.lane || S.webTerm ? '' : w.control ? webNavHTML() : '<div class="cd-web-tools cd-web-nav cd-web-ro"><button type="button" disabled aria-label="Back">‹</button><button type="button" disabled aria-label="Forward">›</button><button type="button" disabled aria-label="Reload">↻</button><span class="cd-web-lock" aria-hidden="true">' + (/^https:/.test(w.url || '') ? ICON.lock.replace('width="26" height="26"', 'width="12" height="12"') : 'ⓘ') + '</span><span class="cd-web-full" id="cdWebFull" title="' + esc(w.url || '') + '">' + esc(w.url || '') + '</span></div>') +
       (S.webTerm && !w.lane ? webTermHTML(w) : '<div class="cd-web-screen' + (w.control ? ' is-you' : '') + (w.marking ? ' is-marking' : '') + '" id="cdWebScreen"' + (w.control ? ' tabindex="0" aria-label="Gloopy’s browser: click to use it, type to type into it"' : '') + '>' +
         // WHERE GLOOPY JUST ACTED (the second docs check, 2026-11-10: Grok Bot's preview shows "clicks, typing,
         // navigation"): a mark over the element of its last step, for a while.
@@ -7361,7 +7364,7 @@
   }
   function commentsHTML() {
     if (!S.comments.length) return '';
-    return '<div class="cd-chips">' + S.comments.map((c, i) => '<span class="cd-chip" title="' + esc(c.quote) + '">💬 ' + esc(c.file.split('/').pop()) + (c.line ? ':' + c.line : '') + ' — ' + esc(c.text.slice(0, 40)) + '<button type="button" data-uncomment="' + i + '" aria-label="Remove comment">×</button></span>').join('') + '</div>';
+    return '<div class="cd-chips">' + S.comments.map((c, i) => '<span class="cd-chip" title="' + esc(c.quote) + '">' + esc(c.file.split('/').pop()) + (c.line ? ':' + c.line : '') + ' — ' + esc(c.text.slice(0, 40)) + '<button type="button" data-uncomment="' + i + '" aria-label="Remove comment">×</button></span>').join('') + '</div>';
   }
 
   // PICTURES (owner, 2026-11-05, "16"): attached or pasted, made smaller first, sent with the message.
