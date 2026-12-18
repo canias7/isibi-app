@@ -118,3 +118,19 @@ test("L7 a blocked app known by its window's title is named as listed; Windows' 
   const ps = readFileSync(new URL("../computer-win.ps1", import.meta.url), "utf8");
   assert.match(ps, /if \(\$list\.Count -lt 3\) \{ Start-Sleep -Milliseconds 600; \$again = \[GfUia\.Uia\]::List/);
 });
+
+test("L8 the Mac helper: a large scroll is sent in events of at most 5 lines; no app marked frontmost is not an error", () => {
+  const { readFileSync } = require("node:fs");
+  const jxa = readFileSync(new URL("../computer-mac.jxa", import.meta.url), "utf8");
+  assert.match(jxa, /var sy = Math\.max\(-5, Math\.min\(5, dy\)\), sx = Math\.max\(-5, Math\.min\(5, dx\)\);/);
+  assert.match(jxa, /function frontProcess\(se\)[\s\S]*whose\(\{ unixId: f\.pid \}\)/);
+  assert.match(jxa, /var p = frontProcess\(se\);\n  if \(!p\) return \{ app: "", elements: \[\], web: null \};/);
+  // (The scroll's arithmetic, as the script runs it: 50 lines down → ten events of 5; 7 right → 5 and 2.)
+  const ev = [];
+  let dy = -50, dx = 0;
+  while (dy !== 0 || dx !== 0) { const sy = Math.max(-5, Math.min(5, dy)), sx = Math.max(-5, Math.min(5, dx)); ev.push([sy, sx]); dy -= sy; dx -= sx; }
+  assert.equal(ev.length, 10); assert.ok(ev.every(([y]) => y === -5));
+  const ev2 = []; dy = 0; dx = -7;
+  while (dy !== 0 || dx !== 0) { const sy = Math.max(-5, Math.min(5, dy)), sx = Math.max(-5, Math.min(5, dx)); ev2.push([sy, sx]); dy -= sy; dx -= sx; }
+  assert.deepEqual(ev2, [[0, -5], [0, -2]]);
+});

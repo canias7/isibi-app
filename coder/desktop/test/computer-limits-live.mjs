@@ -55,7 +55,8 @@ if (!process.versions.electron) {
 // ── THE FIXTURE APP ──
 const FIX_MAIN = String.raw`
 const { app, BrowserWindow, ipcMain, Menu } = require("electron");
-Menu.setApplicationMenu(null);
+// (A Mac app's cmd+v, cmd+c, cmd+a and cmd+z go through its Edit menu, as in every real app; no other menu, so F-keys reach the page.)
+Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }]) : null);
 const out = (o) => { try { process.stdout.write(JSON.stringify(o) + "\n"); } catch {} };
 let win;
 app.whenReady().then(() => {
@@ -177,8 +178,8 @@ function runInElectron() {
       // Coder's own window (the app's main window), where main.js has `win`.
       const fixW = Math.min(880, B.width - 40), fixH = 540;
       const fixAt = { x: B.x + 20, y: d.workArea.y + 40, width: fixW, height: fixH };
-      const roomBelow = B.y + B.height - (fixAt.y + fixH + 40);
-      const selfAt = roomBelow >= 130 ? { x: B.x + 30, y: fixAt.y + fixH + 40, width: 360, height: Math.min(160, roomBelow - 20) } : { x: Math.min(B.x + B.width - 330, fixAt.x + fixW + 30), y: fixAt.y, width: 300, height: 200 };
+      const roomBelow = B.y + B.height - (fixAt.y + fixH + 40), roomRight = B.x + B.width - (fixAt.x + fixW) - 14;
+      const selfAt = roomRight >= 100 ? { x: fixAt.x + fixW + 8, y: fixAt.y, width: Math.min(300, roomRight), height: 220 } : { x: B.x + 30, y: fixAt.y + fixH + 40, width: 360, height: Math.max(80, Math.min(160, roomBelow - 20)) };
       const win = new BrowserWindow({ ...selfAt, title: "Go Farther", show: true, backgroundColor: "#ff00ff", webPreferences: { sandbox: true } });
       win.loadURL("data:text/html,<body style='margin:0;background:%23ff00ff;color:%23fff;font:20px sans-serif'>Go Farther (Coder's own window)</body>");
       let compWin = null, compHelper = null, compWatching = false, compCount = 0;
@@ -436,7 +437,11 @@ function runInElectron() {
       await front();
       await act("click", toV(mid(R0.flash)));
       const le = await act("list_elements", {});
-      if (MAC) log("list_elements on the Electron fixture: the Mac helper's AXManualAccessibility answer:", (await raw.elements().catch((e) => ({ web: e.message }))).web);
+      if (MAC) {
+        log("list_elements on the Electron fixture: the Mac helper's AXManualAccessibility answer:", (await raw.elements().catch((e) => ({ web: e.message }))).web);
+        const dx = await jxa('var se = Application("System Events"); var p = se.applicationProcesses.whose({ frontmost: true })[0]; var out = []; function walk(el, d) { if (d > 12 || out.length > 80) return; var kids = []; try { kids = el.uiElements(); } catch (e) { out.push(d + " err " + e); return; } for (var i = 0; i < kids.length && out.length <= 80; i++) { var k = kids[i], r = "", n = ""; try { r = k.role(); } catch (e) {} try { n = k.name() || k.description() || ""; } catch (e) {} out.push(d + " " + r + " " + String(n).slice(0, 30)); if (r !== "AXButton") walk(k, d + 1); } } walk(p.windows[0], 1); JSON.stringify(out)');
+        log("the fixture's tree as System Events walks it (depth role name):", dx.out.trim() || dx.err);
+      }
       const leLines = le.ok ? le.text.split("\n").slice(1).filter((l) => /^\d+\. /.test(l)) : [];
       const leCount = Number((/\((\d+);/.exec(le.text || "") || [])[1]);
       log("list_elements:", leLines.length, "lines; first", leLines.slice(0, 12), "last", leLines.slice(-3));
@@ -494,23 +499,23 @@ function runInElectron() {
       await front();
       // (Text only here: the basic suite checks a second, private type of the clipboard comes back too.)
       const SEED = "the person's clipboard 42 \u00e9\u4e2d";
-      const seed = () => { clipboard.writeText(SEED); };
-      const kept = () => ({ text: clipboard.readText() });
-      seed();
-      const seedCheck = kept();
+      const seed = async () => { await clipboard.writeText(SEED); };
+      const kept = async () => ({ text: String(await clipboard.readText()) });
+      await seed();
+      const seedCheck = await kept();
       log("the seeded clipboard reads", seedCheck);
       const tMid = toV(mid(R0.t));
       async function typeCase(label, text, opts = {}) {
         await act("click", tMid);
         m = mark(); fcmd({ cmd: "set", id: "t", value: opts.start || "" }); await waitEv((e) => e.ev === "value" && e.id === "t", 2000, m);
         m = mark(); fcmd({ cmd: "focus", id: "t", end: true }); await waitEv((e) => e.ev === "focused", 2000, m);
-        seed();
+        await seed();
         m = mark();
         const [r, ms] = await time(() => act("type", { text, ...(opts.clear ? { clear: true } : {}) }));
         await sleep(400);
         const vals = since(m, (e) => e.ev === "value" && e.id === "t");
         const val = vals.length ? vals[vals.length - 1].value : opts.start || "";
-        const kp = kept();
+        const kp = await kept();
         return { r, ms, val, kp, keys: since(m, (e) => e.ev === "key") };
       }
       const clipOk = (kp) => kp.text === SEED;
@@ -557,7 +562,7 @@ function runInElectron() {
         await act("click", toV(mid(R0.np)));
         m = mark(); fcmd({ cmd: "set", id: "np", value: "" }); await waitEv((e) => e.ev === "value" && e.id === "np", 2000, m);
         m = mark(); fcmd({ cmd: "focus", id: "np" }); await waitEv((e) => e.ev === "focused", 2000, m);
-        seed();
+        await seed();
         m = mark();
         const txt = "typed by keys 123";
         const r = await act("type", { text: txt });
@@ -569,7 +574,8 @@ function runInElectron() {
         check("type into a field that refuses paste: the paste was tried and refused by the field", blocked >= 1, "pasteBlocked " + blocked);
         check("type into a field that refuses paste: falls back to keys, the field holds the text", r.ok && val === txt, JSON.stringify({ val, r: (r.text || r.error || "").slice(0, 200) }));
         check("type into a field that refuses paste: the model is told it was typed key by key", r.ok && /typed key by key/.test(r.text), (r.text || r.error || "").slice(0, 200));
-        check("type into a field that refuses paste: the person's clipboard is back", clipOk(kept()), JSON.stringify(kept()));
+        const kn = await kept();
+        check("type into a field that refuses paste: the person's clipboard is back", clipOk(kn), JSON.stringify(kn));
       }
 
       // ═════ key: shortcuts, function keys, arrows, Return, Tab, Escape, repeat, bad names ═════
@@ -577,11 +583,12 @@ function runInElectron() {
         await act("click", tMid);
         m = mark(); fcmd({ cmd: "set", id: "t", value: "abc" }); await waitEv((e) => e.ev === "value" && e.id === "t", 2000, m);
         m = mark(); fcmd({ cmd: "focus", id: "t", end: true }); await waitEv((e) => e.ev === "focused", 2000, m);
-        clipboard.writeText("(nothing copied)");
+        await clipboard.writeText("(nothing copied)");
         await act("key", { keys: MOD + "+a" });
         await act("key", { keys: MOD + "+c" });
         await sleep(300);
-        check("key " + MOD + "+a then " + MOD + "+c: the text was copied", clipboard.readText() === "abc", JSON.stringify(clipboard.readText()));
+        const copiedNow = String(await clipboard.readText());
+        check("key " + MOD + "+a then " + MOD + "+c: the text was copied", copiedNow === "abc", JSON.stringify(copiedNow));
         await act("key", { keys: "Right" });
         m = mark();
         await act("key", { keys: MOD + "+v" });
@@ -697,7 +704,7 @@ function runInElectron() {
         check("show_on_screen circle: done", r.ok, r.text || r.error);
         await sleep(600);
         const s = await overlayState();
-        const mk = s && s.marks[0];
+        const mk = s && s.marks.find((x) => x.label === "Click Ok here");
         const want = { x: mid(R0.ok).x - B.x, y: mid(R0.ok).y - B.y };
         check("show_on_screen circle: drawn round the point asked, its label shown", mk && Math.abs(mk.x + mk.w / 2 - want.x) <= 4 && Math.abs(mk.y + mk.h / 2 - want.y) <= 4 && mk.label === "Click Ok here", JSON.stringify({ mark: mk, want }));
         if (mk && !inView({ x: mk.x - 80, y: mk.y, w: mk.w + 160, h: mk.h + 40 }, s.vw, s.vh)) uiIssue(process.platform + ": the circle's label may run off the screen near an edge (ui/draw-circle.png)");
@@ -720,10 +727,14 @@ function runInElectron() {
       {
         await front();
         await act("look", {});
-        await act("list_elements", {});
+        const le3 = await act("list_elements", {});
+        const byName = /"Send"/.test(le3.text || "");
+        if (!byName) note("the pause: Send is not in list_elements here, so the steps are marked risky by the model's word instead (x, y and risky)");
+        const sendArgs = byName ? { element: "Send" } : { ...toV(mid(R0.send)), risky: "send" };
+        const delArgs = byName ? { element: "Delete permanently" } : { ...toV(mid(R0.del)), risky: "delete" };
         m = mark();
         const t0 = Date.now();
-        const p = act("click", { element: "Send" });
+        const p = act("click", sendArgs);
         await sleep(1100);
         const sc = await judgeTag("countdown-sending", "Sending in");
         await personSees("countdown-sending");
@@ -735,7 +746,7 @@ function runInElectron() {
         check("the pause: the overlay counted down with \"Sending\"", overlayLog.some((x) => x[0] === "countdown" && x[2] === "Sending" && x[1] === 3000) && sc && /Sending in [123]/.test(sc.text), sc && sc.text);
         // Stop, with the real mouse on the tag's Stop button.
         m = mark();
-        const pd = act("click", { element: "Delete permanently" });
+        const pd = act("click", delArgs);
         await sleep(900);
         const s = await overlayState();
         await judgeTag("countdown-deleting", "Deleting in");
@@ -873,10 +884,18 @@ function runInElectron() {
       {
         const blockedName = MAC ? "Keychain Access" : "Credential Manager";
         if (MAC) { const o = await sh("/usr/bin/open", ["-a", "Keychain Access"]); log("open -a Keychain Access:", o); if (o.code) log("open by path:", await sh("/usr/bin/open", ["/System/Library/CoreServices/Applications/Keychain Access.app"])); } else await ps("Start-Process control.exe -ArgumentList '/name Microsoft.CredentialManager'; 'ok'");
-        let bw = null;
-        for (let i = 0; i < 30 && !bw; i++) { await sleep(400); bw = (await raw.windows().catch(() => [])).find((w) => new RegExp(blockedName, "i").test(String(w.name) + " " + String(w.title)) && w.width > 150); }
+        let bw = null, bn = blockedName;
+        for (let i = 0; i < 30 && !bw; i++) { await sleep(400); bw = (await raw.windows().catch(() => [])).find((w) => new RegExp(bn, "i").test(String(w.name) + " " + String(w.title)) && w.width > 150); }
+        if (!bw) {
+          // (No window came: the blocked list is the person's to edit, so Calculator is put on it for this check.)
+          note(blockedName + " showed no window here; Calculator is added to the blocked list for this check");
+          settingsNow = C.cleanSettings({ mode: "full", blocked: [...C.DEFAULT_BLOCKED, "Calculator"] });
+          bn = "Calculator";
+          if (MAC) await sh("/usr/bin/open", ["-a", "Calculator"]); else await ps("Start-Process calc; 'ok'");
+          for (let i = 0; i < 30 && !bw; i++) { await sleep(400); bw = (await raw.windows().catch(() => [])).find((w) => /calculator|calc/i.test(String(w.name) + " " + String(w.title) + " " + String(w.process)) && w.width > 100); }
+        }
         log("the blocked app's window", bw, "windows now", (await raw.windows().catch(() => [])).map((w) => w.name + "/" + w.title).slice(0, 12));
-        if (check("a blocked app's window opened by the checker (" + blockedName + ")", !!bw, "")) {
+        if (check("a blocked app's window opened by the checker (" + bn + ")", !!bw, "")) {
           const lb = await act("look", {});
           const f = lb.image || (await capture({ mask: [] }));
           saveFrame("feed-4-blocked-app.jpg", lb.image);
@@ -888,7 +907,8 @@ function runInElectron() {
           const c = await act("click", toV(mid(bw)));
           check("a click on the blocked app's window: refused, not done", !c.ok && /blocked apps list/.test(c.error) && did.length === n0, c.error || c.text);
         }
-        if (MAC) await sh("/usr/bin/pkill", ["-x", "Keychain Access"]); else await ps("(New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationName -match 'Credential' } | ForEach-Object { $_.Quit() }; Get-Process | Where-Object { $_.MainWindowTitle -match 'Credential Manager' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }; 'ok'");
+        if (MAC) { await sh("/usr/bin/pkill", ["-x", "Keychain Access"]); await sh("/usr/bin/pkill", ["-x", "Calculator"]); } else await ps("Get-Process CalculatorApp, Calculator, calc, win32calc -ErrorAction SilentlyContinue | Stop-Process -Force; 'ok'"); if (!MAC) await ps("(New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationName -match 'Credential' } | ForEach-Object { $_.Quit() }; Get-Process | Where-Object { $_.MainWindowTitle -match 'Credential Manager' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }; 'ok'");
+        settingsNow = C.cleanSettings({ mode: "full" });
         comp.endTurn("lim");
       }
 

@@ -65,8 +65,15 @@ function drag(o) {
 function scroll(o) {
   mouse(MOUSE.moved, o.x, o.y, 0, 0, 0); pause(0.05);
   // CGEventCreateScrollWheelEvent2 (not the variadic one): lines; positive is up / left, so the signs flip.
-  var e = $.CGEventCreateScrollWheelEvent2(null, 1, 2, -(o.dy || 0), -(o.dx || 0), 0);
-  post(e);
+  // (In events of at most 5 lines, 2026-12-18: one event of 50 lines scrolled no further than one of 5 on GitHub's real Mac,
+  // so a large amount did nothing more.)
+  var dy = -(o.dy || 0), dx = -(o.dx || 0);
+  while (dy !== 0 || dx !== 0) {
+    var sy = Math.max(-5, Math.min(5, dy)), sx = Math.max(-5, Math.min(5, dx));
+    post($.CGEventCreateScrollWheelEvent2(null, 1, 2, sy, sx, 0));
+    dy -= sy; dx -= sx;
+    if (dy !== 0 || dx !== 0) pause(0.03);
+  }
   return true;
 }
 function usingOf(mods) { return (mods || []).map(function (m) { return USING[m]; }).filter(Boolean); }
@@ -92,7 +99,8 @@ function typeKeys(se, t) {
 /** The focused element's text (AXValue), or null: none, not text, a password field, or not readable. */
 function fieldValue(se) {
   try {
-    var p = se.applicationProcesses.whose({ frontmost: true })[0];
+    var p = frontProcess(se);
+    if (!p) return null;
     var el = p.attributes.byName("AXFocusedUIElement").value();
     if (!el) return null;
     var role = "", sub = "";
@@ -173,9 +181,17 @@ function wakeWebAccess(pid) {
     return err === 0 ? true : "AXError " + err;
   } catch (e) { return "not set: " + String(e && e.message || e).slice(0, 120); }
 }
+/** The app in front as System Events knows it; by its pid when none is marked frontmost (2026-12-18: right after an app quit,
+ *  "Invalid index" was the whole answer). Null when there is none. */
+function frontProcess(se) {
+  try { var l = se.applicationProcesses.whose({ frontmost: true }); if (l.length) return l[0]; } catch (e) { /* by pid */ }
+  try { var f = frontApp(); var q = se.applicationProcesses.whose({ unixId: f.pid }); if (q.length) return q[0]; } catch (e) { /* none */ }
+  return null;
+}
 function elements() {
   var se = Application("System Events");
-  var p = se.applicationProcesses.whose({ frontmost: true })[0];
+  var p = frontProcess(se);
+  if (!p) return { app: "", elements: [], web: null };
   var front = p.name();
   var web = null;
   try { web = wakeWebAccess(p.unixId()); if (web === true) pause(0.4); } catch (e) { web = String(e); }
