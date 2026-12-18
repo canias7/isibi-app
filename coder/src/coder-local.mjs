@@ -12,7 +12,7 @@
 // 3. A LOCAL CHAT'S RECORD: made marked where: "local", with the computer's id and name and the folder; its steps saved by the
 //    page after each turn (local-save), the same events and messages files as a cloud chat's.
 import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
-import { cacheKeyFor, MODEL_BODY_MAX } from "./coder-model-gate.mjs";
+import { cacheKeyFor, MODEL_BODY_MAX, modelCallBody } from "./coder-model-gate.mjs";
 import { goalAfter } from "../container/coder-goal.mjs";
 import { chatKind } from "../container/chat-kind.mjs";
 import { hiddenByLocal } from "../container/mcp-endpoint.mjs";
@@ -101,6 +101,36 @@ export async function handleDesktopRegister(request, env, deps) {
   return json({ ok: true, credential });
 }
 
+/**
+ * THE ACCOUNT'S DESKTOP SIGN-INS (2026-12-18): /api/coder/desktop/installs, signed in and in CODER_USERS, like every route.
+ *   GET                       { installs: [{ id, computer, at }] }  the computers whose app holds a credential, newest first
+ *   POST { remove: <id> }     { ok, installs }  that install's credential stops working at once (desktopOk reads this list);
+ *                             the app on that computer is asked to sign in again on its next call. The app's own sign-out
+ *                             sends its own id here, so a signed-out computer keeps no working credential.
+ * The list keeps MAX_INSTALLS: a computer signing in past that ends the one signed in longest ago, so the list is where the
+ * person sees which computers are signed in and ends the ones they no longer use.
+ */
+export const DESKTOP_INSTALLS_PATH = "/api/coder/desktop/installs";
+export async function handleDesktopInstalls(request, env, deps) {
+  const bucket = env && env.CODER_BUCKET;
+  if (!bucket) return err("storage is not available", 503);
+  const who = await signedIn(request, env, deps);
+  if (who.res) return who.res;
+  const key = installsKey(who.user.id);
+  const shown = (list) => (Array.isArray(list) ? list : []).filter((x) => x && INSTALL_ID.test(String(x.id))).map((x) => ({ id: x.id, computer: String(x.computer || "").slice(0, 80), at: Number(x.at) || 0 }));
+  if (request.method === "GET") {
+    try { return json({ ok: true, installs: shown(await getJson(bucket, key, [])) }); } catch (e) { return storageDown(e); }
+  }
+  if (request.method !== "POST") return err("method", 405);
+  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  const id = String((body && body.remove) || "");
+  if (!INSTALL_ID.test(id)) return err("bad install", 400);
+  try {
+    const r = await updateJson(bucket, key, (list) => { const was = Array.isArray(list) ? list : []; return was.some((x) => x && x.id === id) ? was.filter((x) => !(x && x.id === id)) : undefined; }, { fallback: [] });
+    return json({ ok: true, removed: r.wrote, installs: shown(r.value) });
+  } catch (e) { return storageDown(e); }
+}
+
 /** The day's count of a person's local AI calls; false once it is used up. */
 async function takeCall(env, bucket, uid, now) {
   const day = new Date(now).toISOString().slice(0, 10);
@@ -143,19 +173,19 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
     if (!meta || meta.where !== "local") return err("not a local chat", 403);
   } catch (e) { return storageDown(e); }
   if (Number(request.headers.get("content-length")) > MODEL_BODY_MAX) return err("that AI call is too large", 413);
-  const text = await request.text();
-  if (text.length > MODEL_BODY_MAX) return err("that AI call is too large", 413);
-  let req;
-  try { req = JSON.parse(text); } catch { return err("that AI call could not be read", 400); }
-  if (!req || typeof req !== "object" || Array.isArray(req)) return err("that AI call could not be read", 400);
+  // (THE CALL AS ITS BYTES, 2026-12-18, as Coder's machine's route has done since 2026-11-14 (coder-model-gate.mjs
+  //  modelCallBody): never made a string nor parsed whole, and only the fields the runner sends go on to xAI. Checked before
+  //  the day's count, so a call that is refused is not counted.)
+  const body = new Uint8Array(await request.arrayBuffer());
+  if (body.length > MODEL_BODY_MAX) return err("that AI call is too large", 413);
   const models = new Set([...CODER_MODELS.map((m) => m.id), coderModel(env)]);
-  if (!models.has(String(req.model || ""))) return err("not one of Coder's models", 403);
+  const made = modelCallBody(body, { models, cacheKey: await cacheKeyFor(uid + "/" + chat) });
+  if (made.error) return err(made.error, made.status);
   let left;
   try { left = await takeCall(env, bucket, uid, now); } catch (e) { return storageDown(e); }
   if (!left) return err("You have used today's local AI calls. Try again tomorrow.", 429);
-  req.prompt_cache_key = await cacheKeyFor(uid + "/" + chat);
   let r;
-  try { r = await fetchFn(CODER_ENDPOINT, { method: "POST", body: JSON.stringify(req), headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
+  try { r = await fetchFn(CODER_ENDPOINT, { method: "POST", body: made.bytes, headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
   catch { return err("xAI could not be reached", 502); }
   const pass = {};
   for (const k of ["retry-after", "x-should-retry"]) { const v = r.headers.get(k); if (v) pass[k] = v; }

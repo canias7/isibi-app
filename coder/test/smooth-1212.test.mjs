@@ -162,7 +162,7 @@ test("SM6 the Worker's local model route streams: Grok's first words are passed 
   const { env, cred } = await localRoute();
   let push = null, end = null, asked = null;
   const upstream = new ReadableStream({ start(c) { push = (t) => c.enqueue(new TextEncoder().encode(t)); end = () => c.close(); } });
-  const fetchFn = async (_u, init) => { asked = JSON.parse(init.body); return new Response(upstream, { status: 200, headers: { "content-type": "text/event-stream" } }); };
+  const fetchFn = async (_u, init) => { asked = JSON.parse(typeof init.body === "string" ? init.body : new TextDecoder().decode(init.body)); return new Response(upstream, { status: 200, headers: { "content-type": "text/event-stream" } }); };
   const req = new Request("https://gofarther.dev/api/coder/model", { method: "POST", headers: { authorization: "Bearer t", [L.DESKTOP_HEADER]: cred, "x-coder-local-chat": "local-abc1", "content-type": "application/json" }, body: JSON.stringify({ model: "grok-4.7", input: [], stream: true }) });
   const r = await L.handleLocalModel(req, env, deps(), { fetchFn });
   assert.equal(r.status, 200);
