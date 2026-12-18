@@ -211,23 +211,36 @@
    *   said; muted: the mic button; open: the bubble is up.
    * Muted: talking never connects (nothing is heard), but a report still does ("the AI can still speak").
    */
-  function makeLine({ alwaysConnected = false, quietMs = QUIET_MS } = {}) {
-    let connected = false, last = 0, always = !!alwaysConnected;
+  // LIMITS ON A PAID LINE (audit 2026-12-18): even with "Always connected", the line hangs up after ALWAYS_IDLE_MS with nothing
+  // said (the person not talking, the voice not speaking, no chat's news), and any one connection closes after LINE_MAX_MS. The bubble stays either way; talking (or a chat's news) connects
+  // again, and "Always connected" holds the line up again only from then.
+  const ALWAYS_IDLE_MS = 5 * 60_000;
+  const LINE_MAX_MS = 30 * 60_000;
+  function makeLine({ alwaysConnected = false, quietMs = QUIET_MS, alwaysIdleMs = ALWAYS_IDLE_MS, maxMs = LINE_MAX_MS } = {}) {
+    let connected = false, last = 0, always = !!alwaysConnected, since = 0, spoke = 0, parked = false;
     return {
       // (`quiet` overrides the quiet time for this step: longer while the voice may still check in, shorter after it did.)
       step({ now, talking = false, aiBusy = false, report = false, muted = false, open = true, quiet = quietMs }) {
-        if (!open) { if (connected) { connected = false; return "disconnect"; } return null; }
-        const wants = (talking && !muted) || report || (always && !muted);
+        if (!open) { parked = false; if (connected) { connected = false; return "disconnect"; } return null; }
+        const holds = always && !muted && !parked;
+        const wants = (talking && !muted) || report || holds;
         if (wants || aiBusy) last = now;
-        if (!connected) { if (wants) { connected = true; last = now; return "connect"; } return null; }
-        if (always && !muted) return null;
+        if ((talking && !muted) || aiBusy || report) spoke = now; // (someone or something said anything)
+        if (!connected) { if (wants) { connected = true; last = now; since = now; spoke = now; parked = false; return "connect"; } return null; }
+        if (now - since >= maxMs) { connected = false; parked = true; return "disconnect"; }
+        if (holds) {
+          if (!aiBusy && !talking && now - spoke >= alwaysIdleMs) { connected = false; parked = true; return "disconnect"; }
+          return null;
+        }
         if (!aiBusy && !talking && now - last >= quiet) { connected = false; return "disconnect"; }
         return null;
       },
       /** The line dropped by itself (network, the server): the next talking connects again. */
       dropped() { connected = false; },
-      setAlways(v) { always = !!v; },
+      setAlways(v) { if (always !== !!v) parked = false; always = !!v; }, // (turned on again: holds the line again)
       connected: () => connected,
+      /** Hung up by ALWAYS_IDLE_MS or LINE_MAX_MS: "Always connected" waits for talking before it holds the line again. */
+      parked: () => parked,
     };
   }
 
@@ -552,5 +565,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

@@ -675,12 +675,16 @@ ipcMain.handle("voice:state", voiceOnly(async () => {
   return { settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...(compSet().get().mode !== "none" ? VOICE_COMPUTER_DEFS : []), ...VT.XAI_TOOLS], pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: ask ? "" : voiceNote, access: ask ? { ask: true } : null, mac: process.platform === "darwin" };
 }));
 ipcMain.handle("voice:set", voiceOnly((o) => voiceSet().set(o)));
+// (A paid line only while the bubble is open: a token asked after it closed, or that arrives after, is refused. Audit 2026-12-18.)
+const VOICE_CLOSED = { error: "Voice mode is closed." };
 ipcMain.handle("voice:token", voiceOnly(async (o) => {
+  if (!voiceOpen) return VOICE_CLOSED;
   const t = await voicePage.ask("session", { model: voiceSet().get().voiceModel });
+  if (!voiceOpen) return VOICE_CLOSED;
   if (!t || !t.token) return t || { error: "Open Go Farther and sign in to use voice mode." };
   return { ...t, context: voiceContext(Array.isArray(o.history) ? o.history : voiceTx().get(), { resume: o.resume === true }), terms: voiceTerms() };
 }));
-ipcMain.handle("voice:tool", voiceOnly((o) => voiceTools.run(String(o.name || ""), String(o.args || "{}"))));
+ipcMain.handle("voice:tool", voiceOnly((o) => (voiceOpen ? voiceTools.run(String(o.name || ""), String(o.args || "{}")) : JSON.stringify(VOICE_CLOSED))));
 ipcMain.handle("voice:tts", voiceOnly((o) => voicePage.ask("tts", { text: String(o.text || "").slice(0, 600), voice: voiceSet().get().voice, speed: voiceSet().get().speed })));
 ipcMain.handle("voice:sample", voiceOnly((o) => voicePage.ask("sample", { voice: String(o.voice || "") })));
 // (A right-side pill changed: the picked chat's own setting, nobody else's.)

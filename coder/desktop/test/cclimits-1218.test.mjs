@@ -94,13 +94,15 @@ test("L5 the app's wiring: the overlay covers the whole screen on a Mac; every w
 
 test("L6 the app's own Escape presses never stop it; the person's still do", async () => {
   let t = 10_000;
+  // (The watcher sees each Escape the step presses; audit 2026-12-18: only those many are not counted.)
   const comp = R.makeComputer({ settings: () => ({ mode: "full" }), now: () => t,
-    native: { frontApp: async () => ({ name: "Notes" }), appAt: async () => ({ name: "Notes" }), windows: async () => [], key: async () => { comp.escape(t); t += 50; comp.escape(t); }, type: async () => { comp.escape(t); t += 50; comp.escape(t); return {}; } },
+    native: { frontApp: async () => ({ name: "Notes" }), appAt: async () => ({ name: "Notes" }), windows: async () => [], key: async (mods, key, repeat) => { for (let i = 0; i < (key === "escape" ? repeat - 1 : 0); i++) { comp.escape(t); t += 50; } }, type: async () => ({}) },
     capture: async () => ({ type: "jpeg", data: "AAAA", width: 100, height: 100, bounds: { x: 0, y: 0, width: 100, height: 100 } }), sleep: async () => {}, settleMs: 0 });
   await comp.act("c", "look", {});
   assert.equal((await comp.act("c", "key", { keys: "Escape", repeat: 2 })).ok, true);
   t += 100; comp.escape(t); // (the watcher sees the last one just after the step ends)
   assert.equal((await comp.act("c", "key", { keys: "Escape" })).ok, true, "two steps' Escapes in a row");
+  t += 100; comp.escape(t);
   assert.equal((await comp.act("c", "type", { text: "x" })).ok, true);
   assert.equal(comp.stopped(), null, "not stopped by its own keys");
   t += 1000; assert.equal(comp.escape(t), false); t += 300; assert.equal(comp.escape(t), true, "the person's Esc twice");

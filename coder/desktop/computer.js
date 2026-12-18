@@ -83,9 +83,13 @@ const words = (s) => String(s || "").toLowerCase().replace(/\.(app|exe)$/i, "").
 function appMatches(listed, names) {
   const want = words(listed);
   if (!want.length) return false;
+  // (Written without spaces too, audit 2026-12-18: "com.apple.keychainaccess" or "KeychainAccess" is "Keychain Access", so an
+  //  app named by its bundle id isn't let through a blocked list. Only a whole word of the name, never part of one.)
+  const squashed = want.join("");
   for (const n of Array.isArray(names) ? names : [names]) {
     const have = words(n);
     for (let i = 0; i + want.length <= have.length; i++) if (want.every((w, k) => have[i + k] === w)) return true;
+    if (want.length > 1 && (have.includes(squashed) || have.join("") === squashed)) return true;
   }
   return false;
 }

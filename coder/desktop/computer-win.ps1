@@ -24,6 +24,7 @@ public static class GfInput {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
   [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr h);
@@ -244,6 +245,12 @@ function Step($q) {
       $lnk = Get-ChildItem -Path $dirs -Filter '*.lnk' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -like "*$name*" } | Select-Object -First 1
       if ($lnk) { Start-Process -FilePath $lnk.FullName; return $true }
       throw "no app called $name on this computer"
+    }
+    'hideApp' {
+      # (An app opened that turned out to be on the blocked list, audit 2026-12-18: its window in front is minimized.)
+      $fg = [GfInput]::GetForegroundWindow(); $procId = [uint32]0; [void][GfInput]::GetWindowThreadProcessId($fg, [ref]$procId)
+      if ($procId -ne [uint32]$q.pid) { return $false }
+      [void][GfInput]::ShowWindow($fg, 6); return $true
     }
     'elements' {
       $fg = [GfInput]::GetForegroundWindow()
