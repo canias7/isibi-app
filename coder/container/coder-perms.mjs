@@ -531,6 +531,8 @@ export function commandReadOnly(cmd) {
   if (rest.some((x) => !x.quoted && /\{[^{}\s,]*(,|\.\.)[^{}\s]*\}/.test(x.raw))) return false;
   if (rest.some((x) => x.glob) && !GLOB_OK.has(prog)) return false;
   const args = rest.map((x) => x.text), line = w.map((x) => x.text).join(" "), raw = w.map((x) => x.raw).join(" ");
+  // (`--files0-from=F`: the files it reads are named inside F, so they can't be checked before it runs. 2026-12-18.)
+  if (args.some((x) => /^--files0/.test(x))) return false;
   if (NO_ARGS.has(prog)) return !args.length;
   if (EXACT.includes(line)) return true;
   if (prog === "echo") return !rest.some((x) => !x.quoted && x.raw.includes("!"));
@@ -2123,7 +2125,7 @@ export function bashUncWhy(cmds, platform = process.platform) {
   for (const c of cmds || []) for (const w of [...(c.words || []), ...(c.redirects || []).map((r) => r.target).filter(Boolean)]) if (unc(w.text) || unc(w.raw)) return BASH_UNC_WHY;
   return "";
 }
-export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf, platform = process.platform } = {}) {
+export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf, platform = process.platform, expand = null } = {}) {
   // (Bash on Always allow with Plan off: its commands run, those that change files inside the working folders too, with no
   // card; the hard checks still ask: protected paths, writes outside the working folders, dangerous removals. 2026-11-28.)
   const manual = normMode(mode) === "default";
@@ -2164,7 +2166,29 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // and a relative rule's path counts from the folder the command starts in first, Claude Code's current folder: round 4.)
   const fctx = { root: workdirs[0] || cwd, cwd, home, roots: workdirs.slice(1), sources: rules && rules.sources ? rules.sources : null, real: typeof real === "function" ? (p) => { try { return real(p) || ""; } catch { return ""; } } : null };
   const ruleFiles = [...files, ...commandFiles({ ...shadow, cmds: ruleCmds(shadow.cmds) }, { cwd, home })];
-  const fileHit = (kind) => { for (const f of ruleFiles) { const r = fileProbes(f).map((pr) => fileRuleHit(rules[kind], f.tool, pr.p, kind, { ...fctx, isDir: pr.dir })).find(Boolean); if (r) return { f, rule: r }; } return null; };
+  // WILDCARDS AGAINST THE OWNER'S READ AND EDIT RULES (2026-12-18): `cat .en?`, `head .e*` and `cat .[e]nv` name the file the
+  // shell finds, so each wildcard is matched against the files on disk (`expand`, Coder's machine: full pattern → the paths it
+  // names, or null when that can't be known), and each file it names is held to the rules. When it can't be worked out and a
+  // Read or Edit deny or ask rule exists for that kind of access, the command asks (`globUnsure`).
+  const expanded = new Map();
+  const expandOf = (f) => {
+    if (!f.glob || !f.pat) return null;
+    if (!expanded.has(f.pat)) { let got = null; if (typeof expand === "function") { try { got = expand(f.pat); } catch { got = null; } } expanded.set(f.pat, Array.isArray(got) ? got.filter((x) => typeof x === "string" && x) : null); }
+    return expanded.get(f.pat);
+  };
+  const fileHit = (kind) => {
+    for (const f of ruleFiles) {
+      const r = fileProbes(f).map((pr) => fileRuleHit(rules[kind], f.tool, pr.p, kind, { ...fctx, isDir: pr.dir })).find(Boolean);
+      if (r) return { f, rule: r };
+      const names = expandOf(f);
+      if (names) for (const p of names) { const r2 = fileRuleHit(rules[kind], f.tool, p, kind, fctx); if (r2) return { f, rule: r2 }; }
+    }
+    return null;
+  };
+  const toolRules = (kind, tool) => (rules[kind] || []).some((x) => new RegExp("^" + tool + "(\\(|$)").test(String(x).trim()));
+  const globUnsure = ruleFiles.find((f) => f.glob && (!f.pat || !expandOf(f)) && (toolRules("deny", f.tool) || toolRules("ask", f.tool))) || null;
+  // (`--files0-from=F` reads the files listed inside F: none of them can be held to a Read rule before it runs.)
+  const listUnsure = (toolRules("deny", "Read") || toolRules("ask", "Read")) && [...read.cmds, ...shadow.cmds].some((c) => (c.words || []).some((x) => /^--files0/.test(String(x.text || ""))));
   const fd = fileHit("deny");
   // (In Claude Code's own sentence for a whole command: it gave "Permission to use Bash with command cat prod.env has been
   // denied." for every way of naming the file tried, a variable, ./, a full path, < and >, head, cp, git diff and grep with
@@ -2180,6 +2204,8 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   if (a) return { verdict: "ask", rule: a.text, why: ruleAskWhy(a.text, normMode(mode)), told: askedWhy("Bash"), suggest: null, byRule: true };
   const fa = fileHit("ask");
   if (fa) return { verdict: "ask", rule: fa.rule, why: ruleAskWhy(fa.rule, normMode(mode)), told: askedWhy("Bash"), suggest: null, byRule: true };
+  if (globUnsure) return { verdict: "ask", why: GLOB_RULES_WHY(globUnsure.raw || globUnsure.path, globUnsure.tool), told: askedWhy("Bash"), suggest: null, byRule: true };
+  if (listUnsure) return { verdict: "ask", why: FILES0_RULES_WHY, told: askedWhy("Bash"), suggest: null, byRule: true };
   // (A network path asks in every mode, after the deny rules: bashUncWhy. 2026-12-07.)
   { const why = bashUncWhy([...read.cmds, ...shadow.cmds], platform); if (why) return { verdict: "ask", why, suggest: null, network: true }; }
   if (normMode(mode) === "auto") return { verdict: "allow", why: "", suggest: null };
@@ -2718,6 +2744,9 @@ function fileToolDecisionOf(tool, path, { rules = {}, root = "/", cwd = "", home
   if (wa) return { verdict: "ask", rule: wa, why: edits && mode === "auto" ? "Coder requested permissions to write to " + ccPath(p) + ", but you haven't granted it yet." : "Coder requested permissions to use " + name + ", but you haven't granted it yet." };
   return { verdict: "", rule: "", why: "" };
 }
+/** Why a wildcard asks while Read or Edit rules are set and the files it names can't be worked out (2026-12-18). */
+export const GLOB_RULES_WHY = (raw, tool) => "The files '" + String(raw) + "' names depend on wildcard expansion, and your " + (tool === "Edit" ? "Edit" : "Read") + " rules can't be checked against them before it runs.";
+export const FILES0_RULES_WHY = "This command reads the files listed in another file (--files0-from), and your Read rules can't be checked against them before it runs.";
 /** A path as Claude Code writes it in these words (its Hc): each control character as a character reference, "&#10;". */
 export const ccPath = (p) => String(p).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, (c) => "&#" + c.charCodeAt(0) + ";");
 /**
@@ -2733,13 +2762,13 @@ export function commandFiles(read, { cwd = "/", home = "" } = {}) {
     // (The program past its wrappers, as Claude Code names it: `stdbuf -o L cat x` is "cat in …".)
     const uw = unwrapped(c.words) || [];
     const name = uw[0] ? basename(uw[0].text) : w[0] ? basename(w[0].text) : "";
-    for (const a of pathArgs(c, { cwd, home })) if (a.full) out.push({ tool: "Read", path: a.full, name, how: "cmd", glob: !!a.glob, raw: a.p });
+    for (const a of pathArgs(c, { cwd, home })) if (a.full) out.push({ tool: "Read", path: a.full, name, how: "cmd", glob: !!a.glob, raw: a.p, ...(a.pat ? { pat: a.pat } : {}) });
     const fc = c.dir === false ? null : fileCommandTargets(c, c.dir === undefined ? cwd : c.dir);
     // (cp, mv and sed -i read what they change, so a Read rule on one of their files counts too.)
     if (fc) for (const p of [...fc.paths, ...(fc.maybe || [])]) if (p) for (const tool of name === "cp" && (fc.sources || []).includes(p) ? ["Read"] :  ["cp", "mv", "sed"].includes(name) ? ["Edit", "Read"] : ["Edit"]) out.push({ tool, path: p.replace(/\/\*$/, ""), name, how: "cmd", glob: /\/\*$/.test(p) });
   }
-  for (const x of read.reads || []) if (x.path && !x.expand) out.push({ tool: "Read", path: x.path, name: "", how: "in", glob: !!x.glob });
-  for (const x of read.writes || []) if (x.path && !x.expand) out.push({ tool: "Edit", path: x.path, name: x.via === "tee" ? "tee" : "", how: x.via === "tee" ? "tee" : "out", glob: !!x.glob });
+  for (const x of read.reads || []) if (x.path && !x.expand) out.push({ tool: "Read", path: x.path, name: "", how: "in", glob: !!x.glob, ...(x.glob ? { pat: x.path } : {}) });
+  for (const x of read.writes || []) if (x.path && !x.expand) out.push({ tool: "Edit", path: x.path, name: x.via === "tee" ? "tee" : "", how: x.via === "tee" ? "tee" : "out", glob: !!x.glob, ...(x.glob ? { pat: x.path } : {}) });
   return out;
 }
 /** The paths to try a rule on for one file: itself, and for a wildcard the folder before it, and anything in that folder. */
@@ -2804,9 +2833,14 @@ function placeArgs(listed, args, dir, home) {
     // (A short path where the folder is not known, after a cd in ( … ), a function or $( … ): that cd is checked on its own;
     // `updir` when the path climbs with `..`, so it could leave the project from there.)
     if (dir === false && !text.startsWith("/") && !(text === "~" || text.startsWith("~/"))) { out.push({ p, unknownDir: true, updir: /(^|\/)\.\.(\/|$)/.test(text) }); continue; }
-    const base = g >= 0 ? (text.slice(0, g).replace(/\/[^/]*$/, "") || (text.startsWith("/") ? "/" : ".")) : text;
+    // (The folder before the wildcard: `.en?` is in "." itself, not in a folder ".en". 2026-12-18.)
+    const head = g >= 0 ? text.slice(0, g) : "";
+    const base = g >= 0 ? (head.includes("/") ? head.slice(0, head.lastIndexOf("/")) || "/" : ".") : text;
     const full = base.startsWith("/") ? normalPath(base) : base === "~" || base.startsWith("~/") ? (home ? normalPath(home + base.slice(1)) : "") : dir === false ? "" : normalPath(dir + "/" + base);
-    out.push({ p, full, glob: g >= 0 });
+    // (`pat`: a wildcard's whole pattern from its folder on, for matching it against the files there. 2026-12-18.)
+    const cut = g >= 0 ? text.slice(0, g).lastIndexOf("/") : -1;
+    const pat = g >= 0 && full ? (full === "/" ? "" : full) + "/" + (cut >= 0 ? text.slice(cut + 1) : text) : "";
+    out.push({ p, full, glob: g >= 0, ...(pat ? { pat } : {}) });
   }
   return out;
 }
@@ -2951,7 +2985,7 @@ export function dirsText(dirs) {
   return d.length <= 5 ? d.map(q).join(", ") : d.slice(0, 5).map(q).join(", ") + ", and " + (d.length - 5) + " more";
 }
 /** What each command whose paths Claude Code checks may do in the working folders (its own table, 2.1.322). */
-export const PATH_VERBS = { cd: "change directories to", ls: "list files in", find: "search files in", mkdir: "create directories in", touch: "create or modify files in", rm: "remove files from", rmdir: "remove directories from", mv: "move files to/from", cp: "copy files to/from", cat: "concatenate files from", head: "read the beginning of files from", tail: "read the end of files from", sort: "sort contents of files from", uniq: "filter duplicate lines from files in", wc: "count lines/words/bytes in files from", cut: "extract columns from files in", paste: "merge files from", column: "format files from", tr: "transform text from files in", file: "examine file types in", stat: "read file stats from", diff: "compare files from", awk: "process text from files in", gawk: "process text from files in", mawk: "process text from files in", nawk: "process text from files in", strings: "extract strings from files in", hexdump: "display hex dump of files from", od: "display octal dump of files from", base64: "encode/decode files from", nl: "number lines in files from", tac: "read files (reversed) from", man: "read manual page files from", rev: "read files (reversed lines) from", fold: "wrap lines of files from", expand: "convert tabs in files from", unexpand: "convert spaces in files from", fmt: "reformat files from", comm: "compare files from", cmp: "compare files from", pr: "paginate files from", numfmt: "reformat numbers in files from", tsort: "sort files from", grep: "search for patterns in files from", egrep: "search for patterns in files from", fgrep: "search for patterns in files from", rg: "search for patterns in files from", sed: "edit files in", git: "access files with git from", jq: "process JSON from files in", sha256sum: "compute SHA-256 checksums for files in", sha1sum: "compute SHA-1 checksums for files in", md5sum: "compute MD5 checksums for files in", tee: "write to files in" };
+export const PATH_VERBS = { cd: "change directories to", ls: "list files in", find: "search files in", mkdir: "create directories in", touch: "create or modify files in", rm: "remove files from", rmdir: "remove directories from", mv: "move files to/from", cp: "copy files to/from", cat: "concatenate files from", head: "read the beginning of files from", tail: "read the end of files from", sort: "sort contents of files from", uniq: "filter duplicate lines from files in", wc: "count lines/words/bytes in files from", cut: "extract columns from files in", paste: "merge files from", column: "format files from", tr: "transform text from files in", file: "examine file types in", stat: "read file stats from", du: "estimate file space usage in", readlink: "read symbolic links in", realpath: "resolve paths in", diff: "compare files from", awk: "process text from files in", gawk: "process text from files in", mawk: "process text from files in", nawk: "process text from files in", strings: "extract strings from files in", hexdump: "display hex dump of files from", od: "display octal dump of files from", base64: "encode/decode files from", nl: "number lines in files from", tac: "read files (reversed) from", man: "read manual page files from", rev: "read files (reversed lines) from", fold: "wrap lines of files from", expand: "convert tabs in files from", unexpand: "convert spaces in files from", fmt: "reformat files from", comm: "compare files from", cmp: "compare files from", pr: "paginate files from", numfmt: "reformat numbers in files from", tsort: "sort files from", grep: "search for patterns in files from", egrep: "search for patterns in files from", fgrep: "search for patterns in files from", rg: "search for patterns in files from", sed: "edit files in", git: "access files with git from", jq: "process JSON from files in", sha256sum: "compute SHA-256 checksums for files in", sha1sum: "compute SHA-1 checksums for files in", md5sum: "compute MD5 checksums for files in", tee: "write to files in" };
 /** A read (or cd) of a path outside the working folders: "cat in '/etc/hostname' was blocked. For security, …". */
 export const blockedWhy = (cmd, path, dirs) => cmd + " in '" + path + "' was blocked. For security, Coder may only " + (PATH_VERBS[cmd] || "access files in") + " the allowed working directories for this session: " + dirsText(dirs) + ".";
 /** A write outside them: "rm in '/tmp/x' needs approval. …", "Output redirection to '/tmp/x' needs approval. …". */
@@ -3047,8 +3081,25 @@ function patternPaths(e, valued, dflt = []) {
   }
   return out.length ? out : dflt;
 }
-const GREP_VALUED = new Set(["-e", "--regexp", "-f", "--file", "--exclude", "--include", "--exclude-dir", "--include-dir", "-m", "--max-count", "-A", "--after-context", "-B", "--before-context", "-C", "--context"]);
-const grepPaths = (e) => { const r = patternPaths(e, GREP_VALUED); return !r.length && e.some((x) => ["-r", "-R", "--recursive"].includes(x)) ? ["."] : r; };
+const GREP_VALUED = new Set(["-e", "--regexp", "-f", "--file", "--exclude", "--include", "--exclude-dir", "--include-dir", "--exclude-from", "-m", "--max-count", "-A", "--after-context", "-B", "--before-context", "-C", "--context"]);
+/**
+ * THE FILES NAMED BY LONG OPTIONS (2026-12-18): `--from-file=F`, `--to-file F`, `--exclude-from=F`, `--files0-from=F` read F.
+ * GNU programs take any unambiguous start of a long option (`--from=F`), so a start of four characters or more counts.
+ */
+const longOptValues = (e, names) => {
+  const out = [];
+  for (let k = 0; k < e.length; k++) {
+    const h = e[k];
+    if (typeof h !== "string") continue;
+    if (h === "--") break;
+    if (!h.startsWith("--") || h.length < 4) continue;
+    const q = h.indexOf("="), n = q > 0 ? h.slice(0, q) : h;
+    if (n.length < 4 || !names.some((x) => x.startsWith(n))) continue;
+    if (q > 0) out.push(h.slice(q + 1)); else if (e[k + 1] !== undefined) { out.push(e[k + 1]); k++; }
+  }
+  return out.filter((x) => x !== "");
+};
+const grepPaths = (e) => { const r = [...patternPaths(e, GREP_VALUED), ...longOptValues(e, ["--exclude-from"])]; return !r.length && e.some((x) => ["-r", "-R", "--recursive"].includes(x)) ? ["."] : r; };
 const awkPaths = (e) => {
   const valued = new Set(["-F", "--field-separator", "-v", "--assign", "-e", "--source"]), progs = new Set(["-f", "--file", "-E", "--exec"]);
   const out = [];
@@ -3071,6 +3122,21 @@ const awkPaths = (e) => {
   return out;
 };
 const NOT_FILES = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"]);
+/** The git subcommands that print a file's text from history. */
+const GIT_HISTORY_READERS = new Set(["show", "log", "blame", "cat-file", "whatchanged"]);
+/**
+ * The path in a git object name (2026-12-18): `HEAD:src/a.js` and `main~2:a.js` give the part after the first colon, `:a.js`
+ * and `:0:a.js` the index's file; `:/text` (a commit found by its message) and `rev:` (the top folder's listing) give none. A
+ * word with no colon is a path only when `plain`.
+ */
+function gitRevPath(x, plain) {
+  if (typeof x !== "string" || !x || x === "-") return "";
+  if (URLISH.test(x)) return "";
+  if (/^:[/!]/.test(x)) return "";
+  const m = /^:[0-3]:(.*)$/.exec(x) || /^[^:]*:(.*)$/.exec(x);
+  if (m) return m[1];
+  return plain ? x : "";
+}
 const READ_PATHS = {
   cd: (e) => { const n = posArgs(e); if (!n.length) return e.at(-1) === "-" ? ["-"] : ["~"]; return [n[0]]; },
   ls: (e) => { const n = posArgs(e); return n.length ? n : ["."]; },
@@ -3087,11 +3153,15 @@ const READ_PATHS = {
     }
     return out.length ? out : ["."];
   },
-  mkdir: posArgs, touch: posArgs, rm: posArgs, rmdir: posArgs, mv: posArgs, cp: posArgs, cat: posArgs, head: posArgs, tail: posArgs, sort: posArgs, uniq: posArgs, wc: posArgs,
+  mkdir: posArgs, touch: posArgs, rm: posArgs, rmdir: posArgs, mv: posArgs, cp: posArgs, cat: posArgs, head: posArgs, tail: posArgs, sort: posArgs, uniq: posArgs, wc: (e) => [...posArgs(e), ...longOptValues(e, ["--files0-from"])],
   cut: optionAware({ booleanShort: "nswz", valuedShort: "bcdf", booleanLong: new Set(["--complement", "--only-delimited", "--zero-terminated"]), valuedLong: new Set(["--bytes", "--characters", "--delimiter", "--fields", "--output-delimiter"]) }),
   paste: optionAware({ booleanShort: "sz", valuedShort: "d", booleanLong: new Set(["--serial", "--zero-terminated"]), valuedLong: new Set(["--delimiters"]) }),
   column: optionAware({ booleanShort: "txdemLJhV", valuedShort: "cosNOClEHRTWrip", booleanLong: new Set(["--table", "--fillrows", "--table-noheadings", "--table-header-repeat", "--table-maxout", "--keep-empty-lines", "--json"]), valuedLong: new Set(["--separator", "--output-separator", "--output-width", "--table-name", "--table-order", "--table-column", "--table-columns", "--table-columns-limit", "--table-noextreme", "--table-hide", "--table-right", "--table-truncate", "--table-wrap", "--tree", "--tree-id", "--tree-parent"]) }),
-  file: posArgs, stat: posArgs, diff: posArgs, awk: awkPaths, gawk: awkPaths, mawk: awkPaths, nawk: awkPaths, strings: posArgs, hexdump: posArgs, od: posArgs, base64: posArgs, nl: posArgs, sha256sum: posArgs, sha1sum: posArgs, md5sum: posArgs,
+  // (diff's --from-file and --to-file, du's and wc's --files0-from, du's --exclude-from and -X: files they read. du, readlink and
+  //  realpath: their paths are checked against the working folders as ls's are. 2026-12-18.)
+  du: (e) => [...posArgs(e), ...longOptValues(e, ["--files0-from", "--exclude-from"]), ...optionValues(e, "X", [])],
+  readlink: posArgs, realpath: posArgs,
+  file: posArgs, stat: posArgs, diff: (e) => [...posArgs(e), ...longOptValues(e, ["--from-file", "--to-file"])], awk: awkPaths, gawk: awkPaths, mawk: awkPaths, nawk: awkPaths, strings: posArgs, hexdump: posArgs, od: posArgs, base64: posArgs, nl: posArgs, sha256sum: posArgs, sha1sum: posArgs, md5sum: posArgs,
   tee: (e) => posArgs(e).filter((x) => !NOT_FILES.has(x)),
   tr: (e) => { const del = e.some((x) => x === "-d" || x === "--delete" || (x.startsWith("-") && x.includes("d"))); return posArgs(e).slice(del ? 1 : 2); },
   grep: grepPaths, egrep: grepPaths, fgrep: grepPaths,
@@ -3170,11 +3240,27 @@ const READ_PATHS = {
     const sub = e[k], rest = e.slice(k + 1);
     const out = base ? [base] : [];
     if (sub === "grep") { const g = patternPaths(rest, new Set(["-e", "--regexp", "-f", "--file", "-A", "--after-context", "-B", "--before-context", "-C", "--context", "-m", "--max-count", "--max-depth", "--threads"])); return [...out, ...(g.length ? g.map(at) : [])]; }
+    // (show, log, blame, cat-file and whatchanged print a file's text from git's history: `git show HEAD:.env`, `git show :.env`,
+    //  `git cat-file -p HEAD:.env`, `git log -p -- .env`. The path part of each `rev:path` word, each word after `--`, and for all
+    //  but cat-file each plain word (a word that is a commit's name instead is checked as a path inside the folder, which is
+    //  harmless). An option's value is skipped by the subcommand's own table. 2026-12-18.)
+    if (GIT_HISTORY_READERS.has(sub)) {
+      const flags = (GIT["git " + sub] && GIT["git " + sub].flags) || {};
+      let dd = false;
+      for (let i = 0; i < rest.length; i++) {
+        const x = rest[i];
+        if (!dd && x === "--") { dd = true; continue; }
+        if (!dd && x.startsWith("-") && x !== "-") { const q = x.indexOf("="); const t = flags[q > 0 ? x.slice(0, q) : x]; if (q < 0 && (t === "string" || t === "number")) i++; continue; }
+        const p = dd ? x : gitRevPath(x, sub !== "cat-file");
+        if (p) { const y = at(p); if (!NOT_FILES.has(y)) out.push(y); }
+      }
+      return out;
+    }
     if (sub !== "diff") return out;
     // (Every word after diff that is no option, as Claude Code's own rule: `git diff --no-index /dev/null .env` prints .env,
-    // and got past a Read deny rule on it. Bash docs pass 9.)
+    // and got past a Read deny rule on it. Bash docs pass 9. A `rev:path` word gives its path too, 2026-12-18.)
     let dd = false;
-    for (const x of rest) { if (!dd && x === "--") { dd = true; continue; } if (dd || x === "-" || !x.startsWith("-")) { const y = at(x); if (!NOT_FILES.has(y)) out.push(y); } }
+    for (const x of rest) { if (!dd && x === "--") { dd = true; continue; } if (dd || x === "-" || !x.startsWith("-")) { const y = at(x); if (!NOT_FILES.has(y)) out.push(y); const rp = dd ? "" : gitRevPath(x, false); if (rp) out.push(at(rp)); } }
     return out;
   },
 };

@@ -2880,6 +2880,8 @@ export const MEM_ROOT = "/srv/coder-memory";
 export const gitDirFor = (dir, gitRoot = GIT_ROOT) => join(gitRoot, basename(dir));
 // The AI's user, as the owner its files are handed to (unset in tests).
 const DEV = Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null;
+/** A big tool request's file in the background folder (`@REQUEST`): readable by its owner only. 2026-12-18. */
+export const REQUEST_FILE_MODE = 0o600;
 
 // ── THE PROJECT FOLDER, CHECKED BEFORE ROOT TOUCHES IT ───────────────────────
 // THE AUDIT (2026-11-06): /work used to belong to `dev`, so the AI's commands
@@ -8110,8 +8112,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             // failed at once, "ENOENT: no such file or directory, open '…/req-….json'", and never ran.)
             await mkdir(bgDir, { recursive: true });
             const f = join(bgDir, "req-" + randomUUID() + ".json");
-            const fh = await open(f, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
-            try { await fh.writeFile(payload); } finally { await fh.close(); }
+            // (Owner-only, 0600: the request can hold a hook's headers or a file's whole text. On a machine where Coder's server runs
+            //  as root and the tool as the AI's user, the file is given to that user so the tool can still read it. 2026-12-18.)
+            const fh = await open(f, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, REQUEST_FILE_MODE);
+            try {
+              if (DEV && typeof process.getuid === "function" && process.getuid() === 0) await fh.chown(DEV.uid, DEV.gid).catch(() => {});
+              await fh.writeFile(payload);
+            } finally { await fh.close(); }
             // (As one word of the shell: on a Windows computer the path holds backslashes, which bash would take away, and often
             // a space, the person's name. Inside a hook's own quotes it goes as it is. 2026-12-05.)
             command = command.includes("'@REQUEST'") ? command.replace("@REQUEST", "@" + f) : command.replace("@REQUEST", shArg("@" + (WIN ? f.replace(/\\/g, "/") : f)));
@@ -8469,7 +8476,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         chatNews: () => chatInboxOf(project).take(),
         chats: chatTools(project, t),
         // (Computer control's steps for this chat, when it is on: coder-computer.mjs. The chat's name goes on the tag.)
-        ...(compState && (compState.mode === "limited" || compState.mode === "full") ? { computer: { mode: compFeed, act: (name, args) => COMPUTER.act(name, args, (CHAT_META.get(project) || {}).name || ""), grant: (app, scope) => COMPUTER.grant(app, scope), ...(typeof COMPUTER.watch === "function" ? { watch: (fn) => { const st = COMPUTER.watch(fn); compWatches.add(st); return () => { compWatches.delete(st); if (typeof st === "function") st(); }; } } : {}) } } : {}),
+        ...(compState && (compState.mode === "limited" || compState.mode === "full") ? { computer: { mode: compFeed, gate: compState.gate === true, act: (name, args, _label, more) => COMPUTER.act(name, args, (CHAT_META.get(project) || {}).name || "", more), grant: (app, scope) => COMPUTER.grant(app, scope), ...(typeof COMPUTER.watch === "function" ? { watch: (fn) => { const st = COMPUTER.watch(fn); compWatches.add(st); return () => { compWatches.delete(st); if (typeof st === "function") st(); }; } } : {}) } } : {}),
         // (A local chat's send_user_file: the desktop app is told the paths it may open for this chat. 2026-12-17.)
         ...(LOCAL && FILE_SENT ? { sentFiles: async (paths) => FILE_SENT(project, paths) } : {}),
         // (Whether a message of the owner's waits, without taking it: a running page fetch or search moves to the background. Batch 8 WF4.)

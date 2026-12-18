@@ -18,6 +18,9 @@ import * as S from "../container/server.mjs";
 import { localSystem, localTools, localTool, localGitRecipes, localHelperText, LOCAL_BROWSER_OFF, CODER_TOOLS, CODER_SYSTEM, LOCAL_GIT_RECIPES } from "../container/coder-agent.mjs";
 import { AGENT_TYPES, SEND_MESSAGE_TOOL, WORKFLOW_TOOL } from "../container/coder-agents.mjs";
 import { scratchFrom } from "../container/coder-tools.mjs";
+// (The end-of-turn next-message suggestion is its own model call, on unless CODER_ENABLE_PROMPT_SUGGESTION is "false": the stub answers it
+//  apart, so it never takes a scripted step. 2026-12-18.)
+const isSuggestReq = (req) => { const m = req && Array.isArray(req.messages) ? req.messages[req.messages.length - 1] : null; return !!(m && typeof m.content === "string" && m.content.startsWith("(Note from Coder's app, not the owner: do not answer or use any tool. Write only the message the owner")); };
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -47,7 +50,7 @@ const baseEnv = (more = {}) => ({ PATH: process.env.PATH, HOME: "/wrong/home", S
 async function runner(c, steps, more = {}, env = {}) {
   const sent = [];
   let i = 0;
-  const send = async (req) => { if (/safety checker of Coder's auto mode/.test(JSON.stringify(req.messages || []))) return say('{"decision":"allow"}'); sent.push(JSON.stringify(req)); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s; };
+  const send = async (req) => { if (isSuggestReq(req)) return say("NONE"); if (/safety checker of Coder's auto mode/.test(JSON.stringify(req.messages || []))) return say('{"decision":"allow"}'); sent.push(JSON.stringify(req)); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s; };
   const r = await RUN.makeLocalRunner({ folder: c.proj, send, home: c.home, login: {}, env: baseEnv(env), platform: "linux", ...more });
   return { r, sent };
 }

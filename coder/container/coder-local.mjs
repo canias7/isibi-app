@@ -669,7 +669,8 @@ export function computerAsker(send, { actMs = 11 * 60_000, ms = 20_000 } = {}) {
         return () => { if (watchers.delete(fn) && !watchers.size) ask("unwatch").catch(() => {}); };
       },
       state: () => ask("state"),
-      act: (name, args, label = "") => ask("act", { name, args, label }),
+      // (`more`: { gate, passed }, the chat's permission mode holding a step that acts: coder-computer.mjs computerCall.)
+      act: (name, args, label = "", more = null) => ask("act", { name, args, label, ...(more && (more.gate === "manual" || more.gate === "auto") ? { gate: more.gate, passed: Array.isArray(more.passed) ? more.passed : [] } : {}) }),
       grant: (app, scope) => ask("grant", { app, scope }),
       endTurn: () => ask("endTurn").catch(() => false),
       resume: () => ask("resume").catch(() => false),

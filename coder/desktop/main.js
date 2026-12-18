@@ -810,12 +810,13 @@ async function computerForChat({ chat, op, args, push }) {
   // (LIVE VIDEO: the screen feed's frames streamed to this chat's runner while its model watches; computer-feed.js.)
   if (op === "watch") { if (!compViewers.has(chat) && typeof push === "function") compViewers.set(chat, comp().watch((f) => push({ type: f.type, data: f.data, width: f.width, height: f.height, seq: f.seq }))); return true; }
   if (op === "unwatch") { const st = compViewers.get(chat); compViewers.delete(chat); if (st) st(); return true; }
-  if (op === "state") { const s = compSet().get(); return { mode: s.mode, apps: s.apps, platform: process.platform, supported: process.platform === "darwin" || process.platform === "win32" }; }
+  // (`gate`: this app holds acting steps for the chat's permission mode, computer-run.js act's ctx.gate. 2026-12-18.)
+  if (op === "state") { const s = compSet().get(); return { mode: s.mode, apps: s.apps, platform: process.platform, supported: process.platform === "darwin" || process.platform === "win32", gate: true }; }
   if (op === "forget") { const st = compViewers.get(chat); compViewers.delete(chat); if (st) st(); if (compCtl) compCtl.forget(chat); return true; }
   if (op === "endTurn") { if (compCtl) compCtl.endTurn(chat); return true; }
   if (op === "resume") return compCtl ? compCtl.resume(chat) : false;
   if (op === "grant") return comp().grant(chat, String(a.app || ""), a.scope === "chat" ? "chat" : "once");
-  if (op === "act") return comp().act(chat, String(a.name || ""), a.args && typeof a.args === "object" ? a.args : {}, { label: String(a.label || "").slice(0, 80) });
+  if (op === "act") return comp().act(chat, String(a.name || ""), a.args && typeof a.args === "object" ? a.args : {}, { label: String(a.label || "").slice(0, 80), ...(a.gate === "manual" || a.gate === "auto" ? { gate: a.gate, passed: Array.isArray(a.passed) ? a.passed.map(String).slice(0, 4) : [] } : {}) });
   throw new Error("not a computer step");
 }
 const fromCompWin = (e) => !!compWin && !compWin.isDestroyed() && e.sender === compWin.webContents;

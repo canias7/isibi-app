@@ -13,6 +13,9 @@ const HERE = (p) => new URL("../" + p, import.meta.url);
 const A = await import("../container/coder-agent.mjs");
 const Q = await import("../container/coder-askuser.mjs");
 const H = await import("../container/coder-hooks.mjs");
+// (The end-of-turn next-message suggestion is its own model call, on unless CODER_ENABLE_PROMPT_SUGGESTION is "false": the stub answers it
+//  apart, so it never takes a scripted step. 2026-12-18.)
+const isSuggestReq = (req) => { const m = req && Array.isArray(req.messages) ? req.messages[req.messages.length - 1] : null; return !!(m && typeof m.content === "string" && m.content.startsWith("(Note from Coder's app, not the owner: do not answer or use any tool. Write only the message the owner")); };
 const call = (name, args, id = "c1") => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 
@@ -281,7 +284,7 @@ test("AQ8 Coder's machine: the step waits on the question card; /answer takes th
   const root = await mkdtemp(join(tmpdir(), "coder-root-")), mem = await mkdtemp(join(tmpdir(), "coder-mem-")), git = await mkdtemp(join(tmpdir(), "coder-git-")), bgr = await mkdtemp(join(tmpdir(), "coder-bgr-"));
   let n = 0;
   const steps = [say("", [call("ask_user", { questions: [DB] }, "q1")]), say("Done."), say("", [call("ask_user", { questions: [DB] }, "q2")]), say("Done again.")];
-  const srv = http.createServer(createApp({ root, memRoot: mem, gitRoot: git, bgRoot: bgr, send: async () => steps[Math.min(n++, steps.length - 1)] }));
+  const srv = http.createServer(createApp({ root, memRoot: mem, gitRoot: git, bgRoot: bgr, send: async (req) => (isSuggestReq(req) ? { message: { content: "NONE" } } : steps[Math.min(n++, steps.length - 1)]) }));
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const base = "http://127.0.0.1:" + srv.address().port;
   const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json());
@@ -593,4 +596,9 @@ test("NIY5 the waiting line under a question card: no yellow fill, a dark rule o
   assert.doesNotMatch(rule, /#fdf1d8|#e8a10c/);
   assert.match(css, /\.cd-ask-hint\{color:#888\}/);
   assert.ok(ui.includes(`const ASK_NEEDS = '<span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span>';`));
+});
+
+test("AQ-suggest the test stubs know the next-message suggestion's request by its words", () => {
+  assert.ok(isSuggestReq({ messages: [{ role: "user", content: A.SUGGEST_ASK }] }));
+  assert.ok(!isSuggestReq({ messages: [{ role: "user", content: "hello" }] }));
 });
