@@ -311,6 +311,9 @@ function runInElectron() {
         const t = document.getElementById('txt'); const edge = getComputedStyle(document.querySelector('.edge'));
         return { tag: r('tag'), txt: r('txt'), stop: r('stop'), resume: r('resume'), wait: r('wait'), text: document.getElementById('tag').innerText.replace(/\\s+/g, ' ').trim(), waitText: document.getElementById('wait').textContent, cut: t.scrollWidth > t.clientWidth + 1, vw: innerWidth, vh: innerHeight, on: document.body.classList.contains('on'), paused: document.body.classList.contains('paused'), edgeOpacity: edge.opacity, edgeBorder: edge.borderTopWidth + ' ' + edge.borderTopColor,
           marks: [...document.querySelectorAll('.mark')].map((m) => { const b = m.getBoundingClientRect(); return { cls: m.className, x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), label: m.innerText }; }) }; })()`) : Promise.resolve(null));
+      // (What the overlay page itself gets from the mouse, to tell a click that never reached it from one it ignored.)
+      const armOverlayLog = () => compWin.webContents.executeJavaScript("window.__ev = []; if (!window.__armed) { window.__armed = true; for (const t of ['mouseenter', 'mousemove', 'mousedown', 'mouseup', 'click']) document.addEventListener(t, (e) => { if (t === 'mousemove' && window.__ev.length && window.__ev[window.__ev.length - 1].t === 'mousemove') return; window.__ev.push({ t, x: e.clientX, y: e.clientY, on: (e.target && (e.target.id || e.target.className || e.target.tagName)) || '' }); }, true); } true").catch(() => false);
+      const overlayEvents = () => compWin.webContents.executeJavaScript("JSON.stringify((window.__ev || []).slice(-12))").catch((e) => String(e));
       const inView = (r, vw, vh) => r && r.x >= 0 && r.y >= 0 && r.x + r.w <= vw && r.y + r.h <= vh;
       const overlaps = (a, b) => a && b && a.x < b.x + b.width && b.x < a.x + a.w && a.y < b.y + b.height && b.y < a.y + a.h;
       async function judgeTag(state, label) {
@@ -763,16 +766,17 @@ function runInElectron() {
         check("the pause: the overlay counted down with \"Sending\"", overlayLog.some((x) => x[0] === "countdown" && x[2] === "Sending" && x[1] === 3000) && sc && /Sending in [123]/.test(sc.text), sc && sc.text);
         // Stop, with the real mouse on the tag's Stop button.
         m = mark();
+        // (The person's hand is quick here: PowerShell alone takes about a second to start on Windows, and the pause is 3 s.)
+        const tD = Date.now();
         const pd = act("click", delArgs);
-        await sleep(900);
+        await sleep(300);
         const s = await overlayState();
-        await judgeTag("countdown-deleting", "Deleting in");
-        await personSees("countdown-deleting");
+        await armOverlayLog();
         let how = "real mouse";
         expectPause = true;
         if (s && s.stop) {
           const stopAt = { x: B.x + s.stop.x + Math.round(s.stop.w / 2), y: B.y + s.stop.y + Math.round(s.stop.h / 2) };
-          log("the person clicks Stop:", (await personClick(stopAt.x, stopAt.y, d.scaleFactor, B)).code);
+          log("the person clicks Stop:", (await personClick(stopAt.x, stopAt.y, d.scaleFactor, B)).code, "at", Date.now() - tD, "ms into the pause; the page saw", await overlayEvents());
         }
         let rd = await Promise.race([pd, sleep(2500).then(() => null)]);
         if (!rd) { how = "the page's Stop button pressed in code (the real click did not reach it)"; await compWin.webContents.executeJavaScript("document.getElementById('stop').click()"); rd = await pd; }
@@ -843,7 +847,8 @@ function runInElectron() {
         let how = "real mouse";
         if (s && s.resume && s.resume.shown) {
           const at = { x: B.x + s.resume.x + Math.round(s.resume.w / 2), y: B.y + s.resume.y + Math.round(s.resume.h / 2) };
-          log("the person clicks Resume:", (await personClick(at.x, at.y, d.scaleFactor, B)).code);
+          await armOverlayLog();
+          log("the person clicks Resume:", (await personClick(at.x, at.y, d.scaleFactor, B)).code, "the page saw", await overlayEvents());
           await sleep(600);
           log("after the Resume click: pointer", screen.getCursorScreenPoint(), "Resume at", at, "overlay events", overlayLog.slice(-5));
         }
