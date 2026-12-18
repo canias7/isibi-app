@@ -16,6 +16,12 @@ it's in" (good), but when the chat finished it said the same line again instead 
 tool's answer stayed in the talk and won. Now the tool's answer has no note; the voice's instructions say handing over isn't
 doing it, and the report that comes back says the wait is over. Re-tested live: "Passed it to Coder. I'll flag you when it
 lands", then "All good: the sleep finished and it printed all good". Tests VF-sent, VF-retell.
+More voice tests on the test app (recorded): mute (nothing heard while muted, "Loud and clear" after); reopening the bubble picks
+the same talk back up on xAI's side ("Banana. That's all you asked for"); one call kept up over 6 minutes with Always connected
+(the old 5-minute cut is gone); a 47-second message heard whole and answered right; Screen control on goes straight to the
+screen (open_app2), asks "Allow?", and says plainly when the screen can't be used. Found and fixed: Grok Voice added a stray
+"<ignore_this/>" to short answers, shown in the Transcript (now removed; test VF-tag). Seen, not changed: the voice checks in
+about 12 s after each answer when nobody talks; "Don't save anything" was heard as "Don't say anything" and it saved to memory.
 
 ## 2026-12-18: Screen control button in voice mode (release notes 0.1.77)
 
