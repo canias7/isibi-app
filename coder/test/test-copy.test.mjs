@@ -59,14 +59,14 @@ test("TC3 (2026-11-10; two copies since 2026-11-13) the deploy button: test and 
   assert.match(FLOW, /COPY: \$\{\{ github\.event\.inputs\.target == 'jessica' && 'jessica' \|\| 'test' \}\}/);
   // NO FLY.IO (2026-12-03): no machines choice, no Fly steps, the deploy always on Cloudflare.
   assert.doesNotMatch(FLOW, /fly/i);
-  assert.match(FLOW, /- name: Deploy Coder\n\s+if: env\.TARGET == 'live'\n[\s\S]*?command: deploy\n/);
+  assert.match(FLOW, /- name: Deploy Coder\n\s+if: env\.TARGET == 'live'\n[\s\S]*?run: npx --yes wrangler@4\.107\.0 deploy\n/);
   assert.match(FLOW, /BUCKET: \$\{\{ github\.event\.inputs\.target == 'test' && 'gofarther-coder-test' \|\| github\.event\.inputs\.target == 'jessica' && 'gofarther-coder-jessica' \|\| 'gofarther-coder' \}\}/);
   assert.match(FLOW, /SITE: \$\{\{ github\.event\.inputs\.target == 'test' && 'https:\/\/test\.gofarther\.dev' \|\| github\.event\.inputs\.target == 'jessica' && 'https:\/\/jessica\.gofarther\.dev' \|\| 'https:\/\/coder\.gofarther\.dev' \}\}/);
   // The copy's own settings are made for the copy picked.
   assert.match(FLOW, /- name: "Test copy: its own settings \(from wrangler\.jsonc\)"\n\s+if: env\.TARGET == 'test'\n\s+run: node test-copy\.mjs "\$COPY"/);
-  assert.match(FLOW, /- name: "gofarther\.dev only from main"\n\s+if: env\.TARGET == 'live' && github\.ref_name != 'main'/);
+  assert.match(FLOW, /- name: "gofarther\.dev only from main"\n\s+if: env\.TARGET == 'live' && github\.ref != 'refs\/heads\/main'/);
   // The live Worker's own steps run only for live.
-  assert.match(FLOW, /- name: Deploy Coder\n\s+if: env\.TARGET == 'live'\n\s+uses: cloudflare\/wrangler-action@v3/);
+  assert.match(FLOW, /- name: Deploy Coder\n\s+if: env\.TARGET == 'live'\n\s+env:\n/);
   // The test copy's steps: each wrangler command names wrangler.test.json.
   const testSteps = FLOW.split(/\n      - name: /).filter((x) => /^"Test copy:/.test(x));
   assert.equal(testSteps.length, 3);

@@ -166,7 +166,37 @@ test("DC2 the R2 REST client pages through the list and deletes by key; the work
   assert.equal(seen.at(-1), "DELETE https://api.cloudflare.com/client/v4/accounts/acc/r2/buckets/gofarther-coder/objects/coder/u1/x%20y/meta.json");
   const y = readFileSync(new URL("../../.github/workflows/delete-cloud-chats.yml", import.meta.url), "utf8");
   assert.match(y, /default: list/);
-  assert.match(y, /mode == 'delete' && github\.event\.inputs\.confirm == 'DELETE'\n\s+run: node coder\/delete-cloud-chats\.mjs delete/);
+  assert.match(y, /mode == 'delete' && github\.event\.inputs\.confirm == 'DELETE' && github\.ref == 'refs\/heads\/main'\n\s+env:\n\s+CONFIRM: \$\{\{ github\.event\.inputs\.confirm \}\}\n\s+run: node coder\/delete-cloud-chats\.mjs delete/);
+  assert.match(y, /coder\/delete-accounts\.mjs/, "its masking helper is checked out too");
   assert.match(y, /secrets\.CLOUDFLARE_API_TOKEN/);
   assert.match(y, /secrets\.CLOUDFLARE_ACCOUNT_ID/);
+});
+
+test("DC3 (2026-12-18) delete needs CONFIRM=DELETE as delete-accounts does, and the public log has no full uid or chat id", async () => {
+  const { run } = await import("../delete-cloud-chats.mjs");
+  const uid = "user0123456789abcdef";
+  const store = {
+    ["coder/" + uid + "/repo-aaaa1111bbbb/meta.json"]: { id: "repo-aaaa1111bbbb" },
+    ["coder/" + uid + "/repo-aaaa1111bbbb/events.json"]: [],
+    ["coder-shared/repo-aaaa1111bbbb.json"]: { uid, id: "repo-aaaa1111bbbb" },
+    ["coder/background-watch/" + uid + "__repo-aaaa1111bbbb.json"]: {},
+  };
+  const removed = [];
+  const b = {
+    async keys(prefix) { return Object.keys(store).filter((k) => k.startsWith(prefix)); },
+    async readJson(k) { if (!(k in store)) throw new Error("no"); return store[k]; },
+    async remove(k) { removed.push(k); return true; },
+  };
+  for (const c of [undefined, "", "delete", "yes"]) { const r = await run(b, "delete", c, () => {}); assert.equal(r.refused, true); }
+  assert.equal(removed.length, 0, "nothing deleted without DELETE");
+  const out = [];
+  const l = await run(b, "list", "", (s) => out.push(s));
+  assert.equal(l.deleted, 0);
+  const text = out.join("\n");
+  assert.doesNotMatch(text, new RegExp(uid), "no full uid");
+  assert.doesNotMatch(text, /repo-aaaa1111bbbb/, "no full chat id");
+  assert.match(text, /Cloud chats: 1 \(0 of them Gloopy's\) in 1 accounts/);
+  const y = await run(b, "delete", "DELETE", () => {});
+  assert.equal(y.deleted, 4);
+  assert.equal(removed.length, 4);
 });

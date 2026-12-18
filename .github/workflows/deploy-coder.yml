@@ -38,6 +38,10 @@ on:
         options: [live, test, jessica]
         default: live
 
+# Least access by default (2026-12-18): every job only reads the repository.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.event.inputs.target == 'test' && 'deploy-coder-test' || github.event.inputs.target == 'jessica' && 'deploy-coder-jessica' || 'deploy-coder' }}
   cancel-in-progress: false
@@ -67,12 +71,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # (2026-12-18: the full ref, so a tag named main does not pass. A branch can still change its own copy of this file;
+      # a GitHub Environment limited to main, holding the live keys, is what closes that.)
       - name: "gofarther.dev only from main"
-        if: env.TARGET == 'live' && github.ref_name != 'main'
+        if: env.TARGET == 'live' && github.ref != 'refs/heads/main'
         env:
-          BRANCH: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
         run: |
-          echo "::error::gofarther.dev is deployed only from main. To try the branch $BRANCH, pick test (test.gofarther.dev) or jessica (jessica.gofarther.dev)."
+          echo "::error::gofarther.dev is deployed only from main (this press is $REF). To try a branch, pick test (test.gofarther.dev) or jessica (jessica.gofarther.dev)."
           exit 1
       - name: Check the secrets are there
         env:
@@ -205,10 +211,14 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: "The agent's code for the desktop app, over the air (public/agent/)"
         run: node make-agent-bundle.mjs "$(git rev-parse --short=12 HEAD)"
+      # (2026-12-18: a test copy uses CODER_TEST_TOKEN_SEED when that secret exists, so its key differs from the live one;
+      # without it, it stays as before.)
       - name: Make the token key
         env:
           SEED: ${{ secrets.CODER_GITHUB_CLIENT_SECRET }}
+          TEST_SEED: ${{ secrets.CODER_TEST_TOKEN_SEED }}
         run: |
+          if [ "$TARGET" = test ] && [ -n "$TEST_SEED" ]; then SEED="$TEST_SEED"; fi
           k=$(printf 'gofarther-coder-token-key-v2' | openssl dgst -sha256 -hmac "$SEED" -binary | base64)
           echo "::add-mask::$k"
           echo "CODER_TOKEN_KEY=$k" >> "$GITHUB_ENV"
@@ -219,26 +229,28 @@ jobs:
         run: |
           out=$(npx --yes wrangler@4.107.0 r2 bucket create "$BUCKET" 2>&1) || true
           echo "$out" | tail -n 3
-      - name: Deploy Coder
+      # (2026-12-18: the same pinned wrangler the test copies use, run directly, instead of a third-party action that
+      # was not pinned to a commit and received every live key. Same order as the action: the keys, then the deploy.)
+      - name: "Live: its keys"
         if: env.TARGET == 'live'
-        uses: cloudflare/wrangler-action@v3
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           GITHUB_APP_CLIENT_SECRET: ${{ secrets.CODER_GITHUB_CLIENT_SECRET }}
           CODER_GITHUB_WEBHOOK_SECRET: ${{ secrets.CODER_GITHUB_WEBHOOK_SECRET }}
           CODER_GITHUB_APP_PRIVATE_KEY: ${{ secrets.CODER_GITHUB_APP_PRIVATE_KEY }}
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.107.0"
-          workingDirectory: coder
-          command: deploy
-          secrets: |
-            XAI_API_KEY
-            GITHUB_APP_CLIENT_SECRET
-            CODER_TOKEN_KEY
-            CODER_GITHUB_WEBHOOK_SECRET
-            CODER_GITHUB_APP_PRIVATE_KEY
+        run: |
+          f="$RUNNER_TEMP/live-keys.json"
+          node -e 'const n = ["XAI_API_KEY", "GITHUB_APP_CLIENT_SECRET", "CODER_TOKEN_KEY", "CODER_GITHUB_WEBHOOK_SECRET", "CODER_GITHUB_APP_PRIVATE_KEY"]; const o = {}; for (const k of n) if (process.env[k]) o[k] = process.env[k]; require("fs").writeFileSync(process.argv[1], JSON.stringify(o), { mode: 0o600 });' "$f"
+          npx --yes wrangler@4.107.0 secret bulk "$f"
+          rm -f "$f"
+      - name: Deploy Coder
+        if: env.TARGET == 'live'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.107.0 deploy
       # THE TEST COPY: every wrangler command here names wrangler.test.json, so none reaches the live Worker.
       - name: "Test copy: its own settings (from wrangler.jsonc)"
         if: env.TARGET == 'test'
@@ -254,7 +266,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          # (2026-12-18: CODER_TEST_XAI_API_KEY, when it exists, keeps the live Grok key off the test copies.)
+          XAI_API_KEY: ${{ secrets.CODER_TEST_XAI_API_KEY || secrets.XAI_API_KEY }}
           GITHUB_APP_CLIENT_SECRET: ${{ secrets.CODER_GITHUB_CLIENT_SECRET }}
           CODER_GITHUB_WEBHOOK_SECRET: ${{ secrets.CODER_GITHUB_WEBHOOK_SECRET }}
           CODER_GITHUB_APP_PRIVATE_KEY: ${{ secrets.CODER_GITHUB_APP_PRIVATE_KEY }}
@@ -269,4 +282,6 @@ jobs:
             if out=$(curl -fsS "$SITE/health"); then echo "$out"; exit 0; fi
             sleep 20
           done
+          # (2026-12-18: a live deploy that never answers fails the run; a test copy's new address may still be on its way.)
+          if [ "$TARGET" = live ]; then echo "::error::$SITE did not answer after 6 tries."; exit 1; fi
           echo "::warning::$SITE did not answer yet (a new address can take a few minutes)."

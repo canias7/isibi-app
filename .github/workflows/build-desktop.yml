@@ -37,6 +37,11 @@ on:
         type: boolean
         default: false
 
+# Least access by default (2026-12-18): the build job only reads the repository; the publish job alone may write
+# (it makes the GitHub release).
+permissions:
+  contents: read
+
 concurrency:
   group: build-desktop
   cancel-in-progress: false
@@ -56,6 +61,7 @@ jobs:
               coder/desktop/dist/GoFarther-mac.zip
               coder/desktop/dist/GoFarther-mac.zip.blockmap
               coder/desktop/dist/latest-mac.yml
+              coder/desktop/dist/signed-mac.txt
           - os: windows-latest
             name: windows
             script: dist:win
@@ -63,6 +69,7 @@ jobs:
               coder/desktop/dist/GoFarther-windows.exe
               coder/desktop/dist/GoFarther-windows.exe.blockmap
               coder/desktop/dist/latest.yml
+              coder/desktop/dist/signed-windows.txt
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     defaults:
@@ -90,6 +97,8 @@ jobs:
         run: npm run rebuild:pty
       - name: Number this build (the updater compares versions)
         run: npm version "0.1.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+      # (2026-12-18: the base64 certificates go into GITHUB_ENV in the NAME<<END form, with any line breaks taken out, so a
+      # wrapped secret can't break the file. signed-<os>.txt says what was really signed, for the release notes.)
       - name: Set up signing (skipped for each part whose secrets are missing)
         shell: bash
         env:
@@ -103,9 +112,12 @@ jobs:
           ISS: ${{ secrets.APPLE_API_ISSUER_ID }}
           P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
+          env_put() { { echo "$1<<GOFARTHER_ENV_END"; printf '%s\n' "$2"; echo "GOFARTHER_ENV_END"; } >> "$GITHUB_ENV"; }
           if [ "$OS" = mac ] && [ -n "$A" ] && [ -n "$B" ]; then
             echo "Mac: signing with the Developer ID certificate."
-            { echo "CSC_LINK=$A"; echo "CSC_KEY_PASSWORD=$B"; } >> "$GITHUB_ENV"
+            env_put CSC_LINK "$(printf '%s' "$A" | tr -d '\r\n ')"
+            env_put CSC_KEY_PASSWORD "$B"
+            SIGNED="Mac: signed with a Developer ID certificate"
             # Real identity, hardened runtime, and the app knows it can update itself in place.
             node -e 'const f="package.json",p=require("./"+f);delete p.build.mac.identity;p.build.mac.hardenedRuntime=true;p.build.mac.gatekeeperAssess=false;p.build.mac.entitlements="build/entitlements.mac.plist";p.build.mac.entitlementsInherit="build/entitlements.mac.plist";p.build.mac.notarize=false;p.gofartherSigned=true;require("fs").writeFileSync(f,JSON.stringify(p,null,2))'
             if [ -n "$TEAM" ] && [ -n "$KID" ] && [ -n "$ISS" ] && [ -n "$P8" ]; then
@@ -115,15 +127,21 @@ jobs:
               chmod 600 "$RUNNER_TEMP/keys/AuthKey_$KID.p8"
               { echo "APPLE_API_KEY=$RUNNER_TEMP/keys/AuthKey_$KID.p8"; echo "APPLE_API_KEY_ID=$KID"; echo "APPLE_API_ISSUER=$ISS"; echo "APPLE_TEAM_ID=$TEAM"; } >> "$GITHUB_ENV"
               node -e 'const f="package.json",p=require("./"+f);p.build.mac.notarize=true;require("fs").writeFileSync(f,JSON.stringify(p,null,2))'
-            else echo "Mac: not notarized (the Apple key secrets are missing)."; fi
+              SIGNED="$SIGNED and notarized by Apple."
+            else echo "Mac: not notarized (the Apple key secrets are missing)."; SIGNED="$SIGNED, not notarized: the first open may ask once in System Settings → Privacy & Security → Open Anyway."; fi
           elif [ "$OS" = windows ] && [ -n "$C" ] && [ -n "$D" ]; then
             echo "Windows: signing with the .pfx certificate."
-            { echo "WIN_CSC_LINK=$C"; echo "WIN_CSC_KEY_PASSWORD=$D"; } >> "$GITHUB_ENV"
+            env_put WIN_CSC_LINK "$(printf '%s' "$C" | tr -d '\r\n ')"
+            env_put WIN_CSC_KEY_PASSWORD "$D"
+            SIGNED="Windows: signed with a code-signing certificate."
           else
             echo "$OS: no signing secrets, building unsigned."
             # Never look for a certificate.
             echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
+            if [ "$OS" = mac ]; then SIGNED="Mac: not signed yet: allow it once in System Settings → Privacy & Security → Open Anyway."
+            else SIGNED="Windows: not signed yet: More info → Run anyway."; fi
           fi
+          printf '%s\n' "$SIGNED" > "$RUNNER_TEMP/signed.txt"
       # GIT IN THE WINDOWS APP (owner, 2026-12-14): MinGit 2.56.1.2 (Git for Windows' small copy made for apps to ship),
       # pinned in coder/desktop/git-path.js with its SHA-256; fetch-mingit.js stops the build on any other bytes. The app
       # uses it only when the computer has no git of its own. Windows only: the Mac app carries no git.
@@ -139,6 +157,9 @@ jobs:
         run: node fetch-tools.js ${{ matrix.name == 'windows' && 'win' || 'mac' }}
       - name: Build the ${{ matrix.name }} app
         run: npm run ${{ matrix.script }}
+      - name: Note what was signed (for the release notes)
+        shell: bash
+        run: cp "$RUNNER_TEMP/signed.txt" "dist/signed-${{ matrix.name }}.txt" && cat "dist/signed-${{ matrix.name }}.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: GoFarther-${{ matrix.name }}
@@ -146,13 +167,22 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # PUBLISH ONLY FROM MAIN (2026-12-18): a release is marked latest and desktop/latest.json is what installed apps update
+  # from, so a press with "publish" ticked on any other branch stops here; that branch can still build (untick publish).
   publish:
-    if: ${{ inputs.publish }}
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - name: Publish only from main
+        if: github.ref != 'refs/heads/main'
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          echo "::error::Publishing runs only from main (this press is $REF). Untick publish to build this branch."
+          exit 1
       - uses: actions/download-artifact@v4
         with:
           path: out
@@ -191,10 +221,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la out
+          # What was really signed, from each build's signed-<os>.txt (2026-12-18).
+          SIGNING="$(cat out/signed-mac.txt 2>/dev/null || echo 'Mac: signing unknown.') $(cat out/signed-windows.txt 2>/dev/null || echo 'Windows: signing unknown.')"
           gh release create "desktop-${{ github.run_number }}" out/GoFarther-mac.dmg out/GoFarther-mac.dmg.blockmap out/GoFarther-mac.zip out/GoFarther-mac.zip.blockmap out/latest-mac.yml out/GoFarther-windows.exe out/GoFarther-windows.exe.blockmap out/latest.yml \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest \
             --title "Go Farther for Mac and Windows (build ${{ github.run_number }})" \
-            --notes "Go Farther (Coder) desktop app. Not signed yet: on a Mac, allow it once in System Settings → Privacy & Security → Open Anyway; on Windows, More info → Run anyway. Third-party notices are in the app; the source of the Git the Windows app carries is at https://gofarther.dev/download/git-source"
+            --notes "Go Farther (Coder) desktop app. $SIGNING Third-party notices are in the app; the source of the Git the Windows app carries is at https://gofarther.dev/download/git-source"
       # OUR OWN DOWNLOAD LINKS (owner, 2026-12-10): the same installers are copied to Coder's storage (bucket
       # gofarther-coder, desktop/<version>/), and desktop/latest.json says which is newest, so gofarther.dev/download
       # serves them from our own address (coder/src/coder-desktop-dl.mjs). Older versions are deleted, keeping the
