@@ -1,8 +1,11 @@
 // DELETE THE CLOUD CHATS' DATA (owner, 2026-12-03: "just dont use cloudfare for the vm", and delete "anything that required
 // fly.io"). Run by .github/workflows/delete-cloud-chats.yml:
 //
-//   node delete-cloud-chats.mjs list     prints counts and sample keys of what would go (the default; changes nothing)
-//   node delete-cloud-chats.mjs delete   deletes them (the workflow runs this only when its box says DELETE)
+//   node delete-cloud-chats.mjs list     prints counts and a few masked sample keys of what would go (the default; changes nothing)
+//   node delete-cloud-chats.mjs delete   deletes them, only with CONFIRM=DELETE (the workflow passes its box, 2026-12-18)
+//
+// PUBLIC LOGS (2026-12-18): the workflow's log is public, so sample keys are printed through maskKey (uids and chat ids
+// cut short, share ids and the names in Coder's top-level folders hidden).
 //
 // It talks to the R2 bucket through Cloudflare's own REST API (list, get and delete objects), with the
 // CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID the other buttons use: no Worker route, no new key, nothing deployed.
@@ -20,6 +23,8 @@
 // account folders below are refused by name even if one ever held a meta.json.
 // (The old cloud memory, coder/<uid>/memory/ and instructions/, has its own button since 2026-12-16:
 // delete-cloud-memory.mjs. This one still never touches it.)
+
+import { maskKey } from "./delete-accounts.mjs";
 
 /** An account's own folders: never a chat, whatever they hold. */
 export const ACCOUNT_DIRS = new Set(["instructions", "rules", "memory", "workflows", "environments", "env", "artifacts", "gloopy", "plugin-zips", "newchat", "local-calls", "voice", "mcp", "connectors", "github", "skills", "plugins"]);
@@ -99,26 +104,35 @@ export function r2(account, token, bucket, fetchFn = fetch) {
   };
 }
 
+/**
+ * Run it: mode "list" or "delete" (delete only with confirm === "DELETE", as delete-accounts.mjs). `b` is r2()'s client.
+ * `log` prints counts and masked sample keys only (the log is public).
+ */
+export async function run(b, mode, confirm, log = console.log, bucket = "") {
+  const keys = [...(await b.keys("coder/")), ...(await b.keys("coder-shared/"))];
+  log((bucket ? bucket + ": " : "") + keys.length + " keys under coder/ and coder-shared/");
+  const p = await plan(keys, (k) => b.readJson(k));
+  const sample = (l) => l.slice(0, 5).map((k) => "    " + maskKey(k)).join("\n") || "    (none)";
+  log("Cloud chats: " + p.chats.length + " (" + p.chats.filter((c) => c.kind === "gloopy").length + " of them Gloopy's) in " + new Set(p.chats.map((c) => c.uid)).size + " accounts");
+  log("  their files: " + p.chatKeys.length + "\n" + sample(p.chatKeys));
+  log("  their share links and job watches: " + p.linked.length + "\n" + sample(p.linked));
+  log("Fly-only records (machines, locks, spares, setup copies): " + p.fly.length + "\n" + sample(p.fly));
+  log("In all: " + p.all.length + " keys of " + keys.length + "; " + (keys.length - p.all.length) + " kept.");
+  if (mode !== "delete") { log("List only: nothing was deleted."); return { deleted: 0, failed: 0, plan: p }; }
+  if (confirm !== "DELETE") { log("::error::Delete runs only when the box says DELETE. Nothing was deleted."); return { refused: true, deleted: 0, failed: 0, plan: p }; }
+  let deleted = 0, failed = 0;
+  for (const k of p.all) { if (await b.remove(k).catch(() => false)) deleted++; else { failed++; log("::warning::not deleted: " + maskKey(k)); } }
+  log("Deleted " + deleted + " keys." + (failed ? " " + failed + " could not be deleted: press again." : ""));
+  return { deleted, failed, plan: p };
+}
+
 async function main() {
   const mode = process.argv[2] === "delete" ? "delete" : "list";
-  const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account } = process.env;
+  const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account, CONFIRM } = process.env;
   const bucket = process.env.BUCKET || "gofarther-coder";
   if (!token || !account) { console.log("::error::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are needed."); process.exit(1); }
-  const b = r2(account, token, bucket);
-  const keys = [...(await b.keys("coder/")), ...(await b.keys("coder-shared/"))];
-  console.log(bucket + ": " + keys.length + " keys under coder/ and coder-shared/");
-  const p = await plan(keys, (k) => b.readJson(k));
-  const sample = (l) => l.slice(0, 15).map((k) => "    " + k).join("\n") || "    (none)";
-  console.log("Cloud chats: " + p.chats.length + " (" + p.chats.filter((c) => c.kind === "gloopy").length + " of them Gloopy's)");
-  console.log("  their files: " + p.chatKeys.length + "\n" + sample(p.chatKeys));
-  console.log("  their share links and job watches: " + p.linked.length + "\n" + sample(p.linked));
-  console.log("Fly-only records (machines, locks, spares, setup copies): " + p.fly.length + "\n" + sample(p.fly));
-  console.log("In all: " + p.all.length + " keys of " + keys.length + "; " + (keys.length - p.all.length) + " kept.");
-  if (mode !== "delete") { console.log("List only: nothing was deleted."); return; }
-  let n = 0, failed = 0;
-  for (const k of p.all) { if (await b.remove(k).catch(() => false)) n++; else { failed++; console.log("::warning::not deleted: " + k); } }
-  console.log("Deleted " + n + " keys." + (failed ? " " + failed + " could not be deleted: press again." : ""));
-  if (failed) process.exit(1);
+  const r = await run(r2(account, token, bucket), mode, CONFIRM, console.log, bucket);
+  if (r.refused || r.failed) process.exit(1);
 }
 
 if (process.argv[1] && import.meta.url === new URL("file://" + process.argv[1]).href) main().catch((e) => { console.log("::error::" + String((e && e.message) || e)); process.exit(1); });

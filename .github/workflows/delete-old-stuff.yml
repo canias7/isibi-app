@@ -13,9 +13,11 @@ name: delete old stuff
 #   3. The old containers isibi-app-appbuildcontainer and
 #      isibi-app-sitebuildcontainer (by id), the queue site-builds, and the KV
 #      stores SITE_ROUTES and SITE_API_CACHE (by id).
-#   4. The site R2 buckets: isibi-sites, gofarther-files and every gfs-<site>
-#      (each printed). A bucket that still holds files gets a 1-day expiry
-#      rule; press again tomorrow to delete it once empty.
+#   4. The site R2 buckets: isibi-sites, gofarther-files and each bucket named in
+#      .github/old-stuff/r2-buckets.txt (2026-12-18: by name only, no pattern;
+#      without that file this step deletes no gfs- bucket and fails, printing the
+#      names it found for the owner to check and commit). A bucket that still
+#      holds files gets a 1-day expiry rule; press again tomorrow.
 #   5. The Supabase storage buckets media and avatars (their files first).
 #   6. The 152 branches in .github/old-stuff/branches.txt.
 #   7. The 48 Neon projects in .github/old-stuff/neon-projects.txt (by id;
@@ -25,13 +27,16 @@ name: delete old stuff
 # the queue agent-runs, the gofarther.app domain, main and
 # claude/cool-fermat-a06gie.
 #
-# None of it can be undone. Runs only when pressed and the box says DELETE.
+# None of it can be undone. Runs only when pressed on main and the box says
+# DELETE OLD APP (2026-12-18: a phrase of its own, not the DELETE the other
+# delete buttons use). Any item not deleted (and not already gone), or skipped
+# for a missing secret, fails its step, so the run is red until all of it is gone.
 
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Type DELETE to delete the old app's Workers, sites, storage and branches, or DELETE MODEL SERVER to delete only model.gofarther.dev and its tunnel (cannot be undone)"
+        description: "Type DELETE OLD APP to delete the old app's Workers, sites, storage and branches, or DELETE MODEL SERVER to delete only model.gofarther.dev and its tunnel (cannot be undone)"
         required: true
         default: ""
 
@@ -41,11 +46,14 @@ permissions:
 jobs:
   delete:
     runs-on: ubuntu-latest
-    if: ${{ github.event.inputs.confirm == 'DELETE' }}
+    if: ${{ github.event.inputs.confirm == 'DELETE OLD APP' && github.ref == 'refs/heads/main' }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       W: npx --yes wrangler@4.107.0
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,86 +61,132 @@ jobs:
 
       - name: "1. The old Workers (the queue unhooked first, so isibi-app can go)"
         run: |
+          set -uo pipefail
+          fail=0
           echo "== unhook the queue site-builds from isibi-app"
           $W queues consumer remove site-builds isibi-app 2>&1 | tail -n 2 || true
           for w in gofarther-front isibi-app; do
             echo "== Worker $w"
             if $W delete --name "$w" --force > /tmp/w.txt 2>&1; then echo "deleted $w"; else
-              if grep -qi "not found\|does not exist\|10007" /tmp/w.txt; then echo "$w is already gone"; else echo "::warning::$w was not deleted:"; tail -n 8 /tmp/w.txt; fi
+              if grep -qi "not found\|does not exist\|10007" /tmp/w.txt; then echo "$w is already gone"; else echo "::error::$w was not deleted:"; tail -n 8 /tmp/w.txt; fail=$((fail+1)); fi
             fi
           done
+          [ "$fail" = 0 ] || { echo "::error::$fail Worker(s) not deleted."; exit 1; }
       - name: "2. The 101 site Workers, then their namespace"
+        if: ${{ !cancelled() }}
         run: |
+          set -uo pipefail
           API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/dispatch/namespaces/gofarther-sites"
-          n=0
+          n=0; fail=0
           while read -r s; do
             [ -z "$s" ] && continue
-            if curl -fsS -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/scripts/$s?force=true" >/dev/null; then echo "deleted $s"; n=$((n+1)); else echo "::warning::$s not deleted"; fi
+            code=$(curl -sS -o /tmp/s.txt -w '%{http_code}' -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/scripts/$s?force=true" || echo 000)
+            if [ "$code" = 200 ]; then echo "deleted $s"; n=$((n+1)); elif [ "$code" = 404 ]; then echo "$s is already gone"; else echo "::error::$s not deleted ($code)"; fail=$((fail+1)); fi
           done < .github/old-stuff/site-workers.txt
           echo "$n site Workers deleted"
-          curl -fsS -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API" >/dev/null && echo "deleted namespace gofarther-sites" || echo "::warning::namespace gofarther-sites not deleted (still has Workers, or already gone)"
+          code=$(curl -sS -o /tmp/ns.txt -w '%{http_code}' -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API" || echo 000)
+          if [ "$code" = 200 ]; then echo "deleted namespace gofarther-sites"; elif [ "$code" = 404 ]; then echo "namespace gofarther-sites is already gone"; else echo "::error::namespace gofarther-sites not deleted ($code)"; fail=$((fail+1)); fi
+          [ "$fail" = 0 ] || { echo "::error::$fail item(s) not deleted."; exit 1; }
 
       - name: "3. Old containers, queue and KV stores"
+        if: ${{ !cancelled() }}
         run: |
+          set -uo pipefail
+          fail=0
           for id in a03e6bc7-b822-447f-b6fc-c9895a874a8c a0392d6a-c0a1-41f7-94b9-f5647687215e; do
             echo "== container $id"
-            $W containers delete "$id" 2>&1 | tail -n 2 || echo "::warning::container $id not deleted"
+            if $W containers delete "$id" > /tmp/c.txt 2>&1; then tail -n 2 /tmp/c.txt
+            elif grep -qi "not found\|does not exist" /tmp/c.txt; then echo "container $id is already gone"
+            else echo "::error::container $id not deleted:"; tail -n 4 /tmp/c.txt; fail=$((fail+1)); fi
           done
           echo "== queue site-builds"
-          $W queues delete site-builds > /tmp/q.txt 2>&1 && echo "deleted queue site-builds" || { echo "::warning::queue site-builds not deleted:"; tail -n 6 /tmp/q.txt; }
+          if $W queues delete site-builds > /tmp/q.txt 2>&1; then echo "deleted queue site-builds"
+          elif grep -qi "not found\|does not exist" /tmp/q.txt; then echo "queue site-builds is already gone"
+          else echo "::error::queue site-builds not deleted:"; tail -n 6 /tmp/q.txt; fail=$((fail+1)); fi
           for k in 5fdb805d4ead430cbb5b8824f766a76b d1f7c9b6ecce4231a3733f4a95dc7d6f; do
             echo "== KV $k"
-            curl -fsS -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces/$k" >/dev/null && echo "deleted" || echo "::warning::KV $k not deleted"
+            code=$(curl -sS -o /tmp/kv.txt -w '%{http_code}' -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces/$k" || echo 000)
+            if [ "$code" = 200 ]; then echo "deleted"; elif [ "$code" = 404 ]; then echo "KV $k is already gone"; else echo "::error::KV $k not deleted ($code)"; fail=$((fail+1)); fi
           done
+          [ "$fail" = 0 ] || { echo "::error::$fail item(s) not deleted."; exit 1; }
 
-      - name: "4. The site R2 buckets (isibi-sites, gofarther-files and gfs-*)"
+      # BY NAME ONLY (2026-12-18): no bucket is picked by a pattern. Each gfs- bucket must be named in
+      # .github/old-stuff/r2-buckets.txt (one name per line); without that file, the names found are printed for the
+      # owner to check and commit, and only isibi-sites and gofarther-files are deleted.
+      - name: "4. The site R2 buckets (isibi-sites, gofarther-files and the ones named in r2-buckets.txt)"
+        if: ${{ !cancelled() }}
         run: |
-          names=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets?per_page=1000" | jq -r '.result.buckets[].name' | grep -E '^(isibi-sites|gofarther-files|gfs-[a-z0-9-]+)$' || true)
-          echo "$(echo "$names" | grep -c . ) site buckets found"
+          set -uo pipefail
+          fail=0
+          found=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets?per_page=1000" | jq -r '.result.buckets[].name') || { echo "::error::could not list the R2 buckets"; exit 1; }
+          names="isibi-sites gofarther-files"
+          if [ -f .github/old-stuff/r2-buckets.txt ]; then
+            names="$names $(grep -vE '^\s*(#|$)' .github/old-stuff/r2-buckets.txt | tr '\n' ' ')"
+          else
+            echo "::error::.github/old-stuff/r2-buckets.txt is missing, so no gfs- bucket is deleted. Buckets found that start with gfs-:"
+            echo "$found" | grep -E '^gfs-' || echo "(none)"
+            fail=$((fail+1))
+          fi
           for b in $names; do
+            case "$b" in gofarther-coder|gofarther-coder-*) echo "::error::$b is Coder's own bucket: never deleted here"; fail=$((fail+1)); continue ;; esac
+            if ! printf '%s\n' "$found" | grep -qx "$b"; then echo "bucket $b is already gone"; continue; fi
             if $W r2 bucket delete "$b" >/tmp/r2.txt 2>&1; then echo "deleted bucket $b"
-            else
-              $W r2 bucket lifecycle add "$b" expire-all --expire-days 1 --force >/dev/null 2>&1 && echo "bucket $b still has files: they expire in 1 day, press again tomorrow" || echo "::warning::bucket $b: $(tail -n 1 /tmp/r2.txt)"
-            fi
+            elif $W r2 bucket lifecycle add "$b" expire-all --expire-days 1 --force >/dev/null 2>&1; then echo "::error::bucket $b still has files: they expire in 1 day, press again tomorrow"; fail=$((fail+1))
+            else echo "::error::bucket $b: $(tail -n 1 /tmp/r2.txt)"; fail=$((fail+1)); fi
           done
+          [ "$fail" = 0 ] || { echo "::error::$fail bucket item(s) not done."; exit 1; }
 
       - name: "5. Supabase storage (media and avatars)"
+        if: ${{ !cancelled() }}
         env:
           SB: https://ujrqdmmtcptvimazlhom.supabase.co
           KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: |
-          if [ -z "$KEY" ]; then echo "::warning::no SUPABASE_SERVICE_KEY secret: Supabase storage skipped"; exit 0; fi
+          set -uo pipefail
+          if [ -z "$KEY" ]; then echo "::error::no SUPABASE_SERVICE_KEY secret: Supabase storage was not deleted"; exit 1; fi
+          fail=0
           for b in media avatars; do
-            curl -fsS -X POST -H "Authorization: Bearer $KEY" -H "apikey: $KEY" "$SB/storage/v1/bucket/$b/empty" >/dev/null && echo "emptied $b" || echo "::warning::could not empty $b"
-            curl -fsS -X DELETE -H "Authorization: Bearer $KEY" -H "apikey: $KEY" "$SB/storage/v1/bucket/$b" >/dev/null && echo "deleted bucket $b" || echo "::warning::bucket $b not deleted (it may need a minute after emptying; press again)"
+            curl -fsS -X POST -H "Authorization: Bearer $KEY" -H "apikey: $KEY" "$SB/storage/v1/bucket/$b/empty" >/dev/null && echo "emptied $b" || echo "could not empty $b (it may be gone already)"
+            code=$(curl -sS -o /tmp/sb.txt -w '%{http_code}' -X DELETE -H "Authorization: Bearer $KEY" -H "apikey: $KEY" "$SB/storage/v1/bucket/$b" || echo 000)
+            if [ "$code" = 200 ]; then echo "deleted bucket $b"; elif [ "$code" = 404 ] || grep -qi "not found" /tmp/sb.txt; then echo "bucket $b is already gone"
+            else echo "::error::bucket $b not deleted ($code; it may need a minute after emptying: press again)"; fail=$((fail+1)); fi
           done
+          [ "$fail" = 0 ] || exit 1
 
       - name: "6. The 152 old branches"
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          n=0
+          set -uo pipefail
+          n=0; fail=0
           while read -r b; do
             [ -z "$b" ] && continue
             case "$b" in main|claude/cool-fermat-a06gie) continue ;; esac
-            if gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/$b" >/dev/null 2>&1; then echo "deleted branch $b"; n=$((n+1)); else echo "::warning::branch $b not deleted (may already be gone)"; fi
+            if gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/$b" >/tmp/b.txt 2>&1; then echo "deleted branch $b"; n=$((n+1))
+            elif grep -qi "Reference does not exist\|Not Found\|HTTP 422" /tmp/b.txt; then echo "branch $b is already gone"
+            else echo "::error::branch $b not deleted: $(tail -n 1 /tmp/b.txt)"; fail=$((fail+1)); fi
           done < .github/old-stuff/branches.txt
           echo "$n branches deleted"
+          [ "$fail" = 0 ] || { echo "::error::$fail branch(es) not deleted."; exit 1; }
 
       - name: "7. The 48 Neon projects in .github/old-stuff/neon-projects.txt"
+        if: ${{ !cancelled() }}
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
-          if [ -z "$NEON_API_KEY" ]; then echo "::warning::no NEON_API_KEY secret: Neon skipped"; exit 0; fi
-          n=0
+          set -uo pipefail
+          if [ -z "$NEON_API_KEY" ]; then echo "::error::no NEON_API_KEY secret: the Neon projects were not deleted"; exit 1; fi
+          n=0; fail=0
           while read -r id name; do
             [ -z "$id" ] && continue
-            code=$(curl -sS -o /tmp/n.txt -w '%{http_code}' -X DELETE -H "Authorization: Bearer $NEON_API_KEY" "https://console.neon.tech/api/v2/projects/$id")
+            code=$(curl -sS -o /tmp/n.txt -w '%{http_code}' -X DELETE -H "Authorization: Bearer $NEON_API_KEY" "https://console.neon.tech/api/v2/projects/$id" || echo 000)
             if [ "$code" = "200" ]; then echo "deleted Neon $id ($name)"; n=$((n+1));
             elif [ "$code" = "404" ]; then echo "Neon $id ($name) is already gone";
-            else echo "::warning::Neon $id ($name) not deleted: $code $(head -c 200 /tmp/n.txt)"; fi
+            else echo "::error::Neon $id ($name) not deleted: $code"; fail=$((fail+1)); fi
           done < .github/old-stuff/neon-projects.txt
           echo "$n Neon projects deleted"
+          [ "$fail" = 0 ] || { echo "::error::$fail Neon project(s) not deleted."; exit 1; }
 
   # THE OPEN MODEL SERVER (owner, 2026-11-06: "Do 1,2,3,4", after the audit):
   # model.gofarther.dev answered anyone, with no sign-in, through the Cloudflare
@@ -142,7 +196,7 @@ jobs:
   # DNS record, then the tunnel, unless another record still points at it.
   model-server:
     runs-on: ubuntu-latest
-    if: ${{ github.event.inputs.confirm == 'DELETE MODEL SERVER' }}
+    if: ${{ github.event.inputs.confirm == 'DELETE MODEL SERVER' && github.ref == 'refs/heads/main' }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -154,7 +208,7 @@ jobs:
           H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
           ZONE=$(curl -fsS -H "$H" "$API/zones?name=gofarther.dev" | jq -r '.result[0].id')
           recs=$(curl -fsS -H "$H" "$API/zones/$ZONE/dns_records?name=model.gofarther.dev")
-          echo "$recs" | jq -r '.result[] | "found  " + .type + "  " + .name + "  " + .content'
+          echo "$recs" | jq -r '.result[] | "found  " + .type + "  " + .name'
           tunnels=$(echo "$recs" | jq -r '.result[] | .content | select(endswith(".cfargotunnel.com")) | sub("\\.cfargotunnel\\.com$"; "")' | sort -u)
           for id in $(echo "$recs" | jq -r '.result[].id'); do
             curl -fsS -X DELETE -H "$H" "$API/zones/$ZONE/dns_records/$id" | jq -r '"deleted the DNS record " + .result.id'
@@ -174,8 +228,10 @@ jobs:
 
   refused:
     runs-on: ubuntu-latest
-    if: ${{ github.event.inputs.confirm != 'DELETE' && github.event.inputs.confirm != 'DELETE MODEL SERVER' }}
+    if: ${{ (github.event.inputs.confirm != 'DELETE OLD APP' && github.event.inputs.confirm != 'DELETE MODEL SERVER') || github.ref != 'refs/heads/main' }}
     steps:
-      - run: |
-          echo "::error::Nothing was deleted: the box did not say DELETE or DELETE MODEL SERVER."
+      - env:
+          REF: ${{ github.ref }}
+        run: |
+          echo "::error::Nothing was deleted: the box must say DELETE OLD APP or DELETE MODEL SERVER, and the press must be on main (this press is $REF)."
           exit 1

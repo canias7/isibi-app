@@ -4090,8 +4090,13 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `CODER_GITHUB_CLIENT_SECRET` | GitHub sign-in and the token key (required) |
 | `CODER_GITHUB_WEBHOOK_SECRET` | checking GitHub's webhook calls (required) |
 | `CODER_GITHUB_APP_PRIVATE_KEY` | acting as the GitHub App (required) |
+| `CODER_TEST_TOKEN_SEED` | optional (2026-12-18): the test copies' token key is made from it instead of the client secret |
+| `CODER_TEST_XAI_API_KEY` | optional (2026-12-18): the test copies' Grok key instead of the live one |
 
-The first six stop the deploy when missing. The token
+The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
+(a tag named main does not pass), and the Worker and its keys are sent with the
+pinned wrangler the test copies use (no third-party action, 2026-12-18); a live
+deploy whose `/health` never answers fails the run. The token
 key is derived from the client secret during the deploy. It also signs the
 sign-in proofs, so a new client secret means everyone connects GitHub and signs
 in again.

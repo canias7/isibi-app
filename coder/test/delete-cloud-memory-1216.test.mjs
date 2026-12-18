@@ -98,7 +98,7 @@ test("DM3 delete is refused without DELETE; with it, only the planned keys go", 
 test("DM4 the workflow lists by default and deletes only on DELETE, with the Cloudflare secrets", () => {
   const y = readFileSync(new URL("../../.github/workflows/delete-cloud-memory.yml", import.meta.url), "utf8");
   assert.match(y, /default: list/);
-  assert.match(y, /mode == 'delete' && github\.event\.inputs\.confirm == 'DELETE'\n\s+env:\n\s+CONFIRM: \$\{\{ github\.event\.inputs\.confirm \}\}\n\s+run: node coder\/delete-cloud-memory\.mjs delete/);
+  assert.match(y, /mode == 'delete' && github\.event\.inputs\.confirm == 'DELETE' && github\.ref == 'refs\/heads\/main'\n\s+env:\n\s+CONFIRM: \$\{\{ github\.event\.inputs\.confirm \}\}\n\s+run: node coder\/delete-cloud-memory\.mjs delete/);
   assert.match(y, /secrets\.CLOUDFLARE_API_TOKEN/);
   assert.match(y, /secrets\.CLOUDFLARE_ACCOUNT_ID/);
   for (const f of ["delete-cloud-memory.mjs", "delete-cloud-chats.mjs", "delete-accounts.mjs"]) assert.match(y, new RegExp("coder/" + f.replace(".", "\\.")));

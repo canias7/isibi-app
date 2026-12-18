@@ -143,7 +143,7 @@ test("RN5 the deploy: live only from main and the secrets are checked first; fou
   const jobs = [...DEPLOY.slice(DEPLOY.indexOf("\njobs:\n")).matchAll(/\n  ([a-z-]+):\n/g)].map((m) => m[1]);
   assert.deepEqual(jobs, ["allowed", "tests", "root-tests", "deploy"]);
   // The gate: before any test machine starts.
-  assert.match(job("allowed"), /- name: "gofarther\.dev only from main"\n\s+if: env\.TARGET == 'live' && github\.ref_name != 'main'[\s\S]*?exit 1\n/);
+  assert.match(job("allowed"), /- name: "gofarther\.dev only from main"\n\s+if: env\.TARGET == 'live' && github\.ref != 'refs\/heads\/main'[\s\S]*?exit 1\n/);
   assert.match(job("allowed"), /- name: Check the secrets are there\n/);
   assert.doesNotMatch(job("allowed"), /needs:/);
   for (const j of ["tests", "root-tests"]) assert.match(job(j), /\n    needs: allowed\n/, j);
@@ -164,7 +164,7 @@ test("RN5 the deploy: live only from main and the secrets are checked first; fou
   assert.match(d, /\n    needs: \[tests, root-tests\]\n/);
   assert.doesNotMatch(d, /\n    if:/, "nothing lets it run after a failed test job");
   for (const j of ["allowed", "tests", "root-tests"]) assert.doesNotMatch(job(j), /wrangler|CLOUDFLARE_API_TOKEN \}\}\n\s+run: npx|make-agent-bundle/, j + " deploys nothing");
-  for (const s of ["node make-agent-bundle.mjs", "name: Make the token key", "r2 bucket create \"$BUCKET\"", "uses: cloudflare/wrangler-action@v3", "node test-copy.mjs \"$COPY\"", "curl -fsS \"$SITE/health\""]) assert.ok(d.includes(s), s);
+  for (const s of ["node make-agent-bundle.mjs", "name: Make the token key", "r2 bucket create \"$BUCKET\"", "npx --yes wrangler@4.107.0 deploy\n", "node test-copy.mjs \"$COPY\"", "curl -fsS \"$SITE/health\""]) assert.ok(d.includes(s), s);
   // The target's values are the workflow's, so every job sees the same ones.
   const top = DEPLOY.slice(0, DEPLOY.indexOf("\njobs:\n"));
   for (const k of ["TARGET", "COPY", "BUCKET", "SITE"]) assert.match(top, new RegExp("\\nenv:\\n[\\s\\S]*\\n  " + k + ": \\$\\{\\{ "), k);

@@ -20,7 +20,7 @@
 // working folders and trust) for each folder, and local chats still read them (src/coder-routes.mjs rulesOf, rulesScope).
 
 import { TOP_DIRS } from "./delete-cloud-chats.mjs";
-import { PERSON_DIRS, r2 } from "./delete-accounts.mjs";
+import { PERSON_DIRS, r2, shortUid } from "./delete-accounts.mjs";
 
 export { r2 };
 export const PREFIX = "coder/";
@@ -31,8 +31,8 @@ export const SHOWN_DIRS = ["rules"];
 /** Coder's own top-level folders: never a person's (both lists, so a folder either knows is refused). */
 const NOT_PEOPLE = new Set([...TOP_DIRS, ...PERSON_DIRS]);
 
-/** A uid as printed: its start only. */
-export const shortUid = (uid) => (String(uid).length > 8 ? String(uid).slice(0, 8) + "…" : String(uid));
+/** A uid as printed: its start only (shared with delete-accounts.mjs and delete-cloud-chats.mjs since 2026-12-18). */
+export { shortUid };
 
 /** Which account folder a key falls in: { uid, dir } for coder/<uid>/<dir>/<something>, or null. */
 export function classify(key) {
