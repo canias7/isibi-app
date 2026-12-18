@@ -154,7 +154,7 @@ function runInElectron() {
     return ps(WINPS_INPUT + " for ($i = 0; $i -lt 6; $i++) { [P]::mouse_event(1, 15, 10, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }; 'ok'");
   }
   /** The person's hand: moves onto a point in small steps, rests, then clicks (screen points). */
-  async function personClick(x, y, scale = 1) {
+  async function personClick(x, y, scale, B) {
     // (From 80 points below, well off the tag, up onto the point in 8 steps: the way a hand comes to a button.)
     if (MAC) return jxa('ObjC.import("CoreGraphics"); var x = ' + x + ', y = ' + y + '; for (var i = 8; i >= 0; i--) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, $.CGPointMake(x, y + 10 * i), 0)); delay(0.04); } delay(0.35); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 1, $.CGPointMake(x, y), 0)); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 2, $.CGPointMake(x, y), 0)); "ok"');
     // (Windows: real input events at exact places, MOUSEEVENTF_MOVE | ABSOLUTE over the primary screen in 0..65535.)
@@ -195,7 +195,7 @@ function runInElectron() {
       const hookHub = makeHookHub(() => require("uiohook-napi"));
       function compOverlayWin() {
         if (compWin && !compWin.isDestroyed()) return compWin;
-        compWin = new BrowserWindow({ ...B, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, enableLargerThanScreen: true, ...(process.platform === "darwin" ? { type: "panel" } : {}), resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: "Go Farther computer control",
+        compWin = new BrowserWindow({ ...B, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, enableLargerThanScreen: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: "Go Farther computer control",
           webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload: join(DESK, "computer-preload.js"), partition: "gofarther-computer", spellcheck: false } });
         try { compWin.setAlwaysOnTop(true, "screen-saver"); compWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* not here */ }
         try { compWin.setContentProtection(true); } catch { /* not here */ }
@@ -473,8 +473,9 @@ function runInElectron() {
       const okMid = mid(R0.ok);
       if (ckE) check("click: it landed within 3 points of the element's middle", Math.abs(ckE.x - okMid.x) <= 3 && Math.abs(ckE.y - okMid.y) <= 3, JSON.stringify({ want: okMid, got: { x: ckE.x, y: ckE.y } }));
       m = mark();
-      const dc = await act("double_click", okBy);
-      const dcE = await waitEv((e) => e.ev === "dblclick" && e.target === "ok", 3000, m);
+      let dc = await act("double_click", okBy);
+      let dcE = await waitEv((e) => e.ev === "dblclick" && e.target === "ok", 3000, m);
+      if (!dcE && MAC) { note("double_click: nothing arrived; once more (a Mac's first click into a window not in front only brings it to the front)"); await front(); m = mark(); dc = await act("double_click", okBy); dcE = await waitEv((e) => e.ev === "dblclick" && e.target === "ok", 3000, m); }
       check("double_click element Ok: a double-click arrived", dc.ok && !!dcE, dc.text.slice(0, 100) + " | " + JSON.stringify(dcE));
       m = mark();
       const rc = await act("right_click", okBy);
@@ -768,7 +769,7 @@ function runInElectron() {
         expectPause = true;
         if (s && s.stop) {
           const stopAt = { x: B.x + s.stop.x + Math.round(s.stop.w / 2), y: B.y + s.stop.y + Math.round(s.stop.h / 2) };
-          log("the person clicks Stop:", (await personClick(stopAt.x, stopAt.y, d.scaleFactor)).code);
+          log("the person clicks Stop:", (await personClick(stopAt.x, stopAt.y, d.scaleFactor, B)).code);
         }
         let rd = await Promise.race([pd, sleep(2500).then(() => null)]);
         if (!rd) { how = "the page's Stop button pressed in code (the real click did not reach it)"; await compWin.webContents.executeJavaScript("document.getElementById('stop').click()"); rd = await pd; }
@@ -839,7 +840,7 @@ function runInElectron() {
         let how = "real mouse";
         if (s && s.resume && s.resume.shown) {
           const at = { x: B.x + s.resume.x + Math.round(s.resume.w / 2), y: B.y + s.resume.y + Math.round(s.resume.h / 2) };
-          log("the person clicks Resume:", (await personClick(at.x, at.y, d.scaleFactor)).code);
+          log("the person clicks Resume:", (await personClick(at.x, at.y, d.scaleFactor, B)).code);
           await sleep(600);
           log("after the Resume click: pointer", screen.getCursorScreenPoint(), "Resume at", at, "overlay events", overlayLog.slice(-5));
         }
@@ -947,7 +948,9 @@ function runInElectron() {
         check("Limited, Deny: the step is not done, Coder is told no", no.failed && no.no && /The person said no/.test(no.text) && did.length === n0, no.text);
         m = mark();
         const once = await call("c1", "click", pad, { answer: "yes" });
-        check("Limited, Allow once: done", !once.failed && !!(await waitEv((e) => e.ev === "click" && e.target === "pad", 2000, m)), once.text.slice(0, 160));
+        let onceE = await waitEv((e) => e.ev === "click" && e.target === "pad", 2000, m);
+        if (!onceE && MAC && !once.failed) { note("Allow once: the click arrived nowhere; once more (a Mac's first click into a window not in front only brings it to the front)"); await front(); m = mark(); await call("c1", "click", pad, { answer: null }); onceE = await waitEv((e) => e.ev === "click" && e.target === "pad", 2000, m); }
+        check("Limited, Allow once: done", !once.failed && !!onceE, once.text.slice(0, 160));
         asked.length = 0;
         await call("c1", "click", pad, { answer: null });
         check("Allow once: no more asking in the same turn", asked.length === 0, JSON.stringify(asked));
