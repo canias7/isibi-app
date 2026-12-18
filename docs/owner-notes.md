@@ -19,6 +19,11 @@ stopping a running command by voice. All worked. Two things were wrong and are f
 - A file approval reached the voice as "What it wants: readme.md", right after the plan was approved, and the voice said "going
   ahead" instead of asking. Now it says what kind of step it is and that it waits for a yes or no. Test VF-9.
 About 10 more voice minutes (about 42 in all today).
+Re-test on the new code: the plan is now told ("The plan would create notes.txt with just the word sunny … Want me to approve
+it?"). The file approval right after it was still retold as "It's in": the voice's instructions now say it is a new step that
+waits for a yes or no and give the question to ask ("It wants to create the file wind.txt. Okay?"); re-tested, it asks, and "yes"
+allows it (release notes 0.1.74). Seen, not fixed: right after a plan renames a chat, the voice once looked the chat up by its old
+name (it found it on the second try). About 13 more voice minutes (about 55 in all today).
 
 ## 2026-12-18: Audit fixes, one by one (on a branch; the details stay private because this repository is public)
 

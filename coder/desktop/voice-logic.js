@@ -344,13 +344,20 @@
     lines.push("END OF CODER'S REPORT");
     return lines.join("\n");
   }
+  /** A step waiting for approval as one short spoken question ("It wants to create the file weather.txt. Okay?"), or "". */
+  function stepQuestion(card) {
+    if (!card || !card.what) return "";
+    const verb = { write: "create the file", edit: "change the file", multiedit: "change the file", notebookedit: "change the notebook", bash: "run", webfetch: "open", websearch: "search the web for" }[String(card.tool || "").toLowerCase()] || "do this:";
+    const what = String(card.what).replace(/[`*_]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+    return "\"It wants to " + verb + " " + what + ". Okay?\"";
+  }
   /** What to say about the report, on top of the rules: the response.create instructions for the picked chat's news. */
   function retell(r) {
     const o = r && typeof r === "object" ? r : { text: String(r || "") };
-    const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Say in a sentence what the plan would do and ask if they want it." : "Say in a few words what it wants to do and ask if that's OK.")
+    const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Say in a sentence what the plan would do and ask if they want it." : "A NEW STEP after anything said before, and nothing of it has been done: Coder is stopped and waiting for the person's yes or no. Your whole answer is one short question asking whether Coder may do it" + (stepQuestion(o.card) ? ", such as: " + stepQuestion(o.card) : "") + ". Never say it is done, approved, in, running or underway.")
       : o.kind === "failed" ? "Say in a sentence what went wrong and ask what to do next."
       : "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
-    return "Tell the person now, in your own words: " + how + " Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say \"Coder says\", and don't announce status (never \"Coder finished its turn\" or the STATUS label); lead with the result.\n\n" + reportBlock(o);
+    return "Tell the person now, in your own words: " + how + " Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say \"Coder says\", and don't announce status (never \"Coder finished its turn\" or the STATUS label)" + (o.kind === "needs" ? "." : "; lead with the result.") + "\n\n" + reportBlock(o);
   }
   /**
    * The picked chat's finished turn as a report: `line` from the app's reports ({ chat, kind: "answer", title, text }), `r` the
