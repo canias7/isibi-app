@@ -19,7 +19,8 @@ function bucket() {
     m,
     get: async (k) => (m.has(k) ? { text: async () => m.get(k) } : null),
     head: async (k) => (m.has(k) ? {} : null),
-    put: async (k, v) => { m.set(k, String(v)); },
+    // (A write "only if not there yet" (If-None-Match: *) is refused with null when it is there, as R2 does. 2026-12-18.)
+    put: async (k, v, o = {}) => { if (o.onlyIf instanceof Headers && o.onlyIf.get("if-none-match") === "*" && m.has(k)) return null; m.set(k, String(v)); return { key: k }; },
     delete: async (k) => { m.delete(k); },
     list: async ({ prefix }) => ({ objects: [...m.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }),
   };
