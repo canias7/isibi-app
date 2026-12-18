@@ -279,6 +279,20 @@ export function chromeState(hub) {
   return st;
 }
 /** A host as a site's name ("" for none: about:blank, data:). */
+/**
+ * AN ADDRESS THAT IS NOT THE WEB (audit 2026-12-18): "file:///Users/me/.ssh/id_rsa" or "file:/etc/passwd" opened in the Browser pane
+ * read any file on the computer with no card, and "javascript:", "data:", "chrome:" and custom schemes are no web pages either.
+ * → the scheme ("file") when the address names one that isn't http or https (about:blank is fine), else "". "localhost:3000" and
+ * "example.com:8080" are web addresses without their "https://", as navTarget reads them.
+ */
+export function nonWebScheme(u) {
+  const s = String(u || "").trim();
+  if (!s || /^about:blank$/i.test(s)) return "";
+  if (/^[^/:@\s]+:\d{1,5}(?:[/?#]|$)/.test(s)) return "";
+  const m = /^([a-z][a-z0-9+.-]*):/i.exec(s);
+  return m && !/^https?$/i.test(m[1]) ? m[1].toLowerCase() : "";
+}
+const nonWebTold = (sch) => "Coder's browser opens web addresses only (http and https), not \"" + sch + ":\" addresses. To read a file on this computer use the file tools, which ask first for files outside the project; to show a local page, start its dev server (preview_start) and open its http://localhost address.";
 /** A local address (localhost, *.localhost, 127.0.0.1, ::1): the owner's own dev servers, never asked about. */
 export function isLocalHost(h) { h = String(h || "").toLowerCase().replace(/^\[|\]$/g, ""); return h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "::1"; }
 export function siteOfUrl(u) { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.hostname.toLowerCase() : ""; } catch { return ""; } }
@@ -632,6 +646,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     if (st.pageOk) st.pageOk.delete(lane);
     if (u === "forward") { const r = await cc("forward"); await pageGate(lane, { hub, st, ctx }); return page(r); }
     if (u === "back") { const r = await hub.act({ action: "back" }, lane); await pageGate(lane, { hub, st, ctx }); return page(r); }
+    { const sch = nonWebScheme(u); if (sch) throw new Error(nonWebTold(sch)); }
     await siteGate(navTarget(u), { st, ctx, lane });
     return page(await hub.act({ action: "open", url: u }, lane));
   }
@@ -639,6 +654,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
   if (name === "preview_start") {
     const u = String(args.url || "").trim();
     if (u) {
+      { const sch = nonWebScheme(u); if (sch) throw new Error(nonWebTold(sch)); }
       if (st.pageOk) st.pageOk.delete(lane);
       await siteGate(navTarget(u), { st, ctx, lane });
       const r = await hub.act({ action: "open", url: u }, lane);

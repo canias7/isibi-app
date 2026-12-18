@@ -289,6 +289,19 @@ const TABS_MAX = 10;
 const tabsFull = () => "the Browser pane already has " + TABS_MAX + " tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), or ask the owner to close one";
 const noTab = (id) => "there is no tab " + id + " in the Browser pane (tabs_context_mcp lists them)";
 
+/**
+ * AN ADDRESS THAT IS NOT THE WEB (audit 2026-12-18; the same rule as container/coder-chrome.mjs nonWebScheme, which the agent applies
+ * first): file:, javascript:, data:, chrome: and custom schemes are never loaded here, so no page of this computer is read through it.
+ */
+function nonWebScheme(u) {
+  const s = String(u || "").trim();
+  if (!s || /^about:blank$/i.test(s)) return "";
+  if (/^[^/:@\s]+:\d{1,5}(?:[/?#]|$)/.test(s)) return "";
+  const m = /^([a-z][a-z0-9+.-]*):/i.exec(s);
+  return m && !/^https?$/i.test(m[1]) ? m[1].toLowerCase() : "";
+}
+const nonWebTold = (sch) => "the Browser pane opens web addresses only (http and https), not \"" + sch + ":\" addresses";
+
 function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads") }) {
   // Each chat's tabs (by its chat id; a caller that names no chat, by its folder): key → { key, folder, chat, tabs: Map(id →
   // { id, view, wc, console, network, win }), sel }.
@@ -324,7 +337,11 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     s.tabs.set(id, t);
     if (select || !s.sel) s.sel = id;
     // (A page's own new window opens in this tab, as before.)
-    wc.setWindowOpenHandler(({ url }) => { wc.loadURL(url); return { action: "deny" }; });
+    // (A web page that sends the tab to a file: or custom-scheme address itself is stopped too. A local file the person opened in
+    //  the pane themselves (Open in, a file's preview) may still link to its neighbours.)
+    const mayGo = (url) => !nonWebScheme(url) || (/^file:/i.test(String(url)) && /^file:/i.test(String((() => { try { return wc.getURL(); } catch { return ""; } })())));
+    wc.setWindowOpenHandler(({ url }) => { if (mayGo(url)) wc.loadURL(url); return { action: "deny" }; });
+    try { wc.on("will-navigate", (e, url) => { if (!mayGo(url)) { try { e.preventDefault(); } catch { /* gone */ } } }); wc.on("will-redirect", (e, url) => { if (!mayGo(url)) { try { e.preventDefault(); } catch { /* gone */ } } }); } catch { /* a test's view */ }
     wc.on("console-message", (...a) => { const e = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] }; const lv = typeof e.level === "number" ? ["log", "info", "warning", "error"][e.level] || "log" : String(e.level || "log"); t.console.push({ type: lv === "warning" ? "warn" : lv, text: String(e.message || "").slice(0, 2000), url: String(e.sourceId || "").slice(0, 300), line: Number(e.lineNumber) || 0 }); if (t.console.length > 500) t.console.shift(); });
     const live = () => s.tabs.get(id) === t;
     wc.on("did-navigate", () => { if (!live()) return; place(); tell(s); });
@@ -611,6 +628,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         if (act === "look") { if (!wc.getURL()) await wc.loadURL("about:blank").catch(() => {}); return look(v, "Looked at the page"); }
         if (act === "open") {
           let url = String(a.url || "");
+          { const sch = nonWebScheme(url); if (sch) throw new Error(nonWebTold(sch)); }
           if (!/^[a-z]+:/i.test(url)) url = "https://" + url;
           let did = "Opened " + url;
           // A LOCALHOST ADDRESS OF .claude/launch.json: its server is started first when it isn't running.
@@ -780,4 +798,4 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   return { setBounds, load, nav, tab, pick, pickCancel, clearData, hub, forAgent, closeAll, place, shown: () => shown };
 }
 
-module.exports = { makePane, parkBounds, sideSize, TABS_MAX, OUTLINE_JS, PICK_JS, NOT_HERE, CARD_FIELDS, MASK_FIELDS, MASK_JS, BLANKED, cardSpans, redactCardText, paintBoxes, pictureBoxes, maskPicture };
+module.exports = { nonWebScheme, makePane, parkBounds, sideSize, TABS_MAX, OUTLINE_JS, PICK_JS, NOT_HERE, CARD_FIELDS, MASK_FIELDS, MASK_JS, BLANKED, cardSpans, redactCardText, paintBoxes, pictureBoxes, maskPicture };

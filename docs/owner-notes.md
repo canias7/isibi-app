@@ -13,6 +13,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 1. GitHub-event Schedule tasks: a repository is now checked against the person's own GitHub login when a task is saved. Test GA9b.
 2. Computer control and terminals: typing or pressing keys in a terminal is asked about every time, with the text shown (tests CS1–CS5; release notes 0.1.72).
+3. Coder's browser opens web addresses only (http, https); a file the person opens in the pane themselves still works. Tests BS1–BS4.
 
 ## 2026-12-18: Voice mode live test on real Grok Voice; two bugs fixed (on a branch, needs a desktop build)
 
