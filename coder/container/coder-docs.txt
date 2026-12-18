@@ -493,7 +493,7 @@ In the desktop app you can talk to Coder from anywhere on your computer. A sound
 
 - You talk with the voice freely. When you want something done, the voice sends that chat a message in its own words, and Coder's answer comes back to the voice, which tells you. In the chat the voice's message shows like a message from another chat: on the right in a purple bubble named Voice, with the voice's round badge, and Coder's answer under it. To work in another chat, switch to it first. In New chat, the first thing you ask starts the chat in the folder you pick.
 
-- The voice talks like a person, not a screen reader: when the chat finishes, it tells you what happened in a sentence or two, the result first, without reading out code, file paths or lists. It offers the details when they matter, and "read it exactly" gets you the answer word for word. It answers in the language you speak.
+- The voice talks like a person, not a screen reader: when the chat finishes, it tells you what happened in a sentence or two, the result first, without reading out code, file paths or lists. It leads with the result, the way a coworker would ("Done." or "Got it,"), and says file names as plain words, with no code marks in what it says or in the Transcript. It offers the details when they matter, and "read it exactly" gets you the answer word for word. It answers in the language you speak.
 
 - The model, effort and mode on the right are that chat's own; for New chat, what the new chat will use. Changing them doesn't change your message box or your other chats.
 
