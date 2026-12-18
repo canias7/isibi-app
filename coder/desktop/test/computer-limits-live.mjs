@@ -59,7 +59,7 @@ Menu.setApplicationMenu(null);
 const out = (o) => { try { process.stdout.write(JSON.stringify(o) + "\n"); } catch {} };
 let win;
 app.whenReady().then(() => {
-  try { app.setAccessibilitySupportEnabled(true); } catch {}
+  // (No app.setAccessibilitySupportEnabled here: like Slack or VS Code, the page's buttons are exposed only when asked.)
   const b = JSON.parse(process.env.FIX_BOUNDS);
   win = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, useContentSize: true, title: "Limits fixture", resizable: false, webPreferences: { nodeIntegration: true, contextIsolation: false, spellcheck: false } });
   win.loadFile(require("path").join(__dirname, "index.html"));
@@ -180,7 +180,7 @@ function runInElectron() {
       const hookHub = makeHookHub(() => require("uiohook-napi"));
       function compOverlayWin() {
         if (compWin && !compWin.isDestroyed()) return compWin;
-        compWin = new BrowserWindow({ ...B, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: "Go Farther computer control",
+        compWin = new BrowserWindow({ ...B, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, enableLargerThanScreen: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: "Go Farther computer control",
           webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload: join(DESK, "computer-preload.js"), partition: "gofarther-computer", spellcheck: false } });
         try { compWin.setAlwaysOnTop(true, "screen-saver"); compWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* not here */ }
         try { compWin.setContentProtection(true); } catch { /* not here */ }
@@ -273,7 +273,7 @@ function runInElectron() {
       // ── frames and pictures ──
       const bitmapOf = (f) => { const img = nativeImage.createFromBuffer(Buffer.from(f.data, "base64")); return { bmp: img.toBitmap(), size: img.getSize() }; };
       /** The mean colour of a frame's area (frame pixels), as [r, g, b]. */
-      const meanRGB = (f, r) => { const { bmp, size } = bitmapOf(f); let n = 0, R = 0, G = 0, Bl = 0; const x0 = Math.max(0, Math.round(r.x)), y0 = Math.max(0, Math.round(r.y)), x1 = Math.min(size.width, Math.round(r.x + r.width)), y1 = Math.min(size.height, Math.round(r.y + r.height)); for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) { const i = (y * size.width + x) * 4; Bl += bmp[i]; G += bmp[i + 1]; R += bmp[i + 2]; n++; } return n ? [R / n, G / n, Bl / n].map((v) => Math.round(v)) : null; };
+      const meanRGB = (f, r) => { const { bmp, size } = bitmapOf(f); let n = 0, R = 0, G = 0, Bl = 0; const x0 = Math.max(0, Math.round(r.x)), y0 = Math.max(0, Math.round(r.y)), x1 = Math.min(size.width, Math.round(r.x + r.width)), y1 = Math.min(size.height, Math.round(r.y + r.height)); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * size.width + x) * 4; Bl += bmp[i]; G += bmp[i + 1]; R += bmp[i + 2]; n++; } return n ? [R / n, G / n, Bl / n].map((v) => Math.round(v)) : null; };
       const isGrey = (c) => !!c && c.every((v) => Math.abs(v - 138) <= 14);
       const rgbDiff = (a, b) => (a && b ? Math.max(...a.map((v, i) => Math.abs(v - b[i]))) : 999);
       const saveFrame = (name, f) => { if (f && f.data) { writeFileSync(join(OUT, name), Buffer.from(f.data, "base64")); log("saved", name, f.width + "x" + f.height); } };
@@ -306,10 +306,13 @@ function runInElectron() {
         check("overlay " + state + ": Stop shows inside the tag", s.stop && s.stop.shown && s.stop.x >= s.tag.x && s.stop.x + s.stop.w <= s.tag.x + s.tag.w + 1, JSON.stringify(s.stop));
         if (label) check("overlay " + state + ": the tag says " + JSON.stringify(label), s.text.includes(label), s.text);
         if (s.cut) uiIssue(process.platform + ", " + state + ": the tag's text is cut off (ellipsis): " + JSON.stringify(s.text) + " (ui/" + state + ".png)");
+        // (Where the tag really is on the screen: the overlay window's own place plus the tag's place in it.)
+        const ob = compWin.getBounds();
+        const tagS = { ...s.tag, x: ob.x - B.x + s.tag.x, y: ob.y - B.y + s.tag.y };
         const menuBar = MAC ? { x: 0, y: 0, width: B.width, height: d.workArea.y - B.y } : null;
-        if (menuBar && menuBar.height > 0 && overlaps(s.tag, menuBar)) uiIssue("mac, " + state + ": the tag (y " + s.tag.y + "–" + (s.tag.y + s.tag.h) + ") covers the menu bar (0–" + menuBar.height + "), over the middle of it (ui/" + state + ".png)");
+        if (menuBar && menuBar.height > 0 && overlaps(tagS, menuBar)) uiIssue("mac, " + state + ": the tag (screen y " + tagS.y + "–" + (tagS.y + tagS.h) + ") covers the middle of the menu bar (0–" + menuBar.height + ") (ui/" + state + ".png)");
         const fr = { x: fixAt.x - B.x, y: fixAt.y - B.y - 30, width: fixW, height: fixH + 30 };
-        if (overlaps(s.tag, fr)) note(state + ": the tag sits over the app's window (title bar or content) at its top middle");
+        if (overlaps(tagS, fr)) note(state + ": the tag sits over the app's window (title bar or content) at its top middle");
         return s;
       }
 
@@ -374,6 +377,8 @@ function runInElectron() {
       check("look: the frame is the app's size for this screen (fits 1372x887, aspect kept)", lk.image.width === fsz.width && lk.image.height === fsz.height, lk.image.width + "x" + lk.image.height + " vs " + fsz.width + "x" + fsz.height);
       await sleep(400);
       const ov1 = await judgeTag("tag-working", "Limits chat");
+      const ob = compWin.getBounds();
+      check("overlay: its window covers exactly the whole screen (the border on all four edges)", ob.x === B.x && ob.y === B.y && ob.width === B.width && ob.height === B.height, JSON.stringify({ window: ob, screen: B }));
       await personSees("tag-working");
       // (Go Farther's own window covered in grey; the fixture not.)
       const selfV = V(win.getBounds());
@@ -394,8 +399,11 @@ function runInElectron() {
         const show = strips.map((s) => rgbDiff(meanRGB(before0, s), meanRGB(fake, s)));
         check("the overlay is really on the screen for the person (the same strips differ when its protection is lifted)", show.some((x) => x > 25), JSON.stringify({ diffs: show, scale: k }));
       }
-      // (A quiet screen: the next look says it hasn't changed.)
+      // (A quiet screen: the next look says it hasn't changed. One look first, after the person's view above lifted the
+      // overlay's protection for a moment.)
       await sleep(600);
+      await act("look", {});
+      await sleep(900);
       const q = await act("look", {});
       check("look: a quiet screen says \"hasn't changed\" (no frame)", q.ok && !q.image && /hasn't changed/.test(q.text), q.text + (q.image ? " (a frame came: the screen moved by " + comp.feed.seq() + ")" : ""));
       // (seconds: the change comes after 2 s.)
@@ -477,7 +485,7 @@ function runInElectron() {
       // (Text only here: the basic suite checks a second, private type of the clipboard comes back too.)
       const SEED = "the person's clipboard 42 \u00e9\u4e2d";
       const seed = () => { clipboard.writeText(SEED); };
-      const kept = () => ({ text: clipboard.readText(), formats: clipboard.availableFormats() });
+      const kept = () => ({ text: clipboard.readText() });
       seed();
       const seedCheck = kept();
       log("the seeded clipboard reads", seedCheck);

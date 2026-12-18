@@ -160,10 +160,21 @@ function openApp(o) {
 }
 /** Flattens a nested array (System Events' answers for "every UI element of every UI element …"). */
 function flat(a, out) { if (Array.isArray(a)) { for (var i = 0; i < a.length; i++) flat(a[i], out); } else out.push(a); return out; }
+/** Chrome and Electron apps (Slack, VS Code, Discord…) build the list of their page's buttons only when a screen reader asks for
+ *  it: AXManualAccessibility on the app, as VoiceOver and other assistive apps set it (2026-12-18: the limits run on GitHub's Mac
+ *  found only the window's own buttons in an Electron app). Other apps don't know the attribute and ignore it. → true when set. */
+function wakeWebAccess(pid) {
+  try {
+    ObjC.import("ApplicationServices");
+    var el = $.AXUIElementCreateApplication(pid);
+    return $.AXUIElementSetAttributeValue(el, $("AXManualAccessibility"), $.kCFBooleanTrue) === 0;
+  } catch (e) { return false; }
+}
 function elements() {
   var se = Application("System Events");
   var p = se.applicationProcesses.whose({ frontmost: true })[0];
   var front = p.name();
+  try { if (wakeWebAccess(p.unixId())) pause(0.4); } catch (e) { /* not this app */ }
   var roots = [];
   try { if (p.windows.length) roots.push(p.windows[0]); } catch (e) { /* none */ }
   try { roots.push(p.menuBars[0]); } catch (e) { /* none */ }

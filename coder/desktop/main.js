@@ -734,9 +734,11 @@ const isGoFarther = (a) => !!a && (Number(a.pid) === process.pid || /^(go ?farth
 function compOverlayWin() {
   if (compWin && !compWin.isDestroyed()) return compWin;
   const b = screen.getPrimaryDisplay().bounds;
-  compWin = new BrowserWindow({ ...b, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: "Go Farther computer control",
+  compWin = new BrowserWindow({ ...b, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, enableLargerThanScreen: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: "Go Farther computer control",
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload: path.join(__dirname, "computer-preload.js"), partition: "gofarther-computer", spellcheck: false } });
   try { compWin.setAlwaysOnTop(true, "screen-saver"); compWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* not on this system */ }
+  // (enableLargerThanScreen, 2026-12-18: without it a Mac moves the window down below the menu bar, so the border's bottom
+  // edge went off the screen and its top sat under the menu bar; GitHub's real Mac showed it.)
   // (Left out of screenshots, its own and screen sharing's; clicks go through it except on the tag.)
   try { compWin.setContentProtection(true); } catch { /* not on this system */ }
   compWin.setIgnoreMouseEvents(true, { forward: true });
