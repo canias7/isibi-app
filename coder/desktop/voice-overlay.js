@@ -217,7 +217,9 @@
   const W = { ws: null, ready: false, connecting: false, line: L.makeLine({ alwaysConnected: false }), idle: L.makeIdle() };
   W.send = (m) => { try { if (W.ws && W.ws.readyState === 1) W.ws.send(JSON.stringify(m)); } catch (e) { /* closed */ } };
   // (Our own response.create, counted, so an answer nobody asked for is known: the person's speech or the idle check-in.)
-  W.ask = (m) => { S.asked++; W.send(m); };
+  W.ask = (m) => { S.asked++; if (m && m.type === "response.create") S.askAt = Date.now(); W.send(m); };
+  // (xAI drops a response.create when a session.update follows it at once: the idle timer's update waits until the answer has started, 4 s at most. 2026-12-18.)
+  const askHeld = () => !!S.askAt && Date.now() - S.askAt < 4000;
   // (THE ONE CHECK-IN may come: not while Coder works on what the voice sent it, and not while muted.)
   const mayCheckIn = () => !S.coderBusy && !S.muted;
   // (SPOKEN PROGRESS: the clock of the short updates while Coder works on what the voice sent it.)
@@ -278,7 +280,7 @@
       return;
     }
     if (t === "response.created") {
-      S.aiBusy = true; S.callsInResponse = false; S.dropAnon = false;
+      S.aiBusy = true; S.askAt = 0; S.callsInResponse = false; S.dropAnon = false;
       S.resp = String((m.response && m.response.id) || "");
       // (The response xAI makes for a force_message line we just sent: that line is said in full, never cut.)
       if (S.forceNext > 0) { S.forceNext--; if (S.resp) S.forcedResp.add(S.resp); }
@@ -375,8 +377,10 @@
     const busy = S.aiBusy || playing() || S.calls > 0 || W.connecting;
     if (W.ready) {
       if (A.vad.talking() && !busy) W.idle.spoke();
-      const u = W.idle.sync(mayCheckIn());
+      const u = askHeld() ? null : W.idle.sync(mayCheckIn());
       if (u) W.send(u);
+      // (News that came while the voice was busy, said now that it is quiet.)
+      if (S.reports.length && !busy && !A.vad.talking() && !askHeld()) { const news = S.reports.splice(0); W.ask({ type: "response.create", response: { instructions: L.retell(news[news.length - 1]) } }); }
     }
     // (SPOKEN PROGRESS: due, and nobody is speaking: what Coder is doing now, in a short line.)
     if (S.open && P.due({ now: Date.now(), busy: A.vad.talking() || busy || S.force.length > 0 || S.reports.length > 0 })) progressUpdate();
@@ -406,7 +410,7 @@
     S.coderBusy = false; P.stop(); // (the picked chat answered, asks or failed: the person is the one awaited now)
     // (CODER'S REPORT, RETOLD, owner 2026-12-17: "talking naturally like summarizing". The report goes to the voice as
     // material in clear markers, L.retell; the voice says what happened in a sentence or three, the result first.)
-    if (W.ready) { W.ask({ type: "response.create", response: { instructions: L.retell(r) } }); return; }
+    if (W.ready && !S.aiBusy && !S.calls && !askHeld()) { W.ask({ type: "response.create", response: { instructions: L.retell(r) } }); return; }
     S.reports.push(r); // (the line connects for it: an answer, approval or problem is retold, and the person can answer by voice)
   }
   function say(text) { S.note = String(text || ""); $("note").textContent = S.note; }

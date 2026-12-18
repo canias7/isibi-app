@@ -136,7 +136,15 @@ function makeReports({ now = () => Date.now() } = {}) {
   const muted = new Set();
   let q = [], target = "";
   return {
-    setTarget(chat) { target = String(chat || ""); q = q.filter((l) => l.kind === "alert" ? l.chat !== target : l.chat === target); },
+    setTarget(chat) {
+      target = String(chat || ""); q = q.filter((l) => l.kind === "alert" ? l.chat !== target : l.chat === target);
+      // (Switched to a chat that waits for the person: its approval or plan is asked out loud now, as if it had just come. 2026-12-18.)
+      const r = target ? chats.get(target) : null;
+      if (r && r.status === "waiting" && !q.some((l) => l.kind === "needs")) {
+        const name = r.title || "A chat", card = r.card || null;
+        q.push({ chat: target, kind: "needs", title: name, text: name + " needs you" + (card && card.kind === "plan" ? ": its plan is ready" : card && card.what ? ": " + String(card.what).slice(0, 160) : ""), card });
+      }
+    },
     target: () => target,
     mute(chat) { const id = String(chat || ""); if (!id) return false; muted.add(id); q = q.filter((l) => !(l.kind === "alert" && l.chat === id)); return true; },
     muted: (chat) => muted.has(String(chat || "")),

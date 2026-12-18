@@ -167,6 +167,7 @@ test("VIDLE-ov1 the overlay, line on demand: idle_timeout_ms on the session; one
     n = await p.evaluate(() => window.__log.sent.length);
     await p.evaluate(() => window.__ev({ type: "response.function_call_arguments.done", name: "answer_approval", call_id: "k1", arguments: "{}" }));
     await until(p, () => window.VoiceOverlay.S.coderBusy === true);
+    await p.evaluate(() => { window.__ev({ type: "response.created", response: { id: "rx1" } }); window.__ev({ type: "response.done", response: { id: "rx1" } }); }); // (xAI starts the answer to the tool's output: the idle update is held until then, 2026-12-18)
     await p.clock.runFor(400);
     log = await p.evaluate(() => window.__log);
     assert.deepEqual(idleSet({ sent: log.sent.slice(n) }), [null], "the timer is off while Coder works");
@@ -223,14 +224,20 @@ test("VIDLE-ov2 the overlay, Always connected: never closed; a second check-in i
     n = await mark();
     await p.evaluate(() => window.__ev({ type: "response.function_call_arguments.done", name: "send_to_chat", call_id: "k1", arguments: "{\"text\":\"run the tests\"}" }));
     await until(p, () => window.VoiceOverlay.S.coderBusy === true);
+    await p.evaluate(() => { window.__ev({ type: "response.created", response: { id: "rx2" } }); window.__ev({ type: "response.done", response: { id: "rx2" } }); }); // (the answer starts, so the held idle update goes: 2026-12-18)
     await p.clock.runFor(400);
     assert.deepEqual(idleSet({ sent: await since(n) }), [null], "disabled while Coder works on the voice's task");
     assert.deepEqual(await p.evaluate(() => window.__log.tools), ["send_to_chat"]);
+    await p.evaluate(() => { window.__ev({ type: "response.created", response: { id: "rx3" } }); window.__ev({ type: "response.done", response: { id: "rx3" } }); }); // (the answer to the tool's output)
     n = await mark();
     await p.evaluate(() => window.__report({ chat: "c1", kind: "answer", title: "Tabs test", text: "Tabs test finished" }));
     await p.clock.runFor(400);
     s = await since(n);
     assert.ok(s.some((m) => m.type === "response.create"), "the answer is retold");
+    assert.deepEqual(idleSet({ sent: s }), [], "the idle update waits until xAI has started the answer (it drops a response.create that a session.update follows)");
+    await p.evaluate(() => { window.__ev({ type: "response.created", response: { id: "rx4" } }); window.__ev({ type: "response.done", response: { id: "rx4" } }); });
+    await p.clock.runFor(400);
+    s = await since(n);
     assert.deepEqual(idleSet({ sent: s }), [L.IDLE_MS], "on again once Coder answered");
     // Another chat needs the person: the line is said and the timer goes off (no check-in right after it).
     n = await mark();

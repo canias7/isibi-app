@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Voice mode live test on real Grok Voice; two bugs fixed (on a branch, needs a desktop build)
+
+Tested the desktop app's voice mode live (about 21 voice minutes, recorded on video): basics, interruptions, silence, long
+tasks, chats, spoken approvals and settings. Most checks pass. Two real bugs found and fixed:
+- **A retell the voice never said (until ten seconds later):** the app asked for the retell and, 30 ms later, re-armed the idle timer
+  with a settings update; xAI drops a response request that a settings update follows at once. The update now waits until the answer
+  has started (4 s at most), and news that arrives while the voice is busy is said once it is quiet. This was why approvals and
+  "done" reports came late, or stale.
+- **Switching to a chat that waits for you:** the voice said it was running, and "yes" went to the chat as a typed message. Now the
+  chat's approval or plan is asked out loud after the switch.
+Tests: `coder/desktop/test/voicefix-1218.test.mjs` (new) and the two overlay idle tests updated; all 339 desktop tests pass.
+Still open (found, not fixed): a cut answer in the Transcript loses its "…" (and one interrupted line was missing); the first words
+after the line reconnects are cut; the idle check-in can fire while Coder works; the ▶ voice samples say "The sample couldn't be
+made"; the sidebar's "Voice chat in progress" label touches the chat's title; the volume popover covers the "Talking in" pill.
+Release notes for the next build (0.1.71) are in `coder/desktop/release-notes/0.1.71.md`.
+
 ## 2026-12-18: Computer control tested at its limits on GitHub's real Mac and Windows; 10 bugs fixed (on a branch, needs a desktop build)
 
 - **What was tested:** a new "limits" run of the Mac and Windows test buttons (pick suite "limits" or "both";

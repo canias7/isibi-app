@@ -511,6 +511,8 @@ async function voiceSetTarget(chat, { seed = true, started = false } = {}) {
   const out = { target: voiceTarget, pick, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), started, update: VL.switchUpdate({ target: voiceTarget, pick, context: voiceContext(null, { resume: true }), terms: voiceTerms() }), items };
   voiceAlertNow = out.alert ? out.alert.chat : "";
   toVoice("voice:target", out);
+  // (A chat that waits for the person, switched to: its approval is asked out loud. voiceReports.setTarget queued it.)
+  if (voiceOpen && voiceReports.size()) voiceTake().then((xs) => xs.forEach((r) => toVoice("voice:report", r))).catch(() => {});
   return out;
 }
 /** The page's tools, with the picked chat's own settings sent along, the list in the board's order, and a started chat picked. */
