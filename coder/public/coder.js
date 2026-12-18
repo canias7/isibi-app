@@ -14288,7 +14288,7 @@
     const last = [...evs].reverse().find((x) => x && ['error', 'text', 'done', 'result', 'stopped', 'user'].includes(x.type));
     const status = cards.length ? 'waiting' : running ? 'working' : last && last.type === 'error' ? 'failed' : 'idle';
     const p = (S.projects || []).find((x) => x.id === id) || (open ? S.project : {}) || {};
-    return { chat: id, title: String(p.title || p.name || 'Untitled chat').slice(0, 120), status, open, folder: p.folder || '', card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
+    return { chat: id, title: String(p.title || p.name || 'Untitled chat').slice(0, 120), status, open, folder: p.folder || '', card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
   }
   const vmChats = () => (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived);
   /** Every 2 seconds: the chats' states that changed and the right side's settings, to the app (no cards on the voice's screen: it asks out loud). */

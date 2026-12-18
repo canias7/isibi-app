@@ -90,3 +90,15 @@ test("VF-8 xAI's own cut words (conversation.item.truncated) also end with '…'
   const L = require("../voice-logic.js");
   assert.equal(L.cutTranscript("There was once a robot named Bramble, built in a small workshop", 1, 1, true), "There was once a robot named Bramble, built in a small workshop\u2026");
 });
+
+test("VF-9 a plan waiting for approval is reported with the plan itself; a step waiting for approval says what kind of step and that it waits for a yes or no", () => {
+  const L = require("../voice-logic.js");
+  const plan = L.retell({ kind: "needs", title: "Docs", card: { kind: "plan", plan: "1. Create readme.md\n2. Write hello in it" } });
+  assert.match(plan, /STATUS: plan ready\nThe plan:\n1\. Create readme\.md\n2\. Write hello in it/);
+  const step = L.retell({ kind: "needs", title: "Docs", card: { kind: "permission", tool: "write", what: "readme.md" } });
+  assert.match(step, /What it wants: Create or overwrite the file readme\.md\nIt is waiting for the person's yes or no to this step now: ask them\./);
+  const other = L.retell({ kind: "needs", card: { kind: "permission", tool: "mcp__x", what: "do a thing" } });
+  assert.match(other, /What it wants: do a thing\n/);
+  const page = readFileSync(join(here, "..", "..", "public", "coder.js"), "utf8");
+  assert.match(page, /\.\.\.\(cards\[0\]\.kind === 'plan' && cards\[0\]\.plan \? \{ plan: String\(cards\[0\]\.plan\)\.slice\(0, 4000\) \} : \{\}\)/, "the page's chat state carries the plan's text");
+});

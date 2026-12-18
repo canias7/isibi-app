@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Voice at full use, tested live; two fixes (release notes 0.1.73)
+
+Tested on real Grok Voice: changing the chat's mode and effort by voice, a plan made and approved by voice ("yes, go ahead"),
+saving to and reading from memory, asking which chats run and what another chat did, a file approval answered by voice, and
+stopping a running command by voice. All worked. Two things were wrong and are fixed:
+- A plan waiting for approval reached the voice as only "its plan is ready", so it said "still drafting". The plan's own text
+  now goes with it (the page's chat state carries it; voice-logic reportBlock).
+- A file approval reached the voice as "What it wants: readme.md", right after the plan was approved, and the voice said "going
+  ahead" instead of asking. Now it says what kind of step it is and that it waits for a yes or no. Test VF-9.
+About 10 more voice minutes (about 42 in all today).
+
 ## 2026-12-18: Audit fixes, one by one (on a branch; the details stay private because this repository is public)
 
 1. GitHub-event Schedule tasks: a repository is now checked against the person's own GitHub login when a task is saved. Test GA9b.

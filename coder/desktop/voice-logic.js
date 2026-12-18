@@ -332,7 +332,14 @@
     if (o.answer) lines.push("Coder's answer:\n" + cut(o.answer, REPORT_CHARS));
     else if (kind === "answer") lines.push(o.unread ? "Coder's answer: it couldn't be read just now. Say you couldn't read the answer just now and offer to look again." : o.stopped ? "Coder's answer: none; the turn was stopped before Coder answered." : "Coder's answer: none; the turn ended without any words from Coder. Say exactly that; don't guess what it did or didn't do.");
     else if (o.why) lines.push("The problem: " + cut(o.why, 400));
-    else if (o.card && o.card.what) lines.push("What it wants: " + cut(o.card.what, 400));
+    else if (o.card && o.card.kind === "plan" && o.card.plan) lines.push("The plan:\n" + cut(o.card.plan, REPORT_CHARS)); // (the plan itself, to sum up: live test 2026-12-18 had only "its plan is ready", and the voice said it was still drafting)
+    else if (o.card && o.card.what) {
+      // (What the step is, not only its file or command: live test 2026-12-18, "What it wants: readme.md" right after a plan was
+      //  approved was retold as "Approved, Coder is going ahead", and the approval was never asked.)
+      const verb = { write: "Create or overwrite the file", edit: "Change the file", multiedit: "Change the file", notebookedit: "Change the notebook", bash: "Run the command", webfetch: "Open the web page", websearch: "Search the web for" }[String(o.card.tool || "").toLowerCase()] || "";
+      lines.push("What it wants: " + (verb ? verb + " " : "") + cut(o.card.what, 400));
+      lines.push("It is waiting for the person's yes or no to this step now: ask them.");
+    }
     else if (o.text) { let d = cut(o.text, 400); if (!o.elsewhere && o.title && d.startsWith(cut(o.title, 120))) d = "The chat" + d.slice(cut(o.title, 120).length); lines.push("Details: " + d); }
     lines.push("END OF CODER'S REPORT");
     return lines.join("\n");
