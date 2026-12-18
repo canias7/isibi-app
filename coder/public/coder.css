@@ -1404,6 +1404,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-cmd-text { font-size: 13.5px; }
 #gfApp .cd-head { gap: 8px; }
 #gfApp .cd-head .cd-hbtn { border-color: transparent; background: transparent; color: #4b5563; font-weight: 500; }
+#gfApp .cd-head .cd-hbtn { white-space: nowrap; } /* (2026-12-18: "Open in ▾" stays on one line on a narrow window.) */
 #gfApp .cd-head .cd-hbtn:hover { background: #f1eee8; color: #0d1b2a; }
 #gfApp .cd-head .cd-hbtn[aria-pressed="true"] { background: #ebe7e0; color: #0d1b2a; border-color: transparent; }
 /* The Terminal button is its icon (owner, 2026-12-04): the side-panel button's size, the bar's own hover and pressed looks. */
