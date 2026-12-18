@@ -10,6 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const H = await import("../container/coder-hooks.mjs");
+// (The end-of-turn next-message suggestion is its own model call, on unless CODER_ENABLE_PROMPT_SUGGESTION is "false": the stub answers it
+//  apart, so it never takes a scripted step. 2026-12-18.)
+const isSuggestReq = (req) => { const m = req && Array.isArray(req.messages) ? req.messages[req.messages.length - 1] : null; return !!(m && typeof m.content === "string" && m.content.startsWith("(Note from Coder's app, not the owner: do not answer or use any tool. Write only the message the owner")); };
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
@@ -295,7 +298,7 @@ test("CD384c on a real machine: CLAUDE_ENV_FILE carries a SessionStart hook's va
   const steps = [say("", [call("bash", { command: "echo \"$FROM_HOOK\"", description: "Say it" }, "b1")]), say("Done."), say("I'll look at the build."), say("", [call("bash", { command: "echo quiet-test", description: "Quiet" }, "q1")]), say("Done 2."), say("Bye.")];
   let n = 0;
   const seen = [];
-  const app = createApp({ ...roots, hookQuietMs: 1500, send: async (req) => { seen.push(req); return steps[Math.min(n++, steps.length - 1)]; } });
+  const app = createApp({ ...roots, hookQuietMs: 1500, send: async (req) => { if (isSuggestReq(req)) return { message: { content: "NONE" } }; seen.push(req); return steps[Math.min(n++, steps.length - 1)]; } });
   const srv = http.createServer(app);
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   const base = "http://127.0.0.1:" + srv.address().port;

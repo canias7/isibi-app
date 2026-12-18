@@ -13,6 +13,9 @@ const A = await import("../container/coder-agent.mjs");
 const P = await import("../container/coder-park.mjs");
 const H = await import("../container/coder-hooks.mjs");
 const { REJECTED, REJECTED_SAID, NOT_NOW } = await import("../container/coder-perms.mjs");
+// (The end-of-turn next-message suggestion is its own model call, on unless CODER_ENABLE_PROMPT_SUGGESTION is "false": the stub answers it
+//  apart, so it never takes a scripted step. 2026-12-18.)
+const isSuggestReq = (req) => { const m = req && Array.isArray(req.messages) ? req.messages[req.messages.length - 1] : null; return !!(m && typeof m.content === "string" && m.content.startsWith("(Note from Coder's app, not the owner: do not answer or use any tool. Write only the message the owner")); };
 const HERE = (p) => new URL("../" + p, import.meta.url);
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
@@ -24,7 +27,7 @@ async function loop(steps, opts = {}, { ask = PARK, deps = {} } = {}) {
   const events = [], seen = [], ran = [], hookCalls = [], asked = [];
   let n = 0;
   const r = await A.runCoder({
-    send: async (req) => { seen.push(req); return steps[Math.min(n++, steps.length - 1)]; },
+    send: async (req) => { if (isSuggestReq(req)) return { message: { content: "NONE" } }; seen.push(req); return steps[Math.min(n++, steps.length - 1)]; },
     exec: async (x) => {
       const mark = /<<coder-hook-stderr-[a-z0-9]+>>/.exec(String(x.command));
       if (mark && x.hook === true) { hookCalls.push(JSON.parse(x.payload)); return { code: 0, output: "\n" + mark[0] + "\n" }; }
@@ -254,7 +257,7 @@ test("CP8 Coder's machine: a card's job pauses after its time with the card open
   const seen = [];
   let n = 0;
   const steps = [say("I'll run it.", [call("bash", { command: "node -e \"console.log(6*7)\"", description: "Print" }, "b1"), call("bash", { command: "echo after", description: "Echo" }, "b2")]), say("It printed 42.")];
-  const srv = http.createServer(createApp({ root, memRoot: mem, gitRoot: git, bgRoot: bgr, parkMs: 400, send: async (req) => { seen.push(req); return steps[Math.min(n++, steps.length - 1)]; } }));
+  const srv = http.createServer(createApp({ root, memRoot: mem, gitRoot: git, bgRoot: bgr, parkMs: 400, send: async (req) => { if (isSuggestReq(req)) return { message: { content: "NONE" } }; seen.push(req); return steps[Math.min(n++, steps.length - 1)]; } }));
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const base = "http://127.0.0.1:" + srv.address().port;
   const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, data: await r.json() }));
@@ -564,7 +567,7 @@ test("CP-cwd (audit M-g-03): a command approved after the machine restarted runs
   let n = 0;
   const steps = [say("I'll write it.", [call("bash", { command: "node -e \"require('fs').writeFileSync('made.txt','hi')\"", description: "Write" }, "w1")]), say("Done.")];
   const seen = [];
-  const srv = http.createServer(createApp({ root, memRoot: mem, gitRoot: git, bgRoot: bgr, parkMs: 300, send: async (req) => { seen.push(req); return steps[Math.min(n++, steps.length - 1)]; } }));
+  const srv = http.createServer(createApp({ root, memRoot: mem, gitRoot: git, bgRoot: bgr, parkMs: 300, send: async (req) => { if (isSuggestReq(req)) return { message: { content: "NONE" } }; seen.push(req); return steps[Math.min(n++, steps.length - 1)]; } }));
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const base = "http://127.0.0.1:" + srv.address().port;
   const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, data: await r.json() }));
