@@ -14449,6 +14449,9 @@
   async function vmDo(c) {
     const a = (c && c.args) || {};
     const op = String((c && c.op) || '');
+    // (The screen helper's model calls, 2026-12-19 (desktop/screen-agent.js): the sign-in goes to the desktop app's own process,
+    //  as a local chat's start sends it; never to the voice window.)
+    if (op === 'auth') return authPair();
     if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
     if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
     if (op === 'list') return { chats: vmChats().map((x) => vmState(x.id)), open: S.project && S.project.where === 'local' ? S.project.id : '' };

@@ -538,6 +538,14 @@
           <li>The model, effort and mode on the right are that chat's own; for <b>New chat</b>, what the new chat will use. Changing them doesn't change your message box or your other chats.</li>
         </ul>
 
+        <h3 id="vm-screen">The screen helper</h3>
+        <ul>
+          <li>The voice itself can't see your screen. When you ask it to do something on the screen (open an app, click through a few buttons, fill something in), it hands the task to the screen helper: a model that can see the screen (Grok 4.7) and works in your apps one small step at a time, looking after each step.</li>
+          <li>The voice tells you briefly how it's going ("Opening Figma now") and what came of it. Say "stop" and the voice stops the task. It stops by itself after 40 steps or 10 minutes and tells you.</li>
+          <li>It follows every rule of computer control: only the apps <b>App access</b> allows, never the blocked ones, the question before it uses a new app (the voice asks you out loud; your spoken answer counts), the 3-second countdown before anything that sends or deletes, your mouse pausing it, and Esc twice stopping it. It never types passwords or card numbers; it asks you to. When it isn't sure, it stops and the voice asks you.</li>
+          <li>It runs on Grok 4.7 at Medium effort unless you choose another effort (Low, Medium, High or Extra high). This is separate from the chat's own model and effort.</li>
+        </ul>
+
         <h3 id="vm-other">When another chat needs you</h3>
         <ul>
           <li>If another chat is waiting for your answer, a small line shows above the wave, "<i>chat</i> needs you · Switch", and the voice says it once. Click <b>Switch</b> or press its key to go there. Chats that finish or fail elsewhere stay quiet.</li>

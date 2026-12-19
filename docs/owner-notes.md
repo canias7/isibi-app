@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: The voice's screen helper, a model that can see the screen (built, not yet tried with the real model)
+
+Until now the voice clicked "blind": it heard each step's words but never saw the screen. Now, when you ask the voice to do
+something on the screen, it hands the task to a screen helper running on Grok 4.7, which gets a picture of the screen after
+each step. It works in small steps (look, one action, look again), and it uses the very same computer control as before: only
+the apps App access allows, never the blocked ones, the "Allow?" question before a new app (the voice asks you out loud and
+your spoken answer counts), the 3-second countdown before anything that sends or deletes, your mouse pausing it, Esc twice
+stopping it. It never types passwords or card numbers, and when it isn't sure it stops and the voice asks you.
+- The voice tells you briefly how it's going ("Opening Figma now") and the result. "Stop" stops it. It stops by itself after
+  40 steps or 10 minutes and says so. One screen task at a time.
+- Its model and effort are its own setting, separate from Coder's: Grok 4.7 at Medium by default (Low, Medium, High, Extra
+  high). Saved in the app; the Model tab in Screen control's panel (your design) can use it, not built yet.
+- Its AI calls go through Coder's server like the local chats' (no key on the computer). This needs a deploy of the server
+  and the page before it works in the app.
+- Not done: no real run yet. Trying it once costs a few Grok 4.7 calls with pictures, so it waits for your OK.
+Tests: desktop/test/screen-agent-1219.test.mjs (13) and test/voice-screen-1219.test.mjs (3), no paid call in any of them.
+
 ## 2026-12-19: The desktop app becomes voice first (your design, mock-ups only so far)
 
 Decided today, not built yet:

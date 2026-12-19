@@ -4096,6 +4096,35 @@ on GitHub's real Mac and Windows: the test buttons' suite "rules" (`desktop/test
   `voice:tool` call; main.js hands it to `makeVoiceComputer` as `personSpokeAt`. The voice's stop ends when the person speaks
   to it again, or with Resume on the tag.
 
+## The voice's screen helper (desktop app, 2026-12-19)
+
+The voice (Grok Voice) doesn't see the screen. For a task on the screen it calls `do_on_screen(task)`, and
+`desktop/screen-agent.js` runs a helper agent in the app's main process on Grok 4.7, which takes pictures:
+
+- Its steps (look, list_elements, click, double_click, right_click, type, key, scroll, drag, open_app, wait) go through the same
+  `makeComputer` controller as the voice's own tools, as the caller `"voice"`: App access, the blocked apps, the terminal rule,
+  the countdown, the mouse pause, Esc twice and the tag apply unchanged. Each look's frame goes to the model as an image (the two
+  newest are kept in its talk). It ends with `finish(summary)`, or stops to `ask_person(question)`.
+- Its model calls go to the Worker's local route, `POST /api/coder/model`, with the page's sign-in (the voice bridge's `auth`
+  ask, `authPair()` in `public/coder.js`) and the desktop credential (`local.js`), as the pseudo chat `voice-screen`
+  (`VOICE_SCREEN_CHAT` in `src/coder-local.mjs`: it skips only the chat-record check; the model list, the day's count and the
+  rest stay). `reasoning.effort` is the setting's effort.
+- Limits: 40 steps (`STEP_MAX`) and 10 minutes of its own running time (`TIME_MAX_MS`); then it stops and says so. One task at
+  a time. `stop_screen_task` (or voice mode closing, or computer control set to None) stops it, cutting off a model call.
+- Stops for the person: an "Allow?" (it returns `{ needs: "allow", app, question }`; the voice asks out loud, the answer goes
+  through `allow_app` with the `heardAt` proof, then `continue_screen_task` does the same step again), its own question
+  (`continue_screen_task({ answer })`, counted only when the person spoke after it), or the person taking the mouse
+  (`resume_computer`, then `continue_screen_task`).
+- Its news reaches the voice through `toVoice("voice:report", …)` as reports of kind `"screen"` (`screen`: progress, needs,
+  done, failed, stopped, limit; progress at most every 12 s); `voice-logic.js` `retell` turns them into the voice's
+  instructions. Coder's own reports are unchanged.
+- Its setting, `{ model: "grok-4.7", effort: "medium" }` by default (efforts low, medium, high, xhigh), is kept in
+  `screen-helper.json` in the app's data folder, read and saved by the voice window only (`voice:screenHelper`,
+  `voice:setScreenHelper`; `voiceApp.screenHelper()` / `setScreenHelper()` in `voice-preload.js`), for the Model tab of Screen
+  control's panel (not built yet).
+- Tests: `desktop/test/screen-agent-1219.test.mjs` (fakes for the model and the system helper; any real fetch fails),
+  `test/voice-screen-1219.test.mjs` (the Worker's side).
+
 ## Voice dictation (Workers AI)
 
 Claude Code's `/voice`, on the page, in Coder's tab and Gloopy's (2026-12-01; the owner approved the cost). The mic button in

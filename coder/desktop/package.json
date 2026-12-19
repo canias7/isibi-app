@@ -127,6 +127,7 @@
       "computer-shot.js",
       "computer-feed.js",
       "computer-tools.js",
+      "screen-agent.js",
       "computer-overlay.html",
       "computer-overlay.js",
       "computer-preload.js",

@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld("voiceApp", {
   history: () => ipcRenderer.invoke("voice:history"),
   saveHistory: (h) => ipcRenderer.invoke("voice:saveHistory", Array.isArray(h) ? h.slice(-200) : []),
   reports: () => ipcRenderer.invoke("voice:reports"),
+  // (The screen helper's model and effort, 2026-12-19: screen-agent.js; for the Model tab of Screen control's panel.)
+  screenHelper: () => ipcRenderer.invoke("voice:screenHelper"),
+  setScreenHelper: (o) => ipcRenderer.invoke("voice:setScreenHelper", o && typeof o === "object" ? { ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) } : {}),
   interactive: (yes) => ipcRenderer.send("voice:interactive", !!yes),
   close: () => ipcRenderer.send("voice:close"),
   onOpen: on("voice:opened"),

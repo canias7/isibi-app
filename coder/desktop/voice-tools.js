@@ -21,6 +21,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { VOICE_COMPUTER_NAMES } = require("./computer-tools");
+const { SCREEN_TOOL_NAMES } = require("./screen-agent");
 
 /** Coder's own tool names the voice's would clash with (coder/container: coder-agents.mjs, coder-tools.mjs). */
 const CODER_CLASHES = ["stop_chat", "read_chat", "rename_chat", "Read", "Grep", "Glob"];
@@ -254,7 +255,7 @@ function memoryText(memo, folder, max = 1500) {
  * The voice's tool calls. `target()` is the picked chat's id ("" for New chat); `app(name, args)` does switch_chat, mute_chat
  * and change_settings; `match(q)` matches a name on the chats' titles (voice-board.js matchChat).
  */
-function makeVoiceTools({ page, looks, memory = null, match = null, computer = null, target = () => "", app = null }) {
+function makeVoiceTools({ page, looks, memory = null, match = null, computer = null, screen = null, target = () => "", app = null }) {
   const OPS = { start_chat: "start", send_to_chat: "send", stop_chat2: "stop", rename_chat2: "rename", list_chats: "list", read_chat2: "read", answer_approval: "answer", approve_plan: "plan", open_chat: "open" };
   return {
     async run(name, argsText) {
@@ -266,6 +267,8 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
         if (name === "stop_updates") return JSON.stringify({ ok: true });
         if (LOCAL_TOOLS.has(name)) return JSON.stringify(looks[name](args)).slice(0, 12000);
         // (COMPUTER CONTROL, 2026-12-17: computer-tools.js, answered by computer-run.js as the caller "voice".)
+        // (THE SCREEN HELPER, 2026-12-19: screen-agent.js, a model that sees the screen, working through the same computer control.)
+        if (SCREEN_TOOL_NAMES.includes(name)) return typeof screen === "function" ? String(await screen(name, args)) : JSON.stringify({ error: "Computer control is off. The person can turn it on in Screen control." });
         if (VOICE_COMPUTER_NAMES.includes(name)) return typeof computer === "function" ? String(await computer(name, args)) : JSON.stringify({ error: "Computer control is off. The person can turn it on in Settings, General, Computer control." });
         if (MEMORY_TOOLS.has(name)) return JSON.stringify(memory ? memory[name](args) : { error: "Memory isn't available." }).slice(0, 12000);
         const cur = String(target() || "");

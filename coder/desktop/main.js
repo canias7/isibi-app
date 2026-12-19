@@ -39,6 +39,7 @@ const { makeComputer } = require("./computer-run");
 const { makeNative } = require("./computer-native");
 const { makeCapture, makeProbe } = require("./computer-shot");
 const { VOICE_COMPUTER_DEFS, makeVoiceComputer } = require("./computer-tools");
+const SA = require("./screen-agent");
 const { makeHookHub } = require("./hook-hub");
 
 // ONE WINDOW: opening the app again brings it to the front.
@@ -577,6 +578,8 @@ const voiceTools = VT.makeVoiceTools({
   app: voiceAppTool,
   // (Computer control, 2026-12-17: computer-tools.js; refused when the setting is None.)
   computer: (name, args) => voiceComputer()(name, args, { personSpokeAt: voiceHeardAt }),
+  // (The screen helper, 2026-12-19: screen-agent.js; refused when the setting is None.)
+  screen: (name, args) => (compSet().get().mode === "none" ? JSON.stringify({ error: "Computer control is off. The person can turn it on in Screen control." }) : screenAgent().tool(name, args, { personSpokeAt: voiceHeardAt })),
 });
 /**
  * What the voice is told on each connection: the status board, Coder's memory notes, past talks, and the talk so far kept
@@ -636,6 +639,7 @@ function voiceClose() {
   if (!voiceWin || !voiceOpen) return;
   voiceOpen = false; voiceKey().escape(false);
   // (The voice lets go of the computer, and its answers about apps end with the talk.)
+  if (screenAgentCtl) screenAgentCtl.stop();
   if (compCtl) compCtl.forget("voice");
   voiceWin.webContents.send("voice:closing", {});
   voiceWin.setIgnoreMouseEvents(true, { forward: true });
@@ -685,7 +689,7 @@ async function voiceTake() { const out = []; for (const l of voiceReports.take()
 ipcMain.handle("voice:state", voiceOnly(async () => {
   await voiceReady;
   const ask = voiceAccessAsk();
-  return { settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...(compSet().get().mode !== "none" ? VOICE_COMPUTER_DEFS : []), ...VT.XAI_TOOLS], pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: ask ? "" : voiceNote, access: ask ? { ask: true } : null, mac: process.platform === "darwin" };
+  return { settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...(compSet().get().mode !== "none" ? [...VOICE_COMPUTER_DEFS, ...SA.SCREEN_TOOL_DEFS] : []), ...VT.XAI_TOOLS], pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: ask ? "" : voiceNote, access: ask ? { ask: true } : null, mac: process.platform === "darwin" };
 }));
 ipcMain.handle("voice:set", voiceOnly((o) => voiceSet().set(o)));
 // (A paid line only while the bubble is open: a token asked after it closed, or that arrives after, is refused. Audit 2026-12-18.)
@@ -803,6 +807,22 @@ function comp() {
   return compCtl;
 }
 const voiceComputer = () => voiceComp || (voiceComp = makeVoiceComputer(comp()));
+// ── THE SCREEN HELPER (owner, 2026-12-19; screen-agent.js) ──
+// The voice's do_on_screen hands a task on the screen to a helper on Grok 4.7 that sees the screen. Its steps go through the
+// same computer control as the voice's own (caller "voice"); its model calls through Coder's Worker with the page's sign-in
+// (the voice bridge's "auth") and the desktop credential; its progress and result reach the voice as reports of kind "screen".
+let screenAgentCtl = null, screenSetStore = null;
+const screenSet = () => screenSetStore || (screenSetStore = SA.makeScreenSettings(path.join(app.getPath("userData"), "screen-helper.json")));
+const screenAgent = () => screenAgentCtl || (screenAgentCtl = SA.makeScreenAgent({
+  comp: comp(),
+  voice: voiceComputer(),
+  settings: () => screenSet().get(),
+  callModel: SA.makeWorkerCall({ server: HOME.replace(/\/+$/, ""), auth: () => voicePage.ask("auth", {}), credential: () => loc().credential(), signin: (a) => loc().signin(a) }),
+  report: (r) => { if (voiceOpen) toVoice("voice:report", r); },
+}));
+// (Its model and effort, for the Model tab of Screen control's panel: read and saved by the voice view only.)
+ipcMain.handle("voice:screenHelper", voiceOnly(() => SA.screenSettingsView(screenSet().get())));
+ipcMain.handle("voice:setScreenHelper", voiceOnly((o) => { const r = screenSet().set({ ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) }); return { ...SA.screenSettingsView(r), ...(r.error ? { error: r.error } : {}) }; }));
 /** The voice key while computer control works: it stops it instead (true), and voice mode is not opened. */
 function computerKeyStops() { return !!compCtl && !!compCtl.holder() && compCtl.stop(); }
 // (The person's mouse and Esc, watched only while computer control works.)
@@ -844,7 +864,7 @@ const macAccess = () => { try { return systemPreferences.isTrustedAccessibilityC
 const macScreen = () => { try { return systemPreferences.getMediaAccessStatus("screen"); } catch { return "unknown"; } };
 const compView = () => ({ ...compSet().get(), platform: process.platform, supported: process.platform === "darwin" || process.platform === "win32", ...(process.platform === "darwin" ? { access: macAccess(), screen: macScreen() } : {}) });
 ipcMain.handle("computer:settings", allowed(() => compView()));
-ipcMain.handle("computer:save", allowed((o) => { const s = compSet().set(o || {}); if (s.mode === "none" && compCtl) { const h = compCtl.holder(); if (h) compCtl.stop(); } return compView(); }));
+ipcMain.handle("computer:save", allowed((o) => { const s = compSet().set(o || {}); if (s.mode === "none" && screenAgentCtl) screenAgentCtl.stop(); if (s.mode === "none" && compCtl) { const h = compCtl.holder(); if (h) compCtl.stop(); } return compView(); }));
 // (The first time Limited or Full is chosen on a Mac: the two permissions asked, and their System Settings panes.)
 ipcMain.handle("computer:askAccess", allowed(async () => {
   if (process.platform === "darwin") {
