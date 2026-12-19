@@ -274,7 +274,7 @@
     const ws = new WebSocket(L.lineUrl(t.url, resume ? S.conv : null), ["xai-client-secret." + t.token]);
     W.ws = ws;
     ws.onopen = () => {
-      W.heardBy = 0; W.wasTalking = false;
+      W.heardBy = 0; W.probeBy = 0; W.wasTalking = false;
       const news = S.reports.splice(0);
       // (The context comes with the token: the status board, memory notes, past talks, the talk so far kept short.)
       if (Array.isArray(t.terms)) S.terms = t.terms;
@@ -301,7 +301,7 @@
   function hangUp() { const ws = W.ws; W.ws = null; W.ready = false; W.idle.disconnected(); S.aiBusy = false; try { if (ws) ws.close(); } catch (e) { /* closed */ } }
   async function onEvent(m) {
     const t = String((m && m.type) || "");
-    if (t && t !== "ping") W.heardBy = 0; // (the line is alive)
+    if (t && t !== "ping") { W.heardBy = 0; W.probeBy = 0; } // (the line is alive)
     if (S.conv) S.conv.at = Date.now();
     if (t === "conversation.created") { const id = String((m.conversation && m.conversation.id) || ""); if (id && (!S.conv || S.conv.id !== id)) S.conv = { id, at: Date.now(), seeded: W.seeded || "" }; return; }
     if (t === "response.output_audio.delta" || t === "response.audio.delta") {
@@ -422,7 +422,7 @@
   /** The line went dead: dropped, and the person told; talking connects again (and carries on the same talk). */
   function lineLost() {
     const ws = W.ws;
-    W.ws = null; W.ready = false; W.heardBy = 0; W.wasTalking = false; W.line.lost(); W.idle.disconnected(); S.aiBusy = false;
+    W.ws = null; W.ready = false; W.heardBy = 0; W.probeBy = 0; W.wasTalking = false; W.line.lost(); W.idle.disconnected(); S.aiBusy = false;
     try { if (ws) ws.close(); } catch (e) { /* gone */ }
     say(L.NET_LOST);
   }
@@ -436,7 +436,10 @@
     const talkNow = A.vad.talking() && !S.muted;
     if (W.ready && W.wasTalking && !talkNow && !W.heardBy) W.heardBy = Date.now() + L.HEARD_MS;
     W.wasTalking = W.ready && talkNow;
-    if (W.ready && W.heardBy && Date.now() > W.heardBy) lineLost();
+    // (Noise isn't speech, live test 2026-12-18: a hiss with nothing back from xAI was taken for a dead line. So nothing back
+    //  first sends a harmless setting (the speed, as is) that xAI always confirms; only no answer to that either is a dead line.)
+    if (W.ready && W.heardBy && Date.now() > W.heardBy) { W.heardBy = 0; W.probeBy = Date.now() + L.PROBE_MS; W.send({ type: "session.update", session: { audio: { output: { speed: L.clampSpeed(S.settings.speed) } } } }); }
+    if (W.ready && W.probeBy && Date.now() > W.probeBy) lineLost();
     if (W.ready) {
       if (A.vad.talking() && !busy) W.idle.spoke();
       // (xAI re-arms its idle timer after every answer: while the voice may not check in, "off" is said again after each answer

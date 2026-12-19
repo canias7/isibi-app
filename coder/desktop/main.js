@@ -593,7 +593,8 @@ const voiceKey = () => voiceKeyCtl || (voiceKeyCtl = makeVoiceKey({
   trusted: () => { try { return systemPreferences.isTrustedAccessibilityClient(false); } catch { return false; } },
   // (The same key stops computer control while it works: Skydive rule 5. 2026-12-17.)
   onToggle: () => { if (computerKeyStops()) return; voiceToggle(); },
-  onEscape: () => { if (voiceOpen) voiceClose(); },
+  // (While the voice uses the screen, Esc twice stops that first (computer control's own Esc twice), never the voice too.)
+  onEscape: () => { const h = compCtl && compCtl.holder(); if (h && h.who === "voice") return; if (voiceOpen) voiceClose(); },
   // (ON BY DEFAULT, owner 2026-12-17: no prompt and no notice when the app starts. On a Mac the Accessibility question comes the
   // first time voice mode is opened, with a short explanation first (voiceAccessAsk); until then the fallback key works.)
   onFallback: (why) => { voiceNote = why + " Using " + comboLabel() + " for now; Settings, General can turn Double Shift on."; },

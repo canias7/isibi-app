@@ -142,9 +142,11 @@ test("VF-net a dead line is noticed and said; offline says the internet, not the
   // ... and talking connects again.
   assert.equal(line.step({ now: 60_200, talking: true }), "connect");
   const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
-  assert.match(o, /if \(t && t !== "ping"\) W\.heardBy = 0;/, "anything from xAI but a ping says the line is alive");
+  assert.match(o, /if \(t && t !== "ping"\) \{ W\.heardBy = 0; W\.probeBy = 0; \}/, "anything from xAI but a ping says the line is alive");
+  assert.equal(L.PROBE_MS, 4000);
+  assert.match(o, /W\.probeBy = Date\.now\(\) \+ L\.PROBE_MS; W\.send\(\{ type: "session\.update", session: \{ audio: \{ output: \{ speed:/, "nothing back: ask xAI first (noise isn't a dead line)");
+  assert.match(o, /if \(W\.ready && W\.probeBy && Date\.now\(\) > W\.probeBy\) lineLost\(\);/);
   assert.match(o, /if \(W\.ready && W\.wasTalking && !talkNow && !W\.heardBy\) W\.heardBy = Date\.now\(\) \+ L\.HEARD_MS;/);
-  assert.match(o, /if \(W\.ready && W\.heardBy && Date\.now\(\) > W\.heardBy\) lineLost\(\);/);
   assert.match(o, /function lineLost\(\) \{[\s\S]{0,300}W\.line\.lost\(\);[\s\S]{0,200}say\(L\.NET_LOST\);/);
   assert.match(o, /W\.line\.lost\(\); say\(!navigator\.onLine \? L\.NET_LOST :/);
   const m = readFileSync(join(here, "..", "main.js"), "utf8");
@@ -162,4 +164,9 @@ test("VF-heard a spoken yes answers only the step whose question the voice said 
   assert.match(c, /if \(pid === 'unheard'\) return \{ error: 'The person hasn’t heard this question yet\./);
   assert.match(c, /const c = pid \? cards\.find\(\(x\) => x\.pid === pid\) : cards\[0\];\n\s+if \(!c\) return \{ error: 'That question was already answered\./);
   assert.match(c, /a\.accept === true \? '' : String\(a\.note \|\| ''\)\.slice\(0, 2000\), String\(a\.pid \|\| ''\)\);/, "a plan by voice too");
+});
+
+test("VF-esc while the voice uses the screen, Esc twice stops that, never the voice too (2026-12-18)", () => {
+  const m = readFileSync(join(here, "..", "main.js"), "utf8");
+  assert.match(m, /onEscape: \(\) => \{ const h = compCtl && compCtl\.holder\(\); if \(h && h\.who === "voice"\) return; if \(voiceOpen\) voiceClose\(\); \},/);
 });

@@ -53,8 +53,13 @@ test("V-key2 the shortcuts: Double Shift through the hook, the fallback when it 
   assert.equal(toggled, 1);
   // Esc closes only while asked for.
   let escs = 0;
-  const k2 = K.makeVoiceKey({ loadHook: () => hk, globalShortcut: gs, platform: "win32", onToggle: () => {}, onEscape: () => escs++ });
-  k2.apply({ choice: "doubleShift" }); hk.h.on.keydown({ keycode: 1 }); assert.equal(escs, 0); k2.escape(true); hk.h.on.keydown({ keycode: 1 }); assert.equal(escs, 1);
+  let et = 10_000;
+  const k2 = K.makeVoiceKey({ loadHook: () => hk, globalShortcut: gs, platform: "win32", onToggle: () => {}, onEscape: () => escs++, now: () => et });
+  k2.apply({ choice: "doubleShift" }); hk.h.on.keydown({ keycode: 1 }); assert.equal(escs, 0); k2.escape(true);
+  // (Esc twice, 2026-12-18: one Esc does nothing; a second within ESC_TWICE_MS closes; a slow second is a first again.)
+  hk.h.on.keydown({ keycode: 1 }); assert.equal(escs, 0, "one Esc: nothing");
+  et += 500; hk.h.on.keydown({ keycode: 1 }); assert.equal(escs, 1, "Esc twice: closes");
+  et += 5000; hk.h.on.keydown({ keycode: 1 }); et += K.ESC_TWICE_MS + 100; hk.h.on.keydown({ keycode: 1 }); assert.equal(escs, 1, "too slow: not twice");
   // Mac without the Accessibility permission: Option+Space, told once.
   const gs2 = fakeShortcut();
   const m = K.makeVoiceKey({ loadHook: () => { throw new Error("no"); }, globalShortcut: gs2, platform: "darwin", trusted: () => false, onToggle: () => {}, onFallback: (w) => { fell = w; } });
