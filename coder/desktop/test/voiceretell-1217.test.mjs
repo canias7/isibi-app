@@ -45,11 +45,11 @@ test("VR-3 an earlier turn's end, while the voice's message still waits: no repo
   assert.equal(L.ownReport(LINE, { asked: "x", answer: "y" }).answer, "y");
 });
 
-test("VR-4 main.js: the voice's message is kept per chat, the page is asked for that turn and waits for its answer, once", () => {
+test("VR-4 main.js: every message the voice sent is kept per chat (oldest first), the page is asked for each one's turn, and each is told once (changed 2026-12-19: only the last was kept)", () => {
   const main = read("main.js");
-  assert.match(main, /if \(op === "send" && r && r\.ok && a && a\.chat\) voiceSent\.set\(String\(a\.chat\), String\(a\.text \|\| ""\)\);/);
-  assert.match(main, /if \(op === "start" && r && r\.ok && r\.chat\) voiceSent\.set\(String\(r\.chat\), String\(\(a && a\.request\) \|\| ""\)\);/);
+  assert.match(main, /if \(op === "send" && r && r\.ok && a && a\.chat\) voiceSentAdd\(String\(a\.chat\), a\.text\);/);
+  assert.match(main, /if \(op === "start" && r && r\.ok && r\.chat\) voiceSentAdd\(String\(r\.chat\), a && a\.request\);/);
   const own = main.slice(main.indexOf("async function voiceOwn(line)"), main.indexOf("async function voiceTake()"));
   assert.match(own, /voicePage\.ask\("read", \{ chat: line\.chat, whole: true, wait: true, \.\.\.\(voiceText \? \{ voiceText \} : \{\}\) \}\)/);
-  assert.match(own, /if \(voiceText\) voiceSent\.delete\(line\.chat\);\n  if \(!out\) return null;/);
+  assert.match(own, /if \(left\.length\) voiceSent\.set\(line\.chat, left\); else voiceSent\.delete\(line\.chat\);/);
 });

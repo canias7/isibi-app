@@ -51,9 +51,12 @@
     PATHS.pconnectors = '/plugins/connectors';
     // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): a full page with its own left menu in place of the sidebar,
     // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
+    // (THE DESKTOP APP HAS NO PROFILE HERE, owner 2026-12-19: it moved to the voice view's Profile panel; Settings opens on
+    // General there. The website keeps it.)
+    const NO_PROFILE = typeof window !== 'undefined' && !!(window.gofartherDesktop && window.gofartherDesktop.voice);
     const SET_MENU = [
       // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
-      ['Account', [['profile', 'Profile', 'profile']]],
+      ...(NO_PROFILE ? [] : [['Account', [['profile', 'Profile', 'profile']]]]),
       ['App', [['settings', 'General', 'general']]],
       // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
       // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
@@ -63,7 +66,7 @@
     const SET_KEYS = {};
     SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
     // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
-    const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', '/settings': 'profile', '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
+    const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', '/settings': NO_PROFILE ? 'settings' : 'profile', ...(NO_PROFILE ? { '/settings/profile': 'settings' } : {}), '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
       '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
     const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
@@ -6334,8 +6337,17 @@
     // back"): the sender's name opens the sending chat, while that chat is still in the list; plain text once it is gone.)
     const from = !plain && typeof e.chat === 'string' && e.chat && (S.projects || []).some((q) => q.id === e.chat && !q.removing) ? e.chat : '';
     const nameHTML = from ? '<button type="button" class="cd-peer-n cd-peer-link" data-peer-chat="' + esc(from) + '" title="Open the chat “' + esc(who) + '”">' + esc(who) + '</button>' : '<span class="cd-peer-n">' + esc(who) + '</span>';
-    return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '">' + nameHTML + '<span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(String(e.text || '')) + '</div>' +
+    // (THE PERSON'S OWN WORDS under the voice's message, 2026-12-19, desktop voice-logic.js addPersonWords: the voice's words in
+    // the bubble, then theirs folded under "Your words, as heard"; Coder itself reads both.)
+    const vh = e.kind === 'voice' ? voiceHeardOf(e.text) : { text: String(e.text || ''), heard: '' };
+    return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '">' + nameHTML + '<span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(vh.text) + (vh.heard ? '<details class="cd-peer-heard"><summary>Your words, as heard</summary>' + esc(vh.heard) + '</details>' : '') + '</div>' +
       (plain ? '' : '<div class="cd-meta cd-meta-p"><span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>' + (e.kind === 'voice' ? '<span class="cd-peer-av cd-peer-av-voice" aria-hidden="true">' + voiceBadge() + '</span>' : window.coderMarkHTML ? '<span class="cd-peer-av" aria-hidden="true">' + window.coderMarkHTML(30) + '</span>' : '')) + '</div>';
+  }
+  /** A voice message split into the voice's words and the person's own (the marked block at its end), or no words of theirs. */
+  const VOICE_HEARD = "\n\n(The person's own words, as heard: ";
+  function voiceHeardOf(t) {
+    const s = String(t || ''), i = s.indexOf(VOICE_HEARD);
+    return i < 0 || !s.endsWith(')') ? { text: s, heard: '' } : { text: s.slice(0, i), heard: s.slice(i + VOICE_HEARD.length, -1) };
   }
   /** The voice's badge: a black circle with a small white sound wave, as the voice's bubble draws it. */
   function voiceBadge() { return '<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="15" fill="#111"/><g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 13v4M12 10.5v9M15 8.5v13M18 10.5v9M21 13v4"/></g></svg>'; }
@@ -10085,7 +10097,8 @@
     if (e.tool === 'browser_access') return [[e.scope === 'once' ? 'yes' : e.keep ? 'forever' : 'always', 'Allow'], ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
     // (COMPUTER CONTROL'S LIMITED QUESTION, owner 2026-12-17: "Coder wants to use Excel. Allow?" Both allows are for this chat
-    // only and never change the Limited list: Allow once lasts until this turn ends.)
+    // only and never change the Limited list: Allow once lasts until this turn ends. Since 2026-12-19 a chat never uses the
+    // screen, so no new card of this kind comes: kept only so older chats' cards still read right in their history.)
     if (e.tool === 'computer_app') return e.shell ? [['yes', 'Allow this step'], ['no', 'Deny']] : [['yes', 'Allow once'], ['always', 'Always in this chat'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
     if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
@@ -14424,10 +14437,23 @@
     const { evs, running, open } = vmEvents(id);
     const cards = rcCards(evs, running).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
     if (!cards.length) return { error: wantPlan ? 'That chat has no plan waiting.' : 'That chat isn’t waiting for an approval.' };
-    const c = (pid && cards.find((x) => x.pid === pid)) || cards[0];
+    // (From the voice, only the step whose question the person heard: `pid`, "unheard" when none. Audit + live test 2026-12-18.)
+    if (pid === 'unheard') return { error: 'The person hasn’t heard this question yet. Tell them what it wants and ask, then pass their answer.' };
+    const c = pid ? cards.find((x) => x.pid === pid) : cards[0];
+    if (!c) return { error: 'That question was already answered. A new one is waiting: tell the person what it wants and ask again.' };
     // (VOICE'S YES, owner 2026-12-17: "yes and no and tell coder what to do different". Yes is the card's own one-time allow:
     // 'yes', or the card's only allow when it has no 'yes'. Never a "don't ask again": that stays on the Permissions page.)
-    if (choice === 'yes' && !wantPlan) { const ch = (c.options || []).map((o) => o[0]); choice = ch.includes('yes') || !ch.length ? 'yes' : ch.find((x) => x !== 'no' && x !== 'claudeDir') || 'yes'; }
+    // (Never "always" or "forever" by voice, live test 2026-12-18: the browser-access card's only Allow is a remembered one, and a
+    // spoken yes saved example.com for good. There the voice's yes is "yes", which Coder takes as once (coder-chrome askSite); a
+    // browser plan's only allow is its approval; anything else with no one-time allow is answered on the card.)
+    if (choice === 'yes' && !wantPlan) {
+      const ch = (c.options || []).map((o) => o[0]);
+      const once = ch.find((x) => x !== 'no' && x !== 'claudeDir' && x !== 'always' && x !== 'forever');
+      if (ch.includes('yes') || !ch.length || c.tool === 'browser_access') choice = 'yes';
+      else if (once) choice = once;
+      else if (c.tool === 'browser_plan') choice = 'always';
+      else return { error: 'This question has no one-time yes. Ask the person to answer it on the card in the app.' };
+    }
     // (On the open chat: the chat card's own answer, with the words as its "No, and tell Coder what to do differently".)
     if (open) { S.permNotes = { ...(S.permNotes || {}), [c.pid]: comment || '' }; await answerPerm(c.pid, choice); return { ok: true, answered: c.kind }; }
     const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
@@ -14436,6 +14462,12 @@
   async function vmDo(c) {
     const a = (c && c.args) || {};
     const op = String((c && c.op) || '');
+    // (The screen helper's model calls, 2026-12-19 (desktop/screen-agent.js): the sign-in goes to the desktop app's own process,
+    //  as a local chat's start sends it; never to the voice window.)
+    if (op === 'auth') return authPair();
+    // (THE VOICE VIEW'S PROFILE, 2026-12-19: changed there (desktop/voice-profile.js), the sidebar's name and picture are read
+    //  again; Settings > Profile is not in the desktop app any more.)
+    if (op === 'profileReload') { if (window.gfProfile) await window.gfProfile.load(true).catch(() => null); return { ok: true }; }
     if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
     if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
     if (op === 'list') return { chats: vmChats().map((x) => vmState(x.id)), open: S.project && S.project.where === 'local' ? S.project.id : '' };
@@ -14478,7 +14510,7 @@
       if (ch !== 'allow_once' && ch !== 'deny' && ch !== 'deny_with_instruction') return { error: 'The answer is allow_once, deny or deny_with_instruction.' };
       return vmAnswer(id, ch === 'allow_once' ? 'yes' : 'no', false, words, pid);
     }
-    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000));
+    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000), String(a.pid || ''));
     if (op === 'open') {
       if (DESKTOP_VOICE.show) DESKTOP_VOICE.show().catch(() => {});
       if (!open) await openProject(id);
@@ -14490,54 +14522,21 @@
     DESKTOP_VOICE.onCmd((c) => { Promise.resolve().then(() => vmDo(c)).then((v) => DESKTOP_VOICE.reply(c.id, v), (er) => DESKTOP_VOICE.reply(c.id, { error: String((er && er.message) || er).slice(0, 200) })).catch(() => {}); });
     setInterval(vmWatch, 2000);
   }
-  // THE SETTINGS' VOICE MODE SECTION (desktop app only): on or off, the key, and Always connected. Every on/off is a switch.
+  // THE SETTINGS' VOICE MODE SECTION (desktop app only): Always connected (a switch). (2026-12-19: the voice view is the app, up
+  // as soon as Go Farther opens, so there is no on/off and no voice key any more: no Double Shift, no shortcut to record.)
   function vmodeSetHTML() {
     if (GLOOPY || !DESKTOP_VOICE) return '';
     const s = VM.st || {};
-    const combo = s.comboLabel || (IS_MAC ? 'Option+Space' : 'Ctrl+Space');
-    const keyNow = s.using === 'doubleShift' ? 'Double Shift' : s.using === 'custom' ? s.custom : s.using === 'combo' ? combo : '';
-    const opt = (v, l, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(l) + '</option>';
     return '<div class="cd-set-head" id="cdSetVm">Voice mode</div>' +
-      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmOn"' + (s.enabled !== false ? ' checked' : '') + '><span><b>Voice mode</b><br>Press the voice key anywhere on this computer and talk in one chat at a time: the chat open in the window, or a new one. “Talking in” above the wave picks another; the voice tells you in its own words what that chat did, asks its approvals out loud, and tells you when another chat needs you. The app keeps running in the ' + (IS_MAC ? 'menu bar' : 'tray') + ' for it.</span></label>' +
-      (s.enabled !== false ? '<label class="cd-set-row"><span><b>Voice key</b><br>' + (keyNow ? 'Now: ' + esc(keyNow) + '.' : 'Not working right now.') + (s.why ? ' ' + esc(s.why) : '') + '</span>' +
-        '<select id="cdSetVmKey" aria-label="Voice key">' + opt('doubleShift', 'Double Shift (tap Shift twice)', s.key === 'doubleShift' || !s.key) + opt('combo', combo, s.key === 'combo') + opt('custom', s.custom ? 'Your own: ' + s.custom : 'Record your own…', s.key === 'custom') + '<option value="" disabled>Hold a key to talk (later)</option></select></label>' +
-        (VM.rec ? '<p class="cd-set-hint" role="status">Press the keys you want now (one or more of ' + (IS_MAC ? '⌘, ⌥, ⌃' : 'Ctrl, Alt') + ', ⇧ with one key). Esc cancels.</p>' : '') +
-        (s.platform === 'darwin' && s.key === 'doubleShift' && s.access === false ? '<p class="cd-set-hint">Double Shift needs the Mac’s Accessibility permission, which only lets Go Farther notice two taps of Shift; nothing you type is kept. Until then ' + esc(combo) + ' opens voice mode, and the first time you use it the Mac asks. <button type="button" class="cd-set-link" id="cdSetVmAccess">Turn it on now</button></p>' : '') +
-        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmAlways"' + (s.alwaysConnected ? ' checked' : '') + '><span><b>Always connected</b><br>Off: the voice connects only while someone is talking and hangs up after 10 seconds of quiet, so you pay only for talk. On: it stays connected while the wave is up, which costs more.</span></label>' : '') +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmAlways"' + (s.alwaysConnected ? ' checked' : '') + '><span><b>Always connected</b><br>Off: the voice connects only while someone is talking and hangs up after 10 seconds of quiet, so you pay only for talk. On: it stays connected while the wave is up, which costs more.</span></label>' +
       (VM.err ? '<p class="cd-set-err" role="alert">' + esc(VM.err) + '</p>' : '');
-  }
-  /** A key press as an Electron shortcut ("Alt+Shift+V"), or '' while only modifiers are down. */
-  function vmAccel(e) {
-    const k = e.key;
-    if (['Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(k)) return '';
-    const mods = [e.ctrlKey ? 'Control' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', e.metaKey ? 'Command' : ''].filter(Boolean);
-    if (!mods.length) return '';
-    const code = String(e.code || '');
-    const key = /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit[0-9]$/.test(code) ? code.slice(5) : /^F([1-9]|1[0-9]|2[0-4])$/.test(code) ? code : code === 'Space' ? 'Space' : '';
-    return key ? mods.join('+') + '+' + key : '';
   }
   function vmodeSetWire(box, paint) {
     if (GLOOPY || !DESKTOP_VOICE) return;
     if (!VM.loaded) DESKTOP_VOICE.settings().then((v) => { VM.loaded = true; VM.st = v; if (box.isConnected) paint(); }, () => { VM.loaded = true; });
     const save = async (patch) => { try { const v = await DESKTOP_VOICE.save(patch); VM.st = v; VM.err = (v && v.error) || ''; } catch (er) { VM.err = 'It could not be changed. Try again.'; } if (box.isConnected) paint(); };
     const $ = (id) => box.querySelector('#' + id);
-    if ($('cdSetVmOn')) $('cdSetVmOn').onchange = (e) => save({ enabled: !!e.currentTarget.checked });
     if ($('cdSetVmAlways')) $('cdSetVmAlways').onchange = (e) => save({ alwaysConnected: !!e.currentTarget.checked });
-    if ($('cdSetVmAccess')) $('cdSetVmAccess').onclick = async () => { try { VM.st = await DESKTOP_VOICE.askAccess(); } catch (er) { /* as it was */ } if (box.isConnected) paint(); };
-    if ($('cdSetVmKey')) $('cdSetVmKey').onchange = (e) => {
-      const v = e.currentTarget.value;
-      if (v !== 'custom') return save({ key: v });
-      VM.rec = true; paint();
-      const onKey = (k) => {
-        k.preventDefault(); k.stopPropagation();
-        if (k.key === 'Escape') { document.removeEventListener('keydown', onKey, true); VM.rec = false; return paint(); }
-        const acc = vmAccel(k);
-        if (!acc) return;
-        document.removeEventListener('keydown', onKey, true); VM.rec = false;
-        save({ key: 'custom', custom: acc });
-      };
-      document.addEventListener('keydown', onKey, true);
-    };
   }
   // ── COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js): Coder's chats and the voice can use the screen, mouse and
   // keyboard in the person's apps, as this section allows: None (off, the default), Limited (a list of apps, one per line;
@@ -14550,22 +14549,27 @@
   const cuApps = (t) => [...new Set(String(t || '').split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 100);
   /** The account's computer setting, handed to the desktop app (on load and after each change). */
   function cuPush(c) { if (DESKTOP_COMPUTER && c && typeof c === 'object') DESKTOP_COMPUTER.save(c).then((v) => { CU.st = v; }, () => {}); }
+  // (Changed in the voice view's Screen control panel, 2026-12-19: kept with the account too, so the next load hands it back.)
+  if (DESKTOP_COMPUTER && typeof DESKTOP_COMPUTER.onChanged === 'function') DESKTOP_COMPUTER.onChanged((v) => {
+    if (GLOOPY || !v || typeof v !== 'object') return;
+    call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { computer: { mode: v.mode, apps: Array.isArray(v.apps) ? v.apps : [], blocked: Array.isArray(v.blocked) ? v.blocked : [], v: v.v } } }) }).catch(() => {});
+  });
   function compSetHTML(prefs) {
     if (GLOOPY || !DESKTOP_COMPUTER) return '';
-    const c = prefs.computer || { mode: 'none', apps: [], blocked: [] };
+    const c = prefs.computer || { mode: 'limited', apps: [], blocked: [] };
     const st = CU.st || {};
-    const help = c.mode === 'limited' ? 'One app per line. Coder uses these freely; any other app asks first (“Coder wants to use Excel. Allow?”). Coder tries connectors, commands and the Browser pane first.'
-      : c.mode === 'full' ? 'Coder may use any app except the blocked ones. It tries connectors, commands and the Browser pane first.'
-      : 'Coder can’t see your screen or use your mouse and keyboard.';
+    const help = c.mode === 'limited' ? 'One app per line. Voice mode uses these freely; any other app asks first (“Coder wants to use Excel. Allow?”).'
+      : c.mode === 'full' ? 'Voice mode may use any app except the blocked ones.'
+      : 'Voice mode can’t see your screen or use your mouse and keyboard.';
     const perm = (on, title, text, which) => '<div class="cd-set-row cd-cu-perm"><span><b>' + title + '</b><br>' + text + '</span>' + (on ? '<span class="cd-cu-ok">On</span>' : '<button type="button" class="cd-set-link" data-cu-open="' + which + '">Open System Settings</button>') + '</div>';
     return '<div class="cd-set-head" id="cdSetCu">Computer control</div>' +
-      '<p class="cd-set-fact">Lets Coder’s chats and voice mode see your screen and use your mouse and keyboard in your apps, one chat at a time. A glowing border shows while it works; move the mouse to take over, press Esc twice to stop.</p>' +
+      '<p class="cd-set-fact">Lets voice mode see your screen and use your mouse and keyboard in your apps. Coder’s chats never use the screen. A glowing border shows while it works; move the mouse to take over, press Esc twice to stop.</p>' +
       '<div class="cd-envnet-seg cd-cu-seg" role="radiogroup" aria-label="Computer control" id="cdSetCuMode">' + ['full', 'limited', 'none'].map((m) => '<button type="button" role="radio" aria-checked="' + (c.mode === m) + '" class="cd-envnet-opt' + (c.mode === m ? ' is-cur' : '') + '" data-cu-mode="' + m + '">' + CU_LABEL[m] + '</button>').join('') + '</div>' +
       (c.mode === 'limited' ? '<textarea id="cdSetCuApps" class="cd-envdlg-vars cd-envnet-sites cd-cu-apps" rows="4" spellcheck="false" autocomplete="off" aria-label="Apps, one per line" placeholder="Excel&#10;Notes">' + esc(CU.appsDraft != null ? CU.appsDraft : (c.apps || []).join('\n')) + '</textarea>' : '') +
       '<p class="cd-set-fact" id="cdSetCuHelp">' + esc(help) + '</p>' +
       (c.mode !== 'none' && st.platform === 'darwin' ? perm(st.access === true, 'Accessibility', 'Lets Coder click, type and scroll.', 'access') + perm(st.screen === 'granted', 'Screen Recording', 'Lets Coder see what’s on your screen.', 'screen') : '') +
       (c.mode !== 'none' && st.supported === false ? '<p class="cd-set-fact">Computer control works on Mac and Windows.</p>' : '') +
-      '<div class="cd-set-row cd-cu-blk"><span><b>Blocked apps</b><br>Never used, in Limited or Full: password managers, banking apps and Keychain Access to start with. Remove one to allow it.</span></div>' +
+      '<div class="cd-set-row cd-cu-blk"><span><b>Blocked apps</b><br>Never used, in Limited or Full: password managers, banking, payment, investing and crypto apps, and Keychain Access to start with. Remove one to allow it.</span></div>' +
       '<div class="cd-cu-list" id="cdSetCuBlocked">' + (c.blocked || []).map((b) => '<span class="cd-cu-chip">' + esc(b) + '<button type="button" class="cd-cu-x" data-cu-unblock="' + esc(b) + '" aria-label="Remove ' + esc(b) + '" title="Remove">×</button></span>').join('') +
         '<span class="cd-cu-add"><input type="text" id="cdSetCuAdd" placeholder="App name" aria-label="App to block" autocomplete="off" value="' + esc(CU.add) + '"><button type="button" class="cd-set-link" id="cdSetCuAddBtn">+ Add</button></span></div>' +
       (CU.err ? '<p class="cd-set-err" role="alert">' + esc(CU.err) + '</p>' : '');
@@ -14573,7 +14577,7 @@
   function compSetWire(box, paint, prefs, save) {
     if (GLOOPY || !DESKTOP_COMPUTER) return;
     if (!CU.loaded) { CU.loaded = true; DESKTOP_COMPUTER.settings().then((v) => { CU.st = v; if (box.isConnected) paint(); }, () => {}); }
-    const cur = () => ({ mode: 'none', apps: [], blocked: [], ...(prefs.computer || {}) });
+    const cur = () => ({ mode: 'limited', apps: [], blocked: [], ...(prefs.computer || {}) });
     const put = async (next) => { CU.err = ''; await save('computer', next); if (prefs.computer) cuPush(prefs.computer); };
     box.querySelectorAll('[data-cu-mode]').forEach((b) => { b.onclick = async () => {
       const m = b.dataset.cuMode, was = cur().mode;
@@ -17767,7 +17771,7 @@
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
-      profile: showProfile, appearance: () => showSettings(), memory: showMemory,
+      profile: () => (DESKTOP_VOICE ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule,
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'plugins'); },
@@ -18122,7 +18126,7 @@
       // SETTINGS IN GLOOPY'S TAB ARE GLOOPY'S (owner, 2026-11-13: "fix 2"): the gear's Settings opens the same Settings as
       // Gloopy's own button there; Coder's (its machine's background commands, disk and memory warnings, hooks, Auto mode)
       // are in Coder's tab, as they do nothing for Gloopy.
-      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else showProfile(); } }); }
+      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else if (DESKTOP_VOICE) showSettings(); else showProfile(); } }); }
       if (!S.connHook) {
         S.connHook = true;
         window.addEventListener('gf:connectors', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showConnectors(); });

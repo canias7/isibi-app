@@ -29,11 +29,11 @@ on:
         type: choice
         options: [all, computer]
       suite:
-        description: "Computer control: basic (Notepad), limits (every action and safety rule at its limits), or both"
+        description: "Computer control: basic (Notepad), limits (every action and safety rule at its limits), both, or rules (how each safety rule behaves on this screen)"
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both]
+        options: [basic, limits, both, rules]
 
 permissions:
   contents: read
@@ -161,18 +161,24 @@ jobs:
           foreach ($s in [System.Windows.Forms.Screen]::AllScreens) { Write-Output "screen now: $($s.Bounds.Width)x$($s.Bounds.Height)" }
           exit 0
       - name: Computer control on Notepad
-        if: ${{ inputs.suite != 'limits' }}
+        if: ${{ inputs.suite == 'basic' || inputs.suite == 'both' }}
         env:
           WINCC_OUT: ${{ runner.temp }}/wincc
         run: node test/win-computer-live.mjs
       # (THE LIMITS SUITE, 2026-12-18: test/computer-limits-live.mjs, as on the Mac.)
       - name: Computer control at its limits
-        if: ${{ !cancelled() && inputs.suite != 'basic' }}
+        if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
         env:
           CCLIM_OUT: ${{ runner.temp }}/wincc/limits
         run: node test/computer-limits-live.mjs
+      # (THE RULES SUITE, 2026-12-19: test/computer-rules-live.mjs, as on the Mac.)
+      - name: Computer control's rules
+        if: ${{ !cancelled() && inputs.suite == 'rules' }}
+        env:
+          CCRULES_OUT: ${{ runner.temp }}/wincc/rules
+        run: node test/computer-rules-live.mjs
       - name: The page's card and settings (screenshots)
-        if: ${{ !cancelled() && inputs.suite != 'basic' }}
+        if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
         continue-on-error: true
         working-directory: coder
         env:

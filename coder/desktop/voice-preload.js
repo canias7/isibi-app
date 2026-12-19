@@ -1,5 +1,5 @@
 // WHAT THE VOICE OVERLAY MAY ASK OF THE APP (2026-12-17; voice.js, voice.html). Only this window (the app's own file,
-// voice.html) gets it: its settings, a short-lived voice token, its tool calls and reports, the chat picker (one chat at a
+// voice.html) gets it: its settings, the sign-in card's steps (2026-12-19), quitting, Coder's logo and the app's updates (2026-12-19), a short-lived voice token, its tool calls and reports, the chat picker (one chat at a
 // time, 2026-12-17), and whether its clicks go through to the app behind it.
 "use strict";
 
@@ -10,18 +10,56 @@ contextBridge.exposeInMainWorld("voiceApp", {
   state: () => ipcRenderer.invoke("voice:state"),
   set: (patch) => ipcRenderer.invoke("voice:set", patch && typeof patch === "object" ? { ...patch } : {}),
   token: (history, resume) => ipcRenderer.invoke("voice:token", { history: Array.isArray(history) ? history.slice(-200) : [], resume: resume === true }),
-  tool: (name, args) => ipcRenderer.invoke("voice:tool", { name: String(name || ""), args: typeof args === "string" ? args : JSON.stringify(args || {}) }),
+  // (words: the person's own words since the voice last sent to the chat, with send_to_chat and start_chat; 2026-12-19.)
+  tool: (name, args, heardAt, words) => ipcRenderer.invoke("voice:tool", { name: String(name || ""), args: typeof args === "string" ? args : JSON.stringify(args || {}), heardAt: Number(heardAt) || 0, ...(words ? { words: String(words).slice(0, 2100) } : {}) }),
   tts: (text) => ipcRenderer.invoke("voice:tts", { text: String(text || "").slice(0, 600) }),
   sample: (voice) => ipcRenderer.invoke("voice:sample", { voice: String(voice || "") }),
   setPick: (o) => ipcRenderer.invoke("voice:setPick", o && typeof o === "object" ? { ...o } : {}),
   chats: () => ipcRenderer.invoke("voice:chats"),
   switchTo: (chat) => ipcRenderer.invoke("voice:switch", { chat: String(chat || "") }),
-  accessAnswer: (allow) => ipcRenderer.invoke("voice:accessAnswer", { allow: allow === true }),
   history: () => ipcRenderer.invoke("voice:history"),
   saveHistory: (h) => ipcRenderer.invoke("voice:saveHistory", Array.isArray(h) ? h.slice(-200) : []),
   reports: () => ipcRenderer.invoke("voice:reports"),
+  // (SCREEN CONTROL'S PANEL, 2026-12-19: App access (None, Limited, Full: exactly one), the apps and the blocked apps, a change
+  //  being a patch; the computer's apps (`running` marks those open now) and an app's real icon as a data: URL, "" if none.)
+  computerSettings: () => ipcRenderer.invoke("voice:computerSettings"),
+  computerSave: (patch) => ipcRenderer.invoke("voice:computerSave", JSON.parse(JSON.stringify(patch && typeof patch === "object" ? { ...patch } : {}))),
+  computerAskAccess: () => ipcRenderer.invoke("voice:computerAskAccess"),
+  computerApps: () => ipcRenderer.invoke("voice:computerApps"),
+  computerIcon: (name) => ipcRenderer.invoke("voice:computerIcon", { name: String(name || "").slice(0, 80) }),
+  // ("Choose from the Applications folder…" and Permissions' "Open System Settings", 2026-12-19.)
+  computerPickApp: () => ipcRenderer.invoke("voice:computerPickApp"),
+  computerOpenSettings: (which) => ipcRenderer.invoke("voice:computerOpenSettings", { which: String(which || "") }),
+  // (THE PROFILE PANEL, 2026-12-19: { name, email, photo (a data: URL or ""), plan, letter }; the name, the photo as base64 with
+  //  its type, removing it. Signing out is account.signOut, stage 2's.)
+  profile: () => ipcRenderer.invoke("voice:profile"),
+  profileSetName: (name) => ipcRenderer.invoke("voice:profileSetName", { name: String(name == null ? "" : name).slice(0, 80) }),
+  profileSetPhoto: (o) => ipcRenderer.invoke("voice:profileSetPhoto", { data: String((o && o.data) || ""), type: String((o && o.type) || "") }),
+  profileRemovePhoto: () => ipcRenderer.invoke("voice:profileRemovePhoto"),
+  // (The screen helper's model and effort, 2026-12-19: screen-agent.js; for the Model tab of Screen control's panel.)
+  screenHelper: () => ipcRenderer.invoke("voice:screenHelper"),
+  setScreenHelper: (o) => ipcRenderer.invoke("voice:setScreenHelper", o && typeof o === "object" ? { ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) } : {}),
   interactive: (yes) => ipcRenderer.send("voice:interactive", !!yes),
-  close: () => ipcRenderer.send("voice:close"),
+  // (The voice view's ✕ quits Go Farther; Coder's logo opens Coder or is moved; updates, 2026-12-19.)
+  quit: () => ipcRenderer.send("voice:quit"),
+  coderOpen: (p) => ipcRenderer.send("voice:coderOpen", { x: Number(p && p.x), y: Number(p && p.y) }),
+  coderLogo: (p) => ipcRenderer.send("voice:coderLogo", { x: Number(p && p.x), y: Number(p && p.y) }),
+  updateInstall: () => ipcRenderer.invoke("voice:updateInstall"),
+  // (SIGN-IN IN THE VOICE VIEW, stage 2 2026-12-19: the card's steps, done by the main process, account.js; never a token here.)
+  account: {
+    sendCode: (email) => ipcRenderer.invoke("account:sendCode", { email: String(email || "").slice(0, 300) }),
+    resend: () => ipcRenderer.invoke("account:resend"),
+    back: () => ipcRenderer.invoke("account:back"),
+    verify: (code) => ipcRenderer.invoke("account:verify", { code: String(code || "").slice(0, 20) }),
+    oauth: (provider) => ipcRenderer.invoke("account:oauth", { provider: String(provider || "") }),
+    cancel: () => ipcRenderer.invoke("account:cancel"),
+    signOut: () => ipcRenderer.invoke("account:signOut"),
+    legal: (which) => ipcRenderer.send("account:legal", which === "privacy" ? "privacy" : "terms"),
+    focus: () => ipcRenderer.send("account:focus"),
+  },
+  onAccount: on("voice:account"),
+  onCoder: on("voice:coder"),
+  onUpdate: on("voice:update"),
   onOpen: on("voice:opened"),
   onClosing: on("voice:closing"),
   onPick: on("voice:pick"),
