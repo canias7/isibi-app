@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: A fuller Privacy page, kept for later (your words: "No rn, note it for the future")
+
+The Privacy page doesn't yet name xAI, mention the voice or screen control, or say how long things are kept and
+whether the AI provider trains on them. Kept in `docs/future-changes.md`. Nothing in the app changed.
+
 ## 2026-12-19: Running everything in a container, kept for later (your words: "Yes do that")
 
 Claude Code can run a whole session, its plugins, connectors and hooks included, inside a container that sees only

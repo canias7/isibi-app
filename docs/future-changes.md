@@ -3,6 +3,16 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## A fuller Privacy page (owner, 2026-12-19)
+
+**Status:** not built; kept for later (owner, 2026-12-19: "No rn, note it for the future").
+
+- Name the AI provider (xAI, Grok), and say that the voice (audio) and screen control (pictures of the screen) go to it.
+- Say who else gets what: Supabase (sign-in), Cloudflare (storage).
+- Say how long chats' records, settings and account data are kept, and whether xAI trains on what is sent (check
+  xAI's current terms first).
+- Like Claude Code's data-usage and privacy pages. Have someone check it before the app opens to the public.
+
 ## Run everything in a container (owner, 2026-12-19)
 
 **Status:** not built; kept for later (owner, 2026-12-19: "Yes do that").
