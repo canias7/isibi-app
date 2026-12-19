@@ -3,6 +3,13 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Trusted devices for Remote Control (owner, 2026-12-19)
+
+**Status:** skipped for now (owner, 2026-12-19: "Skip remote control for now").
+
+- Like Claude Code's trusted devices: a new phone must be allowed on the computer before it can steer a local chat;
+  a Devices list (last used, remove one) and "Log out of all devices". Today any device signed in to the account can.
+
 ## Safe mode (owner, 2026-12-19)
 
 **Status:** not now (owner, 2026-12-19: "Nah no rn").

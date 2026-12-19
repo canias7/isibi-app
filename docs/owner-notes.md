@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Trusted devices for Remote Control, skipped for now (your words: "Skip remote control for now")
+
+Claude Code makes a new phone be allowed before it can steer a chat, with a Devices list and "Log out of all devices".
+Kept in `docs/future-changes.md`. Nothing in the app changed.
+
 ## 2026-12-19: Safe mode, not now (your words: "Nah no rn")
 
 Claude Code can start with every add-on (plugins, connectors, hooks) off, to get out of a broken one. Kept in
