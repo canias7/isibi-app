@@ -157,7 +157,7 @@ test("VF-heard a spoken yes answers only the step whose question the voice said 
   const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
   assert.match(o, /S\.retellCard = r && r\.kind === "needs" && r\.card && r\.card\.pid \?/);
   assert.match(o, /if \(rd\.status === "completed"\) S\.heardCard = \{ chat: S\.respCard\.chat, pid: S\.respCard\.pid \};/, "heard only when said to the end");
-  assert.match(o, /app\.tool\(m\.name, withHeard\(m\.name, m\.arguments \|\| "\{\}"\)\)/);
+  assert.match(o, /app\.tool\(m\.name, withHeard\(m\.name, m\.arguments \|\| "\{\}"\), S\.heardAt \|\| 0\)/);
   assert.match(o, /return JSON\.stringify\(\{ \.\.\.a, pid: h \|\| "unheard" \}\);/, "the model can't choose the step: the overlay sets it");
   assert.match(o, /if \(m\.name === "read_chat2"\) \{[^\n]*rr\.waitingOn && rr\.waitingOn\.pid[^\n]*S\.retellCard = \{ chat: S\.target\.chat, pid: String\(rr\.waitingOn\.pid\) \}; \}/, "a step the voice read and asked about counts too");
   assert.equal((o.match(/askRetell\(/g) || []).length, 4, "every retell goes through askRetell (3 calls + its definition)");
@@ -186,4 +186,12 @@ test("VF-both every message the voice sent gets its result told (live test 2026-
   assert.match(m, /for \(const t of pend\) \{ const o = VL\.ownReport\(line, await read\(t\), t\); if \(o\) found\.push\(o\); else left\.push\(t\); \}/);
   const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
   assert.match(o, /function newsOf\(news\) \{ const xs = news\.filter\(\(r\) => r && r\.kind === "answer"\); return xs\.length === news\.length \? L\.mergeReports\(xs\) : news\[news\.length - 1\]; \}/);
+});
+
+test("VF-heardAt the overlay tells the app when the person was last heard, with every tool call (2026-12-19)", () => {
+  const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
+  assert.match(o, /\.test\(t\) && m\.transcript\) \{ S\.heardAt = Date\.now\(\); remember\("person", m\.transcript\); return; \}/);
+  assert.match(o, /app\.tool\(m\.name, withHeard\(m\.name, m\.arguments \|\| "\{\}"\), S\.heardAt \|\| 0\)/);
+  const p = readFileSync(join(here, "..", "voice-preload.js"), "utf8");
+  assert.match(p, /heardAt: Number\(heardAt\) \|\| 0 \}\)/);
 });

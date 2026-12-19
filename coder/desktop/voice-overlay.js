@@ -356,11 +356,13 @@
       if (words && m.item_id) setLine(String(m.item_id), L.cutTranscript(words, 1, 1, true));
       return;
     }
-    if (/^conversation\.item\.input_audio_transcription\.(completed|done)$/.test(t) && m.transcript) { remember("person", m.transcript); return; }
+    // (heardAt: when the person was last heard saying something; the app lets the voice answer "Allow?" or go on after a pause
+    //  only on words heard after the question. 2026-12-19.)
+    if (/^conversation\.item\.input_audio_transcription\.(completed|done)$/.test(t) && m.transcript) { S.heardAt = Date.now(); remember("person", m.transcript); return; }
     if (t === "response.function_call_arguments.done") {
       S.calls++; S.callsInResponse = true;
       // (stop_updates is the overlay's own: no more progress lines for this task.)
-      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}")).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
+      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}"), S.heardAt || 0).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
       remember("tool", m.name + " " + String(out).slice(0, 160));
       // (A waiting step the voice read itself (read_chat2) and then asks about counts as heard once that answer is said to the
       //  end, like a retold one. Live test 2026-12-18.)

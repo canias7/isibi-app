@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld("voiceApp", {
   state: () => ipcRenderer.invoke("voice:state"),
   set: (patch) => ipcRenderer.invoke("voice:set", patch && typeof patch === "object" ? { ...patch } : {}),
   token: (history, resume) => ipcRenderer.invoke("voice:token", { history: Array.isArray(history) ? history.slice(-200) : [], resume: resume === true }),
-  tool: (name, args) => ipcRenderer.invoke("voice:tool", { name: String(name || ""), args: typeof args === "string" ? args : JSON.stringify(args || {}) }),
+  tool: (name, args, heardAt) => ipcRenderer.invoke("voice:tool", { name: String(name || ""), args: typeof args === "string" ? args : JSON.stringify(args || {}), heardAt: Number(heardAt) || 0 }),
   tts: (text) => ipcRenderer.invoke("voice:tts", { text: String(text || "").slice(0, 600) }),
   sample: (voice) => ipcRenderer.invoke("voice:sample", { voice: String(voice || "") }),
   setPick: (o) => ipcRenderer.invoke("voice:setPick", o && typeof o === "object" ? { ...o } : {}),
