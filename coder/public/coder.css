@@ -3100,6 +3100,12 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-peer .cd-peer-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #gfApp .cd-peer .cd-peer-k { flex: none; white-space: pre; }
 #gfApp .cd-peer .cd-peer-bubble { background: #ece8fb; color: #1f1e1d; }
+/* The person's own words under the voice's message (2026-12-19): folded, a small grey line to open. */
+#gfApp .cd-peer .cd-peer-heard { margin-top: 6px; font-size: 13px; color: #6b6b6b; white-space: pre-wrap; }
+#gfApp .cd-peer .cd-peer-heard > summary { cursor: pointer; font-size: 12px; list-style: none; }
+#gfApp .cd-peer .cd-peer-heard > summary::-webkit-details-marker { display: none; }
+#gfApp .cd-peer .cd-peer-heard > summary::before { content: "▸ "; }
+#gfApp .cd-peer .cd-peer-heard[open] > summary::before { content: "▾ "; }
 #gfApp .cd-av-on > .cd-peer { margin-left: -42px; padding-right: 42px; }
 #gfApp .cd-peer-av { position: absolute; right: 0; top: 22px; width: 30px; height: 30px; line-height: 0; }
 #gfApp .cd-peer-av > svg { width: 30px; height: 30px; display: block; }
@@ -3112,6 +3118,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 @media (--gf-dark) {
   #gfApp .cd-peer .cd-peer-from { color: #a3a19c; }
   #gfApp .cd-peer .cd-peer-bubble { background: #3a3452; color: #ecebf5; }
+  #gfApp .cd-peer .cd-peer-heard { color: #b9b6cc; }
 }
 /* MESSAGING OTHER CHATS, ROUND 2 (2026-12-14): the sender's name on the purple bubble opens that chat; an opened "Messaged a
    chat" step shows the text sent; the @ list's own group of chats. */

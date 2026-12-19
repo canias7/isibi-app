@@ -80,17 +80,19 @@ function winRunner({ dir, spawn = nodeSpawn, ms = STEP_MS }) {
  * The helper for this system. `toPhys({x,y})` and `fromPhysRect({x,y,width,height})` convert for Windows (identity elsewhere).
  * Every function takes and gives screen points.
  */
-function makeNative({ platform = process.platform, dir = __dirname, run = null, toPhys = (p) => p, fromPhysRect = (r) => r } = {}) {
+function makeNative({ platform = process.platform, dir = __dirname, run = null, toPhys = (p) => p, fromPhysRect = (r) => r, selfPid = process.pid } = {}) {
   const r = run || (platform === "darwin" ? macRunner({ dir }) : platform === "win32" ? winRunner({ dir }) : null);
   const none = () => Promise.reject(new Error("computer control works on Mac and Windows only"));
-  if (!r) return { supported: false, frontApp: none, appAt: none, windows: none, click: none, type: none, key: none, scroll: none, drag: none, openApp: none, hideApp: none, elements: none, stop() {} };
+  if (!r) return { supported: false, frontApp: none, appAt: none, windows: none, click: none, type: none, key: none, scroll: none, drag: none, openApp: none, activate: none, hideApp: none, elements: none, stop() {} };
   const win = platform === "win32";
   const P = (x, y) => (win ? toPhys({ x, y }) : { x, y });
   const R = (o) => (win && o ? { ...o, ...fromPhysRect({ x: o.x, y: o.y, width: o.width, height: o.height }) } : o);
   return {
     supported: true,
     frontApp: () => r("frontApp"),
-    appAt: (x, y) => r("appAt", P(x, y)),
+    // (Mac, 2026-12-19: the topmost window at the point on any layer, the menu bar and the Dock included; this app's own
+    // windows above the apps (the overlay, the voice's layer) are passed over by its pid.)
+    appAt: (x, y) => r("appAt", { ...P(x, y), skip: Number(selfPid) || 0 }),
     windows: async () => ((await r("windows")) || []).map(R),
     click: (x, y, button = "left", count = 1, mods = []) => r("click", { ...P(x, y), button, count, mods }),
     // TYPING BY PASTE (2026-12-18): the helper puts the text on the clipboard, presses cmd+v / ctrl+v and puts the person's
@@ -109,6 +111,9 @@ function makeNative({ platform = process.platform, dir = __dirname, run = null, 
     scroll: (x, y, dx, dy) => r("scroll", { ...P(x, y), dx, dy }),
     drag: (x1, y1, x2, y2) => { const a = P(x1, y1), b = P(x2, y2); return r("drag", { x: a.x, y: a.y, x2: b.x, y2: b.y }); },
     openApp: (name) => r("openApp", { name }),
+    // (A RUNNING APP BROUGHT TO THE FRONT by its pid, 2026-12-19: never opened again by a name. Mac: the running application is
+    // activated; Windows: its window is made the foreground window.)
+    activate: (pid, bundle = "") => r("activate", { pid: Number(pid) || 0, bundle: String(bundle || "") }),
     hideApp: (pid) => r("hideApp", { pid: Number(pid) || 0 }),
     elements: async () => { const v = (await r("elements")) || {}; return { ...v, elements: (Array.isArray(v.elements) ? v.elements : []).map(R) }; },
     stop() { if (typeof r.stop === "function") r.stop(); },

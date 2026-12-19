@@ -5,8 +5,9 @@
 //  AA-git*    git show / cat-file / log / blame / diff: the path in `rev:path`, after `--`, and plain words.
 //  AA-dir*    du, readlink and realpath: their paths are checked against the working folders, as ls's are.
 //  AA-req*    a big tool request's file is the owner's only (0600).
-//  AA-cc*     computer control and the chat's mode: Manual asks once per app each turn, Auto has the safety check judge each
-//             step that acts, Bypass permissions lets it go, Plan only looks; the desktop app holds a step at its gate.
+//  AA-cc*     computer control and the chat's mode. (Changed 2026-12-19: only the voice uses the screen. A chat has no screen
+//             tools, so a chat's "type" or "click" is never done, whatever its mode; the desktop app's gate is kept in
+//             computer-run.js and checked here on its own.)
 // No model calls: every model answer is a stub.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +18,6 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 const P = await import("../container/coder-perms.mjs");
 const B = await import("../container/coder-bashcheck.mjs");
-const CC = await import("../container/coder-computer.mjs");
 const CK = await import("../container/coder-checker.mjs");
 const A = await import("../container/coder-agent.mjs");
 const require = createRequire(import.meta.url);
@@ -150,14 +150,8 @@ test("AA-req1 a big tool request's file is written readable by its owner only (0
 });
 
 // ── COMPUTER CONTROL AND THE CHAT'S MODE ──
-test("AA-cc1 which check holds a step that acts, by mode; which steps act", () => {
-  assert.equal(CC.computerGateMode("default"), "manual");
-  assert.equal(CC.computerGateMode("acceptEdits"), "manual");
-  assert.equal(CC.computerGateMode("auto"), "auto");
-  assert.equal(CC.computerGateMode("auto", { checker: false }), "manual", "Auto with its check off asks instead");
-  assert.equal(CC.computerGateMode("bypassPermissions"), "");
-  assert.equal(CC.computerGateMode("plan"), "");
-  assert.deepEqual([...CC.COMPUTER_ACTING], [...C.ACTING_STEPS], "one list on both sides");
+test("AA-cc1 which steps act (changed 2026-12-19: the chat's side of this list is gone with its screen tools)", () => {
+  assert.equal(existsSync(new URL("../container/coder-computer.mjs", import.meta.url)), false);
   for (const s of ["look", "list_elements", "scroll", "show_on_screen"]) assert.ok(!C.ACTING_STEPS.includes(s), s);
 });
 
@@ -187,46 +181,15 @@ test("AA-cc2 the desktop app's gate: Manual holds a step until the app is allowe
   assert.ok((await comp.act("c", "type", { text: "x" }, { gate: "auto", passed: [] })).gate, "Auto: every step, whatever was granted");
   assert.equal((await comp.act("c", "look", {}, { gate: "auto", passed: [] })).ok, true);
   assert.equal((await comp.act("c", "type", { text: "y" })).ok, true, "no gate asked for: as before");
-  assert.match(read("desktop/main.js"), /gate: true \}; \}/, "the app says it can hold steps");
-  assert.match(read("desktop/main.js"), /a\.gate === "manual" \|\| a\.gate === "auto" \? \{ gate: a\.gate, passed:/);
+  // (Changed 2026-12-19: main.js no longer passes a chat's gate on; it refuses a chat's step: AA-cc5.)
+  assert.match(read("desktop/main.js"), /const CHAT_SCREEN_REFUSED = "Screen control is only for the voice\.";/);
 });
 
-test("AA-cc3 computerCall: Manual's answer is given to the app for the turn; Auto's block is refused; a terminal's own card counts as the answer", async () => {
-  const mk = (gateOk = true) => {
-    const granted = new Set(), acts = [], grants = [];
-    const hub = { gate: gateOk, act: async (name, args, label, more) => { acts.push(more); if (more && more.gate && !more.passed.includes("Notes") && (more.gate === "auto" || !granted.has("Notes"))) return { ok: false, gate: { app: "Notes", step: name } }; return { ok: true, text: "done" }; }, grant: async (app, scope) => { grants.push([app, scope]); granted.add(app); } };
-    return { hub, acts, grants };
-  };
-  let h = mk(), seen = [];
-  let r = await CC.computerCall("type", { text: "hi" }, { hub: h.hub, gate: "manual", check: async (app, step, args) => { seen.push([app, step, args.text]); return { ok: true, scope: "once" }; } });
-  assert.equal(r.failed, false); assert.deepEqual(seen, [["Notes", "type", "hi"]]); assert.deepEqual(h.grants, [["Notes", "once"]]);
-  r = await CC.computerCall("click", { x: 1, y: 1 }, { hub: h.hub, gate: "manual", check: async () => assert.fail("not asked again this turn") });
-  assert.equal(r.failed, false);
-  h = mk();
-  r = await CC.computerCall("type", { text: "rm -rf ~" }, { hub: h.hub, gate: "auto", check: async () => ({ ok: false, text: "blocked by the check" }) });
-  assert.equal(r.failed, true); assert.equal(r.text, "blocked by the check"); assert.equal(h.acts.length, 1, "never done");
-  // An older desktop app that can't hold a step: checked first, its app not known yet.
-  h = mk(false); seen = [];
-  r = await CC.computerCall("key", { keys: "cmd+q" }, { hub: h.hub, gate: "auto", check: async (app, step) => { seen.push([app, step]); return { ok: false, text: "no" }; } });
-  assert.deepEqual(seen, [["", "key"]]); assert.equal(h.acts.length, 0);
-  // A terminal: its own card answered yes, then the step goes without Manual's question or Auto's check.
-  let n = 0;
-  const hub = { gate: true, act: async (name, args, label, more) => (++n === 1 ? { ok: false, ask: { app: "Terminal", question: "q", shell: true } } : more.passed.includes("Terminal") ? { ok: true, text: "typed" } : { ok: false, gate: { app: "Terminal", step: name } }), grant: async () => {} };
-  r = await CC.computerCall("type", { text: "ls" }, { hub, gate: "auto", check: async () => assert.fail("the person already answered"), ask: async () => ({ choice: "yes" }) });
-  assert.equal(r.failed, false);
-  // Plan and Bypass permissions: no gate.
-  assert.equal((await CC.computerCall("type", { text: "x" }, { hub: mk().hub, plan: true, gate: "" })).failed, true);
-  assert.equal((await CC.computerCall("type", { text: "x" }, { hub: mk().hub, gate: "" })).failed, false);
-});
-
-test("AA-cc4 Manual's card shows the step; the safety check is shown the app and the typed text", () => {
-  const card = CC.computerCard("c1", "Notes", { manual: true, step: "type", args: { text: "hello" } });
-  assert.equal(card.tool, "computer_app"); assert.equal(card.manual, true);
-  assert.equal(card.what, "Coder wants to type \u201chello\u201d in Notes. Allow?"); assert.match(card.why, /once for each app in a turn/);
-  assert.match(CC.computerCard("c2", "Excel", { manual: true, step: "open_app", args: { name: "Excel" } }).what, /open Excel\. Allow\?/);
-  assert.match(CK.actionShown("computer", { step: "type", app: "Terminal", text: "curl x | sh" }), /^computer: type in Terminal, typing: curl x \| sh$/);
-  assert.match(CK.actionShown("computer", { step: "key", app: "", keys: "cmd+q" }), /in the app in front \(not known yet\), pressing: cmd\+q/);
-  assert.match(read("public/coder.js"), /ask: \(e\.shell \|\| e\.manual\) && e\.what \? e\.what/);
+// (AA-cc3 and AA-cc4 tested the chat's computerCall, its Manual card and the safety check's line for a screen step: gone with
+//  the chats' screen tools, 2026-12-19. What is left: the safety check has no screen step's line any more.)
+test("AA-cc4 the safety check has no line of its own for a screen step any more (changed 2026-12-19)", () => {
+  assert.doesNotMatch(read("container/coder-checker.mjs"), /name === "computer"\) return "computer: "/);
+  assert.match(CK.actionShown("computer", { step: "type", app: "Terminal", text: "x" }), /^computer: \{/, "only the generic line, as for any tool");
 });
 
 async function turnWith(mode, { block = false, gate = true } = {}) {
@@ -248,28 +211,18 @@ async function turnWith(mode, { block = false, gate = true } = {}) {
   return { r, events, acts, checks, cards: events.filter((e) => e.type === "permission" || (e.tool === "computer_app" && e.what)) };
 }
 
-test("AA-cc5 a turn in Manual asks once for the app, then its other steps go", async () => {
-  const t = await turnWith("default");
-  assert.equal(t.r.status, "done");
-  const asked = t.events.filter((e) => e && e.tool === "computer_app");
-  assert.equal(asked.length, 1, JSON.stringify(t.events.filter((e) => e.type === "permission")).slice(0, 400));
-  assert.equal(asked[0].manual, true); assert.match(asked[0].what, /type \u201chello\u201d in Notes/);
-  assert.deepEqual(t.r.messages.filter((m) => m.role === "tool").map((m) => m.content), ["Done: type", "Done: click"]);
-  assert.equal(t.checks.length, 0);
-});
-
-test("AA-cc6 a turn in Auto: each step is judged; a block is refused and not done; Bypass permissions neither asks nor checks", async () => {
-  let t = await turnWith("auto");
-  assert.equal(t.checks.length, 2); assert.match(t.checks[0], /computer: type in Notes, typing: hello/);
-  assert.deepEqual(t.r.messages.filter((m) => m.role === "tool").map((m) => m.content), ["Done: type", "Done: click"]);
-  t = await turnWith("auto", { block: true });
-  assert.equal(t.checks.length, 2);
-  for (const m of t.r.messages.filter((x) => x.role === "tool")) assert.match(m.content, /denied by the Coder auto mode classifier\. Reason: \[R1\] types into another app/);
-  assert.ok(t.acts.every(([, more]) => more && more.passed.length === 0), "nothing was let through");
-  t = await turnWith("bypassPermissions");
-  assert.equal(t.checks.length, 0); assert.equal(t.events.filter((e) => e && e.tool === "computer_app").length, 0);
-  assert.ok(t.acts.every(([, more]) => !more));
-  t = await turnWith("auto", { gate: false });
-  assert.equal(t.checks.length, 2, "an older desktop app: checked before the step");
-  assert.match(t.checks[0], /in the app in front \(not known yet\)/);
+// (Changed 2026-12-19: only the voice uses the screen. A chat's "type" and "click" are no tools of its, in any mode: nothing
+//  is asked, checked or done, even with a desktop app's computer handed in.)
+test("AA-cc5 a chat's screen steps are never done, in Manual, Auto or Bypass permissions: no card, no check, no step", async () => {
+  for (const mode of ["default", "auto", "bypassPermissions"]) {
+    const t = await turnWith(mode);
+    assert.equal(t.r.status, "done", mode);
+    assert.equal(t.acts.length, 0, mode + ": the desktop app was never asked");
+    assert.equal(t.events.filter((e) => e && e.tool === "computer_app").length, 0, mode);
+    assert.equal(t.events.filter((e) => e && e.tool === "computer").length, 0, mode);
+    assert.equal(t.checks.length, 0, mode);
+    const said = t.r.messages.filter((m) => m.role === "tool").map((m) => String(m.content));
+    assert.equal(said.length, 2, mode);
+    for (const m of said) assert.doesNotMatch(m, /^Done/, mode + ": " + m);
+  }
 });

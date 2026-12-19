@@ -56,7 +56,6 @@ import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELP
 import { makeBrowserHub, RESTORE_FILE } from "./gloopy-browser.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
 import { previewNote } from "./coder-preview.mjs";
-import { computerNote, screenFeedMode } from "./coder-computer.mjs";
 import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
 import { coderSend, coderModel, pickModel, coAuthorLine, CODER_MODELS } from "./coder-model.mjs";
 import { CLOUD_AUTOCOMPACT_PCT } from "./coder-compact.mjs";
@@ -1200,12 +1199,6 @@ const CHAT_STREAKS = new Map();
 const streakOf = (project) => { if (!CHAT_STREAKS.has(project)) CHAT_STREAKS.set(project, makeStreak()); return CHAT_STREAKS.get(project); };
 let CHAT_PEER = null;
 export const setChatPeer = (fn) => { CHAT_PEER = typeof fn === "function" ? fn : null; };
-/**
- * COMPUTER CONTROL (2026-12-17; coder-computer.mjs): how this runner reaches the desktop app's screen steps (`setComputer`: its
- * IPC channel, coder-local.mjs computerAsker; none on a Coder machine). { state, act, grant, endTurn, resume }.
- */
-let COMPUTER = null;
-export const setComputer = (hub) => { COMPUTER = hub && typeof hub.act === "function" ? hub : null; };
 /**
  * WHERE A LOCAL CHAT'S SENT FILES ARE TOLD (send_user_file, 2026-12-17): the desktop app keeps, per chat, the paths
  * send_user_file sent, and opens, shows or reads for the page only those (desktop/sent-files.js). `fn(chat, paths)`.
@@ -7668,7 +7661,6 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         piece("s:GIT", gitNote(body)),
         piece("s:READ-ONLY REPOSITORY", readOnlyNote(body)),
         piece("s:THE BROWSER PANE", LOCAL && previewHub && !gloopy ? previewNote(LOCAL_DIR) : ""),
-        piece("s:COMPUTER CONTROL", compState ? computerNote(compState, compFeed) : ""),
         piece("s:UNDO", undoNote(lastJobOf(body))),
         ...workNote(),
         piece("s:THE ENVIRONMENT'S SETUP SCRIPT", (script ? (setupHere === "not" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine: the owner set or changed it after this chat's machine had its setup, and a change to the setup script reaches a chat only on a fresh machine (new chats run it), so what it installs is not here unless you install it):\n" : setupHere === "pending" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine yet: Coder's admin sandbox could not start here, and it runs before a later message whose sandbox starts):\n" : "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's, already run on this machine: " + (t.box ? "as your own user with admin for anything, like your commands" : "the whole script, unchanged, as your own user") + "; " + (setupHere === "failed" && !setupRan ? "it FAILED there, so what it failed to set up is not here, and it does not run again on this machine (new chats run it); its output is in the chat" : "its output is in the chat") + "):\n") + script.slice(0, 2000) + setupWhere() : "")),
@@ -7679,13 +7671,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       ];
     };
     // (A local chat's memory as it is on its disk, not the page's copy: memStart.)
-    // (COMPUTER CONTROL, 2026-12-17: whether it is on, asked of the desktop app once per message; the person's own message
-    // also says "go on" after they took the mouse.)
-    const compState = LOCAL && !gloopy && COMPUTER ? await Promise.resolve().then(() => COMPUTER.state()).catch(() => null) : null;
-    // (How this message's model is handed the screen feed: "frames" for Grok, "live-video" for a model with the flag.)
-    const compFeed = screenFeedMode(pickModel(body.model, body.effort).model, CODER_MODELS);
-    const compWatches = new Set(); // (a live-video model's streams, stopped when the turn ends)
-    if (compState && body.wake !== true && typeof COMPUTER.resume === "function") COMPUTER.resume().catch(() => {});
+    // (No computer control in a chat since 2026-12-19, the owner: the screen is the voice's only, desktop/computer-tools.js.)
     const context = contextFor(notes, LOCAL ? (memOn && memStart && typeof memStart.index === "string" ? memStart.index : "") : typeof body.memory === "string" ? body.memory : "", later);
     // Gloopy's own context instead (given to runCoder below): its notes about the owner, today's date, its work folder,
     // its machine and its network.
@@ -8478,8 +8464,6 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // (MESSAGES FROM THE OWNER'S OTHER CHATS that waited while it was idle: read when the turn begins. coder-chatmsg.mjs.)
         chatNews: () => chatInboxOf(project).take(),
         chats: chatTools(project, t),
-        // (Computer control's steps for this chat, when it is on: coder-computer.mjs. The chat's name goes on the tag.)
-        ...(compState && (compState.mode === "limited" || compState.mode === "full") ? { computer: { mode: compFeed, gate: compState.gate === true, act: (name, args, _label, more) => COMPUTER.act(name, args, (CHAT_META.get(project) || {}).name || "", more), grant: (app, scope) => COMPUTER.grant(app, scope), ...(typeof COMPUTER.watch === "function" ? { watch: (fn) => { const st = COMPUTER.watch(fn); compWatches.add(st); return () => { compWatches.delete(st); if (typeof st === "function") st(); }; } } : {}) } } : {}),
         // (A local chat's send_user_file: the desktop app is told the paths it may open for this chat. 2026-12-17.)
         ...(LOCAL && FILE_SENT ? { sentFiles: async (paths) => FILE_SENT(project, paths) } : {}),
         // (Whether a message of the owner's waits, without taking it: a running page fetch or search moves to the background. Batch 8 WF4.)
@@ -8655,7 +8639,6 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             // (Messages from other chats it never read go back to its inbox first, so the end's `untold` counts them and they
             // wake it; and the chats waiting for its idle hear of it now, once: notify_when_idle.)
             if (!gloopy) chatTurnEnded(project, t, result);
-            for (const st of compWatches) { try { if (typeof st === "function") st(); } catch { /* gone */ } } if (!gloopy && LOCAL && COMPUTER) COMPUTER.endTurn().catch(() => {}); // (Its hold on the computer, its live video and its "Allow once" answers end with the turn.)
             if (t.dbg) t.dbg.end(result && result.status);
             t.result = { ...result, ...(dirty === false ? { dirty: false } : {}), background: bgRowsOf(project), hooksRunning: rewakeHooksOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, readQueued: t.queue.filter((q) => q.read).map((q) => q.qid), timing: { ...t.timing } };
             // WHAT A GLOOPY TURN LEFT WAITING FOR THE OWNER (a browser step's OK, a sign-in, or a card), for /gloopy/approve,

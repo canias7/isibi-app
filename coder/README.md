@@ -91,6 +91,9 @@ What moved out, and where the old addresses lead (`OLD` in `public/coder.js`):
 - GitHub left Settings (2026-12-13): Code review and Auto-fix are on Plugins, Connectors, GitHub; `/settings/github`
   opens Connectors.
 - `/tools`, `/permissions`, `/permission-rules` and `/settings/tools` open Permissions; `/settings` opens Profile.
+- In the desktop app (2026-12-19, voice first stage 3) there is no Profile section (`NO_PROFILE`, when the page has the
+  desktop's voice bridge): Settings opens on General, and `/settings` and `/settings/profile` open General. Profile is the
+  voice view's Profile panel. The website keeps it.
 
 The sidebar: New chat, the chats, Pages, Schedule, Plugins (one item; its page has two tabs, Skills and Connectors,
 `HUB_TABS` in `public/coder-plugins.js`) and Memory. Tests: `test/settings-screen-1211.test.mjs`.
@@ -1145,7 +1148,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `autoMode`: the owner's rules for Auto mode's checker (none by default);
 - `denyInstead`: refuse a step that would ask, instead of asking (off);
 - `autoOff`: Auto mode turned off (off);
-- `computer`: Computer control (2026-12-17): `{ mode, apps, blocked }`, mode `none` (default), `limited` (the apps listed; any other asks first) or `full`; `blocked` starts with password managers, banking apps and Keychain Access. The desktop app enforces it (`desktop/computer*.js`); the screen is seen through a live feed, never screenshots (`desktop/computer-feed.js`). The `type` step pastes (2026-12-18): the helper (`desktop/computer-mac.jxa`, `desktop/computer-win.ps1`) saves the person's clipboard (on a Mac every type of every item, as data; on Windows every format, with its text as a second copy), puts the text on it, presses cmd+v / ctrl+v, waits until the field shows it, and puts the clipboard back unless something else was copied meanwhile. Keystrokes stay for `key`, and are the fallback when the clipboard can't be used or the focused field was readable and didn't change (a field that refuses paste). A newline at the end of the text is a real Return after the paste. `clear: true` selects all and deletes first. Then the focused field is read back (AXValue on a Mac, UI Automation's ValuePattern or TextPattern on Windows, never a password field); when it doesn't hold the text, the step's answer says "the field now shows: …" (`computer.js` `typedCheck`). Why: keystrokes went through the Mac's auto-capitalization ("hello" became "Hello"), and smart quotes and autocorrect would change code. Tests: `desktop/test/ccpaste-1218.test.mjs`; live on real machines: the Mac and Windows test buttons.
+- `computer`: Computer control (2026-12-17; the voice's only since 2026-12-19): `{ mode, apps, blocked, v }`, mode exactly one of `none`, `limited` (the default, and what any other value reads as: the apps listed; any other asks first) or `full`; `blocked` starts with password managers, banking, payment, investing and crypto apps (Robinhood, Coinbase, Kraken, Binance, eToro, Webull, Interactive Brokers, Fidelity, Schwab, E*TRADE, thinkorswim, Ledger Live, Exodus, MetaMask…) and Keychain Access. `v` is the defaults a saved list has seen: one saved before 2 gets the investing and crypto apps added once, and one removed after that stays removed (`computerPref`, `desktop/computer.js` `cleanSettings`). The desktop app enforces it (`desktop/computer*.js`); the screen is seen through a live feed, never screenshots (`desktop/computer-feed.js`). The `type` step pastes (2026-12-18): the helper (`desktop/computer-mac.jxa`, `desktop/computer-win.ps1`) saves the person's clipboard (on a Mac every type of every item, as data; on Windows every format, with its text as a second copy), puts the text on it, presses cmd+v / ctrl+v, waits until the field shows it, and puts the clipboard back unless something else was copied meanwhile. Keystrokes stay for `key`, and are the fallback when the clipboard can't be used or the focused field was readable and didn't change (a field that refuses paste). A newline at the end of the text is a real Return after the paste. `clear: true` selects all and deletes first. Then the focused field is read back (AXValue on a Mac, UI Automation's ValuePattern or TextPattern on Windows, never a password field); when it doesn't hold the text, the step's answer says "the field now shows: …" (`computer.js` `typedCheck`). Why: keystrokes went through the Mac's auto-capitalization ("hello" became "Hello"), and smart quotes and autocorrect would change code. Tests: `desktop/test/ccpaste-1218.test.mjs`; live on real machines: the Mac and Windows test buttons.
 - `suggestOff`: prompt suggestions turned off (off, so suggestions are on).
 - `codeMode`: Code Mode, the repl tool for local chats (off by default; `CODER_EXPERIMENTAL_CODE_MODE` on the computer decides over it).
 - `bashEditDiffEnabled`: Claude Code's key of that name, a user setting: the files a command changed show under its step in every mode (off: only in Auto and Bypass permissions; a repository's `false` still turns it off; CODER_BASH_EDIT_DIFF beats it).
@@ -3976,10 +3979,51 @@ open"). Its permissions and events are in the steps under "The GitHub App".
 
 ## Voice mode: one chat at a time (desktop app, 2026-12-17)
 
-Double Shift anywhere on the computer opens the voice bubble (`desktop/voice.html`, `voice-overlay.js`), a line to xAI's
-realtime voice pinned to `grok-voice-3.0` (the Worker issues a short-lived secret, `src/coder-voice-live.mjs`; no key leaves
-the server). On by default; on a Mac the Accessibility prompt comes the first time double Shift is needed, after a short
-explanation in the bubble (`voice:accessAnswer`).
+The voice view (`desktop/voice.html`, `voice-overlay.js`) is the desktop app (2026-12-19): it opens when Go Farther starts and
+stays up (no voice key: double Shift, the fallback shortcut and Esc twice are gone); its ✕ at the top right quits the app
+(`voice:quit`). It holds a line to xAI's realtime voice pinned to `grok-voice-3.0` (the Worker issues a short-lived secret,
+`src/coder-voice-live.mjs`; no key leaves the server).
+
+- **Coder is a window inside it** (2026-12-19, `desktop/coder-window.js`, `coder-bar.html`): a frameless window, about 420×320
+  at the bottom right, with the app's own bar on top ("Coder", – □ ✕; the page is its own view under the bar, so its layout is
+  untouched). Its place and size are kept in `coder-window.json`. – hides it (Coder keeps working; the voice view shows Coder's
+  logo with a soft green glow); ✕ closes it (the window is destroyed and the chats' runners, terminals and servers stop, as
+  when quitting; the logo glows soft red). A click on the logo opens Coder where the logo is; the logo can be dragged first.
+  While Coder is off, the voice's tools that need it answer "Coder is off. Ask the person if they want it opened.", and
+  `open_coder` opens it after the person's yes. The tray or menu bar icon has Open Go Farther, Open Coder and Quit Go Farther.
+- **One sign-in for the whole app** (stage 2, 2026-12-19: "the sign in will be through the voice, not through Coder";
+  `desktop/account.js`, `voice-signin.js`, `voice-card.js`). Signed out, the voice view shows a dark card (Google, GitHub, or
+  an email and its 6-digit code) and nothing listens or connects; Coder's window isn't made. The main process does every step
+  with the Worker's own sign-in routes (`/api/auth/signin`, `verify`, `oauth/start?from=desktop` in the computer's browser and
+  back through `gofarther://signin?id=…`, `oauth/claim` with the secret kept in the main process, `refresh`, `logout`) and keeps
+  the session sealed with Electron `safeStorage` in `userData/account.bin` (memory only when the system can't encrypt; never
+  in the clear, never logged). Only the main process renews it. The voice's token (`/api/coder/voice/session`), its spoken
+  lines and samples, and the screen helper's model calls use this session directly, so the voice works while Coder is closed.
+  Coder's page gets the session through its preload (`gofartherDesktop.account`: `get`, `refresh`, `signOut`, `onChange`;
+  no renewal token), keeps it in memory only, and shows no sign-in of its own in the app (it waits; an older app without
+  the bridge still signs in on the page). Signing out anywhere signs out everywhere: Coder's window and work go, the card comes
+  back. After signing in the voice greets once ("Hi Chris, you're in. What are we working on today?"; the profile's name or the
+  provider's, which the Worker's session now carries as `user.name`) with one short spoken line (`/voice/tts`).
+- **The panels are little floating tabs** (stage 3, 2026-12-19; `desktop/voice-panels.js`, `voice-panels.css`; the owner's
+  rule: every option in the voice view is an icon in the left menu whose panel opens beside it as separate rounded tabs,
+  never a big window). The menu: the eye, Voice, Screen control, the update icon when there is one, then Profile. Pointing
+  shows a panel, a click keeps it, leaving closes it after a short grace, Esc closes it; a tab with › opens its own column or
+  box beside it (`S.sub`, then `S.sub2`, then the + list, `S.picker`), each placed by `fitPanel` beside the one before, level
+  with its open tab (`data-anchor`, moved by `data-dy`), flipped left or moved up to stay on the screen. Screen control's
+  panel: the Screen control switch (`data-screen`: the voice uses the screen; off and dimmed with App access None); Model (the
+  screen helper's, `voice:screenHelper` / `voice:setScreenHelper`: Grok 4.7, then Low, Medium, High, Extra high); App access
+  (None, Limited, Full as switches, one on; a change saved at once with `voice:computerSave`, then the voice's tools read
+  again; Limited's apps and Full's never-these apps as one row of real icons (`voice:computerIcon`), scrolled by the wheel,
+  ✕ to remove, + for the computer's apps (`voice:computerApps`, the open ones first, a search) or the system's picker
+  (`voice:computerPickApp`, `computer-apps.js` `pickAppOptions` / `appNameOfPath`)); Permissions (the Mac's Screen
+  Recording and Accessibility from `voice:computerSettings`, the microphone from the overlay's own; `voice:computerOpenSettings`
+  opens the system's pane). Profile's panel (`desktop/voice-profile.js`, with the app's own sign-in, so it works while Coder
+  is closed): the picture, name and email; Name (`voice:profileSetName`), Photo (`voice:profileSetPhoto`, made 256×256 JPEG
+  under 60 KB with `nativeImage` as the page's profile.js does; `voice:profileRemovePhoto`), Plan, Sign out (stage 2's
+  `account:signOut`). After a change Coder's page reads its profile again (the bridge's `profileReload`).
+- **Updates** (2026-12-19) are Go Farther's: an update icon in the voice view's menu, only while one is available,
+  downloading or ready; its panel has Download (Download from the website on an unsigned Mac), the percent, then Restart to
+  update (`voice:updateInstall`, `updater.js`). The page no longer gets an update bridge, so its update item stays hidden.
 
 - **One chat at a time** (owner's decisions, 2026-12-17). The voice talks in its *target*: the chat open on screen when the
   bubble opens, or "New chat". Everything said goes to that chat (`send_to_chat`), and only that chat's answers and approvals
@@ -4035,7 +4079,18 @@ explanation in the bubble (`voice:accessAnswer`).
   `makeTranscriptStore`), and on close only a short summary is added to past talks (`voice-past.json`) for the next
   connection. There is no page op `card` any more; a `local-save` with `note: true` (from an app not yet updated) writes
   nothing, and a `voicechat` event an earlier build saved is not shown.
-- **xAI features used:** `audio.input.transcription.keyterms` (chat titles, "Coder", folder and repo names; at most 100 of 50
+- **Keyterms** (2026-12-19, `voice-terms.js`): a short base list always first (Go Farther, Coder, chat, voice, Screen control
+  and common coding words), then the chat talked in and its folder, then terms learned per person and kept only on the
+  computer (`userData/voice-terms.json`, each with a count and last-used time): chat titles, folder and repo names, file names
+  of the open chat's folder (top level and recently changed files, at most 30), computer control's Limited apps and the apps
+  it opened, names/CamelCase/identifiers said in at least 2 of the person's lines, and corrections ("no, I said X", "not Y, X",
+  boosted). Ranked by `log2(1+count) + 3·0.5^(age in weeks) + boost`; titles and folders count once a day. Rebuilt on each
+  connection and chat switch (`voiceTerms` in `main.js`).
+- **The person's own words to Coder** (2026-12-19): with `send_to_chat` and `start_chat` the overlay passes what the person
+  said in that chat since the voice last sent to it (`personWords`, at most 2000 characters); `voice-tools.js` adds it under
+  the voice's message as "(The person's own words, as heard: …)" (`addPersonWords`; left out when it says the same). The
+  chat shows it folded under the voice's bubble ("Your words, as heard", `voiceHeardOf` in `coder.js`); Coder reads both.
+- **xAI features used:** `audio.input.transcription.keyterms` (see Keyterms above; at most 100 of 50
   characters), `turn_detection.idle_timeout_ms` (the one check-in), `replace` (pronunciation), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
   otherwise our own summary of past talks), `force_message`. Approvals stay spoken, never shown.
 - **Talked over** (2026-12-18, the way OpenAI's Realtime API and Gemini Live do it; xAI's line is OpenAI-Realtime compatible).
@@ -4080,6 +4135,84 @@ explanation in the bubble (`voice:accessAnswer`).
 - Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`, `voicecut-1218.test.mjs`, `voiceidle-1218.test.mjs`, `voiceprogress-1218.test.mjs`, `voicesay-1218.test.mjs`;
   `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`, `test/voiceretell-1217.test.mjs`. No test calls xAI.
 
+## Computer control: its rules and numbers (desktop app, 2026-12-19)
+
+ONLY THE VOICE USES THE SCREEN (owner, 2026-12-19: "Computer use (the screen) belongs to the voice only"). Coder's chats have
+no screen tools (the agent's `look`, `click`, `type`… and their "Coder wants to use Excel. Allow?" card are gone from
+`container/`), and `desktop/main.js` `computerForChat` refuses any step, answer or watch a chat's runner still asks for
+("Screen control is only for the voice."). The voice can give work to the chats. Its Screen control panel (voice-preload.js)
+reads and changes App access (`voice:computerSettings`, `voice:computerSave`: a patch, the page told to keep it with the
+account) and lists the computer's apps with their real icons (`voice:computerApps`, `voice:computerIcon`;
+`desktop/computer-apps.js`: the Mac's .app bundles in /Applications, /System/Applications, their Utilities and ~/Applications,
+or Windows' Start menu shortcuts; icons by Electron's `app.getFileIcon`, as data: URLs, kept). Only the voice overlay may ask.
+The "chats" below are the holders `computer-run.js` still takes (the voice, and named callers in the tests).
+
+The steps go through `desktop/computer-run.js` (the rules in `desktop/computer.js`, the system helpers `desktop/computer-mac.jxa`
+and `desktop/computer-win.ps1`, the voice's tools `desktop/computer-tools.js`). Tests: `desktop/test/computer-rules-1219.test.mjs`;
+on GitHub's real Mac and Windows: the test buttons' suite "rules" (`desktop/test/computer-rules-live.mjs`).
+
+- Computer control holder idle: a chat or the voice that does nothing on the computer for 2 minutes (`IDLE_MS`) lets the next
+  in line go, by a timer. The mouse move that hands the line over is not taken as the person taking over.
+- Computer control waiting in line: at most 10 minutes (`WAIT_MS`), then that step is not done.
+- Computer control countdown: 3 seconds (`RISKY_PAUSE_MS`) with a Stop before a step that sends or deletes: the model marks it,
+  a button named Send, Delete and the like, a key press of Return, cmd+Return or ctrl+Return in an app that isn't a terminal,
+  or a typed text ending with a newline. After the countdown the app there is looked at again; if it changed, or may no longer
+  be used, nothing is sent ("The app in front changed during the countdown; nothing was sent.").
+- Computer control stop: Esc pressed twice within 0.8 s (`ESC_GAP_MS`) or the tag's Stop. After a stop nobody gets
+  the computer, the chats waiting in line included, until the person says to go on: a new message in a chat, Resume on the tag,
+  or speaking to the voice again.
+- Computer control typing: at most 4,000 characters a step (`TYPE_MAX`), by paste. A stop or the person's hand on the mouse
+  just before the paste stops it; a paste already under way can't be taken back.
+- Computer control look: waits at most 30 seconds for the screen to change (`WAIT_MAX_S`).
+- Computer control buttons list: at most 300 elements (`list_elements`).
+- Computer control system helper: 15 seconds a step (`STEP_MS` in `desktop/computer-native.js`), then the step fails.
+- Computer control terminals (Terminal, PowerShell, Windows Terminal, WSL, bash, Shortcuts and the rest, `SHELL_APPS`): each
+  typed text or key press is asked about. An Allow given to a question about opening or clicking in one never covers a typed
+  text; the app remembers which step asked. Windows Explorer (the Run box, the address bar), Search and Start ask the same for
+  typed text (`TYPE_ASK_APPS`). The Windows key isn't pressed on Windows, nor cmd+space on a Mac. An editor's built-in
+  terminal (VS Code's) can't be told apart from the editor and is not covered.
+- Computer control names: the Limited list and the answers match an app's own names, never its window's title; the blocked
+  list matches the title too. `open_app` takes an installed app's name only: no path, file ending (.bat, .ps1, .app,
+  .command…), web address or scheme.
+- Computer control on a Mac: a point on the menu bar, the Dock or a menu bar icon is that part, not the app behind it, and
+  asks first even on Full (`SYSTEM_PARTS`); blocked apps' windows are covered on every layer.
+- Computer control frames: when the window list can't be read, no frame goes out (blocked apps couldn't be covered).
+- Computer control bringing an app back: when Go Farther is in front, a typed step brings back the running app a step last
+  acted in (by its pid; checked again first), never opens an app by a name; cleared when the turn ends.
+- Computer control and the voice: `allow_app` and `resume_computer` count only when the person spoke after the question or the
+  pause. The overlay sends `heardAt` (when it last heard the person finish speaking, ms on this computer's clock) with each
+  `voice:tool` call; main.js hands it to `makeVoiceComputer` as `personSpokeAt`. The voice's stop ends when the person speaks
+  to it again, or with Resume on the tag.
+
+## The voice's screen helper (desktop app, 2026-12-19)
+
+The voice (Grok Voice) doesn't see the screen. For a task on the screen it calls `do_on_screen(task)`, and
+`desktop/screen-agent.js` runs a helper agent in the app's main process on Grok 4.7, which takes pictures:
+
+- Its steps (look, list_elements, click, double_click, right_click, type, key, scroll, drag, open_app, wait) go through the same
+  `makeComputer` controller as the voice's own tools, as the caller `"voice"`: App access, the blocked apps, the terminal rule,
+  the countdown, the mouse pause, Esc twice and the tag apply unchanged. Each look's frame goes to the model as an image (the two
+  newest are kept in its talk). It ends with `finish(summary)`, or stops to `ask_person(question)`.
+- Its model calls go to the Worker's local route, `POST /api/coder/model`, with the page's sign-in (the voice bridge's `auth`
+  ask, `authPair()` in `public/coder.js`) and the desktop credential (`local.js`), as the pseudo chat `voice-screen`
+  (`VOICE_SCREEN_CHAT` in `src/coder-local.mjs`: it skips only the chat-record check; the model list, the day's count and the
+  rest stay). `reasoning.effort` is the setting's effort.
+- Limits: 40 steps (`STEP_MAX`) and 10 minutes of its own running time (`TIME_MAX_MS`); then it stops and says so. One task at
+  a time. `stop_screen_task` (or quitting the app, or computer control set to None) stops it, cutting off a model call.
+- Stops for the person: an "Allow?" (it returns `{ needs: "allow", app, question }`; the voice asks out loud, the answer goes
+  through `allow_app` with the `heardAt` proof, then `continue_screen_task` does the same step again), its own question
+  (`continue_screen_task({ answer })`, counted only when the person spoke after it), or the person taking the mouse
+  (`resume_computer`, then `continue_screen_task`).
+- Its news reaches the voice through `toVoice("voice:report", …)` as reports of kind `"screen"` (`screen`: progress, needs,
+  done, failed, stopped, limit; progress at most every 12 s); `voice-logic.js` `retell` turns them into the voice's
+  instructions. Coder's own reports are unchanged.
+- Its setting, `{ model: "grok-4.7", effort: "medium" }` by default (efforts low, medium, high, xhigh), is kept in
+  `screen-helper.json` in the app's data folder, read and saved by the voice window only (`voice:screenHelper`,
+  `voice:setScreenHelper`; `voiceApp.screenHelper()` / `setScreenHelper()` in `voice-preload.js`), for the Model tab of Screen
+  control's panel (not built yet).
+- Tests: `desktop/test/screen-agent-1219.test.mjs` (fakes for the model and the system helper; any real fetch fails),
+  `test/voice-screen-1219.test.mjs` (the Worker's side).
+
 ## Voice dictation (Workers AI)
 
 Claude Code's `/voice`, on the page, in Coder's tab and Gloopy's (2026-12-01; the owner approved the cost). The mic button in
@@ -4115,6 +4248,7 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `CODER_GITHUB_APP_PRIVATE_KEY` | acting as the GitHub App (required) |
 | `CODER_TEST_TOKEN_SEED` | optional (2026-12-18): the test copies' token key is made from it instead of the client secret |
 | `CODER_TEST_XAI_API_KEY` | optional (2026-12-18): the test copies' Grok key instead of the live one |
+| `AGENT_SIGNING_KEY` | optional (2026-12-19): signs the agent's code for installed apps; without it the code goes out unsigned, with a warning (see "Signed agent updates") |
 
 The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
 (a tag named main does not pass), and the Worker and its keys are sent with the
@@ -4138,6 +4272,41 @@ summary) so it gets fixed. More than 10 failed files is a real break: nothing
 is run again. A test file that runs for more than 6 minutes is stopped and
 counts as failed (it used to hold the whole run). The tests' screenshots go to a temp folder; only
 `UPDATE_SCREENS=1` writes them into `docs/screens` (`test/shots.mjs`).
+
+## Signed agent updates (2026-12-19)
+
+Each deploy also sends the agent's code to installed desktop apps (`make-agent-bundle.mjs` makes it,
+`desktop/agent-ota.js` installs it). Like Claude Code's releases, it is signed: the deploy signs the manifest (the
+bundle's version, file name, SHA-256 and size; `desktop/agent-signing-key.js` has the exact text) with an Ed25519
+private key that exists only as the GitHub secret `AGENT_SIGNING_KEY`. The app carries the matching public key in
+`desktop/agent-signing-key.js` and checks the signature before it downloads or saves anything. No signature or a wrong
+one: the update is refused, the agent already on the computer keeps running, and the app logs one line ("Coder: refused
+an agent update from the site ..."). A version installed before the app had the key is not run once it has it; the
+packed copy runs until a signed update is installed.
+
+Until the key is made, `AGENT_PUBLIC_KEY` is empty and updates work as before (hash and size only), and the deploy makes
+the bundle unsigned with a warning instead of failing. Once the public key is in the app, a deploy whose secret doesn't
+match it stops with an error (those apps would refuse the update).
+
+**Making the key (the owner, once).** The **make signing key** button (`.github/workflows/make-signing-key.yml`) makes
+the key pair inside the run and saves the private half straight into the secret; only the public half is shown. Nobody
+sees the private half, and it is never a download: this repository is public, and a public repository's run downloads
+can be fetched by anyone signed in to GitHub. GitHub's own token for a run can't save secrets, so the run uses a
+short-lived token you make for it:
+
+1. On GitHub: your picture, **Settings**, **Developer settings**, **Personal access tokens**, **Fine-grained tokens**,
+   **Generate new token**. Name: "signing key". Expiration: tomorrow. Repository access: **Only select repositories**,
+   this repository. Permissions: **Secrets**, **Read and write**. Generate, and copy it.
+2. In this repository: **Settings**, **Secrets and variables**, **Actions**, **New repository secret**. Name
+   `AGENT_KEY_WRITER`, paste the token, save.
+3. **Actions**, **make signing key**, **Run workflow** (leave the box empty).
+4. Open the finished run. Its summary shows the public key: copy it and send it to Claude, who puts it into
+   `desktop/agent-signing-key.js`. From the next deploy on, the agent's code is signed.
+5. Delete the secret `AGENT_KEY_WRITER`, and the token itself (step 1's page).
+6. The next desktop build carries the key. Apps from before it keep installing updates the old way until they update.
+
+The run refuses to replace a key that is already there unless its box says REPLACE (apps with the old public key would
+refuse every update until they get the new one). Tests: `desktop/test/agent-signing.test.mjs` (SIG1-SIG9).
 
 ## Desktop downloads (2026-12-10)
 
