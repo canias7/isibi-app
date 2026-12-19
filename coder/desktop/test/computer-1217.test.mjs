@@ -298,7 +298,9 @@ test("CU-voice1 the voice's copies follow the naming rule: the chat's names with
 });
 test("CU-voice2 the voice asks out loud, then allow_app; resume_computer; off means no step", async () => {
   const { comp, did } = rig({ front: { name: "Microsoft Excel" } });
-  const v = TT.makeVoiceComputer(comp);
+  const v0 = TT.makeVoiceComputer(comp);
+  // (2026-12-19: the person's answer counts when they spoke after the question: the overlay's heardAt, handed in by main.js.)
+  const v = async (n, a) => { await new Promise((r) => setTimeout(r, 2)); return v0(n, a, { personSpokeAt: Date.now() }); };
   const a = JSON.parse(await v("type2", { text: "hi" }));
   assert.equal(a.ask, "Coder wants to use Microsoft Excel. Allow?");
   assert.match(JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "deny" })).note, /won't use/);

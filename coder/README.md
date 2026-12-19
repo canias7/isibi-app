@@ -4057,6 +4057,45 @@ explanation in the bubble (`voice:accessAnswer`).
 - Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`, `voicecut-1218.test.mjs`, `voiceidle-1218.test.mjs`, `voiceprogress-1218.test.mjs`, `voicesay-1218.test.mjs`;
   `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`, `test/voiceretell-1217.test.mjs`. No test calls xAI.
 
+## Computer control: its rules and numbers (desktop app, 2026-12-19)
+
+The steps go through `desktop/computer-run.js` (the rules in `desktop/computer.js`, the system helpers `desktop/computer-mac.jxa`
+and `desktop/computer-win.ps1`, the voice's tools `desktop/computer-tools.js`). Tests: `desktop/test/computer-rules-1219.test.mjs`;
+on GitHub's real Mac and Windows: the test buttons' suite "rules" (`desktop/test/computer-rules-live.mjs`).
+
+- Computer control holder idle: a chat or the voice that does nothing on the computer for 2 minutes (`IDLE_MS`) lets the next
+  in line go, by a timer. The mouse move that hands the line over is not taken as the person taking over.
+- Computer control waiting in line: at most 10 minutes (`WAIT_MS`), then that step is not done.
+- Computer control countdown: 3 seconds (`RISKY_PAUSE_MS`) with a Stop before a step that sends or deletes: the model marks it,
+  a button named Send, Delete and the like, a key press of Return, cmd+Return or ctrl+Return in an app that isn't a terminal,
+  or a typed text ending with a newline. After the countdown the app there is looked at again; if it changed, or may no longer
+  be used, nothing is sent ("The app in front changed during the countdown; nothing was sent.").
+- Computer control stop: Esc pressed twice within 0.8 s (`ESC_GAP_MS`), the voice key or the tag's Stop. After a stop nobody gets
+  the computer, the chats waiting in line included, until the person says to go on: a new message in a chat, Resume on the tag,
+  or speaking to the voice again.
+- Computer control typing: at most 4,000 characters a step (`TYPE_MAX`), by paste. A stop or the person's hand on the mouse
+  just before the paste stops it; a paste already under way can't be taken back.
+- Computer control look: waits at most 30 seconds for the screen to change (`WAIT_MAX_S`).
+- Computer control buttons list: at most 300 elements (`list_elements`).
+- Computer control system helper: 15 seconds a step (`STEP_MS` in `desktop/computer-native.js`), then the step fails.
+- Computer control terminals (Terminal, PowerShell, Windows Terminal, WSL, bash, Shortcuts and the rest, `SHELL_APPS`): each
+  typed text or key press is asked about. An Allow given to a question about opening or clicking in one never covers a typed
+  text; the app remembers which step asked. Windows Explorer (the Run box, the address bar), Search and Start ask the same for
+  typed text (`TYPE_ASK_APPS`). The Windows key isn't pressed on Windows, nor cmd+space on a Mac. An editor's built-in
+  terminal (VS Code's) can't be told apart from the editor and is not covered.
+- Computer control names: the Limited list and the answers match an app's own names, never its window's title; the blocked
+  list matches the title too. `open_app` takes an installed app's name only: no path, file ending (.bat, .ps1, .app,
+  .command…), web address or scheme.
+- Computer control on a Mac: a point on the menu bar, the Dock or a menu bar icon is that part, not the app behind it, and
+  asks first even on Full (`SYSTEM_PARTS`); blocked apps' windows are covered on every layer.
+- Computer control frames: when the window list can't be read, no frame goes out (blocked apps couldn't be covered).
+- Computer control bringing an app back: when Go Farther is in front, a typed step brings back the running app a step last
+  acted in (by its pid; checked again first), never opens an app by a name; cleared when the turn ends.
+- Computer control and the voice: `allow_app` and `resume_computer` count only when the person spoke after the question or the
+  pause. The overlay sends `heardAt` (when it last heard the person finish speaking, ms on this computer's clock) with each
+  `voice:tool` call; main.js hands it to `makeVoiceComputer` as `personSpokeAt`. The voice's stop ends when the person speaks
+  to it again, or with Resume on the tag.
+
 ## Voice dictation (Workers AI)
 
 Claude Code's `/voice`, on the page, in Coder's tab and Gloopy's (2026-12-01; the owner approved the cost). The mic button in

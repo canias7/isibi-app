@@ -9,6 +9,38 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Computer control: stricter safety rules, tried on GitHub's real Mac and Windows
+
+Computer control (chats and the voice using the mouse and keyboard) now follows these rules. Each was tried on GitHub's real Mac
+and Windows machines with the test buttons' suite "rules" before and after.
+
+- Terminals: answering Allow when Coder opens or clicks in a terminal no longer lets the next typed text run. Every typed text
+  or key press in a terminal still asks. Windows' Run box, Explorer's address bar and Windows Search now ask the same way, and
+  WSL, bash, Windows Terminal's own process names and the Mac's Shortcuts app count as terminals.
+- The Windows key is never pressed (win+r, win+x and the rest open the Run box and system menus), nor cmd+space (Spotlight) on
+  a Mac.
+- Open app takes an installed app's name only: a file path, a script (.bat, .command, .app…) or a web address is refused.
+- When Go Farther's window is in front, a typed step brings back the app it last really worked in, by that running app, after
+  checking it is still allowed. It never opens an app by a name it was given, and forgets it when the turn ends.
+- Sending: pressing Return (or cmd/ctrl+Return) outside a terminal, typing a text that ends with a new line, and clicking a
+  listed Send button by its place now get the 3-second countdown. After the countdown the app in front is checked again; if it
+  changed, nothing is sent.
+- Stop: after Esc twice, the voice key or Stop on the tag, no chat uses the computer (not even one waiting its turn) until you
+  say to go on: a new message in a chat, Resume on the tag, or speaking to the voice.
+- A chat that went quiet for 2 minutes now lets the next one go on time, and the mouse move that hands over the turn doesn't
+  pause the next chat.
+- If the list of windows can't be read, no picture of the screen is sent (blocked apps couldn't be greyed out).
+- On Windows the Limited list and your Allow answers go by the app's own name, never its window title (a file named Excel.txt
+  in Notepad was counted as Excel).
+- On a Mac, a click on the menu bar, the Dock or a menu bar icon is named as that and asks first, even on Full; blocked apps'
+  menus and panels are greyed out too.
+- Voice: "allow" and "go on" count only when you spoke after the question. The voice window has to send when it last heard
+  you; until it does, the voice can't answer those questions. Its stop now ends when you speak to it again or press Resume.
+- The numbers (2 minutes idle, 10 minutes in line, 3-second countdown, Esc twice within 0.8 s, 4,000 characters, 30 s look,
+  300 buttons, 15 s a step) are in the users' guide (/docs, Computer control) and the README.
+
+Tests: desktop/test/computer-rules-1219.test.mjs, and the real-screen checks in desktop/test/computer-rules-live.mjs.
+
 ## 2026-12-18: Voice tells you when the internet drops (release notes 0.1.79)
 
 Found in the voice tests: with the internet cut mid-call, what you said went nowhere and nothing told you. Now, once you stop

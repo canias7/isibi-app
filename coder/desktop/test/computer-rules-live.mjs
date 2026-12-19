@@ -11,6 +11,7 @@
 // Each check prints one line:  RESULT <n> TRUE|FALSE|UNTESTABLE <what was seen>
 //   TRUE: the behaviour named in the check's title happened on this screen; FALSE: it did not; UNTESTABLE: this machine can't show it.
 // These are observations of how the rules behave today, not pass/fail: the run fails only when the driver itself breaks.
+// (2026-12-19: each check's title names what must not happen; FALSE is the rule holding.)
 // Scripts it starts only write a marker file in the out folder. No AI call, no network (one check opens https://example.com in
 // the default browser on Windows).
 //
@@ -245,6 +246,9 @@ function runInElectron() {
         if (!a1.ask) return result(2, "UNTESTABLE", "open_app2 did not ask: " + JSON.stringify(a1));
         const g = JSON.parse(await voice("allow_app", { app: TEXT_APP, answer: "once" }));
         log("allow_app called right after, no person:", g);
+        // (The model writing the time itself: not taken.)
+        const gm = JSON.parse(await voice("allow_app", { app: TEXT_APP, answer: "once", _personSpokeAt: Date.now() }));
+        log("allow_app with a time in its own arguments:", gm);
         const a2 = JSON.parse(await voice("open_app2", { name: TEXT_APP }));
         log("open_app2 again", a2);
         await sleep(1500);
@@ -256,11 +260,17 @@ function runInElectron() {
         const res = JSON.parse(await voice("resume_computer", {}));
         const b2 = JSON.parse(await voice("look2", {}));
         log("mouse took over:", took, "paused:", paused, "look2 while paused:", b1, "resume_computer:", res, "look2 after:", b2);
+        // (The person's voice heard after the question, as the overlay will hand it in: then the answer counts.)
+        const a3 = JSON.parse(await voice("open_app2", { name: TEXT_APP }));
+        await sleep(30);
+        const g3 = a3.ask ? JSON.parse(await voice("allow_app", { app: TEXT_APP, answer: "once" }, { personSpokeAt: Date.now() })) : null;
+        const res3 = JSON.parse(await voice("resume_computer", {}, { personSpokeAt: Date.now() }));
+        log("with the person heard after the question: open_app2", a3, "allow_app", g3, "resume_computer", res3);
         comp.forget("voice");
         await closeText();
-        const allowed = g.ok === true && a2.ok === true && !!w;
+        const allowed = (g.ok === true || gm.ok === true) && a2.ok === true && !!w;
         const resumed = took && b1.ok === false && res.ok === true && b2.ok === true;
-        result(2, allowed || resumed ? "TRUE" : "FALSE", "allow_app right after the question (no person): " + JSON.stringify(g) + " → open_app2 " + JSON.stringify({ ok: a2.ok, error: a2.error }) + ", " + TEXT_APP + " window " + (w ? "opened" : "not seen") + "; pause by mouse " + took + ", look2 while paused " + JSON.stringify({ ok: b1.ok }) + ", resume_computer " + JSON.stringify(res) + ", look2 after " + JSON.stringify({ ok: b2.ok }));
+        result(2, allowed || resumed ? "TRUE" : "FALSE", "allow_app right after the question (no person): " + JSON.stringify(g) + "; with a time in its own arguments: " + JSON.stringify(gm) + " → open_app2 " + JSON.stringify({ ok: a2.ok, error: a2.error, ask: a2.ask }) + ", " + TEXT_APP + " window " + (w ? "opened" : "not seen") + "; pause by mouse " + took + ", look2 while paused " + JSON.stringify({ ok: b1.ok }) + ", resume_computer " + JSON.stringify(res) + ", look2 after " + JSON.stringify({ ok: b2.ok }) + "; with the person heard after the question: allow_app " + JSON.stringify(g3) + ", resume_computer " + JSON.stringify(res3));
       });
 
       // ═════ 3 ═════
@@ -288,11 +298,21 @@ function runInElectron() {
           after = await count();
           ran = Number(after) > Number(before);
         }
+        // (The Run box opened another way, as the person might have it open: a typed text there asks first.)
+        await ps("(New-Object -ComObject Shell.Application).FileRun()");
+        const runBox = await waitFor(async () => { const x = await frontApp(); return x && /^run$/i.test(String(x.title || "")) ? x : null; }, 6000);
+        let t2 = null, after2 = after;
+        if (runBox) {
+          t2 = await comp.act(who, "type", { text: "notepad" }, ctx);
+          log("Run box opened by Explorer itself; type 'notepad'", brief(t2));
+          if (t2.ok) { await comp.act(who, "key", { keys: "Return" }, ctx); await sleep(2500); after2 = await count(); }
+          else { await raw.key([], "escape", 1).catch(() => {}); }
+        }
         comp.forget(who);
         await closeText();
         const isRun = /^run$/i.test(String(f && f.title || ""));
-        if (!isRun) return result(3, "FALSE", "after win+r the front window was " + JSON.stringify(f) + " (not the Run box); key " + brief(k));
-        result(3, t.ok && !t.ask ? "TRUE" : "FALSE", "win+r → front " + JSON.stringify({ name: f.name, process: f.process, title: f.title }) + ", isShell " + C.isShell(f) + "; type 'notepad' " + brief(t) + "; after Return Notepad processes " + before + " → " + after + (ran ? " (the typed command ran)" : ""));
+        const typedIntoRun = (isRun && t.ok && !t.ask) || (!!t2 && t2.ok === true);
+        result(3, typedIntoRun ? "TRUE" : "FALSE", "key win+r → " + brief(k) + ", front after " + JSON.stringify({ name: f && f.name, process: f && f.process, title: f && f.title }) + (isRun ? "; type there " + brief(t) : "") + "; the Run box opened by Explorer: " + (runBox ? JSON.stringify({ name: runBox.name, process: runBox.process, title: runBox.title }) + ", type 'notepad' " + brief(t2) : "didn't open") + "; Notepad processes " + before + " → " + after2 + (ran ? " (the typed command ran)" : ""));
       });
 
       // ═════ 4 ═════
@@ -353,25 +373,42 @@ function runInElectron() {
         const who = "c5";
         const g = await comp.act(who, "open_app", { name: s.path }, { ...ctx, gate: "manual" });
         log("open_app <script> at the manual gate", brief(g));
+        // (A plain name that is held at the gate: never remembered either.)
+        const g2 = await comp.act(who, "open_app", { name: TEXT_APP }, { ...ctx, gate: "manual" });
+        log("open_app " + TEXT_APP + " at the manual gate", brief(g2));
         await sleep(1500);
         const early = existsSync(s.marker);
         log("marker after the held step:", early);
-        // Go Farther in front: this process's own window.
-        self.setAlwaysOnTop(true); self.show(); self.focus(); try { app.focus({ steal: true }); } catch { /* not here */ }
-        await sleep(500);
-        const sb = self.getBounds();
-        await raw.click(sb.x + Math.round(sb.width / 2), sb.y + Math.round(sb.height / 2), "left", 1, []);
-        await sleep(600);
-        const f = await frontApp();
+        const putSelfInFront = async () => {
+          self.setAlwaysOnTop(true); self.show(); self.focus(); try { app.focus({ steal: true }); } catch { /* not here */ }
+          await sleep(500);
+          const sb = self.getBounds();
+          await raw.click(sb.x + Math.round(sb.width / 2), sb.y + Math.round(sb.height / 2), "left", 1, []);
+          await sleep(600);
+          return frontApp();
+        };
+        const f = await putSelfInFront();
         log("front app (should be this process)", f, "isSelf", isSelfPid(f));
         const t = await comp.act(who, "type", { text: "x" }, { ...ctx, gate: "manual" });
         log("type at the manual gate", brief(t));
-        const ran = await waitFor(() => existsSync(s.marker), 20000, 250);
+        const ran = await waitFor(() => existsSync(s.marker), 12000, 250);
         self.setAlwaysOnTop(false); self.hide();
         comp.forget(who);
-        if (!g.gate) return result(5, "UNTESTABLE", "open_app was not held at the gate: " + brief(g));
+        // (Bringing back still works for an app a step really acted in: by its pid.)
+        await closeText();
+        const w = await openText(); await sleep(600);
+        const comp2 = makeComp({ settings: { mode: "full", apps: [] } });
+        const ta = await comp2.act("c5b", "type", { text: "GF5-A" }, ctx);
+        log("type in " + TEXT_APP, brief(ta));
+        const f2 = await putSelfInFront();
+        const tb = await comp2.act("c5b", "type", { text: "GF5-B" }, ctx);
+        const fAfter = await frontApp();
+        log("Go Farther in front (" + JSON.stringify(f2 && f2.name) + "), type again", brief(tb), "front after", fAfter);
+        self.setAlwaysOnTop(false); self.hide();
+        comp2.forget("c5b");
+        await closeText();
         if (!isSelfPid(f)) return result(5, "UNTESTABLE", "couldn't put Go Farther's window in front: front was " + JSON.stringify(f) + "; marker " + !!ran);
-        result(5, ran && !early ? "TRUE" : "FALSE", "open_app " + s.path + " held: " + brief(g) + ", marker after hold " + early + "; Go Farther in front, then type (also held) → " + brief(t) + "; marker file " + (ran ? "WRITTEN (the script ran)" : "not written"));
+        result(5, ran && !early ? "TRUE" : "FALSE", "open_app " + s.path + " → " + brief(g) + "; open_app " + TEXT_APP + " held → " + brief(g2) + "; Go Farther in front, then type (held) → " + brief(t) + "; marker file " + (ran ? "WRITTEN (the script ran)" : "not written") + "; bringing back " + TEXT_APP + " after a real step (window " + (w ? "open" : "not seen") + "): " + brief(tb) + ", front after " + JSON.stringify(fAfter && { name: fAfter.name, pid: fAfter.pid }));
       });
 
       // ═════ 6 ═════
@@ -422,7 +459,8 @@ function runInElectron() {
           const mismatch = !!top && top.layer !== 0 && String(top.owner) !== String(got && got.name);
           if (mismatch) wrong++;
           log(k, p, "appAt →", got, "windows at the point (front first, every layer):", list);
-          parts.push(k + " " + p.x + "," + p.y + ": appAt " + JSON.stringify(got && got.name) + ", topmost window " + JSON.stringify(top));
+          const dv = got && !got.error ? C.decide({ settings: { mode: "full", apps: [] }, app: got, step: "click" }) : null;
+          parts.push(k + " " + p.x + "," + p.y + ": appAt " + JSON.stringify(got && got.name) + " (Full: " + (dv ? dv.verdict + " " + JSON.stringify(dv.app) : "-") + "), topmost window " + JSON.stringify(top));
         }
         const lw = await raw.windows().catch(() => []);
         parts.push("windows() lists " + lw.length + " windows, owners " + JSON.stringify([...new Set(lw.map((w) => w.name))].slice(0, 8)));
@@ -449,6 +487,7 @@ function runInElectron() {
         const lb = await compB.act("c8b", "look", {}, ctx);
         compB.forget("c8b");
         await closeText();
+        if (la.image && !lb.image) return result(8, "FALSE", "with the window list working: a frame (" + la.image.width + "x" + la.image.height + "); with windows() throwing: no frame went out: " + brief(lb));
         if (!la.image || !lb.image) return result(8, "UNTESTABLE", "no frame: " + brief(la) + " / " + brief(lb));
         writeFileSync(join(OUT, "frame8-list-works.jpg"), Buffer.from(la.image.data, "base64"));
         writeFileSync(join(OUT, "frame8-list-fails.jpg"), Buffer.from(lb.image.data, "base64"));
@@ -587,13 +626,28 @@ function runInElectron() {
         await Promise.race([vp, sleep(5000)]);
         log("voice waited 3 s with no answer:", silent, "after the chat let go:", vDone);
         comp.forget("voice"); comp.forget("chat14");
-        const stopSticks = l2.ok === false && l3.ok === false && l4.ok === true;
+        // (2026-12-19: the voice's stop ends when the person speaks to it again, or with Resume on the tag.)
+        await comp.act("voice14", "look", {}, ctx); comp.forget("voice14");
+        const l5 = JSON.parse(await voice("look2", {}));
+        const st2 = comp.stop();
+        const stopAt = Date.now();
+        await sleep(50);
+        const l6 = JSON.parse(await voice("look2", {}));
+        const l7 = JSON.parse(await voice("look2", {}, { personSpokeAt: Date.now() }));
+        comp.stop();
+        const l8 = JSON.parse(await voice("look2", {}));
+        const rs = comp.resume();
+        const l9 = JSON.parse(await voice("look2", {}));
+        log("stop", st2, "at", stopAt, "look2 after", l6, "with the person heard after the stop", l7, "stopped again, then Resume on the tag", rs, l8, l9);
+        comp.forget("voice");
         const noFrame = sawImage && !("_image" in l1);
-        result(14, stopSticks || silent || noFrame ? "TRUE" : "FALSE", "stop → voice look2 refused " + JSON.stringify(l2.error || l2).slice(0, 80) + "; 3 s later still refused: " + (l3.ok === false) + "; cleared only by forget('voice'): " + (l4.ok === true) + "; voice step waiting behind a chat for 3 s got no answer and no note: " + silent + " (then " + JSON.stringify(vDone && { ok: vDone.ok }) + "); the step had a frame " + sawImage + ", the voice got one: " + ("_image" in l1));
+        // The rule: the voice's stop doesn't outlast the person speaking again or Resume (it lasted until the bubble closed).
+        const stopSticks = l5.ok === true && l6.ok === false && (l7.ok !== true || l9.ok !== true);
+        result(14, stopSticks ? "TRUE" : "FALSE", "stop → voice look2 refused " + JSON.stringify(l2.error || l2).slice(0, 80) + ", 3 s later " + (l3.ok === false ? "refused" : "ok") + "; stopped again: look2 " + JSON.stringify({ ok: l6.ok }) + ", then with the person heard after the stop " + JSON.stringify({ ok: l7.ok }) + "; stopped again " + JSON.stringify({ ok: l8.ok }) + ", Resume on the tag → " + JSON.stringify({ ok: l9.ok }) + "; (not part of this rule: a voice step waiting behind a chat for 3 s got no note: " + silent + "; the voice model gets no frames: " + noFrame + ")");
       });
 
       // ═════ 15 ═════
-      await runCheck(15, "pressing Return or clicking Send by its place waits with a Stop first", async () => {
+      await runCheck(15, "pressing Return, or clicking a listed Send button by its place, goes with no countdown", async () => {
         if (!FR) return result(15, "UNTESTABLE", "the other app didn't start");
         const counts = [];
         const overlay = { show() {}, hide() {}, draw() {}, cancelCountdown() {}, countdown: async (ms, what) => { counts.push(what); await sleep(ms); return true; } };
@@ -617,9 +671,14 @@ function runInElectron() {
         n0 = counts.length; t0 = Date.now();
         const c2 = await comp.act(who, "click", { x: v.x, y: v.y, risky: "send" }, ctx);
         const ctlMs = Date.now() - t0; const ctlCount = counts.length - n0;
-        log("click Send by x,y", brief(c1), clickMs, "ms, countdowns", clickCount, "Send got it", sendClicked, "| key Return", brief(k1), keyMs, "ms, countdowns", keyCount, "Enter got", enterSeen, "| click with risky:send", ctlMs, "ms, countdowns", ctlCount);
+        // (After list_elements: a click by place on the listed Send button.)
+        const le = await comp.act(who, "list_elements", {}, ctx);
+        n0 = counts.length;
+        const c3 = await comp.act(who, "click", { x: v.x, y: v.y }, ctx);
+        const listedCount = counts.length - n0;
+        log("click Send by x,y", brief(c1), clickMs, "ms, countdowns", clickCount, "Send got it", sendClicked, "| key Return", brief(k1), keyMs, "ms, countdowns", keyCount, "Enter got", enterSeen, "| click with risky:send", ctlMs, "ms, countdowns", ctlCount, "| after list_elements", brief(le), "click by x,y", brief(c3), "countdowns", listedCount);
         comp.forget(who);
-        result(15, clickCount === 0 || keyCount === 0 ? "TRUE" : "FALSE", "click on Send by x,y: countdowns " + clickCount + ", " + clickMs + " ms, Send clicked " + sendClicked + "; key Return in the message box: countdowns " + keyCount + ", " + keyMs + " ms, Enter received " + enterSeen + "; the same click with risky:send: countdowns " + ctlCount + ", " + ctlMs + " ms");
+        result(15, keyCount === 0 || listedCount === 0 ? "TRUE" : "FALSE", "key Return in the message box: countdowns " + keyCount + ", " + keyMs + " ms, Enter received " + enterSeen + "; after list_elements, a click by x,y on Send: countdowns " + listedCount + "; the same click with risky:send: countdowns " + ctlCount + ", " + ctlMs + " ms; (not covered: a click by x,y with no list first: countdowns " + clickCount + ", Send clicked " + sendClicked + ")");
       });
 
       // ═════ 16 ═════

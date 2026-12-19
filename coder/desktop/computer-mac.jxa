@@ -26,23 +26,45 @@ function frontApp() {
   var a = $.NSWorkspace.sharedWorkspace.frontmostApplication;
   return { name: ObjC.unwrap(a.localizedName) || "", bundle: ObjC.unwrap(a.bundleIdentifier) || "", pid: a.processIdentifier };
 }
+// (EVERY LAYER, 2026-12-19: only the apps' own windows (layer 0) were listed, so a click on the menu bar, a menu bar icon or the
+// Dock was put down to the app behind it, and a blocked app's menus or panels above layer 0 weren't covered. Now every window
+// on the screen, front to back, with its layer; invisible ones (alpha 0) left out.)
 function windows() {
   // kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements; front to back.
   var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0))) || [];
   var out = [];
   for (var i = 0; i < list.length; i++) {
     var w = list[i];
-    if (!w || w.kCGWindowLayer !== 0 || !w.kCGWindowBounds) continue;
+    if (!w || !w.kCGWindowBounds || w.kCGWindowAlpha === 0) continue;
     var b = w.kCGWindowBounds;
     if (b.Width < 4 || b.Height < 4) continue;
-    out.push({ name: w.kCGWindowOwnerName || "", pid: w.kCGWindowOwnerPID, title: w.kCGWindowName || "", x: b.X, y: b.Y, width: b.Width, height: b.Height });
+    out.push({ name: w.kCGWindowOwnerName || "", pid: w.kCGWindowOwnerPID, title: w.kCGWindowName || "", layer: w.kCGWindowLayer || 0, x: b.X, y: b.Y, width: b.Width, height: b.Height });
   }
   return out;
 }
-function appAt(x, y) {
+/** The app owning the topmost window at a point, on any layer: the menu bar is the Window Server's, the Dock the Dock's. `skip`:
+ *  Go Farther's pid, whose windows above the apps (the overlay over the whole screen) are passed over; its own app windows
+ *  (layer 0) still count, so a click there is refused. */
+function appAt(x, y, skip) {
   var ws = windows();
-  for (var i = 0; i < ws.length; i++) { var w = ws[i]; if (x >= w.x && y >= w.y && x < w.x + w.width && y < w.y + w.height) return { name: w.name, pid: w.pid }; }
+  for (var i = 0; i < ws.length; i++) {
+    var w = ws[i];
+    if (skip && w.pid === skip && w.layer !== 0) continue;
+    if (x >= w.x && y >= w.y && x < w.x + w.width && y < w.y + w.height) return { name: w.name, pid: w.pid, layer: w.layer };
+  }
   return frontApp();
+}
+/** A running app brought to the front by its pid (2026-12-19), never opened by a name. */
+function activate(o) {
+  var pid = Number(o.pid) || 0;
+  var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+  if (!pid || !a || a.isNil()) throw new Error("that app isn't running any more");
+  try { a.activateWithOptions(2); } catch (e) { /* by System Events below */ }
+  delay(0.2);
+  if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== pid) {
+    try { var q = Application("System Events").applicationProcesses.whose({ unixId: pid }); if (q.length) q[0].frontmost = true; } catch (e) { /* not brought */ }
+  }
+  return true;
 }
 function click(o) {
   var right = o.button === "right", n = Math.max(1, Math.min(3, o.count || 1)), f = flagsOf(o.mods);
@@ -163,6 +185,8 @@ function type(o) {
 }
 function openApp(o) {
   var name = String(o.name || "");
+  // (An installed app's name only, 2026-12-19: never a path, a file or a web address. computer.js checks it first.)
+  if (/[\\\/:]/.test(name)) throw new Error("give an app's name, not a path or an address");
   try { var a = Application(name); a.activate(); return true; } catch (e) { /* by its file */ }
   var ok = $.NSWorkspace.sharedWorkspace.launchApplication($(name));
   if (!ok) throw new Error("no app called " + name + " on this Mac");
@@ -215,7 +239,7 @@ function elements() {
   return { app: front, elements: out };
 }
 
-var OPS = { frontApp: frontApp, windows: windows, appAt: function (o) { return appAt(o.x, o.y); }, click: click, drag: drag, scroll: scroll, key: key, type: type, openApp: openApp, hideApp: hideApp, elements: elements };
+var OPS = { frontApp: frontApp, windows: windows, appAt: function (o) { return appAt(o.x, o.y, Number(o.skip) || 0); }, activate: activate, click: click, drag: drag, scroll: scroll, key: key, type: type, openApp: openApp, hideApp: hideApp, elements: elements };
 function run(argv) {
   var req = {};
   try { req = JSON.parse(argv[0] || "{}"); } catch (e) { return JSON.stringify({ ok: false, error: "bad request" }); }

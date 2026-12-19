@@ -567,6 +567,7 @@ async function voiceAppTool(name, a) {
   }
   return null;
 }
+let voiceHeardAt = 0;
 const voiceTools = VT.makeVoiceTools({
   page: voicePageTool,
   looks: VT.makeLooks({ trusted: trustedFolders, lastFolder }),
@@ -575,7 +576,7 @@ const voiceTools = VT.makeVoiceTools({
   target: () => voiceTarget.chat,
   app: voiceAppTool,
   // (Computer control, 2026-12-17: computer-tools.js; refused when the setting is None.)
-  computer: (name, args) => voiceComputer()(name, args),
+  computer: (name, args) => voiceComputer()(name, args, { personSpokeAt: voiceHeardAt }),
 });
 /**
  * What the voice is told on each connection: the status board, Coder's memory notes, past talks, and the talk so far kept
@@ -697,7 +698,9 @@ ipcMain.handle("voice:token", voiceOnly(async (o) => {
   if (!t || !t.token) { let online = true; try { online = require("electron").net.isOnline(); } catch { /* unknown */ } return online ? t || { error: "Open Go Farther and sign in to use voice mode." } : { error: VL.NET_LOST }; }
   return { ...t, context: voiceContext(Array.isArray(o.history) ? o.history : voiceTx().get(), { resume: o.resume === true }), terms: voiceTerms() };
 }));
-ipcMain.handle("voice:tool", voiceOnly((o) => (voiceOpen ? voiceTools.run(String(o.name || ""), String(o.args || "{}")) : JSON.stringify(VOICE_CLOSED))));
+// (heardAt: when the overlay last heard the person finish speaking, for computer control's allow_app and resume_computer:
+// computer-tools.js makeVoiceComputer. 2026-12-19.)
+ipcMain.handle("voice:tool", voiceOnly((o) => { voiceHeardAt = Number(o && o.heardAt) || 0; return voiceOpen ? voiceTools.run(String(o.name || ""), String(o.args || "{}")) : JSON.stringify(VOICE_CLOSED); }));
 ipcMain.handle("voice:tts", voiceOnly((o) => voicePage.ask("tts", { text: String(o.text || "").slice(0, 600), voice: voiceSet().get().voice, speed: voiceSet().get().speed })));
 ipcMain.handle("voice:sample", voiceOnly((o) => voicePage.ask("sample", { voice: String(o.voice || "") })));
 // (A right-side pill changed: the picked chat's own setting, nobody else's.)

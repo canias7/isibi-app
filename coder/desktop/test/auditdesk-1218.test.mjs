@@ -138,7 +138,8 @@ test("AD-voice1 open then close before the app answers: stays closed, no paid li
 test("AD-voice2 the app refuses a token or a tool while the bubble is closed", () => {
   const m = src("main.js");
   assert.match(m, /ipcMain\.handle\("voice:token", voiceOnly\(async \(o\) => \{\n  if \(!voiceOpen\) return VOICE_CLOSED;\n  const t = await voicePage\.ask\("session"[^\n]*\n  if \(!voiceOpen\) return VOICE_CLOSED;/);
-  assert.match(m, /ipcMain\.handle\("voice:tool", voiceOnly\(\(o\) => \(voiceOpen \? voiceTools\.run\(/);
+  // (2026-12-19: the handler also keeps when the person last spoke, for allow_app and resume_computer.)
+  assert.match(m, /ipcMain\.handle\("voice:tool", voiceOnly\(\(o\) => \{ voiceHeardAt = Number\(o && o\.heardAt\) \|\| 0; return voiceOpen \? voiceTools\.run\(/);
   const o = src("voice-overlay.js");
   assert.match(o, /const seq = \+\+openSeq;/);
   assert.match(o, /function closing\(\) \{\n    openSeq\+\+;/);
@@ -204,6 +205,9 @@ test("AD-stop1 a stop is per caller: chat A's stop is kept when chat B is stoppe
   const { comp, tick } = rig();
   assert.equal((await comp.act("A", "look", {})).ok, true);
   assert.equal(comp.stop(), true, "A stopped");
+  // (The rule changed 2026-12-19: after a stop no one gets the computer until the person says to go on; B's new message does.)
+  assert.match((await comp.act("B", "look", {})).error, /until they say to go on/, "a stop holds B too");
+  assert.equal(comp.resume("B"), true, "the person's new message in B");
   assert.equal((await comp.act("B", "look", {})).ok, true, "B takes the computer");
   assert.equal(comp.stop(), true, "B stopped");
   tick(10);
@@ -260,7 +264,9 @@ test("AD-esc1 the person's Esc twice during a long paste stops it; a step's own 
 test("AD-allow1 allow_app grants only the app asked about, once, within the window", async () => {
   let t = 0;
   const { comp, did } = rig({ mode: "limited", front: { name: "Microsoft Excel" } });
-  const v = TT.makeVoiceComputer(comp, { now: () => t });
+  const v0 = TT.makeVoiceComputer(comp, { now: () => t });
+  // (2026-12-19: an answer counts only when the person spoke after the question; the overlay hands in when.)
+  const v = (n, a) => v0(n, a, { personSpokeAt: t });
   assert.equal(TT.ALLOW_WINDOW_MS, 2 * 60_000);
   // Nothing asked: the model's word alone grants nothing.
   assert.match(JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "always" })).error, /No app is waiting/);
@@ -272,14 +278,17 @@ test("AD-allow1 allow_app grants only the app asked about, once, within the wind
   assert.match(JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "once" })).error, /too long ago/);
   // Asked again, answered in time (by its short name): allowed once; a second allow_app is refused.
   assert.ok(JSON.parse(await v("type2", { text: "hi" })).ask);
+  t += 1;
   assert.equal(JSON.parse(await v("allow_app", { app: "Excel", answer: "once" })).ok, true);
   assert.match(JSON.parse(await v("allow_app", { app: "Excel", answer: "always" })).error, /No app is waiting/);
   assert.equal(JSON.parse(await v("type2", { text: "hi" })).ok, true);
   assert.deepEqual(did.at(-1), ["type", "hi"]);
   // A terminal keeps its own rule (computer-run.js grant): one typed text per answer.
   const T2 = rig({ mode: "full", front: { name: "Terminal" } });
-  const vt = TT.makeVoiceComputer(T2.comp, { now: () => t });
+  const vt0 = TT.makeVoiceComputer(T2.comp, { now: () => t });
+  const vt = (n, a) => vt0(n, a, { personSpokeAt: t });
   assert.ok(JSON.parse(await vt("type2", { text: "ls" })).ask);
+  t += 1;
   assert.equal(JSON.parse(await vt("allow_app", { app: "Terminal", answer: "always" })).ok, true);
   assert.equal(JSON.parse(await vt("type2", { text: "ls" })).ok, true);
   assert.ok(JSON.parse(await vt("type2", { text: "rm x" })).ask, "asked again for the next text");
@@ -297,10 +306,11 @@ test("AD-block1 a blocked app named by its bundle id or without spaces is blocke
 test("AD-block2 an app that opens and turns out to be blocked is hidden and the step refused", async () => {
   const r = rig({ onOpen: () => r.setFront({ name: "Keychain Access", bundle: "com.apple.keychainaccess", pid: 4242 }) });
   await r.comp.act("c", "look", {});
-  const out = await r.comp.act("c", "open_app", { name: "~/Applications/kc" });
+  // (2026-12-19: a path is refused before anything opens, so another name stands in for one.)
+  const out = await r.comp.act("c", "open_app", { name: "kc" });
   assert.equal(out.ok, false);
   assert.match(out.error, /Keychain Access is on the blocked apps list/);
-  assert.deepEqual(r.did.filter((d) => d[0] === "open" || d[0] === "hide"), [["open", "~/Applications/kc"], ["hide", 4242]]);
+  assert.deepEqual(r.did.filter((d) => d[0] === "open" || d[0] === "hide"), [["open", "kc"], ["hide", 4242]]);
   // By bundle id: refused before anything opens.
   const r2 = rig();
   await r2.comp.act("c", "look", {});
@@ -350,9 +360,10 @@ test("AD-line3 the server's maxSeconds limits one connection: it closes at a qui
 
 test("AD-front1 Go Farther in front (the voice bubble or its window): a typed step brings back the app the steps were working in, then types there", async () => {
   const did = [];
-  let front = { name: "TextEdit" };
+  let front = { name: "TextEdit", pid: 31 };
+  // (2026-12-19: brought back by its pid, never opened again by a name.)
   const native = { frontApp: async () => front, appAt: async () => front, windows: async () => [], click: async () => {}, type: async (t) => { did.push(["type", t, front.name]); }, key: async () => {}, scroll: async () => {}, drag: async () => {},
-    openApp: async (n) => { did.push(["open", n]); front = { name: n }; }, elements: async () => ({ elements: [] }) };
+    openApp: async (n) => { did.push(["open", n]); front = { name: n, pid: 31 }; }, activate: async (pid) => { did.push(["activate", pid]); if (pid === 31) front = { name: "TextEdit", pid: 31 }; }, elements: async () => ({ elements: [] }) };
   const capture = async () => ({ type: "jpeg", data: "AAAA", width: 1372, height: 887, bounds: { x: 0, y: 0, width: 1728, height: 1117 } });
   let t = 100_000;
   const comp = R.makeComputer({ settings: () => ({ mode: "full" }), native, capture, isSelf: (a) => /go farther/i.test(a && a.name), now: () => t, idleMs: 1000, sleep: async () => {}, settleMs: 0, riskyMs: 0 });
@@ -361,6 +372,7 @@ test("AD-front1 Go Farther in front (the voice bubble or its window): a typed st
   const r = await comp.act("voice", "type", { text: "hello from voice" });
   assert.equal(r.ok, true, String(r.error || ""));
   assert.deepEqual(did.filter((d) => d[0] === "type"), [["type", "hello from voice", "TextEdit"]], "typed in TextEdit, not in Go Farther");
+  assert.deepEqual(did.filter((d) => d[0] === "open" || d[0] === "activate"), [["open", "TextEdit"], ["activate", 31]], "activated by pid; opened only once, by open_app");
   // (No app worked in yet: still refused, never typed into Go Farther.)
   front = { name: "Go Farther" }; t += 5000; // (voice went idle: the next caller gets the computer)
   const r2 = await comp.act("other", "type", { text: "x" });
