@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Voice: safety and reliability fixes, each tried live first (for the next build)
+
+Each was tried live on the test app with real Grok Voice before it was changed, and again after (recorded):
+- A spoken "yes" now answers only the question the voice finished saying to you (or read from the chat and asked). Before, if
+  you answered a step on the card and Coder asked the next one, a "yes" said before the voice told you about it allowed the new
+  one. Now the voice is told the question was already answered and asks about the new one.
+- A spoken "yes" is never "always": on the browser-access question it now allows the site once (it had saved the site for good).
+- Noise (a cough, a hiss) no longer shows "Connection problem": when nothing comes back from Grok, the app first checks with
+  Grok, and only no answer to that is a dropped line.
+- Esc twice closes voice mode, as the guide says (one Esc did). While the voice uses the screen, Esc twice stops that first.
+- Two things sent to the chat back to back: both results are told ("The first printed cherries, the second grapes"); before,
+  only the last was.
+Tried and not seen: the check-in flag cancelling a result, the voice following an instruction hidden in a file (it refused),
+a reconnect loop with Grok blocked, two internal counters drifting. Left for your Mac: the double-Shift key after allowing
+Accessibility, Option+Space as the fallback, and which window gets the keyboard after clicking a voice button.
+Tests VF-heard, VF-net, VF-esc, VF-both and voice-1217's Esc test.
+
 ## 2026-12-18: Voice tells you when the internet drops (release notes 0.1.79)
 
 Found in the voice tests: with the internet cut mid-call, what you said went nowhere and nothing told you. Now, once you stop
