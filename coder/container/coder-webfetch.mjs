@@ -19,7 +19,9 @@ import zlib from "node:zlib";
 import { isIP } from "node:net";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { docSitePath } from "./coder-webfetch-sites.mjs";
+import { execFile } from "node:child_process";
+import { docSitePath, domainRuleMatches } from "./coder-webfetch-sites.mjs";
+import { siteCategory } from "./coder-browser-safety.mjs";
 import { issuesText, typeIssue, keysIssue } from "./coder-issues.mjs";
 
 // ── LIMITS ───────────────────────────────────────────────────────────────────
@@ -97,6 +99,25 @@ export const NOT_RESOLVED = (message, host) => message + ". In this cloud sessio
 export const EGRESS_BLOCKED = (host) => JSON.stringify({ error_type: "EGRESS_BLOCKED", domain: host, message: "Access to " + host + " is blocked by the network egress proxy." });
 /** Coder's own refusal, kept (Claude Code refuses only a host without a dot). */
 export const PRIVATE_ADDRESS = "that address is on a private network";
+/**
+ * THE BLOCKED-SITE CHECK (the owner, 2026-12-19; Claude Code's "WebFetch domain safety check": "Before fetching a URL, the
+ * WebFetch tool sends the requested hostname to api.anthropic.com to check it against a safety blocklist"): Coder checks the
+ * host against its browser's built-in blocked list (coder-browser-safety.mjs siteCategory: adult and pirated content, a
+ * domain or any site under it), on this machine, before each fetch and on every redirect. Kept from Coder where Claude Code
+ * differs (the owner's choice, as the browser's Browser(domain:…)): the person's own WebFetch(domain:…) allow rule that names
+ * the host lets a blocked site through (Claude Code's allow rule does not; it has skipWebFetchPreflight instead).
+ * `allowDomains`: the specs of the person's WebFetch allow rules ("domain:example.com", "domain:*.example.com").
+ * → "adult" | "piracy" when the host is refused, "" when it may be fetched.
+ */
+export function blockedFetchHost(hostIn, allowDomains = []) {
+  const host = String(hostIn || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!host) return "";
+  const cat = siteCategory(host);
+  if (cat !== "adult" && cat !== "piracy") return "";
+  if ((Array.isArray(allowDomains) ? allowDomains : []).some((d) => typeof d === "string" && /^domain:/.test(d) && domainRuleMatches(d, host))) return "";
+  return cat;
+}
+export const BLOCKED_SITE = (host) => host + " is on the blocked-site list, so it was not fetched. The person can allow it with a WebFetch(domain:" + host + ") rule.";
 /** A tunnel the gate refused for any reason but a block (Claude Code 2.1.325's ProxyConnectRefusedError, word for word). */
 export const PROXY_REFUSED = "proxy refused the connection";
 // (Claude Code's "The small, fast model that reads the content gave no answer. Trying again may work.": Coder's reader is
@@ -1054,6 +1075,19 @@ export function requestOnce(url, { signal = null, proxy = "", lookup = undefined
   });
 }
 /**
+ * A DOWNLOAD IS MARKED AS ONE ON macOS (Claude Code 2.1.347: "Changed files that Claude saves from connectors and the web …:
+ * only you can read them on macOS and Linux, and macOS and Windows mark them as downloaded"; 2026-12-19). The file gets the
+ * com.apple.quarantine attribute, as a browser's download does, so Gatekeeper checks it before it opens or runs. Mac only;
+ * best effort (a file that can't be marked is still saved). `mark(file, value)` sets it: `xattr -w` by default.
+ */
+export const QUARANTINE_ATTR = "com.apple.quarantine";
+export const quarantineValue = (nowMs = Date.now()) => "0081;" + Math.floor(nowMs / 1000).toString(16) + ";Coder;";
+const xattrMark = (file, value) => new Promise((done) => { try { execFile("/usr/bin/xattr", ["-w", QUARANTINE_ATTR, value, file], { timeout: 5000 }, () => done()); } catch { done(); } });
+export async function markDownloaded(file, { platform = process.platform, mark = xattrMark, now = Date.now } = {}) {
+  if (platform !== "darwin" || typeof file !== "string" || !file) return false;
+  try { await mark(file, quarantineValue(now())); return true; } catch { return false; }
+}
+/**
  * THE FETCH, as Claude Code's: its URL checks, http upgraded to https, Coder's private-network refusal, its redirects (the
  * same host followed, at most 10; another host given back), a status other than 2xx given back with its Retry-After, a
  * blocked host in Claude Code's words, its 300-second deadline (`deadlineMs`, 0 for none), and the page: HTML as Markdown,
@@ -1061,7 +1095,7 @@ export function requestOnce(url, { signal = null, proxy = "", lookup = undefined
  * facts.kind "page" ({ bytes, code, codeText, contentType, cacheBytes, persistedPath?, persistedSize?, binary }),
  * "redirect" ({ originalUrl, redirectUrl, statusCode }) or "http_error" ({ statusCode, retryAfter? }); a failure throws.
  */
-export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLINE_MS, silence_ms: silenceMs = WEBFETCH_SILENCE_MS } = {}, { request = requestOnce, isPrivate = () => false, lookup = undefined, proxy = "", scratch = "/tmp/coder-scratch", now = Date.now } = {}) {
+export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLINE_MS, silence_ms: silenceMs = WEBFETCH_SILENCE_MS } = {}, { request = requestOnce, isPrivate = () => false, lookup = undefined, proxy = "", scratch = "/tmp/coder-scratch", now = Date.now, allowDomains = [], platform = process.platform, mark = undefined } = {}) {
   const asked = String(url ?? "");
   const problem = urlProblem(asked);
   if (problem) throw requestError(problem);
@@ -1078,6 +1112,8 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
       if (hops > WEBFETCH_MAX_REDIRECTS) throw requestError(TOO_MANY_REDIRECTS(WEBFETCH_MAX_REDIRECTS));
       const host = new URL(current).hostname.replace(/^\[|\]$/g, "");
       if (isIP(host) && isPrivate(host)) throw requestError(PRIVATE_ADDRESS, "EPRIVATE");
+      // (The blocked-site check, on the first address and on every redirect followed: blockedFetchHost.)
+      if (blockedFetchHost(host, allowDomains)) throw requestError(BLOCKED_SITE(host), "EBLOCKED");
       let res;
       const jarHere = jar.get(new URL(current).hostname);
       const cookie = jarHere && jarHere.size ? [...jarHere].map(([k, v]) => k + "=" + v).join("; ") : "";
@@ -1101,6 +1137,7 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
           const ext = EXTENSIONS[String(contentType).split(";")[0].trim().toLowerCase()] || "bin";
           const file = join(scratch, "webfetch-" + now() + "-" + Math.random().toString(36).slice(2, 8) + "." + ext);
           try { await mkdir(scratch, { recursive: true, mode: 0o700 }); await writeFile(file, body, { flag: "wx", mode: 0o600 }); persistedPath = file; persistedSize = body.length; } catch { /* not saved */ }
+          if (persistedPath) await markDownloaded(persistedPath, { platform, ...(mark ? { mark } : {}), now });
         }
         const raw = body.toString("utf-8");
         let text = contentType.includes("text/html") ? htmlToMarkdown(raw) : raw;
@@ -1116,6 +1153,9 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
         let next;
         try { next = new URL(loc, current).toString(); } catch { return { text: "", facts: { kind: "http_error", statusCode: status } }; }
         if (sameHostRedirect(current, next)) { current = next; continue; }
+        // (A redirect to a blocked site is refused here, not handed back as an address to fetch.)
+        const nextHost = new URL(next).hostname;
+        if (blockedFetchHost(nextHost, allowDomains)) throw requestError(BLOCKED_SITE(nextHost.toLowerCase()), "EBLOCKED");
         return { text: "", facts: { kind: "redirect", originalUrl: current, redirectUrl: next, statusCode: status } };
       }
       if (status === 403 && (String(h["x-deny-reason"] || "") === "host_not_allowed" || String(h["x-proxy-error"] || "") === "blocked-by-allowlist")) throw requestError(EGRESS_BLOCKED(new URL(current).hostname), "EGRESS_BLOCKED");

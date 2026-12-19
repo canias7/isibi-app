@@ -11,7 +11,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 // (/api/coder/artifact-page/..., /page/<link>/content...). A document at any address not on this list gets no bridge at all,
 // even as the window's top document. The same list as links.js APP_PATHS (this file runs sandboxed and cannot load links.js;
 // a test keeps the copies the same). main.js refuses such a document's calls as well (links.js fromAppFrame).
-const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
+const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
 const MORE_PATHS = ["/remote", "/feedback", "/feedback-write", "/profile"];
 const appAddress = (loc) => {
   try {
@@ -32,19 +32,28 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   securityKey: {
     get: (o) => ipcRenderer.invoke("key:get", { origin: String((o && o.origin) || ""), request: o && typeof o.request === "object" ? o.request : {} }),
   },
-  // UPDATES (2026-12-03; updater.js): { state: none | available | downloading (percent) | ready, version, manual };
-  // install() downloads and restarts (on an unsigned Mac it opens the download page); onStatus(fn) hears each change.
-  update: {
-    status: () => ipcRenderer.invoke("update:status"),
-    install: () => ipcRenderer.invoke("update:install"),
-    onStatus: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, s) => fn(JSON.parse(JSON.stringify(s))); ipcRenderer.on("update:status", h); return () => ipcRenderer.removeListener("update:status", h); },
+  // ONE SIGN-IN FOR THE WHOLE APP (stage 2, 2026-12-19; account.js): the app signs in from the voice view and hands this page
+  // the same session; the page asks here for a renewal (only the app renews) and to sign out (everywhere), and is told of
+  // every change. No renewal token is ever handed to the page.
+  account: {
+    get: () => ipcRenderer.invoke("account:page"),
+    refresh: (refused) => ipcRenderer.invoke("account:pageRefresh", String(refused || "")),
+    signOut: () => ipcRenderer.invoke("account:pageSignOut"),
+    onChange: (fn) => { if (typeof fn === "function") ipcRenderer.on("account:changed", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },
   },
+  // (UPDATES moved to the voice view's menu, owner 2026-12-19: they belong to Go Farther, not Coder. With no `update` here the
+  //  page's own update item, update-item.js, stays hidden in the app.)
   // WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): pending() is { version, fixed, new } once after the app's version
   // went up (else null); shown() saves it as seen; all() is { version, versions: [{ version, fixed, new }] }, newest first.
   whatsNew: {
     pending: () => ipcRenderer.invoke("news:pending"),
     shown: () => ipcRenderer.invoke("news:shown"),
     all: () => ipcRenderer.invoke("news:all"),
+  },
+  // DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js): only with the word DELETE, checked again by the app,
+  // which then restarts.
+  wipe: {
+    run: (o) => ipcRenderer.invoke("wipe:run", { confirm: String((o && o.confirm) || "") }),
   },
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
   // REMOTE CONTROL (2026-12-10; remote.js): connect a local chat, the settings, and the relay's one call (outbound only).
@@ -65,12 +74,15 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     scratch: () => ipcRenderer.invoke("local:scratch"),
     clone: (repo, branch, a) => ipcRenderer.invoke("local:clone", String(repo || ""), String(branch || ""), { token: String((a && a.token) || ""), proof: String((a && a.proof) || "") }),
     trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
+    readOnly: (p) => ipcRenderer.invoke("local:readOnly", String(p || "")),
     forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
     inspect: (p) => ipcRenderer.invoke("local:inspect", String(p || "")),
     // A FOLDER'S MEMORIES (2026-12-04; memory.js): what Coder remembers about a trusted folder, for the Memory page.
     memory: (o) => ipcRenderer.invoke("local:memory", { folder: String((o && o.folder) || "") }),
     // THE INSTRUCTION FILES ON THIS COMPUTER (2026-12-16; memory.js instructions): ~/.coder/CODER.md and ~/.coder/rules, and
     // a trusted folder's own, for the Memory page's Instructions / Rules tab.
+    // SETTINGS, ACTIVITY (2026-12-19; container/coder-activity.mjs): the activity log on this computer, newest first.
+    activity: (o) => ipcRenderer.invoke("local:activity", { days: Number((o && o.days) || 0) || 0 }),
     instructions: (o) => ipcRenderer.invoke("local:instructions", { folder: String((o && o.folder) || "") }),
     memorySave: (o) => ipcRenderer.invoke("local:memorySave", { folder: String((o && o.folder) || ""), name: String((o && o.name) || ""), text: String((o && o.text) || "") }),
     // THE MEMORY PAGE EDITS (2026-12-16; memory.js write / remove): `where` personal, rule, project, prule or auto; `base` the
@@ -95,6 +107,9 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // THE ACCOUNT'S PLUGINS ON THIS COMPUTER (2026-12-09): { all, off: [names] }; set { all } or { name, on }.
     pluginSync: () => ipcRenderer.invoke("local:pluginSync"),
     setPluginSync: (o) => ipcRenderer.invoke("local:setPluginSync", { ...(o && typeof o.all === "boolean" ? { all: o.all } : {}), ...(o && typeof o.skills === "boolean" ? { skills: o.skills } : {}), ...(o && typeof o.name === "string" && typeof o.on === "boolean" ? { name: o.name, on: o.on } : {}) }),
+    // HIDE MY SECRET KEYS FROM CONNECTORS (2026-12-19): { hide }; set { hide }.
+    connectorSecrets: () => ipcRenderer.invoke("local:connectorSecrets"),
+    setConnectorSecrets: (o) => ipcRenderer.invoke("local:setConnectorSecrets", { hide: !!(o && o.hide) }),
     // PLUGINS INSTALLED ON THIS COMPUTER (2026-12-09): marketplaces and plugins, installed here with git and downloads.
     plugins: () => ipcRenderer.invoke("local:plugins"),
     pluginMarketAdd: (source) => ipcRenderer.invoke("local:pluginMarketAdd", { source: String(source || "") }),
@@ -116,6 +131,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     archived: (o) => ipcRenderer.invoke("local:archived", { chat: String((o && o.chat) || ""), archived: !!(o && o.archived) }),
     call: (o) => ipcRenderer.invoke("local:call", { chat: String((o && o.chat) || ""), method: (o && o.method) === "POST" ? "POST" : "GET", path: String((o && o.path) || ""), body: o && o.body && typeof o.body === "object" ? JSON.parse(JSON.stringify(o.body)) : null, token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
     stop: (o) => ipcRenderer.invoke("local:stop", { chat: String((o && o.chat) || "") }),
+    dropPrivate: () => ipcRenderer.invoke("local:dropPrivate"),
     // (Keep chats for, 2026-12-19: the account's setting and its chats, for this computer's own files of old chats; chat-retention.js.)
     retention: (o) => { const ids = (k) => (Array.isArray(o && o[k]) ? o[k].slice(0, 20000).map((x) => String(x)) : undefined); return ipcRenderer.invoke("local:retention", { keep: o && (o.keep === "forever" ? "forever" : Number(o.keep)), asked: !!(o && o.asked === true), known: ids("known"), deleted: ids("deleted"), pinned: ids("pinned") }); },
     // (A chat's runner has news for an idle chat, a background command or helper that ended: the page starts the turn that
@@ -177,8 +193,6 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   voice: {
     settings: () => ipcRenderer.invoke("voice:settings"),
     save: (o) => ipcRenderer.invoke("voice:setSettings", JSON.parse(JSON.stringify(o || {}))),
-    askAccess: () => ipcRenderer.invoke("voice:askAccess"),
-    toggle: () => ipcRenderer.invoke("voice:toggle"),
     show: () => ipcRenderer.invoke("voice:showWin"),
     reply: (id, value) => ipcRenderer.invoke("voice:reply", { id: String(id || ""), value: JSON.parse(JSON.stringify(value === undefined ? null : value)) }),
     event: (o) => ipcRenderer.invoke("voice:event", JSON.parse(JSON.stringify(o || {}))),
@@ -191,6 +205,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     save: (o) => ipcRenderer.invoke("computer:save", JSON.parse(JSON.stringify(o || {}))),
     askAccess: () => ipcRenderer.invoke("computer:askAccess"),
     openSettings: (which) => ipcRenderer.invoke("computer:openSettings", which === "screen" ? "screen" : "access"),
+    // (Changed in the voice view's Screen control panel, 2026-12-19: the page keeps it with the account.)
+    onChanged: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, v) => fn(JSON.parse(JSON.stringify(v || {}))); ipcRenderer.on("computer:changed", h); return () => ipcRenderer.removeListener("computer:changed", h); },
   },
   scheduled: {
     list: () => ipcRenderer.invoke("sched:list"),
@@ -203,7 +219,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     failed: (o) => ipcRenderer.invoke("sched:failed", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
     // (A run stopped because it waited on an answer nobody gave: in the History as "Needs your answer". 2026-12-04.)
     needs: (o) => ipcRenderer.invoke("sched:needs", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
-    ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || "") }),
+    // (`skipped`: what a run set to "Skip that step and keep going" left out, for its History. 2026-12-19.)
+    ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || ""), skipped: Array.isArray(o && o.skipped) ? o.skipped.slice(0, 50).map((x) => String(x).slice(0, 300)) : [] }),
     ready: () => ipcRenderer.invoke("sched:ready"),
     // (2026-12-15: whether a folder is a Git repository, for the Worktree switch; a task's "Always allowed" list; told when the
     // tasks changed, from a chat too.)

@@ -14,13 +14,13 @@
 // is on), the person's user-level files are read from their real home (~/.claude/settings.json, CLAUDE.md, rules, skills,
 // agents), and a chat's memory, plans and background output are kept in a lasting folder for the project
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
-import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync, rmSync } from "node:fs";
 import { saveWorkflowScript } from "./coder-agents.mjs";
 import { gifRecorder } from "./coder-gif.mjs";
 import { enterNewScript, markOf, freshBase, worktreeSettingsFrom, shq, WORKTREE_DIR, worktreeDirLinkText, worktreeDirOutsideText } from "./coder-worktree.mjs";
 import { SCRATCH } from "./coder-tools.mjs";
 import { spawnSync } from "node:child_process";
-import { homedir, release, version as osVersion } from "node:os";
+import { homedir, release, version as osVersion, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, delimiter, resolve, sep, basename, win32 } from "node:path";
 import { findGitBash, findPowerShell } from "./coder-winshell.mjs";
 import { createHash } from "node:crypto";
@@ -32,6 +32,7 @@ import { readOutputStyles, findStyle, saveOutputStyle, outputStylesView, activeO
 import { GIT_PATHS, localGit, localPushNow, runIn as gitRunIn } from "./local-git.mjs";
 import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setEnvNet, envNet, sandboxLockedSaid } from "./coder-envnet.mjs";
+import { setReadOnlyChat } from "./coder-readonly.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills, localClientDocUrl } from "./local-mcp.mjs";
@@ -42,6 +43,7 @@ import { readSkills, skillEventList, skillIssues, skillIssueText } from "./coder
 import { planStore } from "./coder-plan-file.mjs";
 import { spawn as nodeSpawn } from "node:child_process";
 import { withOwnerSkills } from "./coder-plugins.mjs";
+import { isPrivateChat, PRIVATE_DIR_PREFIX } from "./coder-private.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
 export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, liveFetch: null });
@@ -67,6 +69,10 @@ export function withinMs(p, ms) {
   return Promise.race([Promise.resolve(p).catch(() => undefined), new Promise((ok) => { t = setTimeout(() => ok(undefined), ms); })]).finally(() => clearTimeout(t));
 }
 // (/peerread, /peerrename and /peerstop, 2026-12-14: read_chat, rename_peer_chat and stop_chat, asked by the desktop app only.)
+/** READ ONLY (2026-12-19): the runner's routes that change the folder or reach out, refused in a read-only chat. */
+export const READ_ONLY_REFUSED_PATHS = Object.freeze(["/git/push", "/git/pull", "/git/pr", "/git/merge", "/wfsave", "/sandbox", "/sandbox/test"]);
+const READ_ONLY_TRUST = "Trust the folder to turn it on (the Read only label at the top of the chat).";
+const READ_ONLY_WHY = "This folder is open read only. " + READ_ONLY_TRUST;
 export const LOCAL_PATHS = new Set(["/peerinfo", "/peerin", "/peerread", "/peerrename", "/peerstop", "/git/pr", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/forknow", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
 /**
  * THE SANDBOX PANEL'S ROUTES (2026-12-05, piece C of the sandbox job; the page's /sandbox panel calls them):
@@ -368,8 +374,9 @@ export function withUserRules(rules, settings) {
  */
 // (outsideReadsOff, 2026-12-14: Settings, General, "Ask before reading files outside this chat's folders" turned off; on
 // unless the account's page sends that, so a missing or older answer still asks.)
+// (secReview, 2026-12-19: Settings, General, "Security review after each turn", off unless the page sends it on.)
 // (chatSendMax, 2026-12-14: Settings, General, "Messages a chat can send to other chats before waiting for you", 1 to 100,000.)
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff"]);
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff", "secReview"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
@@ -470,6 +477,14 @@ export function adoptMemories(fromDir, toDir, { once = true, only = null } = {})
     if (once) writeFileSync(join(fromDir, ".moved"), toDir + "\n");
   } catch { /* what was copied stays */ }
   return n;
+}
+/** A private chat's temporary folder, `<tmp>/coder-private-<chat>`; '' for any other chat. */
+export const privateDirFor = (tmp, chat) => (isPrivateChat(chat) && typeof tmp === "string" && tmp ? join(tmp, PRIVATE_DIR_PREFIX + chat) : "");
+/** A private chat's temporary folder, deleted (only one named by privateDirFor). → whether it is gone. */
+export function dropPrivateDir(dir) {
+  if (typeof dir !== "string" || !/[\\/]coder-private-priv-[a-z0-9]{16}$/.test(dir)) return false;
+  try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* gone at the app's next start */ }
+  return !existsSync(dir);
 }
 /** The project's lasting folder and its parts, made. `folder`: where the session works (a worktree's is its main checkout's). */
 export function localDataRoots(home, folder) {
@@ -642,41 +657,6 @@ export function peerAsker(send, ms = 20_000) {
     replies: (m) => { const w = waiting.get(m.id); if (w) { waiting.delete(m.id); w(m.value); } },
   };
 }
-/**
- * COMPUTER CONTROL (2026-12-17; coder-computer.mjs): this chat's screen steps, done by the desktop app (desktop/computer-run.js)
- * over the IPC channel. A step may wait in line while another chat uses the computer (up to 10 minutes there), so an "act" may
- * take up to `actMs`; the rest answer at once. `replies` is handed each computerReply. → the hub server.mjs is given.
- */
-export function computerAsker(send, { actMs = 11 * 60_000, ms = 20_000 } = {}) {
-  const waiting = new Map(), watchers = new Set();
-  let n = 0;
-  const ask = (op, args = {}) => new Promise((ok, no) => {
-    const id = ++n;
-    const t = setTimeout(() => { waiting.delete(id); no(new Error("the desktop app did not answer")); }, op === "act" ? actMs : ms);
-    waiting.set(id, (m) => { clearTimeout(t); if (m.ok) ok(m.value); else no(new Error(String(m.error || "the desktop app could not do that"))); });
-    try { send({ type: "computer", id, op, args }); } catch (e) { clearTimeout(t); waiting.delete(id); no(e); }
-  });
-  return {
-    replies: (m) => { const w = waiting.get(m.id); if (w) { waiting.delete(m.id); w(m); } },
-    /** A frame of the live video the desktop app streams (computerFrame), handed to whoever watches. */
-    frames: (m) => { for (const fn of [...watchers]) { try { fn(m.frame); } catch { /* that watcher */ } } },
-    hub: {
-      // (LIVE VIDEO, for a model with the liveVideo flag: the desktop app streams the screen feed's frames while one watches.)
-      watch: (fn) => {
-        if (typeof fn !== "function") return () => {};
-        watchers.add(fn);
-        if (watchers.size === 1) ask("watch").catch(() => {});
-        return () => { if (watchers.delete(fn) && !watchers.size) ask("unwatch").catch(() => {}); };
-      },
-      state: () => ask("state"),
-      // (`more`: { gate, passed }, the chat's permission mode holding a step that acts: coder-computer.mjs computerCall.)
-      act: (name, args, label = "", more = null) => ask("act", { name, args, label, ...(more && (more.gate === "manual" || more.gate === "auto") ? { gate: more.gate, passed: Array.isArray(more.passed) ? more.passed : [] } : {}) }),
-      grant: (app, scope) => ask("grant", { app, scope }),
-      endTurn: () => ask("endTurn").catch(() => false),
-      resume: () => ask("resume").catch(() => false),
-    },
-  };
-}
 /** `ask` over process.send: one step at a time per id, a minute at most. `replies` is handed each browserReply. */
 export function paneAsker(send, ms = 60_000) {
   const waiting = new Map();
@@ -794,7 +774,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, computer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, readOnly = false, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere, tmp = tmpdir() } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
@@ -822,6 +802,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const runEnv = { ...env, PATH: sh.path, CODER_LOCAL: "1" };
   delete runEnv.CODER_CONTROL_KEY; delete runEnv.XAI_API_KEY;
   const roots = memRoot && gitRoot && bgRoot ? { memRoot, gitRoot, bgRoot } : localDataRoots(realHome, real);
+  // A PRIVATE CHAT (2026-12-19, coder-private.mjs): what a turn needs while the chat is open (its plans, to-dos, long output,
+  // attached pictures, helpers' notes, undo snapshots) goes in a temporary folder of its own, `<tmp>/coder-private-<chat>`,
+  // never in the project's lasting folder; it is deleted when the runner closes (and by the desktop app when it stops the
+  // chat or starts). No transcript is written at all (server.mjs). The project's MCP choices and /memory stay the project's.
+  const priv = isPrivateChat(chat);
+  const privDir = priv ? privateDirFor(tmp, chat) : "";
+  const work = priv ? { memRoot: privDir, gitRoot: join(privDir, "git"), bgRoot: join(privDir, "background") } : roots;
+  if (priv) for (const d of Object.values(work)) mkdirSync(d, { recursive: true, mode: 0o700 });
   // (`shellUnset`: nothing gave a $SHELL, so the /bin/bash the commands' environment gets is Coder's stand-in, not the
   // person's choice: the shell is then looked for, zsh first. server.mjs's pickLocalShell, 2026-12-05.)
   const shellUnset = ![env.SHELL, loginVars.SHELL, settings.env && settings.env.SHELL, vars && vars.SHELL].some((v) => typeof v === "string" && v);
@@ -831,7 +819,6 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const { createApp } = S;
   // (THE OWNER'S OTHER CHATS ON THIS COMPUTER, 2026-12-11: listed and messaged through the desktop app, coder-chatmsg.mjs.)
   if (typeof peer === "function") S.setChatPeer(peer);
-  if (computer && typeof computer.act === "function") S.setComputer(computer);
   // (send_user_file's paths, for the desktop app's list of what this chat sent: desktop/sent-files.js. 2026-12-17.)
   if (typeof sent === "function") S.setFileSent(sent);
   // THE PERSON'S PLUGINS AND MCP SERVERS (2026-12-02): read before each message (plugins), and the servers kept running for
@@ -910,6 +897,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // (A SAVED ENVIRONMENT'S NETWORK ACCESS, 2026-12-14: Limited or None turns the sandbox on for this chat with only its sites,
   // and limits the web tools; Full (or none given) is as before. coder-envnet.mjs.)
   const net = setEnvNet(network);
+  // (READ ONLY, 2026-12-19, coder-readonly.mjs: the folder was answered "Read only"; the desktop app says so in `init`.)
+  const ro = setReadOnlyChat(readOnly === true);
   const box = makeLocalSandbox({ folder: real, home: realHome, platform, env: cmdEnv, cmdEnv, extraDirs, net: () => envNet() });
   S.setLocalSandbox(box);
   // (Auto mode's checker is told it judges actions on the person's own computer: coder-checker.mjs.)
@@ -921,7 +910,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   try { sweepOldCheckpoints({ root: roots.memRoot, days: cleanupDaysFrom({ home: realHome, folder: real }), skip: chat ? [String(chat)] : [] }); } catch { /* best effort */ }
   const cpOf = (chat) => {
     if (!CHAT_ID.test(String(chat || ""))) return null;
-    if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: roots.memRoot, folder: real, chat })); } catch { return null; } }
+    if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: work.memRoot, folder: real, chat })); } catch { return null; } }
     return cps.get(chat);
   };
   // (THE GITHUB CONNECTION MADE IN THE APP, for this folder's push, pull and fetch, 2026-12-10: a short-lived token for the
@@ -936,10 +925,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
     return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true };
   }
-  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
+  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
   return {
-    folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full",
-    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return mcp.close(); },
+    folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, work, private: priv, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full", readOnly: ro,
+    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return Promise.resolve(mcp.close()).finally(() => { if (privDir) dropPrivateDir(privDir); }); },
     // (EVERY COMMAND THIS RUNNER STARTED, ENDED: when the app quits or stops this runner. Each runs in a process group of
     // its own, so ending the runner alone left a dev server running after the app was closed. 2026-12-04.)
     endCommands() { try { return S.endAllCommands("SIGKILL"); } catch { return 0; } },
@@ -948,6 +937,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     async call(method, path, body) {
       const p = String(path || "").split("?")[0];
       if (!LOCAL_PATHS.has(p)) return { status: 403, body: { error: "not allowed" } };
+      // READ ONLY (2026-12-19): no server of the folder's starts (/mcp lists none), nothing is pushed, pulled, merged or saved
+      // to the folder, the person's own ! commands don't run, and Bypass permissions is refused (Claude Code's --restricted).
+      if (ro) {
+        if (p === "/mcp") return { status: 200, body: { servers: [], readOnly: true } };
+        if (READ_ONLY_REFUSED_PATHS.includes(p) || (p === "/state" && /[?&]sandbox=(save|test)(?:&|$)/.test(String(path || "")))) return { status: 403, body: { ok: false, error: READ_ONLY_WHY, why: READ_ONLY_WHY } };
+        if (p === "/turn" && body && typeof body.shell === "string" && body.shell.trim()) return { status: 400, body: { ok: false, error: "Commands don't run in a read-only folder. " + READ_ONLY_TRUST } };
+        if (p === "/mode" && body && body.mode === "bypassPermissions") return { status: 400, body: { ok: false, why: "Bypass permissions is not allowed in a read-only folder" } };
+      }
       // (The Changes card and its diff: the person's own git in the folder, read only, local-git.mjs. 2026-12-02.)
       if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv, auth: gitTokenFn });
       // CREATE PR ON THE CHANGES CARD (owner, 2026-12-10, back as it was): the person's own click, after the page asked
@@ -966,7 +963,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         let r; try { r = saveWorkflowScript(realHome, pb.script, { lstat: (f) => { try { return { symlink: lstatSync(f).isSymbolicLink() }; } catch { return null; } }, mkdir: (f) => mkdirSync(f, { recursive: true }), write: (f, t) => writeFileSync(f, t) }); } catch (e) { r = { error: "it could not be written: " + String(e && e.message || e).slice(0, 200) }; }
         return { status: 200, body: r.error ? { ok: false, why: r.error } : { ok: true, name: r.name, path: r.path, personal: true } };
       }
-      if (p === "/plan") return planCall({ memRoot: roots.memRoot, env: cmdEnv, platform }, body);
+      if (p === "/plan") return planCall({ memRoot: work.memRoot, env: cmdEnv, platform }, body);
       if (p === "/memory") return memoryCall({ home: realHome, folder: real, memRoot: roots.memRoot }, method, body);
       // (YOUR PLUGINS, CONNECTORS OR SKILLS CHANGED on Coder's pages, 2026-12-14: the page says so, and the account's part is
       // loaded again now, in the background; the next turn uses it. Asked as /state?reload=1, which every installed desktop
@@ -1054,11 +1051,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // (The person's plugins and MCP servers, as they are now: their tools, notes and failures go with the turn.)
         // (The account's part as loaded and kept, not fetched again before the turn: accountForTurn.)
         readPlugins();
-        await accountForTurn();
-        await readSynced(false);
-        // (Folder trust for the folder's connector approvals and headersHelper: "Trust this folder's settings", 2026-12-09.)
-        mcp.setTrusted(!!(body.rules && body.rules.trust === true));
-        await mcp.sync({ account: false }).catch(() => null);
+        // (Read only: the account's plugins and connectors are not loaded, and no server is started. 2026-12-19.)
+        if (!ro) {
+          await accountForTurn();
+          await readSynced(false);
+          // (Folder trust for the folder's connector approvals and headersHelper: "Trust this folder's settings", 2026-12-09.)
+          mcp.setTrusted(!!(body.rules && body.rules.trust === true));
+          await mcp.sync({ account: false }).catch(() => null);
+        }
         const acct = mcp.account() || {};
         const ownSkills = await ownerSkillsNow(false);
         info.bypass = bypassAllowed(body.allowBypass, now);
@@ -1069,12 +1069,18 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
         b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), connectorsLeftOut: typeof mcp.leftOut === "function" ? mcp.leftOut() : [], ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: [...new Set([...(typeof mcp.withResources === "function" ? mcp.withResources() : []), ...(Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String) : [])])].slice(0, 20), ownerSkills: ownSkills, failedPlugins: Array.isArray(plugins.failed) ? plugins.failed : [], pluginHooks: [...plugins.pluginHooks, ...synced.pluginHooks], pluginAgents: [...plugins.pluginAgents, ...synced.pluginAgents].slice(0, 30), pluginFiles: [...plugins.pluginFiles, ...synced.pluginFiles], pluginMonitors: [...(plugins.pluginMonitors || []), ...(synced.pluginMonitors || [])].slice(0, 30), secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
         delete b.allowBypass; delete b.account;
+        // (A PRIVATE CHAT'S MEMORY, 2026-12-19: auto memory off, so nothing is read from or written to the project's memory by
+        // itself; the person can still ask Coder in words to write something down.)
+        if (priv) b.prefs = { ...(b.prefs || {}), autoMemoryOff: true };
+        // (READ ONLY, 2026-12-19: nothing of the plugins, the account's hooks or the folder's settings that would run goes with
+        // the turn, and the folder's settings are not trusted. The agent keeps only the read tools: coder-readonly.mjs.)
+        if (ro) Object.assign(b, { pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: [], connectorSkills: [], connectorNotes: [], connectorsFailed: [], connectorsWaiting: [], connectorsLeftOut: [], connectorsWithResources: [], allowBypass: false, rules: { ...(b.rules && typeof b.rules === "object" ? b.rules : {}), trust: false }, shell: "" });
         // (THE CHAT'S OUTPUT STYLE, read from this computer's files each turn: coder-output-styles.mjs, 2026-12-15. Default sends none.)
         try { b.outputStyle = styleForTurn(activeOutputStyle({ folder: real, home: realHome, plugins: [...plugins.pluginFiles, ...synced.pluginFiles] })); } catch { b.outputStyle = null; }
         // (A MESSAGE THAT IS ONE OF THIS COMPUTER'S SERVERS' PROMPTS, /<server>:<prompt> or /mcp__<server>__<prompt>: the
         // prompt's messages are the turn's words, the person's own shown, as the account's connectors' prompts are. 2026-12-09.)
         // (Not for voice mode's message, `voice: true`: a slash command in it is only text. 2026-12-17.)
-        if (body.voice !== true && typeof body.text === "string" && body.text.trim().startsWith("/") && typeof mcp.runPrompt === "function") {
+        if (!ro && body.voice !== true && typeof body.text === "string" && body.text.trim().startsWith("/") && typeof mcp.runPrompt === "function") {
           const pr = await mcp.runPrompt(body.text).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) }));
           if (pr && pr.error) return { status: 400, body: { ok: false, error: pr.error } };
           if (pr && pr.text) { b.shown = typeof body.shown === "string" && body.shown ? body.shown : body.text; b.text = pr.text; }
@@ -1083,14 +1089,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         delete b.localFiles; delete b.attached; delete b.attachedLeft;
         if (CHAT_ID.test(String(body.project || "")) && ((Array.isArray(body.images) && body.images.length) || (Array.isArray(body.localFiles) && body.localFiles.length))) {
           let kept = null;
-          try { kept = keepAttached(join(roots.memRoot, String(body.project) + ".out", "attached"), { images: body.images, files: body.localFiles }); } catch { kept = { pics: [], put: [], missed: (Array.isArray(body.localFiles) ? body.localFiles : []).map((f) => attachName(f && f.name)), left: 0, shown: [] }; }
+          try { kept = keepAttached(join(work.memRoot, String(body.project) + ".out", "attached"), { images: body.images, files: body.localFiles }); } catch { kept = { pics: [], put: [], missed: (Array.isArray(body.localFiles) ? body.localFiles : []).map((f) => attachName(f && f.name)), left: 0, shown: [] }; }
           const said = attachedNote(kept);
           if (said) { b.shown = typeof body.shown === "string" && body.shown ? body.shown : String(body.text || ""); b.text = String(body.text || "") + said; }
           if (kept.shown.length) b.attached = kept.shown;
         }
         // (ITS @server:uri MENTIONS OF THIS COMPUTER'S SERVERS' RESOURCES, 2026-12-15: read and attached, the words the person
         // typed shown, as the Worker attaches the account's; a mention of an account connector is left for the Worker.)
-        if (typeof b.text === "string" && b.text.includes("@") && typeof mcp.expandMentions === "function") {
+        if (!ro && typeof b.text === "string" && b.text.includes("@") && typeof mcp.expandMentions === "function") {
           const ex = await mcp.expandMentions(b.text).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) }));
           if (ex && ex.error) return { status: 400, body: { ok: false, error: ex.error } };
           if (ex && typeof ex.text === "string" && ex.text !== b.text) { if (!(typeof b.shown === "string" && b.shown)) b.shown = typeof body.shown === "string" && body.shown ? body.shown : String(body.text || ""); b.text = ex.text; }
@@ -1256,17 +1262,14 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
   let runner = null;
   const pane = paneAsker((x) => process.send(x));
   const peers = peerAsker((x) => process.send(x));
-  const screenSteps = computerAsker((x) => process.send(x));
   process.on("message", async (m) => {
     if (!m || typeof m !== "object") return;
-    if (m.type === "computerReply") { screenSteps.replies(m); return; }
-    if (m.type === "computerFrame") { screenSteps.frames(m); return; }
     if (m.type === "browserReply") { pane.replies(m); return; }
     if (m.type === "peerReply") { peers.replies(m); return; }
     if (m.type === "init" && !runner) {
       // (The project's memory, plans and background output in its lasting folder, ~/.coder/projects/<project>: localDataRoots.)
       // (A background command or helper that ended, of an idle chat: the app is told, to wake the chat. localWakeFetch.)
-      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), network: m.network && typeof m.network === "object" ? m.network : null, chat: m.model && m.model.chat, model: m.model, peer: peers.ask, computer: screenSteps.hub, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, sent: (chat, paths) => { process.send({ type: "sent", chat: String(chat || ""), paths: (Array.isArray(paths) ? paths : []).filter((x) => typeof x === "string").slice(0, 50) }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, net: runner.net, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
+      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, readOnly: m.readOnly === true, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), network: m.network && typeof m.network === "object" ? m.network : null, chat: m.model && m.model.chat, model: m.model, peer: peers.ask, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, sent: (chat, paths) => { process.send({ type: "sent", chat: String(chat || ""), paths: (Array.isArray(paths) ? paths : []).filter((x) => typeof x === "string").slice(0, 50) }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, net: runner.net, readOnly: runner.readOnly === true, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
       catch (e) { process.send({ type: "error", error: String((e && e.message) || e).slice(0, 200) }); }
       return;
     }

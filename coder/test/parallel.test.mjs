@@ -415,7 +415,8 @@ test("PA15 (round 5) the owner's Stop while the job runs, as Claude Code's execu
   assert.ok(c.events.some((e) => e.type === "result" && e.id === "r1" && e.output === "Not run: stopped."));
   // Coder's machine notes when Stop was pressed, once, and gives it to the job (deps.stoppedAt).
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /if \(!t\.stop\) t\.stopAt = Date\.now\(\); t\.stop = true;/);
+  // (Since 2026-12-19 the first stop also keeps who made it, for the turn's Interrupt hooks.)
+  assert.match(server, /if \(!t\.stop\) \{ t\.stopAt = Date\.now\(\); t\.stopInfo = stopInfoOf\(body\); \} t\.stop = true;/);
   assert.match(server, /stoppedAt: \(\) => t\.stopAt \|\| 0,/);
   // The source keeps Gloopy's: "stopped by the owner", and NOT_NOW after a No.
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");

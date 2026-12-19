@@ -89,7 +89,8 @@ test("SN4 kept on disk: a chat reopened after the app restarts still opens its f
 
 test("SN5 the wiring: the runner's \"sent\" message is kept for that runner's own chat; the page's calls are the app's own frame only", () => {
   const local = readFileSync(new URL("../local.js", import.meta.url), "utf8");
-  assert.match(local, /else if \(m\.type === "sent" && typeof onSent === "function"\) \{ try \{ onSent\(\{ chat, paths:/);
+  // (A private chat's are not kept, 2026-12-19: `&& !priv`, private-1219.test.mjs.)
+  assert.match(local, /else if \(m\.type === "sent" && typeof onSent === "function"(?: && !priv)?\) \{ try \{ onSent\(\{ chat, paths:/);
   const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
   for (const ch of ["sent:read", "sent:open", "sent:show", "sent:check"]) assert.match(main, new RegExp('ipcMain\\.handle\\("' + ch + '", allowed\\('));
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));

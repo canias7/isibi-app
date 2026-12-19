@@ -83,7 +83,7 @@ test("settings: gear opens Profile full page; menu moves between sections with a
     assert.equal((await page.textContent(".cd-set-title")).trim(), "Profile");
     assert.equal((await page.textContent(".cd-set-item.on")).trim(), "Profile");
     assert.deepEqual(await page.$$eval(".cd-set-group", (x) => x.map((y) => y.textContent)), ["Account", "App"]);
-    assert.deepEqual(await page.$$eval(".cd-set-item", (x) => x.map((y) => y.textContent)), ["Profile", "General"]); // (Permissions left for the sidebar's More, 2026-12-17)
+    assert.deepEqual(await page.$$eval(".cd-set-item", (x) => x.map((y) => y.textContent)), ["Profile", "General", "Activity"]); // (Activity 2026-12-19) (Permissions left for the sidebar's More, 2026-12-17)
     assert.equal(await page.textContent("#cdSetName"), "Ana Silva");
     assert.equal(await page.textContent("#cdSetMail"), "ana@test.dev");
     assert.equal(await page.textContent("#cdSetProv"), "Google");

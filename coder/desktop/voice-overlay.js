@@ -35,26 +35,43 @@
   const CH = '<span class="ch">&#9662;</span>';
   const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   const MIC_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></svg>';
+  const VOICE_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>';
+  // (The Transcript's icon, owner 2026-12-19: a speech bubble with two lines of text.)
+  const TX_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/></svg>';
+  const GT = '<span class="gt" aria-hidden="true">&#8250;</span>';
+  const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7c2 0 3.7.7 5.1 1.6M22 12s-3.6 7-10 7c-2 0-3.7-.7-5.1-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>';
   const SCREEN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
-  const SPEAKER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+  // (The update icon, owner 2026-12-19: an arrow down to a line; a small dot on it.)
+  const UPD_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
   const MODE_NAME = { manual: "Manual", plan: "Plan", auto: "Auto" };
   const EFFORT_NAME = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high" };
 
+  /** The tools that send the person's request to a chat (they carry the person's own words). */
+  const SENDS = new Set(["send_to_chat", "start_chat"]);
   const S = {
+    sentAt: {}, // (chat → when the voice last sent to it: the person's words after that go with the next message)
     open: false, settings: { voice: "eve", voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false },
     pick: { models: [{ id: "grok-4.7", name: "Grok", efforts: ["low", "medium", "high", "xhigh"] }], model: "grok-4.7", effort: "medium", mode: "manual" },
-    tools: [], muted: false, menu: "", note: "", history: [], reports: [], transcript: false, screen: false, instr: "",
+    tools: [], muted: false, menu: "", note: "", history: [], reports: [], transcript: false, screen: false, instr: "", pin: "", hov: "", sub: "", hide: false,
     level: 0, aiLevel: 0, aiBusy: false, calls: 0, callsInResponse: false,
     // (One chat at a time: the picked chat ("" is New chat), the Recent list, the other chat that needs the person, the words
     // the voice should hear right, the picked chat's messages to seed, xAI's conversation for resuming, alerts said this time.)
-    target: { chat: "", title: "" }, chats: [], alert: null, terms: [], items: [], conv: null, said: new Set(), force: [], access: null, mac: true, openedAt: 0,
+    target: { chat: "", title: "" }, chats: [], alert: null, terms: [], items: [], conv: null, said: new Set(), force: [], mac: true, openedAt: 0,
     // (Talked over: the answer being made, the force_message lines' items and responses, the answers cut and what of them
     // was heard, the responses whose late audio is dropped, and each answer's words so far.)
     resp: "", forced: new Set(), forcedResp: new Set(), forceNext: 0, cut: new Map(), dropResp: new Set(), dropAnon: false, tx: new Map(),
     // (The one check-in: Coder is working on what the voice sent it; response.create sent and not yet started; the person
     // talking on xAI's side; they talked since the last answer started; the check-in answer expected after the idle event.)
     coderBusy: false, progN: 0, asked: 0, inSpeech: false, spokeSinceDone: false, expectIdle: 0,
+    // (Coder in the voice view, 2026-12-19: its state, its logo's place and glow, its window's place; the app's update.)
+    coder: { state: "open", glow: "", logo: null, rect: null }, update: { state: "none" },
+    // (The app's sign-in, stage 2 2026-12-19: signed out, the sign-in card shows and nothing listens or connects.)
+    account: { signedIn: true },
+    // (The panels' deeper levels (2026-12-19): the tab open a level below S.sub, the + list of apps, the microphone's state.)
+    sub2: "", picker: false, mic: "",
   };
+  const signedIn = () => !S.account || S.account.signedIn !== false;
 
   // ── DRAWING ──
   function pill(id, label, extra = "") { return '<button type="button" class="pill' + extra + '" data-pill="' + id + '" aria-haspopup="true" aria-expanded="' + (S.menu === id) + '">' + label + "</button>"; }
@@ -73,6 +90,234 @@
   }
   const screenTools = () => Array.isArray(S.tools) && S.tools.some((t) => t && (t.name === "type2" || t === "type2"));
   /** The right side's words fit, or the Screen control button shows its icon alone. */
+  // THE MENU ON THE LEFT (owner-approved mockup A, 2026-12-19; rearranged by the owner the same day): a column of icons that
+  // can be dragged anywhere. Top to bottom: the eye (hides every control but itself while the talk goes on), Voice (the
+  // wave icon: a voice icon, not a settings one, owner's word), and Screen control (only while computer control is on).
+  // Pointing at Voice shows a small panel with three rows, Voice, Speed and Volume, each with its value; pointing at a row
+  // (or clicking it) opens that row's own panel beside the first one. Leaving the menu closes both; a click keeps them
+  // (another click, or Esc, closes). The microphone and the Transcript are at the bottom, left of the wave; the chat's
+  // model, effort and mode at the bottom right, "Talking in" above them.
+  // (STAGE 3 OF THE VOICE-FIRST APP, owner 2026-12-19: the menu is the eye, Voice, Screen control, the update icon when there is
+  //  one, then Profile; every panel is little floating tabs (voice-panels.js draws Screen control's and Profile's).)
+  const RAIL_PANELS = new Set(["voice", "screen", "update", "profile"]);
+  const Panels = window.VoicePanels.make({ S, app, redraw: () => drawRail(), screenTools: () => screenTools(), modeChanged: (k) => modeChanged(k) });
+  /** App access changed in the panel: the voice's tools read again (None has no screen tools), Screen control off with None. */
+  function modeChanged(k) {
+    if (k === "none" && S.screen) { S.screen = false; if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, false) } }); }
+    if (app) app.state().then((st) => { if (st && Array.isArray(st.tools)) { S.tools = st.tools; drawRail(); } }).catch(() => {});
+    drawRail();
+  }
+  /** Whether there is an update to show (the icon shows only then). */
+  const hasUpdate = () => !!S.update && ["available", "downloading", "ready"].includes(S.update.state);
+  /** THE UPDATE PANEL (owner, 2026-12-19: updates belong to Go Farther): "Go Farther <version> is ready", then Download (or
+   *  Download from the website on an unsigned Mac), "Downloading… 45%", or Restart to update. */
+  function updatePanel() {
+    const u = S.update || {};
+    // (As little floating tabs too, owner 2026-12-19: the version, then the one thing to do.)
+    const head = '<div class="tab uh">Go Farther ' + esc(u.version || "") + " is ready</div>";
+    const act = u.state === "downloading" ? '<div class="tab ub busy" role="status">Downloading\u2026 ' + Math.max(0, Math.min(100, Math.round(Number(u.percent) || 0))) + "%</div>"
+      : u.state === "ready" ? '<div class="tab ub" role="menuitem" data-upd>Restart to update</div>'
+      : '<div class="tab ub" role="menuitem" data-upd>' + (u.manual ? "Download from the website" : "Download") + "</div>";
+    return '<div class="rp rs ft" data-panel="update" data-lv="1" role="menu" aria-label="Update">' + head + act + "</div>";
+  }
+  const SUBS = ["voice", "speed", "volume"];
+  const railBtn = (id, icon, label, on = false, extra = "") => '<button type="button" class="rb' + (on ? " on" : "") + (S.pin === id ? " pin" : "") + extra + '" data-rail="' + id + '" title="' + esc(label) + '" aria-label="' + esc(label) + '"' + (RAIL_PANELS.has(id) ? ' aria-haspopup="true" aria-expanded="' + ((S.pin || S.hov) === id) + '"' : ' aria-pressed="' + on + '"') + ">" + icon + "</button>";
+  const subValue = (id) => id === "voice" ? L.voiceName(S.settings.voice) : id === "speed" ? L.clampSpeed(S.settings.speed).toFixed(1) + "\u00d7" : L.clampVolume(S.settings.volume) + "%";
+  const SUB_NAME = { voice: "Voice", speed: "Speed", volume: "Volume" };
+  function railPanel(vm) {
+    const id = S.pin || S.hov;
+    if (!RAIL_PANELS.has(id) || S.hide) return "";
+    if (id === "update") return hasUpdate() ? updatePanel() : "";
+    if (id === "screen" || id === "profile") return Panels.panel(id);
+    // (THE VOICE PANEL AS FLOATING TABS, owner 2026-12-19: its three rows are separate pills; the open one white.)
+    const rows = SUBS.map((k) => '<div class="tab rw' + (S.sub === k ? " on" : "") + '" role="menuitem" aria-haspopup="true" aria-expanded="' + (S.sub === k) + '" data-sub="' + k + '"' + (S.sub === k ? " data-anchor" : "") + '><span class="nm">' + SUB_NAME[k] + '</span><span class="v">' + esc(subValue(k)) + "</span>" + GT + "</div>").join("");
+    return '<div class="rp rs ft" data-panel="main" data-lv="1" role="menu" aria-label="Voice">' + rows + "</div>" + subPanel(vm);
+  }
+  function subPanel(vm) {
+    const id = S.sub;
+    const it = (attr, val, label, on, more = "") => '<div class="tab it' + (on ? " is-on" : "") + '" role="menuitem" ' + attr + '="' + esc(val) + '"><span class="nm">' + esc(label) + "</span>" + more + (on ? '<span class="ck" aria-hidden="true">&#10003;</span>' : "") + "</div>";
+    if (id === "voice") return '<div class="rp sub ft" data-panel="voice" data-lv="2"><div class="hd">Voice model</div>' + L.VOICE_MODELS.map((m) => it("data-vmodel", m.id, m.name, m.id === vm.id)).join("") +
+      '<div class="hd">Voice</div><div class="vl" data-keep="vl">' + L.VOICES.map((v) => it("data-voice", L.voiceId(v), v, L.voiceId(v) === S.settings.voice, '<button type="button" class="play" data-play="' + esc(L.voiceId(v)) + '" title="Play a sample of ' + esc(v) + '" aria-label="Play a sample of ' + esc(v) + '">&#9654;</button>')).join("") + "</div></div>";
+    if (id === "speed") return '<div class="rp sub fbox slider" data-panel="speed" data-lv="2" data-dy="-6">Speaking speed: ' + L.clampSpeed(S.settings.speed).toFixed(1) + '&times;<input type="range" min="0.7" max="1.5" step="0.1" value="' + L.clampSpeed(S.settings.speed) + '" data-speed aria-label="Speaking speed"><div class="row"><span>0.7&times;</span><span>1.5&times;</span></div></div>';
+    if (id === "volume") return '<div class="rp sub fbox slider" data-panel="volume" data-lv="2" data-dy="-6">Volume: ' + L.clampVolume(S.settings.volume) + '%<input type="range" min="0" max="100" step="1" value="' + L.clampVolume(S.settings.volume) + '" data-volume aria-label="Voice volume"><div class="row"><span>0</span><span>100%</span></div></div>';
+    return "";
+  }
+  function drawRail(vm) {
+    vm = vm || L.VOICE_MODELS.find((m) => m.id === S.settings.voiceModel) || L.VOICE_MODELS[0];
+    // (A redraw keeps where a row was scrolled to and the field being typed in: data-keep.)
+    const kept = {}, fo = document.activeElement && document.activeElement.closest && document.activeElement.closest("#rail [data-keep]");
+    for (const el of $("rail").querySelectorAll("[data-keep]")) kept[el.dataset.keep] = [el.scrollLeft, el.scrollTop];
+    const focus = fo ? { k: fo.dataset.keep, a: fo.selectionStart, b: fo.selectionEnd } : null;
+    $("rail").innerHTML = '<div class="rc">' +
+      railBtn("eye", S.hide ? EYE_OFF : EYE, S.hide ? "Show the controls" : "Hide the controls", false, " eye") +
+      '<div class="sep"></div>' +
+      railBtn("voice", VOICE_IC, "Voice") +
+      // (SCREEN CONTROL, owner 2026-12-19: always in the menu; its panel holds the Screen control switch (on, the voice uses the
+      //  screen itself instead of handing the job to the chat; off at each opening), the screen helper's Model, App access and
+      //  the Mac's Permissions.)
+      railBtn("screen", SCREEN, "Screen control") +
+      (hasUpdate() ? railBtn("update", UPD_IC + "<i></i>", "Update", false, " upd") : "") +
+      '<div class="sep"></div>' +
+      railBtn("profile", Panels.avatar(), "Profile", false, " prof") +
+      "</div>" + railPanel(vm);
+    for (const el of $("rail").querySelectorAll("[data-keep]")) { const k = kept[el.dataset.keep]; if (k) { el.scrollLeft = k[0]; el.scrollTop = k[1]; } }
+    if (focus) { const el = $("rail").querySelector('[data-keep="' + focus.k + '"]'); if (el) { el.focus(); try { if (focus.a != null) el.setSelectionRange(focus.a, focus.b); } catch (e) { /* not a text field */ } } }
+    fitPanel();
+  }
+  /** The microphone and the Transcript: round buttons at the bottom, left of the wave (the microphone next to it). They stay put. */
+  function drawLeft() {
+    const mic = S.muted ? "Unmute the microphone" : "Mute the microphone";
+    $("left").innerHTML =
+      '<button type="button" class="pill icon' + (S.transcript ? " is-white" : "") + '" data-transcript title="Transcript" aria-label="Transcript" aria-pressed="' + !!S.transcript + '">' + TX_IC + "</button>" +
+      '<button type="button" class="pill icon' + (S.muted ? " off" : "") + '" data-mute title="' + mic + '" aria-label="' + mic + '" aria-pressed="' + !!S.muted + '">' + (S.muted ? MIC_OFF : MIC) + "</button>";
+  }
+  // THE EYE, MOVED (owner, 2026-12-19): while everything is hidden the eye can be dragged anywhere; where it was left is kept on
+  // this computer for next time. A press that doesn't move is a click (show everything again).
+  const EYE_KEY = "gf-voice-eye";
+  let eyePos = (() => { try { const v = JSON.parse(localStorage.getItem(EYE_KEY) || "null"); return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? v : null; } catch (e) { return null; } })();
+  const clampEye = (x, y) => ({ x: Math.max(4, Math.min(window.innerWidth - 48, Math.round(x))), y: Math.max(4, Math.min(window.innerHeight - 48, Math.round(y))) });
+  // (THE MENU WHERE THE EYE WAS LEFT, owner 2026-12-19: shown again, the column opens around the eye's place, kept on the
+  //  screen; its panels open to the side with room, and are moved up or down to fit; the side shade follows it.)
+  function placeEye() {
+    const r = $("rail"); if (!r) return;
+    document.body.classList.remove("rail-l", "rail-r");
+    if (!eyePos) { r.style.left = ""; r.style.top = ""; r.style.transform = ""; r.style.transition = ""; document.body.classList.add("rail-l"); fitPanel(); return; }
+    const c = clampEye(eyePos.x, eyePos.y);
+    let x = c.x, y = c.y;
+    if (!S.hide) {
+      // The eye keeps its place: the column is set so its eye lands where the eye was, then kept on the screen. (Layout
+      // offsets, which the slide-in animation doesn't change.)
+      const rc = r.querySelector(".rc"), eye = r.querySelector('[data-rail="eye"]');
+      x = Math.max(4, Math.min(window.innerWidth - rc.offsetWidth - 4, c.x - eye.offsetLeft));
+      y = Math.max(4, Math.min(window.innerHeight - rc.offsetHeight - 4, c.y - eye.offsetTop));
+    }
+    r.style.transition = "opacity .35s ease"; // (placed by hand: no slide)
+    r.style.left = Math.round(x) + "px"; r.style.top = Math.round(y) + "px"; r.style.transform = "none";
+    const mid = x + 24;
+    if (mid < window.innerWidth * 0.25) document.body.classList.add("rail-l");
+    else if (mid > window.innerWidth * 0.75) document.body.classList.add("rail-r");
+    fitPanel();
+  }
+  /** The open panel: to the right of the menu, or to its left when there isn't room; each deeper column or box beside the
+   *  one before, level with its open tab (data-anchor; data-dy moves it up), on the same side (or the other when there's no
+   *  room), moved up or down to stay on the screen. */
+  function fitPanel() {
+    const r = $("rail"); if (!r) return;
+    const ps = [...r.querySelectorAll(".rp[data-lv]")].sort((a, b) => Number(a.dataset.lv) - Number(b.dataset.lv));
+    if (!ps.length) return;
+    const rr = r.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+    let prev = null, left = false;
+    for (const p of ps) {
+      p.classList.remove("flip"); p.style.left = "0px"; p.style.top = "0px"; p.style.right = "auto";
+      const w = p.offsetWidth, h = p.offsetHeight, lv = Number(p.dataset.lv);
+      const base = lv === 1 || !prev ? (r.querySelector(".rc") || r).getBoundingClientRect() : prev.getBoundingClientRect();
+      const icon = lv === 1 ? r.querySelector('.rc [data-rail="' + (S.pin || S.hov) + '"]') : null;
+      const anchor = lv === 1 ? icon : prev && (prev.querySelector("[data-anchor]") || prev);
+      const roomR = base.right + 10 + w <= W - 4, roomL = base.left - 10 - w >= 4;
+      left = lv === 1 || !prev ? !roomR && roomL : left ? roomL || !roomR : !roomR && roomL;
+      if (left) p.classList.add("flip");
+      const x = left ? base.left - 10 - w : base.right + 10;
+      const at = anchor ? anchor.getBoundingClientRect().top : base.top;
+      const y = Math.max(8, Math.min(H - 8 - h, at + (Number(p.dataset.dy) || 0)));
+      p.style.left = Math.round(x - rr.left) + "px"; p.style.top = Math.round(y - rr.top) + "px";
+      prev = p;
+    }
+  }
+  window.addEventListener("resize", () => placeEye());
+  let eyeDrag = null, eyeMoved = false;
+  // (The whole menu too, owner 2026-12-19: grab it by any icon or its bar and drag it anywhere, shown or hidden; the same
+  //  rules at the edges. A press that doesn't move is a click. Only the chat's controls at the bottom stay put.)
+  document.addEventListener("pointerdown", (e) => {
+    const b = e.target && e.target.closest && e.target.closest("#rail .rc");
+    if (!b || e.button !== 0) return;
+    const rr = $("rail").getBoundingClientRect(), eye = $("rail").querySelector('[data-rail="eye"]');
+    eyeDrag = { dx: e.clientX - rr.left, dy: e.clientY - rr.top, ex: eye.offsetLeft, ey: eye.offsetTop, sx: e.clientX, sy: e.clientY, id: e.pointerId };
+    eyeMoved = false;
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!eyeDrag || e.pointerId !== eyeDrag.id) return;
+    if (!eyeMoved && Math.hypot(e.clientX - eyeDrag.sx, e.clientY - eyeDrag.sy) < 4) return;
+    if (!eyeMoved) { try { $("rail").querySelector(".rc").setPointerCapture(e.pointerId); } catch (er) { /* fine */ } if (S.hov) { S.hov = ""; S.sub = ""; drawRail(); } }
+    eyeMoved = true; document.body.classList.add("dragging");
+    const rc = $("rail").querySelector(".rc");
+    const x = Math.max(4, Math.min(window.innerWidth - rc.offsetWidth - 4, e.clientX - eyeDrag.dx)), y = Math.max(4, Math.min(window.innerHeight - rc.offsetHeight - 4, e.clientY - eyeDrag.dy));
+    eyePos = { x: Math.round(x + eyeDrag.ex), y: Math.round(y + eyeDrag.ey) }; placeEye();
+  });
+  const eyeUp = (e) => {
+    if (!eyeDrag || (e && e.pointerId !== eyeDrag.id)) return;
+    eyeDrag = null; document.body.classList.remove("dragging");
+    if (eyeMoved && eyePos) { try { localStorage.setItem(EYE_KEY, JSON.stringify(eyePos)); } catch (er) { /* not kept */ } }
+  };
+  document.addEventListener("pointerup", eyeUp);
+  document.addEventListener("pointercancel", eyeUp);
+  // CODER IN THE VOICE VIEW (owner, 2026-12-19; coder-window.js): while Coder's window shows, the shading leaves a hole where it
+  // is; while it is hidden (–) or off (✕), its logo shows where the window was, glowing green or red. A click on the logo opens
+  // Coder there; a drag moves the logo anywhere (a press without moving is a click), and Coder opens where it was left.
+  const CWL = window.CoderWindow;
+  let logoDrag = null, logoAt = null;
+  function drawCoder() {
+    const c = S.coder || {}, lg = $("clogo"); if (!lg) return;
+    const r = c.state === "open" && c.rect;
+    document.body.classList.toggle("chole", !!r);
+    if (r) { const st = document.body.style; st.setProperty("--cx", r.x + "px"); st.setProperty("--cy", r.y + "px"); st.setProperty("--cw", r.width + "px"); st.setProperty("--ch", r.height + "px"); }
+    // (Coder's window over the top-right corner, maximized say: the ✕ that quits moves down below Coder's bar, so Coder's own ✕
+    //  is never under it.)
+    const q = $("quit");
+    if (q) q.style.top = r && r.x + r.width > window.innerWidth - 60 && r.y < 60 ? Math.round(r.y + CWL.BAR_H + 12) + "px" : "";
+    const v = CWL.logoView(c.state);
+    lg.hidden = !v.show || !c.logo;
+    lg.classList.toggle("green", v.glow === "green"); lg.classList.toggle("red", v.glow === "red");
+    lg.title = c.state === "off" ? "Open Coder (it's off)" : "Open Coder";
+    lg.setAttribute("aria-label", lg.title);
+    if (!lg.hidden && !logoDrag) { logoAt = CWL.clampLogo(c.logo, window.innerWidth, window.innerHeight); lg.style.left = logoAt.x + "px"; lg.style.top = logoAt.y + "px"; }
+  }
+  document.addEventListener("pointerdown", (e) => {
+    const lg = e.target && e.target.closest && e.target.closest("#clogo");
+    if (!lg || e.button !== 0 || !logoAt) return;
+    logoDrag = { sx: e.clientX, sy: e.clientY, x0: logoAt.x, y0: logoAt.y, id: e.pointerId, moved: false };
+    try { lg.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!logoDrag || e.pointerId !== logoDrag.id) return;
+    if (!logoDrag.moved && CWL.isClick({ x: logoDrag.sx, y: logoDrag.sy }, { x: e.clientX, y: e.clientY })) return;
+    logoDrag.moved = true; document.body.classList.add("dragging-logo");
+    logoAt = CWL.clampLogo({ x: logoDrag.x0 + e.clientX - logoDrag.sx, y: logoDrag.y0 + e.clientY - logoDrag.sy }, window.innerWidth, window.innerHeight);
+    const lg = $("clogo"); lg.style.left = logoAt.x + "px"; lg.style.top = logoAt.y + "px";
+  });
+  const logoUp = (e) => {
+    if (!logoDrag || (e && e.pointerId !== logoDrag.id)) return;
+    const d = logoDrag; logoDrag = null; document.body.classList.remove("dragging-logo");
+    if (e.type === "pointercancel") return;
+    if (d.moved) { S.coder = { ...S.coder, logo: logoAt }; if (app) app.coderLogo(logoAt); return; }
+    if (app) app.coderOpen(logoAt);
+  };
+  document.addEventListener("pointerup", logoUp);
+  document.addEventListener("pointercancel", logoUp);
+  window.addEventListener("resize", () => drawCoder());
+  /** "Talking in", its menu and the needs-you line: above the chat's own controls, at the bottom right. */
+  function placeTop() {
+    const r = $("right") && $("right").getBoundingClientRect();
+    if (!r || !r.width) return;
+    const right = Math.max(8, Math.round(window.innerWidth - r.right)) + "px";
+    for (const id of ["cp", "cm", "al"]) { const el = $(id); if (el) el.style.right = right; }
+  }
+  window.addEventListener("resize", placeTop);
+  let railLeave = null;
+  document.addEventListener("mouseover", (e) => {
+    const b = e.target && e.target.closest && e.target.closest("[data-rail]");
+    const inRail = e.target && e.target.closest && e.target.closest("#rail");
+    if (inRail) { clearTimeout(railLeave); railLeave = null; }
+    if (eyeDrag && eyeMoved) return; // (no panels while the menu is being moved)
+    if (b && RAIL_PANELS.has(b.dataset.rail) && S.hov !== b.dataset.rail && !S.pin) { S.hov = b.dataset.rail; S.sub = ""; S.sub2 = ""; S.picker = false; Panels.closed(); drawRail(); Panels.shown(S.hov); }
+    else if (b && !RAIL_PANELS.has(b.dataset.rail) && (S.hov || S.sub) && !S.pin) { S.hov = ""; S.sub = ""; Panels.closed(); drawRail(); }
+    // (A tab with › opens its own column or box beside it (data-sub, then data-sub2 a level deeper); a tab without one closes
+    //  what was open beside it; moving into a column or box keeps them all: all of #rail is inside.)
+    const row = e.target && e.target.closest && e.target.closest("#rail [data-sub]");
+    if (row && (S.pin || S.hov) && S.sub !== row.dataset.sub) { S.sub = row.dataset.sub; S.sub2 = ""; S.picker = false; drawRail(); }
+    const row2 = e.target && e.target.closest && e.target.closest("#rail [data-sub2]");
+    if (row2 && (S.pin || S.hov) && S.sub2 !== row2.dataset.sub2) { S.sub2 = row2.dataset.sub2; S.picker = false; drawRail(); }
+    if (!inRail && S.hov && !railLeave) railLeave = setTimeout(() => { railLeave = null; if (S.hov) { S.hov = ""; S.sub = ""; Panels.closed(); drawRail(); } }, 250);
+  });
   function fitRight() {
     const r = $("right"); if (!r) return;
     r.classList.remove("narrow");
@@ -92,23 +337,17 @@
   const shortModel = (name) => String(name || "Grok").split(/\s+/)[0];
   function drawControls() {
     const vm = L.VOICE_MODELS.find((m) => m.id === S.settings.voiceModel) || L.VOICE_MODELS[0];
-    $("left").innerHTML =
-      wrap("vmodel", pill("vmodel", esc(vm.name) + " " + CH)) +
-      wrap("voice", pill("voice", esc(L.voiceName(S.settings.voice)) + " " + CH)) +
-      wrap("speed", pill("speed", L.clampSpeed(S.settings.speed).toFixed(1) + "&times;")) +
-      wrap("volume", '<button type="button" class="pill icon" data-pill="volume" title="Voice volume" aria-label="Voice volume">' + SPEAKER + "</button>") +
-      '<button type="button" class="pill icon' + (S.muted ? " off" : "") + '" data-mute title="' + (S.muted ? "Unmute" : "Mute") + '" aria-label="' + (S.muted ? "Unmute the microphone" : "Mute the microphone") + '" aria-pressed="' + S.muted + '">' + (S.muted ? MIC_OFF : MIC) + "</button>";
+    drawRail(vm);
+    drawLeft();
     const m = S.pick.models.find((x) => x.id === S.pick.model) || S.pick.models[0] || {};
     $("right").innerHTML =
       wrap("model", pill("model", esc(shortModel(m.name)) + " " + CH)) +
       wrap("effort", pill("effort", esc(EFFORT_NAME[S.pick.effort] || "Medium") + " " + CH)) +
-      wrap("mode", pill("mode", esc(MODE_NAME[S.pick.mode] || "Manual") + " " + CH)) +
-      // (SCREEN CONTROL, owner 2026-12-18: on, the voice uses the screen itself instead of handing the job to the chat. Shown only
-      //  while computer control is on; off at each opening. The words show when there is room, else the icon alone.)
-      (screenTools() ? '<button type="button" class="pill' + (S.screen ? " is-white" : "") + '" data-screen title="Screen control" aria-label="Screen control" aria-pressed="' + S.screen + '">' + SCREEN + '<span class="lbl">Screen control</span></button>' : "") +
-      '<button type="button" class="pill' + (S.transcript ? " is-white" : "") + '" data-transcript aria-pressed="' + S.transcript + '">Transcript</button>';
+      wrap("mode", pill("mode", esc(MODE_NAME[S.pick.mode] || "Manual") + " " + CH));
     document.body.classList.toggle("tr", !!S.transcript);
-    fitRight();
+    document.body.classList.toggle("hid", !!S.hide);
+    placeEye();
+    drawCoder();
     $("note").textContent = S.note || "";
     drawPicker();
   }
@@ -126,9 +365,7 @@
     const a = S.alert && S.alert.chat !== S.target.chat ? L.alertLine(S.alert, S.mac) : null;
     $("al").innerHTML = a ? '<i aria-hidden="true"></i>' + esc(a.text) + '<button type="button" class="go" data-switch="' + esc(S.alert.chat) + '">' + esc(a.go) + "</button>" : "";
     $("al").hidden = !a;
-    // (On a Mac without the permission, the first time it is needed: what Double Shift needs, and why, before the Mac asks.)
-    $("ask").innerHTML = S.access && S.access.ask ? "<span>Double Shift needs the Mac\u2019s Accessibility permission. It only lets Go Farther notice two taps of Shift; nothing you type is kept.</span>" + '<button type="button" class="pill" data-access="yes">Allow</button><button type="button" class="pill" data-access="no">Not now</button>' : "";
-    $("ask").hidden = !(S.access && S.access.ask);
+    placeTop();
   }
   function drawTranscript() {
     const box = $("tx");
@@ -189,7 +426,8 @@
       A.node.port.onmessage = (e) => onMic(e.data);
       src.connect(A.node);
       setMuted(S.muted);
-    } catch (e) { if (!stale()) say("The microphone isn't available. Check that Go Farther may use it."); }
+      S.mic = "allowed"; // (for the Permissions tab)
+    } catch (e) { if (!stale()) { S.mic = "blocked"; say("The microphone isn't available. Check that Go Farther may use it."); } }
   }
   function stopAudio() {
     stopPlayback();
@@ -267,13 +505,14 @@
     const t = app ? await app.token(S.history, resume).catch(() => null) : null;
     W.connecting = false;
     if (!S.open) { W.line.dropped(); return; }
-    if (!t || !t.token) { W.line.dropped(); say((t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
+    if (!t || !t.token) { W.line.lost(); say(!navigator.onLine ? L.NET_LOST : (t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
     // (RESUMPTION: within 30 minutes of the last talk, xAI's own copy of it goes on; the app's summary isn't needed.)
     // (The server's limit for one connection, maxSeconds: the line closes within it. 2026-12-18.)
     W.line.setMax(Number(t.maxSeconds) > 0 ? Number(t.maxSeconds) * 1000 : 0);
     const ws = new WebSocket(L.lineUrl(t.url, resume ? S.conv : null), ["xai-client-secret." + t.token]);
     W.ws = ws;
     ws.onopen = () => {
+      W.heardBy = 0; W.probeBy = 0; W.wasTalking = false;
       const news = S.reports.splice(0);
       // (The context comes with the token: the status board, memory notes, past talks, the talk so far kept short.)
       if (Array.isArray(t.terms)) S.terms = t.terms;
@@ -290,7 +529,7 @@
       for (const x of S.force.splice(0)) sendForce(x);
       for (const c of A.pre.take()) W.send({ type: "input_audio_buffer.append", audio: c });
       // (CODER'S REPORT, RETOLD: the newest news as material for the voice to say in its own words, never read out.)
-      if (news.length && !A.vad.talking()) W.ask({ type: "response.create", response: { instructions: L.retell(news[news.length - 1]) } });
+      if (news.length && !A.vad.talking()) askRetell(newsOf(news));
       say("");
     };
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } onEvent(m); };
@@ -300,6 +539,7 @@
   function hangUp() { const ws = W.ws; W.ws = null; W.ready = false; W.idle.disconnected(); S.aiBusy = false; try { if (ws) ws.close(); } catch (e) { /* closed */ } }
   async function onEvent(m) {
     const t = String((m && m.type) || "");
+    if (t && t !== "ping") { W.heardBy = 0; W.probeBy = 0; } // (the line is alive)
     if (S.conv) S.conv.at = Date.now();
     if (t === "conversation.created") { const id = String((m.conversation && m.conversation.id) || ""); if (id && (!S.conv || S.conv.id !== id)) S.conv = { id, at: Date.now(), seeded: W.seeded || "" }; return; }
     if (t === "response.output_audio.delta" || t === "response.audio.delta") {
@@ -314,6 +554,7 @@
       S.aiBusy = true; S.askAt = 0; S.callsInResponse = false; S.dropAnon = false;
       S.resp = String((m.response && m.response.id) || "");
       // (The response xAI makes for a force_message line we just sent: that line is said in full, never cut.)
+      if (S.retellCard !== undefined) { S.respCard = S.retellCard && S.resp ? { resp: S.resp, ...S.retellCard } : null; S.retellCard = undefined; }
       if (S.forceNext > 0) { S.forceNext--; if (S.resp) S.forcedResp.add(S.resp); }
       // (Right after xAI's idle timer fired while no check-in may come: this answer is that check-in, cancelled.)
       else if (S.cancelIdle > 0) { S.cancelIdle = 0; if (S.resp) { S.dropResp.add(S.resp); W.send({ type: "response.cancel", response_id: S.resp }); } }
@@ -353,12 +594,22 @@
       if (words && m.item_id) setLine(String(m.item_id), L.cutTranscript(words, 1, 1, true));
       return;
     }
-    if (/^conversation\.item\.input_audio_transcription\.(completed|done)$/.test(t) && m.transcript) { remember("person", m.transcript); return; }
+    // (heardAt: when the person was last heard saying something; the app lets the voice answer "Allow?" or go on after a pause
+    //  only on words heard after the question. 2026-12-19.)
+    if (/^conversation\.item\.input_audio_transcription\.(completed|done)$/.test(t) && m.transcript) { S.heardAt = Date.now(); remember("person", m.transcript); return; }
     if (t === "response.function_call_arguments.done") {
       S.calls++; S.callsInResponse = true;
       // (stop_updates is the overlay's own: no more progress lines for this task.)
-      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, m.arguments || "{}").catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
+      // (THE PERSON'S OWN WORDS, 2026-12-19: with send_to_chat and start_chat, what the person said in this chat since the voice
+      //  last sent to it, so Coder sees their words as well as the voice's message; L.personWords, L.addPersonWords.)
+      const sendsTo = SENDS.has(m.name) ? String(S.target.chat || "") : null;
+      const words = sendsTo != null ? L.personWords(S.history, { chat: sendsTo, since: Math.max(S.sentAt[sendsTo] || 0, S.openedAt || 0) }) : "";
+      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}"), S.heardAt || 0, words).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
+      if (sendsTo != null && !/"error"\s*:/.test(String(out))) S.sentAt[sendsTo] = Date.now();
       remember("tool", m.name + " " + String(out).slice(0, 160));
+      // (A waiting step the voice read itself (read_chat2) and then asks about counts as heard once that answer is said to the
+      //  end, like a retold one. Live test 2026-12-18.)
+      if (m.name === "read_chat2") { let rr = null; try { rr = JSON.parse(out); } catch (e) { rr = null; } if (rr && rr.waitingOn && rr.waitingOn.pid && (!rr.chat || rr.chat === S.target.chat)) S.retellCard = { chat: S.target.chat, pid: String(rr.waitingOn.pid) }; }
       // (Coder now works on what the voice sent it: no check-in until its report comes back, and the progress clock starts.)
       if (BUSY_TOOLS.has(m.name) && !/"error"\s*:/.test(String(out))) { S.coderBusy = true; S.progN = 0; P.start(Date.now()); }
       if (m.name === "stop_chat2") { S.coderBusy = false; P.stop(); }
@@ -367,6 +618,10 @@
       // ("When several calls occur, return all outputs before sending response.create.")
       if (!S.calls && !S.aiBusy) { S.callsInResponse = false; W.ask({ type: "response.create" }); }
       return;
+    }
+    if (t === "response.done") {
+      const rd = m.response || {};
+      if (S.respCard && rd.id === S.respCard.resp) { if (rd.status === "completed") S.heardCard = { chat: S.respCard.chat, pid: S.respCard.pid }; S.respCard = null; }
     }
     if (t === "response.done") { S.aiBusy = false; S.rearmOff = true; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; W.ask({ type: "response.create" }); } return; }
     // (Cancelling an answer xAI had already finished, or a cut it doesn't need, isn't a problem for the person.)
@@ -412,12 +667,27 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { if (app) app.saveHistory(S.history).catch(() => {}); }, 800);
   }
+  /** The line went dead: dropped, and the person told; talking connects again (and carries on the same talk). */
+  function lineLost() {
+    const ws = W.ws;
+    W.ws = null; W.ready = false; W.heardBy = 0; W.probeBy = 0; W.wasTalking = false; W.line.lost(); W.idle.disconnected(); S.aiBusy = false;
+    try { if (ws) ws.close(); } catch (e) { /* gone */ }
+    say(L.NET_LOST);
+  }
   function sendForce(text) { S.forceNext++; W.send(L.forceMessage(text)); }
 
   // Every 200 ms: connect when the person talks, hang up after the quiet time (longer while the voice may still check in,
   // AFTER_CHECKIN_MS once it did), and keep xAI's idle timer on only when a check-in may come.
   setInterval(() => {
     const busy = S.aiBusy || playing() || S.calls > 0 || W.connecting;
+    // (A DEAD LINE: the person stopped talking and xAI sent nothing back but pings within HEARD_MS.)
+    const talkNow = A.vad.talking() && !S.muted;
+    if (W.ready && W.wasTalking && !talkNow && !W.heardBy) W.heardBy = Date.now() + L.HEARD_MS;
+    W.wasTalking = W.ready && talkNow;
+    // (Noise isn't speech, live test 2026-12-18: a hiss with nothing back from xAI was taken for a dead line. So nothing back
+    //  first sends a harmless setting (the speed, as is) that xAI always confirms; only no answer to that either is a dead line.)
+    if (W.ready && W.heardBy && Date.now() > W.heardBy) { W.heardBy = 0; W.probeBy = Date.now() + L.PROBE_MS; W.send({ type: "session.update", session: { audio: { output: { speed: L.clampSpeed(S.settings.speed) } } } }); }
+    if (W.ready && W.probeBy && Date.now() > W.probeBy) lineLost();
     if (W.ready) {
       if (A.vad.talking() && !busy) W.idle.spoke();
       // (xAI re-arms its idle timer after every answer: while the voice may not check in, "off" is said again after each answer
@@ -426,7 +696,7 @@
       if (u) { W.send(u); S.rearmOff = false; }
       else if (S.rearmOff && !askHeld() && !S.aiBusy) { S.rearmOff = false; if (!mayCheckIn()) W.send(L.idleUpdate(null)); }
       // (News that came while the voice was busy, said now that it is quiet.)
-      if (S.reports.length && !busy && !A.vad.talking() && !askHeld()) { const news = S.reports.splice(0); W.ask({ type: "response.create", response: { instructions: L.retell(news[news.length - 1]) } }); }
+      if (S.reports.length && !busy && !A.vad.talking() && !askHeld()) { const news = S.reports.splice(0); askRetell(newsOf(news)); }
     }
     // (SPOKEN PROGRESS: due, and nobody is speaking: what Coder is doing now, in a short line.)
     if (S.open && P.due({ now: Date.now(), busy: A.vad.talking() || busy || S.force.length > 0 || S.reports.length > 0 })) progressUpdate();
@@ -456,8 +726,25 @@
     S.coderBusy = false; P.stop(); // (the picked chat answered, asks or failed: the person is the one awaited now)
     // (CODER'S REPORT, RETOLD, owner 2026-12-17: "talking naturally like summarizing". The report goes to the voice as
     // material in clear markers, L.retell; the voice says what happened in a sentence or three, the result first.)
-    if (W.ready && !S.aiBusy && !S.calls && !askHeld()) { W.ask({ type: "response.create", response: { instructions: L.retell(r) } }); return; }
+    if (W.ready && !S.aiBusy && !S.calls && !askHeld()) { askRetell(r); return; }
     S.reports.push(r); // (the line connects for it: an answer, approval or problem is retold, and the person can answer by voice)
+  }
+  // ONLY THE QUESTION THE PERSON HEARD (audit + live test 2026-12-18: the person answered alpha.txt on the card, Coder asked
+  // about beta.txt, and a "yes" said before the voice told of it allowed beta). A waiting step counts as heard once the voice
+  // has said its question to the end; the voice's answer_approval and approve_plan carry that step's id, and the page refuses
+  // any other.
+  function withHeard(name, argsText) {
+    if (name !== "answer_approval" && name !== "approve_plan") return argsText;
+    let a = {}; try { a = JSON.parse(argsText) || {}; } catch (e) { a = {}; }
+    const h = S.heardCard && S.heardCard.chat === S.target.chat ? S.heardCard.pid : "";
+    return JSON.stringify({ ...a, pid: h || "unheard" });
+  }
+  /** Reports that waited together: every finished one told (L.mergeReports), never only the newest; a waiting step or a
+   *  problem, the newest, is what is said then (it waits on the person). Live test 2026-12-18. */
+  function newsOf(news) { const xs = news.filter((r) => r && r.kind === "answer"); return xs.length === news.length ? L.mergeReports(xs) : news[news.length - 1]; }
+  function askRetell(r) {
+    S.retellCard = r && r.kind === "needs" && r.card && r.card.pid ? { chat: String(r.chat || S.target.chat), pid: String(r.card.pid) } : null;
+    W.ask({ type: "response.create", response: { instructions: L.retell(r) } });
   }
   function say(text) { S.note = String(text || ""); $("note").textContent = S.note; }
   // ANOTHER CHAT NEEDS THE PERSON: the line above the bubble, and said once, exactly, with force_message (cheap, no answer).
@@ -504,17 +791,20 @@
   // ── CLICKS ──
   let hit = false;
   document.addEventListener("mousemove", (e) => {
-    const over = !!(e.target && e.target.closest && e.target.closest("[data-hit], .pop"));
+    const over = !!eyeDrag || !!logoDrag || !!(e.target && e.target.closest && e.target.closest("[data-hit], .pop, .rp"));
     if (over !== hit) { hit = over; if (app) app.interactive(over); }
   });
   document.addEventListener("keydown", (e) => {
     // (The picker's keys, as its menu shows them: ⌘N New chat, ⌘1–⌘5 the Recent chats; Ctrl on Windows.)
-    if (S.open && (S.mac ? e.metaKey : e.ctrlKey) && !e.altKey) {
+    if (S.open && signedIn() && (S.mac ? e.metaKey : e.ctrlKey) && !e.altKey) {
       const k = String(e.key || "").toLowerCase();
       if (k === "n") { e.preventDefault(); switchTo(""); return; }
       if (/^[1-5]$/.test(k)) { const c = S.chats.filter((x) => x && x.chat)[Number(k) - 1]; if (c) { e.preventDefault(); switchTo(c.chat); } return; }
     }
-    if (e.key === "Escape") { if (S.menu) { S.menu = ""; drawControls(); } else if (app) app.close(); } });
+    // (Esc closes an open menu or panel only: the voice view is the app and stays up, owner 2026-12-19.)
+    if (e.key === "Escape") { if (S.menu || S.pin || S.hov) { S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; Panels.closed(); drawControls(); } return; }
+    Panels.key(e);
+  });
   const saveSettings = (patch) => {
     S.settings = { ...S.settings, ...patch };
     if (A.gain && "volume" in patch) A.gain.gain.value = L.clampVolume(S.settings.volume) / 100;
@@ -530,8 +820,21 @@
     if (play1) { e.stopPropagation(); const r = app ? await app.sample(play1.dataset.play).catch(() => null) : null; if (!(await playClip(r))) say((r && r.error) || "The sample couldn't be played."); return; }
     const sw = el.closest("[data-switch]");
     if (sw) { e.stopPropagation(); switchTo(sw.getAttribute("data-switch") || ""); return; }
-    const acc = el.closest("[data-access]");
-    if (acc) { const yes = acc.getAttribute("data-access") === "yes"; S.access = null; drawPicker(); if (app) app.accessAnswer(yes).catch(() => {}); return; }
+    // (The voice view's ✕: quits Go Farther at once, owner 2026-12-19.)
+    if (el.closest("[data-quit]")) { if (app && app.quit) app.quit(); return; }
+    if (el.closest("#clogo")) return; // (Coder's logo: its press and release do it, below)
+    if (el.closest("[data-upd]")) { if (app) app.updateInstall().then((u) => { if (u && u.state) { S.update = u; drawRail(); } }).catch(() => {}); return; }
+    // (A click inside Screen control's or Profile's panel shown by pointing keeps it, so a switch, the + list or a field stays
+    //  while the mouse goes elsewhere; the Voice panel's choices leave it as it was.)
+    if (el.closest("#rail .rp") && (S.hov === "screen" || S.hov === "profile") && !S.pin) { S.pin = S.hov; S.hov = ""; }
+    // (Screen control's and Profile's tabs: voice-panels.js.)
+    if (el.closest("#rail [data-screen].dis")) return;
+    if (Panels.click(el, e)) return;
+    if (el.closest("[data-screen]")) {
+      S.screen = !S.screen; S.menu = ""; drawControls();
+      if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, S.screen) } });
+      return;
+    }
     if (el.closest("[data-picker]")) {
       S.menu = S.menu === "chats" ? "" : "chats"; drawControls();
       if (S.menu === "chats" && app) app.chats().then((r) => { if (r && Array.isArray(r.chats)) { S.chats = r.chats; drawPicker(); } }).catch(() => {});
@@ -541,10 +844,21 @@
     if (p) { S.menu = S.menu === p.dataset.pill ? "" : p.dataset.pill; drawControls(); return; }
     const pick = (attr) => { const x = el.closest("[" + attr + "]"); return x ? x.getAttribute(attr) : null; };
     let v;
-    if (el.closest("[data-screen]")) {
-      S.screen = !S.screen; S.menu = ""; drawControls();
-      if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, S.screen) } });
-      return;
+    const sr = el.closest("#rail [data-sub]");
+    if (sr) { S.sub = sr.dataset.sub; S.sub2 = ""; S.picker = false; S.pin = S.pin || S.hov || "voice"; S.hov = ""; S.menu = ""; drawControls(); return; } // (a click keeps them open)
+    const sr2 = el.closest("#rail [data-sub2]");
+    if (sr2) { S.sub2 = sr2.dataset.sub2; S.picker = false; S.pin = S.pin || S.hov; S.hov = ""; drawControls(); return; }
+    const rb = el.closest("[data-rail]");
+    if (rb) {
+      const id = rb.dataset.rail;
+      if (eyeMoved) { eyeMoved = false; return; } // (that was a drag, not a click)
+      if (RAIL_PANELS.has(id)) {
+        const was = S.pin || S.hov;
+        S.pin = S.pin === id ? "" : id; S.hov = S.pin ? "" : id; S.menu = "";
+        if (was !== id) { S.sub = ""; Panels.closed(); Panels.shown(id); }
+        drawControls(); return;
+      }
+      if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.sub = ""; Panels.closed(); S.menu = ""; drawControls(); return; }
     }
     if (el.closest("[data-transcript]")) { S.transcript = !S.transcript; S.menu = ""; drawControls(); drawTranscript(); return; }
     if ((v = pick("data-vmodel")) !== null) { saveSettings({ voiceModel: v }); S.menu = ""; }
@@ -553,16 +867,21 @@
     else if ((v = pick("data-effort")) !== null) { savePick({ effort: v }); S.menu = ""; }
     else if ((v = pick("data-mode")) !== null) { savePick({ mode: v }); S.menu = ""; }
     else if (el.closest("[data-mute]")) setMuted(!S.muted);
-    else if (!el.closest(".pop, .cm")) { if (!S.menu) return; S.menu = ""; }
+    else if (!el.closest(".pop, .cm, .rp")) { if (!S.menu && !S.pin) return; S.menu = ""; S.pin = ""; S.sub = ""; Panels.closed(); }
     else return;
     drawControls();
   });
   document.addEventListener("input", (e) => {
-    const pop = e.target.closest && e.target.closest(".pop");
+    if (Panels.input(e)) return;
+    const pop = e.target.closest && e.target.closest(".pop, .rp");
     if (e.target.matches("[data-speed]")) { saveSettings({ speed: L.clampSpeed(e.target.value) }); if (pop) pop.firstChild.textContent = "Speaking speed: " + L.clampSpeed(e.target.value).toFixed(1); }
     if (e.target.matches("[data-volume]")) { saveSettings({ volume: L.clampVolume(e.target.value) }); if (pop) pop.firstChild.textContent = "Volume: " + L.clampVolume(e.target.value) + "%"; }
+    // (The Voice panel's row shows the new value as the slider moves.)
+    for (const k of ["speed", "volume"]) { const v = e.target.matches("[data-" + k + "]") && document.querySelector('#rail [data-sub="' + k + '"] .v'); if (v) v.textContent = subValue(k); }
   });
-  document.addEventListener("change", (e) => { if (e.target.matches("[data-speed], [data-volume]")) drawControls(); });
+  document.addEventListener("change", (e) => { if (Panels.change(e)) return; if (e.target.matches("[data-speed], [data-volume]")) drawControls(); });
+  // (The mouse wheel over an app row in Screen control's panel scrolls it left and right.)
+  document.addEventListener("wheel", (e) => { Panels.wheel(e); }, { passive: false });
 
   // ── OPEN AND CLOSE ──
   // (OPEN THEN CLOSED QUICKLY, audit 2026-12-18: each opening has its number; after every wait, an opening that was closed
@@ -577,17 +896,23 @@
     if (st) {
       S.settings = { ...S.settings, ...st.settings }; S.tools = st.tools || []; if (st.pick) S.pick = { ...S.pick, ...st.pick }; W.line.setAlways(!!S.settings.alwaysConnected);
       if (st.target) S.target = { chat: String(st.target.chat || ""), title: String(st.target.title || "") };
-      S.chats = Array.isArray(st.chats) ? st.chats : []; S.terms = Array.isArray(st.terms) ? st.terms : []; S.access = st.access || null; S.mac = st.mac !== false;
+      S.chats = Array.isArray(st.chats) ? st.chats : []; S.terms = Array.isArray(st.terms) ? st.terms : []; S.mac = st.mac !== false;
+      if (st.coder) S.coder = st.coder;
+      if (st.update) S.update = st.update;
+      if (st.account) S.account = st.account;
     }
     const h = app ? await app.history().catch(() => []) : [];
     if (stale()) return;
     S.history = L.cleanHistory(h);
     S.opening = false;
-    S.open = true; S.menu = ""; S.transcript = false; S.screen = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
+    S.open = true; S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.sub2 = ""; S.picker = false; S.transcript = false; S.screen = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
     S.coderBusy = false; S.progN = 0; P.stop(); S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.expectIdle = 0;
     S.resp = ""; S.forced = new Set(); S.forcedResp = new Set(); S.forceNext = 0; S.cut = new Map(); S.dropResp = new Set(); S.dropAnon = false; S.tx = new Map();
     document.body.classList.add("on");
-    drawControls(); drawTranscript();
+    drawControls(); drawTranscript(); drawAccount();
+    Panels.opened(); // (the Profile icon's picture, Screen control's settings)
+    // (Signed out: the card, and no microphone or line until signed in. accountChanged starts them.)
+    if (!signedIn()) return;
     await startAudio();
     if (seq !== openSeq || !S.open) return;
     const waiting = app ? await app.reports().catch(() => []) : [];
@@ -602,6 +927,47 @@
     hangUp(); stopAudio();
     if (app) app.saveHistory(S.history).catch(() => {});
   }
+  // ── SIGNED IN OR OUT (stage 2, 2026-12-19; voice-card.js, account.js) ──
+  function drawAccount() {
+    const out = !signedIn();
+    document.body.classList.toggle("signin", out);
+    if (window.VoiceCard) { if (out) window.VoiceCard.show(); else window.VoiceCard.hide(); }
+  }
+  /** The app signed in or out (or the browser's sign-in didn't finish: `error`). Signed in, the card goes, the microphone
+   *  starts, and the voice greets the person once; signed out, the line hangs up, the microphone stops and the card shows. */
+  async function accountChanged(v) {
+    if (!v || typeof v !== "object") return;
+    const was = signedIn();
+    S.account = v;
+    drawAccount();
+    if (v.error && !v.signedIn && window.VoiceCard) window.VoiceCard.failed(v.error);
+    // (The account was deleted from Profile, 2026-12-19: the card comes back saying so.)
+    if (v.deleted && !v.signedIn && window.VoiceCard && window.VoiceCard.note) window.VoiceCard.note("Your account was deleted.");
+    if (!v.signedIn && was) { hangUp(); stopAudio(); P.stop(); S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.coderBusy = false; greetHide(); drawControls(); return; }
+    if (v.signedIn && !was && S.open) {
+      Panels.opened(); // (the new account's picture for the Profile icon)
+      drawControls();
+      if (v.greet) greet(v.greet);
+      await startAudio();
+      if (!S.open || !signedIn()) return;
+      const waiting = app ? await app.reports().catch(() => []) : [];
+      for (const r of waiting || []) report(r);
+    }
+  }
+  // THE ONE GREETING (owner, 2026-12-19): "Hi Chris, you're in. What are we working on today?", shown under the wave's line
+  // with the voice's name and said once with a short spoken line (xAI's text to speech, not a voice connection).
+  let greetTimer = null;
+  function greetHide() { clearTimeout(greetTimer); const g = $("greet"); if (g) { g.hidden = true; g.classList.remove("fade"); g.innerHTML = ""; } }
+  function greet(text) {
+    const g = $("greet"); if (!g) return;
+    g.innerHTML = "<small>" + esc(L.voiceName(S.settings.voice)) + "</small>" + esc(text);
+    g.hidden = false; g.classList.remove("fade");
+    remember("ai", text);
+    clearTimeout(greetTimer);
+    greetTimer = setTimeout(() => { g.classList.add("fade"); greetTimer = setTimeout(greetHide, 700); }, 9000);
+    if (app && app.tts) app.tts(text).then((r) => playClip(r)).catch(() => false);
+  }
+
   makeWave();
   requestAnimationFrame(frame);
   if (app) {
@@ -611,8 +977,11 @@
     app.onReport((r) => { if (S.open) report(r); });
     app.onTarget((p) => targeted(p));
     app.onAlert((a) => { if (S.open) alerted(a); });
+    if (app.onCoder) app.onCoder((c) => { if (c) { S.coder = c; drawCoder(); } });
+    if (app.onAccount) app.onAccount((v) => { accountChanged(v); });
+    if (app.onUpdate) app.onUpdate((u) => { if (u) { S.update = u; if (!hasUpdate() && (S.pin === "update" || S.hov === "update")) { S.pin = ""; S.hov = ""; } drawRail(); } });
     app.onSettings((s) => { if (s) { S.settings = { ...S.settings, ...s }; W.line.setAlways(!!S.settings.alwaysConnected); drawControls(); } });
   }
   // (For pictures of the overlay with no app behind it, and its test: a state set and a still frame drawn; audio heard.)
-  window.VoiceOverlay = { S, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawWave(t); } };
+  window.VoiceOverlay = { S, drawCoder, panels: Panels, accountChanged, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawAccount(); drawWave(t); Panels.opened(); } };
 })();
