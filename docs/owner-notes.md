@@ -33,6 +33,13 @@ blocks it asks you instead. Coder now does the same (review row P4-18).
 - Docs: a new "Browser" section in the users' guide. Tests: `coder/test/browser-review-1219.test.mjs`, with a fake checker.
   Not yet tried live in the desktop app.
 
+## 2026-12-19: The website no longer loads the security scan's computer-only code
+
+The `/security-scan` command's text now lives in its own small file (`coder/container/coder-secscan-text.mjs`), so the
+website only loads that text and not the scan's file-reading code, which works only on a computer. Also, three new
+files are now copied into Coder's machine image (the scan's text, the connector key filter and the plugin download
+checks). Tests WF21 and CD78 pass.
+
 ## 2026-12-19: Two more hook events: when you stop Coder, and when its answer is shown
 
 Copied from Claude Code's hooks. **Interrupt** runs when a turn is stopped: the Stop button, Esc, the voice's or the
