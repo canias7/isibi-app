@@ -42,7 +42,6 @@ Kept in `docs/future-changes.md`. Nothing in the app changed.
 Claude Code can start with every add-on (plugins, connectors, hooks) off, to get out of a broken one. Kept in
 `docs/future-changes.md`. Nothing in the app changed.
 
-
 ## 2026-12-19: A way to report security problems, on hold (your words: "Hold this for now")
 
 Claude Code says where to report a security problem privately; Go Farther doesn't yet. Kept in
