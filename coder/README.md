@@ -1156,6 +1156,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `pageWatchHours`: how long a quiet page watch lasts before it stops (Settings ▸ Pages): 1, 3.5 (default), 8 or 24 hours (2026-12-07).
 - `showClearContextOnPlanAccept`: offer to clear context when approving a plan (Settings), off by default: the plan card's first choice approves, clears the planning conversation and starts again from the plan (2026-12-08).
 - `useAutoModeDuringPlan`: use Auto's checker in Plan (Settings), on by default (Claude Code's `useAutoModeDuringPlan`, "Default: `true`"): in Plan a command that would ask is judged by Auto's checker instead; off, Plan asks. `useAutoModeDuringPlan: false` in `~/.coder/settings.json` or the folder's `.coder/settings.local.json` turns it off too; the folder's shared `.coder/settings.json` is ignored for it, as Claude Code ignores it in `.claude/settings.json` (2026-12-16).
+- `secReview`: Security review after each turn (Settings), off by default (2026-12-19): after a local turn that changed code, one extra call to the chat's model reviews that turn's diff with Claude Code's security-guidance checklist; findings show as a note after the answer, nothing is changed (`container/coder-secreview.mjs`).
 - `pagesWriteApps`: "Pages can change things in your connected apps" (Settings): `marked` (default) lets only a page whose connector entry says `write: true` call a connector tool that is not read-only; `any` lets any page (2026-12-07).
 - `instructionFiles`: the Project instructions setting (Settings): `claude-md-or-agents-md` (default), `claude-md-and-agents-md` or `claude-md`, which of a repository's CODER.md and AGENTS.md load; an account setting only, as the memory docs make it a user setting (2026-12-01).
 - `skillListingMaxDescChars`: Skill description length (Settings; Claude Code's key of that name, default 1536): how many characters of each skill's description Coder sees in its skill listing and in list_skills. A `skillListingMaxDescChars` in the project's `.coder/settings.json` or `.coder/settings.local.json`, then in `~/.coder/settings.json`, counts over this (2026-12-09).
@@ -2528,8 +2529,30 @@ to that tool's answer, once a chat for each rule and file (kept between its jobs
 says why it is safe; nothing is blocked. A repo adds its own rules in
 `.coder/security-patterns.json`, `.yaml` or `.yml`, with Claude Code's fields
 (`rule_name`, `regex` or `substrings`, `paths`, `exclude_paths`, `reminder` up
-to 1 KB; 50 at most). Claude Code's two model-backed reviews (at the end of each
-turn, and on each commit) are not built: they cost model calls.
+to 1 KB; 50 at most).
+
+**A security review after each turn, when turned on** (owner, 2026-12-19; Claude
+Code's security-guidance end-of-turn review: `container/coder-secreview.mjs`).
+Settings, General, "Security review after each turn", a switch, off by default
+(`secReview`). With it on, a local chat's runner takes the folder's work tree as a
+git tree before the turn (the person's own git, a throwaway copy of their index:
+nothing of theirs changes; no review outside a git repository) and again once
+Coder has answered. The code files changed between the two (up to 30; documents
+and data or config files such as `.md`, `.json`, `.yaml` left out, a GitHub
+workflow kept), each diff cut at 20 KB and 60 KB in all, go to one call to the
+chat's model at Low effort, with no tools and none of the conversation: Claude
+Code's review checklist (its plugin's rubric, copied) and the diff. It runs after
+the answer, so it never holds it up, and counts as one of the person's AI calls.
+Findings of medium severity or worse show as a plain warning line after the
+answer ("Possible security issue: login.js:40, ... Want me to fix it?"), are
+saved with the chat (`after: true` on local-save: only the step is added), and
+are told to Coder with the next message; nothing is changed. A clean review
+shows nothing; a failed call is only logged. A project adds plain-words checks
+in `.coder/coder-security-guidance.md` (or `.local.md`, or
+`~/.coder/coder-security-guidance.md`), 8 KB in all. Differences from Claude
+Code: off by default, the person decides on a fix (Claude Code has Claude fix the
+findings at once), smaller caps, config-only turns skipped. Claude Code's
+review on each commit is not built.
 
 **Long chats are summarized, not cut** (owner, 2026-11-07, items 3 and 9; like
 Claude Code's auto-compact, `/compact` and Rewind's summaries:

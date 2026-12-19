@@ -1975,6 +1975,10 @@
         // the computer decides over this switch: 0 keeps it off, 1 on.)
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Permissions page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b><br>On, the files a command changed show under its step, in Auto and in Plan. Off, they are not shown.</span></label>' +
+        // (SECURITY REVIEW AFTER EACH TURN, the owner, 2026-12-19: the reference's security-guidance end-of-turn review, off by
+        // default. After a turn that changed code, one extra call reviews that turn's diff; findings show as a note under the
+        // answer, nothing is changed. container/coder-secreview.mjs.)
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSecReview"' + (prefs.secReview ? ' checked' : '') + '><span><b>Security review after each turn</b><br>One extra Grok call after a turn that changed code.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
@@ -2038,6 +2042,7 @@
       $('cdSetCodeMode').onchange = (e) => save('codeMode', e.currentTarget.checked);
       $('cdSetPlanClear').onchange = (e) => save('showClearContextOnPlanAccept', e.currentTarget.checked);
       $('cdSetPlanChecks').onchange = (e) => save('useAutoModeDuringPlan', e.currentTarget.checked);
+      $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
@@ -13513,7 +13518,8 @@
   const lsPending = (id) => lsMap().has(id) || LS_CHAIN.has(id);
   async function localSave0(id, body) {
     const old = lsMap().get(id);
-    if (old) { lsMap().delete(id); body = { ...old.body, ...body, events: [...(old.body.events || []), ...(body.events || [])] }; delete body.saveId; }
+    // (A step saved after its turn, `after`, joined to a waiting save of a whole turn: that save's kind wins. 2026-12-19.)
+    if (old) { lsMap().delete(id); const after = body.after === true && old.body.after === true; body = { ...old.body, ...body, events: [...(old.body.events || []), ...(body.events || [])] }; delete body.saveId; if (!after) delete body.after; }
     body = { ...body, saveId: lsNewId() };
     // (The line stays while what was not saved yet goes again with this save.)
     if (old) (S.lsTrying = S.lsTrying || new Set()).add(id);
@@ -13935,6 +13941,7 @@
     // (Started once ltEnd0 has shown the chat idle, which it does before anything it waits for.)
     if (result && run.suggesting) ltSuggestWatch(run.id, run.next);
     LT_ENDING.set(run.id, done);
+    if (result && result.secReviewing === true) ltSecWatch(run.id, run.next);
     return done;
   }
   // THE NEXT-MESSAGE SUGGESTION, AFTER THE TURN (2026-12-14; the reference app's "a short background request" after it
@@ -13952,6 +13959,29 @@
       const e = st.events.find((x) => x && x.type === 'suggest' && typeof x.text === 'string' && x.text.trim());
       if (e) { if (ltSuggestWanted(id)) { S.events = S.events.concat([{ ...e, local: true }]); draw(); } return; }
       if (!st.suggesting) return;
+      since = Math.max(since, Number(st.next) || since);
+    }
+  }
+  // THE SECURITY REVIEW'S NOTE, AFTER THE TURN (Settings, "Security review after each turn", 2026-12-19; the reference's
+  // security-guidance review "runs in the background", so the reply is not delayed): the runner ends the turn without
+  // waiting for it. Its note (a plain warning line under the answer; a clean review shows nothing) is looked for here, shown
+  // when this chat is on screen, and added to the saved chat (`after`), on screen or not. A new turn started meanwhile shows
+  // it in its own steps instead (the runner puts it there).
+  const LT_SECREVIEW_MS = 180_000;
+  async function ltSecWatch(id, since) {
+    const until = Date.now() + LT_SECREVIEW_MS;
+    if (LT_ENDING.has(id)) await LT_ENDING.get(id).catch(() => {});
+    while (Date.now() < until && !LT.has(id)) {
+      const r = await ltCall(id, 'GET', '/state?project=' + encodeURIComponent(id) + '&since=' + since + '&wait=4000').catch(() => null);
+      const st = r && r.status === 200 ? r.body : null;
+      if (!st || !Array.isArray(st.events) || st.running || LT.has(id)) return;
+      const e = st.events.find((x) => x && x.type === 'note' && Array.isArray(x.secReview) && typeof x.text === 'string');
+      if (e) {
+        if (ltOn(id) && !LT.has(id)) { S.events = S.events.concat([e]); draw(); }
+        localSave(id, { events: [e], after: true }).catch(() => {});
+        return;
+      }
+      if (!st.secReviewing) return;
       since = Math.max(since, Number(st.next) || since);
     }
   }

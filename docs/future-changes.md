@@ -298,6 +298,8 @@ chat-to-chat messages already; a team would need the owner's word on spending fi
 Smaller ones: the Interrupt hook event; `model` in hook input; InstructionsLoaded missing `include`,
 `parent_file_path`, `globs`, `User` and AGENTS.md; StopFailure never says `max_output_tokens`; a strict switch for
 inline `-c` scripts; model-made security reviews of the turn and of commits (paid Grok calls, owner's word first).
+**Built 2026-12-19: the review after each turn** (Settings, General, "Security review after each turn", off by default;
+`container/coder-secreview.mjs`). The review on each commit is still not built.
 
 ### Plugins
 1. **Built 2026-12-15.** **Most of our own marketplace can't be installed.** 261 of its 316 plugins are `url` or `git-subdir` sources,

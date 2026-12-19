@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Security review after each turn (a switch, off by default)
+
+New in Settings, General: "Security review after each turn", a switch, off unless you turn it on, with the line "One extra
+Grok call after a turn that changed code." Copied from Claude Code's security-guidance plugin (its end-of-turn review, read
+in full, and its own review checklist, copied whole). When it is on and a turn changed code files, Coder's app takes that
+turn's changes only (up to 30 code files, cut short when very long; documents and settings files like .md, .json and .yaml
+don't count) and makes one extra call to the chat's model at Low effort, with no tools and none of the chat, after the
+answer, so the answer is never held up. If it finds something, a short plain warning line shows under the answer (no box),
+for example "Possible security issue: login.js:3, the password is compared in plain text. Suggested fix: ... Want me to fix
+it?" Nothing is changed until you answer; Coder is told what the note said with your next message. If it finds nothing,
+nothing is shown (as in Claude Code). If the call fails it is skipped and only logged. It counts as one of your normal AI
+calls. Only in a folder that is a git repository (Claude Code skips outside one too). Differences from Claude Code, as you
+asked: off by default; you decide on the fix (Claude Code makes Claude fix it at once); smaller size caps so it stays cheap;
+docs- and config-only turns skipped. The review on each commit is still not built. Tests SR1 to SR10 (fake model, no paid
+call). Not yet tested live in the desktop app.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when

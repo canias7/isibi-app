@@ -45,6 +45,7 @@
       <a class="dc-sub" href="#edit-asks">Files Coder asks you about</a>
       <a class="dc-sub" href="#edit-no">When edit says no</a>
       <a class="dc-sub" href="#edit-kept">What stays as it was</a>
+      <a class="dc-sub" href="#edit-security">Security review after each turn</a>
       <a href="#bash">Bash</a>
       <a class="dc-sub" href="#bash-see">What you see</a>
       <a class="dc-sub" href="#bash-time">How long a command may run</a>
@@ -226,6 +227,16 @@
         <ul>
           <li>The file's line endings (in a file with mixed ones, every line gets the kind most of its lines have), a UTF-16 file's format, and a byte-order mark.</li>
           <li>A script stays runnable, and a read-only file stays read-only.</li>
+        </ul>
+
+        <h3 id="edit-security">Security review after each turn</h3>
+        <ul>
+          <li>Every file Coder writes or edits is checked for risky patterns, such as <code>eval(</code>, <code>innerHTML =</code> or a query built from text. A match is a warning to Coder, which fixes it or says why it is safe. This costs nothing.</li>
+          <li>For a closer look, turn on <b>Security review after each turn</b> in Settings, General. It is off by default. After a turn that changed code, one extra Grok call reads only that turn's changes (up to 30 code files, cut short when very long) with a security checklist, and nothing else of the chat.</li>
+          <li>When it finds something, a short note shows under Coder's answer, such as: <i>Possible security issue: login.js:40, the password is compared in plain text. Want me to fix it?</i> Nothing is changed until you answer; Coder knows what the note said.</li>
+          <li>When it finds nothing, nothing is shown. A turn that only changed documents or settings files (<code>.md</code>, <code>.json</code>, <code>.yaml</code>) is not reviewed, and neither is a folder that is not a git repository.</li>
+          <li>The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it.</li>
+          <li>Add your own checks in <code>.coder/coder-security-guidance.md</code> in the project (or <code>~/.coder/coder-security-guidance.md</code> for every project), in plain words. They add to the checklist; they can't switch any of it off.</li>
         </ul>
       </section>
 

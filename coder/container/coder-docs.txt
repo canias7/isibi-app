@@ -153,6 +153,20 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 - A script stays runnable, and a read-only file stays read-only.
 
+### Security review after each turn
+
+- Every file Coder writes or edits is checked for risky patterns, such as eval(, innerHTML = or a query built from text. A match is a warning to Coder, which fixes it or says why it is safe. This costs nothing.
+
+- For a closer look, turn on Security review after each turn in Settings, General. It is off by default. After a turn that changed code, one extra Grok call reads only that turn's changes (up to 30 code files, cut short when very long) with a security checklist, and nothing else of the chat.
+
+- When it finds something, a short note shows under Coder's answer, such as: Possible security issue: login.js:40, the password is compared in plain text. Want me to fix it? Nothing is changed until you answer; Coder knows what the note said.
+
+- When it finds nothing, nothing is shown. A turn that only changed documents or settings files (.md, .json, .yaml) is not reviewed, and neither is a folder that is not a git repository.
+
+- The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it.
+
+- Add your own checks in .coder/coder-security-guidance.md in the project (or ~/.coder/coder-security-guidance.md for every project), in plain words. They add to the checklist; they can't switch any of it off.
+
 ## Bash
 
 Bash runs a command on your chat's own computer, in your project's folder: installs, tests, builds, scripts and git. It's how Coder does what the file tools can't.
