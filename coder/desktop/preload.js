@@ -201,7 +201,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     failed: (o) => ipcRenderer.invoke("sched:failed", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
     // (A run stopped because it waited on an answer nobody gave: in the History as "Needs your answer". 2026-12-04.)
     needs: (o) => ipcRenderer.invoke("sched:needs", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
-    ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || "") }),
+    // (`skipped`: what a run set to "Skip that step and keep going" left out, for its History. 2026-12-19.)
+    ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || ""), skipped: Array.isArray(o && o.skipped) ? o.skipped.slice(0, 50).map((x) => String(x).slice(0, 300)) : [] }),
     ready: () => ipcRenderer.invoke("sched:ready"),
     // (2026-12-15: whether a folder is a Git repository, for the Worktree switch; a task's "Always allowed" list; told when the
     // tasks changed, from a chat too.)

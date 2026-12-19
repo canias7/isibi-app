@@ -52,6 +52,14 @@ const MAX_RUNNING = 3;
 const RUN_STALE_MS = 6 * HOUR;
 const HISTORY_KEEP = 200;
 const NEEDS_WHY = "Needs your answer";
+// "WHEN IT NEEDS MY OK" (owner, 2026-12-19; Claude Code's dontAsk mode and permissions.denyInsteadOfPrompting): "stop" (the
+// default, and every task saved before) waits for you, and a run nobody answers stops as "Needs your answer"; "skip" refuses
+// such a step at once, tells Coder so, and the run goes on. The steps it skipped are kept with the run in History.
+const ON_ASK = ["stop", "skip"];
+const onAskOf = (t) => (t && t.onAsk === "skip" ? "skip" : "stop");
+const SKIPPED_KEEP = 50, SKIPPED_LEN = 300;
+/** What a run says it skipped: one line each, not empty, at most SKIPPED_KEEP. */
+function cleanSkipped(list) { return Array.isArray(list) ? [...new Set(list.map((x) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, SKIPPED_LEN) : "")).filter(Boolean))].slice(0, SKIPPED_KEEP) : []; }
 /** How long after the whole minute the check runs: a timer may fire a moment early, and a check just before the minute would miss it. */
 const TICK_PAD_MS = 25;
 /** A task's saved approvals ("Always allowed"): at most this many, each a permission rule of at most RULE_MAX characters. */
@@ -280,7 +288,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     return n === null ? null : n + jitterMs(t.name);
   };
   // (`completed`: a one-time task that already ran, hidden from the page's list until "Include completed" is ticked. 2026-12-15.)
-  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "", worktree: t.worktree === true, git: isGit(t.folder), allowed: allowedOf(t).slice(), allowedFolder: t.folder, completed: !!(t.schedule && t.schedule.kind === "once" && t.fired && !t.enabled), ...(t.byChat ? { byChat: true } : {}) });
+  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), onAsk: onAskOf(t), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "", worktree: t.worktree === true, git: isGit(t.folder), allowed: allowedOf(t).slice(), allowedFolder: t.folder, completed: !!(t.schedule && t.schedule.kind === "once" && t.fired && !t.enabled), ...(t.byChat ? { byChat: true } : {}) });
 
   function fields(o, old = null) {
     const description = String((o && o.description) || (old && old.description) || "").trim().slice(0, 300);
@@ -301,7 +309,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const wantWt = typeof (o && o.worktree) === "boolean" ? o.worktree : !!(old && old.worktree === true);
     if (wantWt && typeof (o && o.worktree) === "boolean" && !isGit(folder)) return { error: "Worktree needs a folder that is a Git repository." };
     const worktree = wantWt && isGit(folder);
-    return { description: description || prompt.replace(/\s+/g, " ").slice(0, 120), prompt, folder, schedule: sc.schedule, mode, model, effort, worktree };
+    // (An edit that doesn't name it keeps the task's own; a new task, or one saved before, is "stop".)
+    const onAsk = ON_ASK.includes(o && o.onAsk) ? o.onAsk : onAskOf(old);
+    return { description: description || prompt.replace(/\s+/g, " ").slice(0, 120), prompt, folder, schedule: sc.schedule, mode, model, effort, worktree, onAsk };
   }
 
   const api = {
@@ -314,7 +324,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       if (find(name)) return { error: "A task named " + name + " already exists. Names must be unique." };
       const f = fields(o);
       if (f.error) return f;
-      const t = { name, description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, enabled: true, createdAt: now(), lastFor: now(), history: [], ...(f.worktree ? { worktree: true } : {}), ...(o && o.byChat === true ? { byChat: true } : {}) };
+      const t = { name, description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, enabled: true, createdAt: now(), lastFor: now(), history: [], ...(f.worktree ? { worktree: true } : {}), ...(f.onAsk === "skip" ? { onAsk: "skip" } : {}), ...(o && o.byChat === true ? { byChat: true } : {}) };
       try { writeSkill(t, f.prompt); } catch (e) { return { error: "The task's file could not be written: " + String((e && e.message) || e).slice(0, 120) }; }
       tasks.push(t); save(); changed();
       return { ok: true, task: view(t) };
@@ -326,6 +336,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       if (f.error) return f;
       const moved = JSON.stringify(f.schedule) !== JSON.stringify(t.schedule);
       Object.assign(t, { description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, worktree: f.worktree });
+      if (f.onAsk === "skip") t.onAsk = "skip"; else delete t.onAsk;
       if (moved) { t.lastFor = now(); t.fired = false; t.ended = ""; if (t.schedule.kind === "once") t.enabled = true; }
       writeSkill(t, f.prompt); save(); changed();
       return { ok: true, task: view(t) };
@@ -400,8 +411,16 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
      * with what it asked, and the task is free for its next run (before, it counted as running for six hours).
      */
     needs(id, why) { for (const [name, r] of running) if (r.id === id || (r.chat && r.chat === id)) { running.delete(name); const t = find(name); const h = t && (t.history || []).find((x) => x.id === r.id); if (h) { h.status = "needs"; h.why = NEEDS_WHY + (why ? ": " + String(why).replace(/\s+/g, " ").trim().slice(0, 200) : ""); save(); } return true; } return false; },
-    /** The run's chat finished its turn. */
-    ended(chat) { for (const [name, r] of running) if (r.chat && r.chat === String(chat || "")) { running.delete(name); return true; } return false; },
+    /** The run's chat finished its turn; `skipped`: the steps a "skip" run left out because they needed your OK, kept in History. */
+    ended(chat, skipped = []) {
+      for (const [name, r] of running) if (r.chat && r.chat === String(chat || "")) {
+        running.delete(name);
+        const t = find(name), h = t && (t.history || []).find((x) => x.id === r.id), list = cleanSkipped(skipped);
+        if (h && list.length) { h.skippedAsks = list; save(); }
+        return true;
+      }
+      return false;
+    },
     tick,
     /**
      * THE CHECK IS ON THE MINUTE (2026-12-05, the second re-test: a task due at 12:42:35 was shown as "12:42" and started
@@ -433,7 +452,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const prompt = promptOf(t) + (extra ? "\n\n" + fenceEvent(extra, stranger) : "");
     const id = crypto.randomBytes(8).toString("hex");
     // (Its saved approvals go with it, but never to a run a stranger's text started: that one asks first, whatever was saved.)
-    const run = { id, name: t.name, prompt, folder: t.folder, mode, model: t.model, effort: t.effort || "", catchUp, via, scheduledFor, worktree: t.worktree === true && isGit(t.folder), allowed: !stranger ? allowedOf(t).slice() : [] };
+    const run = { id, name: t.name, prompt, folder: t.folder, mode, model: t.model, effort: t.effort || "", onAsk: onAskOf(t), catchUp, via, scheduledFor, worktree: t.worktree === true && isGit(t.folder), allowed: !stranger ? allowedOf(t).slice() : [] };
     running.set(t.name, { id, chat: "", at: now() });
     log(t, { id, status: "starting", scheduledFor, via, ...(catchUp ? { catchUp: true } : {}), ...(mode !== t.mode ? { why: STRANGER_WHY } : {}) });
     let took = false;
@@ -484,4 +503,4 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   return api;
 }
 
-module.exports = { fromChatArgs, chatListText, isGitFolder, cleanRule, ALLOWED_MAX, fenceEvent, ASKING_MODES, STRANGER_WHY, GH_EVENTS, makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, NEEDS_WHY, MODES, EFFORTS, MAX_RUNNING, CATCH_UP_DAYS, JITTER_MAX_MS, TICK_PAD_MS };
+module.exports = { fromChatArgs, chatListText, isGitFolder, cleanRule, ALLOWED_MAX, fenceEvent, ASKING_MODES, STRANGER_WHY, GH_EVENTS, makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, NEEDS_WHY, ON_ASK, onAskOf, cleanSkipped, MODES, EFFORTS, MAX_RUNNING, CATCH_UP_DAYS, JITTER_MAX_MS, TICK_PAD_MS };

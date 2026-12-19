@@ -384,7 +384,7 @@ ipcMain.handle("sched:run", allowed((n) => sc().runNow(String(n || ""))));
 ipcMain.handle("sched:started", allowed((o) => sc().started(String((o && o.id) || ""), String((o && o.chat) || ""))));
 ipcMain.handle("sched:failed", allowed((o) => sc().failed(String((o && o.id) || ""), String((o && o.why) || ""))));
 ipcMain.handle("sched:needs", allowed((o) => sc().needs(String((o && o.id) || ""), String((o && o.why) || ""))));
-ipcMain.handle("sched:ended", allowed((o) => sc().ended(String((o && o.chat) || ""))));
+ipcMain.handle("sched:ended", allowed((o) => sc().ended(String((o && o.chat) || ""), Array.isArray(o && o.skipped) ? o.skipped : [])));
 ipcMain.handle("sched:ready", allowed(() => { sc().start(); return true; }));
 // (A task's Worktree switch, its "Always allowed" list: 2026-12-15, scheduled.js.)
 ipcMain.handle("sched:git", allowed((f) => sc().isGit(String(f || ""))));

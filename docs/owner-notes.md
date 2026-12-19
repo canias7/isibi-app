@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Scheduled tasks: "When it needs my OK" (stop, or skip that step and keep going)
+
+A scheduled task's form has a new choice, **When it needs my OK**: **Stop and wait for me** (the default; every task you
+already have stays on it, and works as before: not answered in 5 minutes, the run stops and History says "Needs your
+answer") or **Skip that step and keep going**. With Skip, a step that would ask you is not run: Coder is told at once, in
+Claude Code's own words for this (its dontAsk / denyInsteadOfPrompting message: "The action was NOT performed ... continue
+with the parts of the task that do not require approval"), and carries on with the rest. The safety rules still hold: steps
+your Permissions page blocks stay blocked, and nothing that needs your OK runs. When the run ends, its chat and its History
+entry list "Skipped because they needed your OK:" with each step. The task's page says "Skips steps that need your OK" under
+Runs with. Tests: coder `test/sched-skip-1219.test.mjs` (default unchanged, Skip refuses and goes on, a skipped step never
+runs, deny and allow rules still decide, the form and History in the browser) and `desktop/test/sched-skip-1219.test.mjs`
+(saved with the task, old tasks are Stop, the list kept in History). Not yet tried live in the desktop app.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when
