@@ -284,6 +284,8 @@ ipcMain.handle("local:scratch", allowed(() => fold().scratch()));
 // the GitHub token for the clone is asked for here, in this process, and never goes back to the page. local.js gitToken.)
 ipcMain.handle("local:clone", allowed((r, br, a) => fold().clone(String(r || ""), String(br || ""), { auth: (repo) => loc().gitToken({ token: String((a && a.token) || ""), proof: String((a && a.proof) || ""), repo }) })));
 ipcMain.handle("local:trust", allowed((p) => fold().trust(String(p || ""))));
+// (READ ONLY, 2026-12-19: the third answer to "Trust this folder?"; folders.js readOnly.)
+ipcMain.handle("local:readOnly", allowed((p) => fold().readOnly(String(p || ""))));
 ipcMain.handle("local:forget", allowed((p) => fold().forget(String(p || ""))));
 // A FOLDER'S MEMORIES, FOR THE MEMORY PAGE (2026-12-04; memory.js): what Coder remembers about a trusted folder, read and
 // saved on this computer (~/.coder/projects/<project>/memory/), with no chat open.
@@ -526,7 +528,7 @@ ipcMain.handle("sched:run", allowed((n) => sc().runNow(String(n || ""))));
 ipcMain.handle("sched:started", allowed((o) => sc().started(String((o && o.id) || ""), String((o && o.chat) || ""))));
 ipcMain.handle("sched:failed", allowed((o) => sc().failed(String((o && o.id) || ""), String((o && o.why) || ""))));
 ipcMain.handle("sched:needs", allowed((o) => sc().needs(String((o && o.id) || ""), String((o && o.why) || ""))));
-ipcMain.handle("sched:ended", allowed((o) => sc().ended(String((o && o.chat) || ""))));
+ipcMain.handle("sched:ended", allowed((o) => sc().ended(String((o && o.chat) || ""), Array.isArray(o && o.skipped) ? o.skipped : [])));
 ipcMain.handle("sched:ready", allowed(() => { sc().start(); return true; }));
 // (A task's Worktree switch, its "Always allowed" list: 2026-12-15, scheduled.js.)
 ipcMain.handle("sched:git", allowed((f) => sc().isGit(String(f || ""))));
@@ -815,6 +817,9 @@ const account = () => accountCtl || (accountCtl = makeAccount({ server: HOME, fi
 function accountChanged(kind) {
   try { if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send("account:changed", account().pageSession()); } catch { /* gone */ }
   if (kind === "out") { coderSignedOut(); toVoice("voice:account", account().view()); }
+  // (THE ACCOUNT WAS DELETED, 2026-12-19: signed out everywhere, Coder's window goes, and the card says so. Files and chat
+  //  folders on this computer are left alone.)
+  if (kind === "deleted") { coderSignedOut(); toVoice("voice:account", { ...account().view(), deleted: true }); }
 }
 /** Signed in by the card: the voice view is told, with the one greeting (by first name when known), and Coder opens. */
 async function accountIn() {
@@ -837,6 +842,8 @@ ipcMain.handle("account:verify", accountOnly(signsIn((o) => account().verify(Str
 ipcMain.handle("account:oauth", accountOnly((o) => { const r = account().oauthStart(String(o.provider || "")); if (r.url) { shell.openExternal(r.url); return { ok: true, waiting: true, provider: r.provider }; } return r; }));
 ipcMain.handle("account:cancel", accountOnly(() => account().oauthCancel()));
 ipcMain.handle("account:signOut", accountOnly(() => account().signOut()));
+// (Profile → Delete account, with DELETE typed: account.js deleteAccount, then the same as signing out. 2026-12-19.)
+ipcMain.handle("account:delete", accountOnly((o) => account().deleteAccount(String(o.confirm || "").slice(0, 20))));
 // (The card's small print: the Terms and the Privacy Policy, in the computer's browser.)
 ipcMain.on("account:legal", (e, which) => { if (fromVoice(e) && (which === "terms" || which === "privacy")) shell.openExternal(HOME + which); });
 // (Typing in the card: the voice view takes the keyboard. It is shown without taking it, so the person's other apps keep it.)
