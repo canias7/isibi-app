@@ -30,6 +30,38 @@ Not changed: the old Computer control section in Coder's Settings is still there
 say voice mode). Tests: desktop/test/voiceonly-1219.test.mjs (new), and the old tests that had chats using the screen,
 changed (each says so).
 
+## 2026-12-19: The voice's screen helper, a model that can see the screen (built, not yet tried with the real model)
+
+Until now the voice clicked "blind": it heard each step's words but never saw the screen. Now, when you ask the voice to do
+something on the screen, it hands the task to a screen helper running on Grok 4.7, which gets a picture of the screen after
+each step. It works in small steps (look, one action, look again), and it uses the very same computer control as before: only
+the apps App access allows, never the blocked ones, the "Allow?" question before a new app (the voice asks you out loud and
+your spoken answer counts), the 3-second countdown before anything that sends or deletes, your mouse pausing it, Esc twice
+stopping it. It never types passwords or card numbers, and when it isn't sure it stops and the voice asks you.
+- The voice tells you briefly how it's going ("Opening Figma now") and the result. "Stop" stops it. It stops by itself after
+  40 steps or 10 minutes and says so. One screen task at a time.
+- Its model and effort are its own setting, separate from Coder's: Grok 4.7 at Medium by default (Low, Medium, High, Extra
+  high). Saved in the app; the Model tab in Screen control's panel (your design) can use it, not built yet.
+- Its AI calls go through Coder's server like the local chats' (no key on the computer). This needs a deploy of the server
+  and the page before it works in the app.
+- Not done: no real run yet. Trying it once costs a few Grok 4.7 calls with pictures, so it waits for your OK.
+Tests: desktop/test/screen-agent-1219.test.mjs (13) and test/voice-screen-1219.test.mjs (3), no paid call in any of them.
+
+## 2026-12-19: The voice hears your words better, and Coder gets your exact words
+
+Live tests heard "chat" as "cat", "cherries" as "carries" and "Go Farther" as "Godfather". The voice now tells the speech
+recognition up to 100 words to listen for, each time it connects and each time you switch chats:
+- A short fixed list, always: Go Farther, Coder, chat, voice, Screen control, and common coding words (commit, branch, repo,
+  pull request, deploy, npm, API, TypeScript, JavaScript, React, Python, terminal, localhost, GitHub, README, JSON).
+- Words it learns from you, kept only on your computer: your chat titles, folder and repository names, file names in the
+  open chat's folder (the top level and recently changed files, not everything), the apps on your Computer control list and
+  the apps it opened, names and code words you say in two or more messages, and your corrections: say "no, I said cherries"
+  or "not carries, cherries" and "cherries" goes near the top. The most used and most recent win.
+Also: when the voice sends your request to a chat, your own words (what you said since it last sent to that chat) now go
+with its message, so Coder sees both. In the chat they show folded under the Voice message as "Your words, as heard".
+They are left out when they say the same as the voice's message. Tests KT-base, KT-score, KT-fix, KT-said, KT-file, KT-files,
+KT-main, EW-logic, EW-tools, EW-page, EW-overlay (fakes only, no paid calls). Not yet tried live with the real voice.
+
 ## 2026-12-19: Voice first, stage 1 built: the voice view is the app, Coder a window inside it (release notes 0.1.80)
 
 What you'll see when Go Farther opens:

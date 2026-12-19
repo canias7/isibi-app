@@ -199,7 +199,7 @@ test("VO-ipc1 the apps, icons and App access are asked only by the voice overlay
   for (const k of ["computerSettings", "computerSave", "computerApps", "computerIcon"]) assert.match(vp, new RegExp(k + ": "), k);
   // A change is a patch on what is set, through the same save as the page's (None stops computer control at once).
   assert.match(main, /const v = compSave\(\{ \.\.\.compSet\(\)\.get\(\), \.\.\.patch \}\);/);
-  assert.match(main, /const compSave = \(o\) => \{ const s = compSet\(\)\.set\(o \|\| \{\}\); if \(s\.mode === "none" && compCtl\)/);
+  assert.match(main, /const compSave = \(o\) => \{ const s = compSet\(\)\.set\(o \|\| \{\}\); if \(s\.mode === "none" && screenAgentCtl\) screenAgentCtl\.stop\(\); if \(s\.mode === "none" && compCtl\)/);
   assert.match(main, /win\.webContents\.send\("computer:changed"/);
   assert.match(pre, /onChanged: \(fn\) => \{[^\n]*"computer:changed"/);
   assert.match(page, /DESKTOP_COMPUTER\.onChanged\(\(v\) => \{/);

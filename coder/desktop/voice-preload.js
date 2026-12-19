@@ -10,7 +10,8 @@ contextBridge.exposeInMainWorld("voiceApp", {
   state: () => ipcRenderer.invoke("voice:state"),
   set: (patch) => ipcRenderer.invoke("voice:set", patch && typeof patch === "object" ? { ...patch } : {}),
   token: (history, resume) => ipcRenderer.invoke("voice:token", { history: Array.isArray(history) ? history.slice(-200) : [], resume: resume === true }),
-  tool: (name, args, heardAt) => ipcRenderer.invoke("voice:tool", { name: String(name || ""), args: typeof args === "string" ? args : JSON.stringify(args || {}), heardAt: Number(heardAt) || 0 }),
+  // (words: the person's own words since the voice last sent to the chat, with send_to_chat and start_chat; 2026-12-19.)
+  tool: (name, args, heardAt, words) => ipcRenderer.invoke("voice:tool", { name: String(name || ""), args: typeof args === "string" ? args : JSON.stringify(args || {}), heardAt: Number(heardAt) || 0, ...(words ? { words: String(words).slice(0, 2100) } : {}) }),
   tts: (text) => ipcRenderer.invoke("voice:tts", { text: String(text || "").slice(0, 600) }),
   sample: (voice) => ipcRenderer.invoke("voice:sample", { voice: String(voice || "") }),
   setPick: (o) => ipcRenderer.invoke("voice:setPick", o && typeof o === "object" ? { ...o } : {}),
@@ -26,6 +27,9 @@ contextBridge.exposeInMainWorld("voiceApp", {
   computerAskAccess: () => ipcRenderer.invoke("voice:computerAskAccess"),
   computerApps: () => ipcRenderer.invoke("voice:computerApps"),
   computerIcon: (name) => ipcRenderer.invoke("voice:computerIcon", { name: String(name || "").slice(0, 80) }),
+  // (The screen helper's model and effort, 2026-12-19: screen-agent.js; for the Model tab of Screen control's panel.)
+  screenHelper: () => ipcRenderer.invoke("voice:screenHelper"),
+  setScreenHelper: (o) => ipcRenderer.invoke("voice:setScreenHelper", o && typeof o === "object" ? { ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) } : {}),
   interactive: (yes) => ipcRenderer.send("voice:interactive", !!yes),
   // (The voice view's ✕ quits Go Farther; Coder's logo opens Coder or is moved; updates, 2026-12-19.)
   quit: () => ipcRenderer.send("voice:quit"),
