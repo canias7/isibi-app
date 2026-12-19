@@ -3,6 +3,16 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Run everything in a container (owner, 2026-12-19)
+
+**Status:** not built; kept for later (owner, 2026-12-19: "Yes do that").
+
+- **What it is:** like Claude Code's dev container option, a setting that runs a whole local chat, its plugins,
+  connectors and hooks included, inside a container that sees only the project folder.
+- **Today:** Coder's sandbox (`/sandbox`) fences only the commands Coder runs, as Claude Code's sandbox does by
+  default. Plugins, connectors and hooks run as normal programs on the computer, and folder trust asks first.
+- **Why later:** it needs Docker on the person's computer (a big install) and is mostly used by teams.
+
 ## Computer control (owner, 2026-12-17)
 
 **Status:** built on the branch `helper-computer-1217` (2026-12-17, made from `helper-voice-1217`), not merged or deployed. It needs a real test on a Mac and on Windows (the clicks, keys and button lists go through each system's own helper), then a live test with Grok. See owner-notes 2026-12-17 "Computer control". The owner wants it for Coder's chats and for the voice command center.

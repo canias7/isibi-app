@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Running everything in a container, kept for later (your words: "Yes do that")
+
+Claude Code can run a whole session, its plugins, connectors and hooks included, inside a container that sees only
+the project. Coder's sandbox fences only Coder's own commands, which is also Claude Code's default. You chose to keep
+the container option for later: it needs Docker, a big install, and is mostly for teams. Added to
+`docs/future-changes.md`. Nothing in the app changed.
+
 ## 2026-12-19: Voice first, stage 3 built: the voice view's panels as little floating tabs (release notes 0.1.80)
 
 Your rule, built: every option in the voice view is an icon in the left menu, and its panel opens beside it as separate
