@@ -14,6 +14,8 @@
 //   scrub           anything shaped like a key is blanked before the model or
 //                   the owner sees it.
 import { inputErrorText, customIssue } from "./coder-zodtext.mjs";
+/** Claude Code's words for a find with both -prune and -delete (as coder-bashcheck.mjs FIND_PRUNE_DELETE). */
+const FIND_PRUNE_DELETE_TEXT = "find: -prune does nothing with -delete, because -delete visits each folder's contents first. Nothing was deleted. Use -exec rm {} + in place of -delete.";
 // (This file is also bundled into the Worker, which has no process: the pid exists only on Coder's machine.)
 const SELF_PID = typeof process !== "undefined" && process && process.pid ? process.pid : 0;
 
@@ -185,6 +187,20 @@ export const PKILL_GUARD = [
   "      return 1",
   "    fi",
 ];
+/**
+ * find WITH BOTH -prune AND -delete, REFUSED WHEN IT RUNS TOO (Claude Code 2.1.353's own find wrapper in its shell: a word
+ * that is exactly -prune and one that is exactly -delete; "Nothing was deleted", exit 2). Coder's loop refuses the plain ones
+ * before they run (coder-bashcheck.mjs findPruneDelete); this catches one built when it runs (eval, a variable). 2026-12-19.
+ */
+export const FIND_GUARD = [
+  "\\builtin unalias find 2>/dev/null || true",
+  "function find {",
+  "  if [[ \" ${1+$*} \" == *' -prune '* && \" ${1+$*} \" == *' -delete '* ]]; then",
+  "    printf '%s\\n' " + "'" + FIND_PRUNE_DELETE_TEXT.replace(/'/g, "'\\''") + "' >&2; return 2",
+  "  fi",
+  '  \\builtin command find ${1+"$@"}',
+  "}",
+].join("\n") + "\n";
 export const PROC_WRAPPERS = ["pkill", "pgrep", "pidwait"].map((n) => [
   "\\builtin unalias " + n + " 2>/dev/null || true",
   "if \\builtin command -v " + n + " >/dev/null 2>&1; then",
@@ -196,7 +212,7 @@ export const PROC_WRAPPERS = ["pkill", "pgrep", "pidwait"].map((n) => [
   "    \\builtin command " + n + ' ${1+"$@"}',
   "  }",
   "fi",
-].join("\n")).join("\n") + "\n";
+].join("\n")).join("\n") + "\n" + FIND_GUARD;
 /** A timeout in seconds the model asked for, bounded. */
 export function readTimeout(v) {
   const n = Number(v);

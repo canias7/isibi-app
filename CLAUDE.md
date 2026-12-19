@@ -39,6 +39,7 @@ code tho").
 | `.github/workflows/build-mobile.yml` | The phone build button: Android `.apk`; iPhone built for the simulator (TestFlight needs the owner's Apple certificates) |
 | `.github/workflows/build-desktop.yml` | The desktop build button: Mac `.dmg` and Windows `.exe`; tick "publish" for a public release |
 | `.github/workflows/deploy-coder.yml` | The deploy button (Claude may press it when the owner says deploy): "live" (gofarther.dev, from `main` only), "test" (the copy at test.gofarther.dev) or "jessica" (the copy at jessica.gofarther.dev) |
+| `.github/workflows/make-signing-key.yml` | The signing key button (owner's press, once): makes the key the agent's code is signed with, saves the private half as the secret `AGENT_SIGNING_KEY` (never shown), shows the public half; see "Signed agent updates" in `coder/README.md` |
 | `.github/workflows/test-windows.yml` | The Windows test button: runs the local runner's real commands on a Windows machine (Git Bash, PowerShell 7, Windows PowerShell 5.1); deploys nothing, no AI call |
 | `.github/workflows/test-mac.yml` | The Mac test button: computer control on a real Mac screen (TextEdit driven through the real `computer-mac.jxa`, `coder/desktop/test/mac-computer-live.mjs`); deploys nothing, no AI call |
 | `.github/workflows/check-coder-image.yml` | Builds and tries the paused cloud machine's image when `coder/container/**` changes on a branch; deploys nothing |

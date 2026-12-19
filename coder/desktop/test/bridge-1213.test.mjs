@@ -114,7 +114,9 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   assert.match(page, /\['skills', 'commands', 'helpers', 'hooks'\]\.forEach\(\(k\) => \{ PATHS\[k\] = '\/plugins\/' \+ k; \}\);/);
   assert.match(page, /const PATHS = \{ pages: '\/pages', schedule: '\/schedule', plugins: '\/plugins', memory: '\/memory', permissions: '\/permissions' \};/); // (Permissions in the sidebar, 2026-12-17)
   const menu = /const SET_MENU = \[([\s\S]*?)\n    \];/.exec(page)[1];
-  for (const m of menu.matchAll(/\['[a-z]+', '[^']+', '([a-z]+)'\]/g)) paths.add("/settings/" + m[1]);
+  // (A Settings section mounts under its own key and lives at /settings/<slug>: Activity, 2026-12-19.)
+  const setKeys = new Set();
+  for (const m of menu.matchAll(/\['([a-z]+)', '[^']+', '([a-z]+)'\]/g)) { paths.add("/settings/" + m[2]); setKeys.add(m[1]); }
   const inPaths = new Set(["pages", "schedule", "plugins", "memory", "permissions", "skills", "commands", "helpers", "hooks", "pconnectors"]);
   const keys = new Set();
   for (const m of page.matchAll(/PAGE\.mount\(\w+, '([a-z-]+)'/g)) keys.add(m[1]);
@@ -126,7 +128,7 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   // (Every PAGE.mount in the page is one of the shapes read above: a new shape must be added here.)
   const mounts = [...page.matchAll(/PAGE\.mount\(([^)]*)\)/g)].map((m) => m[1]);
   for (const a of mounts) assert.match(a, /^\w+, ('[a-z-]+'|\w+ \? '[a-z-]+' : '[a-z-]+'|hash, \(|name, \(|String\(title$)/, "PAGE.mount(" + a + ")");
-  for (const k of keys) if (!inPaths.has(k)) paths.add("/" + k);
+  for (const k of keys) if (!inPaths.has(k) && !(setKeys.has(k) && k !== "settings" && k !== "profile")) paths.add("/" + k);
   assert.ok(paths.has("/plugins/skills") && paths.has("/settings/general") && paths.has("/remote"), [...paths].join(" "));
   for (const p of paths) { assert.equal(L.isAppPath(p), true, p); assert.equal(L.isAppPath("/gloopy" + p), true, "/gloopy" + p); assert.ok(preloadAt("https://gofarther.dev" + p).gofartherDesktop, "the bridge at " + p); }
   // (Nothing on the lists is under /api/ or /page/.)
@@ -146,7 +148,7 @@ test("BR5 main.js follows these rules: the window's links, every handler, and wh
   // (Every handler the page can call is behind the check, or behind another window's own check.)
   for (const line of main.split("\n")) {
     if (!/^\s*ipcMain\.(handle|on)\(/.test(line)) continue;
-    assert.match(line, /allowed\(|plugCall\(|fromTermWin\(|fromApp\(e\)|voiceOnly\(|fromVoice\(e\)|fromCompWin\(e\)/, line.slice(0, 120)); // (voiceOnly, fromVoice: the voice overlay's own window, 2026-12-17: voice-1217.test.mjs) // (fromCompWin: computer control's border and tag, 2026-12-17: computer-1217.test.mjs)
+    assert.match(line, /allowed\(|plugCall\(|fromTermWin\(|fromApp\(e\)|voiceOnly\(|fromVoice\(e\)|fromCompWin\(e\)|fromBar\(e\)|accountOnly\(/, line.slice(0, 120)); // (accountOnly: the voice view's sign-in card, voiceOnly inside, 2026-12-19: signin-1219.test.mjs) // (changed 2026-12-19: the voice view is the app) fromBar: Coder's own bar, coder-bar.html // (voiceOnly, fromVoice: the voice overlay's own window, 2026-12-17: voice-1217.test.mjs) // (fromCompWin: computer control's border and tag, 2026-12-17: computer-1217.test.mjs)
   }
   assert.match(main, /const plugCall = \(fn\) => allowed\(/);
   assert.match(main, /const fromVoice = \(e\) => !!voiceWin && !voiceWin\.isDestroyed\(\) && e\.sender === voiceWin\.webContents;/);
