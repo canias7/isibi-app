@@ -18,7 +18,7 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
   const win = paths.sep === "\\";
   const same = (x) => (win ? x.toLowerCase() : x);
   const show = (p) => (home && (same(p) === same(home) || same(p).startsWith(same(home) + paths.sep)) ? "~" + p.slice(home.length) : p);
-  const view = (x) => ({ path: x.path, label: show(x.path), name: paths.basename(x.path) || x.path, trusted: !!x.trusted, ...(typeof x.at === "number" ? { at: x.at } : {}) });
+  const view = (x) => ({ path: x.path, label: show(x.path), name: paths.basename(x.path) || x.path, trusted: !!x.trusted, ...(x.readOnly === true && !x.trusted ? { readOnly: true } : {}), ...(typeof x.at === "number" ? { at: x.at } : {}) });
   // (The worktrees chats took, beside the folder list: userData/local-worktrees.json.)
   const claimFile = paths.join(paths.dirname(file), "local-worktrees.json");
   const readClaims = () => { try { const v = JSON.parse(fs.readFileSync(claimFile, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
@@ -58,20 +58,33 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
       // (Kept by its real path, the one the runner works in: /tmp/x on a Mac is /private/tmp/x. 2026-12-03.)
       p = real(p);
       const list = read(), old = list.find((x) => x.path === p);
-      write([{ path: p, trusted: !!(old && old.trusted), at: Date.now() }, ...list.filter((x) => x.path !== p)]);
-      return view({ path: p, trusted: !!(old && old.trusted) });
+      const ro = !!(old && old.readOnly === true && !old.trusted);
+      write([{ path: p, trusted: !!(old && old.trusted), ...(ro ? { readOnly: true } : {}), at: Date.now() }, ...list.filter((x) => x.path !== p)]);
+      return view({ path: p, trusted: !!(old && old.trusted), readOnly: ro });
     },
     // Trust only a folder already in the list (one the person chose in the system dialog), never the home folder itself
     // (Claude Code keeps trust in the home folder for one session only), never a path the page made up.
     trust(p) {
       const list = read(), x = list.find((y) => y.path === p);
       if (!x || (home && p === home) || folderProblem(p, { home, paths })) return false;
-      x.trusted = true; write(list);
+      x.trusted = true; delete x.readOnly; write(list);
       // (A copy of a GitHub repository the app cloned: its repository is trusted from here on. 2026-12-13.)
       const r = wtRepo(p);
       if (r) { const v = readRepos(); v[repoKey(r)] = Date.now(); writeRepos(v); }
       return true;
     },
+    // READ ONLY (owner, 2026-12-19; Claude Code's --restricted, 2.1.248): the third answer to "Trust this folder?". The folder
+    // is remembered as read only, not trusted: a chat there reads, searches and explains, and nothing of the folder's own runs
+    // (its hooks, connectors, plugins). The same checks as trust; trust() later lifts it. Never over a folder already trusted.
+    readOnly(p) {
+      const list = read(), x = list.find((y) => y.path === p);
+      if (!x || (home && p === home) || folderProblem(p, { home, paths })) return false;
+      if (x.trusted === true) return true;
+      x.readOnly = true; write(list);
+      return true;
+    },
+    /** A folder on the list kept as read only (and not trusted since). */
+    isReadOnly(p) { return typeof p === "string" && !(home && p === home) && isDir(p) && read().some((x) => x.path === p && x.readOnly === true && x.trusted !== true) && !folderProblem(p, { home, paths }); },
     /** Did the person say yes to "Trust this folder?" for a copy of this GitHub repository (owner/repo)? */
     repoTrusted: (r) => repoTrusted(repoName(r)),
     // A CHAT WITH NO FOLDER (2026-12-10; the reference app starts a local session with "Choose folder" left empty): a fresh,

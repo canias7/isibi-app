@@ -8,7 +8,8 @@
 //     line under its title says what a skill is and how to run one.
 // Both pages are opened in a local chat in the desktop app (its bridge stubbed); no model calls. TS_SHOTS=<dir> writes the
 // owner's screenshots (TS_SHOT_TAG names them, e.g. "before" or "after").
-import { COMPUTER_TOOL_NAMES as CU_NAMES } from "../container/coder-computer.mjs";
+// (Changed 2026-12-19: only the voice uses the screen. A chat has no screen tools, so none are left out below.)
+const CU_NAMES = Object.freeze([]);
 import { openAllFolds } from "./pm-open-all.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

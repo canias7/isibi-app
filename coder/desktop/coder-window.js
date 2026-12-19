@@ -1,0 +1,96 @@
+// CODER, A WINDOW INSIDE THE VOICE VIEW (owner, 2026-12-19: "the desktop app becomes voice first"). Go Farther opens into the
+// voice view; Coder (gofarther.dev) is a small window in it, bottom right, with its own thin bar drawn by the app: "Coder", and
+// – □ ✕. – hides it while Coder keeps working (its logo stays, soft green glow); ✕ stops Coder (the logo stays, soft light red
+// glow); a click on the logo opens it again where the logo is. The logo can be dragged anywhere; a press without moving is a
+// click.
+// The rules with no screen, loaded twice: by the main process and the tests (require), and by the voice overlay (voice.html, as
+// a plain script: window.CoderWindow).
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.CoderWindow = api;
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  /** The app's own bar on top of the page. */
+  const BAR_H = 32;
+  /** The default size (owner: small, bottom right) and the least size. */
+  const DEFAULT_W = 420, DEFAULT_H = 320, MIN_W = 360, MIN_H = 240;
+  /** Its default place: this far from the screen's right edge, and its bottom this far above the screen's bottom (above the
+   *  voice view's "Talking in" and the chat's model, effort and mode, which sit about 200 px up). */
+  const RIGHT_GAP = 24, BOTTOM_GAP = 260;
+  /** The logo's size (a black rounded square). */
+  const LOGO = 48;
+  /** A press that moves less than this is a click, not a drag. */
+  const CLICK_PX = 4;
+
+  const num = (v) => (Number.isFinite(v) ? Math.round(v) : NaN);
+  const areasOf = (areas) => (Array.isArray(areas) ? areas.filter((a) => a && a.width > 0 && a.height > 0) : []);
+
+  /** `r` moved (and shrunk if needed) to sit wholly inside `area`. */
+  function keepInside(r, area) {
+    const width = Math.max(1, Math.min(r.width, area.width)), height = Math.max(1, Math.min(r.height, area.height));
+    const x = Math.max(area.x, Math.min(area.x + area.width - width, r.x)), y = Math.max(area.y, Math.min(area.y + area.height - height, r.y));
+    return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
+  }
+  /** The screen (work area) holding most of `r`'s centre, or the first. */
+  function areaFor(r, areas) {
+    const list = areasOf(areas);
+    if (!list.length) return null;
+    const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+    return list.find((a) => cx >= a.x && cx < a.x + a.width && cy >= a.y && cy < a.y + a.height) || list[0];
+  }
+  /** Kept on a screen. */
+  function keepOnScreen(r, areas) {
+    const a = areaFor(r, areas);
+    return a ? keepInside(r, a) : { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+  }
+  /** The default place on a screen's work area: bottom right, above the voice view's bottom-right controls. */
+  function defaultBounds(area) {
+    const a = area || { x: 0, y: 0, width: 1280, height: 800 };
+    return keepInside({ x: a.x + a.width - RIGHT_GAP - DEFAULT_W, y: a.y + a.height - BOTTOM_GAP - DEFAULT_H, width: DEFAULT_W, height: DEFAULT_H }, a);
+  }
+  /**
+   * Coder's window after a restart: the saved place and size `st` ({ x, y, width, height }) when it is sane and on a screen
+   * (kept wholly on it), else the default. `areas`: each screen's work area, the main screen first.
+   */
+  function coderBounds(st, areas) {
+    const s = st && typeof st === "object" ? st : {};
+    const list = areasOf(areas);
+    const r = { x: num(s.x), y: num(s.y), width: num(s.width), height: num(s.height) };
+    if (!(r.width >= MIN_W && r.height >= MIN_H && Number.isFinite(r.x) && Number.isFinite(r.y))) return defaultBounds(list[0]);
+    const on = list.find((a) => r.x + 100 > a.x && r.x < a.x + a.width && r.y >= a.y - 10 && r.y + 50 < a.y + a.height);
+    return on ? keepInside(r, on) : defaultBounds(list[0]);
+  }
+  /** Where the logo shows for a window: at the window's bottom-right corner (screen points). */
+  function logoAt(b) { return { x: Math.round(b.x + b.width - LOGO), y: Math.round(b.y + b.height - LOGO) }; }
+  /** The window opened again from the logo at `logo` (screen points): its bottom-right corner on the logo's, its size kept, on a screen. */
+  function windowAtLogo(logo, size, areas) {
+    const w = Math.max(MIN_W, num(size && size.width) || DEFAULT_W), h = Math.max(MIN_H, num(size && size.height) || DEFAULT_H);
+    return keepOnScreen({ x: logo.x + LOGO - w, y: logo.y + LOGO - h, width: w, height: h }, areas);
+  }
+  /** A logo place kept wholly inside a box of `w`×`h` (the voice view). */
+  function clampLogo(p, w, h) { return { x: Math.max(4, Math.min(w - LOGO - 4, Math.round(p.x))), y: Math.max(4, Math.min(h - LOGO - 4, Math.round(p.y))) }; }
+  /** A press from `a` to `b` that moved less than CLICK_PX is a click. */
+  function isClick(a, b) { return Math.hypot((b.x || 0) - (a.x || 0), (b.y || 0) - (a.y || 0)) < CLICK_PX; }
+
+  /**
+   * Coder's state: "open" (the window shows), "min" (– : hidden, Coder keeps working) or "off" (✕ : stopped, the window gone).
+   * `next(state, action)` for "minimize", "close" and "open"; a minimized Coder closed is off; anything opened is open.
+   */
+  const STATES = ["open", "min", "off"];
+  function next(state, action) {
+    const s = STATES.includes(state) ? state : "open";
+    if (action === "open") return "open";
+    if (action === "minimize") return s === "open" ? "min" : s;
+    if (action === "close") return "off";
+    return s;
+  }
+  /** The logo as the voice view shows it: none while Coder's window is open; a green glow while it runs hidden; red when off. */
+  function logoView(state) { return state === "min" ? { show: true, glow: "green" } : state === "off" ? { show: true, glow: "red" } : { show: false, glow: "" }; }
+
+  /** What the voice hears when it needs Coder while Coder is off. */
+  const CODER_OFF = "Coder is off. Ask the person if they want it opened.";
+
+  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF };
+});
