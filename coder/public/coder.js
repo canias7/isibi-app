@@ -10032,7 +10032,7 @@
   const ruleShown = (r) => String(r).replace(/^Bash\(([\s\S]*)\)$/, '$1').replace(/^WebFetch\(domain:(.*)\)$/, '$1').replace(/^Read\(\/(\/[\s\S]*)\/\*\*\)$/, (m, d) => 'reading ' + d.replace(/\\(.)/g, '$1') + '/');
   // (web_search's card since it became Coder's own tool, 2026-11-14: its title here; its text is the card's `what`, the reference app's
   // "Coder wants to search the web for: …", shown as any other tool's.)
-  const PERM_TITLE = { bash: 'Bash command', powershell: 'PowerShell command', monitor: 'WebSocket watch', write: 'Write file', edit: 'Edit file', read: 'Read file', grep: 'Search files', glob: 'Find files', lsp: 'Code lookup', web_fetch: 'Fetch', web_search: 'Web search', pull_request: 'GitHub · Create pull request', pr_comments: 'GitHub · Post review comments', auto_fix: 'GitHub · Auto-fix', push_branch: 'GitHub · Push branch', pr_update: 'GitHub · Update pull request', pr_read: 'GitHub · Read pull request', reply_review: 'GitHub · Reply to a review comment', review: 'GitHub · Review', undo_last_job: 'Undo', connector: 'Connector' };
+  const PERM_TITLE = { bash: 'Bash command', powershell: 'PowerShell command', monitor: 'WebSocket watch', write: 'Write file', edit: 'Edit file', read: 'Read file', grep: 'Search files', glob: 'Find files', lsp: 'Code lookup', web_fetch: 'Fetch', web_search: 'Web search', pull_request: 'GitHub · Create pull request', pr_comments: 'GitHub · Post review comments', auto_fix: 'GitHub · Auto-fix', push_branch: 'GitHub · Push branch', pr_update: 'GitHub · Update pull request', pr_read: 'GitHub · Read pull request', reply_review: 'GitHub · Reply to a review comment', review: 'GitHub · Review', undo_last_job: 'Undo', connector: 'Connector', secret_scan: 'Possible secret' };
   PERM_TITLE.sandbox_host = 'Allow this site';
   // A CARD'S LINES, ALL OF THEM (audit I31; the reference app's prompts scroll to show everything): the first 40, then "Show all N
   // lines" opens the rest in the same scrolling box. `left` lines the machine could not send (past its cap) are said.
@@ -10084,6 +10084,9 @@
     // (request_access, the reference app's built-in browser, 2026-12-09: Allow or Deny; Allow is remembered unless asked once.)
     if (e.tool === 'browser_access') return [[e.scope === 'once' ? 'yes' : e.keep ? 'forever' : 'always', 'Allow'], ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
+    // (A POSSIBLE SECRET IN A COMMIT OR A PUSH, owner-approved 2026-12-19: "It's fine, continue" runs this one command once;
+    // "Remove it" tells Coder to take the secret out and try again. No "always": it asks every time.)
+    if (e.tool === 'secret_scan') return [['yes', 'It\u2019s fine, continue'], ['no', 'Remove it']];
     // (COMPUTER CONTROL'S LIMITED QUESTION, owner 2026-12-17: "Coder wants to use Excel. Allow?" Both allows are for this chat
     // only and never change the Limited list: Allow once lasts until this turn ends.)
     if (e.tool === 'computer_app') return e.shell ? [['yes', 'Allow this step'], ['no', 'Deny']] : [['yes', 'Allow once'], ['always', 'Always in this chat'], ['no', 'Deny']];
@@ -10197,6 +10200,13 @@
   // What the line says: its icon, its verb, its object (bold), its grey detail.
   // (A path on a card with the home folder as ~, as the desktop's folder names: /Users/ana/Desktop/notes.txt → ~/Desktop/notes.txt.)
   function permHome(f) { return String(f || '').replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~').replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/, '~'); }
+  const SECRET_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  /** The secret card's places: "src/app.js:12 · GitHub PAT · ghp_••••", one per line; "and N more" past the card's 8. */
+  function secretHitsHTML(e) {
+    const hits = Array.isArray(e.hits) ? e.hits.filter((h) => h && typeof h.file === 'string') : [];
+    if (!hits.length) return '';
+    return '<ul class="cd-sec-list" aria-label="Where the possible secrets are">' + hits.map((h) => '<li><code class="cd-sec-at">' + esc(h.file) + ':' + esc(String(Number(h.line) || 0)) + '</code><i>\u00b7</i><span>' + esc(String(h.kind || 'Secret')) + '</span><i>\u00b7</i><code class="cd-sec-val">' + esc(String(h.masked || '')) + '</code>' + (h.commit ? '<i>\u00b7</i><span class="cd-sec-c">commit ' + esc(String(h.commit).slice(0, 7)) + '</span>' : '') + '</li>').join('') + (Number(e.more) > 0 ? '<li class="cd-sec-more">and ' + Number(e.more) + ' more</li>' : '') + '</ul>';
+  }
   function permLine(e) {
     const lines = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [];
     const why = typeof e.why === 'string' ? e.why : '';
@@ -10253,6 +10263,9 @@
     if (e.tool === 'browser_site') return { icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: (e.onPage ? 'Let Coder use ' : 'Let Coder open ') + (e.url || ('https://' + (e.site || '') + '/')) + '?', detail: [] };
     if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
     if (e.tool === 'computer_app') return { icon: MONITOR_IC, verb: 'Computer control', obj: e.app || '', file: true, wf: true, br: true, count: 'on your screen', ask: (e.shell || e.manual) && e.what ? e.what : 'Coder wants to use ' + (e.app || 'this app') + '. Allow?', detail: (e.shell || e.manual) && e.why ? [e.why] : [] };
+    // (The secret card: "Possible secret in this commit", how many places, a short question, then each place: the file and
+    // line, the kind of secret and the value masked, its first 4 characters then ••••. The value itself never reaches the page.)
+    if (e.tool === 'secret_scan') { const n = (Array.isArray(e.hits) ? e.hits.length : 0) + (Number(e.more) > 0 ? Number(e.more) : 0); return { icon: SECRET_IC, verb: 'Possible secret in this ' + String(e.action || 'commit'), obj: '', file: true, count: n + (n === 1 ? ' place' : ' places'), ask: 'It would leave this computer. Remove it first?', detail: [], list: secretHitsHTML(e) }; }
     if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: ['Asks even on an allowed site'] };
     if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: (Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s) };
     if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) return { icon: PL_ICON.file, verb: (PERM_TITLE[e.tool] || 'Read'), obj: e.path || '', mono: true, detail: [why].filter(Boolean) };
@@ -10306,6 +10319,7 @@
     if (c === 'gone') return '<span class="cd-perm-no">No longer waiting</span> · this card was not answered in time';
     if (ans.hook === true) return c === 'yes' ? '<span class="cd-perm-ok">Allowed</span> by your PermissionRequest hook' : c === 'stop' ? '<span class="cd-perm-no">Stopped</span>' : '<span class="cd-perm-no">Denied</span> by your PermissionRequest hook';
     if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
+    if (e.tool === 'secret_scan' && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-ok">Continued once</span> · you said the ' + esc(String(e.action || 'commit')) + ' is fine' + said : '<span class="cd-perm-no cd-perm-rej">Not run · remove it</span>' + said;
     if (c === 'yes' && e.tool === 'sandbox_host') return '<span class="cd-perm-ok">Allowed for this chat</span>' + said;
     if (c === 'yes' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed once</span> · ' + esc(e.app || '') + ' for this message';
     if (c === 'always' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed for this chat</span> · ' + esc(e.app || '');
@@ -10367,7 +10381,7 @@
     if (!live) return '<div class="cd-perm cd-pl' + fileCls + ' is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + ansHTML + '</div></div>';
     const opts = permOptions(e);
     const pill = ([c, label]) => {
-      const words = c === 'yes' && e.schedMode ? 'Create' : BROWSER_CARDS.includes(e.tool) || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
+      const words = c === 'yes' && e.schedMode ? 'Create' : BROWSER_CARDS.includes(e.tool) || e.tool === 'secret_scan' || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
       // (The worktree card: Enter keeps, as removing loses work; Esc keeps too.)
       const wtCard = e.tool === 'exit_worktree' && e.keepRemove;
       const key = c === 'yes' && !wtCard ? '<kbd>↵</kbd>' : c === 'no' ? '<kbd>' + (wtCard ? '↵' : 'esc') + '</kbd>' : '';
@@ -14599,7 +14613,7 @@
     return evs.filter((e) => e && e.pid && (e.type === 'permission' || e.type === 'question') && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
       if (e.type === 'question') return { pid: e.pid, kind: 'question', questions: askQuestions(e).map((q) => ({ text: q.text, header: q.header, multi: q.multi, options: q.options.map((o) => o.label) })) };
       let opts = []; try { opts = permOptions(e).map(([c, label]) => [c, String(label).replace(/<[^>]+>/g, '')]); } catch (er) { opts = [['yes', 'Yes'], ['no', 'No']]; }
-      return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', what: String(e.what || e.command || e.path || e.url || '').slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts };
+      return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', what: String(e.tool === 'secret_scan' ? 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : e.what || e.command || e.path || e.url || '').slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts };
     });
   }
   /** The chat as the phone sees it now. The open chat from the page; another from its last copy and its running turn. */

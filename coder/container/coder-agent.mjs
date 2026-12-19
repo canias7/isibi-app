@@ -123,6 +123,7 @@ RESOURCE_CC_TOOL[ARTIFACT_COMMENTS] = ARTIFACT_COMMENTS_CC;
 // (Claude Code's ArtifactData, round 2 2026-11-30: coder-artifact-data.mjs.)
 import { ARTIFACT_DATA, ARTIFACT_DATA_CC, ARTIFACT_DATA_TOOL, artifactDataCall } from "./coder-artifact-data.mjs";
 import { aiPushWhy, aiMergeWhy, aiPushRefusedWhy } from "./local-git.mjs";
+import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { checkSchedule, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
 
@@ -5847,6 +5848,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A LOCAL CHAT'S push_branch AND pull_request, 2026-12-10: asked about first every time, in every mode, Auto and bypass
     // too, as the AI's own git push is (local-git.mjs aiPushWhy); no rule or earlier word skips it. With no one to ask: not run.)
     if (isLocal && !github) {
+      // (SECRETS IN WHAT IT WOULD PUSH, owner-approved 2026-12-19: what the machine will commit and the unpushed commits are
+      // scanned first; a hit asks on the secret card in place of the push card, in every mode, and "It's fine, continue" is
+      // this push's Yes. coder-commitscan.mjs.)
+      if (!(c && c.ghAsked === true)) {
+        const sc = await secretScan("", true);
+        if (sc && sc.hits.length) { const g = await secretGate(id, sc, pushCommandOf(kind, title), "push"); if (g.go) { if (c) c.ghAsked = true; return { go: true }; } return g; }
+      }
       // (THE TOOLS PAGE'S CHOICE, owner 2026-12-11: Ask by default; a card already answered for this call (its row's Ask) is
       // not shown again, and Always allow on its row, or an allow rule on the whole tool, lets it go. Never refused it above.)
       if (c && c.ghAsked === true) return { go: true };
@@ -5886,6 +5894,32 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       }
     }
     return { go: true };
+  };
+  // SECRETS IN A COMMIT OR A PUSH (coder-commitscan.mjs; owner-approved 2026-12-19, after Claude Code's security-guidance
+  // plugin, which checks each commit and push Claude makes through its Bash tool): before Coder's own git commit or git push
+  // runs, and before push_branch / pull_request push, the lines they would add are scanned with the free local secret rules (no
+  // model call). A hit holds the command and asks the person, in every mode, Auto and bypass too (secrets leaving the computer
+  // always ask; no rule, hook or checker answers it): "It's fine, continue" runs this one command once, "Remove it" tells
+  // Coder to take the secret out and try again. Where no one can answer (a scheduled run, a job from GitHub, a machine that
+  // cannot wait), it is refused with a plain reason.
+  const secretScan = async (command, builtIn = false) => {
+    if (typeof deps.exec !== "function") return null;
+    try {
+      return await scanCommand(command, async (sh) => { const r = await deps.exec({ command: sh, timeoutS: 60, tool: true, here: true }); return r && typeof r.output === "string" ? r.output : ""; }, { builtIn });
+    } catch { return null; }
+  };
+  /** → { go: true } or { go: false, why, shown, outcome? } (outcome "stop" or "time" when the turn ends there). */
+  const secretGate = async (id, sc, what, word = "") => {
+    const w = word || actionWord(sc.action);
+    const shown = heldShown(sc.hits, w);
+    if (!canAsk() || turnScheduled) return { go: false, why: noOneTold(sc.hits, w), shown: shown + " · no one was here to answer" };
+    let a = null;
+    try { a = await askOwner(secretCard(id, sc.hits, w, scrub(String(what || ""))), { hooks: false }); } catch (e) { if (e instanceof RoundClosing) throw e; a = null; }
+    const o = a ? answerOutcome(a) : "no";
+    if (o === "go") return { go: true };
+    if (o === "stop") return { go: false, outcome: "stop", why: "stopped", shown: "Not run: stopped." };
+    if (o === "time") return { go: false, outcome: "time", why: "not run: Coder ran out of time waiting for the owner's answer", shown: "Not run: no answer before Coder's time limit." };
+    return { go: false, why: removeTold(sc.hits, w) + (o === "said" && a && a.comment ? "\nThe owner also said: " + String(a.comment).slice(0, 2000) : ""), shown: shown + " · you chose Remove it" };
   };
   /** A refused push or pull request, shown under its step and told to Coder. */
   const pushRefused = (id, kind, g, reply) => {
@@ -8187,6 +8221,21 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (And a commit of Coder's own is made on the chat's branch, never on the default one.)
         if (onLocal && deps.localGh && typeof deps.beforeChange === "function" && /(^|[^\w.\/-])git\b[^\n;|&]*\scommit\b/.test(command)) { try { await deps.beforeChange(); } catch { /* the command still goes to its check */ } }
         if (!ask && onLocal && !c.rerun) { const pw = aiPushWhy(command); if (pw) ask = { kind: "push", paths: [], allow: [allowRunText(command)], why: pw, note: pw.replace(/\.$/, "").toLowerCase(), github: pw }; }
+        // SECRETS IN A COMMIT OR A PUSH (secretGate above, owner-approved 2026-12-19): a git commit's staged lines and a git push's
+        // commits are scanned before anything else may let the command run; a hit asks on the secret card in every mode, and
+        // "It's fine, continue" is this command's one-time Yes (the push card it would also have had included).
+        // (Local chats: the cloud's paused chats are left as they were.)
+        if (onLocal && !c.rerun && !c.monitor && !offered) {
+          const sc = await secretScan(command);
+          if (sc && sc.hits.length) {
+            const g = await secretGate(c.id, sc, command);
+            if (g.outcome === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
+            if (g.outcome === "time") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: no answer before Coder's time limit." }); reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
+            if (!g.go) { emit({ type: "result", id: c.id, code: -1, ran: false, output: String(g.shown || g.why).slice(0, 600) }); reply(g.why); continue; }
+            if (ask && ask.kind === "push") ask = null;
+            if (dec.verdict === "ask" && !dec.byRule) dec = { verdict: "allow", why: "", suggest: null };
+          }
+        }
         // PROTECTED-PATH WRITES IN AUTO, AND IN PLAN WHERE THE CHECKER REVIEWS COMMANDS (Bash docs pass 8; Claude Code's
         // protected paths: auto "Routed to the classifier, which decides"; plan "routed to the classifier when auto mode is
         // available during planning, and prompted when it isn't"): the checker judges one, told which paths it writes. One

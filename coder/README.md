@@ -3767,6 +3767,38 @@ connection the computer's own git is used (public repositories still clone) and 
 Repositories to open private repositories." A copy with uncommitted changes still refuses to switch branch. Needs a new
 desktop build. Tests: `test/gh-clone-token-1210.test.mjs`.
 
+## Secrets checked before a commit or a push (2026-12-19)
+
+Before Coder's own `git commit` or `git push` runs (Bash or PowerShell, any part of the command, `git -C dir` and a
+leading `cd dir &&` followed), and before `push_branch` / `pull_request` push, the lines they would add are scanned for
+secrets (`container/coder-commitscan.mjs`, called from `coder-agent.mjs` `secretScan` / `secretGate`). Free and local: the
+rules of `coder-secretscan.mjs` (the same high-confidence rules and private-key check used before memory writes), no model
+call. After Claude Code's security-guidance plugin, which checks each commit and push Claude makes through its Bash tool;
+the difference, by the owner's word: that plugin's commit review is a model review that never blocks, Coder's is a pattern
+scan that holds the command and asks.
+
+- **What is scanned (added lines only).** `git commit`: the staged diff (`git diff --cached`); with `-a`/`--all` or a
+  `git add` in the same command, the tracked changes too (`git diff HEAD`), and with `git add` the untracked files.
+  `git push`: every commit being pushed (`git log -p <upstream>..<ref>`, or `<ref> --not --remotes` with no upstream; a
+  named branch is used as the ref; `--delete` sends nothing). `push_branch` / `pull_request`: what the machine will commit
+  and the unpushed commits. At most 8 MB of diff, 500 commits, 500 untracked files.
+- **On a hit** the command doesn't run. The secret card (`tool: "secret_scan"`, drawn by `coder.js` `permLine` like the
+  other asks, floating, no white box) shows "Possible secret in this commit / push", each place as file:line · kind ·
+  the value masked (first 4 characters then `••••`; the value never reaches the page, the events or what Coder is told),
+  and two choices: **It's fine, continue** (this one command runs once; a push's own card is not shown again) and
+  **Remove it** (not run; Coder is told the places and to take the secret out, out of the unpushed commits for a push,
+  and run it again; the turn goes on). It asks in every mode, Auto and Bypass too (`strict`, `hooksMayAllow: false`, no
+  hooks, no checker). Where no one can answer (a scheduled run, a job from GitHub, a machine that cannot wait) it is
+  refused with a plain reason ("no one is here to say it is fine").
+- **False alarms left out.** Values that are plainly made up (EXAMPLE and similar words, `xxxx`, a run of one character,
+  `1234567`/`abcdefg`, fewer than 8 different characters); a private key shorter than 120 base64 characters; and in
+  example, sample, template, `.env.example`, test and fixture files a line that says it is fake or a value spelled in
+  words (`...KeyForTheWeather`, `SECRETVALUE123`). A real-looking key in a test or example file is still found. Measured
+  on this repository's history: 0 of the last 200 commits and 0 of all 867 commits in the checkout flagged (before the
+  test-file word check: 3 commits, 7 places, all made-up keys in `coder/test/`).
+
+Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; the card in the browser).
+
 ## GitHub automation for local GitHub chats (2026-12-10)
 
 Create PR, Auto-fix, @coder on a pull request, code review and GitHub-event Schedule tasks are back, for local GitHub

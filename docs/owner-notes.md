@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Secrets checked before Coder commits or pushes
+
+Copied from Claude Code's security-guidance plugin, which checks each commit and push. Before Coder runs `git commit` or
+`git push` (or pushes with push_branch / Create PR), the lines it would add are checked for keys and tokens with the free
+checker Coder already had for memory (no AI call, nothing paid). If one is found, nothing runs and a card asks you, in the
+same style as the other asks in the chat: the file and line, the kind of key, and the key hidden as its first 4 characters
+then ••••. "Remove it" tells Coder to take it out and try again; "It's fine, continue" lets that one commit or push run
+once. It asks in Auto too; in a scheduled task, with no one to answer, the commit or push is not run and Coder is told why.
+Made-up keys in examples and tests are left alone: on this repository's last 200 commits (and all 867 in the copy) it
+flagged nothing. One difference from Claude Code: its check is an AI review that never stops anything; ours is a free
+pattern check that stops and asks, as you asked. Screenshot of the card: shown in the chat. Tests: secret-commit-1219.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when
