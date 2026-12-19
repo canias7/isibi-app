@@ -14424,7 +14424,10 @@
     const { evs, running, open } = vmEvents(id);
     const cards = rcCards(evs, running).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
     if (!cards.length) return { error: wantPlan ? 'That chat has no plan waiting.' : 'That chat isn’t waiting for an approval.' };
-    const c = (pid && cards.find((x) => x.pid === pid)) || cards[0];
+    // (From the voice, only the step whose question the person heard: `pid`, "unheard" when none. Audit + live test 2026-12-18.)
+    if (pid === 'unheard') return { error: 'The person hasn’t heard this question yet. Tell them what it wants and ask, then pass their answer.' };
+    const c = pid ? cards.find((x) => x.pid === pid) : cards[0];
+    if (!c) return { error: 'That question was already answered. A new one is waiting: tell the person what it wants and ask again.' };
     // (VOICE'S YES, owner 2026-12-17: "yes and no and tell coder what to do different". Yes is the card's own one-time allow:
     // 'yes', or the card's only allow when it has no 'yes'. Never a "don't ask again": that stays on the Permissions page.)
     if (choice === 'yes' && !wantPlan) { const ch = (c.options || []).map((o) => o[0]); choice = ch.includes('yes') || !ch.length ? 'yes' : ch.find((x) => x !== 'no' && x !== 'claudeDir') || 'yes'; }
@@ -14478,7 +14481,7 @@
       if (ch !== 'allow_once' && ch !== 'deny' && ch !== 'deny_with_instruction') return { error: 'The answer is allow_once, deny or deny_with_instruction.' };
       return vmAnswer(id, ch === 'allow_once' ? 'yes' : 'no', false, words, pid);
     }
-    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000));
+    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000), String(a.pid || ''));
     if (op === 'open') {
       if (DESKTOP_VOICE.show) DESKTOP_VOICE.show().catch(() => {});
       if (!open) await openProject(id);

@@ -291,7 +291,7 @@
       for (const x of S.force.splice(0)) sendForce(x);
       for (const c of A.pre.take()) W.send({ type: "input_audio_buffer.append", audio: c });
       // (CODER'S REPORT, RETOLD: the newest news as material for the voice to say in its own words, never read out.)
-      if (news.length && !A.vad.talking()) W.ask({ type: "response.create", response: { instructions: L.retell(news[news.length - 1]) } });
+      if (news.length && !A.vad.talking()) askRetell(news[news.length - 1]);
       say("");
     };
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } onEvent(m); };
@@ -316,6 +316,7 @@
       S.aiBusy = true; S.askAt = 0; S.callsInResponse = false; S.dropAnon = false;
       S.resp = String((m.response && m.response.id) || "");
       // (The response xAI makes for a force_message line we just sent: that line is said in full, never cut.)
+      if (S.retellCard !== undefined) { S.respCard = S.retellCard && S.resp ? { resp: S.resp, ...S.retellCard } : null; S.retellCard = undefined; }
       if (S.forceNext > 0) { S.forceNext--; if (S.resp) S.forcedResp.add(S.resp); }
       // (Right after xAI's idle timer fired while no check-in may come: this answer is that check-in, cancelled.)
       else if (S.cancelIdle > 0) { S.cancelIdle = 0; if (S.resp) { S.dropResp.add(S.resp); W.send({ type: "response.cancel", response_id: S.resp }); } }
@@ -359,7 +360,7 @@
     if (t === "response.function_call_arguments.done") {
       S.calls++; S.callsInResponse = true;
       // (stop_updates is the overlay's own: no more progress lines for this task.)
-      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, m.arguments || "{}").catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
+      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}")).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
       remember("tool", m.name + " " + String(out).slice(0, 160));
       // (Coder now works on what the voice sent it: no check-in until its report comes back, and the progress clock starts.)
       if (BUSY_TOOLS.has(m.name) && !/"error"\s*:/.test(String(out))) { S.coderBusy = true; S.progN = 0; P.start(Date.now()); }
@@ -369,6 +370,10 @@
       // ("When several calls occur, return all outputs before sending response.create.")
       if (!S.calls && !S.aiBusy) { S.callsInResponse = false; W.ask({ type: "response.create" }); }
       return;
+    }
+    if (t === "response.done") {
+      const rd = m.response || {};
+      if (S.respCard && rd.id === S.respCard.resp) { if (rd.status === "completed") S.heardCard = { chat: S.respCard.chat, pid: S.respCard.pid }; S.respCard = null; }
     }
     if (t === "response.done") { S.aiBusy = false; S.rearmOff = true; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; W.ask({ type: "response.create" }); } return; }
     // (Cancelling an answer xAI had already finished, or a cut it doesn't need, isn't a problem for the person.)
@@ -440,7 +445,7 @@
       if (u) { W.send(u); S.rearmOff = false; }
       else if (S.rearmOff && !askHeld() && !S.aiBusy) { S.rearmOff = false; if (!mayCheckIn()) W.send(L.idleUpdate(null)); }
       // (News that came while the voice was busy, said now that it is quiet.)
-      if (S.reports.length && !busy && !A.vad.talking() && !askHeld()) { const news = S.reports.splice(0); W.ask({ type: "response.create", response: { instructions: L.retell(news[news.length - 1]) } }); }
+      if (S.reports.length && !busy && !A.vad.talking() && !askHeld()) { const news = S.reports.splice(0); askRetell(news[news.length - 1]); }
     }
     // (SPOKEN PROGRESS: due, and nobody is speaking: what Coder is doing now, in a short line.)
     if (S.open && P.due({ now: Date.now(), busy: A.vad.talking() || busy || S.force.length > 0 || S.reports.length > 0 })) progressUpdate();
@@ -470,8 +475,22 @@
     S.coderBusy = false; P.stop(); // (the picked chat answered, asks or failed: the person is the one awaited now)
     // (CODER'S REPORT, RETOLD, owner 2026-12-17: "talking naturally like summarizing". The report goes to the voice as
     // material in clear markers, L.retell; the voice says what happened in a sentence or three, the result first.)
-    if (W.ready && !S.aiBusy && !S.calls && !askHeld()) { W.ask({ type: "response.create", response: { instructions: L.retell(r) } }); return; }
+    if (W.ready && !S.aiBusy && !S.calls && !askHeld()) { askRetell(r); return; }
     S.reports.push(r); // (the line connects for it: an answer, approval or problem is retold, and the person can answer by voice)
+  }
+  // ONLY THE QUESTION THE PERSON HEARD (audit + live test 2026-12-18: the person answered alpha.txt on the card, Coder asked
+  // about beta.txt, and a "yes" said before the voice told of it allowed beta). A waiting step counts as heard once the voice
+  // has said its question to the end; the voice's answer_approval and approve_plan carry that step's id, and the page refuses
+  // any other.
+  function withHeard(name, argsText) {
+    if (name !== "answer_approval" && name !== "approve_plan") return argsText;
+    let a = {}; try { a = JSON.parse(argsText) || {}; } catch (e) { a = {}; }
+    const h = S.heardCard && S.heardCard.chat === S.target.chat ? S.heardCard.pid : "";
+    return JSON.stringify({ ...a, pid: h || "unheard" });
+  }
+  function askRetell(r) {
+    S.retellCard = r && r.kind === "needs" && r.card && r.card.pid ? { chat: String(r.chat || S.target.chat), pid: String(r.card.pid) } : null;
+    W.ask({ type: "response.create", response: { instructions: L.retell(r) } });
   }
   function say(text) { S.note = String(text || ""); $("note").textContent = S.note; }
   // ANOTHER CHAT NEEDS THE PERSON: the line above the bubble, and said once, exactly, with force_message (cheap, no answer).
