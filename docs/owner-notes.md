@@ -36,6 +36,8 @@ and Windows machines with the test buttons' suite "rules" before and after.
   menus and panels are greyed out too.
 - Voice: "allow" and "go on" count only when you spoke after the question. The voice window has to send when it last heard
   you; until it does, the voice can't answer those questions. Its stop now ends when you speak to it again or press Resume.
+- On a Mac, the buttons list now also asks apps built on Chrome (Slack, Discord, VS Code and other Electron apps) for their
+  page's buttons, so a Send button there can be found by name.
 - The numbers (2 minutes idle, 10 minutes in line, 3-second countdown, Esc twice within 0.8 s, 4,000 characters, 30 s look,
   300 buttons, 15 s a step) are in the users' guide (/docs, Computer control) and the README.
 

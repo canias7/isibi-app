@@ -230,18 +230,36 @@ function frontProcess(se) {
   try { var f = frontApp(); var q = se.applicationProcesses.whose({ unixId: f.pid }); if (q.length) return q[0]; } catch (e) { /* none */ }
   return null;
 }
+/** Chrome-based apps (Electron: Slack, Discord, VS Code…) build the list of a page's buttons only once something asks for it
+ *  (2026-12-19: on GitHub's real Mac a small Electron app's Send button wasn't in the list). Asked through AXManualAccessibility,
+ *  which those apps take; any other app ignores it. → true when it was set. */
+function askForWebList(pid) {
+  try {
+    ObjC.import("ApplicationServices");
+    var el = $.AXUIElementCreateApplication(pid);
+    return $.AXUIElementSetAttributeValue(el, $("AXManualAccessibility"), $.NSNumber.numberWithBool(true)) === 0;
+  } catch (e) { return false; }
+}
 function elements() {
   var se = Application("System Events");
   var p = frontProcess(se);
   if (!p) return { app: "", elements: [] };
   var front = p.name();
+  var asked = false;
+  try { asked = askForWebList(p.unixId()); } catch (e) { asked = false; }
+  var first = walk(p);
+  // (Once asked, such an app needs a moment to build it: one more walk then, as on Windows.)
+  if (asked && first.length < 12) { pause(0.6); var again = walk(p); if (again.length > first.length) first = again; }
+  return { app: front, elements: first };
+}
+function walk(p) {
   var roots = [];
   try { if (p.windows.length) roots.push(p.windows[0]); } catch (e) { /* none */ }
   try { roots.push(p.menuBars[0]); } catch (e) { /* none */ }
   var out = [];
   for (var r = 0; r < roots.length && out.length < 300; r++) {
     var spec = roots[r].uiElements;
-    for (var depth = 1; depth <= 7 && out.length < 300; depth++) {
+    for (var depth = 1; depth <= 9 && out.length < 300; depth++) {
       var roles, names, descs, pos, size;
       try { roles = flat(spec.role(), []); names = flat(spec.name(), []); descs = flat(spec.description(), []); pos = flat(spec.position(), []); size = flat(spec.size(), []); } catch (e) { break; }
       // (position and size are pairs: flat() opened them too, so they are read two by two.)
@@ -258,7 +276,7 @@ function elements() {
       spec = spec.uiElements;
     }
   }
-  return { app: front, elements: out };
+  return out;
 }
 
 var OPS = { frontApp: frontApp, windows: windows, appAt: function (o) { return appAt(o.x, o.y, Number(o.skip) || 0); }, activate: activate, click: click, drag: drag, scroll: scroll, key: key, type: type, openApp: openApp, hideApp: hideApp, elements: elements };
