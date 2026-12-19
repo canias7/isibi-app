@@ -30,6 +30,8 @@ const { bundledTools } = require("./tool-path");
 const { makeRemote, loginItem, startedHidden } = require("./remote");
 const { makeLauncherSetup } = require("./launcher-setup");
 const V = require("./voice");
+const { makeAccount } = require("./account");
+const SI = require("./voice-signin");
 const VL = require("./voice-logic");
 const VT = require("./voice-tools");
 const VB = require("./voice-board");
@@ -172,15 +174,29 @@ function coderClose() {
     if (coderState === "open") coderLogo = CW.logoAt(win.getNormalBounds());
   }
   coderState = CW.next(coderState, "close"); runHidden = true;
+  coderStop();
+  toVoice("voice:coder", coderView()); trayUpdate();
+}
+/** Coder's work stops (the chats' runners, its terminals and servers, the Browser pane) and its window goes. */
+function coderStop() {
   try { if (localRun) localRun.stopAll(); } catch { /* stopped */ }
   try { if (deskTools) deskTools.stopAll(); } catch { /* stopped */ }
   try { if (paneTools) paneTools.closeAll(); } catch { /* closed */ }
   const w = win; win = null;
   if (w && !w.isDestroyed()) { try { w.destroy(); } catch { /* gone */ } }
+}
+/** SIGNED OUT (stage 2, 2026-12-19): Coder's window and its work go, as with ✕, but it isn't "off": it opens again, as it was,
+ *  after the next sign-in. Its logo is hidden while the card shows. */
+function coderSignedOut() {
+  if (win && !win.isDestroyed()) coderSave();
+  coderStop();
+  coderLogo = null; coderState = "open";
   toVoice("voice:coder", coderView()); trayUpdate();
 }
 /** Coder's window again: where the logo is (`at`, screen points) or where it was; made again when Coder was off. */
 function coderOpen(at) {
+  // (Signed out: no Coder; the voice view and its sign-in card come up instead. Stage 2, 2026-12-19.)
+  if (!account().signedIn()) { voiceShow(); return; }
   const base = coderSaved || readState();
   const size = win && !win.isDestroyed() ? win.getNormalBounds() : { width: base.width, height: base.height };
   const logo = at || coderLogo;
@@ -545,7 +561,8 @@ app.whenReady().then(() => {
   // (THE VOICE VIEW IS THE APP, owner 2026-12-19: it opens at the start and stays; Coder's window opens in it, bottom right.
   //  Started hidden at login: Coder runs hidden, its logo showing.)
   if (runHidden) { coderState = "min"; }
-  createWindow();
+  // (SIGNED OUT, stage 2 2026-12-19: no Coder until the voice view's card has signed the person in.)
+  if (account().signedIn()) createWindow();
   voiceShow();
   trayUpdate();
   if (upd()) upd().start();
@@ -563,6 +580,9 @@ let pendingSignin = "";
 function signinBack(raw) {
   const id = signinIdOf(raw);
   if (!id) return;
+  // (THE VOICE VIEW'S CARD started it, stage 2 2026-12-19: this process takes the sign-in with the secret it kept, account.js.)
+  if (account().oauthWaiting()) { voiceShow(); accountClaim(id); return; }
+  if (!account().signedIn()) return;
   // (Coder closed with ✕ meanwhile: it opens again, with the sign-in. 2026-12-19.)
   if (!win) { pendingSignin = id; if (app.isReady()) showWin(); return; }
   win.loadURL(HOME + "#gf_oauth=" + id);
@@ -755,6 +775,47 @@ app.on("before-quit", () => { if (!voiceOpen) return; voiceOpen = false; try { c
 const fromVoice = (e) => !!voiceWin && !voiceWin.isDestroyed() && e.sender === voiceWin.webContents;
 const voiceOnly = (f) => (e, arg) => { if (!fromVoice(e)) throw new Error("not allowed"); return f(arg || {}); };
 const toVoice = (ch, v) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.webContents.send(ch, v); };
+
+// ── ONE SIGN-IN FOR THE WHOLE APP (owner, 2026-12-19: "the sign in will be through the voice, not through Coder"; stage 2;
+// account.js, voice-signin.js, voice-card.js) ── The voice view's card signs in; this process keeps the session (encrypted with
+// the system's keychain), the voice gets its token with it, and Coder's page is handed it (preload.js `account`). Signing out,
+// wherever it happens, signs out everywhere: Coder's window goes and the card comes back.
+let accountCtl = null;
+const account = () => accountCtl || (accountCtl = makeAccount({ server: HOME, file: path.join(app.getPath("userData"), "account.bin"), fs, safeStorage: require("electron").safeStorage, fetchFn: (u, o) => fetch(u, o), onChange: accountChanged }));
+/** The page is told of every change (a renewed token, signed in, signed out); signed out, Coder goes and the card shows. */
+function accountChanged(kind) {
+  try { if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send("account:changed", account().pageSession()); } catch { /* gone */ }
+  if (kind === "out") { coderSignedOut(); toVoice("voice:account", account().view()); }
+}
+/** Signed in by the card: the voice view is told, with the one greeting (by first name when known), and Coder opens. */
+async function accountIn() {
+  const name = await account().loadName().catch(() => "");
+  toVoice("voice:account", { ...account().view(), greet: SI.greeting(SI.firstName(name)) });
+  runHidden = false; coderState = "open";
+  coderOpen();
+}
+async function accountClaim(id) {
+  const r = await account().oauthClaim(id);
+  if (r.ok) await accountIn(); else toVoice("voice:account", { ...account().view(), error: r.error });
+}
+const accountOnly = (f) => voiceOnly(async (o) => { const r = await f(o); if (r && r.ok && account().signedIn() && f.signsIn) await accountIn(); return r; });
+const signsIn = (f) => Object.assign(f, { signsIn: true });
+ipcMain.handle("account:sendCode", accountOnly((o) => account().sendCode(String(o.email || "").slice(0, 300))));
+ipcMain.handle("account:resend", accountOnly(() => account().resend()));
+ipcMain.handle("account:back", accountOnly(() => account().back()));
+ipcMain.handle("account:verify", accountOnly(signsIn((o) => account().verify(String(o.code || "").slice(0, 20)))));
+// (Google or GitHub: the provider's page in the computer's browser, which comes back through gofarther://; the card waits.)
+ipcMain.handle("account:oauth", accountOnly((o) => { const r = account().oauthStart(String(o.provider || "")); if (r.url) { shell.openExternal(r.url); return { ok: true, waiting: true, provider: r.provider }; } return r; }));
+ipcMain.handle("account:cancel", accountOnly(() => account().oauthCancel()));
+ipcMain.handle("account:signOut", accountOnly(() => account().signOut()));
+// (The card's small print: the Terms and the Privacy Policy, in the computer's browser.)
+ipcMain.on("account:legal", (e, which) => { if (fromVoice(e) && (which === "terms" || which === "privacy")) shell.openExternal(HOME + which); });
+// (Typing in the card: the voice view takes the keyboard. It is shown without taking it, so the person's other apps keep it.)
+ipcMain.on("account:focus", (e) => { if (fromVoice(e)) { try { voiceWin.focus(); } catch { /* gone */ } } });
+// (Coder's page: the session, a renewal, signing out. Only gofarther.dev's own pages in Coder's window: links.js fromAppFrame.)
+ipcMain.handle("account:page", allowed(() => account().pageSession()));
+ipcMain.handle("account:pageRefresh", allowed(async (refused) => { await account().refresh(String(refused || "")); return account().pageSession(); }));
+ipcMain.handle("account:pageSignOut", allowed(() => account().signOut()));
 /** The picked chat's waiting news (its approval, its answer, its failure), each said as it comes. */
 async function voiceOwn(line) {
   if (!line) return null;
@@ -784,31 +845,29 @@ async function voiceTake() { const out = []; for (const l of voiceReports.take()
 // (The overlay's asks.)
 ipcMain.handle("voice:state", voiceOnly(async () => {
   await voiceReady;
-  return { settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...(compSet().get().mode !== "none" ? VOICE_COMPUTER_DEFS : []), ...VT.XAI_TOOLS], pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: voiceNote, mac: process.platform === "darwin", coder: coderView(), update: updateStatus() };
+  return { settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...(compSet().get().mode !== "none" ? VOICE_COMPUTER_DEFS : []), ...VT.XAI_TOOLS], pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: voiceNote, mac: process.platform === "darwin", coder: coderView(), update: updateStatus(), account: account().view() };
 }));
 ipcMain.handle("voice:set", voiceOnly((o) => voiceSet().set(o)));
 // (A paid line only while the bubble is open: a token asked after it closed, or that arrives after, is refused. Audit 2026-12-18.)
 const VOICE_CLOSED = { error: "Voice mode is closed." };
-const VOICE_CODER_OFF = "Coder is off. Click its logo to open it, then talk.";
-/** Coder's page is up (its sign-in gives the voice its token). */
-const pageReady = () => !!win && !win.isDestroyed() && !win.webContents.isLoading() && isAppRoute(win.webContents.getURL());
+const VOICE_SIGNED_OUT = "Sign in to start talking.";
+// (STAGE 2, 2026-12-19: the voice asks Coder's Worker for its own token with the app's sign-in (account.js), no longer through
+//  Coder's page, so it talks while Coder is closed too.)
 ipcMain.handle("voice:token", voiceOnly(async (o) => {
   if (!voiceOpen) return VOICE_CLOSED;
-  // (2026-12-19: the voice view opens with the app, before Coder's page has loaded: it waits for the page, up to 15 s. While
-  //  Coder is off there is no page and so no token: said plainly.)
-  for (let i = 0; i < 60 && coderState !== "off" && !pageReady(); i++) await new Promise((r) => setTimeout(r, 250));
-  if (coderState === "off") return { error: VOICE_CODER_OFF };
-  const t = await voicePage.ask("session", { model: voiceSet().get().voiceModel });
+  if (!account().signedIn()) return { error: VOICE_SIGNED_OUT, signin: true };
+  const t = await account().call("/api/coder/voice/session", { model: voiceSet().get().voiceModel });
   if (!voiceOpen) return VOICE_CLOSED;
   // (No internet, 2026-12-18: said as such, not as a sign-in problem.)
-  if (!t || !t.token) { let online = true; try { online = require("electron").net.isOnline(); } catch { /* unknown */ } return online ? t || { error: "Open Go Farther and sign in to use voice mode." } : { error: VL.NET_LOST }; }
-  return { ...t, context: voiceContext(Array.isArray(o.history) ? o.history : voiceTx().get(), { resume: o.resume === true }), terms: voiceTerms() };
+  if (!t || !t.token) { let online = true; try { online = require("electron").net.isOnline(); } catch { /* unknown */ } return online && !(t && t.offline) ? { error: (t && t.error) || "Voice couldn't connect. Try again." } : { error: VL.NET_LOST }; }
+  return { token: t.token, expiresAt: t.expiresAt, url: t.url, model: t.model, ...(t.maxSeconds ? { maxSeconds: t.maxSeconds } : {}), context: voiceContext(Array.isArray(o.history) ? o.history : voiceTx().get(), { resume: o.resume === true }), terms: voiceTerms() };
 }));
 // (heardAt: when the overlay last heard the person finish speaking, for computer control's allow_app and resume_computer:
 // computer-tools.js makeVoiceComputer. 2026-12-19.)
 ipcMain.handle("voice:tool", voiceOnly((o) => { voiceHeardAt = Number(o && o.heardAt) || 0; return voiceOpen ? voiceTools.run(String(o.name || ""), String(o.args || "{}")) : JSON.stringify(VOICE_CLOSED); }));
-ipcMain.handle("voice:tts", voiceOnly((o) => voicePage.ask("tts", { text: String(o.text || "").slice(0, 600), voice: voiceSet().get().voice, speed: voiceSet().get().speed })));
-ipcMain.handle("voice:sample", voiceOnly((o) => voicePage.ask("sample", { voice: String(o.voice || "") })));
+// (A spoken line and a voice's ▶ sample: from Coder's Worker with the app's sign-in too, stage 2.)
+ipcMain.handle("voice:tts", voiceOnly((o) => account().call("/api/coder/voice/tts", { text: String(o.text || "").slice(0, 600), voice: voiceSet().get().voice, speed: voiceSet().get().speed })));
+ipcMain.handle("voice:sample", voiceOnly((o) => account().call("/api/coder/voice/sample", { voice: String(o.voice || "") })));
 // (A right-side pill changed: the picked chat's own setting, nobody else's.)
 ipcMain.handle("voice:setPick", voiceOnly(async (o) => { const r = await voiceAppTool("change_settings", { model: o.model, effort: o.effort, mode: o.mode }); return r && r.ok ? voicePickView(await voicePickFor(voiceTarget.chat)) : r; }));
 // (The picker: the Recent list now, and a switch picked by click or ⌘N / ⌘1–⌘5.)

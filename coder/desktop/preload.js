@@ -32,6 +32,15 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   securityKey: {
     get: (o) => ipcRenderer.invoke("key:get", { origin: String((o && o.origin) || ""), request: o && typeof o.request === "object" ? o.request : {} }),
   },
+  // ONE SIGN-IN FOR THE WHOLE APP (stage 2, 2026-12-19; account.js): the app signs in from the voice view and hands this page
+  // the same session; the page asks here for a renewal (only the app renews) and to sign out (everywhere), and is told of
+  // every change. No renewal token is ever handed to the page.
+  account: {
+    get: () => ipcRenderer.invoke("account:page"),
+    refresh: (refused) => ipcRenderer.invoke("account:pageRefresh", String(refused || "")),
+    signOut: () => ipcRenderer.invoke("account:pageSignOut"),
+    onChange: (fn) => { if (typeof fn === "function") ipcRenderer.on("account:changed", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },
+  },
   // (UPDATES moved to the voice view's menu, owner 2026-12-19: they belong to Go Farther, not Coder. With no `update` here the
   //  page's own update item, update-item.js, stays hidden in the app.)
   // WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): pending() is { version, fixed, new } once after the app's version

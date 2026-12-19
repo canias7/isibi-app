@@ -63,7 +63,10 @@
     coderBusy: false, progN: 0, asked: 0, inSpeech: false, spokeSinceDone: false, expectIdle: 0,
     // (Coder in the voice view, 2026-12-19: its state, its logo's place and glow, its window's place; the app's update.)
     coder: { state: "open", glow: "", logo: null, rect: null }, update: { state: "none" },
+    // (The app's sign-in, stage 2 2026-12-19: signed out, the sign-in card shows and nothing listens or connects.)
+    account: { signedIn: true },
   };
+  const signedIn = () => !S.account || S.account.signedIn !== false;
 
   // ── DRAWING ──
   function pill(id, label, extra = "") { return '<button type="button" class="pill' + extra + '" data-pill="' + id + '" aria-haspopup="true" aria-expanded="' + (S.menu === id) + '">' + label + "</button>"; }
@@ -753,7 +756,7 @@
   });
   document.addEventListener("keydown", (e) => {
     // (The picker's keys, as its menu shows them: ⌘N New chat, ⌘1–⌘5 the Recent chats; Ctrl on Windows.)
-    if (S.open && (S.mac ? e.metaKey : e.ctrlKey) && !e.altKey) {
+    if (S.open && signedIn() && (S.mac ? e.metaKey : e.ctrlKey) && !e.altKey) {
       const k = String(e.key || "").toLowerCase();
       if (k === "n") { e.preventDefault(); switchTo(""); return; }
       if (/^[1-5]$/.test(k)) { const c = S.chats.filter((x) => x && x.chat)[Number(k) - 1]; if (c) { e.preventDefault(); switchTo(c.chat); } return; }
@@ -838,6 +841,7 @@
       S.chats = Array.isArray(st.chats) ? st.chats : []; S.terms = Array.isArray(st.terms) ? st.terms : []; S.mac = st.mac !== false;
       if (st.coder) S.coder = st.coder;
       if (st.update) S.update = st.update;
+      if (st.account) S.account = st.account;
     }
     const h = app ? await app.history().catch(() => []) : [];
     if (stale()) return;
@@ -847,7 +851,9 @@
     S.coderBusy = false; S.progN = 0; P.stop(); S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.expectIdle = 0;
     S.resp = ""; S.forced = new Set(); S.forcedResp = new Set(); S.forceNext = 0; S.cut = new Map(); S.dropResp = new Set(); S.dropAnon = false; S.tx = new Map();
     document.body.classList.add("on");
-    drawControls(); drawTranscript();
+    drawControls(); drawTranscript(); drawAccount();
+    // (Signed out: the card, and no microphone or line until signed in. accountChanged starts them.)
+    if (!signedIn()) return;
     await startAudio();
     if (seq !== openSeq || !S.open) return;
     const waiting = app ? await app.reports().catch(() => []) : [];
@@ -862,6 +868,44 @@
     hangUp(); stopAudio();
     if (app) app.saveHistory(S.history).catch(() => {});
   }
+  // ── SIGNED IN OR OUT (stage 2, 2026-12-19; voice-card.js, account.js) ──
+  function drawAccount() {
+    const out = !signedIn();
+    document.body.classList.toggle("signin", out);
+    if (window.VoiceCard) { if (out) window.VoiceCard.show(); else window.VoiceCard.hide(); }
+  }
+  /** The app signed in or out (or the browser's sign-in didn't finish: `error`). Signed in, the card goes, the microphone
+   *  starts, and the voice greets the person once; signed out, the line hangs up, the microphone stops and the card shows. */
+  async function accountChanged(v) {
+    if (!v || typeof v !== "object") return;
+    const was = signedIn();
+    S.account = v;
+    drawAccount();
+    if (v.error && !v.signedIn && window.VoiceCard) window.VoiceCard.failed(v.error);
+    if (!v.signedIn && was) { hangUp(); stopAudio(); P.stop(); S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.coderBusy = false; greetHide(); drawControls(); return; }
+    if (v.signedIn && !was && S.open) {
+      drawControls();
+      if (v.greet) greet(v.greet);
+      await startAudio();
+      if (!S.open || !signedIn()) return;
+      const waiting = app ? await app.reports().catch(() => []) : [];
+      for (const r of waiting || []) report(r);
+    }
+  }
+  // THE ONE GREETING (owner, 2026-12-19): "Hi Chris, you're in. What are we working on today?", shown under the wave's line
+  // with the voice's name and said once with a short spoken line (xAI's text to speech, not a voice connection).
+  let greetTimer = null;
+  function greetHide() { clearTimeout(greetTimer); const g = $("greet"); if (g) { g.hidden = true; g.classList.remove("fade"); g.innerHTML = ""; } }
+  function greet(text) {
+    const g = $("greet"); if (!g) return;
+    g.innerHTML = "<small>" + esc(L.voiceName(S.settings.voice)) + "</small>" + esc(text);
+    g.hidden = false; g.classList.remove("fade");
+    remember("ai", text);
+    clearTimeout(greetTimer);
+    greetTimer = setTimeout(() => { g.classList.add("fade"); greetTimer = setTimeout(greetHide, 700); }, 9000);
+    if (app && app.tts) app.tts(text).then((r) => playClip(r)).catch(() => false);
+  }
+
   makeWave();
   requestAnimationFrame(frame);
   if (app) {
@@ -872,9 +916,10 @@
     app.onTarget((p) => targeted(p));
     app.onAlert((a) => { if (S.open) alerted(a); });
     if (app.onCoder) app.onCoder((c) => { if (c) { S.coder = c; drawCoder(); } });
+    if (app.onAccount) app.onAccount((v) => { accountChanged(v); });
     if (app.onUpdate) app.onUpdate((u) => { if (u) { S.update = u; if (!hasUpdate() && (S.pin === "update" || S.hov === "update")) { S.pin = ""; S.hov = ""; } drawRail(); } });
     app.onSettings((s) => { if (s) { S.settings = { ...S.settings, ...s }; W.line.setAlways(!!S.settings.alwaysConnected); drawControls(); } });
   }
   // (For pictures of the overlay with no app behind it, and its test: a state set and a still frame drawn; audio heard.)
-  window.VoiceOverlay = { S, drawCoder, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawWave(t); } };
+  window.VoiceOverlay = { S, drawCoder, accountChanged, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawAccount(); drawWave(t); } };
 })();

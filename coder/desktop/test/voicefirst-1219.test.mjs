@@ -147,7 +147,9 @@ test("VF1-6 the voice while Coder is off: what needs Coder says so; open_coder o
   const main = read("main.js");
   assert.match(main, /if \(name === "open_coder"\) \{ const was = coderState; coderOpen\(\);/);
   assert.match(main, /coderOff: \(\) => coderState === "off",/);
-  assert.match(main, /if \(coderState === "off"\) return \{ error: VOICE_CODER_OFF \};/, "no token without Coder's page: said plainly");
+  // (Stage 2, 2026-12-19: the voice's token no longer comes through Coder's page, so it talks while Coder is off too.)
+  assert.doesNotMatch(main, /VOICE_CODER_OFF/);
+  assert.match(main, /const t = await account\(\)\.call\("\/api\/coder\/voice\/session", \{ model: voiceSet\(\)\.get\(\)\.voiceModel \}\);/);
 });
 
 test("VF1-7 updates are Go Farther's: the page gets no update bridge (its item stays hidden); the voice view gets the status", () => {
@@ -155,7 +157,7 @@ test("VF1-7 updates are Go Farther's: the page gets no update bridge (its item s
   assert.doesNotMatch(pre, /update: \{/);
   assert.match(vpre, /updateInstall: \(\) => ipcRenderer\.invoke\("voice:updateInstall"\)/);
   assert.match(vpre, /onUpdate: on\("voice:update"\)/);
-  assert.match(main, /coder: coderView\(\), update: updateStatus\(\) \};/);
+  assert.match(main, /coder: coderView\(\), update: updateStatus\(\), account: account\(\)\.view\(\) \};/);
   // The page's item draws nothing with no bridge.
   const box = { hidden: false, innerHTML: "x", addEventListener() {} };
   const g = { document: { readyState: "complete", getElementById: () => null }, window: {} };
