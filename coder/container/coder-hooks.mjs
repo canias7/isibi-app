@@ -878,7 +878,8 @@ export function hookResult(event, run, hook = {}) {
   // (Stop and TaskCompleted: exit 2, nothing on stdout and a missing file in stderr (`No such file` or `can't open`,
   // in any case, the reference's two words: sh says "can't open" for a script it can't open) is a hook that never ran: non-blocking.)
   if (code === 2 && (event === "Stop" || event === "SubagentStop" || event === "TaskCompleted") && !stdout.trim() && /No such file|can't open/i.test(stderr)) return { kind: "error", json: null, text: "", reason: "", notice: "Failed with non-blocking status code: " + firstErr };
-  if (code === 2) return { kind: "block", json: badShape(event, json) ? null : json, text: "", reason: cap(stderr.trim()), notice: "", ...(/\n$/.test(stderr) ? { stderrNl: true } : {}) };
+  // (`stderrNl`, not enumerable so the result's shape is unchanged: whether stderr ended with a new line, for pluginNote.)
+  if (code === 2) return Object.defineProperty({ kind: "block", json: badShape(event, json) ? null : json, text: "", reason: cap(stderr.trim()), notice: "" }, "stderrNl", { value: /\n$/.test(stderr) });
   if (bad) return fail("failed", notJson(bad)) || { kind: "error", json: null, text: "", reason: "", notice: notJson(bad) };
   // (An answer naming another event is no answer: Claude Code's hookEventName check.)
   const wrong = wrongEvent(event, json);
