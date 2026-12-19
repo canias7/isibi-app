@@ -17,20 +17,16 @@
 //      and sent feedback coder-feedback/... (each names a person's uid).
 // It keeps: Coder's app-wide config (KEEP: the push key pair coder/push/vapid.json), any loose file at the top of coder/,
 // coder-shared/'s sub-folders (2026-12-18: the voice samples coder-shared/voice-samples/, made by coder-voice-live.mjs and
-// paid to make again, are app-wide), a share record that can't be read or names no account, and every key outside
+// paid to make again, are app-wide), the marks of accounts deleted from the app (coder/deleted/, 2026-12-19), a share record that can't be read or names no account, and every key outside
 // coder/, coder-shared/ and coder-feedback/ (the old app's site files are never listed).
 //
 // PUBLIC LOGS (2026-12-18): the workflow's log is public, so nothing printed holds a full uid, a chat id, a page link, an
 // invite token or any other key's secret part: counts, bytes, shortened uids (shortUid) and masked keys (maskKey) only.
 
-export const PREFIXES = ["coder/", "coder-shared/", "coder-feedback/"];
-/** App-wide config: not about a person, kept. */
-export const KEEP = new Set(["coder/push/vapid.json"]);
-/** Coder's own top-level folders under coder/: everything in them is per person (keyed by uid, email, login or repo). */
-export const PERSON_DIRS = new Set(["review", "people", "push", "logins", "signin-codes", "signin-sends", "page-links", "page-invites", "page-wakes", "trigger-hooks", "trigger-gh", "trigger-due", "running-jobs", "background-watch", "autofix-watch", "cron-due", "github-jobs", "github-threads", "github-branches", "gh-auto-repos", "gloopy-hooks", "gloopy-due", "oauth", "fly-machines", "fly-spares"]);
-
-/** A share record at the top of coder-shared/ (sub-folders such as voice-samples/ are app-wide, kept). */
-export const SHARED_RECORD = /^coder-shared\/[^/]+\.json$/;
+// (The list of what an account's data is, and what is kept, is in src/coder-account-scope.mjs since 2026-12-19: the desktop
+// app's own "Delete account" uses the same list for one account. Re-exported here for this script's tests.)
+import { PREFIXES, KEEP, PERSON_DIRS, SHARED_RECORD, DELETED_DIR } from "./src/coder-account-scope.mjs";
+export { PREFIXES, KEEP, PERSON_DIRS, SHARED_RECORD, DELETED_DIR };
 
 /** A uid (or any id) as printed in a public log: its start only. */
 export const shortUid = (uid) => (String(uid).length > 8 ? String(uid).slice(0, 8) + "…" : String(uid));
@@ -44,7 +40,7 @@ export function maskKey(key) {
   const p = String(key).split("/");
   if (p[0] === "coder-shared" || p[0] === "coder-feedback") return p.length > 2 ? p.slice(0, -1).join("/") + "/…" : p[0] + "/…";
   if (p[0] !== "coder" || p.length < 3) return p.length > 1 ? p[0] + "/…" : "…";
-  if (PERSON_DIRS.has(p[1])) return "coder/" + p[1] + "/…";
+  if (PERSON_DIRS.has(p[1]) || p[1] === DELETED_DIR) return "coder/" + p[1] + "/…";
   return ["coder", shortUid(p[1]), ...(p.length > 3 ? [shortUid(p[2])] : []), ...p.slice(p.length > 3 ? 3 : 2)].join("/");
 }
 
@@ -55,6 +51,7 @@ export function classify(key) {
   if (key.startsWith("coder-feedback/")) return { category: "coder-feedback" };
   const p = key.split("/");
   if (p[0] !== "coder" || p.length < 3 || !p[1]) return null; // a loose file at the top of coder/, or not Coder's
+  if (p[1] === DELETED_DIR) return null; // (a deleted account's mark: kept, so it can't sign in again; 2026-12-19)
   if (PERSON_DIRS.has(p[1])) return { category: "coder/" + p[1] };
   return { category: "person folders", uid: p[1] };
 }

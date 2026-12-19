@@ -33,6 +33,7 @@
 //   GET  /api/coder/projects/:id/state?since=n   new chat lines; when the turn ends,
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
+import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { reviewMdScope } from "../container/coder-reviewmd.mjs";
 import { profileRoute } from "./coder-profile.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
@@ -41,6 +42,7 @@ import { resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { hookFactsFor } from "./coder-hookfacts.mjs";
 import { parseGoalCmd, goalAfter } from "../container/coder-goal.mjs";
 import { loopTurn, localLoop } from "../container/coder-loop.mjs";
+import { secScanTurn } from "../container/coder-secscan.mjs";
 import { pickModel, CODER_MODELS } from "../container/coder-model.mjs";
 import { recordedSystem } from "../container/coder-compact.mjs";
 import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut, mergeMemoryFiles, mergeMemoryIndex } from "../container/memory-files.mjs";
@@ -108,15 +110,24 @@ export function savedEffort(saved) {
 export const CHECKIN_MIN = Object.freeze([5, 10, 30, 60]);
 export const BG_HOURS = [2, 4, 8, 12, 24], DISK_GIB = [0, 1, 2, 5, 10, 20], MEM_GIB = [0, 1, 2, 4, 8];
 /**
- * COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js keeps the same rules and enforces them): "none" (off, the default),
- * "limited" (the apps listed, any other asks first) or "full" (any app), and the blocked apps, never used. A setting with no
- * blocked list gets the starting one; an empty list stays empty (the person removed them all).
+ * COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js keeps the same rules and enforces them; the voice's only since
+ * 2026-12-19): "none" (off), "limited" (the default since 2026-12-19: the apps listed, any other asks first) or "full" (any
+ * app), exactly one (anything else is "limited"), and the blocked apps, never used. A setting with no blocked list gets the
+ * starting one; an empty list stays empty (the person removed them all). `v`: the defaults a saved list has seen; one saved
+ * before version 2 gets the investing, trading and crypto apps added once (COMPUTER_BLOCKED_V2), never again after.
  */
 export const COMPUTER_MODES = Object.freeze(["none", "limited", "full"]);
-export const COMPUTER_BLOCKED = Object.freeze(["1Password", "Bitwarden", "LastPass", "Dashlane", "KeePassXC", "Keychain Access", "Passwords", "Credential Manager", "PayPal", "Venmo", "Cash App", "Chase", "Bank of America", "Wells Fargo", "Capital One", "Revolut", "Monzo"]);
+export const COMPUTER_DEFAULTS_VERSION = 2;
+export const COMPUTER_BLOCKED_V2 = Object.freeze(["Robinhood", "Coinbase", "Kraken", "Binance", "eToro", "Webull", "Interactive Brokers", "IBKR", "Trader Workstation", "Fidelity", "Schwab", "E*TRADE", "TD Ameritrade", "thinkorswim", "Ledger Live", "Exodus", "MetaMask"]);
+export const COMPUTER_BLOCKED = Object.freeze(["1Password", "Bitwarden", "LastPass", "Dashlane", "KeePassXC", "Keychain Access", "Passwords", "Credential Manager", "PayPal", "Venmo", "Cash App", "Chase", "Bank of America", "Wells Fargo", "Capital One", "Revolut", "Monzo", ...COMPUTER_BLOCKED_V2]);
 const compApp = (x) => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) : "");
 const compApps = (list) => { const out = [], seen = new Set(); for (const x of Array.isArray(list) ? list : []) { const a = compApp(x); if (!a || seen.has(a.toLowerCase())) continue; seen.add(a.toLowerCase()); out.push(a); if (out.length >= 100) break; } return out; };
-export const computerPref = (c) => { const s = c && typeof c === "object" && !Array.isArray(c) ? c : {}; return { mode: COMPUTER_MODES.includes(s.mode) ? s.mode : "none", apps: compApps(s.apps), blocked: Array.isArray(s.blocked) ? compApps(s.blocked) : [...COMPUTER_BLOCKED] }; };
+export const computerPref = (c) => {
+  const s = c && typeof c === "object" && !Array.isArray(c) ? c : {};
+  let blocked = Array.isArray(s.blocked) ? compApps(s.blocked) : [...COMPUTER_BLOCKED];
+  if (Array.isArray(s.blocked) && !(Number(s.v) >= COMPUTER_DEFAULTS_VERSION)) blocked = compApps([...blocked, ...COMPUTER_BLOCKED_V2]);
+  return { mode: COMPUTER_MODES.includes(s.mode) ? s.mode : "limited", apps: compApps(s.apps), blocked, v: COMPUTER_DEFAULTS_VERSION };
+};
 export function prefsOf(saved) {
   const s = saved && typeof saved === "object" ? saved : {};
   return {
@@ -153,6 +164,9 @@ export function prefsOf(saved) {
     useAutoModeDuringPlan: s.useAutoModeDuringPlan !== false,
     // (Claude Code's bashEditDiffEnabled, a user setting: show the files a command changed in every mode.)
     bashEditDiffEnabled: s.bashEditDiffEnabled === true,
+    // ("Security review after each turn", the owner, 2026-12-19: Claude Code's security-guidance end-of-turn review, one extra
+    // call to the chat's model after a turn that changed code. Off unless turned on. container/coder-secreview.mjs.)
+    secReview: s.secReview === true,
     // ("Use the browser by default": Claude Code's Chrome "Enabled by default"; the browser tools are always loaded. 2026-11-30.)
     browserDefault: s.browserDefault === true,
     // (Claude Code's askUserQuestionTimeout: how long an unanswered question card waits before it goes on by itself.)
@@ -214,6 +228,7 @@ export function prefsChange(saved, body) {
   if ("showClearContextOnPlanAccept" in b && typeof b.showClearContextOnPlanAccept !== "boolean") return { error: "The clear-context choice on a plan is on or off." };
   if ("useAutoModeDuringPlan" in b && typeof b.useAutoModeDuringPlan !== "boolean") return { error: "Using Auto's checker in Plan is on or off." };
   if ("bashEditDiffEnabled" in b && typeof b.bashEditDiffEnabled !== "boolean") return { error: "bashEditDiffEnabled is true or false." };
+  if ("secReview" in b && typeof b.secReview !== "boolean") return { error: "The security review after each turn is on or off." };
   if ("browserDefault" in b && typeof b.browserDefault !== "boolean") return { error: "Using the browser by default is on or off." };
   if ("askTimeout" in b && !ASK_TIMEOUT_VALUES.includes(b.askTimeout)) return { error: "Question auto-continue is one of " + ASK_TIMEOUT_VALUES.join(", ") + "." };
   if ("autoMemoryEnabled" in b && typeof b.autoMemoryEnabled !== "boolean") return { error: "Auto memory is on or off." };
@@ -222,12 +237,12 @@ export function prefsChange(saved, body) {
   if ("mcpOutputTokens" in b && !(Number.isInteger(b.mcpOutputTokens) && b.mcpOutputTokens >= 1000 && b.mcpOutputTokens <= 1000000)) return { error: "The largest connector answer is a whole number of tokens from 1,000 to 1,000,000." };
   if ("computer" in b && (!b.computer || typeof b.computer !== "object" || Array.isArray(b.computer) || !COMPUTER_MODES.includes(b.computer.mode) || ("apps" in b.computer && !Array.isArray(b.computer.apps)) || ("blocked" in b.computer && !Array.isArray(b.computer.blocked)))) return { error: "Computer control is none, limited or full, with lists of apps." };
   if ("instructionFiles" in b && !INSTRUCTION_FILE_VALUES.includes(b.instructionFiles)) return { error: "Project instructions is one of " + INSTRUCTION_FILE_VALUES.join(", ") + "." };
-  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, hookScriptCheck: "hookScriptCheck" in b ? b.hookScriptCheck : now.hookScriptCheck, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, useAutoModeDuringPlan: "useAutoModeDuringPlan" in b ? b.useAutoModeDuringPlan : now.useAutoModeDuringPlan, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens, computer: "computer" in b ? computerPref({ ...now.computer, ...b.computer }) : now.computer }, ...(warnings.length ? { warnings } : {}) };
+  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, hookScriptCheck: "hookScriptCheck" in b ? b.hookScriptCheck : now.hookScriptCheck, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, useAutoModeDuringPlan: "useAutoModeDuringPlan" in b ? b.useAutoModeDuringPlan : now.useAutoModeDuringPlan, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, secReview: "secReview" in b ? b.secReview : now.secReview, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens, computer: "computer" in b ? computerPref({ ...now.computer, ...b.computer }) : now.computer }, ...(warnings.length ? { warnings } : {}) };
 }
 /** What Coder's machine is given of them with each message. */
 /** The account's choices a local turn is given (local-setup; container/coder-local.mjs ACCOUNT_PREFS): no autoMemoryOff since 2026-12-16. */
-export const LOCAL_ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff"]);
-export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, checkinMin: p.checkinMin, ...(p.netReads === "allow" ? { netReads: "allow" } : {}), ...(p.outsideReadsAsk ? {} : { outsideReadsOff: true }), ...(p.hookScriptCheck ? {} : { hookScriptCheckOff: true }), ...(p.useAutoModeDuringPlan ? {} : { planChecksOff: true }), ...(p.autoOff ? { autoOff: true } : {}), ...(p.chatSendMax !== CHAT_SEND_MAX_DEF ? { chatSendMax: p.chatSendMax } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.codeMode ? { codeMode: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}), ...(p.skillListingMaxDescChars !== 1536 ? { skillListingMaxDescChars: p.skillListingMaxDescChars } : {}), ...(p.mcpOutputTokens !== 25000 ? { mcpOutputTokens: p.mcpOutputTokens } : {}) }; };
+export const LOCAL_ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff", "secReview"]);
+export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, checkinMin: p.checkinMin, ...(p.netReads === "allow" ? { netReads: "allow" } : {}), ...(p.outsideReadsAsk ? {} : { outsideReadsOff: true }), ...(p.hookScriptCheck ? {} : { hookScriptCheckOff: true }), ...(p.useAutoModeDuringPlan ? {} : { planChecksOff: true }), ...(p.autoOff ? { autoOff: true } : {}), ...(p.chatSendMax !== CHAT_SEND_MAX_DEF ? { chatSendMax: p.chatSendMax } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.codeMode ? { codeMode: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.secReview ? { secReview: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}), ...(p.skillListingMaxDescChars !== 1536 ? { skillListingMaxDescChars: p.skillListingMaxDescChars } : {}), ...(p.mcpOutputTokens !== 25000 ? { mcpOutputTokens: p.mcpOutputTokens } : {}) }; };
 /** The owner's auto mode rules as Coder's machine takes them (Claude Code's autoMode block), or null. */
 export const machineAutoMode = (saved) => { const a = autoModeSetting(prefsOf(saved).autoMode); return a.ok && a.value ? a.value : null; };
 /** The owner's hooks as Coder's machine takes them (`{ hooks, disableAllHooks }`), or null. */
@@ -537,7 +552,7 @@ export const LOCAL_REVIEW_COMMENT_TEXT = " Then post the findings that survived 
 export function slashTurn(text, { local = false } = {}) {
   const reviews = local ? LOCAL_REVIEWS : REVIEWS;
   const t = String(text || "").trim();
-  const m = /^\/(init|review|code-review|security-review|team-onboarding|loop|proactive|doctor|checkup)(?:\s+([\s\S]*))?$/i.exec(t);
+  const m = /^\/(init|review|code-review|security-review|security-scan|team-onboarding|loop|proactive|doctor|checkup)(?:\s+([\s\S]*))?$/i.exec(t);
   if (!m) return null;
   // /loop (Claude Code's bundled skill, 2026-11-29; container/coder-loop.mjs): a fixed interval through cron_create, else self-paced.
   // /proactive: "Alias: `/proactive`" (code.claude.com/docs/en/commands, /loop row).
@@ -548,6 +563,9 @@ export function slashTurn(text, { local = false } = {}) {
   if (cmd === "init") return { label, text: INIT_TEXT + (more ? "\n\nThe owner added: " + more : "") };
   if (cmd === "doctor" || cmd === "checkup") return doctorTurn(more, label);
   if (cmd === "team-onboarding") return { label, text: ONBOARDING_TEXT + (more ? "\n\nThe owner added: " + more : "") };
+  // (/security-scan, 2026-12-19: the whole project, read-only: container/coder-secscan.mjs. Only a local chat's runner
+  // enforces read-only (runCoder's secScan), so it is a local chat's command only; cloud chats are paused.)
+  if (cmd === "security-scan") return local ? { label, text: secScanTurn(more), secScan: true } : null;
   if (cmd === "security-review") return { label, text: reviews.security.text + (more ? "\n\nThe owner added: " + more : "") };
   const comment = /(?:^|\s)--comment(?=\s|$)/.test(more);
   if (comment) more = more.replace(/(?:^|\s)--comment(?=\s|$)/g, " ").trim();
@@ -1851,6 +1869,9 @@ export async function handleCoder(request, env, ctx, deps) {
   // (Remembered so the owner can share a page with this account by email or username: group B, 2026-11-30.)
   await rememberPerson(bucket, user).catch(() => {});
 
+  // DELETE YOUR OWN ACCOUNT (owner, 2026-12-19; src/coder-account-delete.mjs): the desktop app's Profile → Delete account,
+  // with "DELETE" typed. Only this signed-in account's own data; it can't sign in again afterwards.
+  if (parts[0] === "account" && parts[1] === "delete" && parts.length === 2) return accountDeleteRoute(request, env, bucket, user, { fetchFn });
   // VOICE DICTATION (2026-12-01; src/coder-voice.mjs): a recording in, its text out (Workers AI Whisper); never kept.
   if (parts[0] === "transcribe" && parts.length === 1) return transcribeRoute(request, env, bucket, uid, url);
   // VOICE MODE IN THE DESKTOP APP (2026-12-17; src/coder-voice-live.mjs): a client secret for one connection to xAI's voice
@@ -2443,7 +2464,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const mp = machinePrefs(saved), prefs = {};
       for (const kk of LOCAL_ACCOUNT_PREFS) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
       const account = { hooks: machineHooks(saved), prefs };
-      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), ...((await feedbackOff(bucket, uid)) ? { feedbackOff: true } : {}), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
+      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), ...((await feedbackOff(bucket, uid)) ? { feedbackOff: true } : {}), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}), ...(turn.secScan ? { secScan: true } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
     }
     // (A GET of its connectors is answered, 2026-12-16: the Suggested connectors card's list and its query's matches; a local
     // turn's connectors are the account's, as this chat's record has them. Refused, the card waited for good.)

@@ -1,0 +1,78 @@
+name: make signing key
+
+# THE KEY THE AGENT'S CODE IS SIGNED WITH (2026-12-19; coder/desktop/agent-signing-key.js, coder/make-agent-bundle.mjs).
+# Makes an Ed25519 key pair inside this run and saves the PRIVATE half straight into the repository secret
+# AGENT_SIGNING_KEY, where the deploy reads it to sign the agent's code. Nobody sees the private half: it is never printed,
+# never uploaded as a download, and is wiped from the machine at the end. Only the PUBLIC half is shown, in the run's
+# summary, to be put into the desktop app.
+#
+# Why no download: this repository is public, and a public repository's run downloads can be fetched by anyone signed in
+# to GitHub, so a private key must never be one. GitHub's own token for a run can't write secrets, so this run uses a
+# short-lived token the owner makes for it (the secret AGENT_KEY_WRITER: "Secrets: read and write" on this repository
+# only), which the owner deletes afterwards. Steps in plain English: "Signed agent updates" in coder/README.md.
+#
+# A key that is already there is never replaced unless the box says REPLACE (apps that carry the old public key would
+# then refuse every update until they get the new one).
+
+on:
+  workflow_dispatch:
+    inputs:
+      replace:
+        description: "Leave empty. Only to replace a key you already have: type REPLACE"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: make-signing-key
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Make the key pair; save the private half as the secret AGENT_SIGNING_KEY; show the public half
+        env:
+          GH_TOKEN: ${{ secrets.AGENT_KEY_WRITER }}
+          REPLACE: ${{ inputs.replace }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          if [ -z "$GH_TOKEN" ]; then
+            say "::error::The secret AGENT_KEY_WRITER is not set. Make the short-lived token first (coder/README.md, \"Signed agent updates\", step 1 and 2), then run this again."
+            exit 1
+          fi
+          names=$(gh secret list --repo "$REPO" --json name -q '.[].name') || { say "::error::The token in AGENT_KEY_WRITER can't read this repository's secrets. It needs \"Secrets: read and write\" on this repository."; exit 1; }
+          if printf '%s\n' "$names" | grep -qx AGENT_SIGNING_KEY && [ "$REPLACE" != "REPLACE" ]; then
+            say "::error::AGENT_SIGNING_KEY already exists, so nothing was changed. To replace it, run this again with REPLACE in the box."
+            exit 1
+          fi
+          umask 077
+          d=$(mktemp -d)
+          trap 'shred -u "$d/private.pem" 2>/dev/null || rm -f "$d/private.pem"; rm -rf "$d"' EXIT
+          openssl genpkey -algorithm ed25519 -out "$d/private.pem"
+          openssl pkey -in "$d/private.pem" -pubout -out "$d/public.pem"
+          # (The pair works: a line signed with the private half checks out with the public half.)
+          node -e 'const c=require("node:crypto"),fs=require("node:fs");const t=Buffer.from("check");const s=c.sign(null,t,c.createPrivateKey(fs.readFileSync(process.argv[1])));if(!c.verify(null,t,c.createPublicKey(fs.readFileSync(process.argv[2])),s))process.exit(1)' "$d/private.pem" "$d/public.pem"
+          gh secret set AGENT_SIGNING_KEY --repo "$REPO" < "$d/private.pem"
+          {
+            echo "## The signing key is made"
+            echo
+            echo "The private half was saved as the secret **AGENT_SIGNING_KEY** (nobody saw it). From the next deploy on, the agent's code is signed."
+            echo
+            echo "**The public half** (safe to share; send it to Claude to put into the desktop app):"
+            echo
+            echo '```'
+            cat "$d/public.pem"
+            echo '```'
+            echo
+            echo "**Now:**"
+            echo "1. Copy the public key above and send it to Claude."
+            echo "2. Delete the secret AGENT_KEY_WRITER (Settings, Secrets and variables, Actions)."
+            echo "3. Delete the token itself on GitHub (your picture, Settings, Developer settings, Personal access tokens, Fine-grained tokens)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Done: AGENT_SIGNING_KEY saved. The public key is in this run's summary."

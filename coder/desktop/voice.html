@@ -14,6 +14,10 @@ body.on .dark{opacity:1}
    lines fading toward the top; the wave turns white. */
 .dark2{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .45s ease;background:linear-gradient(to top,rgba(0,0,0,.97) 0,rgba(0,0,0,.92) 25%,rgba(0,0,0,.75) 45%,rgba(0,0,0,.35) 60%,rgba(0,0,0,0) 72%)}
 body.on.tr .dark2{opacity:1}
+/* The menu on the left gets its own soft shade from the left edge (owner, 2026-12-19), as the bottom has. */
+.darkl{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .45s ease;background:linear-gradient(to right,rgba(0,0,0,.7) 0,rgba(0,0,0,.45) 60px,rgba(0,0,0,.18) 130px,rgba(0,0,0,0) 220px)}
+body.on.rail-l .darkl,body.on.rail-r .darkr{opacity:1}
+.darkr{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .45s ease;background:linear-gradient(to left,rgba(0,0,0,.7) 0,rgba(0,0,0,.45) 60px,rgba(0,0,0,.18) 130px,rgba(0,0,0,0) 220px)}
 body.on.tr .dark{opacity:0}
 .tx{position:fixed;left:50%;bottom:284px;transform:translateX(-50%);width:600px;max-height:44vh;overflow-y:auto;display:none;flex-direction:column;gap:14px;scrollbar-width:none;-webkit-mask-image:linear-gradient(to top,#000 0,#000 60%,rgba(0,0,0,.35) 100%);mask-image:linear-gradient(to top,#000 0,#000 60%,rgba(0,0,0,.35) 100%)}
 .tx::-webkit-scrollbar{display:none}
@@ -52,11 +56,11 @@ body.on .stage{opacity:1;transform:none}
 .slider input{width:100%;margin-top:10px;accent-color:#f2f2f2}
 /* ONE CHAT AT A TIME (owner-approved mockup, 2026-12-17: scratchpad voice/pick.html, ?v=plain, chats, alert, newchat): the
    picker pill "Talking in <chat>" just above the wave, its menu above it, and another chat's "needs you" line above that. */
-.top{position:fixed;left:0;right:0;bottom:0;height:0;opacity:0;transform:translateY(16px);transition:opacity .35s ease,transform .35s ease}
+.top{position:fixed;left:0;right:0;bottom:0;height:0;z-index:3;opacity:0;transform:translateY(16px);transition:opacity .35s ease,transform .35s ease}
 body.on .top{opacity:1;transform:none}
-.cp{position:fixed;left:50%;bottom:196px;transform:translateX(-50%)}
+.cp{position:fixed;right:60px;bottom:168px}
 .cp .pill{font-size:14px;gap:5px}.cp .pill .dim{color:rgba(255,255,255,.5)}
-.cm{position:fixed;left:50%;bottom:236px;transform:translateX(-50%);background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px;width:308px;box-sizing:border-box;color:#eee;font:500 14px/1.2 inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.cm{position:fixed;right:60px;bottom:208px;background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px;width:308px;box-sizing:border-box;color:#eee;font:500 14px/1.2 inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 .cm[hidden],.al[hidden],.ask[hidden]{display:none}
 .cm .row{display:flex;align-items:center;padding:7px 10px;border-radius:8px;cursor:pointer}
 .cm .row:hover{background:rgba(255,255,255,.08)}.cm .row.on{background:rgba(255,255,255,.12)}
@@ -65,18 +69,119 @@ body.on .top{opacity:1;transform:none}
 .cm .k{color:rgba(255,255,255,.4);font-size:11px;margin-left:auto;padding-left:10px;white-space:nowrap}
 .cm .hd{color:rgba(255,255,255,.45);font-size:11px;padding:6px 10px 3px}
 .cm hr{border:0;border-top:1px solid rgba(255,255,255,.12);margin:4px 6px}
-.al{position:fixed;left:50%;bottom:238px;transform:translateX(-50%);display:flex;align-items:center;gap:7px;height:32px;box-sizing:border-box;padding:0 13px;border-radius:999px;background:rgba(10,10,10,.8);color:#f2f2f2;font:500 14px/1 inherit;border:1px solid rgba(255,190,90,.45);box-shadow:0 0 16px rgba(0,0,0,.6);white-space:nowrap}
+.al{position:fixed;right:60px;bottom:210px;display:flex;align-items:center;gap:7px;height:32px;box-sizing:border-box;padding:0 13px;border-radius:999px;background:rgba(10,10,10,.8);color:#f2f2f2;font:500 14px/1 inherit;border:1px solid rgba(255,190,90,.45);box-shadow:0 0 16px rgba(0,0,0,.6);white-space:nowrap}
 .al i{width:7px;height:7px;border-radius:50%;background:#f5b040;display:block}
 .al .go{border:0;background:transparent;color:rgba(255,255,255,.55);font:500 12px/1 inherit;margin-left:4px;padding:0;cursor:pointer}
 .al .go:hover{color:#fff}
 body.picking .al{display:none}
 .ask{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:760px;color:rgba(255,255,255,.8);font:500 13px/1.35 inherit;text-shadow:0 1px 3px #000}
 .ask .pill{height:28px;font-size:13px}
+/* THE MENU ON THE LEFT (owner-approved mockup A, 2026-12-19; rearranged the same day): the eye, Voice, Screen control in a
+   column; Voice's panel on hover, kept by a click, and a row's own panel beside it. The microphone and the Transcript are
+   round buttons at the bottom, left of the wave (#left). */
+.rail{position:fixed;z-index:5;left:24px;top:50%;transform:translate(-8px,-50%);opacity:0;transition:opacity .35s ease,transform .35s ease;font:500 14px/1.3 inherit;color:#f2f2f2}
+body.on .rail{opacity:1;transform:translate(0,-50%)}
+.rail .rc{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:16px;background:rgba(10,10,10,.78);border:1px solid rgba(255,255,255,.14);box-shadow:0 0 18px rgba(0,0,0,.6)}
+.rb{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#ddd;background:transparent;border:0;cursor:pointer;padding:0}
+.rb svg{width:18px;height:18px}
+.rb:hover,.rb.pin{background:rgba(255,255,255,.1)}
+.rb.on{background:rgba(255,255,255,.9);color:#111}
+.rb.off{background:rgba(120,20,20,.85);color:#fff}
+.rail .rc{cursor:grab}body.dragging .rail .rc,body.dragging .rail .rb{cursor:grabbing}
+.rail .sep{height:1px;background:rgba(255,255,255,.12);margin:2px 6px}
+.rp{position:absolute;left:66px;top:0;min-width:250px;box-sizing:border-box;background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:10px;color:#eee;font:500 14px/1.2 inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.rp .hd{color:rgba(255,255,255,.45);font-size:12px;padding:6px 10px}
+.rp .it{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 10px;border-radius:10px;cursor:pointer}
+.rp .it:hover{background:rgba(255,255,255,.08)}.rp .it.is-on{background:rgba(255,255,255,.14)}
+.rp .vl{max-height:300px;overflow-y:auto}
+.rp .vl::-webkit-scrollbar{width:6px}.rp .vl::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:3px}
+.rp.slider{width:240px;padding:14px 16px;bottom:auto}
+.rp.flip{left:auto;right:66px}
+/* The Voice panel's three rows (owner, 2026-12-19): Voice, Speed, Volume with their values; a row's own panel opens beside it. */
+.rp.rs{min-width:200px;padding:6px}
+.rp .rw{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;cursor:pointer}
+.rp .rw:hover,.rp .rw.on{background:rgba(255,255,255,.1)}
+.rp .rw .v{margin-left:auto;color:rgba(255,255,255,.55)}
+.rp .rw .gt{color:rgba(255,255,255,.45);font-size:16px;line-height:1}
+.rp.sub,.rp.sub.flip{left:0;top:0;right:auto}
+.rp.slider .row{display:flex;justify-content:space-between;color:rgba(255,255,255,.5);font-size:11px;margin-top:8px}
+.rp.slider input{width:100%;margin-top:10px;accent-color:#f2f2f2}
+/* The eye (owner, 2026-12-19): everything goes but the eye itself, wave and shades too; the talk goes on. The eye can then be
+   dragged anywhere on the screen; a click without dragging brings everything back. */
+body.hid .rail .rb:not(.eye),body.hid .rail .sep{display:none}
+body.hid #right,body.hid #cp,body.hid #cm,body.hid #al,body.hid .stage,body.hid .tx,body.hid .dark,body.hid .dark2,body.hid .darkl,body.hid .darkr{visibility:hidden;opacity:0}
+body.hid .rail .rc{background:transparent;border-color:transparent;box-shadow:none;padding:0}
+body.hid .rail .rb.eye{background:rgba(10,10,10,.85);border:1px solid rgba(255,255,255,.18);box-shadow:0 0 14px rgba(0,0,0,.6);cursor:grab}
+body.hid .rail{transition:opacity .35s ease}
+/* THE VOICE VIEW IS THE APP (owner, 2026-12-19): one ✕ at the top right quits Go Farther. */
+.quit{position:fixed;top:16px;right:16px;z-index:6;opacity:0;transition:opacity .35s ease}
+body.on .quit{opacity:1}
+.quit svg{width:14px;height:14px}
+/* CODER'S LOGO (owner, 2026-12-19): a plain black rounded square with the white Coder mark, no ring, no label; a soft green glow
+   while Coder runs hidden (–), a soft light red one when it is off (✕). A click opens Coder; it can be dragged anywhere. */
+.clogo{position:fixed;z-index:4;width:48px;height:48px;border-radius:12px;background:#000;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;border:0;transition:box-shadow .3s ease}
+.clogo[hidden]{display:none}
+.clogo svg{width:30px;height:30px}
+.clogo.green{box-shadow:0 0 14px 3px rgba(74,222,128,.45),0 0 32px 8px rgba(74,222,128,.18)}
+.clogo.red{box-shadow:0 0 14px 3px rgba(252,165,165,.5),0 0 32px 8px rgba(252,165,165,.2)}
+body.dragging-logo .clogo{cursor:grabbing}
+/* Coder's window keeps its own look: the shading leaves a hole where it is. */
+body.chole .dark,body.chole .dark2,body.chole .darkl,body.chole .darkr{mask-image:linear-gradient(#000,#000),linear-gradient(#000,#000);mask-size:100% 100%,var(--cw) var(--ch);mask-position:0 0,var(--cx) var(--cy);mask-repeat:no-repeat;mask-composite:exclude}
+/* THE UPDATE ICON (owner, 2026-12-19): only while an update is there, downloading or ready; a small dot on it. */
+.rb.upd{position:relative}
+.rb.upd i{position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 6px rgba(74,222,128,.7)}
+.rp .uh{padding:9px 10px;color:#fff;white-space:nowrap}
+.rp .ub{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;cursor:pointer}
+.rp .ub:hover{background:rgba(255,255,255,.1)}
+.rp .ub.busy{cursor:default;color:rgba(255,255,255,.7)}.rp .ub.busy:hover{background:transparent}
+body.hid .quit,body.hid .clogo{visibility:hidden;opacity:0}
 .note{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);color:rgba(255,255,255,.55);font:500 12px inherit;white-space:nowrap}
-</style></head>
+/* SIGN-IN IN THE VOICE VIEW (owner-approved mock-ups, 2026-12-19; voice first, stage 2): signed out, a dark card in the middle
+   over the desktop; the menu, the bottom controls, "Talking in" and Coder are hidden and the wave dimmed; the quitting ✕ stays. */
+body.signin #rail,body.signin #left,body.signin #right,body.signin #cp,body.signin #cm,body.signin #al,body.signin #ask,body.signin .clogo,body.signin .tx,body.signin .greet{visibility:hidden}
+body.signin .wave{opacity:.35}
+body.signin .dark2,body.signin .darkl,body.signin .darkr{opacity:0}
+.sicard{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:9;width:380px;box-sizing:border-box;padding:26px 26px 22px;border-radius:20px;background:rgba(14,14,14,.9);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 70px rgba(0,0,0,.55);color:#f2f2f2;font:400 14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;text-align:center;-webkit-user-select:text;user-select:text}
+.sicard[hidden]{display:none}
+.sicard .lg{width:44px;height:44px;border-radius:12px;background:#000;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;border:1px solid rgba(255,255,255,.12)}
+.sicard h1{font-size:21px;font-weight:600;line-height:1.2;margin:0 0 6px}
+.sicard .sub{color:rgba(255,255,255,.6);margin:0 0 18px;overflow-wrap:anywhere}
+.sicard form{margin:0}
+.sicard .bt{display:flex;width:100%;align-items:center;justify-content:center;gap:10px;height:42px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#f2f2f2;margin:0 0 10px;font:500 14px/1 inherit;cursor:pointer;padding:0 14px;box-sizing:border-box}
+.sicard .bt:hover{background:rgba(255,255,255,.11)}
+.sicard .bt.pr{background:#f2f2f2;color:#111;border-color:#f2f2f2}
+.sicard .bt.pr:hover{background:#fff}
+.sicard .bt:disabled{opacity:.6;cursor:default}
+.sicard .or{display:flex;align-items:center;gap:10px;color:rgba(255,255,255,.4);font-size:12px;margin:6px 0 12px}
+.sicard .or:before,.sicard .or:after{content:"";flex:1;height:1px;background:rgba(255,255,255,.12)}
+.sicard .in{display:block;width:100%;box-sizing:border-box;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);padding:0 14px;color:#f2f2f2;font:400 14px inherit;margin:0 0 10px;outline:none;text-align:left}
+.sicard .in::placeholder{color:rgba(255,255,255,.45)}
+.sicard .in:focus{border-color:rgba(255,255,255,.45)}
+.sicard .fine{color:rgba(255,255,255,.4);font-size:11px;margin:10px 0 0}
+.sicard .fine a{color:rgba(255,255,255,.6);text-decoration:underline;cursor:pointer}
+.sicard .code{display:flex;gap:8px;justify-content:center;margin:4px 0 12px}
+.sicard .cb{width:42px;height:50px;box-sizing:border-box;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#f2f2f2;text-align:center;font:600 22px inherit;padding:0;outline:none;caret-color:transparent}
+.sicard .cb:focus{border-color:#f2f2f2}
+.sicard .err{min-height:0;margin:0 0 10px;color:#fca5a5;font-size:12.5px;line-height:1.35}
+.sicard .err:empty{display:none}
+.sicard .err.ok{color:rgba(255,255,255,.65)}
+.sicard .gone{margin:-8px 0 16px;color:rgba(255,255,255,.85);font-size:13px}
+.sicard .lk{display:flex;justify-content:center;gap:18px;margin-top:6px}
+.sicard .lk button{border:0;background:transparent;color:rgba(255,255,255,.6);font:400 12px inherit;cursor:pointer;padding:2px}
+.sicard .lk button:hover{color:#fff}
+/* The voice's one greeting after signing in, under the wave's controls' line: the voice's name, then its words. */
+.greet{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:3;max-width:640px;color:#fff;font:400 17px/1.4 inherit;text-shadow:0 1px 3px #000,0 0 14px #000;text-align:center;transition:opacity .6s ease}
+.greet[hidden]{display:none}
+.greet small{display:block;color:rgba(255,255,255,.5);font-size:11px;margin-bottom:4px}
+.greet.fade{opacity:0}
+</style>
+<!-- (The panels as little floating tabs, owner 2026-12-19: voice-panels.css, with voice-panels.js.) -->
+<link rel="stylesheet" href="voice-panels.css"></head>
 <body>
 <div class="dark"></div>
 <div class="dark2"></div>
+<div class="darkl"></div>
+<div class="darkr"></div>
 <div class="tx" id="tx" data-hit role="log" aria-label="Transcript" aria-live="polite"></div>
 <div class="top">
   <div class="al" id="al" data-hit role="status" hidden></div>
@@ -84,6 +189,10 @@ body.picking .al{display:none}
   <div class="cp" id="cp" data-hit></div>
   <div class="ask" id="ask" data-hit hidden></div>
 </div>
+<div class="rail" id="rail" data-hit></div>
+<button type="button" class="pill icon quit" id="quit" data-hit data-quit title="Quit Go Farther" aria-label="Quit Go Farther"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<button type="button" class="clogo" id="clogo" data-hit hidden title="Open Coder" aria-label="Open Coder"><svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M30 34L14 50l16 16"/><path d="M42 70l16-40"/><path d="M66 70h20"/></svg></button>
+<div class="greet" id="greet" role="status" hidden></div>
 <div class="stage" id="stage">
   <div class="side l" id="left" data-hit></div>
   <div class="wave" id="wave" aria-hidden="true"></div>
@@ -91,5 +200,9 @@ body.picking .al{display:none}
   <div class="note" id="note" role="status"></div>
 </div>
 <script src="voice-logic.js"></script>
+<script src="coder-window.js"></script>
+<script src="voice-panels.js"></script>
+<script src="voice-signin.js"></script>
 <script src="voice-overlay.js"></script>
+<script src="voice-card.js"></script>
 </body></html>
