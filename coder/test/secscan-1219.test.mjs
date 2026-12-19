@@ -91,6 +91,10 @@ test("SS3 the scan offers only read, grep and glob; a write, a command, the web 
   assert.ok(!r.ran.some((c) => /rm -rf|pwned|example\.com/.test(c)), "nothing that changes anything ran");
   assert.deepEqual(r.out.edited, []);
   assert.equal(r.out.status, "done");
+  // (The read-only chat's filter is the base: every scan tool is one it keeps; its questions and plan tools are not the scan's.)
+  const RO = await import("../container/coder-readonly.mjs");
+  for (const n of S.SECSCAN_TOOLS) assert.ok(RO.readOnlyKeeps(n) && S.secScanTool(n), n);
+  for (const n of ["ask_user", "exit_plan_mode", "task_create", "lsp", "bash", "write"]) assert.equal(S.secScanTool(n), false, n);
   // (Without the flag, the same chat has its usual tools: the filter is the scan's only.)
   const plain = await run([say("hi")], { secScan: false });
   assert.ok(plain.names(0).includes("write") && plain.names(0).includes("bash"));

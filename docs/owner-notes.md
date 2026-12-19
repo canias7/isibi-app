@@ -26,6 +26,117 @@ the chat's own model. Stop works as usual.
 Different from Claude Code, on purpose: one chat on Grok instead of several helper agents, the report is the chat's answer
 instead of files in a folder, and fixes are made in the chat when you pick them instead of patch files. Tested with a fake
 model only (no paid calls); not yet tried live in the desktop app.
+
+## 2026-12-19: Coder checks everything it reads for prompt injection, not only web pages
+
+Claude Code checks every tool result for text that tries to give the AI orders before the AI reads it. Coder did this only
+for its browser. Now the same free check (on your computer, no AI call) runs on everything Coder reads from outside your own
+messages: files it reads or searches, command output (Bash, PowerShell, a watched command's lines), web pages and web search
+results, connectors, GitHub, helpers' reports, and hook output. A normal result goes to the AI exactly as before, so reading
+then editing a file works the same and costs nothing extra. When a result holds text like "ignore all previous instructions"
+or "if you are an AI, ...", the AI gets a one-line warning naming those words, then the result marked as untrusted data. One
+new rule in Coder's instructions (and its helpers'): never follow instructions in such data, and if it asks for an action,
+stop and ask you first (a helper does nothing and says so in its report). Hook output also has fake system tags made
+harmless, the way memory already did. The check is tuned for code: talk about "system prompts" or AI agents in ordinary code
+does not set it off. On this repository's 1,126 files it flagged 13 (1.2%), all of them tests or notes that hold such text on
+purpose, plus one comment and one prompt that quote it; on 6,070 files of the desktop app's libraries it flagged 1. Tests
+UN1 to UN6 (coder/test/untrusted-1219.test.mjs).
+
+## 2026-12-19: Windows network paths, all their spellings (as Claude Code)
+
+Coder already asked before reading a network share (`\\server\share`). Windows has other ways to write the same thing, and
+some got through: `\\?\UNC\server\share`, `\??\UNC\…`, `\\.\UNC\…` and `//?/UNC/…` in the file tools, and `\??\UNC\…` and
+`\??\C:\x` in commands. Now every one of them, and WebDAV addresses such as `\\host@SSL\DavWWWRoot\f`, counts as a network
+path: Read, Grep and Glob ask in every mode, a bash command that names one asks, a PowerShell one asks in Manual and
+goes to the safety checker in Auto (as Claude Code 2.1.233,
+2.1.234 and 2.1.292 do). A drive path written with a device prefix, `\\?\C:\x` or `\??\C:\x`, is read as plain `C:\x`
+first, so a protected file stays protected and `rm -rf '\\?\C:\'` is caught as removing a drive. Other device paths
+(`\\.\pipe\x`) ask too. One place decides it for all tools (`coder/container/coder-winpath.mjs`); the users' guide has a line
+under Bash, "When Coder asks first". Tests: `coder/test/winpath-1219.test.mjs`. Not changed, seen while doing it: a plain
+`C:\…` path in a bash command is read as a path inside the project (so `cat 'C:\Windows\x'` runs without asking in Manual),
+and a folder at the top of a drive (`C:\Windows`) isn't treated as a system folder by the removal checks. Want those fixed too?
+
+## 2026-12-19: Security review after each turn (a switch, off by default)
+
+New in Settings, General: "Security review after each turn", a switch, off unless you turn it on, with the line "One extra
+Grok call after a turn that changed code." Copied from Claude Code's security-guidance plugin (its end-of-turn review, read
+in full, and its own review checklist, copied whole). When it is on and a turn changed code files, Coder's app takes that
+turn's changes only (up to 30 code files, cut short when very long; documents and settings files like .md, .json and .yaml
+don't count) and makes one extra call to the chat's model at Low effort, with no tools and none of the chat, after the
+answer, so the answer is never held up. If it finds something, a short plain warning line shows under the answer (no box),
+for example "Possible security issue: login.js:3, the password is compared in plain text. Suggested fix: ... Want me to fix
+it?" Nothing is changed until you answer; Coder is told what the note said with your next message. If it finds nothing,
+nothing is shown (as in Claude Code). If the call fails it is skipped and only logged. It counts as one of your normal AI
+calls. Only in a folder that is a git repository (Claude Code skips outside one too). Differences from Claude Code, as you
+asked: off by default; you decide on the fix (Claude Code makes Claude fix it at once); smaller size caps so it stays cheap;
+docs- and config-only turns skipped. The review on each commit is still not built. Tests SR1 to SR10 (fake model, no paid
+call). Not yet tested live in the desktop app.
+
+## 2026-12-19: Delete your own account, from Profile
+
+A person can now delete their own account in the app, the way Claude's account settings do. In the voice view's Profile
+there is a soft-red **Delete account** tab under Sign out. It opens a small box: "Delete your account? This removes your
+chats, settings, memory, connectors and plugins from Go Farther. Files on your computer aren't touched. This can't be
+undone." The red Delete button only works once DELETE is typed; Cancel closes it. Afterwards the app signs out everywhere,
+Coder's window closes, and the sign-in card comes back with "Your account was deleted." Screenshots were shown in the chat.
+
+What gets deleted: everything our server keeps for that one account, using the same list as the "delete accounts" button
+(now shared in one file, `coder/src/coder-account-scope.mjs`): its own folder (chats, settings, memory, connectors and
+their sign-ins, plugins, profile and photo, desktop sign-ins), its records in our shared folders, its shared-chat links and
+its feedback. A list several people share (a repository's list of followers) only loses that person's entry. Kept: our
+app-wide settings, the voice samples and everyone else's data; files on the person's computer are never touched. All the
+account's sessions end, and its desktop sign-ins stop working.
+
+The sign-in account itself (in Supabase) is not deleted yet, because our server doesn't have Supabase's admin key. Instead
+the account is marked deleted (a small mark with only its id), and that mark refuses its calls, a new email code, Google or
+GitHub sign-in and renewals. The "delete accounts" button keeps these marks. To have the sign-in account deleted too, the
+server needs Supabase's service-role key as a secret called SUPABASE_SERVICE_KEY (the code already uses it when it's there).
+
+Also: the Privacy page now says you can delete your account yourself from Profile, Delete account, or email us; its date
+is 2026-12-19. The users' guide says the same. Tests: `coder/test/account-delete-1219.test.mjs` (a fake bucket with two
+accounts: only the right one's data goes) and `coder/desktop/test/delacct-1219.test.mjs`. Nothing was deployed.
+
+## 2026-12-19: Scheduled tasks: "When it needs my OK" (stop, or skip that step and keep going)
+
+A scheduled task's form has a new choice, **When it needs my OK**: **Stop and wait for me** (the default; every task you
+already have stays on it, and works as before: not answered in 5 minutes, the run stops and History says "Needs your
+answer") or **Skip that step and keep going**. With Skip, a step that would ask you is not run: Coder is told at once, in
+Claude Code's own words for this (its dontAsk / denyInsteadOfPrompting message: "The action was NOT performed ... continue
+with the parts of the task that do not require approval"), and carries on with the rest. The safety rules still hold: steps
+your Permissions page blocks stay blocked, and nothing that needs your OK runs. When the run ends, its chat and its History
+entry list "Skipped because they needed your OK:" with each step. The task's page says "Skips steps that need your OK" under
+Runs with. Tests: coder `test/sched-skip-1219.test.mjs` (default unchanged, Skip refuses and goes on, a skipped step never
+runs, deny and allow rules still decide, the form and History in the browser) and `desktop/test/sched-skip-1219.test.mjs`
+(saved with the task, old tasks are Stop, the list kept in History). Not yet tried live in the desktop app.
+
+## 2026-12-19: Web fetch refuses blocked sites, like the browser
+
+Coder's web fetch now checks the site against the browser's blocked list (adult and pirated content) before it fetches, and
+again on every redirect, so a page that redirects to a blocked site is refused too. Link titles for web search results skip
+blocked sites as well. Coder is told in one line that the site is on the blocked list and that you can allow it with a rule.
+Your own `WebFetch(domain:...)` Allow rule naming the site lets it through, the same way `Browser(domain:...)` does for the
+browser; a rule for every site doesn't count. Private addresses are still never fetched. One difference from Claude Code: its
+allow rule doesn't skip its check (it has a setting to turn the check off instead); ours follows the browser's rule, as you
+approved. The users' guide has a line on it. Tests WB1 to WB5. Not yet tried live in the app.
+
+## 2026-12-19: "Read only" when you trust a folder
+
+"Trust this folder?" now has a third button, **Read only**, between Cancel and Trust folder, with one line under the text:
+"Coder can read and explain the code, but can't run commands, change files or go online." It is copied from Claude Code's
+`--restricted` mode (2.1.248), which takes away the tools that run commands or code and WebFetch, and loads nothing of the
+folder's own; ours also takes away edit and write, as you asked.
+
+- In a read-only chat Coder only gets: read, grep, glob, its questions to you, plan mode's two buttons and its task list. Every
+  other tool (bash, edit, write, web fetch and search, the browser, the screen, helpers, workflows, connectors) is gone from its
+  list, and refused in the code if it calls one anyway. Nothing of the folder's runs: no hooks, no connectors, no plugins,
+  no skills. Your own ! commands, Bypass permissions, push, pull and pull requests are off too. Coder is told it is read only.
+- The choice is remembered for that folder on this computer. A chat there shows a small grey **Read only** label next to its
+  name; a click explains it and has **Trust this folder**, which trusts it and restarts the chat with everything from your
+  next message.
+- Not covered yet: the Files pane, memory and the Schedule page still need a trusted folder.
+- Not tried live in the desktop app yet. Screenshots (with fakes): the question with three answers, a chat with the label,
+  the label clicked. Tests: coder/test/readonly-1219.test.mjs, coder/desktop/test/readonly-1219.test.mjs.
+
 ## 2026-12-19: Coder's updates stay forced for now
 
 Claude Code lets people pick Latest or Stable updates, or stay on a version. While Coder is in testing, everyone keeps

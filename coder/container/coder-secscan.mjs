@@ -17,11 +17,16 @@
 // before it runs (no edits, no commands, no web, no connectors, no helpers), and the caps below are counted per scan.
 import { readdirSync, statSync, openSync, readSync, closeSync } from "node:fs";
 import { join, relative, basename, extname } from "node:path";
+import { readOnlyKeeps } from "./coder-readonly.mjs";
 
 export const SECSCAN_CMD = "security-scan";
-/** The scan's only tools: reading and searching files. (The LSP tool is left out: it starts a language server.) */
+/**
+ * The scan's only tools: reading and searching files. The read-only chat's own filter (coder-readonly.mjs, a folder opened
+ * read only) is the base, narrowed further: its questions, task list and plan-mode tools are left out too, since the scan
+ * only reads. (The LSP tool was never in it: it starts a language server.)
+ */
 export const SECSCAN_TOOLS = Object.freeze(["read", "grep", "glob"]);
-export const secScanTool = (name) => SECSCAN_TOOLS.includes(String(name || ""));
+export const secScanTool = (name) => readOnlyKeeps(name) && SECSCAN_TOOLS.includes(String(name || ""));
 
 /**
  * THE CAPS. walk: files listed while mapping; fileBytes: a file bigger than this is not suggested; files and bytes: what is
