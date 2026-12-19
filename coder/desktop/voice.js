@@ -1,10 +1,11 @@
 // VOICE MODE FROM ANYWHERE ON THE COMPUTER (owner, 2026-12-17; docs/future-changes.md, the approved plan).
-// The person presses the voice key anywhere (voice-key.js); a black sound wave comes up above the Dock with the screen going
+// THE VOICE VIEW IS THE APP (owner, 2026-12-19): it opens when Go Farther starts and stays up; its ✕ quits Go Farther (the voice
+// key, double Shift and Esc twice are gone). A black sound wave above the Dock with the screen going
 // dark from the bottom, and they talk. The voice doesn't write code: it hands work to Coder's local chats, watches them and
-// reports back out loud. The bubble stays up until the person closes it (the key again, or Esc).
+// reports back out loud.
 //
 // This file is the main process's part:
-//   - The settings (userData/voice.json): on/off, the key, the voice, speed, volume, the voice model, "Always connected".
+//   - The settings (userData/voice.json): the voice, speed, volume, the voice model, "Always connected".
 //   - The overlay window (voice.html): transparent, frameless, on top of everything, on the screen with the mouse, clicks going
 //     through it except on its controls, never taking the focus from the app in front.
 //   - The bridge to the page, which holds the chats: tool calls, the short-lived voice token, and the chats' states.
@@ -19,9 +20,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const L = require("./voice-logic");
-const { KEY_CHOICES, validAccelerator } = require("./voice-key");
 
-const DEFAULTS = Object.freeze({ enabled: true, key: "doubleShift", custom: "", voice: L.DEFAULT_VOICE, voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false, toldFallback: false, askedAccess: false });
+// (No on/off and no key since 2026-12-19: the voice view is the app.)
+const DEFAULTS = Object.freeze({ voice: L.DEFAULT_VOICE, voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false });
 /** At most this many chats keep their own voice settings (the oldest drop). */
 const PICKS_MAX = 60;
 const MODES = ["manual", "plan", "auto"];
@@ -33,16 +34,11 @@ const REPORTS_MAX = 20;
 function cleanSettings(o) {
   const s = o && typeof o === "object" ? o : {};
   return {
-    enabled: s.enabled !== false,
-    key: KEY_CHOICES.includes(s.key) ? s.key : DEFAULTS.key,
-    custom: validAccelerator(s.custom) ? String(s.custom) : "",
     voice: L.isVoice(s.voice) ? s.voice : DEFAULTS.voice,
     voiceModel: L.VOICE_MODELS.some((m) => m.id === s.voiceModel) ? s.voiceModel : DEFAULTS.voiceModel,
     speed: L.clampSpeed(s.speed == null ? 1 : s.speed),
     volume: L.clampVolume(s.volume == null ? DEFAULTS.volume : s.volume),
     alwaysConnected: s.alwaysConnected === true,
-    toldFallback: s.toldFallback === true,
-    askedAccess: s.askedAccess === true,
   };
 }
 /** One chat's own model, effort and mode, or null when it isn't one. */
@@ -87,11 +83,9 @@ function makeSettings(file, fsx = fs) {
     get: () => ({ ...read() }),
     set(patch) {
       const p = patch && typeof patch === "object" ? patch : {};
-      // (Only the known settings; a shortcut that isn't one is refused, not saved.)
-      if ("custom" in p && p.custom && !validAccelerator(p.custom)) return { error: "That shortcut can't be used. Use one or more of Ctrl, Alt, Shift, Command with one key." };
-      const allowed = ["enabled", "key", "custom", "voice", "voiceModel", "speed", "volume", "alwaysConnected", "toldFallback", "askedAccess"];
+      // (Only the known settings.)
+      const allowed = ["voice", "voiceModel", "speed", "volume", "alwaysConnected"];
       const next = cleanSettings({ ...read(), ...Object.fromEntries(Object.entries(p).filter(([k]) => allowed.includes(k))) });
-      if (next.key === "custom" && !next.custom) next.key = "doubleShift";
       cur = next;
       try { fsx.mkdirSync(path.dirname(file), { recursive: true }); fsx.writeFileSync(file, JSON.stringify(next)); } catch { /* this run only */ }
       return { ...next };
