@@ -16,7 +16,7 @@ Screen control, Transcript, the microphone, and an eye). Pointing at an icon sho
 model and the list of voices with ▶ samples; speed and volume have their sliders); moving away hides it; a click keeps it open
 until another click or Esc. The eye hides every control but itself while you keep talking, and brings them back. The chat's
 own model, effort and mode stay at the bottom right, with "Talking in <chat>" now just above them (lined up on the right)
-instead of in the middle. The guide and the voice's own instructions say "the menu on the left" now. Tried on the test app
+instead of in the middle. A soft shade from the left edge sits behind the menu, as the bottom has one. The guide and the voice's own instructions say "the menu on the left" now. Tried on the test app
 (screenshots sent); tests VM1, SC3 and the voice tests that clicked the old buttons.
 
 ## 2026-12-19: Computer control: stricter safety rules, tried on GitHub's real Mac and Windows

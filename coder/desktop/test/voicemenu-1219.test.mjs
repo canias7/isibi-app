@@ -82,3 +82,11 @@ test("VM1 hover shows an icon's panel and leaving hides it; a click keeps it; th
     assert.ok(Math.abs((cp.x + cp.width) - (rt.x + rt.width)) <= 2, "right edges lined up: " + (cp.x + cp.width) + " / " + (rt.x + rt.width));
   } finally { await b.close(); }
 });
+
+test("VM2 a soft shade from the left edge behind the menu, shown with the bubble (owner, 2026-12-19)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const h = readFileSync(join(here, "..", "voice.html"), "utf8");
+  assert.match(h, /\.darkl\{position:fixed;inset:0;pointer-events:none;opacity:0;[^}]*linear-gradient\(to right,rgba\(0,0,0,\.7\) 0,/);
+  assert.match(h, /body\.on \.darkl\{opacity:1\}/);
+  assert.match(h, /<div class="darkl"><\/div>/);
+});

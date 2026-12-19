@@ -14,6 +14,9 @@ body.on .dark{opacity:1}
    lines fading toward the top; the wave turns white. */
 .dark2{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .45s ease;background:linear-gradient(to top,rgba(0,0,0,.97) 0,rgba(0,0,0,.92) 25%,rgba(0,0,0,.75) 45%,rgba(0,0,0,.35) 60%,rgba(0,0,0,0) 72%)}
 body.on.tr .dark2{opacity:1}
+/* The menu on the left gets its own soft shade from the left edge (owner, 2026-12-19), as the bottom has. */
+.darkl{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .45s ease;background:linear-gradient(to right,rgba(0,0,0,.7) 0,rgba(0,0,0,.45) 60px,rgba(0,0,0,.18) 130px,rgba(0,0,0,0) 220px)}
+body.on .darkl{opacity:1}
 body.on.tr .dark{opacity:0}
 .tx{position:fixed;left:50%;bottom:284px;transform:translateX(-50%);width:600px;max-height:44vh;overflow-y:auto;display:none;flex-direction:column;gap:14px;scrollbar-width:none;-webkit-mask-image:linear-gradient(to top,#000 0,#000 60%,rgba(0,0,0,.35) 100%);mask-image:linear-gradient(to top,#000 0,#000 60%,rgba(0,0,0,.35) 100%)}
 .tx::-webkit-scrollbar{display:none}
@@ -100,6 +103,7 @@ body.hid .rail .rb.eye{background:rgba(10,10,10,.78);border:1px solid rgba(255,2
 <body>
 <div class="dark"></div>
 <div class="dark2"></div>
+<div class="darkl"></div>
 <div class="tx" id="tx" data-hit role="log" aria-label="Transcript" aria-live="polite"></div>
 <div class="top">
   <div class="al" id="al" data-hit role="status" hidden></div>
