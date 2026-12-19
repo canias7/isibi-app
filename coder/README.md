@@ -3965,6 +3965,19 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   when quitting; the logo glows soft red). A click on the logo opens Coder where the logo is; the logo can be dragged first.
   While Coder is off, the voice's tools that need it answer "Coder is off. Ask the person if they want it opened.", and
   `open_coder` opens it after the person's yes. The tray or menu bar icon has Open Go Farther, Open Coder and Quit Go Farther.
+- **One sign-in for the whole app** (stage 2, 2026-12-19: "the sign in will be through the voice, not through Coder";
+  `desktop/account.js`, `voice-signin.js`, `voice-card.js`). Signed out, the voice view shows a dark card (Google, GitHub, or
+  an email and its 6-digit code) and nothing listens or connects; Coder's window isn't made. The main process does every step
+  with the Worker's own sign-in routes (`/api/auth/signin`, `verify`, `oauth/start?from=desktop` in the computer's browser and
+  back through `gofarther://signin?id=…`, `oauth/claim` with the secret kept in the main process, `refresh`, `logout`) and keeps
+  the session sealed with Electron `safeStorage` in `userData/account.bin` (memory only when the system can't encrypt; never
+  in the clear, never logged). Only the main process renews it. The voice's token (`/api/coder/voice/session`), its spoken
+  lines and samples, and the screen helper's model calls use this session directly, so the voice works while Coder is closed.
+  Coder's page gets the session through its preload (`gofartherDesktop.account`: `get`, `refresh`, `signOut`, `onChange`;
+  no renewal token), keeps it in memory only, and shows no sign-in of its own in the app (it waits; an older app without
+  the bridge still signs in on the page). Signing out anywhere signs out everywhere: Coder's window and work go, the card comes
+  back. After signing in the voice greets once ("Hi Chris, you're in. What are we working on today?"; the profile's name or the
+  provider's, which the Worker's session now carries as `user.name`) with one short spoken line (`/voice/tts`).
 - **Updates** (2026-12-19) are Go Farther's: an update icon in the voice view's menu, only while one is available,
   downloading or ready; its panel has Download (Download from the website on an unsigned Mac), the percent, then Restart to
   update (`voice:updateInstall`, `updater.js`). The page no longer gets an update bridge, so its update item stays hidden.

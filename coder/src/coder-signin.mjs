@@ -45,7 +45,7 @@ export function sessionOf(d) {
   if (!d || typeof d.access_token !== "string") return null;
   const expires_at = d.expires_at ? Number(d.expires_at) * 1000 : Date.now() + (Number(d.expires_in) || 3600) * 1000;
   const u = d.user || {};
-  // (THE NAME THE ACCOUNT GAVE, when there is one (Google's or GitHub's): for the desktop app's greeting, "Hi Chris, you're in."
+  // (THE NAME THE ACCOUNT GAVE, when there is one (the sign-in provider's): for the desktop app's greeting, "Hi Chris, you're in."
   //  2026-12-19, voice first stage 2. Nothing else of Supabase's user is passed on.)
   const m = u.user_metadata && typeof u.user_metadata === "object" ? u.user_metadata : {};
   const name = String(m.full_name || m.name || m.user_name || "").replace(/\s+/g, " ").trim().slice(0, 80);

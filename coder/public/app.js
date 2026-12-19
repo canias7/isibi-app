@@ -225,7 +225,7 @@
       location.href = '/';
     };
     // (The desktop app's session first, stage 2: in the app the page waits for it, then shows Coder or waits for the app.)
-    Promise.resolve(window.Auth.ready).then(start, start);
+    if (window.Auth.inApp) Promise.resolve(window.Auth.ready).then(start, start); else start();
   });
   // IN THE DESKTOP APP, SIGNED OUT (stage 2, 2026-12-19: sign-in happens in Go Farther's voice view, not here): no sign-in card,
   // only a short line; the page reloads by itself once the app is signed in (auth.js).

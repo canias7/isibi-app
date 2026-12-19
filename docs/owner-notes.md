@@ -9,6 +9,37 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Voice first, stage 2 built: you sign in in the voice view, once, for everything (release notes 0.1.80)
+
+What you'll see:
+- Signed out, Go Farther opens to a dark card in the middle of the screen, as in your mock-ups: Coder's logo, "Welcome to Go
+  Farther", "Sign in to start talking.", Continue with Google, Continue with GitHub, "or", your email, Continue with email, and
+  the small print with the Terms and Privacy Policy links (they open in your browser). The left menu, the bottom controls,
+  "Talking in" and Coder are hidden, the wave is dimmed, and the ✕ that quits stays. Nothing listens and nothing connects.
+- Continue with email: "Check your email", "We sent a 6-digit code to …", six boxes. Typing fills them box by box (Backspace
+  goes back), pasting the code fills them all, and it signs in by itself once the sixth digit is in (Sign in works too). A
+  wrong code, a bad email or too many tries is said plainly on the card. Send a new code and Use another email work.
+- Google or GitHub: your browser opens as before, and the card says "Waiting for your browser…" with Cancel. When the browser
+  hands back to the app, you're in. If it didn't finish, the card says "Sign-in didn't finish. Try again."
+- Once you're in: the card goes, the voice view shows as usual, Coder opens already signed in (no second sign-in), and the voice
+  greets you once by first name: "Hi Chris, you're in. What are we working on today?". It's shown under the wave and said with
+  one short spoken line (the cheap text-to-speech, not a voice connection), only right after signing in.
+- One sign-in for the whole app: the app itself now holds it, sealed with your computer's keychain, and keeps you signed in
+  between starts. The voice gets its connection with it directly, so voice mode now works while Coder is closed (the "Coder is
+  off. Click its logo…" message is gone). The screen helper's model calls use it too.
+- Sign out (Coder's Settings, Profile, for now; the voice's Profile later) signs out everywhere: Coder closes and the card
+  comes back. After the next sign-in Coder opens again.
+- Coder's page in the app no longer shows its own sign-in. Until the new page is deployed, the live page still has its own.
+- Things to know: on an unsigned Mac, each update is a new app to the Mac, so the Mac may ask once after an update to let Go
+  Farther read its keychain item ("Always Allow"). The Worker now passes on the name your Google or GitHub account gave, for
+  the greeting; your own name from Profile wins when set.
+- Tried in the app on Linux with a fake sign-in server (no email sent, no paid call): the card, a bad email, the code (wrong,
+  then right), the greeting, Coder opening signed in, signing out from Coder's page, Google waiting and Cancel, a GitHub
+  sign-in that didn't finish and one that did, and staying signed in after quitting and starting again. Not tried here: a
+  real email code, a real Google or GitHub sign-in, and a real Mac or Windows (needs a desktop build and the new page deployed).
+- Tests: `coder/desktop/test/signin-1219.test.mjs` (new), `coder/test/signin-name-1219.test.mjs` (new); older tests that
+  assumed the token came through Coder's page changed.
+
 ## 2026-12-19: The voice's screen helper, a model that can see the screen (built, not yet tried with the real model)
 
 Until now the voice clicked "blind": it heard each step's words but never saw the screen. Now, when you ask the voice to do
