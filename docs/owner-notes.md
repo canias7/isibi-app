@@ -9,7 +9,7 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-19: Only the voice uses the screen; App access's rules; the computer's apps with their icons (the back end of step 4)
+## 2026-12-19: Only the voice uses the screen; App access's rules; the computer's apps with their icons (the back end of step 4) (release notes 0.1.80)
 
 Built from your decisions above, the parts behind the screen (the Screen control panel itself comes later):
 - Coder's chats can't use the screen any more. Their screen tools (look, click, type and the rest), what they were told about
