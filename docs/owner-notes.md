@@ -26,6 +26,22 @@ the chat's own model. Stop works as usual.
 Different from Claude Code, on purpose: one chat on Grok instead of several helper agents, the report is the chat's answer
 instead of files in a folder, and fixes are made in the chat when you pick them instead of patch files. Tested with a fake
 model only (no paid calls); not yet tried live in the desktop app.
+## 2026-12-19: Coder's updates stay forced for now
+
+Claude Code lets people pick Latest or Stable updates, or stay on a version. While Coder is in testing, everyone keeps
+getting the newest agent code at once (it must carry our signature). A "Stable" choice is kept in
+`docs/future-changes.md` for when there are real users. Nothing in the app changed.
+
+## 2026-12-19: Trusted devices for Remote Control, skipped for now (your words: "Skip remote control for now")
+
+Claude Code makes a new phone be allowed before it can steer a chat, with a Devices list and "Log out of all devices".
+Kept in `docs/future-changes.md`. Nothing in the app changed.
+
+## 2026-12-19: Safe mode, not now (your words: "Nah no rn")
+
+Claude Code can start with every add-on (plugins, connectors, hooks) off, to get out of a broken one. Kept in
+`docs/future-changes.md`. Nothing in the app changed.
+
 
 ## 2026-12-19: A way to report security problems, on hold (your words: "Hold this for now")
 
