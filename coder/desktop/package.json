@@ -116,6 +116,7 @@
       "tool-path.js",
       "updater.js",
       "plugin-sync.js",
+      "connector-secrets.js",
       "whats-new.js",
       "voice.js",
       "voice-tools.js",
@@ -146,6 +147,7 @@
       "computer-mac.jxa",
       "computer-win.ps1",
       "hook-hub.js",
+      "wipe.js",
       "release-notes/*.md",
       "package.json"
     ],

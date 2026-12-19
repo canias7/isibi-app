@@ -11,7 +11,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 // (/api/coder/artifact-page/..., /page/<link>/content...). A document at any address not on this list gets no bridge at all,
 // even as the window's top document. The same list as links.js APP_PATHS (this file runs sandboxed and cannot load links.js;
 // a test keeps the copies the same). main.js refuses such a document's calls as well (links.js fromAppFrame).
-const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
+const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
 const MORE_PATHS = ["/remote", "/feedback", "/feedback-write", "/profile"];
 const appAddress = (loc) => {
   try {
@@ -50,6 +50,11 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     shown: () => ipcRenderer.invoke("news:shown"),
     all: () => ipcRenderer.invoke("news:all"),
   },
+  // DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js): only with the word DELETE, checked again by the app,
+  // which then restarts.
+  wipe: {
+    run: (o) => ipcRenderer.invoke("wipe:run", { confirm: String((o && o.confirm) || "") }),
+  },
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
   // REMOTE CONTROL (2026-12-10; remote.js): connect a local chat, the settings, and the relay's one call (outbound only).
   remote: {
@@ -69,12 +74,15 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     scratch: () => ipcRenderer.invoke("local:scratch"),
     clone: (repo, branch, a) => ipcRenderer.invoke("local:clone", String(repo || ""), String(branch || ""), { token: String((a && a.token) || ""), proof: String((a && a.proof) || "") }),
     trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
+    readOnly: (p) => ipcRenderer.invoke("local:readOnly", String(p || "")),
     forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
     inspect: (p) => ipcRenderer.invoke("local:inspect", String(p || "")),
     // A FOLDER'S MEMORIES (2026-12-04; memory.js): what Coder remembers about a trusted folder, for the Memory page.
     memory: (o) => ipcRenderer.invoke("local:memory", { folder: String((o && o.folder) || "") }),
     // THE INSTRUCTION FILES ON THIS COMPUTER (2026-12-16; memory.js instructions): ~/.coder/CODER.md and ~/.coder/rules, and
     // a trusted folder's own, for the Memory page's Instructions / Rules tab.
+    // SETTINGS, ACTIVITY (2026-12-19; container/coder-activity.mjs): the activity log on this computer, newest first.
+    activity: (o) => ipcRenderer.invoke("local:activity", { days: Number((o && o.days) || 0) || 0 }),
     instructions: (o) => ipcRenderer.invoke("local:instructions", { folder: String((o && o.folder) || "") }),
     memorySave: (o) => ipcRenderer.invoke("local:memorySave", { folder: String((o && o.folder) || ""), name: String((o && o.name) || ""), text: String((o && o.text) || "") }),
     // THE MEMORY PAGE EDITS (2026-12-16; memory.js write / remove): `where` personal, rule, project, prule or auto; `base` the
@@ -99,6 +107,9 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // THE ACCOUNT'S PLUGINS ON THIS COMPUTER (2026-12-09): { all, off: [names] }; set { all } or { name, on }.
     pluginSync: () => ipcRenderer.invoke("local:pluginSync"),
     setPluginSync: (o) => ipcRenderer.invoke("local:setPluginSync", { ...(o && typeof o.all === "boolean" ? { all: o.all } : {}), ...(o && typeof o.skills === "boolean" ? { skills: o.skills } : {}), ...(o && typeof o.name === "string" && typeof o.on === "boolean" ? { name: o.name, on: o.on } : {}) }),
+    // HIDE MY SECRET KEYS FROM CONNECTORS (2026-12-19): { hide }; set { hide }.
+    connectorSecrets: () => ipcRenderer.invoke("local:connectorSecrets"),
+    setConnectorSecrets: (o) => ipcRenderer.invoke("local:setConnectorSecrets", { hide: !!(o && o.hide) }),
     // PLUGINS INSTALLED ON THIS COMPUTER (2026-12-09): marketplaces and plugins, installed here with git and downloads.
     plugins: () => ipcRenderer.invoke("local:plugins"),
     pluginMarketAdd: (source) => ipcRenderer.invoke("local:pluginMarketAdd", { source: String(source || "") }),
@@ -205,7 +216,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     failed: (o) => ipcRenderer.invoke("sched:failed", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
     // (A run stopped because it waited on an answer nobody gave: in the History as "Needs your answer". 2026-12-04.)
     needs: (o) => ipcRenderer.invoke("sched:needs", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
-    ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || "") }),
+    // (`skipped`: what a run set to "Skip that step and keep going" left out, for its History. 2026-12-19.)
+    ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || ""), skipped: Array.isArray(o && o.skipped) ? o.skipped.slice(0, 50).map((x) => String(x).slice(0, 300)) : [] }),
     ready: () => ipcRenderer.invoke("sched:ready"),
     // (2026-12-15: whether a folder is a Git repository, for the Worktree switch; a task's "Always allowed" list; told when the
     // tasks changed, from a chat too.)

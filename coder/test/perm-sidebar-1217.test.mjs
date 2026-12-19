@@ -151,7 +151,7 @@ test("PS3 the sidebar's More menu holds Permissions; it opens as a page of its o
     await page.click(PM + " .cd-page-back");
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await page.waitForSelector(".cd-set-page");
-    assert.deepEqual(await page.$$eval(".cd-set-item", (x) => x.map((b) => b.textContent.trim())), ["Profile", "General"]);
+    assert.deepEqual(await page.$$eval(".cd-set-item", (x) => x.map((b) => b.textContent.trim())), ["Profile", "General", "Activity"]); // (Activity 2026-12-19)
     assert.match(await page.textContent("#cdSetPermsMoved"), /Permissions \(in the sidebar, under More\)/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

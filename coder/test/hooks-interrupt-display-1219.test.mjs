@@ -217,5 +217,7 @@ test("ID8 trust: the two events come from the chat's hooks like every other, so 
   let stop = false;
   const t = await loop([say("Hi.", [call("bash", { command: "ls" }, "b1")]), say("never")], [], { onRun: () => { stop = true; return null; }, more: { stopped: () => stop } });
   assert.deepEqual([t.r.status, t.hookCalls.length, t.waits.length], ["stopped", 0, 0]);
-  assert.match(read("desktop/local.js"), /if \(!folders\.isTrusted\(folder\)\) throw new Error\("Only a trusted folder can be used\."\)/);
+  assert.match(read("desktop/local.js"), /if \(!readOnly && !folders\.isTrusted\(folder\)\) throw new Error\("Only a trusted folder can be used\."\)/);
+  // A read-only chat (a folder opened "Read only"): no hook at all, so neither of these.
+  assert.equal(S.hooksForTurn(dir, null, { readOnly: true }).length, 0);
 });
