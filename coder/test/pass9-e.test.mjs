@@ -213,7 +213,8 @@ test("CD496 a cd moves the folder FileChanged watches (its names in the current 
 test("CD497 on a real machine: a hook that runs while the commands' folder is gone runs from the project's folder and leaves the folder as it is, so Coder's next command is told \"Shell cwd was reset to …\" (Claude Code runs a hook from a fallback folder; the session's own is not reset by it)", async () => {
   const root = await mkdtemp(join(tmpdir(), "coder-root-")), home = await mkdtemp(join(tmpdir(), "coder-home-"));
   const mem = await mkdtemp(join(tmpdir(), "coder-mem-")), git = await mkdtemp(join(tmpdir(), "coder-git-")), bgr = await mkdtemp(join(tmpdir(), "coder-bgr-"));
-  const replies = [say("", [call("bash", { command: "mkdir -p sub && cd sub" }, "b1")]), say("", [call("bash", { command: "rmdir \"$PWD\"", run_in_background: true }, "b2")]), say("", [call("bash", { command: "pwd" }, "b3")]), say("Done.")];
+  // (A literal path: `rmdir "$PWD"` is itself refused by the dangerous-removal check since 2026-12-19.)
+  const replies = [say("", [call("bash", { command: "mkdir -p sub && cd sub" }, "b1")]), say("", [call("bash", { command: "rmdir " + JSON.stringify(join(root, "p9e-cwd", "sub")), run_in_background: true }, "b2")]), say("", [call("bash", { command: "pwd" }, "b3")]), say("Done.")];
   let n = 0;
   const srv = http.createServer(S.createApp({ root, home, memRoot: mem, gitRoot: git, bgRoot: bgr, send: async () => replies[Math.min(n++, replies.length - 1)], env: {}, uid: null, gid: null }));
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));

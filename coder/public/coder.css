@@ -3213,7 +3213,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-act-chat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3a3833; }
 #gfApp .cd-act-what { display: flex; flex-direction: column; min-width: 0; }
 #gfApp .cd-act-kind { font-size: 12px; color: #8a857c; }
-#gfApp .cd-act-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+#gfApp .cd-act-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
 #gfApp .cd-act-res { font-weight: 600; white-space: nowrap; }
 #gfApp .cd-act-res.is-allowed { color: #2f7d4f; }
 #gfApp .cd-act-res.is-asked { color: #a3620a; }

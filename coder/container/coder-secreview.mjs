@@ -1,7 +1,7 @@
 // THE SECURITY REVIEW AFTER A TURN (owner, 2026-12-19, approved: "Security review after each turn", a switch in Settings,
 // General, off unless turned on). Copied from Claude Code's security-guidance plugin, read in full on 2026-12-19
 // (code.claude.com/docs/en/security-guidance, "Checks at the end of each turn", and the plugin's source,
-// anthropics/claude-plugins-official plugins/security-guidance, Apache-2.0: hooks/llm.py _CODE_REVIEW_RUBRIC and
+// the anthropics claude-plugins-official repository's plugins/security-guidance, Apache-2.0: hooks/llm.py _CODE_REVIEW_RUBRIC and
 // analyze_code_security, hooks/gitutil.py's reviewable files, hooks/diffstate.py's turn baseline):
 //   "After each turn, the plugin computes a git diff of everything that changed in the working tree during the turn,
 //    including changes from Claude's edit tools, Bash commands, and subagents, and sends it to a separate Claude review

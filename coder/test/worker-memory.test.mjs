@@ -122,7 +122,7 @@ test("WM2 the machine (server.mjs): at a job's end its pictures go to the Worker
   // Wired in the job (server.mjs): put back before runCoder, sent after it, Gloopy's left alone.
   const { readFileSync } = await import("node:fs");
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /picsIn\(Array\.isArray\(body\.messages\) \? body\.messages : \[\], picsTo\)\.then\(\(msgsIn\) => runCoder\(turnDeps, \{/);
+  assert.match(server, /picsIn\(Array\.isArray\(body\.messages\) \? body\.messages : \[\], picsTo\)(?:, secBaseP\]\))?\.then\(\((?:msgsIn|\[msgsIn\])\) => runCoder\(turnDeps, \{/); // (2026-12-19: beside the security review's baseline)
   assert.match(server, /messages: msgsIn, text:/);
   assert.match(server, /const messages = gloopy \|\| !Array\.isArray\(r && r\.messages\) \? r && r\.messages : await picsOut\(r\.messages, picsTo\)/);
 });
