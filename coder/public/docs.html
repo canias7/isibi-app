@@ -559,37 +559,37 @@
 
       <section id="computer-control">
         <h2>Computer control</h2>
-        <p class="dc-lead">In the desktop app, Coder's chats and the voice can see your screen and use the mouse and keyboard in your apps. It's the last resort, for apps nothing else reaches. One chat or the voice uses the computer at a time; while it does, a glowing border and a tag show who.</p>
+        <p class="dc-lead">In the desktop app, only the voice can see your screen and use the mouse and keyboard in your apps. Coder's chats never use the screen: the voice can give them work, and they do it with files, commands, connectors and the Browser pane. While the voice uses the computer, a glowing border and a tag show it.</p>
 
         <h3 id="cc-setting">Which apps</h3>
         <ul>
-          <li>Choose in Settings, General, Computer control: <b>None</b> (the default: off), <b>Limited</b> (the apps you list; any other asks first) or <b>Full</b> (any app).</li>
-          <li>The blocked list (password managers, banking apps, Keychain Access) is never used, on Limited or Full.</li>
+          <li>App access is exactly one of <b>None</b> (off), <b>Limited</b> (the default: the apps you list; any other asks first) or <b>Full</b> (any app but the blocked ones).</li>
+          <li>The blocked list (password managers, banking, payment, investing and crypto apps such as Robinhood, Coinbase and MetaMask, and Keychain Access) is never used, on Limited or Full. Remove one to allow it; one you removed isn't added back.</li>
           <li>Go Farther's own window is never used.</li>
           <li><code>open_app</code> opens an installed app by its name only, never a file, a script or a web address.</li>
         </ul>
 
         <h3 id="cc-asks">When you are asked</h3>
         <ul>
-          <li>"Coder wants to use Excel. Allow?": Allow once lasts until that chat's turn ends; Always in this chat lasts as long as the chat. Neither changes your Limited list.</li>
-          <li>Terminals and script runners (Terminal, PowerShell, Windows Terminal, WSL, Shortcuts and the like) ask before every typed text and key press, even on Full, and show what would be typed. So do Windows Explorer's Run box and address bar, and Windows Search. Allowing Coder to open or click in a terminal never lets it type there without asking.</li>
+          <li>"Coder wants to use Excel. Allow?", asked out loud: once is for this time; always lasts until voice mode closes. Neither changes your Limited list.</li>
+          <li>Terminals and script runners (Terminal, PowerShell, Windows Terminal, WSL, Shortcuts and the like) ask before every typed text and key press, even on Full, and show what would be typed. So do Windows Explorer's Run box and address bar, and Windows Search. Allowing the voice to open or click in a terminal never lets it type there without asking.</li>
           <li>On a Mac, the menu bar, the Dock and the menu bar icons ask first, even on Full.</li>
           <li>The Windows key isn't pressed, nor <code>⌘Space</code> on a Mac.</li>
-          <li>With voice mode, you answer out loud; the voice's yes counts only after you spoke.</li>
+          <li>You answer out loud; the voice's yes counts only after you spoke.</li>
         </ul>
 
         <h3 id="cc-stop">Taking over and stopping</h3>
         <ul>
-          <li>Move the mouse and you take over at once: Coder pauses until you say to go on, in the chat or with Resume on the tag.</li>
+          <li>Move the mouse and you take over at once: the voice pauses until you say to go on, out loud or with Resume on the tag.</li>
           <li>Before a step that sends a message or deletes for good, including pressing Return in an app that isn't a terminal, a 3-second countdown with a Stop shows. If another app comes to the front meanwhile, nothing is sent.</li>
-          <li>Press Esc twice (within 0.8 seconds), your voice key, or Stop on the tag to stop it. After a stop no chat uses the computer, not even one waiting its turn, until you say to go on: send a message in a chat, press Resume, or speak to the voice.</li>
+          <li>Press Esc twice (within 0.8 seconds), your voice key, or Stop on the tag to stop it. After a stop the voice doesn't use the computer until you say to go on: press Resume, or speak to the voice.</li>
         </ul>
 
         <h3 id="cc-limits">Limits</h3>
         <ul>
-          <li>A chat that does nothing on the computer for 2 minutes lets the next one go; a chat waits its turn at most 10 minutes.</li>
+          <li>When the voice does nothing on the computer for 2 minutes it lets go of it; a step waits its turn at most 10 minutes.</li>
           <li>Typing is at most 4,000 characters at once. Looking waits at most 30 seconds for the screen to change. The buttons list holds at most 300 items. Each step has 15 seconds.</li>
-          <li>If the list of windows can't be read, Coder gets no picture of the screen, so blocked apps never show.</li>
+          <li>If the list of windows can't be read, no picture of the screen is taken, so blocked apps never show.</li>
         </ul>
       </section>
     </main>

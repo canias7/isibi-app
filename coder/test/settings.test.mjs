@@ -10,8 +10,9 @@ const W = await import("../src/coder-watch.mjs");
 const SV = await import("../container/server.mjs");
 const A = await import("../container/coder-agent.mjs");
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
-// (Computer control, 2026-12-17: None to start, with the starting blocked apps; computer-1217.test.mjs.)
-const COMP0 = { mode: "none", apps: [], blocked: [...R.COMPUTER_BLOCKED] };
+// (Computer control, 2026-12-17: the starting blocked apps; computer-1217.test.mjs. Changed 2026-12-19: Limited to start, and
+//  `v`, the defaults the list has seen.)
+const COMP0 = { mode: "limited", apps: [], blocked: [...R.COMPUTER_BLOCKED], v: 2 };
 
 function fakeBucket(seed = {}) {
   const m = new Map(Object.entries(seed));

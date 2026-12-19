@@ -189,6 +189,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     save: (o) => ipcRenderer.invoke("computer:save", JSON.parse(JSON.stringify(o || {}))),
     askAccess: () => ipcRenderer.invoke("computer:askAccess"),
     openSettings: (which) => ipcRenderer.invoke("computer:openSettings", which === "screen" ? "screen" : "access"),
+    // (Changed in the voice view's Screen control panel, 2026-12-19: the page keeps it with the account.)
+    onChanged: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, v) => fn(JSON.parse(JSON.stringify(v || {}))); ipcRenderer.on("computer:changed", h); return () => ipcRenderer.removeListener("computer:changed", h); },
   },
   scheduled: {
     list: () => ipcRenderer.invoke("sched:list"),

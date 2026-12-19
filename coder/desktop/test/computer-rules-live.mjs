@@ -7,6 +7,8 @@
 // real frames (computer-shot.js on Electron's desktopCapturer) and the runner's real apps (TextEdit, Terminal / Notepad,
 // PowerShell, the Run box), plus a small second Electron app as "another app". Go Farther's own window is a window of this
 // process (its pid), as in the packaged app.
+// (Changed 2026-12-19: only the voice uses the screen. The callers named "chatA", "chat14" and the like are plain callers of
+// makeComputer standing in for a second holder in line; no chat's runner is driven here, and main.js refuses one.)
 //
 // Each check prints one line:  RESULT <n> TRUE|FALSE|UNTESTABLE <what was seen>
 //   TRUE: the behaviour named in the check's title happened on this screen; FALSE: it did not; UNTESTABLE: this machine can't show it.

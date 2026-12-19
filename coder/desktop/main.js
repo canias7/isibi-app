@@ -39,6 +39,7 @@ const { makeComputer } = require("./computer-run");
 const { makeNative } = require("./computer-native");
 const { makeCapture, makeProbe } = require("./computer-shot");
 const { VOICE_COMPUTER_DEFS, makeVoiceComputer } = require("./computer-tools");
+const { makeAppList } = require("./computer-apps");
 const { makeHookHub } = require("./hook-hub");
 
 // ONE WINDOW: opening the app again brings it to the front.
@@ -744,8 +745,9 @@ app.whenReady().then(() => { voiceApplyKey(); });
 app.on("will-quit", () => { try { if (voiceKeyCtl) voiceKeyCtl.stop(); } catch { /* gone */ } });
 
 // ── COMPUTER CONTROL (owner, 2026-12-17; computer.js, computer-run.js, computer-native.js, computer-shot.js, computer-tools.js) ──
-// Coder's chats and the voice can see the screen and use the mouse and keyboard in the person's apps, as the setting allows
-// (Settings, General, Computer control: None, Limited or Full, kept with the account; the page hands it here). One at a time;
+// The voice can see the screen and use the mouse and keyboard in the person's apps, as the setting allows (App access: None,
+// Limited or Full, kept with the account; the page hands it here). Only the voice since 2026-12-19 (the owner: "Computer use
+// (the screen) belongs to the voice only"): a chat's step is refused, computerForChat. One at a time;
 // while it works a glowing border and a tag show over everything (computer-overlay.html); the person moving the mouse pauses it;
 // Esc twice, the voice key or the tag's Stop stops it.
 const hookHub = makeHookHub(() => require("uiohook-napi"));
@@ -818,21 +820,19 @@ function compWatch(on) {
     compWatching = on;
   } catch { compWatching = false; /* no watcher: the tag's Stop and the voice key still stop it */ }
 }
-/** A local chat's computer step, from its runner (local.js "computer"). */
-const compViewers = new Map(); // chat → stop() of its live video (a model with the liveVideo flag)
-async function computerForChat({ chat, op, args, push }) {
-  const a = args || {};
-  // (LIVE VIDEO: the screen feed's frames streamed to this chat's runner while its model watches; computer-feed.js.)
-  if (op === "watch") { if (!compViewers.has(chat) && typeof push === "function") compViewers.set(chat, comp().watch((f) => push({ type: f.type, data: f.data, width: f.width, height: f.height, seq: f.seq }))); return true; }
-  if (op === "unwatch") { const st = compViewers.get(chat); compViewers.delete(chat); if (st) st(); return true; }
-  // (`gate`: this app holds acting steps for the chat's permission mode, computer-run.js act's ctx.gate. 2026-12-18.)
-  if (op === "state") { const s = compSet().get(); return { mode: s.mode, apps: s.apps, platform: process.platform, supported: process.platform === "darwin" || process.platform === "win32", gate: true }; }
-  if (op === "forget") { const st = compViewers.get(chat); compViewers.delete(chat); if (st) st(); if (compCtl) compCtl.forget(chat); return true; }
+/**
+ * A LOCAL CHAT'S COMPUTER STEP, from its runner (local.js "computer"): REFUSED since 2026-12-19 (the owner: "a Coder chat can't
+ * use the screen at all"). A chat's agent has no screen tools any more (container/coder-agent.mjs); an older agent that still
+ * asks is told computer control isn't here ("state": not supported, so it offers no tools), and any step, answer or watch is
+ * refused. Ending a turn or forgetting a chat still lets go of anything it held.
+ */
+const CHAT_SCREEN_REFUSED = "Screen control is only for the voice.";
+function computerForChat({ chat, op }) {
+  if (op === "state") return { mode: "none", apps: [], platform: process.platform, supported: false, chats: false };
+  if (op === "forget") { if (compCtl) compCtl.forget(chat); return true; }
   if (op === "endTurn") { if (compCtl) compCtl.endTurn(chat); return true; }
-  if (op === "resume") return compCtl ? compCtl.resume(chat) : false;
-  if (op === "grant") return comp().grant(chat, String(a.app || ""), a.scope === "chat" ? "chat" : "once");
-  if (op === "act") return comp().act(chat, String(a.name || ""), a.args && typeof a.args === "object" ? a.args : {}, { label: String(a.label || "").slice(0, 80), ...(a.gate === "manual" || a.gate === "auto" ? { gate: a.gate, passed: Array.isArray(a.passed) ? a.passed.map(String).slice(0, 4) : [] } : {}) });
-  throw new Error("not a computer step");
+  if (op === "unwatch") return true;
+  throw new Error(CHAT_SCREEN_REFUSED);
 }
 const fromCompWin = (e) => !!compWin && !compWin.isDestroyed() && e.sender === compWin.webContents;
 ipcMain.on("computer:stop", (e) => { if (fromCompWin(e) && compCtl) compCtl.stop(); });
@@ -844,15 +844,33 @@ const macAccess = () => { try { return systemPreferences.isTrustedAccessibilityC
 const macScreen = () => { try { return systemPreferences.getMediaAccessStatus("screen"); } catch { return "unknown"; } };
 const compView = () => ({ ...compSet().get(), platform: process.platform, supported: process.platform === "darwin" || process.platform === "win32", ...(process.platform === "darwin" ? { access: macAccess(), screen: macScreen() } : {}) });
 ipcMain.handle("computer:settings", allowed(() => compView()));
-ipcMain.handle("computer:save", allowed((o) => { const s = compSet().set(o || {}); if (s.mode === "none" && compCtl) { const h = compCtl.holder(); if (h) compCtl.stop(); } return compView(); }));
+const compSave = (o) => { const s = compSet().set(o || {}); if (s.mode === "none" && compCtl) { const h = compCtl.holder(); if (h) compCtl.stop(); } return compView(); };
+ipcMain.handle("computer:save", allowed((o) => compSave(o)));
+// THE VOICE VIEW'S SCREEN CONTROL PANEL (2026-12-19; voice-preload.js): App access (None, Limited, Full; the apps; the blocked
+// apps), the computer's apps and their real icons (computer-apps.js). Only the voice overlay may ask (voiceOnly). A change made
+// there is a patch on what is set (a field left out stays as it was), and the page is told, to keep it with the account.
+const appList = makeAppList({ getFileIcon: (p, o) => app.getFileIcon(p, o), running: async () => (comp() && compNative && compNative.supported ? ((await compNative.windows()) || []).map((w) => (w && (w.name || w.app)) || "") : []) });
+const COMP_FIELDS = ["mode", "apps", "blocked"];
+ipcMain.handle("voice:computerSettings", voiceOnly(() => compView()));
+ipcMain.handle("voice:computerSave", voiceOnly((o) => {
+  const patch = {};
+  for (const k of COMP_FIELDS) if (k in o) patch[k] = o[k];
+  const v = compSave({ ...compSet().get(), ...patch });
+  try { if (win && !win.isDestroyed()) win.webContents.send("computer:changed", { mode: v.mode, apps: v.apps, blocked: v.blocked, v: v.v }); } catch { /* the page is told next time */ }
+  return v;
+}));
+ipcMain.handle("voice:computerApps", voiceOnly(async () => ({ apps: await appList.list() })));
+ipcMain.handle("voice:computerIcon", voiceOnly(async (o) => ({ name: String(o.name || "").slice(0, 80), icon: await appList.icon(String(o.name || "").slice(0, 80)) })));
+ipcMain.handle("voice:computerAskAccess", voiceOnly(() => compAskAccess()));
 // (The first time Limited or Full is chosen on a Mac: the two permissions asked, and their System Settings panes.)
-ipcMain.handle("computer:askAccess", allowed(async () => {
+ipcMain.handle("computer:askAccess", allowed(() => compAskAccess()));
+async function compAskAccess() {
   if (process.platform === "darwin") {
     try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* not here */ }
     try { await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } }); } catch { /* asked */ }
   }
   return compView();
-}));
+}
 // (Asked first, 2026-12-18: the Mac lists an app under Screen Recording only once it has tried to record, so the button opened
 //  a list without Go Farther on it on the owner's Mac; each unsigned update is a new app to the Mac too.)
 ipcMain.handle("computer:openSettings", allowed(async (which) => {

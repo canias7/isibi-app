@@ -3,7 +3,8 @@
 // message from the system, and loads the ones the model asks for with its ToolSearch tool. Coder copies it: which tools,
 // the tool's words, its search, its result, the announcement, ENABLE_TOOL_SEARCH, the hooks, a tool called before it was
 // loaded, and a loaded tool kept for the rest of the chat (the next message, a summary).
-import { COMPUTER_TOOL_NAMES as CU_NAMES } from "../container/coder-computer.mjs";
+// (Changed 2026-12-19: only the voice uses the screen. A chat has no screen tools, so none are left out below.)
+const CU_NAMES = Object.freeze([]);
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -71,7 +72,8 @@ test("TS1 Claude Code's ToolSearch is Coder's tool_search: its description word 
 const six = ["request_secret"];
 test("TS2 the tools Claude Code 2.1.325 defers, in Coder's names (its shouldDefer: LSP, WebFetch, WebSearch, Monitor, TaskStop, TodoWrite, the four Task tools, EnterPlanMode, ExitPlanMode); the others load upfront, Claude Code's cloud tool request_secret and Coder's own included; every connector unless marked alwaysLoad", () => {
   // (And since 2026-11-15, the owner's cost rule: request_secret. The environment tools held back with it were deleted on 2026-12-05.)
-  assert.deepEqual([...T.DEFERRED_TOOLS], ["lsp", "web_fetch", "web_search", "monitor", "stop_job", "todo_write", "task_create", "task_get", "task_list", "task_update", "enter_plan_mode", "exit_plan_mode", "request_secret", "notebook_edit", "send_user_file", "cron_create", "cron_delete", "cron_list", "remote_trigger", "enter_worktree", "exit_worktree", "send_feedback", "send_message", "read_chat", "rename_peer_chat", "stop_chat", "list_scheduled_tasks", "create_scheduled_task", "update_scheduled_task", "open_in_split_view", "look", "list_elements", "click", "double_click", "right_click", "type", "key", "scroll", "drag", "open_app", "show_on_screen", "list_plugins", "list_skills", "search_skills", "propose_skills", "share_onboarding_guide", "list_mcp_resources", "read_mcp_resource", "read_mcp_resource_dir", "refresh_mcp_tools", "tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "file_upload", "upload_image", "update_plan", "browser_batch", "gif_creator", "preview_start", "request_access"]);
+  // (Changed 2026-12-19: only the voice uses the screen; computer control's tools are no longer held back here, as a chat has none.)
+  assert.deepEqual([...T.DEFERRED_TOOLS], ["lsp", "web_fetch", "web_search", "monitor", "stop_job", "todo_write", "task_create", "task_get", "task_list", "task_update", "enter_plan_mode", "exit_plan_mode", "request_secret", "notebook_edit", "send_user_file", "cron_create", "cron_delete", "cron_list", "remote_trigger", "enter_worktree", "exit_worktree", "send_feedback", "send_message", "read_chat", "rename_peer_chat", "stop_chat", "list_scheduled_tasks", "create_scheduled_task", "update_scheduled_task", "open_in_split_view", "list_plugins", "list_skills", "search_skills", "propose_skills", "share_onboarding_guide", "list_mcp_resources", "read_mcp_resource", "read_mcp_resource_dir", "refresh_mcp_tools", "tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "file_upload", "upload_image", "update_plan", "browser_batch", "gif_creator", "preview_start", "request_access"]);
   for (const n of T.DEFERRED_TOOLS) assert.ok(T.SEARCH_HINTS[n], n + " has a search hint");
   // (The MCP resource tools are offered with connectors only: coder-resources.mjs, 2026-11-23.)
   const all = [...A.CODER_TOOLS, PL.EXIT_PLAN_TOOL, K.TODO_WRITE_TOOL, ...R.RESOURCE_TOOLS].map((t) => t.function.name);
