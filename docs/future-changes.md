@@ -3,6 +3,13 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Safe mode (owner, 2026-12-19)
+
+**Status:** not now (owner, 2026-12-19: "Nah no rn").
+
+- Like Claude Code's safe mode: start with plugins, connectors, hooks and custom settings off, to get out of a broken
+  add-on. A "Start in safe mode" item in the tray menu and a "Safe mode" label at the top of Coder.
+
 ## A way to report security problems (owner, 2026-12-19)
 
 **Status:** on hold (owner, 2026-12-19: "Hold this for now").

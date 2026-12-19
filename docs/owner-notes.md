@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Safe mode, not now (your words: "Nah no rn")
+
+Claude Code can start with every add-on (plugins, connectors, hooks) off, to get out of a broken one. Kept in
+`docs/future-changes.md`. Nothing in the app changed.
+
 ## 2026-12-19: A way to report security problems, on hold (your words: "Hold this for now")
 
 Claude Code says where to report a security problem privately; Go Farther doesn't yet. Kept in
