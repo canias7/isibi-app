@@ -13,6 +13,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 The Privacy page doesn't yet name xAI, mention the voice or screen control, or say how long things are kept and
 whether the AI provider trains on them. Kept in `docs/future-changes.md`. Nothing in the app changed.
+
 ## 2026-12-19: The agent's code updates only when it's signed with our key
 
 The desktop app gets the agent's newest code from gofarther.dev after each deploy. Before, it only checked that the file
