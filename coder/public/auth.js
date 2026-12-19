@@ -30,7 +30,7 @@ const Auth = (() => {
       r = await fetch('/api/auth/' + action, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(proof ? { 'x-coder-proof': proof } : {}) }, body: JSON.stringify(body || {}) });
     } catch (e) { throw new Error('Sign-in could not be reached. Check your connection.'); }
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { const err = new Error(d.error || 'Something went wrong'); err.ended = !!d.ended; err.restart = !!d.restart; throw err; }
+    if (!r.ok) { const err = new Error(d.error || 'Something went wrong'); err.ended = !!d.ended; err.restart = !!d.restart; err.status = r.status; throw err; }
     return d;
   }
 
@@ -42,7 +42,87 @@ const Auth = (() => {
     save({ ...d.session, proof: d.proof });
     if (!session) throw new Error('Sign-in did not finish. Try again.');
     ticket = '';
+    await arrived();
     return session;
+  }
+
+  // TWO-FACTOR (2026-12-19; coder/src/coder-twofactor.mjs): an account with an authenticator app turned on is kept with `mfa`
+  // after the email code or Google / GitHub, until its six digits are entered; until then the page shows the code step, not
+  // Coder. TRUST THIS COMPUTER FOR 30 DAYS: this browser's own key pair (ECDSA P-256), its private key made non-extractable and
+  // kept in IndexedDB, so no script can read it out; only the public key is sent. The Worker's trust (kept in localStorage)
+  // names that key, and at a later sign-in this browser signs the new session with it to get a pass for that session.
+  const TRUST_KEY = 'gf_trust_v1';
+  const subtle = (typeof crypto !== 'undefined' && crypto.subtle) || null;
+  function idb(mode, fn) {
+    return new Promise((ok, no) => {
+      if (typeof indexedDB === 'undefined') return no(new Error('no IndexedDB'));
+      const r = indexedDB.open('gf-device', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('keys');
+      r.onerror = () => no(r.error);
+      r.onsuccess = () => { const tx = r.result.transaction('keys', mode); const q = fn(tx.objectStore('keys')); tx.oncomplete = () => ok(q && q.result); tx.onerror = () => no(tx.error); };
+    });
+  }
+  /** This browser's key: { priv (a CryptoKey that can't be read out), pub (SPKI, base64url) }, made once; null when it can't. */
+  async function deviceKey() {
+    if (!subtle) return null;
+    try {
+      const had = await idb('readonly', (st) => st.get('k'));
+      if (had && had.priv && had.pub) return had;
+      const k = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+      const d = { priv: k.privateKey, pub: b64(await subtle.exportKey('spki', k.publicKey)) };
+      await idb('readwrite', (st) => st.put(d, 'k'));
+      return d;
+    } catch (e) { return null; }
+  }
+  const trusts = () => { try { return JSON.parse(localStorage.getItem(TRUST_KEY) || '{}') || {}; } catch (e) { return {}; } };
+  function keepTrust(uid, t) { try { const all = trusts(); if (t) all[uid] = t; else delete all[uid]; localStorage.setItem(TRUST_KEY, JSON.stringify(all)); } catch (e) {} }
+  const sidOf = (tok) => { try { const p = String(tok || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(atob(p + '==='.slice((p.length + 3) % 4))).session_id || ''; } catch (e) { return ''; } };
+  /** A trusted browser's pass for this session → the proof with it, or ''. */
+  async function useTrust(s) {
+    const uid = s && s.user && s.user.id;
+    const t = uid ? trusts()[uid] : '';
+    const sid = sidOf(s && s.access_token);
+    if (!t || !sid) return '';
+    const d = await deviceKey();
+    if (!d) return '';
+    const at = Date.now();
+    try {
+      const sig = b64(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, d.priv, new TextEncoder().encode('go-farther-trust-v1\n' + sid + '\n' + uid + '\n' + at)));
+      const r = await post('mfa/trust', { trust: t, key: d.pub, at, sig }, s.access_token, String(s.proof).split('.')[0]);
+      return typeof r.proof === 'string' ? r.proof : '';
+    } catch (e) { if (e && e.status === 403) keepTrust(uid, ''); return ''; }
+  }
+  /** Just signed in: does this account still need its code? A trusted browser gets its pass; otherwise `mfa` is kept. */
+  async function arrived() {
+    const s = session;
+    if (!s) return;
+    let st = null;
+    try { st = await post('mfa/status', {}, s.access_token, s.proof); } catch (e) { st = null; }
+    if (!st || !st.needed) return;
+    const p = await useTrust(s);
+    save(p ? { ...s, proof: p, mfa: false } : { ...s, mfa: true });
+  }
+  /** The six digits from the authenticator app (and the trust switch) → signed in. */
+  async function mfaVerify(code, trust) {
+    const s = session;
+    if (!s || !s.mfa) throw new Error('Sign in again.');
+    const d = trust ? await deviceKey() : null;
+    const r = await post('mfa/verify', { code, ...(d ? { trust: { key: d.pub } } : {}) }, s.access_token, s.proof);
+    if (d && typeof r.trust === 'string' && r.trust) keepTrust(s.user.id, r.trust);
+    save({ ...r.session, proof: r.proof });
+    if (!session) throw new Error('Sign-in did not finish. Try again.');
+    return session;
+  }
+  /** Coder refused this session for two-factor: a trusted browser's pass, or back to the code step. → true when it may go on. */
+  async function needMfa() {
+    if (DESK) { try { return (await DESK.mfa()) === true; } catch (e) { return false; } }
+    const s = session;
+    if (!s || s.mfa) return false;
+    const p = await useTrust(s);
+    if (p) { save({ ...s, proof: p }); return true; }
+    save({ ...s, mfa: true });
+    location.reload();
+    return false;
   }
 
   // SIGN IN WITH APPLE, GOOGLE OR GITHUB (2026-12-11; the Worker's side: src/coder-oauth.mjs). The page makes a secret,
@@ -64,6 +144,7 @@ const Auth = (() => {
     const d = await post('oauth/claim', { id, k: kept.k });
     save({ ...d.session, proof: d.proof });
     if (!session) throw new Error('Sign-in didn\u2019t finish. Try again.');
+    await arrived();
     return session;
   }
 
@@ -83,7 +164,7 @@ const Auth = (() => {
       if (!stored || !stored.refresh_token) return null;
       // The proof goes along; the Worker hands it back while it is valid. What
       // the Worker returns is kept: no proof back means sign in again.
-      try { const d = await post('refresh', { refresh_token: stored.refresh_token, proof: stored.proof }); save({ ...d.session, proof: d.proof }); return session; }
+      try { const d = await post('refresh', { refresh_token: stored.refresh_token, proof: stored.proof }); save({ ...d.session, proof: d.proof, ...(stored.mfa ? { mfa: true } : {}) }); return session; }
       catch (e) {
         const now = load();
         if (now && now.refresh_token !== stored.refresh_token) return now; // another tab already did it
@@ -164,8 +245,10 @@ const Auth = (() => {
   try { if (!session && localStorage.getItem(SESSION_KEY)) localStorage.removeItem(SESSION_KEY); } catch (e) {}
   return {
     ready, inApp: !!DESK,
-    sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded,
-    isSignedIn: () => !!session,
+    sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded, mfaVerify, needMfa,
+    isSignedIn: () => !!session && !session.mfa,
+    /** Signed in, waiting for the two-factor code. */
+    mfaPending: () => !!session && !!session.mfa,
     proof: () => (session && session.proof) || '',
     email: () => (session && session.user && session.user.email) || '',
     userId: () => (session && session.user && session.user.id) || '',

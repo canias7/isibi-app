@@ -107,7 +107,8 @@ test("SG-2 the email and its code sign in; the session is kept sealed, loaded ag
   assert.deepEqual(await a.verify("111111"), { error: "That code isn't right. Check the email and try again." }, "the Worker's words, plainly");
   assert.equal(a.signedIn(), false);
   assert.deepEqual(await a.verify("482 913"), { ok: true });
-  assert.deepEqual(w.calls.at(-1).body, { email: "chris@example.com", code: "482913", type: "email", ticket: "T1" }, "the ticket goes back with the code");
+  // (Then the app asks whether two-factor is on, 2026-12-19: twofactor-1219.test.mjs.)
+  assert.deepEqual(w.calls.filter((c) => c.path === "/api/auth/verify").at(-1).body, { email: "chris@example.com", code: "482913", type: "email", ticket: "T1" }, "the ticket goes back with the code");
   assert.deepEqual(t.changes, ["in"]);
   assert.deepEqual(a.view(), { signedIn: true, email: "chris@example.com", name: "Chris Smith", first: "Chris" }, "no token for the voice view");
   const ps = a.pageSession();

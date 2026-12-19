@@ -17,7 +17,7 @@
     github: '<svg width="16" height="16" viewBox="0 0 16 16" fill="#fff" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>',
   };
   const N = SI.CODE_LEN;
-  const C = { step: "start", email: "", boxes: Array(N).fill(""), busy: false, err: "", ok: "", provider: "", shown: false, note: "" };
+  const C = { step: "start", email: "", boxes: Array(N).fill(""), busy: false, err: "", ok: "", provider: "", shown: false, note: "", trust: true };
 
   function card() {
     let el = $("sicard");
@@ -28,8 +28,18 @@
   const head = (h, sub) => '<div class="lg">' + LOGO + "</div><h1>" + esc(h) + '</h1><p class="sub">' + sub + "</p>";
   function html() {
     const dis = C.busy ? " disabled" : "";
+    const boxes = C.boxes.map((d, i) => '<input class="cb" data-cb="' + i + '" inputmode="numeric" autocomplete="' + (i ? "off" : "one-time-code") + '" maxlength="' + N + '" aria-label="Digit ' + (i + 1) + ' of ' + N + '" value="' + esc(d) + '"' + dis + ">").join("");
+    // TWO-FACTOR (owner-approved mock-up p1, 2026-12-19): the authenticator app's six digits (sent on the sixth, pasting works),
+    // "Trust this computer for 30 days" (a switch, on), Verify, "Cancel and sign out", and "Lost your phone? Contact us".
+    if (C.step === "mfa") {
+      return head("Two-factor authentication", "Enter the 6-digit code from your authenticator app.") +
+        '<form data-si-form="mfa" novalidate><div class="code">' + boxes + "</div>" + msg() +
+        '<div class="tr"><span id="siTrustL">Trust this computer for 30 days</span><span class="sw' + (C.trust ? " on" : "") + '" role="switch" tabindex="0" aria-checked="' + C.trust + '" aria-labelledby="siTrustL" data-si-trust></span></div>' +
+        '<button type="submit" class="bt pr" data-si-go' + dis + ">" + (C.busy ? "One moment\u2026" : "Verify") + "</button></form>" +
+        '<button type="button" class="bt" data-si="mfacancel"' + dis + ">Cancel and sign out</button>" +
+        '<p class="lost">Lost your phone? <a href="#" data-si-legal="contact">Contact us</a></p>';
+    }
     if (C.step === "code") {
-      const boxes = C.boxes.map((d, i) => '<input class="cb" data-cb="' + i + '" inputmode="numeric" autocomplete="' + (i ? "off" : "one-time-code") + '" maxlength="' + N + '" aria-label="Digit ' + (i + 1) + ' of ' + N + '" value="' + esc(d) + '"' + dis + ">").join("");
       return head("Check your email", "We sent a 6-digit code to " + esc(C.email)) +
         '<form data-si-form="code" novalidate><div class="code">' + boxes + "</div>" + msg() +
         '<button type="submit" class="bt pr" data-si-go' + dis + ">" + (C.busy ? "One moment\u2026" : "Sign in") + "</button></form>" +
@@ -50,7 +60,7 @@
     const el = card();
     el.dataset.step = C.step;
     el.innerHTML = html();
-    const f = focus === undefined ? (C.step === "code" ? "box" : C.step === "start" ? "mail" : "") : focus;
+    const f = focus === undefined ? (C.step === "code" || C.step === "mfa" ? "box" : C.step === "start" ? "mail" : "") : focus;
     if (f === "mail" && $("siMail")) $("siMail").focus();
     if (f === "box") { const i = C.boxes.findIndex((d) => !d); const b = el.querySelector('[data-cb="' + (i < 0 ? N - 1 : i) + '"]'); if (b) b.focus(); }
   }
@@ -69,13 +79,29 @@
     if (r && r.ok) { C.email = r.email || e; C.boxes = Array(N).fill(""); go("sent"); render(); return; }
     C.err = (r && r.error) || "Something went wrong. Try again."; render("mail");
   }
+  /** Two-factor: the six digits (and the switch) → signed in; a wrong code clears the boxes and says so plainly. */
+  async function sendMfa() {
+    if (C.busy) return;
+    const code = SI.codeOf(C.boxes);
+    if (code.length !== N) { say("Enter the 6-digit code from your authenticator app."); render("box"); return; }
+    C.busy = true; C.err = ""; C.ok = ""; render(null);
+    const r = acc && acc.mfaVerify ? await acc.mfaVerify(code, C.trust).catch(() => null) : null;
+    C.busy = false;
+    if (r && r.ok) return; // (the app says signed in: the card goes, the voice greets, Coder opens)
+    C.boxes = Array(N).fill("");
+    if (r && r.restart) go("restart");
+    C.err = (r && r.error) || "Something went wrong. Try again."; render();
+  }
   async function sendCode() {
     if (C.busy) return;
+    if (C.step === "mfa") return sendMfa();
     const code = SI.codeOf(C.boxes);
     if (code.length !== N) { say("Enter the 6-digit code from the email."); render("box"); return; }
     C.busy = true; C.err = ""; C.ok = ""; render(null);
     const r = acc ? await acc.verify(code).catch(() => null) : null;
     C.busy = false;
+    // (Two-factor is on for this account: its step, on the same card.)
+    if (r && r.ok && r.mfa) { C.boxes = Array(N).fill(""); go("twofactor"); render(); return; }
     if (r && r.ok) return; // (the app says signed in: voice-overlay.js hides the card)
     C.boxes = Array(N).fill("");
     // (The code's ticket ran out, or too many tries: back to the email, said plainly.)
@@ -111,7 +137,7 @@
     if (!f) return;
     e.preventDefault();
     if (C.busy) return;
-    if (f.dataset.siForm === "email") sendEmail(); else sendCode();
+    if (f.dataset.siForm === "email") sendEmail(); else if (f.dataset.siForm === "mfa") sendMfa(); else sendCode();
   });
   document.addEventListener("click", (e) => {
     const t = e.target && e.target.closest ? e.target : null;
@@ -119,6 +145,7 @@
     const legal = t.closest("[data-si-legal]");
     if (legal) { e.preventDefault(); if (acc) acc.legal(legal.dataset.siLegal); return; }
     if (C.busy) return;
+    if (t.closest("[data-si-trust]")) { flipTrust(); return; }
     const pv = t.closest("[data-si-prov]");
     if (pv) { provider(pv.dataset.siProv); return; }
     const a = t.closest("[data-si]");
@@ -127,6 +154,7 @@
     if (what === "resend") resend();
     else if (what === "another") { if (acc) acc.back().catch(() => null); go("another"); C.err = ""; C.ok = ""; C.boxes = Array(N).fill(""); render(); }
     else if (what === "cancel") { if (acc) acc.cancel().catch(() => null); go("cancel"); C.err = ""; render(); }
+    else if (what === "mfacancel") { C.busy = true; render(null); Promise.resolve(acc && acc.mfaCancel ? acc.mfaCancel() : null).catch(() => null).then(() => { C.busy = false; C.step = "start"; C.boxes = Array(N).fill(""); C.err = ""; C.ok = ""; render(); }); }
   });
   document.addEventListener("input", (e) => {
     const b = e.target && e.target.matches && e.target.matches("#sicard [data-cb]") ? e.target : null;
@@ -143,6 +171,9 @@
     else if (e.key === "ArrowRight") { e.preventDefault(); to(i + 1); }
     else if (e.key === "Enter") { e.preventDefault(); sendCode(); }
   });
+  /** The trust switch: on by default; Space or Enter flips it too. */
+  function flipTrust() { C.trust = !C.trust; const sw = card().querySelector("[data-si-trust]"); if (sw) { sw.classList.toggle("on", C.trust); sw.setAttribute("aria-checked", String(C.trust)); } }
+  document.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && e.target && e.target.matches && e.target.matches("#sicard [data-si-trust]")) { e.preventDefault(); if (!C.busy) flipTrust(); } });
   document.addEventListener("paste", (e) => {
     const b = e.target && e.target.matches && e.target.matches("#sicard [data-cb]") ? e.target : null;
     if (!b) return;
@@ -160,7 +191,15 @@
   window.VoiceCard = {
     C,
     /** Signed out: the card, from its first step (kept as it is when it was already up). */
-    show() { const el = card(); if (!C.shown) { C.shown = true; C.step = "start"; C.busy = false; C.err = ""; C.ok = ""; C.boxes = Array(N).fill(""); render(); } el.hidden = false; },
+    show(view) {
+      const el = card();
+      const mfa = !!(view && view.mfa);
+      if (!C.shown) { C.shown = true; C.step = mfa ? "mfa" : "start"; C.busy = false; C.err = ""; C.ok = ""; C.boxes = Array(N).fill(""); C.trust = true; render(); }
+      // (Two-factor needed (signed in by the browser, or asked again later): its step; no longer needed: back to the start.)
+      else if (mfa && C.step !== "mfa") { C.step = "mfa"; C.busy = false; C.err = ""; C.ok = ""; C.boxes = Array(N).fill(""); C.trust = true; render(); }
+      else if (!mfa && C.step === "mfa" && !C.busy) { C.step = "start"; C.err = ""; C.ok = ""; C.boxes = Array(N).fill(""); render(); }
+      el.hidden = false;
+    },
     hide() { C.shown = false; C.note = ""; C.busy = false; go("signedin"); const el = card(); el.hidden = true; el.innerHTML = ""; },
     /** One quiet line under the card's buttons, e.g. "Your account was deleted." (2026-12-19). */
     note(text) { const el = card(); if (!C.shown) this.show(); C.step = "start"; C.busy = false; C.err = ""; C.ok = ""; C.note = String(text || ""); render(); el.hidden = false; },

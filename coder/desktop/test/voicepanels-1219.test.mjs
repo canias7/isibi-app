@@ -290,7 +290,7 @@ withPw("VP3-9 Profile: the picture, name and email; Name › opens 'Your name' w
   const p = await open(b);
   await p.hover("[data-rail=profile]");
   assert.deepEqual(await panels(p), ["profile"]);
-  assert.deepEqual(await tabs(p, "profile"), ["C chris chris@example.com", "Name chris ›", "Photo ›", "Plan Free while testing", "Sign out", "Delete account"]);
+  assert.deepEqual(await tabs(p, "profile"), ["C chris chris@example.com", "Name chris ›", "Photo ›", "Plan Free while testing", "Two-factor ›", "Sign out", "Delete account"], "(Two-factor between Plan and Sign out, 2026-12-19: twofactor-1219.test.mjs)");
   assert.equal(await p.locator('.rp[data-panel="profile"] [data-signout] .so').evaluate((e) => getComputedStyle(e).color), "rgba(255, 140, 140, 0.95)", "soft red");
   assert.equal(await p.locator('.rp[data-panel="profile"]').innerText().then((t) => /GitHub/.test(t)), false, "no GitHub");
   await p.click('.rp [data-sub="name"]');

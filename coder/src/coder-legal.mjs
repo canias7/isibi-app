@@ -20,7 +20,7 @@ a{color:#1f1e1d}.back{display:inline-block;margin-bottom:24px;font-size:14px;col
 <body><main><a class="back" href="https://gofarther.dev/">&larr; Back to gofarther.dev</a>
 <h1>${title}</h1><p class="upd">${updated}</p>
 ${body}
-<h2>Contact</h2><p>${CONTACT}</p>
+<h2 id="contact">Contact</h2><p>${CONTACT}</p>
 </main></body></html>`;
 }
 

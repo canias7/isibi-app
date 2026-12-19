@@ -83,11 +83,20 @@ export async function proofFor(env, sessionId) {
   if (!key || typeof sessionId !== "string" || !sessionId) return "";
   return mac(key, "session:" + sessionId);
 }
-/** Whether `proof` is the Worker's proof for this session. */
+/**
+ * A proof's two parts (two-factor, 2026-12-19): the sign-in proof itself, and after a "." the TWO-FACTOR PASS a trusted computer
+ * gets for this session (makePass below), or "". A proof without a pass is just the proof, as before.
+ */
+export function proofParts(proof) {
+  const s = typeof proof === "string" ? proof : "";
+  const i = s.indexOf(".");
+  return i < 0 ? { base: s, pass: "" } : { base: s.slice(0, i), pass: s.slice(i + 1) };
+}
+/** Whether `proof` is the Worker's proof for this session (its first part: a two-factor pass after it is checked apart). */
 export async function proofOk(env, sessionId, proof) {
   if (typeof proof !== "string" || !proof) return false;
   const want = await proofFor(env, sessionId);
-  return !!want && sameText(want, proof);
+  return !!want && sameText(want, proofParts(proof).base);
 }
 
 // WRONG CODES ARE COUNTED (the audit, 2026-11-06, after review). The emailed
@@ -252,8 +261,113 @@ export async function authUser(request, env, { fetchFn = fetch } = {}) {
   } catch { return { down: true }; }
   if (!u || typeof u.id !== "string") return null;
   // THE WORKER'S PROOF for this very session (the audit, 2026-11-06).
-  if (!(await proofOk(env, sessionIdOf(token), request.headers.get(PROOF_HEADER) || ""))) return { signin: true };
+  const proof = request.headers.get(PROOF_HEADER) || "";
+  if (!(await proofOk(env, sessionIdOf(token), proof))) return { signin: true };
   // A DELETED ACCOUNT (2026-12-19, coder-account-delete.mjs): its token may live on for up to an hour; it is refused at once.
   if (await accountDeleted(env, u.id)) return { signin: true, deleted: true };
+  // TWO-FACTOR (2026-12-19, coder-twofactor.mjs): an account with an authenticator app turned on needs a session that went
+  // through its code (Supabase's aal2), or this computer's trust for 30 days (a pass for this very session). Otherwise
+  // `{ mfa: true }`: the app asks for the code.
+  if (!(await twoFactorOk(env, u, token, proof, nowMs()))) return { mfa: true };
   return { id: u.id, email: typeof u.email === "string" ? u.email : "" };
+}
+
+// ── TWO-FACTOR AUTHENTICATION WITH AN AUTHENTICATOR APP (owner, 2026-12-19: optional, TOTP only; coder-twofactor.mjs) ──
+// Supabase Auth's own MFA does the codes: a verified "totp" factor on the account, and a session that went through its code is
+// at assurance level 2 (the `aal` claim of its access token, "aal2"; `amr` lists "totp"). The Worker reads the account's
+// factors from Supabase's /user answer (authUser asks it anyway) and the token's `aal`, after Supabase has checked the token.
+//
+// TRUST THIS COMPUTER FOR 30 DAYS: the computer makes its own key pair (ECDSA P-256; the desktop app keeps the private key sealed
+// with the system's keychain, Electron safeStorage; a browser keeps it as a non-extractable WebCrypto key in IndexedDB). After a
+// right code with the switch on, the Worker hands it a TRUST: signed by the Worker, naming the account, the factor and the
+// SHA-256 of the computer's public key, for 30 days. The trust is worth nothing alone: at each new sign-in the computer signs
+// this session's id with its private key, and only then does the Worker give a PASS for that one session (until the trust ends).
+// A session token stolen to another machine, even with the trust, can't get a pass there (no private key); a pass is bound to
+// its session, so it doesn't help another session; turning two-factor off and on again makes a new factor, so every trust and
+// pass made for the old one stops working.
+/** How long a computer is trusted after a right code with the switch on. */
+export const TRUST_MS = 30 * 24 * 60 * 60 * 1000;
+/** How far the computer's clock may be from the Worker's when it signs a session for its pass. */
+export const TRUST_SKEW_MS = 5 * 60 * 1000;
+const nowMs = () => Date.now();
+
+/** The claims of a Supabase access token (read without the signature: Supabase has checked the token first), or {}. */
+export function claimsOf(token) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3) return {};
+  try { const c = JSON.parse(dec.decode(unb64url(parts[1]))); return c && typeof c === "object" ? c : {}; } catch { return {}; }
+}
+/** The session's assurance level: "aal2" when it went through a second factor, else "aal1" (no claim means aal1). */
+export const aalOf = (token) => (claimsOf(token).aal === "aal2" ? "aal2" : "aal1");
+/** The account's verified authenticator-app factors, from Supabase's /user answer. */
+export function verifiedTotp(user) {
+  const f = user && Array.isArray(user.factors) ? user.factors : [];
+  return f.filter((x) => x && typeof x.id === "string" && x.factor_type === "totp" && x.status === "verified");
+}
+async function signed(env, label, obj) {
+  const key = await proofKey(env);
+  if (!key) return "";
+  const payload = b64url(enc.encode(JSON.stringify(obj)));
+  return payload + "." + (await mac(key, label + payload));
+}
+async function opened(env, label, token) {
+  const m = /^([A-Za-z0-9_-]{1,2000})\.([A-Za-z0-9_-]{43})$/.exec(typeof token === "string" ? token : "");
+  const key = m ? await proofKey(env) : null;
+  if (!key || !sameText(await mac(key, label + m[1]), m[2])) return null;
+  try { const p = JSON.parse(dec.decode(unb64url(m[1]))); return p && typeof p === "object" ? p : null; } catch { return null; }
+}
+/** A computer's trust for 30 days: { u: account, f: factor, k: SHA-256 of its public key, x: until }. */
+export async function makeTrust(env, { uid, factor, keyHash }, at = nowMs()) {
+  if (!uid || !factor || !keyHash) return "";
+  return signed(env, "mfa-trust:", { u: uid, f: factor, k: keyHash, x: at + TRUST_MS });
+}
+export async function readTrust(env, token, at = nowMs()) {
+  const p = await opened(env, "mfa-trust:", token);
+  return p && typeof p.u === "string" && typeof p.f === "string" && typeof p.k === "string" && Number.isFinite(p.x) && at < p.x ? p : null;
+}
+/** A pass for one session of a trusted computer: { s: session id, u, f, x: the trust's end }. */
+export async function makePass(env, { sid, uid, factor, until }) {
+  if (!sid || !uid || !factor || !Number.isFinite(until)) return "";
+  return signed(env, "mfa-pass:", { s: sid, u: uid, f: factor, x: until });
+}
+export async function readPass(env, token, at = nowMs()) {
+  const p = await opened(env, "mfa-pass:", token);
+  return p && typeof p.s === "string" && typeof p.u === "string" && typeof p.f === "string" && Number.isFinite(p.x) && at < p.x ? p : null;
+}
+/** What the computer signs for a pass: this session, this account, when (ms). */
+export const trustText = (sid, uid, at) => "go-farther-trust-v1\n" + sid + "\n" + uid + "\n" + at;
+/** SHA-256 of a public key (SPKI, base64url), base64url. */
+export async function keyHashOf(spki) { return b64url(await crypto.subtle.digest("SHA-256", enc.encode(String(spki || "")))); }
+/** Whether `sig` (base64url, IEEE P1363 r||s) is the computer's ECDSA P-256 signature of `text` with this public key. */
+export async function deviceSigOk(spki, sig, text) {
+  try {
+    if (typeof spki !== "string" || spki.length > 400 || typeof sig !== "string" || sig.length > 200) return false;
+    const k = await crypto.subtle.importKey("spki", unb64url(spki), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, k, unb64url(sig), enc.encode(text));
+  } catch { return false; }
+}
+/**
+ * Whether this session may use Coder as far as two-factor goes: no verified factor (two-factor is off), a session at aal2, or
+ * a genuine pass for this very session, account and a factor still verified, not run out.
+ */
+export async function twoFactorOk(env, user, token, proof, at = nowMs()) {
+  const two = verifiedTotp(user);
+  if (!two.length || aalOf(token) === "aal2") return true;
+  const pass = await readPass(env, proofParts(proof).pass, at);
+  return !!pass && pass.s === sessionIdOf(token) && pass.u === user.id && two.some((f) => f.id === pass.f);
+}
+// WRONG CODES ARE COUNTED HERE TOO: 5 code checks per account per 15 minutes (sign-in step, turning on, turning off), before
+// Supabase is asked; Supabase also allows 15 challenges and verifications a minute per address.
+export const MFA_TRIES = 5;
+export const MFA_WINDOW_MS = 15 * 60 * 1000;
+export async function mfaCountKeyOf(env, uid) {
+  const key = await proofKey(env);
+  return key && uid ? "coder/mfa-tries/" + (await mac(key, "mfa:" + uid)) + ".json" : "";
+}
+export async function takeMfaTry(env, uid, at = Date.now()) {
+  return takeOne(env, await mfaCountKeyOf(env, uid), MFA_TRIES, MFA_WINDOW_MS, at);
+}
+export async function clearMfaCount(env, uid) {
+  const key = await mfaCountKeyOf(env, uid);
+  if (key && env.CODER_BUCKET) await env.CODER_BUCKET.put(key, JSON.stringify({ n: 0, since: 0 }), JSON_TYPE);
 }

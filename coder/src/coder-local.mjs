@@ -73,6 +73,9 @@ export async function desktopOk(env, bucket, uid, cred) {
 export async function signedIn(request, env, deps) {
   const user = await deps.authUser(request, env);
   if (user && user.down === true) return { res: err("Sign-in could not be checked. Try again in a minute.", 503) };
+  // (Two-factor on and this session hasn't been through its code: the desktop credential, Remote Control, the voice, git and
+  //  pages all refuse until it has. 2026-12-19, coder-twofactor.mjs.)
+  if (user && user.mfa === true) return { res: new Response(JSON.stringify({ error: "Two-factor code needed.", mfa: true }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } }) };
   if (!user || typeof user.id !== "string") return { res: err("sign in first", 401) };
   if (!deps.coderAllowed(env, user)) return { res: err("Coder is not open to this account yet.", 403) };
   return { user };

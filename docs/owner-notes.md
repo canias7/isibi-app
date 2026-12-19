@@ -9,6 +9,32 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Two-factor authentication with an authenticator app (optional)
+
+New, as in the approved mock-ups (p1, p3). Only an authenticator app (TOTP): no text messages, no passkeys, no recovery codes.
+- **Turning it on:** Profile in the voice view has a new tab, **Two-factor**, between Plan and Sign out, showing "Off ›" or
+  "On ›". Off, its box says "Turn on two-factor", shows a real QR code (Supabase makes it), "Can't scan?" with the key, six code
+  boxes and Turn on. On, the box offers Turn off, which asks for a current code first, then turns it off.
+- **Signing in:** after Google, GitHub or the email code, an account with two-factor on gets a second step on the same dark card:
+  "Two-factor authentication", six boxes (sent on the sixth digit; pasting works), "Trust this computer for 30 days" (a switch, on),
+  Verify, "Cancel and sign out" and "Lost your phone? Contact us" (the Privacy page's contact). The voice doesn't greet you and
+  Coder doesn't open until the code is right. The website's own sign-in has the same step in its light style.
+- **Trust this computer for 30 days:** the computer makes its own key; the private half never leaves it (sealed with the
+  computer's keychain in the app, locked inside the browser on the website). Later sign-ins on that computer skip the code for 30
+  days. A copied session, or the trust itself, does nothing on another computer, and turning two-factor off and on again ends
+  every old trust.
+- **Enforced on the server:** with two-factor on, every Coder route that needs sign-in (chats, the desktop app's credential, the
+  voice's token, Remote Control, the local chats' AI calls) refuses a session that hasn't been through the code with "Two-factor
+  code needed.", and the app or the page goes to the code step.
+- **Wrong codes:** said plainly ("That code didn't work. Enter the newest code from your authenticator app."); 5 tries per 15
+  minutes per account on our side, on top of Supabase's own limit.
+- **Supabase:** nothing to turn on: the authenticator-app kind of two-factor is on by default in every Supabase project. Only
+  check it wasn't turned off: Authentication → Multi-Factor → "TOTP (App Authenticator)" should say Enabled.
+- Also fixed on the sign-in card: the code boxes' digits and the buttons' text were the browser's default size because of a
+  style typo; they are now the 22px and 14px the card was meant to have (as in the mock-up).
+Tests TF-1 to TF-6 (the Worker, fake Supabase), 2F-1 to 2F-6 (the app: the session, the trust, the card's step and Profile's box
+in a browser) and TW-1, TW-2 (the website's step in a browser). Screenshots: the Profile box off (setup) and on, the voice view's
+code step, the website's code step. Not yet tried live with a real authenticator app.
 ## 2026-12-19: Chats are deleted after a time you pick (Keep chats for)
 
 New in Settings, General, under Chats: **Keep chats for**, with 7 days, 30 days (the default), 90 days, 1 year and Forever.

@@ -931,7 +931,7 @@
   function drawAccount() {
     const out = !signedIn();
     document.body.classList.toggle("signin", out);
-    if (window.VoiceCard) { if (out) window.VoiceCard.show(); else window.VoiceCard.hide(); }
+    if (window.VoiceCard) { if (out) window.VoiceCard.show(S.account); else window.VoiceCard.hide(); }
   }
   /** The app signed in or out (or the browser's sign-in didn't finish: `error`). Signed in, the card goes, the microphone
    *  starts, and the voice greets the person once; signed out, the line hangs up, the microphone stops and the card shows. */

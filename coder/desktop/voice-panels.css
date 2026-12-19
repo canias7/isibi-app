@@ -105,3 +105,19 @@
 /* The update's panel (stage 1's) as tabs too: the version, then Download, the progress or Restart to update. */
 .rp.ft .tab.uh{cursor:default}.rp.ft .tab.uh:hover{background:rgba(14,14,14,.9)}
 .rp.ft .tab.ub.busy{cursor:default;color:rgba(255,255,255,.7)}.rp.ft .tab.ub.busy:hover{background:rgba(14,14,14,.9)}
+/* Profile → Two-factor (2026-12-19, mock-up p3): "Turn on two-factor", the line under it, the QR code on white, "Can't scan?" and
+   the key, six code boxes and Turn on; when on, Turn off, which asks for a current code (Cancel, and a red Turn off). */
+.rp.fbox.tfbox{width:290px;padding:16px;font-size:13px}
+.rp.fbox.tfbox .dt{font-weight:600;font-size:14px;color:#f2f2f2;margin:0 0 4px}
+.rp.fbox.tfbox .dx{margin:0 0 12px;color:rgba(255,255,255,.6);line-height:1.4}
+.rp.fbox.tfbox .qr{width:132px;height:132px;margin:0 auto 10px;padding:6px;border-radius:8px;background:#fff;box-sizing:content-box;display:flex;align-items:center;justify-content:center;color:#888}
+.rp.fbox.tfbox .qr img{width:132px;height:132px;display:block;image-rendering:pixelated}
+.rp.fbox.tfbox .key{margin:0 0 10px;text-align:center;color:rgba(255,255,255,.55);font-size:11.5px;line-height:1.5}
+.rp.fbox.tfbox .key code{font:500 11.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:rgba(255,255,255,.85);-webkit-user-select:text;user-select:text;cursor:text}
+.rp.fbox.tfbox .tfc{display:flex;gap:6px;justify-content:center;margin:0 0 12px}
+.rp.fbox.tfbox .tcb{width:32px;height:38px;box-sizing:border-box;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.45);color:#f2f2f2;text-align:center;font:600 17px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;padding:0;outline:none;caret-color:transparent;-webkit-user-select:text;user-select:text}
+.rp.fbox.tfbox .tcb:focus{border-color:#f2f2f2}
+.rp.fbox.tfbox .err{text-align:center}
+.rp.fbox.tfbox .dr{display:flex;gap:8px}
+.rp.fbox.tfbox .dr .bt{flex:1;width:auto}
+.rp.fbox.tfbox .bt{height:34px}

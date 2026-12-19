@@ -39,6 +39,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     get: () => ipcRenderer.invoke("account:page"),
     refresh: (refused) => ipcRenderer.invoke("account:pageRefresh", String(refused || "")),
     signOut: () => ipcRenderer.invoke("account:pageSignOut"),
+    // (Refused for two-factor, 2026-12-19: the app checks, and asks for the code on its card when it is needed.)
+    mfa: () => ipcRenderer.invoke("account:pageMfa"),
     onChange: (fn) => { if (typeof fn === "function") ipcRenderer.on("account:changed", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },
   },
   // (UPDATES moved to the voice view's menu, owner 2026-12-19: they belong to Go Farther, not Coder. With no `update` here the

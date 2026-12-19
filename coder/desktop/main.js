@@ -859,6 +859,9 @@ function accountChanged(kind) {
   // (THE ACCOUNT WAS DELETED, 2026-12-19: signed out everywhere, Coder's window goes, and the card says so. Files and chat
   //  folders on this computer are left alone.)
   if (kind === "deleted") { coderSignedOut(); toVoice("voice:account", { ...account().view(), deleted: true }); }
+  // (TWO-FACTOR, 2026-12-19: the session waits for its code. Coder's window goes, as when signed out, and the card asks for the
+  //  code; the voice doesn't greet and Coder doesn't open until it is right.)
+  if (kind === "mfa") { coderSignedOut(); toVoice("voice:account", account().view()); }
 }
 /** Signed in by the card: the voice view is told, with the one greeting (by first name when known), and Coder opens. */
 async function accountIn() {
@@ -869,7 +872,7 @@ async function accountIn() {
 }
 async function accountClaim(id) {
   const r = await account().oauthClaim(id);
-  if (r.ok) await accountIn(); else toVoice("voice:account", { ...account().view(), error: r.error });
+  if (r.ok && !r.mfa) await accountIn(); else if (r.ok) toVoice("voice:account", account().view()); else toVoice("voice:account", { ...account().view(), error: r.error });
 }
 const accountOnly = (f) => voiceOnly(async (o) => { const r = await f(o); if (r && r.ok && account().signedIn() && f.signsIn) await accountIn(); return r; });
 const signsIn = (f) => Object.assign(f, { signsIn: true });
@@ -880,17 +883,29 @@ ipcMain.handle("account:verify", accountOnly(signsIn((o) => account().verify(Str
 // (Google or GitHub: the provider's page in the computer's browser, which comes back through gofarther://; the card waits.)
 ipcMain.handle("account:oauth", accountOnly((o) => { const r = account().oauthStart(String(o.provider || "")); if (r.url) { shell.openExternal(r.url); return { ok: true, waiting: true, provider: r.provider }; } return r; }));
 ipcMain.handle("account:cancel", accountOnly(() => account().oauthCancel()));
+// (TWO-FACTOR's step on the card, 2026-12-19: the authenticator app's code, and "Trust this computer for 30 days"; "Cancel and
+//  sign out". Right, the voice greets the person and Coder opens.)
+ipcMain.handle("account:mfaVerify", accountOnly(signsIn((o) => account().mfaVerify(String(o.code || "").slice(0, 20), o.trust === true))));
+ipcMain.handle("account:mfaCancel", accountOnly(() => account().signOut()));
 ipcMain.handle("account:signOut", accountOnly(() => account().signOut()));
 // (Profile → Delete account, with DELETE typed: account.js deleteAccount, then the same as signing out. 2026-12-19.)
 ipcMain.handle("account:delete", accountOnly((o) => account().deleteAccount(String(o.confirm || "").slice(0, 20))));
 // (The card's small print: the Terms and the Privacy Policy, in the computer's browser.)
-ipcMain.on("account:legal", (e, which) => { if (fromVoice(e) && (which === "terms" || which === "privacy")) shell.openExternal(HOME + which); });
+ipcMain.on("account:legal", (e, which) => { if (fromVoice(e) && (which === "terms" || which === "privacy")) shell.openExternal(HOME + which); else if (fromVoice(e) && which === "contact") shell.openExternal(HOME + SI.CONTACT_PATH); });
 // (Typing in the card: the voice view takes the keyboard. It is shown without taking it, so the person's other apps keep it.)
 ipcMain.on("account:focus", (e) => { if (fromVoice(e)) { try { voiceWin.focus(); } catch { /* gone */ } } });
 // (Coder's page: the session, a renewal, signing out. Only gofarther.dev's own pages in Coder's window: links.js fromAppFrame.)
 ipcMain.handle("account:page", allowed(() => account().pageSession()));
 ipcMain.handle("account:pageRefresh", allowed(async (refused) => { await account().refresh(String(refused || "")); return account().pageSession(); }));
 ipcMain.handle("account:pageSignOut", allowed(() => account().signOut()));
+// (Coder's page was refused for two-factor: this process checks, and asks for the code on the card when it is needed.)
+ipcMain.handle("account:pageMfa", allowed(() => account().checkCode()));
+// (PROFILE → TWO-FACTOR, 2026-12-19: on or off, a new authenticator's QR code and key, its first code, or a current code to turn
+//  it off. Only the voice overlay may ask; account.js twoFactor.)
+ipcMain.handle("voice:twoFactor", voiceOnly(() => account().twoFactor.status()));
+ipcMain.handle("voice:twoFactorEnroll", voiceOnly(() => account().twoFactor.enroll()));
+ipcMain.handle("voice:twoFactorEnable", voiceOnly((o) => account().twoFactor.enable(String(o.factorId || "").slice(0, 100), String(o.code || "").slice(0, 20))));
+ipcMain.handle("voice:twoFactorDisable", voiceOnly((o) => account().twoFactor.disable(String(o.code || "").slice(0, 20))));
 /** The picked chat's waiting news (its approval, its answer, its failure), each said as it comes. */
 async function voiceOwn(line) {
   if (!line) return null;

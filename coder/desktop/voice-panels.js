@@ -10,6 +10,9 @@
 //   - PROFILE: the picture, name and email; Name (a box to change it), Photo (Change photo, Remove photo), Plan, Sign out, and
 //     Delete account in a soft red (2026-12-19): its box asks "Delete your account?", and its red Delete button works only
 //     with DELETE typed (account.js deleteAccount; the app then signs out everywhere and the card says the account was deleted).
+//     TWO-FACTOR (2026-12-19, mock-up p3), between Plan and Sign out: "Off ›" or "On ›". Off, its box sets up an authenticator
+//     app: "Turn on two-factor", the QR code Supabase makes, "Can't scan?" with the key, six boxes and Turn on. On, its box offers
+//     Turn off, which asks for a current code first (account.js twoFactor).
 (function () {
   "use strict";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -34,6 +37,10 @@
   const DEL_TEXT = "This removes your chats, settings, memory, connectors and plugins from Go Farther. Files on your computer aren\u2019t touched. This can\u2019t be undone.";
   /** Whether what is typed lets Delete go: exactly DELETE (spaces around it don't count). */
   const delReady = (v) => String(v == null ? "" : v).trim() === DEL_WORD;
+  /** Two-factor's code boxes. */
+  const TF_N = 6;
+  /** The authenticator's key as it is easier to type: groups of four ("JBSW Y3DP EHPK 3PXP"). */
+  const keyGroups = (k) => String(k || "").replace(/\s+/g, "").replace(/(.{4})(?=.)/g, "$1 ");
 
   function make(ctx) {
     const S = ctx.S, app = ctx.app;
@@ -47,6 +54,10 @@
       q: "", // (the + list's search)
       name: null, // (the name being typed)
       del: "", // (what is typed in Delete account's box)
+      tf: null, // (two-factor: { on } or { error })
+      tfSetup: null, // (a new authenticator being set up: { factorId, qr, secret } or { error })
+      tfBoxes: Array(TF_N).fill(""), // (the six digits typed)
+      tfOff: false, // (Turn off was pressed: a current code is asked)
       err: "",
       busy: "",
     };
@@ -64,8 +75,9 @@
     }
     async function loadProfile() {
       if (!app || !app.profile) return;
-      const r = await app.profile().catch(() => null);
+      const [r, t] = await Promise.all([app.profile().catch(() => null), app.twoFactor ? app.twoFactor().catch(() => null) : null]);
       P.prof = r && typeof r === "object" ? r : { error: "Open Coder to see your profile." };
+      if (t && typeof t === "object") P.tf = t.error ? { error: t.error } : { on: t.on === true };
       ctx.redraw();
     }
     /** When the view opens: the avatar for the menu, and Screen control's settings. */
@@ -184,6 +196,7 @@
         (p ? tab('data-sub="name" aria-haspopup="true"', '<span class="nm">Name</span><span class="v">' + esc(p.name) + " " + GT + "</span>", S.sub === "name") +
           tab('data-sub="photo" aria-haspopup="true"', '<span class="nm">Photo</span><span class="v">' + GT + "</span>", S.sub === "photo") +
           tab('data-sub=""', '<span class="nm">Plan</span><span class="v">' + esc(p.plan || PLAN) + "</span>") +
+          tab('data-sub="twofa" data-twofa aria-haspopup="dialog"', '<span class="nm">Two-factor</span><span class="v">' + (P.tf && !P.tf.error ? (P.tf.on ? "On" : "Off") : "") + " " + GT + "</span>", S.sub === "twofa") +
           tab('data-sub="" data-signout', '<span class="nm so">' + (P.busy === "out" ? "Signing out\u2026" : "Sign out") + "</span>") +
           tab('data-sub="delacct" data-delacct aria-haspopup="dialog"', '<span class="nm so">Delete account</span>', S.sub === "delacct") : "") + "</div>";
       let two = "";
@@ -196,6 +209,7 @@
         (p.photo ? '<div class="it" role="button" tabindex="0" data-prmphoto>' + (P.busy === "rm" ? "Removing\u2026" : "Remove photo") + "</div>" : "") +
         (P.err ? '<div class="err" role="alert">' + esc(P.err) + "</div>" : "") +
         '<input type="file" data-pfile accept="image/jpeg,image/png,image/webp" hidden></div>';
+      if (p && S.sub === "twofa") two = twoFactorBox();
       if (p && S.sub === "delacct") {
         const busy = P.busy === "del";
         two = '<div class="rp sub fbox delbox" data-panel="delacct" data-lv="2" data-dy="-118" role="dialog" aria-label="Delete your account">' +
@@ -208,6 +222,70 @@
       }
       return one + two;
     }
+    /** Two-factor's box (mock-up p3): setting up an authenticator app, or turning it off with a current code. */
+    function twoFactorBox() {
+      const busy = !!P.busy && P.busy.startsWith("tf");
+      const dis = busy ? " disabled" : "";
+      const boxes = '<div class="tfc">' + P.tfBoxes.map((d, i) => '<input class="tcb" data-tfcb="' + i + '" data-keep="tfcb' + i + '" inputmode="numeric" autocomplete="' + (i ? "off" : "one-time-code") + '" maxlength="' + TF_N + '" aria-label="Digit ' + (i + 1) + " of " + TF_N + '" value="' + esc(d) + '"' + dis + ">").join("") + "</div>";
+      const err = P.err ? '<div class="err" role="alert">' + esc(P.err) + "</div>" : "";
+      const box = (inner) => '<div class="rp sub fbox tfbox" data-panel="twofa" data-lv="2" data-dy="-150" role="dialog" aria-label="Two-factor">' + inner + "</div>";
+      if (!P.tf) return box('<div class="none">Loading\u2026</div>');
+      if (P.tf.error) return box('<div class="err" role="alert">' + esc(P.tf.error) + "</div>");
+      if (P.tf.on) {
+        if (!P.tfOff) return box('<div class="dt">Two-factor is on</div><p class="dx">Signing in asks for the 6-digit code from your authenticator app.</p>' + err + '<button type="button" class="bt gh" data-tfoff>Turn off</button>');
+        return box('<div class="dt">Turn off two-factor</div><p class="dx">Enter the current code from your authenticator app to turn it off.</p>' + boxes + err +
+          '<div class="dr"><button type="button" class="bt gh" data-tfno' + dis + ">Cancel</button>" +
+          '<button type="button" class="bt rd" data-tfgo' + dis + ">" + (P.busy === "tfoff" ? "Turning off\u2026" : "Turn off") + "</button></div>");
+      }
+      const st = P.tfSetup;
+      if (!st && P.busy !== "tfenroll") enroll();
+      const qr = st && !st.error && /^data:image\/svg\+xml[;,]/.test(st.qr) ? '<div class="qr"><img src="' + esc(st.qr) + '" alt="QR code for your authenticator app" width="132" height="132"></div>' : '<div class="qr wait">' + (st && st.error ? "" : "\u2026") + "</div>";
+      return box('<div class="dt">Turn on two-factor</div><p class="dx">Scan with your authenticator app, then enter the code it shows.</p>' + (st && st.error ? '<div class="err" role="alert">' + esc(st.error) + "</div>" : qr +
+        '<p class="key">Can\u2019t scan? <code data-tfkey>' + esc(keyGroups(st ? st.secret : "")) + "</code></p>" + boxes + err +
+        '<button type="button" class="bt" data-tfgo' + (busy || !st ? " disabled" : "") + ">" + (P.busy === "tfon" ? "Turning on\u2026" : "Turn on") + "</button>"));
+    }
+    async function enroll() {
+      if (!app || !app.twoFactorEnroll) return;
+      P.busy = "tfenroll";
+      const r = await app.twoFactorEnroll().catch(() => null);
+      P.busy = "";
+      P.tfSetup = r && !r.error && r.factorId ? { factorId: r.factorId, qr: String(r.qr || ""), secret: String(r.secret || "") } : { error: (r && r.error) || "Two-factor could not be set up. Try again." };
+      ctx.redraw();
+    }
+    /** Turn on (the new authenticator's first code) or Turn off (a current code). */
+    async function twoFactorGo() {
+      if (P.busy) return;
+      const code = P.tfBoxes.join("");
+      if (!/^\d{6}$/.test(code)) { P.err = "Enter the 6-digit code from your authenticator app."; ctx.redraw(); focusBox(P.tfBoxes.findIndex((d) => !d)); return; }
+      const off = !!(P.tf && P.tf.on);
+      if (!off && (!P.tfSetup || !P.tfSetup.factorId)) return;
+      P.busy = off ? "tfoff" : "tfon"; P.err = ""; ctx.redraw();
+      const r = off ? await (app && app.twoFactorDisable ? app.twoFactorDisable(code) : null) : await (app && app.twoFactorEnable ? app.twoFactorEnable(P.tfSetup.factorId, code) : null);
+      P.busy = "";
+      P.tfBoxes = Array(TF_N).fill("");
+      if (r && r.ok) { P.tf = { on: r.on === true }; P.tfSetup = null; P.tfOff = false; P.err = ""; }
+      else P.err = (r && r.error) || "Something went wrong. Try again.";
+      ctx.redraw();
+      if (!(r && r.ok)) focusBox(0);
+    }
+    function focusBox(i) { const b = document.querySelector('#rail [data-tfcb="' + Math.max(0, Math.min(TF_N - 1, i < 0 ? TF_N - 1 : i)) + '"]'); if (b) { b.focus(); try { b.select(); } catch (e) { /* fine */ } } }
+    /** Digits typed or pasted into box `at`: they fill from there on; the next empty box gets the focus (no redraw). */
+    function tfFill(at, text) {
+      const d = String(text || "").replace(/\D+/g, "").slice(0, TF_N);
+      let i = Math.max(0, Math.min(TF_N - 1, at));
+      for (const c of d) { if (i >= TF_N) break; P.tfBoxes[i++] = c; }
+      for (let j = 0; j < TF_N; j++) { const b = document.querySelector('#rail [data-tfcb="' + j + '"]'); if (b && b.value !== P.tfBoxes[j]) b.value = P.tfBoxes[j]; }
+      if (P.err) { P.err = ""; const er = document.querySelector("#rail .tfbox .err"); if (er) er.remove(); }
+      focusBox(Math.min(i, TF_N - 1));
+    }
+    document.addEventListener("paste", (e) => {
+      const b = e.target && e.target.matches && e.target.matches("#rail [data-tfcb]") ? e.target : null;
+      if (!b) return;
+      e.preventDefault();
+      const d = String((e.clipboardData && e.clipboardData.getData("text")) || "").replace(/\D+/g, "");
+      if (d) tfFill(d.length >= TF_N ? 0 : Number(b.dataset.tfcb), d);
+    });
+    document.addEventListener("focusin", (e) => { if (e.target && e.target.matches && e.target.matches("#rail [data-tfcb]")) { try { e.target.select(); } catch (er) { /* fine */ } } });
     function panel(id) { return id === "screen" ? screenPanel() : id === "profile" ? profilePanel() : ""; }
 
     // ── DOING ──
@@ -316,6 +394,10 @@
       if (el.closest("#rail [data-pdelgo]")) { deleteAccount(); return true; }
       if (el.closest("#rail [data-pdelno]")) { if (P.busy !== "del") { P.del = ""; P.err = ""; S.sub = ""; ctx.redraw(); } return true; }
       if (el.closest("#rail [data-pdel]")) return true;
+      if (el.closest("#rail [data-tfgo]")) { twoFactorGo(); return true; }
+      if (el.closest("#rail [data-tfoff]")) { P.tfOff = true; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); ctx.redraw(); focusBox(0); return true; }
+      if (el.closest("#rail [data-tfno]")) { if (!P.busy) { P.tfOff = false; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); ctx.redraw(); } return true; }
+      if (el.closest("#rail [data-tfcb], #rail [data-tfkey]")) return true;
       if (el.closest("#rail .fbox")) return true; // (inside a box: nothing else)
       return false;
     }
@@ -331,6 +413,7 @@
       const t = e.target;
       if (t.matches && t.matches("[data-appq]")) { P.q = t.value; const l = document.querySelector("#rail .plist"); if (l) { l.innerHTML = pickerRows(listOf(S.sub2)); l.scrollTop = 0; } return true; }
       if (t.matches && t.matches("[data-pname]")) { P.name = t.value; return true; }
+      if (t.matches && t.matches("[data-tfcb]")) { const i = Number(t.dataset.tfcb); const v = t.value; P.tfBoxes[i] = ""; tfFill(i, v); return true; }
       if (t.matches && t.matches("[data-pdel]")) {
         P.del = t.value; if (P.err) { P.err = ""; const er = document.querySelector("#rail .delbox .err"); if (er) er.remove(); }
         const go = document.querySelector("#rail [data-pdelgo]"); if (go) go.disabled = P.busy === "del" || !delReady(P.del);
@@ -343,6 +426,13 @@
       const t = e.target;
       if (e.key === "Enter" && t.matches && t.matches("[data-pname]")) { e.preventDefault(); saveName(); return true; }
       if (e.key === "Enter" && t.matches && t.matches("[data-pdel]")) { e.preventDefault(); deleteAccount(); return true; }
+      if (t.matches && t.matches("[data-tfcb]")) {
+        const i = Number(t.dataset.tfcb);
+        if (e.key === "Enter") { e.preventDefault(); twoFactorGo(); return true; }
+        if (e.key === "Backspace" && !t.value && i > 0) { e.preventDefault(); P.tfBoxes[i - 1] = ""; const pb = document.querySelector('#rail [data-tfcb="' + (i - 1) + '"]'); if (pb) pb.value = ""; focusBox(i - 1); return true; }
+        if (e.key === "ArrowLeft") { e.preventDefault(); focusBox(i - 1); return true; }
+        if (e.key === "ArrowRight") { e.preventDefault(); focusBox(i + 1); return true; }
+      }
       if (e.key === "Enter" && t.matches && t.matches("[data-addname], [data-pickapp], [data-pphoto], [data-prmphoto]")) { e.preventDefault(); t.click(); return true; }
       return false;
     }
@@ -355,8 +445,8 @@
       return true;
     }
     /** Closed (Esc, or another menu): the deeper boxes and the typing are forgotten. */
-    function closed() { S.sub2 = ""; S.picker = false; P.q = ""; P.name = null; P.del = ""; P.err = ""; }
+    function closed() { S.sub2 = ""; S.picker = false; P.q = ""; P.name = null; P.del = ""; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); P.tfOff = false; }
     return { panel, avatar, opened, shown, click, input, change, key, wheel, closed, loadScreen, loadProfile, EFFORTS };
   }
-  window.VoicePanels = { make, EFFORTS, PLAN, DEL_TEXT, delReady };
+  window.VoicePanels = { make, EFFORTS, PLAN, DEL_TEXT, delReady, keyGroups };
 })();

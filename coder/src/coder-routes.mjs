@@ -917,6 +917,8 @@ export function newGloopy(now = Date.now()) {
 
 export function coderOn(env) { return !!env && env.CODER_ON === "on"; }
 /** Whether this signed-in user may use Coder: their email is in CODER_USERS (comma-separated). */
+/** What a route says to a session that still needs its two-factor code (2026-12-19). */
+export const MFA_NEEDED = "Two-factor code needed.";
 export function coderAllowed(env, user) {
   const email = user && typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
   if (!email) return false;
@@ -1885,6 +1887,9 @@ export async function handleCoder(request, env, ctx, deps) {
   // Supabase cannot be asked, nobody is signed out for it.
   if (user && user.signin === true && typeof user.id !== "string") return json({ error: "Sign in again.", signin: true }, 401);
   if (user && user.down === true && typeof user.id !== "string") return json({ error: "Sign-in could not be checked. Try again in a minute." }, 503);
+  // TWO-FACTOR (2026-12-19, coder-twofactor.mjs): this account has an authenticator app turned on and this session hasn't
+  // been through its code (nor is it a trusted computer's): `mfa` lets the app and the page ask for the code.
+  if (user && user.mfa === true && typeof user.id !== "string") return json({ error: MFA_NEEDED, mfa: true }, 401);
   if (!user || typeof user.id !== "string") return json({ error: "sign in first" }, 401);
   // WHILE TESTING (2026-11-05, the owner: "turn it on", free while testing):
   // only the emails in CODER_USERS may use it. Empty list = nobody.

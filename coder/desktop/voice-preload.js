@@ -36,6 +36,12 @@ contextBridge.exposeInMainWorld("voiceApp", {
   profileSetName: (name) => ipcRenderer.invoke("voice:profileSetName", { name: String(name == null ? "" : name).slice(0, 80) }),
   profileSetPhoto: (o) => ipcRenderer.invoke("voice:profileSetPhoto", { data: String((o && o.data) || ""), type: String((o && o.type) || "") }),
   profileRemovePhoto: () => ipcRenderer.invoke("voice:profileRemovePhoto"),
+  // (PROFILE → TWO-FACTOR, 2026-12-19: { on }; a new authenticator { factorId, qr, secret }; its first code; a current code to
+  //  turn it off. Never a token here.)
+  twoFactor: () => ipcRenderer.invoke("voice:twoFactor"),
+  twoFactorEnroll: () => ipcRenderer.invoke("voice:twoFactorEnroll"),
+  twoFactorEnable: (factorId, code) => ipcRenderer.invoke("voice:twoFactorEnable", { factorId: String(factorId || "").slice(0, 100), code: String(code || "").slice(0, 20) }),
+  twoFactorDisable: (code) => ipcRenderer.invoke("voice:twoFactorDisable", { code: String(code || "").slice(0, 20) }),
   // (The screen helper's model and effort, 2026-12-19: screen-agent.js; for the Model tab of Screen control's panel.)
   screenHelper: () => ipcRenderer.invoke("voice:screenHelper"),
   setScreenHelper: (o) => ipcRenderer.invoke("voice:setScreenHelper", o && typeof o === "object" ? { ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) } : {}),
@@ -53,10 +59,13 @@ contextBridge.exposeInMainWorld("voiceApp", {
     verify: (code) => ipcRenderer.invoke("account:verify", { code: String(code || "").slice(0, 20) }),
     oauth: (provider) => ipcRenderer.invoke("account:oauth", { provider: String(provider || "") }),
     cancel: () => ipcRenderer.invoke("account:cancel"),
+    // (Two-factor's step on the card, 2026-12-19.)
+    mfaVerify: (code, trust) => ipcRenderer.invoke("account:mfaVerify", { code: String(code || "").slice(0, 20), trust: trust === true }),
+    mfaCancel: () => ipcRenderer.invoke("account:mfaCancel"),
     signOut: () => ipcRenderer.invoke("account:signOut"),
     // (Profile → Delete account, 2026-12-19: only with DELETE typed; account.js deleteAccount.)
     deleteAccount: (confirm) => ipcRenderer.invoke("account:delete", { confirm: String(confirm || "").slice(0, 20) }),
-    legal: (which) => ipcRenderer.send("account:legal", which === "privacy" ? "privacy" : "terms"),
+    legal: (which) => ipcRenderer.send("account:legal", which === "privacy" ? "privacy" : which === "contact" ? "contact" : "terms"),
     focus: () => ipcRenderer.send("account:focus"),
   },
   onAccount: on("voice:account"),

@@ -11,12 +11,19 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const nodePath = require("node:path");
 const SI = require("./voice-signin");
 
 const NET = "Sign-in could not be reached. Check your connection.";
 const OAUTH_MS = 10 * 60 * 1000;
 const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const usable = (s) => (s && typeof s === "object" && typeof s.access_token === "string" && s.access_token && typeof s.proof === "string" && s.proof ? s : null);
+/** The session id inside a Supabase access token (its middle part), or "". */
+function sidOf(token) {
+  try { const c = JSON.parse(Buffer.from(String(token || "").split(".")[1] || "", "base64url").toString("utf8")); return c && typeof c.session_id === "string" ? c.session_id : ""; } catch { return ""; }
+}
+/** What this computer signs for its two-factor pass: the same text as coder/src/coder-auth.mjs trustText. */
+const trustText = (sid, uid, at) => "go-farther-trust-v1\n" + sid + "\n" + uid + "\n" + at;
 
 /** What the Worker hands back ({ session, proof }) as kept here: the tokens, when they end, who it is, the proof. */
 function fromWorker(d, name) {
@@ -36,7 +43,7 @@ function fromWorker(d, name) {
  *   file     where the encrypted session is kept (userData/account.bin)
  *   onChange called with "in", "out", "renewed" or "deleted" (the account was deleted: signed out too) when the session changes
  */
-function makeAccount({ server, file, fs, safeStorage, fetchFn, now = () => Date.now(), random = (n) => crypto.randomBytes(n), onChange = () => {} }) {
+function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now = () => Date.now(), random = (n) => crypto.randomBytes(n), onChange = () => {} }) {
   const base = String(server || "").replace(/\/+$/, "");
   const canSeal = () => { try { return !!safeStorage && safeStorage.isEncryptionAvailable(); } catch { return false; } };
   let session = (() => {
@@ -45,6 +52,96 @@ function makeAccount({ server, file, fs, safeStorage, fetchFn, now = () => Date.
   let pending = null; // the email step: { email, ticket, type }
   let oauth = null;   // a provider's sign-in open in the browser: { k, provider, x }
   let refreshing = null;
+  // TWO-FACTOR (2026-12-19; coder/src/coder-twofactor.mjs): a session from Google, GitHub or the email code whose account has an
+  // authenticator app turned on is kept with `mfa: true` until its code is entered: until then the app is signed out (no Coder,
+  // no voice, no page session) and the card asks for the code.
+  //
+  // TRUST THIS COMPUTER FOR 30 DAYS: this computer's own key pair (ECDSA P-256), made once and kept sealed with the system's
+  // keychain (safeStorage) in device.bin, next to the session but apart from it, so signing out keeps it. Only the public key ever
+  // leaves; the Worker's trust names its SHA-256. At a later sign-in this computer signs that session with its private key, and
+  // the Worker hands back a pass for that one session. Without safeStorage nothing is trusted (the code is asked each time).
+  const devFile = deviceFile || nodePath.join(nodePath.dirname(file), "device.bin");
+  function device(make = true) {
+    if (!canSeal()) return null;
+    let d = null;
+    try { if (fs.existsSync(devFile)) d = JSON.parse(safeStorage.decryptString(fs.readFileSync(devFile))); } catch { d = null; }
+    if (!d || typeof d.priv !== "string" || typeof d.pub !== "string") {
+      if (!make) return null; // (only the trust switch makes a key)
+      const k = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+      d = { priv: k.privateKey.export({ type: "pkcs8", format: "pem" }), pub: b64url(k.publicKey.export({ type: "spki", format: "der" })), trust: {} };
+      if (!saveDevice(d)) return null;
+    }
+    if (!d.trust || typeof d.trust !== "object") d.trust = {};
+    return d;
+  }
+  function saveDevice(d) { try { fs.writeFileSync(devFile, safeStorage.encryptString(JSON.stringify(d)), { mode: 0o600 }); return true; } catch { return false; } }
+  /** This computer's trust for this account, used for this session: the session with its pass, or null (the code is needed). */
+  async function useTrust(s) {
+    const d = device(false);
+    const t = d && s && s.user ? d.trust[s.user.id] : "";
+    const sid = s ? sidOf(s.access_token) : "";
+    if (!t || !sid) return null;
+    const at = now();
+    let sig;
+    try { sig = b64url(crypto.sign("sha256", Buffer.from(trustText(sid, s.user.id, at)), { key: d.priv, dsaEncoding: "ieee-p1363" })); } catch { return null; }
+    try {
+      const r = await post("/api/auth/mfa/trust", { trust: t, key: d.pub, at, sig }, { token: s.access_token, proof: String(s.proof).split(".")[0] });
+      return typeof r.proof === "string" && r.proof ? { ...s, proof: r.proof, mfa: false } : null;
+    } catch (e) {
+      // (No longer trusted: run out, or two-factor turned off and on again. Forgotten; the code is asked.)
+      if (e && e.status === 403) { delete d.trust[s.user.id]; saveDevice(d); }
+      return null;
+    }
+  }
+  /** Just signed in (`s`): does this account still need its two-factor code? A trusted computer gets its pass; otherwise the
+   *  session is kept waiting for the code (`mfa`), and the app stays signed out. → { ok } or { ok, mfa: true }. */
+  async function arrived(s) {
+    let st = null;
+    try { st = await post("/api/auth/mfa/status", {}, { token: s.access_token, proof: s.proof }); } catch { st = null; }
+    if (!st || !st.needed) { set(s, "in"); return { ok: true }; }
+    const t = await useTrust(s);
+    if (t) { set(t, "in"); return { ok: true }; }
+    set({ ...s, mfa: true }, "mfa");
+    return { ok: true, mfa: true };
+  }
+  /** The six digits from the authenticator app → signed in. `trust`: this computer is trusted for 30 days. */
+  async function mfaVerify(code, trust) {
+    if (!session || !session.mfa) return { error: "Sign in first.", restart: true };
+    const c = SI.digitsOf(code);
+    if (c.length !== SI.CODE_LEN) return { error: "Enter the 6-digit code from your authenticator app." };
+    const d = trust ? device() : null;
+    const s = session;
+    try {
+      const r = await post("/api/auth/mfa/verify", { code: c, ...(d ? { trust: { key: d.pub } } : {}) }, { token: s.access_token, proof: s.proof });
+      const n = fromWorker(r, s.name);
+      if (!n) return { error: "Sign-in didn't finish. Try again." };
+      if (d && typeof r.trust === "string" && r.trust) { d.trust[n.user.id] = r.trust; saveDevice(d); }
+      set(n, "in");
+      return { ok: true };
+    } catch (err) {
+      if (err && err.status === 401) set(null, "out"); // (the session itself ended: sign in again)
+      return fail(err);
+    }
+  }
+  /** Coder's Worker said this session needs its code (turned on elsewhere, or the trust ran out): the trust is tried once, else
+   *  the app goes back to the code step. → true when the session may go on (with its new pass). */
+  async function needCode() {
+    const s = session;
+    if (!s || s.mfa) return false;
+    const t = await useTrust(s);
+    if (session !== s) return false;
+    if (t) { set(t, "renewed"); return true; }
+    set({ ...s, mfa: true }, "mfa");
+    return false;
+  }
+  /** Coder's page was refused for two-factor: checked here (the page has no say in it). */
+  async function checkCode() {
+    const s = session;
+    if (!s || s.mfa) return false;
+    let st = null;
+    try { st = await post("/api/auth/mfa/status", {}, { token: s.access_token, proof: s.proof }); } catch { return true; }
+    return st && st.needed ? needCode() : true;
+  }
 
   function persist() {
     try {
@@ -96,8 +193,7 @@ function makeAccount({ server, file, fs, safeStorage, fetchFn, now = () => Date.
       const s = fromWorker(d);
       if (!s) return { error: "Sign-in didn't finish. Try again." };
       pending = null; oauth = null;
-      set(s, "in");
-      return { ok: true };
+      return await arrived(s);
     } catch (err) { if (err.restart) pending = null; return fail(err); }
   }
 
@@ -120,8 +216,7 @@ function makeAccount({ server, file, fs, safeStorage, fetchFn, now = () => Date.
       const s = fromWorker(await post("/api/auth/oauth/claim", { id: String(id || ""), k: o.k }));
       if (!s) return { error: "Sign-in didn't finish. Try again." };
       pending = null;
-      set(s, "in");
-      return { ok: true };
+      return await arrived(s);
     } catch (err) { return fail(err); }
   }
 
@@ -137,7 +232,8 @@ function makeAccount({ server, file, fs, safeStorage, fetchFn, now = () => Date.
       try {
         const d = await post("/api/auth/refresh", { refresh_token: s.refresh_token, proof: s.proof });
         if (session !== s) return session; // (signed out meanwhile)
-        set(fromWorker(d, s.name));
+        const n = fromWorker(d, s.name);
+        set(n && s.mfa ? { ...n, mfa: true } : n);
       } catch (e) { if (e.ended && session === s) set(null); }
       return session;
     };
@@ -164,6 +260,9 @@ function makeAccount({ server, file, fs, safeStorage, fetchFn, now = () => Date.
       const d = await r.json().catch(() => ({}));
       if (r.status === 401 && i === 0 && d.signin !== true) { const s = await refresh(tok); if (s && s.access_token !== tok) { tok = s.access_token; continue; } }
       if (r.status === 401 && d.signin === true && session) set(null); // (the Worker's proof no longer matches: sign in again)
+      // (Two-factor: this session needs its code. A trusted computer gets a new pass and tries once more; else the code step.)
+      if (r.status === 401 && d.mfa === true && session && !session.mfa && i === 0) { if (await needCode()) { tok = session.access_token; continue; } }
+      if (r.status === 401 && d.mfa === true) return { error: typeof d.error === "string" && d.error ? d.error : "Two-factor code needed.", status: 401, mfa: true };
       if (!r.ok) return { error: typeof d.error === "string" && d.error ? d.error : "Something went wrong. Try again.", status: r.status, ...(d.limit ? { limit: true } : {}) };
       return d && typeof d === "object" ? d : {};
     }
@@ -209,14 +308,45 @@ function makeAccount({ server, file, fs, safeStorage, fetchFn, now = () => Date.
     return { ok: true };
   }
 
+  // ── TWO-FACTOR IN THE PROFILE (the voice view's Profile, Two-factor) ──
+  /** A session the Worker hands back after a code (turned on or off): kept, with its name. */
+  function took(d) { const n = d && !d.error ? fromWorker(d, session && session.name) : null; if (n) set(n, "renewed"); return n; }
+  const twoFactor = {
+    /** → { on } or { error }. */
+    async status() { const d = await call("/api/auth/mfa/status", {}); return d.error ? { error: d.error } : { on: d.on === true }; },
+    /** A new authenticator → { factorId, qr, secret } or { error }. */
+    async enroll() { const d = await call("/api/auth/mfa/enroll", {}); return d.error ? { error: d.error } : { factorId: String(d.factorId || ""), qr: String(d.qr || ""), secret: String(d.secret || "") }; },
+    /** Its first code turns it on (Supabase ends this account's other sessions) → { ok, on: true } or { error }. */
+    async enable(factorId, code) {
+      const c = SI.digitsOf(code);
+      if (c.length !== SI.CODE_LEN) return { error: "Enter the 6-digit code from your authenticator app." };
+      const d = await call("/api/auth/mfa/enable", { factorId: String(factorId || ""), code: c });
+      if (d.error) return { error: d.error };
+      return took(d) ? { ok: true, on: true } : { error: "Two-factor could not be turned on. Try again." };
+    },
+    /** A current code, then it is turned off → { ok, on: false } or { error }. */
+    async disable(code) {
+      const c = SI.digitsOf(code);
+      if (c.length !== SI.CODE_LEN) return { error: "Enter the 6-digit code from your authenticator app." };
+      const d = await call("/api/auth/mfa/off", { code: c });
+      if (d.error) return { error: d.error };
+      const d2 = device(false); if (d2 && session && d2.trust[session.user.id]) { delete d2.trust[session.user.id]; saveDevice(d2); }
+      return took(d) ? { ok: true, on: false } : { error: "Two-factor could not be turned off. Try again." };
+    },
+  };
+
+  const ready = () => !!session && !session.mfa;
   return {
     sendCode, resend, back, verify, oauthStart, oauthCancel, oauthWaiting, oauthClaim, refresh, accessToken, call, loadName, signOut, deleteAccount,
-    signedIn: () => !!session,
+    mfaVerify, needCode, checkCode, twoFactor,
+    signedIn: ready,
+    /** Signed in, waiting for the two-factor code. */
+    mfaPending: () => !!session && !!session.mfa,
     pendingEmail: () => (pending ? pending.email : ""),
-    /** For the voice view: who is signed in, never a token. */
-    view: () => (session ? { signedIn: true, email: session.user.email, name: session.name || session.user.name || "", first: SI.firstName(session.name || session.user.name || "") } : { signedIn: false }),
-    /** For Coder's page: what it needs to call Coder (no renewal token: only this process renews). */
-    pageSession: () => (session ? { access_token: session.access_token, expires_at: session.expires_at, user: { ...session.user }, proof: session.proof } : null),
+    /** For the voice view: who is signed in, never a token (waiting for the two-factor code: `mfa`, and the app stays out). */
+    view: () => (ready() ? { signedIn: true, email: session.user.email, name: session.name || session.user.name || "", first: SI.firstName(session.name || session.user.name || "") } : session ? { signedIn: false, mfa: true, email: session.user.email } : { signedIn: false }),
+    /** For Coder's page: what it needs to call Coder (no renewal token: only this process renews). None until the code. */
+    pageSession: () => (ready() ? { access_token: session.access_token, expires_at: session.expires_at, user: { ...session.user }, proof: session.proof } : null),
   };
 }
 

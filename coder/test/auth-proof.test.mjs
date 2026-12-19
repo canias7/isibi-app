@@ -211,7 +211,7 @@ test("CD86 (the audit, 2026-11-06; codes only since 2026-11-15) Coder's routes r
   assert.equal(ks, createHmac("sha256", pk).update("ticket:" + kp).digest("base64url"));
   assert.deepEqual(JSON.parse(Buffer.from(kp, "base64url").toString()), { e: "me@example.com", t: "email", x: 1_000_000 + TICKET_MS });
   // Every proof and ticket signature is compared in constant time.
-  assert.match(proofOk.toString(), /sameText\(want, proof\)/);
+  assert.match(proofOk.toString(), /sameText\(want, proofParts\(proof\)\.base\)/); // (the proof itself; a two-factor pass after it is checked apart, 2026-12-19)
   assert.match(readTicket.toString(), /sameText\(await mac\(key, "ticket:" \+ m\[1\]\), m\[2\]\)/);
   // NO PASSWORD IS KEPT ANYWHERE (2026-11-15): nothing of the old remembered password is written.
   assert.ok(![...env.CODER_BUCKET.m.keys()].some((k) => /signin-pin/.test(k)));

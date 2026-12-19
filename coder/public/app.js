@@ -43,7 +43,7 @@
       if (B && B.open) B.open({ url: u.href }); else window.open(u.href, '_blank', 'noopener');
     }, true);
   }
-  let step = 1;         // 1: the email, 2: the emailed code
+  let step = 1;         // 1: the email, 2: the emailed code, 3: two-factor (the authenticator app's code, 2026-12-19)
   let codeType = 'email';
   let busy = false;
 
@@ -115,18 +115,38 @@
   // ONE CARD FOR SIGNING IN AND SIGNING UP (the owner, 2026-11-15: "no passwords, just email codes pls"): the email, then
   // the code we send it; a new email's first code makes its account.
   function draw() {
-    $('gfTitle').textContent = step === 2 ? 'Check your email' : 'Sign in';
-    $('gfSub').textContent = step === 2 ? 'We sent a code to ' + $('gfMail').value.trim() + '.' : 'New here? Signing in makes your account.';
-    $('gfProviders').hidden = step === 2;
-    $('gfOr').hidden = step === 2;
-    $('gfSmall').hidden = step === 2;
-    $('gfStep1').hidden = step === 2;
+    const mfa = step === 3;
+    $('gfTitle').textContent = mfa ? 'Two-factor authentication' : step === 2 ? 'Check your email' : 'Sign in';
+    $('gfSub').textContent = mfa ? 'Enter the 6-digit code from your authenticator app.' : step === 2 ? 'We sent a code to ' + $('gfMail').value.trim() + '.' : 'New here? Signing in makes your account.';
+    $('gfProviders').hidden = step !== 1;
+    $('gfOr').hidden = step !== 1;
+    $('gfSmall').hidden = step !== 1;
+    $('gfStep1').hidden = step !== 1;
     $('gfStep2').hidden = step !== 2;
+    $('gfStep3').hidden = !mfa;
+    $('gfMfaActs').hidden = !mfa;
     $('gfCodeActs').hidden = step !== 2;
-    $('gfGo').textContent = busy ? 'One moment\u2026' : step === 2 ? 'Sign in' : 'Continue with email';
+    $('gfLegal').hidden = mfa;
+    $('gfGo').textContent = busy ? 'One moment\u2026' : mfa ? 'Verify' : step === 2 ? 'Sign in' : 'Continue with email';
     $('gfGo').disabled = busy;
     $('gfResend').disabled = busy;
+    $('gfMfaOut').disabled = busy;
+    document.querySelectorAll('.gf-cb').forEach((b) => { b.disabled = busy; });
   }
+  /** Signed in, waiting for the two-factor code (auth.js). */
+  const mfaWait = () => !!(window.Auth.mfaPending && window.Auth.mfaPending());
+  // TWO-FACTOR'S SIX BOXES: typing fills them one by one, pasting fills them all, the sixth digit sends the code.
+  const boxes = () => [...document.querySelectorAll('.gf-cb')];
+  const mfaCode = () => boxes().map((b) => b.value).join('');
+  function mfaFill(at, text) {
+    const d = String(text || '').replace(/\D+/g, '').slice(0, 6), bs = boxes();
+    let i = Math.max(0, Math.min(5, at));
+    for (const c of d) { if (i > 5) break; bs[i++].value = c; }
+    const next = bs[Math.min(i, 5)]; if (next) next.focus();
+    if (bs.every((b) => /^\d$/.test(b.value))) $('gfForm').requestSubmit();
+  }
+  function mfaClear() { boxes().forEach((b) => { b.value = ''; }); }
+  function mfaStep() { step = 3; mfaClear(); $('gfTrust').checked = true; draw(); setTimeout(() => { const b = boxes()[0]; if (b) b.focus(); }, 0); }
   // THE PROVIDER BUTTONS (owner, 2026-12-11): on a Mac (the desktop app on macOS, or a Mac browser) Apple, Google, GitHub;
   // everywhere else Google, GitHub. Then "or" and the email, which works as before.
   const isMac = (window.gofartherDesktop && window.gofartherDesktop.platform === 'darwin') || (/Macintosh|Mac OS X/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1));
@@ -170,7 +190,7 @@
     if (h.has('gf_oauth_off')) { say(offText(h.get('gf_oauth_off'))); return true; }
     if (h.has('gf_oauth_error')) { say('Sign-in didn\u2019t finish. Try again, or use email.'); return true; }
     busy = true; draw();
-    try { await window.Auth.oauthClaim(h.get('gf_oauth')); busy = false; showApp(); }
+    try { await window.Auth.oauthClaim(h.get('gf_oauth')); busy = false; if (mfaWait()) mfaStep(); else showApp(); }
     catch (err) { busy = false; draw(); say((err && err.message) || 'Sign-in didn\u2019t finish. Try again.'); }
     return true;
   }
@@ -184,9 +204,17 @@
     say('');
     busy = true; draw();
     try {
+      if (step === 3) {
+        const code = mfaCode();
+        if (!/^\d{6}$/.test(code)) throw new Error('Enter the 6-digit code from your authenticator app.');
+        await window.Auth.mfaVerify(code, $('gfTrust').checked);
+        busy = false; return showApp();
+      }
       if (step === 2) {
         await window.Auth.verifyCode(email, $('gfCode').value.trim(), codeType);
-        busy = false; return showApp();
+        busy = false;
+        if (mfaWait()) return mfaStep();
+        return showApp();
       }
       if (!email) throw new Error('Enter your email.');
       const r = await window.Auth.sendCode(email);
@@ -194,10 +222,12 @@
     } catch (err) {
       // THE CODE'S TICKET RAN OUT (15 minutes), or too many tries: back to the email (the audit, 2026-11-06).
       if (err && err.restart) { step = 1; $('gfCode').value = ''; }
+      if (step === 3) mfaClear();
       say((err && err.message) || 'Something went wrong.');
     }
     busy = false; draw();
     if (step === 2) $('gfCode').focus();
+    if (step === 3) boxes()[0].focus();
   }
   // A NEW CODE for the same email (Supabase sends at most one a minute; Coder's Worker five per 15 minutes).
   async function resend() {
@@ -217,6 +247,18 @@
     $('gfForm').addEventListener('submit', submit);
     $('gfResend').addEventListener('click', resend);
     $('gfBack').addEventListener('click', () => { if (busy) return; step = 1; $('gfCode').value = ''; say(''); draw(); $('gfMail').focus(); });
+    // (Two-factor's boxes and "Cancel and sign out".)
+    $('gfCbs').addEventListener('input', (e) => { const b = e.target.closest('.gf-cb'); if (!b) return; const v = b.value; b.value = ''; say(''); mfaFill(Number(b.dataset.gcb), v); });
+    $('gfCbs').addEventListener('paste', (e) => { const b = e.target.closest('.gf-cb'); if (!b) return; e.preventDefault(); const d = String((e.clipboardData && e.clipboardData.getData('text')) || '').replace(/\D+/g, ''); if (d) mfaFill(d.length >= 6 ? 0 : Number(b.dataset.gcb), d); });
+    $('gfCbs').addEventListener('keydown', (e) => {
+      const b = e.target.closest('.gf-cb'); if (!b) return;
+      const i = Number(b.dataset.gcb), bs = boxes();
+      if (e.key === 'Backspace' && !b.value && i > 0) { e.preventDefault(); bs[i - 1].value = ''; bs[i - 1].focus(); }
+      else if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); bs[i - 1].focus(); }
+      else if (e.key === 'ArrowRight' && i < 5) { e.preventDefault(); bs[i + 1].focus(); }
+    });
+    $('gfCbs').addEventListener('focusin', (e) => { if (e.target.select) e.target.select(); });
+    $('gfMfaOut').addEventListener('click', async () => { if (busy) return; busy = true; draw(); await window.Auth.signOut().catch(() => false); busy = false; step = 1; mfaClear(); say(''); draw(); });
     // SIGN OUT, from the settings screen's Profile (2026-12-11; it was the account menu's last item).
     window.gfSignOut = async () => {
       const done = await window.Auth.signOut();
@@ -238,6 +280,8 @@
   function start() {
     if (window.Auth.isSignedIn()) showApp();
     else if (window.Auth.inApp) showAppWait();
+    // (Signed in, waiting for the two-factor code: straight to its step.)
+    else if (mfaWait()) { showGate(); openSignin(); mfaStep(); }
     else {
       showGate();
       // THE SESSION ENDED (the audit, 2026-11-06): straight to the sign-in card.

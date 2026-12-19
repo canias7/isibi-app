@@ -11,6 +11,7 @@ import { corsHeaders, PAGE_RUNTIME_PATH } from "./src/coder-cors.mjs";
 import { servePage, servePageWrapper, pageNotThere, PAGE_LINK_PATH, PAGE_CONTENT_PATH, INVITE_PATH, serveInvite } from "./src/coder-page.mjs";
 import { servePageContent } from "./src/coder-artifacts.mjs";
 import { handleSignin } from "./src/coder-signin.mjs";
+import { handleMfa } from "./src/coder-twofactor.mjs";
 import { handleOAuth, isOAuthPath } from "./src/coder-oauth.mjs";
 import { handleEgress, EGRESS_PATH } from "./src/coder-egress.mjs";
 import { handleLive, LIVE_PATH, handleLivePic, LIVE_PIC_PATH } from "./src/coder-live.mjs";
@@ -88,6 +89,9 @@ export default {
     if (isOAuthPath(url.pathname)) {
       // SIGN IN WITH APPLE, GOOGLE OR GITHUB (2026-12-11): coder-oauth.mjs.
       res = await handleOAuth(request, env);
+    } else if (url.pathname.startsWith("/api/auth/mfa/")) {
+      // TWO-FACTOR WITH AN AUTHENTICATOR APP (2026-12-19): src/coder-twofactor.mjs.
+      res = await handleMfa(request, env);
     } else if (url.pathname.startsWith("/api/auth/")) {
       res = await handleSignin(request, env);
     } else if (url.pathname === WAKE_PATH && env.CODER_ON === "on") {

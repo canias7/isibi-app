@@ -74,6 +74,7 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .gf-or { color: #737c8c }
 .gf-or::before, .gf-or::after { background: #363532 }
 .gf-small { color: #737c8c }
+.gf-card label.gf-trust { color: #abb1ba }
 .gf-shell.gf-split > #gfSplit { border-left: 1px solid #4e4b46; background: #2b2a27 }
 #gfSplit .gf-splitframe { background: #2b2a27 }
 .gf-chatctx { background: #252525; border: 1px solid #53514c; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) }

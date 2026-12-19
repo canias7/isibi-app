@@ -519,6 +519,12 @@
     // A STREAM (Gloopy's live view, 2026-11-10): handed back as it is, to be read as it comes.
     if (r.ok && (init || {}).stream === true && /^text\/event-stream/.test(r.headers.get('content-type') || '')) return { status: r.status, data: {}, stream: r };
     const data = await r.json().catch(() => ({}));
+    // TWO-FACTOR (2026-12-19): this session needs the authenticator app's code. A trusted computer gets its pass and the call is
+    // tried once more; otherwise the page goes to the code step (the desktop app: its card asks for it).
+    if (r.status === 401 && data.mfa === true && window.Auth && window.Auth.needMfa) {
+      if (!again && (await window.Auth.needMfa())) return call(path, init, true, told);
+      return { status: 401, data };
+    }
     if (r.status === 401 && (data.signin === true || data.error === 'sign in first')) {
       if (data.signin !== true && !again) {
         const fresh = await window.Auth.refresh(token);

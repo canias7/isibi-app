@@ -4596,6 +4596,34 @@ Who may use Coder is still `CODER_USERS`: any account can sign in, but only thos
 The desktop app opens the provider in the computer's browser and comes back through `gofarther://signin` (a new desktop
 build is needed for that link to open the app).
 
+## Two-factor authentication (2026-12-19)
+
+Optional, with an authenticator app (TOTP) only: no text messages, no passkeys, no recovery codes. Supabase Auth's own MFA
+does the codes; only the Worker talks to Supabase (`src/coder-twofactor.mjs`, the checks in `src/coder-auth.mjs`).
+
+- **Supabase setting:** TOTP ("App Authenticator") MFA is on by default in every Supabase project. Check it is not turned off:
+  Supabase dashboard → Authentication → **Multi-Factor** → **TOTP (App Authenticator)** must be **Enabled** (a setting of
+  "Verification Disabled" switches off the challenge and verify steps, and nobody with two-factor could sign in). Supabase limits
+  MFA challenges and verifications to 15 a minute per address (Authentication → Rate Limits); the Worker also allows 5 code checks
+  per account per 15 minutes (`coder/mfa-tries/` in the bucket).
+- **Routes** (`/api/auth/mfa/*`, POST, with the session and the Worker's proof): `status` ({ on, needed }), `enroll` (Supabase's
+  QR code as an SVG picture, and the key), `enable` (the first code), `verify` (the sign-in step; with `trust.key` it also hands
+  back a 30-day trust), `trust` (a trusted computer's pass for this session), `off` (a current code first, then the factor is
+  removed with the aal2 session). Turning it on makes Supabase sign the account out of its other sessions.
+- **Enforcement:** `authUser` reads the account's factors from Supabase's `/user` answer and the token's `aal` claim. With a
+  verified factor, a session that is not `aal2` and has no valid pass gets `{ mfa: true }`, and every signed-in route (all of
+  `/api/coder/*`, the desktop credential, the voice's token, Remote Control, the local runner's model, git and pages routes)
+  answers 401 `{ error: "Two-factor code needed.", mfa: true }`. The desktop app turns that into the card's code step; the
+  website into its own code step.
+- **Trust this computer for 30 days:** the computer makes its own ECDSA P-256 key pair (desktop: `device.bin` next to
+  `account.bin`, sealed with safeStorage, kept after signing out; website: a non-extractable WebCrypto key in IndexedDB). After a
+  right code with the switch on, the Worker returns a trust signed with the proof key: { account, factor, SHA-256 of the public
+  key, until }. At a later sign-in the computer signs `go-farther-trust-v1\n<session id>\n<account>\n<time>` with its private
+  key; the Worker checks the trust, the key's hash, the signature and that the time is within 5 minutes, and gives a pass for that
+  one session (sent after the proof, `<proof>.<pass>`). A stolen session token is useless on another machine: it has no pass,
+  and without the private key no pass can be made; a pass only works for its own session; turning two-factor off and on makes a
+  new factor, which ends every old trust and pass. Without safeStorage the desktop app keeps no trust.
+
 ## The Permissions page (2026-12-15)
 
 Settings, Permissions (`showTools` in `public/coder.js`, rows in `container/coder-toolchoices.mjs`, route

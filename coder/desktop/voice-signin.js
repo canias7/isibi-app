@@ -32,9 +32,10 @@
 
   /**
    * THE CARD'S STEPS. "start": Google, GitHub, or the email. "code": the six boxes. "waiting": a provider's sign-in is open in
-   * the browser ("Waiting for your browser…", Cancel). "in": signed in, the card is gone. → the next step for an event.
+   * the browser ("Waiting for your browser…", Cancel). "mfa": two-factor (2026-12-19), the authenticator app's six digits.
+   * "in": signed in, the card is gone. → the next step for an event.
    */
-  const STEPS = Object.freeze(["start", "code", "waiting", "in"]);
+  const STEPS = Object.freeze(["start", "code", "waiting", "mfa", "in"]);
   function next(step, event) {
     const s = STEPS.includes(step) ? step : "start";
     switch (event) {
@@ -43,6 +44,7 @@
       case "restart": return s === "code" ? "start" : s;                    // the code's ticket ran out: back to the email
       case "browser": return s === "start" ? "waiting" : s;                 // Continue with Google / GitHub
       case "cancel": case "failed": return s === "waiting" ? "start" : s;   // Cancel, or the browser's sign-in didn't finish
+      case "twofactor": return s === "in" ? s : "mfa";                      // signed in, but the authenticator app's code is needed
       case "signedin": return "in";
       case "signedout": return "start";
       default: return s;
@@ -60,5 +62,7 @@
     return (f ? "Hi " + f + ", you're in." : "Hi, you're in.") + " What are we working on today?";
   }
 
-  return { EMAIL, CODE_LEN, PROVIDERS, PROVIDER_NAMES, cleanEmail, digitsOf, fillBoxes, codeOf, STEPS, next, firstName, greeting };
+  /** "Lost your phone? Contact us": the same contact as the Privacy page. */
+  const CONTACT_PATH = "privacy#contact";
+  return { CONTACT_PATH, EMAIL, CODE_LEN, PROVIDERS, PROVIDER_NAMES, cleanEmail, digitsOf, fillBoxes, codeOf, STEPS, next, firstName, greeting };
 });

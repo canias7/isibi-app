@@ -147,28 +147,35 @@ body.signin .dark2,body.signin .darkl,body.signin .darkr{opacity:0}
 .sicard h1{font-size:21px;font-weight:600;line-height:1.2;margin:0 0 6px}
 .sicard .sub{color:rgba(255,255,255,.6);margin:0 0 18px;overflow-wrap:anywhere}
 .sicard form{margin:0}
-.sicard .bt{display:flex;width:100%;align-items:center;justify-content:center;gap:10px;height:42px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#f2f2f2;margin:0 0 10px;font:500 14px/1 inherit;cursor:pointer;padding:0 14px;box-sizing:border-box}
+.sicard .bt{display:flex;width:100%;align-items:center;justify-content:center;gap:10px;height:42px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#f2f2f2;margin:0 0 10px;font-family:inherit;font-weight:500;font-size:14px;line-height:1;cursor:pointer;padding:0 14px;box-sizing:border-box}
 .sicard .bt:hover{background:rgba(255,255,255,.11)}
 .sicard .bt.pr{background:#f2f2f2;color:#111;border-color:#f2f2f2}
 .sicard .bt.pr:hover{background:#fff}
 .sicard .bt:disabled{opacity:.6;cursor:default}
 .sicard .or{display:flex;align-items:center;gap:10px;color:rgba(255,255,255,.4);font-size:12px;margin:6px 0 12px}
 .sicard .or:before,.sicard .or:after{content:"";flex:1;height:1px;background:rgba(255,255,255,.12)}
-.sicard .in{display:block;width:100%;box-sizing:border-box;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);padding:0 14px;color:#f2f2f2;font:400 14px inherit;margin:0 0 10px;outline:none;text-align:left}
+.sicard .in{display:block;width:100%;box-sizing:border-box;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);padding:0 14px;color:#f2f2f2;font-family:inherit;font-weight:400;font-size:14px;margin:0 0 10px;outline:none;text-align:left}
 .sicard .in::placeholder{color:rgba(255,255,255,.45)}
 .sicard .in:focus{border-color:rgba(255,255,255,.45)}
 .sicard .fine{color:rgba(255,255,255,.4);font-size:11px;margin:10px 0 0}
 .sicard .fine a{color:rgba(255,255,255,.6);text-decoration:underline;cursor:pointer}
 .sicard .code{display:flex;gap:8px;justify-content:center;margin:4px 0 12px}
-.sicard .cb{width:42px;height:50px;box-sizing:border-box;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#f2f2f2;text-align:center;font:600 22px inherit;padding:0;outline:none;caret-color:transparent}
+.sicard .cb{width:42px;height:50px;box-sizing:border-box;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#f2f2f2;text-align:center;font-family:inherit;font-weight:600;font-size:22px;padding:0;outline:none;caret-color:transparent}
 .sicard .cb:focus{border-color:#f2f2f2}
 .sicard .err{min-height:0;margin:0 0 10px;color:#fca5a5;font-size:12.5px;line-height:1.35}
 .sicard .err:empty{display:none}
 .sicard .err.ok{color:rgba(255,255,255,.65)}
 .sicard .gone{margin:-8px 0 16px;color:rgba(255,255,255,.85);font-size:13px}
 .sicard .lk{display:flex;justify-content:center;gap:18px;margin-top:6px}
-.sicard .lk button{border:0;background:transparent;color:rgba(255,255,255,.6);font:400 12px inherit;cursor:pointer;padding:2px}
+.sicard .lk button{border:0;background:transparent;color:rgba(255,255,255,.6);font-family:inherit;font-weight:400;font-size:12px;cursor:pointer;padding:2px}
 .sicard .lk button:hover{color:#fff}
+/* Two-factor's step (2026-12-19, mock-up p1): the trust switch's row (light when on, as the mock-up), then Verify, "Cancel and sign
+   out", and "Lost your phone? Contact us". */
+.sicard .tr{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 12px;color:rgba(255,255,255,.72);font-size:13px;text-align:left}
+.sicard .tr .sw{outline:none}.sicard .tr .sw:focus-visible{box-shadow:0 0 0 2px rgba(255,255,255,.5)}
+.sicard .sw.on{background:#f2f2f2}
+.sicard .lost{color:rgba(255,255,255,.45);font-size:12px;margin:8px 0 0}
+.sicard .lost a{color:rgba(255,255,255,.6);text-decoration:underline;cursor:pointer}
 /* The voice's one greeting after signing in, under the wave's controls' line: the voice's name, then its words. */
 .greet{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:3;max-width:640px;color:#fff;font:400 17px/1.4 inherit;text-shadow:0 1px 3px #000,0 0 14px #000;text-align:center;transition:opacity .6s ease}
 .greet[hidden]{display:none}
