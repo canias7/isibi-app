@@ -249,6 +249,8 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Reading a file outside your folders follows Folders, "Reading files outside this chat's folders": reading, searching or listing anywhere outside the chat's folder and the folders you added. In Manual it starts on Ask (Always allow and Never too); in Auto on Always allow (or Never). The password and key folders, such as ~/.ssh, also follow their own special permission. Files inside the folder are read without asking, a .env too; to keep one from Coder, add a rule like Read(.env) set to Deny.
 
+- Network paths on Windows: reading, searching or listing a network share (\\server\share, //server/share, the same behind \\?\UNC\, \\.\UNC\ or \??\UNC\, and WebDAV addresses such as \\host@SSL\DavWWWRoot) asks first in every mode, Auto too, because looking one up can send your Windows sign-in to that computer. A bash command that names one asks first too; a PowerShell command asks in Manual and goes to the safety checker in Auto. A path such as \\?\C:\work\a.txt is read as C:\work\a.txt, so the usual checks apply to it; a command that names a \\?\ or \??\ path is treated the same way as one that names a share. To use a share without the question, map it to a drive letter and add that folder with /add-dir. Keeping Windows' WebDAV service (WebClient) turned off is safest.
+
 - In every mode, Coder asks before a command writes to a protected file (such as one in .git or .husky), and before a very long command. A dangerous delete follows "Deleting important folders": Ask, or Never (refused at once; the Auto list starts there).
 
 ### Permission rules

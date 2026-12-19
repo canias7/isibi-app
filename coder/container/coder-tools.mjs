@@ -16,6 +16,7 @@ import { tmpdir, homedir } from "node:os";
 import { spawn } from "node:child_process";
 import { psParseRequest, PS_PARSE_TIMEOUT_MS, PS_PARSE_TRIES } from "./coder-psparse.mjs";
 import { grepTool, globTool } from "./coder-search.mjs";
+import { plainWinPath } from "./coder-winpath.mjs";
 import { secretsIn, memorySecretsRefused } from "./coder-secretscan.mjs";
 import { lookup as lookupCb } from "node:dns";
 import http from "node:http";
@@ -99,7 +100,8 @@ export const nulPathName = (tool) => CC_PATH_NAME[tool] || (tool ? tool + " path
  * the project, " a.txt" a file whose name starts with a space). Coder's machine runs this script with the AI's own home.
  */
 export function toolPath(p) {
-  const n = String(p ?? "").trim();
+  // (A device-prefixed drive path, \\?\C:\x, as the plain drive path: coder-winpath.mjs, 2026-12-19.)
+  const n = plainWinPath(String(p ?? "").trim());
   if (!n) return BASE;
   const home = process.env.HOME || homedir();
   if (n === "~") return home;

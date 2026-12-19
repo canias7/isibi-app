@@ -24,6 +24,20 @@ does not set it off. On this repository's 1,126 files it flagged 13 (1.2%), all 
 purpose, plus one comment and one prompt that quote it; on 6,070 files of the desktop app's libraries it flagged 1. Tests
 UN1 to UN6 (coder/test/untrusted-1219.test.mjs).
 
+## 2026-12-19: Windows network paths, all their spellings (as Claude Code)
+
+Coder already asked before reading a network share (`\\server\share`). Windows has other ways to write the same thing, and
+some got through: `\\?\UNC\server\share`, `\??\UNC\…`, `\\.\UNC\…` and `//?/UNC/…` in the file tools, and `\??\UNC\…` and
+`\??\C:\x` in commands. Now every one of them, and WebDAV addresses such as `\\host@SSL\DavWWWRoot\f`, counts as a network
+path: Read, Grep and Glob ask in every mode, a bash command that names one asks, a PowerShell one asks in Manual and
+goes to the safety checker in Auto (as Claude Code 2.1.233,
+2.1.234 and 2.1.292 do). A drive path written with a device prefix, `\\?\C:\x` or `\??\C:\x`, is read as plain `C:\x`
+first, so a protected file stays protected and `rm -rf '\\?\C:\'` is caught as removing a drive. Other device paths
+(`\\.\pipe\x`) ask too. One place decides it for all tools (`coder/container/coder-winpath.mjs`); the users' guide has a line
+under Bash, "When Coder asks first". Tests: `coder/test/winpath-1219.test.mjs`. Not changed, seen while doing it: a plain
+`C:\…` path in a bash command is read as a path inside the project (so `cat 'C:\Windows\x'` runs without asking in Manual),
+and a folder at the top of a drive (`C:\Windows`) isn't treated as a system folder by the removal checks. Want those fixed too?
+
 ## 2026-12-19: Security review after each turn (a switch, off by default)
 
 New in Settings, General: "Security review after each turn", a switch, off unless you turn it on, with the line "One extra
