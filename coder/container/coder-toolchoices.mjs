@@ -205,6 +205,8 @@ export const AUTO_PREFIX = "auto:";
 export const CHOICES_V = 2;
 /** "Check every Always allow command" (Special permissions, under the safety checker): on unless turned off. */
 export const GUARD_ALL = "guardAll";
+/** "Ask before sending a file to a connector" (Connectors; Claude Code's "Approve files sent to a connector"): on unless turned off. 2026-12-19. */
+export const CONN_FILE = "connFileAsk";
 const listKey = (list, id) => (list === "auto" ? AUTO_PREFIX + id : id);
 
 /**
@@ -387,14 +389,15 @@ export function cleanToolChoices(x0) {
     out[k] = fitValue(row, auto ? "auto" : "manual", v);
   }
   if (x[GUARD_ALL] === "on" || x[GUARD_ALL] === "off") out[GUARD_ALL] = x[GUARD_ALL];
+  if (x[CONN_FILE] === "on" || x[CONN_FILE] === "off") out[CONN_FILE] = x[CONN_FILE];
   for (const [k, ids] of Object.entries(OLD_GITHUB_ROWS)) if (TOOL_CHOICE_VALUES.includes(x0[k])) for (const id of ids) if (!out[id]) out[id] = x0[k];
   out.v = CHOICES_V;
   return out;
 }
 /** One change: { id, value, list } where value is allow | ask | deny, or "default" to forget the choice; list is "manual" (the default) or "auto". The GitHub rows have one value for every mode. */
 export function changeToolChoice(now, id, value, list = "manual") {
-  if (id === GUARD_ALL) {
-    if (value !== "default" && value !== "on" && value !== "off") return { error: "Check every Always allow command is on or off." };
+  if (id === GUARD_ALL || id === CONN_FILE) {
+    if (value !== "default" && value !== "on" && value !== "off") return { error: (id === CONN_FILE ? "Ask before sending a file to a connector" : "Check every Always allow command") + " is on or off." };
     const out = cleanToolChoices(now);
     if (value === "default") delete out[id]; else out[id] = value;
     return { choices: out };
@@ -507,6 +510,7 @@ function applyList(r, c, list) {
   tc.special = Object.fromEntries(SPECIAL_ROWS.map((row) => [row.id.slice("special:".length), val(row) || rowDefault(row, list)]));
   tc.outsideRead = val(FOLDER_ROWS[0]) || rowDefault(FOLDER_ROWS[0], list);
   tc.guardAll = c[GUARD_ALL] !== "off";
+  tc.connFileAsk = c[CONN_FILE] !== "off";
   // (`ruled`: the rule names this page added, so a file tool's row decides for that tool alone: Edit's Ask does not make
   // Write ask, as a written Edit rule would. 2026-11-28.)
   // (The command rows' own rules, Bash(git push *) and the like, are not in it: they are command rules, as the owner's own

@@ -5,6 +5,8 @@ import { deviceDriveMsys, driveMsys, sameWinName, winCriticalMsys } from "./code
 import { posix } from "node:path";
 import { lstatSync, readlinkSync, statSync, readdirSync } from "node:fs";
 import { parseShell, unwrapped, leadWords, topTexts, basename } from "./coder-shell.mjs";
+import { MAC_KERNEL_DIRS } from "./coder-cmdsafety.mjs";
+export { MAC_KERNEL_DIRS, macKernelPath, FIND_PRUNE_DELETE, findPruneDelete } from "./coder-cmdsafety.mjs";
 
 // ── WHAT AN EXIT CODE MEANS ──────────────────────────────────────────────────
 // Claude Code's tools reference: "A command that exits 1 counts as a valid result for the Bash tool only when Claude Code
@@ -196,6 +198,9 @@ export function realPath(p, { lstat = lstatSync, readlink = readlinkSync, max = 
   while (todo.length) {
     const seg = todo.shift();
     if (seg === "..") { cur = cur.slice(0, cur.lastIndexOf("/")); continue; }
+    // (Never into macOS's /.vol, /.nofollow or /.resolve, by its own path or through a link: it can reach a network mount,
+    // and where it leads can't be known before it is approved. "", as for a link that can't be followed. 2026-12-19.)
+    if (!cur && MAC_KERNEL_DIRS.includes(seg)) return "";
     const next = cur + "/" + seg;
     let st = null;
     try { st = lstat(next); } catch { st = null; }

@@ -19,6 +19,7 @@ import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, p
 import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers } from "./coder-shell.mjs";
 import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, anchorOf, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
 import { docSite, pickDomainRule, webFetchRuleProblem } from "./coder-webfetch-sites.mjs";
+import { findPruneDelete, macKernelPath } from "./coder-cmdsafety.mjs";
 import { REMOTE_TOOL_NAMES, remoteAliases } from "./coder-servercall.mjs";
 export { fileRuleHit, readRuleFor } from "./coder-filerules.mjs";
 // (No node: modules here: Coder's Worker loads this file too, for the modes and the rules.)
@@ -243,6 +244,33 @@ function awkProgramWhy(e) {
   if (/(?<![A-Za-z_])extension[\s\\]*\(/.test(e)) return "awk program contains extension() which loads arbitrary native code (legacy gawk)";
   if (/"\/inet[46]?\//.test(e)) return "awk program opens a gawk /inet/ network socket which can exfiltrate data";
   return "";
+}
+/**
+ * AN awk THAT ONLY READS (Claude Code 2.1.98: "Fixed false Bash permission prompts for … `awk '{print $1}' file`"; 2026-12-19):
+ * a program given in the command, with only -F, -v and their long forms before it; none of Claude Code's awk reasons
+ * (system(), a command pipe, @load, extension(), /inet/, an option it can't check, an unquoted wildcard, an expansion);
+ * no print or printf into a file (`print > "f"`, `>>`) and no getline from a file (`getline < "f"`), so it writes nothing
+ * and reads only the files it names, which are checked as any read (awkPaths); no ENVIRON. -f, -i inplace, -E and the rest
+ * still ask.
+ */
+function awkReadOnly(cmd, args) {
+  if (semanticWhy(cmd)) return false;
+  let k = 0;
+  for (; k < args.length; k++) {
+    const a = args[k];
+    if (a === "--") { k++; break; }
+    if (a === "-F" || a === "-v") { k++; if (k >= args.length) return false; continue; }
+    if (/^-F./.test(a) || /^-v[A-Za-z_][A-Za-z0-9_]*=/.test(a) || /^--field-separator=/.test(a) || /^--assign=[A-Za-z_][A-Za-z0-9_]*=/.test(a)) continue;
+    if (a.startsWith("-")) return false;
+    break;
+  }
+  const program = args[k];
+  if (typeof program !== "string" || !program.trim()) return false;
+  if (/\bprintf?\b[^;{}\n]*>/.test(program) || /\bgetline\b[^;{}\n]*</.test(program)) return false;
+  // (Nor the environment, ENVIRON: Claude Code never counts a command that reads a variable's value as read-only.)
+  if (/\bENVIRON\b/.test(program)) return false;
+  // (The files after it: names or `var=value` operands, never an option awk would take as one.)
+  return args.slice(k + 1).every((x) => x === "-" || !x.startsWith("-"));
 }
 export function semanticWhy(c) {
   let w = readWords(c.words, { wrappers: true }) || leadWords(c.words);
@@ -557,6 +585,7 @@ export function commandReadOnly(cmd) {
   if (prog === "[") return args.at(-1) === "]" && SAFE.test.danger(args.slice(0, -1)) === false && optionsOk(args.slice(0, -1), SAFE.test, "test");
   if (prog === "docker" && otherDaemon(args)) return false;
   if (prog === "gh") return ghReadOnly(args);
+  if (AWKS.has(prog)) return awkReadOnly(cmd, args);
   for (let n = Math.min(3, w.length); n >= 1; n--) {
     const key = w.slice(0, n).map((x) => x.text).join(" ");
     if (ANY_ARGS.has(key)) return true;
@@ -1753,17 +1782,30 @@ function denyTexts(cmd) {
   }
   return [...out];
 }
+/** `git -C DIR … sub …` as `git sub …` (each -C taken away, its folder a plain word), or null when it has none or another. */
+function gitWithoutDirs(w) {
+  if (!w || !w[0] || w[0].text !== "git" || w[0].quoted || w[0].expand || w[0].subst) return null;
+  let k = 1;
+  while (k + 1 < w.length && w[k].text === "-C" && !w[k].quoted && !w[k + 1].expand && !w[k + 1].subst && !w[k + 1].glob && w[k + 1].text) k += 2;
+  return k > 1 && k < w.length && !w[k].text.startsWith("-") ? [w[0], ...w.slice(k)] : null;
+}
 /** For allow rules: past the safe wrappers and settings only; none when an unsafe setting is in front. */
 // THE TEXTS AN ALLOW RULE IS TRIED AGAINST (Claude Code's hY for an allow rule, 2.1.322: the part as typed, without its
 // redirections, and the same past the variables in front it counts as safe and the wrappers it looks past, its CT, which
 // takes `timeout` away with its own settings too. Bash docs pass 9: `Bash(NODE_ENV=production npm run *)` never matched its
 // own command, nor `Bash(npm test *)` `timeout -s KILL 30 npm test`.)
-function allowTexts(cmd) {
+function allowTexts(cmd, { gitDirs = true } = {}) {
   const words = cmd.words || [];
   const out = words.length ? textsOf(words) : [];
   let w = readWords(words, { wrappers: true });
   for (let guard = 0; w && w.length && guard < 8; guard++) {
     out.push(...textsOf(w));
+    // (git's -C DIR before its subcommand, Claude Code 2.1.0: "Fixed bash command prefix extraction to correctly identify
+    // subcommands after global options (e.g., `git -C /path log` now correctly matches `Bash(git log:*)` rules)". For allow
+    // rules only: its docs say a deny or ask rule `Bash(git push *)` doesn't stop `git -C . push`. Only -C with a plain
+    // folder; the folder is still checked as any path the command reads. 2026-12-19.)
+    const g = gitDirs ? gitWithoutDirs(w) : null;
+    if (g) out.push(...textsOf(g));
     const next = processWrappers(w);
     if (next === w) break;
     w = readWords(next, { wrappers: true });
@@ -1860,7 +1902,8 @@ function excludedPart(c, pats) {
   const heads = [leadWords(words)[0], (readWords(words, { wrappers: true }) || [])[0], unwrapped(words)[0]].filter(Boolean);
   if (!heads.length || heads.some((h) => h.expand || h.subst || h.glob || h.ansiC || h.locale || EXCLUDED_NEVER.has(basename(h.text)))) return false;
   if (gitTreeElsewhere(unwrapped(words))) return false;
-  return allowTexts(c).some((t) => pats.some((p) => ruleApproves(c, { spec: p }, t)));
+  // (Not past git's -C: the sandbox docs, "A call that adds a cd, uses git -C … stays sandboxed".)
+  return allowTexts(c, { gitDirs: false }).some((t) => pats.some((p) => ruleApproves(c, { spec: p }, t)));
 }
 /** git making a tree of files at a path that is absolute, starts with ~, holds a `..` part, or is worked out when it runs. */
 function gitTreeElsewhere(w) {
@@ -2159,6 +2202,49 @@ export function bashUncWhy(cmds, platform = process.platform) {
   }
   return device ? BASH_DEVICE_WHY : "";
 }
+/**
+ * A macOS KERNEL PATH in a shell command (/.vol/<device>/<inode>, /.nofollow/…, /.resolve/<flags>/…; Claude Code 2.1.281,
+ * coder-bashcheck.mjs macKernelPath): it can name any file, a protected one or one outside the working folders, under
+ * another name, and can reach a network mount, so the command asks in every mode, after the deny rules, as a network path
+ * does (2026-12-19). Also a word whose first folder is a wildcard that could be one of them (`/.v*`), and one after `=`
+ * (`--file=/.vol/…`, `of=/.vol/…`).
+ */
+export const BASH_KERNEL_WHY = "This command names a macOS /.vol, /.nofollow or /.resolve path, which can reach any file under another name or a network mount, so it can't be checked before it runs.";
+export function kernelWord(t) {
+  const s = String(t ?? "").replace(/["']/g, "");
+  return [s, ...[...s.matchAll(/[=:]/g)].map((m) => s.slice(m.index + 1))].some((x) => macKernelPath(x, { glob: true }));
+}
+export function bashKernelWhy(cmds, cwd = "/") {
+  for (const c of cmds || []) {
+    // (A short path is placed from the folder the part runs in, so `../../.vol/1/2` from two folders down is one too.)
+    const here = typeof c.dir === "string" && c.dir.startsWith("/") ? c.dir : cwd;
+    for (const w of [...(c.words || []), ...(c.redirects || []).map((r) => r.target).filter(Boolean)]) {
+      if (kernelWord(w.text) || kernelWord(w.raw)) return BASH_KERNEL_WHY;
+      const t = String(w.text ?? "");
+      if (t && !/^[/~-]/.test(t) && typeof here === "string" && here.startsWith("/") && kernelWord(normalPath(here + "/" + t))) return BASH_KERNEL_WHY;
+    }
+  }
+  return "";
+}
+/**
+ * A WINDOWS SHORTCUT (.lnk) A COMMAND WRITES, MOVES OR DELETES (Claude Code 2.1.341: "Windows: Changed Bash commands to ask
+ * before they write, move or delete shortcuts (`.lnk`)"; 2026-12-19): a shortcut opens whatever program it names, so on
+ * Windows such a command asks in every mode, after the deny rules, whatever rule or the Permissions page's Always allow says.
+ * Each file the command changes (commandFiles' Edit paths: a redirection, tee, rm, mv, cp, sed -i …; changePaths: ln, chmod,
+ * dd of=, rsync …), by its name, in any case. The path, or "".
+ */
+export const BASH_LNK_WHY = (p) => "This command writes, moves or deletes the Windows shortcut " + p + ". A shortcut opens whatever program it names, so this needs your approval.";
+const lnkName = (p) => /\.lnk$/i.test(String(p ?? "").replace(/["']/g, "").replace(/[\\/]+$/, ""));
+export function bashLnkPath(read, { cwd = "/", home = "", platform = process.platform } = {}) {
+  if (platform !== "win32" || !read || !Array.isArray(read.cmds)) return "";
+  for (const f of commandFiles(read, { cwd, home })) if (f.tool === "Edit" && (lnkName(f.path) || lnkName(f.raw))) return f.path || f.raw;
+  for (const c of read.cmds) {
+    let ch = null;
+    try { ch = changePaths(c, { cwd, home }); } catch { ch = null; }
+    for (const a of (ch && ch.paths) || []) if (lnkName(a.full) || lnkName(a.p)) return a.full || a.p;
+  }
+  return "";
+}
 export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf, platform = process.platform, expand = null, isDir = null } = {}) {
   // (Bash on Always allow with Plan off: its commands run, those that change files inside the working folders too, with no
   // card; the hard checks still ask: protected paths, writes outside the working folders, dangerous removals. 2026-11-28.)
@@ -2191,6 +2277,9 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   const exactHit = (list) => list.find((x) => typeof x.spec === "string" && !x.spec.includes("*") && !settingSpec(x.spec, settings) && x.spec.replace(/[ \t]+/g, " ").trim() === whole) || null;
   const d = settingHit(deny) || exactHit(deny) || commandHit(deny);
   if (d) return { verdict: "deny", rule: d.text, why: "Permission to use Bash with command " + String(command).trim() + " has been denied.", suggest: null };
+  // A find WITH BOTH -prune AND -delete (Claude Code 2.1.353, "such commands are now refused"): refused in every mode, whatever
+  // rule matches, before any card or Auto's checker (coder-bashcheck.mjs findPruneDelete; 2026-12-19).
+  { const fp = findPruneDelete(command); if (fp) return { verdict: "deny", rule: "", why: fp, suggest: null, refused: true }; }
   // THE OWNER'S READ AND EDIT RULES ON THE FILES THE COMMAND NAMES (Bash docs, the owner, 2026-11-10: "yea do all 4"; Claude
   // Code: "Read and Edit deny rules apply … to file commands Claude Code recognizes in Bash, such as cat, head, tail, sed, and
   // tee, and to the targets of Bash redirections such as > file and < file"), in every mode: a deny rule refuses it, in
@@ -2253,6 +2342,10 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   }
   // (A network path asks in every mode, after the deny rules: bashUncWhy. 2026-12-07.)
   { const why = bashUncWhy([...read.cmds, ...shadow.cmds], platform); if (why) return { verdict: "ask", why, suggest: null, network: true }; }
+  // (A macOS /.vol, /.nofollow or /.resolve path asks in every mode too, and no hook's allow skips it: bashKernelWhy.)
+  { const why = bashKernelWhy([...read.cmds, ...shadow.cmds], cwd); if (why) return { verdict: "ask", why, suggest: null, network: true, safety: true }; }
+  // (A Windows shortcut it writes, moves or deletes asks in every mode: bashLnkPath.)
+  { const lnk = bashLnkPath(read, { cwd, home: cmdHome, platform }) || bashLnkPath(shadow, { cwd, home: cmdHome, platform }); if (lnk) return { verdict: "ask", why: BASH_LNK_WHY(lnk), suggest: null, safety: true, shortcut: true }; }
   if (normMode(mode) === "auto") return { verdict: "allow", why: "", suggest: null };
   // WHAT THE OWNER'S READ AND EDIT ALLOW RULES OPEN outside the project (Claude Code: an input redirect's "target outside the
   // working directories needs your approval unless an allow rule covers it"; the same for the paths a command reads, and, in

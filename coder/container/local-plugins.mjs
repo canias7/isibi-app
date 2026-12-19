@@ -15,7 +15,7 @@
 import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, isAbsolute, basename } from "node:path";
 import { pluginMonitorsOf } from "./coder-pluginmonitors.mjs";
-import { marketplaceNameError, satisfies } from "./local-plugin-install.mjs";
+import { marketplaceLoadError, satisfies } from "./local-plugin-install.mjs";
 import { lspServerNames } from "./coder-lsp-plugins.mjs";
 
 const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 5_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" ? j : null; } catch { return null; } };
@@ -48,7 +48,7 @@ export function installedFor(home, folder) {
   for (const [id, v] of Object.entries(obj(j.plugins))) {
     if (!ID_RE.test(id)) continue;
     const mk = id.split("@")[1];
-    if (mk && known[mk] && marketplaceNameError(mk, obj(known[mk]).source)) continue;
+    if (mk && known[mk] && marketplaceLoadError(mk, obj(known[mk]).source)) continue;
     const entries = Array.isArray(v) ? v : [v];
     const pick = entries.find((e) => e && typeof e === "object" && typeof e.installPath === "string" && (!e.scope || e.scope === "user" || ((e.scope === "project" || e.scope === "local") && e.projectPath && resolve(String(e.projectPath)) === resolve(folder))));
     if (pick && isAbsolute(pick.installPath)) out.push({ id, root: pick.installPath, ...(typeof pick.version === "string" ? { version: pick.version } : {}), ...(pick.lspServers !== undefined ? { lsp: pick.lspServers } : {}) });

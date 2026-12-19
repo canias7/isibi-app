@@ -63,6 +63,8 @@
       <a class="dc-sub" href="#conn-coder">In Coder's chats</a>
       <a class="dc-sub" href="#conn-gloopy">In Gloopy's chat</a>
       <a class="dc-sub" href="#conn-more">Prompts, resources and big answers</a>
+      <a href="#browser">Browser</a>
+      <a class="dc-sub" href="#br-check">The safety check on websites</a>
       <a href="#tool-search">Tool search</a>
       <a class="dc-sub" href="#ts-which">Which tools wait</a>
       <a class="dc-sub" href="#ts-how">How it works</a>
@@ -334,6 +336,8 @@
         <ul>
           <li>In <b>Settings</b> (the gear at the bottom of the sidebar), under <b>General</b>: how long a background command may run, whether stopping one also stops what it started, a warning for Coder when the disk or memory runs low, your hooks, turning Auto mode off, and Auto mode's rules.</li>
           <li><b>Hooks</b> are your own commands that run around Coder's steps (before a tool, after it, when a job starts or ends), written in settings format. One can stop a step, change it, or tell Coder something.</li>
+          <li><b>When you stop Coder</b> (<code>Interrupt</code>): runs when a turn is stopped, by the Stop button, Esc, the voice or the phone, by another chat, by your No, or by the safety checker. It gets <code>source</code> (<code>user</code>, <code>session</code> for another chat, <code>system</code> for a check or the app), <code>reason</code> (<code>stop</code>, <code>permission_denied</code>, <code>other</code>) and, when known, <code>via</code> (<code>terminal</code> for this window, <code>client</code> for the voice, the phone or another chat). Set <code>matcher</code> to a <code>source</code> to pick which ones. It's for logging or tidying up: what it prints is not used, and the stop never waits on it. It may run for 30 seconds unless you give it a <code>timeout</code>.</li>
+          <li><b>When Coder's answer is shown</b> (<code>MessageDisplay</code>): runs for each answer, with <code>turn_id</code>, <code>message_id</code>, <code>index</code> (<code>0</code>), <code>final</code> (<code>true</code>) and the whole answer in <code>delta</code>. Answer with <code>{"hookSpecificOutput": {"hookEventName": "MessageDisplay", "displayContent": "…"}}</code> to show other text in its place (an empty one hides it), for example to strip formatting. Only what you see changes: Coder keeps its own words. If the hook fails or takes longer than 10 seconds, the answer is shown as it was. No <code>matcher</code>.</li>
           <li><b>Safety hook scripts.</b> When one of your hooks that runs before a tool (<code>PreToolUse</code>) or before a question (<code>PermissionRequest</code>) runs a script, such as <code>scripts/guard.sh</code>, any change to that script follows <b>Permissions</b> (in the sidebar, under <b>More</b>), <b>Special permissions</b>, "Editing safety hook scripts": a Write, an Edit, or a command that writes it (in bash or PowerShell). <b>Ask</b> (the start, in every mode): a card "Coder wants to change your hook script …. Allow?", even when the rest of the page would let the edit run. <b>Never</b>: refused. Only your own setting counts: a project's files can't change it.</li>
           <li>A hook whose pattern (its <code>matcher</code>) is not valid blocks the steps it would check, and the chat says which setting is wrong. Settings won't save one.</li>
         </ul>
@@ -376,6 +380,16 @@
           <li>A Blocked tool is never offered. A tool whose service asks for your OK every time always asks, whatever it's set to.</li>
         </ul>
 
+        <h3 id="conn-files">Sending a file from your computer</h3>
+        <ul>
+          <li>The first time a chat would send a file from your computer to a connector, Coder asks: <b>Send `q3.pdf` to Linear?</b>, with <b>Send</b> and <b>Don't send</b>. It asks in every mode, Auto too.</li>
+          <li>A file counts when the tool's input names a file on your computer: its path (from the chat's folder, from <code>~/</code> or in full) or a <code>file://</code> address. Web addresses, folders and files that don't exist don't count.</li>
+          <li>After <b>Send</b>, that connector doesn't ask again on this computer, in any chat. <b>Don't send</b> stops that one call, and Coder is told you chose not to send it. Google Drive, Gmail and Microsoft 365 never ask.</li>
+          <li>Where no one can answer, such as a scheduled task's run, the file isn't sent and Coder is told why.</li>
+          <li>To turn the asking off, use the switch <b>Ask before sending a file to a connector</b> on the <b>Permissions</b> page, under <b>Connectors</b>. It's on by default. Off, nothing asks about files; each tool's own setting still applies.</li>
+          <li>The connectors you said Send to are kept in <code>~/.coder/connector-files.json</code>. Delete the file to be asked again.</li>
+        </ul>
+
         <h3 id="conn-coder">In Coder's chats</h3>
         <ul>
           <li>The connectors button by the message box turns each connector on or off for that chat.</li>
@@ -396,6 +410,20 @@
           <li>A call still running after <b>2 minutes</b> goes on in the background, and Coder is told its answer when it comes.</li>
           <li>A local connector that runs a tool as an <b>MCP task</b> lets Coder answer you at once. When the task ends, the chat says so and Coder picks up the result, even if the chat was idle. <b>Stop</b> on its row in the background list stops following it.</li>
           <li>Coder loads a connector's tools only when it needs them: see <a href="#tool-search">Tool search</a>.</li>
+        </ul>
+      </section>
+
+      <section id="browser">
+        <h2>Browser</h2>
+        <p class="dc-lead">In the desktop app, Coder can open websites in the Browser pane, read them and act on them: click, type and fill in forms.</p>
+
+        <h3 id="br-check">The safety check on websites</h3>
+        <ul>
+          <li>In every mode, Manual, Plan and Auto, Coder's safety check also looks at each click, typing, key press and form entry on a website before it happens, and the same for running a script in the page or putting a file or picture into it. It sees your messages, your project's instructions and Coder's steps, never what the page says.</li>
+          <li>Reading a page, taking a screenshot, scrolling and opening a page are not checked. Neither are your local dev servers (<code>localhost</code>) and your project's own files.</li>
+          <li>If the check thinks a step is risky, the step doesn't happen and Coder is told why, as in Auto. After 3 blocked steps in a row, or 20 in a chat, you are asked instead: <b>Allow once</b> or <b>Deny</b>. If the check can't be reached, the step doesn't happen and Coder is told to try again later.</li>
+          <li>Each checked step is one small extra Grok call. With Auto mode turned off in Settings, or in Bypass permissions, there is no check.</li>
+          <li>This comes on top of the questions you already get: the card for a site you haven't allowed yet, and the card before a high-risk step (a download, a password, a deletion).</li>
         </ul>
       </section>
 

@@ -18,6 +18,7 @@
 // (CODER_RUN_UID), with a bare environment. The token is never written into
 // the repository's settings.
 import { codeModeOn } from "./coder-codemode.mjs";
+import { stopInfoOf } from "./coder-hookevents.mjs";
 import { applyToolChoices } from "./coder-toolchoices.mjs";
 import http from "node:http";
 import { setMcpTokensPref, withLocalResources } from "./coder-resources.mjs";
@@ -106,6 +107,7 @@ import { chatRows } from "./coder-chatmsg.mjs";
 import { voiceNote, VOICE_NAME, makeChatInbox, makeStreak, chatRef, tooBig, resolveChat, peerNote, STREAK_REFUSAL, sendMaxOf, selfLine, chatMentionsOf, chatMentionNote, chatLogFrom, chatLogAdd, readChatText, stoppedByNote, stoppedByChatNote, CHAT_ASK_SID, CHAT_ASK_MS, chatAskValue, chatsWithPage } from "./coder-chatmsg.mjs";
 // (Open in split view's answers from the page, 2026-12-15.)
 import { SPLIT_SID, splitAckValue } from "./coder-splitview.mjs";
+import { pidNsBox } from "./coder-pidns.mjs";
 
 const RAW_OUTPUT_MAX = 1024 * 1024;
 /** The owner's own command in Gloopy's terminal (2026-11-12) is ended after this many seconds. */
@@ -1460,7 +1462,7 @@ export function chatStoppedBy(project, t, body) {
   if (Array.isArray(t.events)) t.events.push({ at: Date.now(), type: "note", text: stoppedByNote(body && body.fromName), byChat: String((body && body.from) || "") });
   // (Its AI is told on the next turn, once, that another chat stopped it, not the owner: stopNote below. 2026-12-14.)
   { const from = String((body && body.from) || ""); const m = CHAT_META.get(project) || {}; CHAT_META.set(project, { ...m, stoppedBy: { name: String((body && body.fromName) || "").slice(0, 120), ref: from ? chatRef(from) : "" } }); }
-  if (!t.stop) t.stopAt = Date.now();
+  if (!t.stop) { t.stopAt = Date.now(); t.stopInfo = stopInfoOf(body, { peer: true }); }
   t.stop = true; t.stopBy = "chat"; endForeground(t); if (t.release) t.release();
   return { ok: true, status: "stopped" };
 }
@@ -8283,6 +8285,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             const whyOut = goOut ? "retry" : inside ? "" : w.why === "excluded" || w.excluded === true || (sp && sp.outside === "excluded") ? "excluded" : "";
             if (sp && sp.on) sbxFacts = { on: true, sandboxed: inside, outside: whyOut, ...(sp.retryIgnored ? { retryIgnored: sp.retryIgnored } : {}), ...(!inside && !whyOut ? { unavailable: String(w.detail || w.unavailable || sp.detail || "") } : {}) };
           }
+          // (THE SCRUB'S OWN PID NAMESPACE ON LINUX, 2026-12-19: with CODER_SUBPROCESS_ENV_SCRUB on, the AI's Bash command runs
+          // where it sees only its own processes, so it can't read another process's environment through /proc; Claude Code's
+          // env-vars docs. Not inside the sandbox, which has one already; nothing changes where unshare can't do it without
+          // root: coder-pidns.mjs.)
+          if (!boxed && LOCAL && !WIN && t.sbxScrub && !tool && !hook && !ps && !direct && !own) { const nb = pidNsBox({ scrub: true, shell: t.shell || "bash" }); if (nb) boxed = nb; }
           const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
           // WHAT THE SANDBOX DID TO IT, IN ITS RESULT (sandboxing.md: "When the sandbox blocks a network connection, Claude Code
           // names the denied host in the command's result, so Claude sees what was blocked"; settings-reference.md,
@@ -8387,6 +8394,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ...(gloopy ? {} : { helperCheckin: { clock: (t.checkin = t.checkin && typeof t.checkin === "object" ? t.checkin : { since: 0 }), everyMs: checkinMsOf(PREFS.checkinMin), running: () => [...HELPERS.values()].filter((r) => r.project === project && !r.end).map((r) => ({ id: r.id, desc: r.desc, at: r.at })) } }),
         // (When the owner pressed Stop: a call of the round whose result came before then keeps it, as Claude Code keeps it. Round 5.)
         stoppedAt: () => t.stopAt || 0,
+        // (INTERRUPT HOOKS, 2026-12-19: who stopped the turn; and the hooks still running after it ended, which the page waits
+        // for, up to their time, before it ends this chat's runner. coder-agent.mjs interruptNow.)
+        stopInfo: () => t.stopInfo || null,
+        interrupting: (p, ms) => { t.interrupting = { p, until: Date.now() + (Number(ms) > 0 ? Number(ms) : 30_000) }; Promise.resolve(p).finally(() => { if (t.interrupting && t.interrupting.p === p) t.interrupting = null; }).catch(() => {}); },
         // (THE AUTO MODE CHECK'S DENIAL THAT ENDS THE TURN, round 6: every command of this job still running in the foreground goes
         // on in the background, as Claude Code's Bash does at that abort; each one's answer says so. How many moved.)
         moveRunning: () => { let n = 0; for (const fn of [...(t.movers || [])]) { try { if (fn("turn")) n++; } catch { /* ended meanwhile */ } } return n; },
@@ -8956,7 +8967,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         }
         // (`asking`: the card a step waits on now, for Coder's Worker before it makes an environment card's change: A5.)
         // (`answered`: the answer's last steps are all sent; the turn is only being tidied up. 2026-11-16.)
-        return send(200, { running: t.running, started: t.started, ...phaseOf(t), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.suggesting ? { suggesting: true } : {}), ...(t.secReviewing ? { secReviewing: true } : {}), ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.drafting ? { drafting: t.drafting } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
+        // (`interrupting`: its Interrupt hooks still run, the milliseconds they may still take.)
+        const hooksLeft = t.interrupting ? Math.max(0, t.interrupting.until - Date.now()) : 0;
+        return send(200, { running: t.running, started: t.started, ...phaseOf(t), ...(hooksLeft > 0 ? { interrupting: hooksLeft } : {}), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.suggesting ? { suggesting: true } : {}), ...(t.secReviewing ? { secReviewing: true } : {}), ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.drafting ? { drafting: t.drafting } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
       }
       // THE CHAT'S BACKGROUND COMMANDS (tool 4): those still running, and how many ended that Coder is not told of yet
       // (Coder's Worker then starts a turn to tell it, as Claude Code "re-invokes you when it exits").
@@ -9307,7 +9320,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       }
       // THE OWNER'S STOP: the turn's own commands end, its background ones go on (like Claude Code's, which keep running when
       // you interrupt Claude; they end with the background list's Stop, /bgstop); the turn's end ends anything else of the AI's.
-      if (url.pathname === "/stop" && req.method === "POST") { if (t) { if (!t.stop) t.stopAt = Date.now(); t.stop = true; endForeground(t); if (t.release) t.release(); } return send(200, { ok: true, running: !!(t && t.running), finished: !!(t && t.result && !t.claimed) }); }
+      // (Who stopped it and how, for its Interrupt hooks: the page says `by`, `reason` and `via`; stopInfoOf. 2026-12-19.)
+      if (url.pathname === "/stop" && req.method === "POST") { if (t) { if (!t.stop) { t.stopAt = Date.now(); t.stopInfo = stopInfoOf(body); } t.stop = true; endForeground(t); if (t.release) t.release(); } return send(200, { ok: true, running: !!(t && t.running), finished: !!(t && t.result && !t.claimed) }); }
       // THE ENVIRONMENT'S COPY IS SAVED (or could not be): the job waiting for it goes on.
       if (url.pathname === "/go" && req.method === "POST") { const was = !!(t && t.release); if (was) t.release(typeof body.note === "string" ? body.note : ""); return send(200, { ok: true, went: was }); }
       // UNDO A JOB (owner, 2026-11-05, "add 2"): its commit is reverted (a new
