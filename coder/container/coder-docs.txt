@@ -582,3 +582,29 @@ In the desktop app, only the voice can see your screen and use the mouse and key
 - Typing is at most 4,000 characters at once. Looking waits at most 30 seconds for the screen to change. The buttons list holds at most 300 items. Each step has 15 seconds.
 
 - If the list of windows can't be read, no picture of the screen is taken, so blocked apps never show.
+
+## Your data on this computer
+
+In the desktop app, Settings, General ends with Delete all Go Farther data on this computer. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.
+
+### What is deleted
+
+- Type DELETE in the box to turn on Delete. Go Farther then restarts and deletes before anything else starts, so no chat or task is running while it does.
+
+- Coder's chats on this computer: each project's memory, undo snapshots, plans, task lists and background output (in ~/.coder/projects), and the chats' debug logs (~/.coder/debug).
+
+- The app's saved settings: the folders and repositories you trusted, saved environments, scheduled tasks (and their prompts in ~/.coder/scheduled-tasks), Keep computer awake, computer control and screen-control settings, the files chats sent, the window's place, the activity log and the app's logs.
+
+- The voice's settings, its talk and past talks, and the words it learned to hear.
+
+- After the restart the app says what it deleted. Anything it couldn't delete, such as a folder that is a link to somewhere else, is listed with where it is, so you can delete it yourself. It never deletes through a link.
+
+### What stays
+
+- Your project files, always: your folders, a project's own .coder folder and CODER.md, the folders chats with no folder made (~/.coder/chats), the copies of your GitHub repositories (~/.coder/repos) and the chats' worktrees (~/.coder/worktrees).
+
+- Your account and everything on it, and your sign-in on this computer: you stay signed in.
+
+- Your own instructions and settings in ~/.coder: CODER.md, settings.json, rules, skills, commands, helpers, workflows, output styles, plugins, connector sign-ins and helpers' memory.
+
+- Remote Control's settings and the helper that lets your phone open the app (turn those off in Settings, General, Remote Control).

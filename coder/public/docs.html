@@ -93,6 +93,9 @@
       <a class="dc-sub" href="#cc-asks">When you are asked</a>
       <a class="dc-sub" href="#cc-stop">Taking over and stopping</a>
       <a class="dc-sub" href="#cc-limits">Limits</a>
+      <a href="#local-data">Your data on this computer</a>
+      <a class="dc-sub" href="#ld-what">What is deleted</a>
+      <a class="dc-sub" href="#ld-kept">What stays</a>
     </nav>
     <main class="dc-main">
       <h1>Coder docs</h1>
@@ -605,6 +608,28 @@
           <li>When the voice does nothing on the computer for 2 minutes it lets go of it; a step waits its turn at most 10 minutes.</li>
           <li>Typing is at most 4,000 characters at once. Looking waits at most 30 seconds for the screen to change. The buttons list holds at most 300 items. Each step has 15 seconds.</li>
           <li>If the list of windows can't be read, no picture of the screen is taken, so blocked apps never show.</li>
+        </ul>
+      </section>
+
+      <section id="local-data">
+        <h2>Your data on this computer</h2>
+        <p class="dc-lead">In the desktop app, Settings, General ends with Delete all Go Farther data on this computer. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.</p>
+
+        <h3 id="ld-what">What is deleted</h3>
+        <ul>
+          <li>Type DELETE in the box to turn on Delete. Go Farther then restarts and deletes before anything else starts, so no chat or task is running while it does.</li>
+          <li>Coder's chats on this computer: each project's memory, undo snapshots, plans, task lists and background output (in ~/.coder/projects), and the chats' debug logs (~/.coder/debug).</li>
+          <li>The app's saved settings: the folders and repositories you trusted, saved environments, scheduled tasks (and their prompts in ~/.coder/scheduled-tasks), Keep computer awake, computer control and screen-control settings, the files chats sent, the window's place, the activity log and the app's logs.</li>
+          <li>The voice's settings, its talk and past talks, and the words it learned to hear.</li>
+          <li>After the restart the app says what it deleted. Anything it couldn't delete, such as a folder that is a link to somewhere else, is listed with where it is, so you can delete it yourself. It never deletes through a link.</li>
+        </ul>
+
+        <h3 id="ld-kept">What stays</h3>
+        <ul>
+          <li>Your project files, always: your folders, a project's own .coder folder and CODER.md, the folders chats with no folder made (~/.coder/chats), the copies of your GitHub repositories (~/.coder/repos) and the chats' worktrees (~/.coder/worktrees).</li>
+          <li>Your account and everything on it, and your sign-in on this computer: you stay signed in.</li>
+          <li>Your own instructions and settings in ~/.coder: CODER.md, settings.json, rules, skills, commands, helpers, workflows, output styles, plugins, connector sign-ins and helpers' memory.</li>
+          <li>Remote Control's settings and the helper that lets your phone open the app (turn those off in Settings, General, Remote Control).</li>
         </ul>
       </section>
     </main>

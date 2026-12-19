@@ -3772,3 +3772,12 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 /* VOICE MODE, ONE CHAT AT A TIME (owner, 2026-12-17): the picked chat's sidebar line while the voice talks in it. The talk
    itself is not added to the chat (owner, 2026-12-17). */
 #gfApp .gf-item-voice { display: inline-block; margin-left: 8px; font-size: 11px; color: #8a8884; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+/* DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19): General's last item, in soft red, and its confirm box. */
+#gfApp .cd-set-wipe, body .cd-set-wipe { display: block; width: 100%; text-align: left; font: inherit; font-size: 14px; font-weight: 500; color: #c4453c; background: none; border: 0; cursor: pointer; }
+#gfApp .cd-set-gcard .cd-set-wipe { display: block; }
+#gfApp .cd-set-wipe:hover, body .cd-set-wipe:hover { background: #fdf3f2; }
+.cd-sure-box.cd-wipe { max-width: 440px; }
+.cd-wipe-label { display: block; margin: 16px 0 6px; font-size: 13px; font-weight: 500; color: #1f1e1d; }
+.cd-wipe-word { box-sizing: border-box; width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #e5e3dd; border-radius: 10px; background: #fff; color: #1f1e1d; }
+.cd-wipe-word:focus { outline: none; border-color: #c4453c; }
+.cd-sure-row .cd-wipe-go:disabled { opacity: .45; cursor: not-allowed; filter: none; }

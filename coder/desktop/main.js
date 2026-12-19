@@ -44,9 +44,20 @@ const { VOICE_COMPUTER_DEFS, makeVoiceComputer } = require("./computer-tools");
 const { makeAppList, pickAppOptions, appNameOfPath } = require("./computer-apps");
 const SA = require("./screen-agent");
 const { makeHookHub } = require("./hook-hub");
+const W = require("./wipe");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
+
+// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js): asked for in Settings, General, which left a note and
+// restarted the app. Done here, before any store, chat, task or window exists, so nothing writes its file back. Only by the
+// one instance that holds the lock. What it did is said once the app is ready.
+let wipeDone = null;
+if (app.hasSingleInstanceLock()) {
+  let logs = "";
+  try { logs = app.getPath("logs"); } catch { /* none */ }
+  try { wipeDone = W.runPending({ userData: app.getPath("userData"), home: os.homedir(), logs, appName: app.getName() }); } catch { wipeDone = null; }
+}
 
 // CODER IS A WINDOW INSIDE THE VOICE VIEW (owner, 2026-12-19: "the desktop app becomes voice first"; coder-window.js). `win` is
 // Coder's window: frameless, with the app's own thin bar on top (coder-bar.html: "Coder", – □ ✕), then gofarther.dev under it.
@@ -267,6 +278,19 @@ const whatsNew = () => whatsNewCtl || (whatsNewCtl = makeWhatsNew({ file: path.j
 ipcMain.handle("news:pending", allowed(() => whatsNew().pending()));
 ipcMain.handle("news:shown", allowed(() => whatsNew().shown()));
 ipcMain.handle("news:all", allowed(() => whatsNew().all()));
+// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js), from Settings, General: only with DELETE typed (checked here
+// too), only from gofarther.dev's own page in Coder's window (allowed). It leaves the note and restarts the app; the next start
+// deletes, before anything else runs. The answer goes back before the app quits.
+ipcMain.handle("wipe:run", allowed((o) => {
+  if (!W.confirmed(o)) return { ok: false, error: "Type DELETE to confirm." };
+  try { W.markPending(app.getPath("userData")); } catch { return { ok: false, error: "It couldn't be started. Try again." }; }
+  setTimeout(() => { quitting = true; app.relaunch(); app.quit(); }, 300);
+  return { ok: true };
+}));
+app.whenReady().then(() => {
+  const w = W.resultWords(wipeDone);
+  if (w) dialog.showMessageBox({ type: w.failed ? "warning" : "info", message: w.message, detail: w.detail, buttons: ["OK"] }).catch(() => null);
+});
 // LOCAL MODE, PHASE 1 (2026-11-30; folders.js, docs/local-mode-plan.md): the page learns it is in the app and on which
 // computer, lists the folders you chose here, opens the system's folder dialog, and marks a chosen folder trusted. Nothing
 // runs in a folder yet (phase 2).
