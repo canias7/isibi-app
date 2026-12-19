@@ -1159,6 +1159,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `pageWatchHours`: how long a quiet page watch lasts before it stops (Settings ▸ Pages): 1, 3.5 (default), 8 or 24 hours (2026-12-07).
 - `showClearContextOnPlanAccept`: offer to clear context when approving a plan (Settings), off by default: the plan card's first choice approves, clears the planning conversation and starts again from the plan (2026-12-08).
 - `useAutoModeDuringPlan`: use Auto's checker in Plan (Settings), on by default (Claude Code's `useAutoModeDuringPlan`, "Default: `true`"): in Plan a command that would ask is judged by Auto's checker instead; off, Plan asks. `useAutoModeDuringPlan: false` in `~/.coder/settings.json` or the folder's `.coder/settings.local.json` turns it off too; the folder's shared `.coder/settings.json` is ignored for it, as Claude Code ignores it in `.claude/settings.json` (2026-12-16).
+- `secReview`: Security review after each turn (Settings), off by default (2026-12-19): after a local turn that changed code, one extra call to the chat's model reviews that turn's diff with Claude Code's security-guidance checklist; findings show as a note after the answer, nothing is changed (`container/coder-secreview.mjs`).
 - `pagesWriteApps`: "Pages can change things in your connected apps" (Settings): `marked` (default) lets only a page whose connector entry says `write: true` call a connector tool that is not read-only; `any` lets any page (2026-12-07).
 - `instructionFiles`: the Project instructions setting (Settings): `claude-md-or-agents-md` (default), `claude-md-and-agents-md` or `claude-md`, which of a repository's CODER.md and AGENTS.md load; an account setting only, as the memory docs make it a user setting (2026-12-01).
 - `skillListingMaxDescChars`: Skill description length (Settings; Claude Code's key of that name, default 1536): how many characters of each skill's description Coder sees in its skill listing and in list_skills. A `skillListingMaxDescChars` in the project's `.coder/settings.json` or `.coder/settings.local.json`, then in `~/.coder/settings.json`, counts over this (2026-12-09).
@@ -2531,8 +2532,30 @@ to that tool's answer, once a chat for each rule and file (kept between its jobs
 says why it is safe; nothing is blocked. A repo adds its own rules in
 `.coder/security-patterns.json`, `.yaml` or `.yml`, with Claude Code's fields
 (`rule_name`, `regex` or `substrings`, `paths`, `exclude_paths`, `reminder` up
-to 1 KB; 50 at most). Claude Code's two model-backed reviews (at the end of each
-turn, and on each commit) are not built: they cost model calls.
+to 1 KB; 50 at most).
+
+**A security review after each turn, when turned on** (owner, 2026-12-19; Claude
+Code's security-guidance end-of-turn review: `container/coder-secreview.mjs`).
+Settings, General, "Security review after each turn", a switch, off by default
+(`secReview`). With it on, a local chat's runner takes the folder's work tree as a
+git tree before the turn (the person's own git, a throwaway copy of their index:
+nothing of theirs changes; no review outside a git repository) and again once
+Coder has answered. The code files changed between the two (up to 30; documents
+and data or config files such as `.md`, `.json`, `.yaml` left out, a GitHub
+workflow kept), each diff cut at 20 KB and 60 KB in all, go to one call to the
+chat's model at Low effort, with no tools and none of the conversation: Claude
+Code's review checklist (its plugin's rubric, copied) and the diff. It runs after
+the answer, so it never holds it up, and counts as one of the person's AI calls.
+Findings of medium severity or worse show as a plain warning line after the
+answer ("Possible security issue: login.js:40, ... Want me to fix it?"), are
+saved with the chat (`after: true` on local-save: only the step is added), and
+are told to Coder with the next message; nothing is changed. A clean review
+shows nothing; a failed call is only logged. A project adds plain-words checks
+in `.coder/coder-security-guidance.md` (or `.local.md`, or
+`~/.coder/coder-security-guidance.md`), 8 KB in all. Differences from Claude
+Code: off by default, the person decides on a fix (Claude Code has Claude fix the
+findings at once), smaller caps, config-only turns skipped. Claude Code's
+review on each commit is not built.
 
 **Long chats are summarized, not cut** (owner, 2026-11-07, items 3 and 9; like
 Claude Code's auto-compact, `/compact` and Rewind's summaries:
@@ -2722,6 +2745,22 @@ load; the page titles it "Always allowed in <folder>"; `sched:allow`/`sched:revo
 one-time task that ran ("Include completed" on the page); the Worktree switch is in the new task's form too, off to start (`SC10`), and Keep computer awake (`desktop/awake.js`,
 powerSaveBlocker "prevent-app-suspension", Settings > General). Tests: `test/sched-1215.test.mjs`,
 `desktop/test/sched-1215.test.mjs`.
+
+"WHEN IT NEEDS MY OK" (2026-12-19; Claude Code's dontAsk mode and `permissions.denyInsteadOfPrompting`, as
+`--permission-prompts none` uses it for unattended runs): a local task's `onAsk`, `"stop"` (the default; not stored, so
+every older task is Stop) or `"skip"` (`desktop/scheduled.js` `fields`, `view`, the run's `onAsk`). The form's row "When it
+needs my OK" offers "Stop and wait for me" and "Skip that step and keep going" (`LSC_ON_ASK` in `public/coder.js`). A Skip
+run's first turn goes with `skipAsks: true` (`ltBgTurn`); the runner (`server.mjs`, never Gloopy) hands it to `runCoder`,
+which turns on `denyInstead` for that turn and its helpers: a step that would show a card is refused at once (after any
+PermissionRequest hook) with Claude Code's message `DENY_INSTEAD_TEXT` plus what needed the OK, the step shows
+`SKIPPED_SHOWN`, and Coder goes on; `ask_user` and plan approval are not offered, as under denyInsteadOfPrompting. Deny
+rules, protected paths and the checker decide first, so blocked stays blocked and nothing needing approval runs. Each
+skipped step is kept (`skippedAsks`, shared with helpers through `skipList`, at most 50); when the turn ends a note
+`skippedReport` lists them ("Skipped because they needed your OK:") and the result carries `skippedAsks` (Claude Code's
+`permission_denials`). The page passes it to `sched:ended` (`skipped`), which keeps it on the run's History entry; the
+History row lists it under the run's line (`.cd-sc-skips`). Stop runs still stop after 5 minutes as "Needs your answer".
+Tests: `test/sched-skip-1219.test.mjs`, `desktop/test/sched-skip-1219.test.mjs`; screenshots:
+`node test/sched-skip-1219-page.mjs <out-dir>`.
 
 SCHEDULING (2026-11-23): Claude Code's CronCreate, CronDelete, CronList, ScheduleWakeup
 and RemoteTrigger as `cron_create`, `cron_delete`, `cron_list`, `schedule_wakeup` (upfront)
@@ -3145,6 +3184,29 @@ RED-4: `read .env` or `read ~/.ssh/id_rsa`, then a `web_fetch` with the secret i
   classifier's rule; in the modes a local chat uses, every new site already asks.
 
 Tests: `test/fetchask-1214.test.mjs`.
+
+## Read only folders (2026-12-19)
+
+The third answer to "Trust this folder?", copied from Claude Code 2.1.248's `--restricted` ("removes WebFetch and built-in
+tools that run commands or code ... loads only managed settings and --settings, and refuses bypassPermissions"). Coder's is
+stricter: it also takes Edit and Write away, as the owner asked.
+
+- **Desktop** (`desktop/folders.js`): `readOnly(path)` keeps `readOnly: true` on the folder's entry in `local-folders.json`
+  (never the home folder, never a folder already trusted); `trust(path)` lifts it; `isReadOnly(path)`. The page asks through
+  `local:readOnly`. `desktop/local.js` decides at start, from the folder list (never from the page): a read-only folder's
+  runner gets `readOnly: true` in `init`, with no worktree; a runner that does not answer `readOnly` in `ready` (an older
+  copy) is ended; a read-only runner of a folder trusted since is ended and started again.
+- **Runner** (`container/coder-readonly.mjs`, set by `coder-local.mjs`): the agent is offered only `read`, `grep`, `glob`,
+  `ask_user`, plan mode's two tools and the task tools (`READ_ONLY_TOOLS`); any other call is refused in code before any
+  check, card or hook (`readOnlyRefusal`), and none starts early. No hooks (`hooksForTurn` gives none), no skills, plugin
+  agents, plugin monitors, Code Mode or workflows, no connectors (no server is started, `/mcp` lists none), no `!` commands,
+  no Bypass permissions, and `/git/push`, `/git/pull`, `/git/pr`, `/git/merge`, `/wfsave` and the sandbox's save and test are
+  refused. The model is told (`READ_ONLY_NOTE`).
+- **Page** (`public/coder.js`): "Read only" between Cancel and Trust folder, with one line under the text; a grey "Read only"
+  pill by the chat's name (the environment pill's look), whose card explains it and has **Trust this folder** (trusts, ends
+  the chat's runner, the next message starts a full one). Not offered for an environment's folder.
+- Not covered: the Files pane, memory and the Schedule page still need a trusted folder.
+- Tests: `test/readonly-1219.test.mjs`, `desktop/test/readonly-1219.test.mjs`.
 
 ## Reads outside the folder and /add-dir (2026-12-09)
 

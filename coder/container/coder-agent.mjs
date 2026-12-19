@@ -29,6 +29,7 @@ import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAu
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
+import { winNetworkOrDevice, plainWinPath } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
@@ -48,6 +49,7 @@ import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, spl
 import { LSP_DESCRIPTION, LSP_PROPERTIES, LSP_REQUIRED, LSP_RESULT_MAX, needsKeeper, noticeText } from "./coder-lsp.mjs";
 import { WEB_SEARCH_TOOL, WEB_SEARCH_MODE_TOOL, WEB_SEARCH_NAME, SEARCH_UNGRANTED, searchDecision, searchAskText, searchBudget, searchMaxOf, searchRefillsOf, usedUpText, searchText, searchShown, runWebSearch, checkInput as checkSearchInput, searchModeTools, SEARCH_MODE_NOTE, hookParamsFor } from "./coder-websearch.mjs";
 import { envNet, envNetNote, webRefusal, fetchAsk as envFetchAsk, searchAsk as envSearchAsk } from "./coder-envnet.mjs";
+import { readOnlyChat, readOnlyKeeps, readOnlyRefusal, readOnlyTools, READ_ONLY_NOTE } from "./coder-readonly.mjs";
 // (Claude Code's task list: its TaskCreate, TaskGet, TaskList and TaskUpdate, in place of Coder's todo; the owner, 2026-11-14.)
 // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23): CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger (coder-schedule.mjs).
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
@@ -59,10 +61,11 @@ import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWo
 import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
 import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews, AFK_MS, afkNote } from "./coder-askuser.mjs";
-import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS } from "./coder-webfetch.mjs";
+import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE } from "./coder-webfetch.mjs";
 import { withMcpServer, guardBlock, autoIgnoresAllow, withoutAllow, hookScriptPaths } from "./coder-hooks.mjs";
 // (Claude Code's tool search in Coder's chats, its ToolSearch as tool_search: coder-toolsearch.mjs. 2026-11-14.)
 import { TOOL_SEARCH, TOOL_SEARCH_TOOL, isDeferred, decideToolSearch, toolSearchRecord, requestTools, upfrontTools, upfrontRecord, entryName, sameTools, announcement, runToolSearch, notLoadedHint, toolSearchAnswer, stillListed, retracts, isMcpName, mcpParts, mcpDescMaxOf, XAI_TOOLS_MAX, TOOL_SEARCH_CATALOG_MAX, lockTools, heldBackRefusal } from "./coder-toolsearch.mjs";
+import { untrustedResults, markUntrusted, defuseMarkup, UNTRUSTED_RULE } from "./coder-untrusted.mjs";
 import { PARK_MS, PARKED_SUMMARY, STEP_SITES, Parked, parkRecord, parkAnswer, parkedRound, closeParked, keptCall, siteOfCard, wordsAfterResults } from "./coder-park.mjs";
 import { taskEndLine } from "./coder-mcp-client.mjs";
 import { askedCall, untilBackground, serverOf, cardAnswer, cardEnding, elicitHookVerdict, elicitHookAnswer, afterResultHooks, elicitReply, responseNotice, completeNotice, toolDisplayName } from "./coder-elicit.mjs";
@@ -83,7 +86,7 @@ import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool, TABS_MAX as CHROME_TABS_MAX, PANE_TABS_MAX } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -278,7 +281,8 @@ export function projectPath(deps, p) {
  */
 export function toolFullPath(deps, p) {
   if (typeof p !== "string") return p;
-  const n = p.trim();
+  // (A device-prefixed drive path is read as the plain drive path, as the tools open it: coder-winpath.mjs, 2026-12-19.)
+  const n = plainWinPath(p.trim());
   const home = deps && typeof deps.home === "string" && deps.home.startsWith("/") ? deps.home.replace(/\/+$/, "") || "/" : "";
   const q = home && (n === "~" || n.startsWith("~/")) ? (n === "~" ? home : home.replace(/\/$/, "") + n.slice(1)) : n || ".";
   return deps && typeof deps.where === "function" ? deps.where(q) : q;
@@ -489,6 +493,15 @@ export const REREAD_FILES = 5, REREAD_ONE = 20_000;
 export const DENY_INSTEAD_TEXT = "Permission for this tool use was denied. It requires approval, and this session has no approval surface — nobody can answer a permission prompt here — so it was denied automatically. The action was NOT performed; do not claim it succeeded, and do not retry it: this action, and anything else that requires approval, will be denied the same way for the rest of this session. Tell the user what was blocked and why you needed it, then continue with the parts of the task that do not require approval. What required approval: ";
 export const DENY_INSTEAD_MAX = 20;
 /**
+ * A SCHEDULED TASK'S "SKIP THAT STEP AND KEEP GOING" (owner, 2026-12-19): what the chat shows for each step skipped, the
+ * step's own line, and the report when the run ends ("Skipped because they needed your OK:", one line each). What Coder is
+ * told is DENY_INSTEAD_TEXT, Claude Code's words.
+ */
+export const SKIPPED_NOTE = "Skipped, it needs your OK: ";
+export const SKIPPED_SHOWN = "Not run: skipped, it needs your OK.";
+export const SKIPPED_MAX = 50;
+export const skippedReport = (list) => "Skipped because they needed your OK:\n" + list.map((x) => "- " + x).join("\n");
+/**
  * A RUN OF REFUSALS UNDER denyInsteadOfPrompting, AS CLAUDE CODE COUNTS IT (round 6; the owner, 2026-11-14: "do what claude
  * code does"): with that setting on, Claude Code 2.1.325 counts each call the auto mode checker blocks or its safety check
  * declines to judge (its classifier's block and its safeguard's refusal; a plain refusal instead of a card is not counted),
@@ -518,7 +531,8 @@ export function gitFolderPath(p, roots = []) {
   return roots.some((r) => typeof r === "string" && r.startsWith("/") && (p === r.replace(/\/+$/, "") + "/.git" || p.startsWith(r.replace(/\/+$/, "") + "/.git/")));
 }
 export function protectedFile(path) {
-  let parts = String(path || "").replace(/\\/g, "/").split("/").filter((x) => x && x !== ".").map((x) => x.toLowerCase());
+  // (A device-prefixed drive path, \\?\C:\x or \??\C:\x, is the plain drive path: coder-winpath.mjs, 2026-12-19.)
+  let parts = String(plainWinPath(String(path || "")) || "").replace(/\\/g, "/").split("/").filter((x) => x && x !== ".").map((x) => x.toLowerCase());
   // (A WORKTREE'S OWN FILES are not .claude's: the reference's protected paths except ".claude, with a few exceptions, such as:
   // Claude's own git worktrees under .claude/worktrees/". Inside one, its path from its own top is checked as any checkout's:
   // its own .git, .claude or .husky stay protected. Live test 2026-12-02.)
@@ -1010,7 +1024,9 @@ export const outsideTold = (tool, path) => "Coder requested permissions to " + (
  * on macOS and Linux a /net automount path): \\server\share, //server/share or /net/host/... Looking one up can contact the
  * computer it names, so Read, Grep and Glob always ask first.
  */
-export const networkPath = (p) => { const s = String(p ?? "").trim(); return /^[\\/]{2}[^\\/?.][^\\/]*(?:[\\/]|$)/.test(s) || /^\/net\/[^/]+/.test(s); };
+// (Windows' other spellings too, owner 2026-12-19, as Claude Code 2.1.233/2.1.234: the device prefixes \\?\UNC\, \\.\UNC\,
+// \??\UNC\ and //?/UNC/, WebDAV's host@SSL forms, and any device path that is not a drive path; coder-winpath.mjs.)
+export const networkPath = (p) => { const s = String(p ?? "").trim(); return winNetworkOrDevice(s) || /^\/net\/[^/]+/.test(s); };
 /** The value of a read, grep or glob call that names a network path (its path, file path, or a glob's pattern), or "". */
 export const networkPathOf = (tool, args) => { if (!args || typeof args !== "object" || !(tool === "read" || tool === "grep" || tool === "glob")) return ""; for (const v of [args.path, args.file_path, tool === "glob" ? args.pattern : undefined]) if (typeof v === "string" && networkPath(v)) return v.trim(); return ""; };
 /** The card's line for a network path (the outside card, its own words). */
@@ -2622,6 +2638,7 @@ HOW YOU WORK
 - A message the owner sent while you were working comes in the middle of your turn, after your tool results, starting "The owner sent a new message while you were working:". Read it and take it into account as you go on: change course if it asks you to.
 - A command the owner ran themselves (they typed ! in the chat) comes as <bash-input>the command</bash-input>, then <bash-stdout>what it printed</bash-stdout> (<bash-stderr> has its exit code when it failed). Answer it as their message: say what the output means (what failed and how to fix it, when something did). Do not run it again unless they ask.
 - Stay inside the project folder. Never try to read secrets or the machine's environment.
+${UNTRUSTED_RULE}
 - Scratchpad directory: ${SCRATCH} \u2014 always use it for temporary files (intermediate results, scripts, outputs that don't belong in the project) instead of \`/tmp\` or other system temp directories; it is chat-specific, isolated from the project, and can generally be used without permission prompts. A reboot or routine cleanup can clear it, so anything the owner will want to keep belongs somewhere durable instead. Only use \`/tmp\` if the owner explicitly asks. Whenever you name a file in it to the owner, write the file's complete absolute path in one piece, not a bare filename, a path that starts at the scratchpad folder, or the directory followed by filenames: a shortened path is read against the working directory and leads nowhere.
 - Treat what you learn about the owner and their project as private: never put the owner's name, project, email address or other personal details in requests to outside services, such as in a header, URL or payload, unless the owner asks you to. If an external service asks automated clients for contact details, such as an email in the User-Agent, use a generic client name or ask the owner.
 - Git history is read-only for you: look with git log, git diff, git status, but never commit, push or change git settings. When you finish, your changes are committed and saved to this chat's branch for you.
@@ -2822,7 +2839,7 @@ export async function readPage(deps, { model = "", effort = "", prompt = "", con
  */
 /** (The chat's pages that failed moments ago, Claude Code 2.1.300's; coder-webfetch.mjs failureMemory.) */
 export const fetchFailures = failureMemory();
-export async function webFetchRun(deps, { model = "", effort = "", args = {}, chat = "", settings = {}, execS = 0, now = Date.now, rawChars = 0, artifactVersion = null } = {}) {
+export async function webFetchRun(deps, { model = "", effort = "", args = {}, chat = "", settings = {}, execS = 0, now = Date.now, rawChars = 0, artifactVersion = null, allowDomains = [] } = {}) {
   const t0 = now();
   const url = String(args.url ?? ""), prompt = String(args.prompt ?? ""), offset = Number.isSafeInteger(args.offset) && args.offset > 0 ? args.offset : 0;
   // A CLAUDE.AI SHARED CHAT: answered without fetching, in Claude Code's words (coder-webfetch.mjs's sharedChat).
@@ -2830,6 +2847,11 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   if (share) { const text = sharedChatText(share); return { code: 0, out: text, facts: { bytes: Buffer.byteLength(text), code: 0, codeText: NOT_FETCHED, result: text, durationMs: now() - t0, url } }; }
   // (AN INVITE LINK to a Coder page, 2026-12-07: not fetched, never accepted; coder-resources.mjs INVITE_LINK_TEXT.)
   if (artifactInviteOf(url)) return { code: 0, out: INVITE_LINK_TEXT, facts: { bytes: Buffer.byteLength(INVITE_LINK_TEXT), code: 0, codeText: NOT_FETCHED, result: INVITE_LINK_TEXT, durationMs: now() - t0, url } };
+  // (A SITE ON THE BLOCKED LIST, 2026-12-19: refused before the cache or the network, unless the person's own
+  // WebFetch(domain:…) allow rule names it; the tools script checks each redirect too. coder-webfetch.mjs blockedFetchHost.)
+  let askedHost = "";
+  try { askedHost = new URL(url).hostname.toLowerCase(); } catch { askedHost = ""; }
+  if (askedHost && blockedFetchHost(askedHost, allowDomains)) return { code: 1, out: "error: " + BLOCKED_SITE(askedHost.replace(/^\[|\]$/g, "")) };
   const deadlineMs = Number.isFinite(settings.deadlineMs) ? settings.deadlineMs : WEBFETCH_DEADLINE_MS;
   const ttl = Number.isFinite(settings.cacheTtlMs) && settings.cacheTtlMs > 0 ? settings.cacheTtlMs : WEBFETCH_CACHE_TTL_MS;
   const key = String(chat) + "\n" + url;
@@ -2840,7 +2862,7 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   // (CODER'S OWN GUIDE, from the copy on this machine: the chat's network may not allow gofarther.dev. coder-agents.mjs.)
   if (!page) { const docs = coderDocsFor(url); if (docs) page = { content: docs, bytes: Buffer.byteLength(docs), code: 200, codeText: "OK", contentType: "text/plain", binary: false }; }
   if (!page) {
-    const b64 = Buffer.from(JSON.stringify({ tool: "web_fetch", args: { url, deadline_ms: deadlineMs, ...(Number.isFinite(settings.silenceMs) ? { silence_ms: settings.silenceMs } : {}) } })).toString("base64");
+    const b64 = Buffer.from(JSON.stringify({ tool: "web_fetch", args: { url, deadline_ms: deadlineMs, ...(allowDomains.length ? { allow_domains: allowDomains } : {}), ...(Number.isFinite(settings.silenceMs) ? { silence_ms: settings.silenceMs } : {}) } })).toString("base64");
     let r;
     try { r = await deps.exec({ command: TOOLS_CMD + " " + b64, timeoutS: Math.min(TIMER_MAX_S, execS > 0 ? execS : Math.ceil(deadlineMs / 1000) + 30), tool: true, here: true }); }
     catch (e) { r = { code: -1, output: "error: the tool could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
@@ -3015,7 +3037,13 @@ export function bgDoneLine(kind, name, how) {
   if (/^(?:workflow|helper|agent)$/i.test(nm)) nm = "";
   return (nm ? "Background " + what + " “" + nm + "”" : "A background " + what) + (how === "killed" ? " was stopped." : how === "ok" ? " finished." : " failed.");
 }
-export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null } = {}) {
+export async function runCoder(deps, { notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null } = {}) {
+  // A SCHEDULED TASK SET TO "SKIP THAT STEP AND KEEP GOING" (owner, 2026-12-19; Claude Code's dontAsk and
+  // permissions.denyInsteadOfPrompting, `--permission-prompts none` for an unattended run): its runs refuse instead of asking,
+  // in Claude Code's words (DENY_INSTEAD_TEXT), and go on. Each step skipped is kept (`skippedAsks`, shared with its helpers
+  // through `skipList`) and listed when the turn ends, as Claude Code's result lists its permission_denials.
+  if (skipAsks === true) denyInstead = true;
+  const skippedAsks = Array.isArray(skipList) ? skipList : [];
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
   // (A local chat, on the owner's own computer: localSystem. 2026-12-03.)
@@ -3023,6 +3051,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // `gh pr create` was refused with words about GitHub tools it does not have, it was never told it works on the owner's own
   // computer, and in a chat set to Bypass permissions it did not run in Bypass. It is handed down with `deps`, which every
   // helper of this chat is started from. A helper keeps its own time limit: `localFromChat`.)
+  // READ ONLY (2026-12-19, coder-readonly.mjs; Claude Code's --restricted): nothing of the folder's own runs in this chat: no
+  // hooks, no skills (their commands and hooks), no plugin agents, no Code Mode. Its tools are kept to the read ones below.
+  const roChat = readOnlyChat();
+  if (roChat) { hooks = []; skills = []; skillShellOff = true; pluginAgents = null; codeMode = false; workflowsOff = true; system = String(system || "") + "\n\n" + READ_ONLY_NOTE; }
   const localFromChat = !local && !github && !!deps && !!deps.localOf && typeof deps.localOf === "object";
   if (localFromChat) local = deps.localOf;
   const isLocal = !!(local && typeof local === "object" && !github);
@@ -3737,6 +3769,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       const target = Array.isArray(card.lines) && card.lines.length ? card.lines.join("\n").slice(0, 500) : String(card.path || card.url || card.what || "").slice(0, 500);
       // (What Coder is told is Claude Code's message for the ask, `told`, where it differs from the card's line: round 6.)
       const what = scrub(String(card.told || card.why || (card.tool === "plan" ? "approving Coder's plan" : "using " + ccTool(card.hookTool || card.tool))) + (target ? " (" + target + ")" : "")).slice(0, 1000);
+      if (skipAsks === true) {
+        const one = what.replace(/\s+/g, " ").trim().slice(0, 300);
+        if (one && !skippedAsks.includes(one) && skippedAsks.length < SKIPPED_MAX) skippedAsks.push(one);
+        emit({ type: "note", text: SKIPPED_NOTE + one, denied: true, skipped: true });
+        return { choice: "no", comment: DENY_INSTEAD_TEXT + what, denied: true, skipped: true };
+      }
       emit({ type: "note", text: "Refused without asking you (Settings: refuse instead of asking): " + what.slice(0, 300), denied: true });
       return { choice: "no", comment: DENY_INSTEAD_TEXT + what, denied: true };
     }
@@ -3868,6 +3906,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   };
   // (Refused instead of asked: how many in a row; the last call was one. Gloopy's runs.)
   let deniedRow = 0, deniedLast = false;
+  // (The scheduled run's report of what it skipped, once, when the main turn ends: skippedReport. A helper's skips are in its
+  // chat's list, `skipList`, and reported there.)
+  let skipReported = false;
+  const skipReport = () => { if (skipReported || skipAsks !== true || subagent || !skippedAsks.length) return; skipReported = true; emit({ type: "note", text: skippedReport(skippedAsks), skippedList: [...skippedAsks] }); };
   // (CODER'S OWN RUNS, round 6: Claude Code's count of refusals in a row under denyInsteadOfPrompting, REFUSED_STREAK_SHOWN; the
   // last call whose turn came, `refusedPrev`, ends it when it was let through: it had its answer, and was neither refused nor
   // refused by its own checks. `refusedReply`: a refusal it counts, told as it is, or as the 20th, which ends the turn.)
@@ -3885,7 +3927,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // WHAT AN ANSWER MEANS for the step that asked (Claude Code: No without a note stops the turn; No with a note goes on
   // with it; Stop stops; no answer before the job's time limit ends the job; an answer that never came counts as No).
   const saidReply = (a) => (a && (a.denied || a.hookDenied || a.unseen || a.bySetting) ? a.comment : REJECTED_SAID + a.comment);
-  const saidShown = (a) => (a && a.bySetting ? "Not run: " + settingNeverLine(a.bySetting) : a && a.unseen ? "Not run: the chat's turn had ended, so you could not be asked." : a && a.hookDenied ? "Not run: your PermissionRequest hook said no" + (a.hookWhy ? ": " + a.hookWhy : ".") : a && a.denied ? "Not run: refused without asking you (Settings: refuse instead of asking)." : "Not run: you said no.");
+  const saidShown = (a) => (a && a.bySetting ? "Not run: " + settingNeverLine(a.bySetting) : a && a.unseen ? "Not run: the chat's turn had ended, so you could not be asked." : a && a.hookDenied ? "Not run: your PermissionRequest hook said no" + (a.hookWhy ? ": " + a.hookWhy : ".") : a && a.skipped ? SKIPPED_SHOWN : a && a.denied ? "Not run: refused without asking you (Settings: refuse instead of asking)." : "Not run: you said no.");
   // (What the step carries: refused without asking, or a hook's no, for the page's mark on it.)
   const saidMarks = (a) => (a && a.hookDenied ? { hookDenied: true } : a && a.denied ? { denied: true } : {});
   const answerOutcome = (a) => (a.choice === "stop" ? "stop" : a.choice === "none" ? (now() - started > maxMs ? "time" : "no") : a.choice === "no" ? (a.comment ? "said" : "no") : "go");
@@ -4209,7 +4251,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const all = [...asyncNews.splice(0), ...(Array.isArray(more) ? more : [])].filter((n) => n && Array.isArray(n.texts) && n.texts.length).slice(0, 20);
     for (const n of all) {
       const ev = HOOK_EVENTS.includes(n.event) ? n.event : "hook";
-      convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + (n.rewake ? "an asyncRewake " + ev + " hook exited with code 2:\n" : "an async " + ev + " hook finished:\n") + n.texts.map((t) => scrub(String(t))).join("\n\n") + ")" });
+      convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + (n.rewake ? "an asyncRewake " + ev + " hook exited with code 2:\n" : "an async " + ev + " hook finished:\n") + markUntrusted(n.texts.map((t) => scrub(defuseMarkup(String(t)))).join("\n\n"), "hook output").text + ")" });
       if (n.rewake) emit({ type: "note", text: "A background " + ev + " hook exited with code 2 and woke Coder.", hook: ev });
     }
     return all.length;
@@ -4259,6 +4301,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A PostToolUse hook's new output, checked against the tool's output shape and shown through its own text: the call's
     // `rewrite`, coder-hookcheck.mjs.)
     const o = hooksOutcome(event, runs, { tool: value, rewrite: call && typeof call.rewrite === "function" ? call.rewrite : null });
+    // (Hook output on its way to Grok: markup that imitates the harness's own defused, as memory's is. 2026-12-19.)
+    o.context = o.context.map((t) => (typeof t === "string" ? defuseMarkup(t) : t));
+    o.blocks = o.blocks.map((t) => (typeof t === "string" ? defuseMarkup(t) : t));
+    if (typeof o.reason === "string") o.reason = defuseMarkup(o.reason);
+    if (typeof o.endTurn === "string" && o.endTurn) o.endTurn = defuseMarkup(o.endTurn);
     for (const n of o.notices) emit({ type: "note", text: hookNoteText(scrub(n)), hook: event });
     for (const m of o.messages) emit({ type: "note", text: scrub(m).slice(0, 2000), hook: event });
     if (o.watchPaths) { watchDyn = o.watchPaths.slice(0, 200); keepWatch(); }
@@ -4430,7 +4477,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
    * name"): the hook's name as Claude Code writes it, its event and, for a tool's, the tool ("PreToolUse:Bash hook additional
    * context: …", "SessionStart hook additional context: …"; its command-line version, 2026-11-11).
    */
-  const hookNote = (name, texts) => "(Note from Coder's app, not the owner: " + texts.map((t) => name + " hook additional context: " + scrub(String(t))).join("\n\n") + ")";
+  // (Outside text checked for prompt injection, 2026-12-19, coder-untrusted.mjs: what a hook says has its harness-like markup
+  // defused, runHooks below, and is marked as untrusted data when it reads like instructions to an AI.)
+  const hookNote = (name, texts) => "(Note from Coder's app, not the owner: " + texts.map((t) => name + " hook additional context: " + markUntrusted(scrub(defuseMarkup(String(t))), "hook output").text).join("\n\n") + ")";
   /**
    * THE LSP TOOL'S FILE CHECKS, BEFORE ANY HOOK (coder-inputs.mjs checkLsp; Claude Code's validateInput, "Fix base on Claude Code
    * docs, please", 2026-11-14): run by the tools script where the chat's files are, as the AI's user, from the folder Grok's
@@ -4998,6 +5047,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   { const mine = resourceToolsFor({ github, offered: !!offered, hasConnectors: !github && typeof deps.mcp === "function", hasResources: !Array.isArray(connectorsWithResources) || connectorsWithResources.length > 0, local: isLocal, refresh: refreshTools === true }).filter(ownOffered).filter((t) => !(isLocal && localToolOff(t.function.name, deps)));
     const at = chatTools.findIndex((t) => t && t.function && (mcpByName.has(t.function.name) || t.function.name === "connector_search" || t.function.name === "skill"));
     chatTools.splice(at < 0 ? chatTools.length : at, 0, ...mine); }
+  // (READ ONLY, 2026-12-19: only the read tools stay offered; grep and glob come back, as with no shell. coder-readonly.mjs.)
+  if (roChat) chatTools.splice(0, chatTools.length, ...readOnlyTools(chatTools, SEARCH_TOOLS.map((t) => (isLocal ? localTool(t) : t))));
   const chatHas = (name) => chatTools.some((t) => t && t.function && t.function.name === name);
   // (web_search with Claude Code's `mode`, and its note as its own part of the system prompt while the tool is offered,
   // coder-websearch.mjs: Coder's own chats and jobs, not Gloopy's. The owner, 2026-11-14, chose to add it.)
@@ -5562,6 +5613,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       convo.push({ role: "user", appNote: true, content: (alone ? BG_EVENT_HEADER + "\n\n" : "") + "(Note from Coder's app, not the owner: " + (hn.every((n) => n.kind === "mcp") ? (hn.length === 1 ? "an MCP task ended while you were idle." : hn.length + " MCP tasks ended while you were idle.") : hn.length === 1 ? "a background agent finished." : hn.length + " background agents finished.") + "\n" + hn.map((n) => n.text).join("\n\n") + ")" });
     }
   }
+  // WHAT THE SECURITY REVIEW AFTER THE LAST TURN FOUND (Settings, "Security review after each turn", 2026-12-19;
+  // coder-secreview.mjs): the owner saw it as a note under that answer, asked "Want me to fix it?"; Coder is told it once,
+  // with this message, so it knows what the owner is answering. Never for a helper or a /compact.
+  if (typeof secNote === "string" && secNote.trim() && !(subagent && typeof subagent === "object") && !(compact && typeof compact === "object")) convo.push({ role: "user", appNote: true, content: secNote.slice(0, 8000) });
   // ANOTHER CHAT STOPPED THIS CHAT'S LAST TURN (stop_chat, 2026-12-14): Coder is told so, once, and that it was not the owner's
   // doing, as Claude Code tells a session that "Claude in another session" stopped it. The owner's own Stop adds nothing.
   if (!(subagent && typeof subagent === "object") && !(compact && typeof compact === "object") && deps.chats && typeof deps.chats.stopNote === "function") {
@@ -5689,6 +5744,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   };
   /** The system message of every request of the chat: Coder's instructions, and a job from GitHub's own note (its context is in the conversation: ctxOn). */
   // (A repository's language setting, as Claude Code's: "Always respond in <language>". M-c-42.)
+  // OUTSIDE TEXT CHECKED FOR PROMPT INJECTION (2026-12-19, coder-untrusted.mjs; Claude Code: "A separate server-side probe
+  // scans incoming tool results and flags suspicious content before Claude reads it"): each result from a file, a command,
+  // the web, a connector, GitHub or a helper, marked as untrusted data in what Grok is sent when it reads like instructions
+  // to an AI. The chat's record is left as it is.
+  const forGrok = (msgs) => untrustedResults(msgs, { isConnector: (n) => mcpByName.has(n) });
   const systemText = () => (sysRecorded() ?? system) + pageNeverNote() + (replOn ? "\n\n" + CODE_MODE_SYSTEM : "") + (language ? "\n\nAlways respond in " + String(language).slice(0, 100) + "." : "") + (github ? "\n\n" + GITHUB_NOTE : "") + (!ctxOn && context ? "\n\n" + context : "");
   // (The tools of this job's last request to Grok: a summary's request carries them, so its prefix is that request's.)
   let lastSentTools = null;
@@ -5709,7 +5769,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const whyOf = (e) => scrub(String((e && e.message) || e)).replace(/\s+/g, " ").slice(0, 220);
     while (true) {
       let r = null, err = null;
-      try { r = await deps.send({ model: sessionModel(), ...(effort ? { effort } : {}), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(msgs), { role: "user", content: prompt }], tools: tools0, tool_choice: "auto" }); } catch (e) { err = e; }
+      try { r = await deps.send({ model: sessionModel(), ...(effort ? { effort } : {}), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(msgs)), { role: "user", content: prompt }], tools: tools0, tool_choice: "auto" }); } catch (e) { err = e; }
       if (r && r.usage) usage.push(r.usage);
       const said = r && r.message ? r.message.content : "";
       const text = r ? summaryText(said) : "";
@@ -6122,8 +6182,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (typeof deps.transcript === "function" && Array.isArray(subMsgs)) { try { agentTranscript = String(deps.transcript(subMsgs, { model, agent: String(agentId || "") }) || ""); } catch { agentTranscript = ""; } }
         const o = await runHooks("SubagentStop", type, { stop_hook_active: active, agent_id: agentId, agent_type: type, agent_transcript_path: agentTranscript, last_assistant_message: scrub(last).slice(0, 20000), background_tasks: backgroundTasks(jobs, agentBg), session_crons: sessionCrons(cronSt, { local: isLocal }) }, null, Array.isArray(fmStop) ? okHooks(fmStop) : null);
         if (!o || o.stop) return "";
-        if (o.decision === "block") return o.blocks.join("\n") || o.reason || "";
-        return o.context.length ? "SubagentStop hook feedback:\n" + o.context.join("\n") : "";
+        if (o.decision === "block") return markUntrusted(o.blocks.join("\n") || o.reason || "", "hook output").text;
+        return o.context.length ? markUntrusted("SubagentStop hook feedback:\n" + o.context.join("\n"), "hook output").text : "";
       },
       startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder, selfRef: subSelf, workflow: subWf }) => {
         // (ITS OWN mcpServers, Claude Code's: inline servers "connected when the subagent starts, subject to the trust rule",
@@ -6146,7 +6206,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // ("edits your working tree during your own turn, so rewinding restores its edits as usual"). The owner, 2026-12-07.
         // The chat's own snapshots are untouched: a helper just never adds one.)
         const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
-        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, skipAsks, skipList: skippedAsks, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -6324,7 +6384,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     return contextUsage({ deferred, system: systemText(), tools: sending.filter((t) => !isMcp(t)), connectors: sending.filter(isMcp).map((t) => ({ name: t.function.name, ...t })), memory: (Array.isArray(ctxNow) ? ctxNow : []).filter((p) => String(p.key).startsWith("i:") && memoryName(p.key)).map((p) => ({ name: memoryName(p.key), text: p.text })), messages: convo, limits: L && !L.chars ? L : null, window: shown, model });
   };
   const ctxUsage = () => { try { return usageNow(); } catch { return null; } };
-  const end = (status, extra = {}) => ((jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(goalState ? { goal: { ...goalState, turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
+  const end = (status, extra = {}) => (skipReport(), (jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(skipAsks === true && !subagent && skippedAsks.length ? { skippedAsks: [...skippedAsks] } : {}), ...(goalState ? { goal: { ...goalState, turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
   // A ROUND THAT ENDS EARLY (round 5; the owner, 2026-11-14: "Yes pls"; coder-parallel.mjs). Claude Code 2.1.325, in its cloud
   // sessions: the owner's No without words is its deny with "interrupt", which aborts the turn; their Stop aborts it as
   // "remote-cancel". Its executor keeps what each call of the reply had returned by then, gives a call still running its
@@ -6765,7 +6825,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (!n || typeof n !== "object") continue;
         const said = monitorSaid(n);
         if (!said) continue;
-        convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + scrub(said) + ")" });
+        convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + markUntrusted(scrub(said), "command output").text + ")" });
         emit({ type: "note", text: scrub(said.split("\n")[0]).slice(0, 300), monitor: { job: String(n.id || ""), desc: scrub(String(n.desc || "")).slice(0, 200), lines: (Array.isArray(n.lines) ? n.lines.slice(-40) : []).map((l) => scrub(String(l)).slice(0, 400)), ...(n.dropped > 0 ? { dropped: n.dropped } : {}), ...(n.end ? { end: n.end } : {}) }, ...(n.end ? { job: String(n.id || ""), end: monitorEndLabel(n.end) } : {}) });
       }
     }
@@ -6879,7 +6939,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (The system message: Coder's instructions, and a job from GitHub's own note; the same at every request of the chat. Its
     // context is in the conversation: ctxOn, above. Gloopy's stays after its instructions. systemText.)
     lastTools = sending.tools;
-    try { answer = await sendOrStop({ model, ...(effort ? { effort } : {}), ...(drafting ? { onDelta } : {}), onRetry: (x) => emit({ type: "note", text: retryLine(x), retry: true }), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(convo)], tools: sending.tools, tool_choice: "auto" }); }
+    try { answer = await sendOrStop({ model, ...(effort ? { effort } : {}), ...(drafting ? { onDelta } : {}), onRetry: (x) => emit({ type: "note", text: retryLine(x), retry: true }), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(convo))], tools: sending.tools, tool_choice: "auto" }); }
     catch (e) {
       // CLAUDE CODE'S REACTIVE COMPACTION: a request Grok refused as too long is summarized and sent again, once.
       let failWhy = "";
@@ -7115,7 +7175,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         stopRun++; stopHookActive = true;
         if (said) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); }
         const why = o.decision === "block" ? o.blocks.join("\n") : "Stop hook feedback:\n" + o.context.join("\n");
-        convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + scrub(why) + ")" });
+        convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + markUntrusted(scrub(why), "hook output").text + ")" });
         emit({ type: "note", text: scrub(o.decision === "block" ? "A Stop hook kept Coder going: " + (o.reason || "") : "Stop hook feedback: " + o.context.join(" ")).slice(0, 600), hook: "Stop" });
         continue;
       }
@@ -7127,7 +7187,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // commit title in the imperative ("Fix sum to add instead of subtract"), as Claude Code writes its own commits.
       let commitTitle = endTitle;
       const changedNow = who === "Coder" && !github && !(readOnly && readOnly.main === true) && deps.pushAtEnd === true && typeof deps.pushNow === "function" && (typeof deps.dirtyNow === "function" ? await deps.dirtyNow().catch(() => edited.size > 0) : edited.size > 0);
-      if (!endPushed && (edited.size || changedNow) && typeof deps.send === "function" && who === "Coder") commitTitle = await commitTitleFor(() => deps.send({ model, ...(effort ? { effort } : {}), webSearch: false, messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(convo), { role: "user", appNote: true, content: COMMIT_ASK }], tools: lastTools || roundTools(modeNow(), null).sending.tools, tool_choice: "none" }), usage);
+      if (!endPushed && (edited.size || changedNow) && typeof deps.send === "function" && who === "Coder") commitTitle = await commitTitleFor(() => deps.send({ model, ...(effort ? { effort } : {}), webSearch: false, messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(convo)), { role: "user", appNote: true, content: COMMIT_ASK }], tools: lastTools || roundTools(modeNow(), null).sending.tools, tool_choice: "none" }), usage);
       // COMMIT AND PUSH INSIDE THE TURN, CLAUDE CODE'S WAY (the owner, 2026-11-17: "do it the claude code way"; the page sat
       // on "Saving to the branch…" for 8 minutes while the Worker pushed after the turn): Claude Code commits and pushes
       // itself before it finishes, as a step the owner sees with its own result. So the turn's end has nothing left to
@@ -7164,12 +7224,21 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // turn ends at once and the suggestion is shown when it comes, unless a new message went first (the runner drops it).
       // Not asked for when the cache is cold: suggestCacheCold.
       if (suggest && who === "Coder" && !github && mode !== "plan" && typeof deps.send === "function" && !suggestCacheCold(lastMainUse)) {
-        const sugReq = { model, ...(effort ? { effort } : {}), webSearch: false, messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(convo), { role: "user", appNote: true, content: SUGGEST_ASK }], tools: lastTools || roundTools(modeNow(), null).sending.tools, tool_choice: "none" };
+        const sugReq = { model, ...(effort ? { effort } : {}), webSearch: false, messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(convo)), { role: "user", appNote: true, content: SUGGEST_ASK }], tools: lastTools || roundTools(modeNow(), null).sending.tools, tool_choice: "none" };
         if (typeof deps.suggestLater === "function") deps.suggestLater((signal) => nextPromptFor(() => deps.send({ ...sugReq, ...(signal ? { signal } : {}) })).then((next) => (next ? scrub(next) : "")));
         else {
           const next = await nextPromptFor(() => deps.send(sugReq), usage);
           if (next) emit({ type: "suggest", text: scrub(next) });
         }
+      }
+      // THE SECURITY REVIEW AFTER THE TURN (Settings, "Security review after each turn", off unless turned on; owner,
+      // 2026-12-19; Claude Code's security-guidance plugin: "a separate Claude review focused on security", "a separate
+      // Claude call with a fresh context and a security-focused prompt", run "in the background, so Claude's reply is not
+      // delayed"): handed to the runner (deps.secReviewLater, only when the switch is on), which works out the turn's code
+      // changes and makes this one call when there are any: the chat's own model, Low effort, no tools, only the review's
+      // instructions and the diff. It counts as one of the person's AI calls, as every call through deps.send does.
+      if (typeof deps.secReviewLater === "function" && who === "Coder" && !github && typeof deps.send === "function") {
+        try { deps.secReviewLater((messages, signal) => deps.send({ model, effort: "low", webSearch: false, messages, ...(signal ? { signal } : {}) })); } catch { /* the review is best effort */ }
       }
       return end("done", { summary: scrub(sg.text).slice(0, 4000), ...(commitTitle ? { commitTitle: scrub(commitTitle) } : {}) });
     }
@@ -7349,7 +7418,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     };
     // (A page fetch, Claude Code's WebFetch its own way: webFetchRun; the tools script's time: the fetch's deadline and a little
     // more; with no deadline, the job's time left.)
-    const fetchRun = (args) => webFetchRun(deps, { model, effort, args, chat: webCacheKey, settings: webFetch, ...(subagent && subagent.type === "web-fetch" ? { rawChars: WEB_FETCH_AGENT_CHARS } : {}), artifactVersion: (id) => artifactsSeen.get(id), execS: Math.min(TIMER_MAX_S, webFetch.deadlineMs > 0 ? Math.ceil(webFetch.deadlineMs / 1000) + 30 : Math.max(60, Math.ceil((maxMs - (now() - started)) / 1000))) });
+    const fetchRun = (args) => webFetchRun(deps, { model, effort, args, chat: webCacheKey, settings: webFetch, allowDomains: fetchAllowDomains(ownRules), ...(subagent && subagent.type === "web-fetch" ? { rawChars: WEB_FETCH_AGENT_CHARS } : {}), artifactVersion: (id) => artifactsSeen.get(id), execS: Math.min(TIMER_MAX_S, webFetch.deadlineMs > 0 ? Math.ceil(webFetch.deadlineMs / 1000) + 30 : Math.max(60, Math.ceil((maxMs - (now() - started)) / 1000))) });
     // A REPLY'S CALLS IN CLAUDE CODE'S GROUPS (coder-parallel.mjs; recheck 2's S3 and W3, the owner, 2026-11-14: "yes pls all
     // of that"): Coder's consecutive calls of Claude Code's concurrency-safe tools (read, grep, glob, lsp, web_fetch,
     // web_search, a command that only reads, a connector's read-only tool, and the others it marks so) go together, and any
@@ -7552,6 +7621,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (2026-11-19, Claude Code 2.1.321: "Fixed Bash commands sometimes running in the wrong folder when Claude sent several at
         // once and an earlier one changed folders": none after a cd starts before it has run, in its turn.)
         if (movesFolder(calls[k])) break;
+        // (READ ONLY, 2026-12-19: a tool it doesn't have never starts early; it is refused in its turn.)
+        if (roChat && !readOnlyKeeps(calls[k].name)) break;
         try { await startEarly(calls[k]); } catch { /* it runs in its turn */ }
       }
     };
@@ -7676,6 +7747,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (A TOOL A LOCAL CHAT DOES NOT HAVE, called anyway, LOCAL_OFF_TOOLS: the same answer, instead of a cloud-only step that
       // fails halfway, as send_user_file did until 2026-12-17. 2026-12-04.)
       if (!offered && ((isLocal && (localToolOff(c.name, deps) || localCronGone(c.name))) || cloudGhOff(c.name, isLocal))) { reply("Error: No such tool available: " + c.name); continue; }
+      // (READ ONLY, 2026-12-19: any other tool called anyway is refused here, before any check, card or hook. coder-readonly.mjs.)
+      if (roChat && !readOnlyKeeps(c.name)) { reply(readOnlyRefusal(c.name)); continue; }
       if (!c.rerun && isTaskTool(c.name)) {
         const v = checkTaskInput(c.name, c.args);
         // (A deferred tool called before tool_search loaded it: Claude Code's note after its error, tsHint.)
