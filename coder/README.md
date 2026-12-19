@@ -2723,6 +2723,22 @@ one-time task that ran ("Include completed" on the page); the Worktree switch is
 powerSaveBlocker "prevent-app-suspension", Settings > General). Tests: `test/sched-1215.test.mjs`,
 `desktop/test/sched-1215.test.mjs`.
 
+"WHEN IT NEEDS MY OK" (2026-12-19; Claude Code's dontAsk mode and `permissions.denyInsteadOfPrompting`, as
+`--permission-prompts none` uses it for unattended runs): a local task's `onAsk`, `"stop"` (the default; not stored, so
+every older task is Stop) or `"skip"` (`desktop/scheduled.js` `fields`, `view`, the run's `onAsk`). The form's row "When it
+needs my OK" offers "Stop and wait for me" and "Skip that step and keep going" (`LSC_ON_ASK` in `public/coder.js`). A Skip
+run's first turn goes with `skipAsks: true` (`ltBgTurn`); the runner (`server.mjs`, never Gloopy) hands it to `runCoder`,
+which turns on `denyInstead` for that turn and its helpers: a step that would show a card is refused at once (after any
+PermissionRequest hook) with Claude Code's message `DENY_INSTEAD_TEXT` plus what needed the OK, the step shows
+`SKIPPED_SHOWN`, and Coder goes on; `ask_user` and plan approval are not offered, as under denyInsteadOfPrompting. Deny
+rules, protected paths and the checker decide first, so blocked stays blocked and nothing needing approval runs. Each
+skipped step is kept (`skippedAsks`, shared with helpers through `skipList`, at most 50); when the turn ends a note
+`skippedReport` lists them ("Skipped because they needed your OK:") and the result carries `skippedAsks` (Claude Code's
+`permission_denials`). The page passes it to `sched:ended` (`skipped`), which keeps it on the run's History entry; the
+History row lists it under the run's line (`.cd-sc-skips`). Stop runs still stop after 5 minutes as "Needs your answer".
+Tests: `test/sched-skip-1219.test.mjs`, `desktop/test/sched-skip-1219.test.mjs`; screenshots:
+`node test/sched-skip-1219-page.mjs <out-dir>`.
+
 SCHEDULING (2026-11-23): Claude Code's CronCreate, CronDelete, CronList, ScheduleWakeup
 and RemoteTrigger as `cron_create`, `cron_delete`, `cron_list`, `schedule_wakeup` (upfront)
 and `remote_trigger` (the other four held back for `tool_search`); hooks and rules see

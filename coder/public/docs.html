@@ -500,6 +500,7 @@
         <h3 id="st-options">A task's options</h3>
         <ul>
           <li><b>Worktree</b>, in the new task's form and in a task's Edit form (off to start): each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.</li>
+          <li><b>When it needs my OK</b>, in the new task's form and in a task's Edit form. <b>Stop and wait for me</b> (the default, and what every older task does): a run that needs your OK waits; not answered in 5 minutes, it stops and History says "Needs your answer". <b>Skip that step and keep going</b>: a step that needs your OK is not run. Coder is told it was skipped and carries on with the rest of the task. Nothing that needs your OK runs, and steps your Permissions page blocks stay blocked. When the run ends, its History entry and its chat list them under "Skipped because they needed your OK:".</li>
           <li><b>Always allowed in</b> the task's folder, on a task's page: what you approved with Always allow during a run of any task in that folder. It is kept for the folder, so every scheduled task working there shares it: later runs don't ask again; Remove takes one back for all of them. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.</li>
           <li><b>Include completed</b>: a one-time task that already ran leaves the list. Click the sort icon above the list and tick Include completed to see it again.</li>
         </ul>

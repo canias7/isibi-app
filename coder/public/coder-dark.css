@@ -1230,6 +1230,8 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-lsc-menu { background: #252525; border: 1px solid #4e4b47; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) }
 #gfApp .cd-lsc-mi { color: #ecebeb }
 #gfApp .cd-lsc-mi:hover { background: #2f2e2b }
+#gfApp .cd-sc-skips { color: #bab8b5 }
+#gfApp .cd-sc-skips b { color: #ecebeb }
 #gfApp .cd-sc-ri { color: #ecebeb }
 #gfApp .cd-sc-ri i { background: #33322f; color: #bab8b5 }
 #gfApp .cd-mention-ag em { color: #85837f }

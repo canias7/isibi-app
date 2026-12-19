@@ -33,6 +33,19 @@ Also: the Privacy page now says you can delete your account yourself from Profil
 is 2026-12-19. The users' guide says the same. Tests: `coder/test/account-delete-1219.test.mjs` (a fake bucket with two
 accounts: only the right one's data goes) and `coder/desktop/test/delacct-1219.test.mjs`. Nothing was deployed.
 
+## 2026-12-19: Scheduled tasks: "When it needs my OK" (stop, or skip that step and keep going)
+
+A scheduled task's form has a new choice, **When it needs my OK**: **Stop and wait for me** (the default; every task you
+already have stays on it, and works as before: not answered in 5 minutes, the run stops and History says "Needs your
+answer") or **Skip that step and keep going**. With Skip, a step that would ask you is not run: Coder is told at once, in
+Claude Code's own words for this (its dontAsk / denyInsteadOfPrompting message: "The action was NOT performed ... continue
+with the parts of the task that do not require approval"), and carries on with the rest. The safety rules still hold: steps
+your Permissions page blocks stay blocked, and nothing that needs your OK runs. When the run ends, its chat and its History
+entry list "Skipped because they needed your OK:" with each step. The task's page says "Skips steps that need your OK" under
+Runs with. Tests: coder `test/sched-skip-1219.test.mjs` (default unchanged, Skip refuses and goes on, a skipped step never
+runs, deny and allow rules still decide, the form and History in the browser) and `desktop/test/sched-skip-1219.test.mjs`
+(saved with the task, old tasks are Stop, the list kept in History). Not yet tried live in the desktop app.
+
 ## 2026-12-19: Web fetch refuses blocked sites, like the browser
 
 Coder's web fetch now checks the site against the browser's blocked list (adult and pirated content) before it fetches, and
