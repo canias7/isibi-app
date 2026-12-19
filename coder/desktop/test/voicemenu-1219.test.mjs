@@ -70,6 +70,10 @@ withPw("VM2 pointing at Voice shows three rows with their values; leaving hides 
   await away(p);
   assert.equal(await panel(p), null, "another click closes it");
   await p.click("[data-rail=voice]");
+  // (The pointer is moved off first: still over Voice, the redrawn icon's next mouseover would show the panel again by
+  // pointing, which made this test fail now and then on a busy machine. The kept panel stays when the pointer leaves.)
+  await away(p);
+  assert.equal(await panel(p), "main", "kept after a click");
   await p.keyboard.press("Escape");
   assert.equal(await panel(p), null, "Esc closes a kept panel");
   const cp = await p.locator("#cp .pill").boundingBox(), rt = await p.locator("#right").boundingBox();

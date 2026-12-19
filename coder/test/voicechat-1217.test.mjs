@@ -60,7 +60,7 @@ test("VCP3 the page: the voice's ops on the picked chat with its own settings; h
   assert.doesNotMatch(vm, /op === 'setPick'/);
   assert.doesNotMatch(vm, /savePick\(\)/);
   // ltBgTurn and localSend pass the voice's settings to the runner.
-  assert.match(js, /\.\.\.\(o\.mode \? \{ mode: o\.mode \} : \{\}\), \.\.\.\(o\.voice === true \? \{ voice: true \} : \{\}\), messages: msgs,/);
+  assert.match(js, /\.\.\.\(o\.mode \? \{ mode: o\.mode \} : \{\}\), \.\.\.\(o\.voice === true \? \{ voice: true \} : \{\}\), (?:\.\.\.\(o\.skipAsks === true \? \{ skipAsks: true \} : \{\}\), )?messages: msgs,/);
   assert.match(js, /opts && opts\.voicePick && typeof opts\.voicePick === 'object' \? \{ model: String\(opts\.voicePick\.model/);
   // The sidebar's line stays; no Voice chat item: one an earlier build saved is not shown.
   assert.match(js, /VM\.voiceChat && x\.id === VM\.voiceChat \? '<small class="gf-item-voice">Voice chat in progress<\/small>'/);
@@ -125,13 +125,13 @@ test("VCP8 the runner: voice: true on a turn or a queued message marks it as the
   assert.match(sv, /text: voiceNote\(body\.text\.trim\(\)\), images: \[\], localFiles: \[\], shell: "" \}/);
   assert.match(sv, /replyTo: body\.replyTo && typeof body\.replyTo === "object" \? body\.replyTo : null, fromVoice,/);
   assert.match(sv, /body\.voice === true \? \{ peer: \{ fromName: VOICE_NAME, fromRef: "voice", fromChat: "", kind: "voice" \} \}/);
-  assert.match(lc, /if \(body\.voice !== true && typeof body\.text === "string" && body\.text\.trim\(\)\.startsWith\("\/"\)/, "no connector prompt from a voice message");
+  assert.match(lc, /if \((?:!ro && )?body\.voice !== true && typeof body\.text === "string" && body\.text\.trim\(\)\.startsWith\("\/"\)/, "no connector prompt from a voice message");
   const ag = read("container/coder-agent.mjs");
   assert.equal((ag.match(/kind === "voice" \? (q\.peer|m)\.kind : "message"/g) || []).length, 2, "a queued or waiting voice message keeps its kind");
   assert.match(js, /localCall\('POST', '\/queue', \{ qid, text, voice: true \}\)/);
   assert.match(js, /ltCall\(id, 'POST', '\/queue', \{ qid: 'q' \+ Date\.now\(\)\.toString\(36\), text, voice: true \}\)/);
   assert.match(js, /mode: vmRunMode\(pk\.mode\), voice: true \}\);/, "a chat the voice starts opens with its message too");
-  assert.match(js, /\.\.\.\(o\.voice === true \? \{ voice: true \} : \{\}\), messages: msgs, cpUsers:/);
+  assert.match(js, /\.\.\.\(o\.voice === true \? \{ voice: true \} : \{\}\), (?:\.\.\.\(o\.skipAsks === true \? \{ skipAsks: true \} : \{\}\), )?messages: msgs, cpUsers:/);
   assert.match(js, /\.\.\.\(opts && opts\.voice === true \? \{ voice: true \} : \{\}\) \}\);/);
   // What was asked, for the voice's retelling and its history: the voice's message counts.
   assert.match(js, /function vmAsked\(x\) \{ return !!x && \(x\.type === 'user' \|\| \(x\.type === 'chatmsg' && x\.kind === 'voice'\)\); \}/);

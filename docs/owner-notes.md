@@ -40,6 +40,22 @@ that skips writing prompt history and transcripts to disk, with your extra asks 
 - Settings, Activity: a private chat's steps are not in it at all (not even its name).
 - Screenshots: the new-chat screen with the switch on, and a private chat with its chip. Tests PC1-PC8 (`test/private-chat-1219.test.mjs`)
   and DP1-DP5 (`desktop/test/private-1219.test.mjs`). Not yet tried live in the desktop app.
+## 2026-12-19: The test suite passes again after today's merges
+
+The deploy's test step (run 50469434400) failed on 22 tests after about 15 features were merged in one day. Most were
+tests that read the source and hadn't caught up with a new feature: the hidden-character cleaning of what you type,
+the activity log, the security review, read-only chats, /security-scan, skipped asks for scheduled tasks, Activity in
+Settings, and the MessageDisplay hook. Those tests now expect the new code, and still check what they checked before.
+
+Three were real slips in the code, now fixed:
+- **Machine image:** the security scan's two new files had been put in the middle of the sandbox's files in the image's
+  copy list; they now sit after them (the sandbox tests check that group).
+- **Activity page:** a step's text used a plain monospace font; it now uses Geist Mono like everywhere else.
+- **Security review:** a comment named the old default plugin marketplace's address; it no longer does.
+
+One test (a hook running after the commands' folder was removed) used `rmdir "$PWD"`, which the new safety rule now
+refuses, so the test removes the folder by its full path instead. The desktop app's list of what the page may ask
+the app now includes the two connector-secret calls (both only from the app's own page).
 
 ## 2026-12-19: The safety check looks at the browser's clicks and typing in every mode
 
