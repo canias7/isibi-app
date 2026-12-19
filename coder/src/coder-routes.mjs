@@ -42,7 +42,7 @@ import { resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { hookFactsFor } from "./coder-hookfacts.mjs";
 import { parseGoalCmd, goalAfter } from "../container/coder-goal.mjs";
 import { loopTurn, localLoop } from "../container/coder-loop.mjs";
-import { secScanTurn } from "../container/coder-secscan.mjs";
+import { secScanTurn } from "../container/coder-secscan-text.mjs";
 import { pickModel, CODER_MODELS } from "../container/coder-model.mjs";
 import { recordedSystem } from "../container/coder-compact.mjs";
 import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut, mergeMemoryFiles, mergeMemoryIndex } from "../container/memory-files.mjs";
