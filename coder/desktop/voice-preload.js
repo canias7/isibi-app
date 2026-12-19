@@ -54,6 +54,8 @@ contextBridge.exposeInMainWorld("voiceApp", {
     oauth: (provider) => ipcRenderer.invoke("account:oauth", { provider: String(provider || "") }),
     cancel: () => ipcRenderer.invoke("account:cancel"),
     signOut: () => ipcRenderer.invoke("account:signOut"),
+    // (Profile → Delete account, 2026-12-19: only with DELETE typed; account.js deleteAccount.)
+    deleteAccount: (confirm) => ipcRenderer.invoke("account:delete", { confirm: String(confirm || "").slice(0, 20) }),
     legal: (which) => ipcRenderer.send("account:legal", which === "privacy" ? "privacy" : "terms"),
     focus: () => ipcRenderer.send("account:focus"),
   },

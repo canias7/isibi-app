@@ -33,6 +33,7 @@
 //   GET  /api/coder/projects/:id/state?since=n   new chat lines; when the turn ends,
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
+import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { reviewMdScope } from "../container/coder-reviewmd.mjs";
 import { profileRoute } from "./coder-profile.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
@@ -1864,6 +1865,9 @@ export async function handleCoder(request, env, ctx, deps) {
   // (Remembered so the owner can share a page with this account by email or username: group B, 2026-11-30.)
   await rememberPerson(bucket, user).catch(() => {});
 
+  // DELETE YOUR OWN ACCOUNT (owner, 2026-12-19; src/coder-account-delete.mjs): the desktop app's Profile → Delete account,
+  // with "DELETE" typed. Only this signed-in account's own data; it can't sign in again afterwards.
+  if (parts[0] === "account" && parts[1] === "delete" && parts.length === 2) return accountDeleteRoute(request, env, bucket, user, { fetchFn });
   // VOICE DICTATION (2026-12-01; src/coder-voice.mjs): a recording in, its text out (Workers AI Whisper); never kept.
   if (parts[0] === "transcribe" && parts.length === 1) return transcribeRoute(request, env, bucket, uid, url);
   // VOICE MODE IN THE DESKTOP APP (2026-12-17; src/coder-voice-live.mjs): a client secret for one connection to xAI's voice

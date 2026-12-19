@@ -17,7 +17,7 @@
     github: '<svg width="16" height="16" viewBox="0 0 16 16" fill="#fff" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>',
   };
   const N = SI.CODE_LEN;
-  const C = { step: "start", email: "", boxes: Array(N).fill(""), busy: false, err: "", ok: "", provider: "", shown: false };
+  const C = { step: "start", email: "", boxes: Array(N).fill(""), busy: false, err: "", ok: "", provider: "", shown: false, note: "" };
 
   function card() {
     let el = $("sicard");
@@ -40,7 +40,7 @@
       return head("Waiting for your browser\u2026", "Finish signing in with " + esc(name) + " in your browser. Go Farther opens when you're done.") +
         '<button type="button" class="bt" data-si="cancel">Cancel</button>';
     }
-    return head("Welcome to Go Farther", "Sign in to start talking.") +
+    return head("Welcome to Go Farther", "Sign in to start talking.") + (C.note ? '<p class="gone" role="status">' + esc(C.note) + "</p>" : "") +
       SI.PROVIDERS.map((p) => '<button type="button" class="bt" data-si-prov="' + p + '"' + dis + ">" + ICON[p] + "Continue with " + esc(SI.PROVIDER_NAMES[p]) + "</button>").join("") +
       '<div class="or">or</div><form data-si-form="email" novalidate><input class="in" id="siMail" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com" aria-label="Email" value="' + esc(C.email) + '"' + dis + ">" + msg() +
       '<button type="submit" class="bt pr" data-si-go' + dis + ">" + (C.busy ? "One moment\u2026" : "Continue with email") + "</button></form>" +
@@ -161,7 +161,9 @@
     C,
     /** Signed out: the card, from its first step (kept as it is when it was already up). */
     show() { const el = card(); if (!C.shown) { C.shown = true; C.step = "start"; C.busy = false; C.err = ""; C.ok = ""; C.boxes = Array(N).fill(""); render(); } el.hidden = false; },
-    hide() { C.shown = false; C.busy = false; go("signedin"); const el = card(); el.hidden = true; el.innerHTML = ""; },
+    hide() { C.shown = false; C.note = ""; C.busy = false; go("signedin"); const el = card(); el.hidden = true; el.innerHTML = ""; },
+    /** One quiet line under the card's buttons, e.g. "Your account was deleted." (2026-12-19). */
+    note(text) { const el = card(); if (!C.shown) this.show(); C.step = "start"; C.busy = false; C.err = ""; C.ok = ""; C.note = String(text || ""); render(); el.hidden = false; },
     /** The browser's sign-in didn't finish: back to the first step, said plainly. */
     failed(err) { if (!C.shown) return; go("failed"); C.busy = false; C.err = String(err || "Sign-in didn't finish. Try again."); C.ok = ""; render(); },
   };
