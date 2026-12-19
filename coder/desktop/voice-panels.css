@@ -78,6 +78,7 @@
 .rp .ph svg{width:18px;height:18px}
 .rp.ft .head .nm{font-weight:500}.rp.ft .head .em{color:rgba(255,255,255,.5);font-size:12px;font-weight:400;margin-top:2px}
 .rp.ft .tab .so{color:rgba(255,140,140,.95)}
+.rp.ft .tab.on .so{color:#c62f34}
 .rp.fbox.namebox{width:280px;padding:14px;font-size:13px}
 .rp.fbox .lb{display:block;color:#eee}
 .rp.fbox .in{display:block;width:100%;box-sizing:border-box;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.35);color:#fff;padding:0 12px;margin:8px 0 10px;font:400 14px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;outline:none;-webkit-user-select:text;user-select:text}
@@ -88,6 +89,19 @@
 .rp.fbox .it{display:flex;align-items:center;padding:9px 10px;border-radius:10px;cursor:pointer;font-size:14px}
 .rp.fbox .it:hover{background:rgba(255,255,255,.1)}
 .rp.fbox.photobox .err{margin:4px 10px 6px}
+/* Delete account (2026-12-19): its tab under Sign out in the same soft red; its box asks first, the red Delete works only with
+   DELETE typed, Cancel beside it. */
+.rp.fbox.delbox{width:300px;padding:14px;font-size:13px}
+.rp.fbox.delbox .dt{font-weight:600;font-size:14px;color:#f2f2f2;margin:0 0 6px}
+.rp.fbox.delbox .dx{margin:0 0 12px;color:rgba(255,255,255,.65);line-height:1.4}
+.rp.fbox.delbox .in{margin-bottom:10px}
+.rp.fbox.delbox .dr{display:flex;gap:8px}
+.rp.fbox.delbox .dr .bt{flex:1;width:auto}
+.rp.fbox .bt.gh{background:rgba(255,255,255,.12);color:#f2f2f2}
+.rp.fbox .bt.gh:hover:not(:disabled){background:rgba(255,255,255,.2)}
+.rp.fbox .bt.rd{background:#e5484d;color:#fff}
+.rp.fbox .bt.rd:hover:not(:disabled){background:#d93d42}
+.rp.fbox .bt.rd:disabled{background:rgba(229,72,77,.35);color:rgba(255,255,255,.6);opacity:1}
 /* The update's panel (stage 1's) as tabs too: the version, then Download, the progress or Restart to update. */
 .rp.ft .tab.uh{cursor:default}.rp.ft .tab.uh:hover{background:rgba(14,14,14,.9)}
 .rp.ft .tab.ub.busy{cursor:default;color:rgba(255,255,255,.7)}.rp.ft .tab.ub.busy:hover{background:rgba(14,14,14,.9)}

@@ -50,6 +50,11 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     shown: () => ipcRenderer.invoke("news:shown"),
     all: () => ipcRenderer.invoke("news:all"),
   },
+  // DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js): only with the word DELETE, checked again by the app,
+  // which then restarts.
+  wipe: {
+    run: (o) => ipcRenderer.invoke("wipe:run", { confirm: String((o && o.confirm) || "") }),
+  },
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
   // REMOTE CONTROL (2026-12-10; remote.js): connect a local chat, the settings, and the relay's one call (outbound only).
   remote: {
@@ -69,6 +74,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     scratch: () => ipcRenderer.invoke("local:scratch"),
     clone: (repo, branch, a) => ipcRenderer.invoke("local:clone", String(repo || ""), String(branch || ""), { token: String((a && a.token) || ""), proof: String((a && a.proof) || "") }),
     trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
+    readOnly: (p) => ipcRenderer.invoke("local:readOnly", String(p || "")),
     forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
     inspect: (p) => ipcRenderer.invoke("local:inspect", String(p || "")),
     // A FOLDER'S MEMORIES (2026-12-04; memory.js): what Coder remembers about a trusted folder, for the Memory page.
@@ -208,7 +214,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     failed: (o) => ipcRenderer.invoke("sched:failed", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
     // (A run stopped because it waited on an answer nobody gave: in the History as "Needs your answer". 2026-12-04.)
     needs: (o) => ipcRenderer.invoke("sched:needs", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
-    ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || "") }),
+    // (`skipped`: what a run set to "Skip that step and keep going" left out, for its History. 2026-12-19.)
+    ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || ""), skipped: Array.isArray(o && o.skipped) ? o.skipped.slice(0, 50).map((x) => String(x).slice(0, 300)) : [] }),
     ready: () => ipcRenderer.invoke("sched:ready"),
     // (2026-12-15: whether a folder is a Git repository, for the Worktree switch; a task's "Always allowed" list; told when the
     // tasks changed, from a chat too.)

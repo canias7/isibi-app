@@ -32,6 +32,7 @@ import { readOutputStyles, findStyle, saveOutputStyle, outputStylesView, activeO
 import { GIT_PATHS, localGit, localPushNow, runIn as gitRunIn } from "./local-git.mjs";
 import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setEnvNet, envNet, sandboxLockedSaid } from "./coder-envnet.mjs";
+import { setReadOnlyChat } from "./coder-readonly.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills, localClientDocUrl } from "./local-mcp.mjs";
@@ -67,6 +68,10 @@ export function withinMs(p, ms) {
   return Promise.race([Promise.resolve(p).catch(() => undefined), new Promise((ok) => { t = setTimeout(() => ok(undefined), ms); })]).finally(() => clearTimeout(t));
 }
 // (/peerread, /peerrename and /peerstop, 2026-12-14: read_chat, rename_peer_chat and stop_chat, asked by the desktop app only.)
+/** READ ONLY (2026-12-19): the runner's routes that change the folder or reach out, refused in a read-only chat. */
+export const READ_ONLY_REFUSED_PATHS = Object.freeze(["/git/push", "/git/pull", "/git/pr", "/git/merge", "/wfsave", "/sandbox", "/sandbox/test"]);
+const READ_ONLY_TRUST = "Trust the folder to turn it on (the Read only label at the top of the chat).";
+const READ_ONLY_WHY = "This folder is open read only. " + READ_ONLY_TRUST;
 export const LOCAL_PATHS = new Set(["/peerinfo", "/peerin", "/peerread", "/peerrename", "/peerstop", "/git/pr", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/forknow", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
 /**
  * THE SANDBOX PANEL'S ROUTES (2026-12-05, piece C of the sandbox job; the page's /sandbox panel calls them):
@@ -368,8 +373,9 @@ export function withUserRules(rules, settings) {
  */
 // (outsideReadsOff, 2026-12-14: Settings, General, "Ask before reading files outside this chat's folders" turned off; on
 // unless the account's page sends that, so a missing or older answer still asks.)
+// (secReview, 2026-12-19: Settings, General, "Security review after each turn", off unless the page sends it on.)
 // (chatSendMax, 2026-12-14: Settings, General, "Messages a chat can send to other chats before waiting for you", 1 to 100,000.)
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff"]);
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff", "secReview"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
@@ -759,7 +765,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, readOnly = false, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
@@ -874,6 +880,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // (A SAVED ENVIRONMENT'S NETWORK ACCESS, 2026-12-14: Limited or None turns the sandbox on for this chat with only its sites,
   // and limits the web tools; Full (or none given) is as before. coder-envnet.mjs.)
   const net = setEnvNet(network);
+  // (READ ONLY, 2026-12-19, coder-readonly.mjs: the folder was answered "Read only"; the desktop app says so in `init`.)
+  const ro = setReadOnlyChat(readOnly === true);
   const box = makeLocalSandbox({ folder: real, home: realHome, platform, env: cmdEnv, cmdEnv, extraDirs, net: () => envNet() });
   S.setLocalSandbox(box);
   // (Auto mode's checker is told it judges actions on the person's own computer: coder-checker.mjs.)
@@ -900,9 +908,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
     return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true };
   }
-  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
+  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
   return {
-    folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full",
+    folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full", readOnly: ro,
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return mcp.close(); },
     // (EVERY COMMAND THIS RUNNER STARTED, ENDED: when the app quits or stops this runner. Each runs in a process group of
     // its own, so ending the runner alone left a dev server running after the app was closed. 2026-12-04.)
@@ -912,6 +920,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     async call(method, path, body) {
       const p = String(path || "").split("?")[0];
       if (!LOCAL_PATHS.has(p)) return { status: 403, body: { error: "not allowed" } };
+      // READ ONLY (2026-12-19): no server of the folder's starts (/mcp lists none), nothing is pushed, pulled, merged or saved
+      // to the folder, the person's own ! commands don't run, and Bypass permissions is refused (Claude Code's --restricted).
+      if (ro) {
+        if (p === "/mcp") return { status: 200, body: { servers: [], readOnly: true } };
+        if (READ_ONLY_REFUSED_PATHS.includes(p) || (p === "/state" && /[?&]sandbox=(save|test)(?:&|$)/.test(String(path || "")))) return { status: 403, body: { ok: false, error: READ_ONLY_WHY, why: READ_ONLY_WHY } };
+        if (p === "/turn" && body && typeof body.shell === "string" && body.shell.trim()) return { status: 400, body: { ok: false, error: "Commands don't run in a read-only folder. " + READ_ONLY_TRUST } };
+        if (p === "/mode" && body && body.mode === "bypassPermissions") return { status: 400, body: { ok: false, why: "Bypass permissions is not allowed in a read-only folder" } };
+      }
       // (The Changes card and its diff: the person's own git in the folder, read only, local-git.mjs. 2026-12-02.)
       if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv, auth: gitTokenFn });
       // CREATE PR ON THE CHANGES CARD (owner, 2026-12-10, back as it was): the person's own click, after the page asked
@@ -1018,11 +1034,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // (The person's plugins and MCP servers, as they are now: their tools, notes and failures go with the turn.)
         // (The account's part as loaded and kept, not fetched again before the turn: accountForTurn.)
         readPlugins();
-        await accountForTurn();
-        await readSynced(false);
-        // (Folder trust for the folder's connector approvals and headersHelper: "Trust this folder's settings", 2026-12-09.)
-        mcp.setTrusted(!!(body.rules && body.rules.trust === true));
-        await mcp.sync({ account: false }).catch(() => null);
+        // (Read only: the account's plugins and connectors are not loaded, and no server is started. 2026-12-19.)
+        if (!ro) {
+          await accountForTurn();
+          await readSynced(false);
+          // (Folder trust for the folder's connector approvals and headersHelper: "Trust this folder's settings", 2026-12-09.)
+          mcp.setTrusted(!!(body.rules && body.rules.trust === true));
+          await mcp.sync({ account: false }).catch(() => null);
+        }
         const acct = mcp.account() || {};
         const ownSkills = await ownerSkillsNow(false);
         info.bypass = bypassAllowed(body.allowBypass, now);
@@ -1033,12 +1052,15 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
         b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), connectorsLeftOut: typeof mcp.leftOut === "function" ? mcp.leftOut() : [], ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: [...new Set([...(typeof mcp.withResources === "function" ? mcp.withResources() : []), ...(Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String) : [])])].slice(0, 20), ownerSkills: ownSkills, failedPlugins: Array.isArray(plugins.failed) ? plugins.failed : [], pluginHooks: [...plugins.pluginHooks, ...synced.pluginHooks], pluginAgents: [...plugins.pluginAgents, ...synced.pluginAgents].slice(0, 30), pluginFiles: [...plugins.pluginFiles, ...synced.pluginFiles], pluginMonitors: [...(plugins.pluginMonitors || []), ...(synced.pluginMonitors || [])].slice(0, 30), secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
         delete b.allowBypass; delete b.account;
+        // (READ ONLY, 2026-12-19: nothing of the plugins, the account's hooks or the folder's settings that would run goes with
+        // the turn, and the folder's settings are not trusted. The agent keeps only the read tools: coder-readonly.mjs.)
+        if (ro) Object.assign(b, { pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: [], connectorSkills: [], connectorNotes: [], connectorsFailed: [], connectorsWaiting: [], connectorsLeftOut: [], connectorsWithResources: [], allowBypass: false, rules: { ...(b.rules && typeof b.rules === "object" ? b.rules : {}), trust: false }, shell: "" });
         // (THE CHAT'S OUTPUT STYLE, read from this computer's files each turn: coder-output-styles.mjs, 2026-12-15. Default sends none.)
         try { b.outputStyle = styleForTurn(activeOutputStyle({ folder: real, home: realHome, plugins: [...plugins.pluginFiles, ...synced.pluginFiles] })); } catch { b.outputStyle = null; }
         // (A MESSAGE THAT IS ONE OF THIS COMPUTER'S SERVERS' PROMPTS, /<server>:<prompt> or /mcp__<server>__<prompt>: the
         // prompt's messages are the turn's words, the person's own shown, as the account's connectors' prompts are. 2026-12-09.)
         // (Not for voice mode's message, `voice: true`: a slash command in it is only text. 2026-12-17.)
-        if (body.voice !== true && typeof body.text === "string" && body.text.trim().startsWith("/") && typeof mcp.runPrompt === "function") {
+        if (!ro && body.voice !== true && typeof body.text === "string" && body.text.trim().startsWith("/") && typeof mcp.runPrompt === "function") {
           const pr = await mcp.runPrompt(body.text).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) }));
           if (pr && pr.error) return { status: 400, body: { ok: false, error: pr.error } };
           if (pr && pr.text) { b.shown = typeof body.shown === "string" && body.shown ? body.shown : body.text; b.text = pr.text; }
@@ -1054,7 +1076,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         }
         // (ITS @server:uri MENTIONS OF THIS COMPUTER'S SERVERS' RESOURCES, 2026-12-15: read and attached, the words the person
         // typed shown, as the Worker attaches the account's; a mention of an account connector is left for the Worker.)
-        if (typeof b.text === "string" && b.text.includes("@") && typeof mcp.expandMentions === "function") {
+        if (!ro && typeof b.text === "string" && b.text.includes("@") && typeof mcp.expandMentions === "function") {
           const ex = await mcp.expandMentions(b.text).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) }));
           if (ex && ex.error) return { status: 400, body: { ok: false, error: ex.error } };
           if (ex && typeof ex.text === "string" && ex.text !== b.text) { if (!(typeof b.shown === "string" && b.shown)) b.shown = typeof body.shown === "string" && body.shown ? body.shown : String(body.text || ""); b.text = ex.text; }
@@ -1227,7 +1249,7 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
     if (m.type === "init" && !runner) {
       // (The project's memory, plans and background output in its lasting folder, ~/.coder/projects/<project>: localDataRoots.)
       // (A background command or helper that ended, of an idle chat: the app is told, to wake the chat. localWakeFetch.)
-      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), network: m.network && typeof m.network === "object" ? m.network : null, chat: m.model && m.model.chat, model: m.model, peer: peers.ask, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, sent: (chat, paths) => { process.send({ type: "sent", chat: String(chat || ""), paths: (Array.isArray(paths) ? paths : []).filter((x) => typeof x === "string").slice(0, 50) }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, net: runner.net, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
+      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, readOnly: m.readOnly === true, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), network: m.network && typeof m.network === "object" ? m.network : null, chat: m.model && m.model.chat, model: m.model, peer: peers.ask, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, sent: (chat, paths) => { process.send({ type: "sent", chat: String(chat || ""), paths: (Array.isArray(paths) ? paths : []).filter((x) => typeof x === "string").slice(0, 50) }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, net: runner.net, readOnly: runner.readOnly === true, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
       catch (e) { process.send({ type: "error", error: String((e && e.message) || e).slice(0, 200) }); }
       return;
     }

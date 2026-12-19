@@ -2239,12 +2239,24 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-trust-g ul { margin: 4px 0 0; padding-left: 18px; }
 #gfApp .cd-trust-g code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 #gfApp .cd-trust-problem { margin: 8px 0 4px; }
+/* READ ONLY (owner, 2026-12-19): the trust dialog's third answer, its one line; and the chat's grey "Read only" label by the
+   name, the environment pill's look, whose card (a window over the page) explains it and offers "Trust this folder". */
+#gfApp .cd-trust-ro-note { font: 13px Inter, system-ui, sans-serif; color: #6b665e; margin: 10px 0 2px; }
+#gfApp .cd-trust-ro-note b { color: #3d3a35; font-weight: 600; }
+#gfApp .cd-ro-wrap { position: relative; flex: 0 0 auto; display: inline-flex; margin-left: 6px; }
+#gfApp .cd-ropill { max-width: none; padding: 2px 9px; font-size: 12.5px; }
+#gfApp .cd-ro-wrap .cd-envc { left: 0; right: auto; width: 320px; }
+#gfApp .cd-roc .cd-envc-desc { margin-top: 6px; color: #4a463f; line-height: 1.45; }
+#gfApp .cd-roc code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 @media (--gf-dark) {
   #gfApp .cd-trust { background: #262624; }
   #gfApp .cd-trust .cd-sure-title { color: #eeece6; }
   #gfApp .cd-sure-row .cd-trust-yes { background: #eeece6; border-color: #eeece6; color: #1f1e1d; }
   #gfApp .cd-trust-path { background: #2f2e2b; color: #eeece6; }
   #gfApp .cd-trust-note, #gfApp .cd-trust-g { color: #a8a49c; }
+  #gfApp .cd-trust-ro-note { color: #a8a49c; }
+  #gfApp .cd-trust-ro-note b { color: #eeece6; }
+  #gfApp .cd-roc .cd-envc-desc { color: #c9c5bc; }
   #gfApp .cd-local-conn { color: #a8a49c; }
 }
 /* HELPERS AND WORKFLOWS IN THE CHAT, ONE LINE EACH (2026-11-30, docs/screens/helper-opt-A.png). */
@@ -2384,6 +2396,13 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lsc-wt { flex-wrap: wrap; justify-content: flex-start; cursor: pointer; }
 #gfApp .cd-lsc-wt .cd-sc-flab { min-width: 64px; }
 #gfApp .cd-lsc-wt .cd-sc-hint { flex-basis: 100%; margin-top: 0; }
+/* "When it needs my OK" (2026-12-19): the row like Worktree's; a run that skipped steps lists them under its line. */
+#gfApp .cd-lsc-onask { justify-content: flex-start; }
+#gfApp .cd-sc-run.has-skips { flex-wrap: wrap; }
+#gfApp .cd-sc-skips { flex-basis: 100%; margin: 2px 0 0 26px; color: #55534f; font-size: 12px; }
+#gfApp .cd-sc-skips b { font-weight: 500; color: #1f1e1d; }
+#gfApp .cd-sc-skips ul { margin: 4px 0 0; padding-left: 18px; }
+#gfApp .cd-sc-skips li { margin: 2px 0; overflow-wrap: anywhere; }
 #gfApp .cd-lsc-allow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 #gfApp .cd-lsc-allow li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #gfApp .cd-lsc-allow code { min-width: 0; overflow-wrap: anywhere; }
@@ -3772,3 +3791,11 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 /* VOICE MODE, ONE CHAT AT A TIME (owner, 2026-12-17): the picked chat's sidebar line while the voice talks in it. The talk
    itself is not added to the chat (owner, 2026-12-17). */
 #gfApp .gf-item-voice { display: inline-block; margin-left: 8px; font-size: 11px; color: #8a8884; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+/* DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19): General's last item, in soft red, and its confirm box (on body). */
+:is(#gfApp, body) .cd-set-wipe { display: block; width: 100%; text-align: left; font: inherit; font-size: 14px; font-weight: 500; color: #c4453c; background: none; border: 0; cursor: pointer; }
+:is(#gfApp, body) .cd-set-wipe:hover { background: #fdf3f2; }
+:is(#gfApp, body) .cd-sure-box.cd-wipe { max-width: 440px; }
+:is(#gfApp, body) .cd-wipe-label { display: block; margin: 16px 0 6px; font-size: 13px; font-weight: 500; color: #1f1e1d; }
+:is(#gfApp, body) .cd-wipe-word { box-sizing: border-box; width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #e5e3dd; border-radius: 10px; background: #fff; color: #1f1e1d; }
+:is(#gfApp, body) .cd-wipe-word:focus { outline: none; border-color: #c4453c; }
+:is(#gfApp, body) .cd-sure-row .cd-wipe-go:disabled { opacity: .45; cursor: not-allowed; filter: none; }

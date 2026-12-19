@@ -941,6 +941,8 @@
     S.account = v;
     drawAccount();
     if (v.error && !v.signedIn && window.VoiceCard) window.VoiceCard.failed(v.error);
+    // (The account was deleted from Profile, 2026-12-19: the card comes back saying so.)
+    if (v.deleted && !v.signedIn && window.VoiceCard && window.VoiceCard.note) window.VoiceCard.note("Your account was deleted.");
     if (!v.signedIn && was) { hangUp(); stopAudio(); P.stop(); S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.coderBusy = false; greetHide(); drawControls(); return; }
     if (v.signedIn && !was && S.open) {
       Panels.opened(); // (the new account's picture for the Profile icon)

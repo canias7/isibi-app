@@ -1,0 +1,144 @@
+// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (owner, 2026-12-19; the reference app's `purge` command with `--all`, whose docs
+// say it deletes "transcripts and auto memory", "per-session tasks/, debug/, and file-history/ entries", the prompt history and
+// the project's entry in its config, "(trust, history, MCP servers)", and nothing else: it keeps the login, the user's own
+// settings file, instructions, skills, plugins, subagent memory, and never touches the project's own files or folder).
+//
+// What this deletes, all on this computer only (nothing on Coder's server, and not the account):
+//   - in the app's data folder (userData): the trusted folders and repositories, the worktrees chats took, the saved local
+//     environments, the scheduled tasks, Keep computer awake, the computer-control and screen-helper settings, the voice's
+//     settings, talk, past talks, picks and saved words (voice-terms.json), the files chats sent, Coder's window place, the
+//     activity log, and the app's logs;
+//   - in Coder's own home folder (~/.coder): projects/ (each project's memory, undo snapshots, plans, task lists and
+//     background output: the reference app's projects/, tasks/ and file-history/), debug/ (the chats' debug logs) and
+//     scheduled-tasks/ (the scheduled tasks' prompts).
+// What it keeps: the sign-in (userData/account.bin, the install id and the browser storage), the agent's code, Remote Control's
+// settings and the phone helper (an installed part with its own switch), your own instructions and settings in ~/.coder
+// (CODER.md, settings.json, rules, skills, commands, agents, workflows, output styles, plugins, connector sign-ins, helpers'
+// memory), and every project file: a project's own .coder/ and CODER.md, the folders chats with no folder made
+// (~/.coder/chats), the GitHub copies (~/.coder/repos) and the chats' worktrees (~/.coder/worktrees).
+//
+// HOW (as the reference app: it shows the plan, asks, deletes, and lists what it could not delete): the page asks, the person
+// types DELETE, and main.js leaves a note (wipe-pending.json) and restarts the app; the next start deletes everything listed
+// BEFORE anything else runs, so no chat, task or window can write its file back, then says what it deleted and what it
+// couldn't. Nothing is followed through a link: a link in the way is left, and listed for the person to delete by hand.
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+
+const PENDING = "wipe-pending.json";
+const WORD = "DELETE";
+
+// (Each with what it is, in plain words, for the list after.)
+const USER_DATA = [
+  ["local-folders.json", "trusted folders"],
+  ["local-repos.json", "trusted repositories"],
+  ["local-worktrees.json", "chats' worktree list"],
+  ["local-envs.json", "saved local environments"],
+  ["scheduled-tasks.json", "scheduled tasks"],
+  ["keep-awake.json", "Keep computer awake"],
+  ["computer.json", "computer control settings"],
+  ["screen-helper.json", "screen-control settings"],
+  ["voice.json", "voice settings"],
+  ["voice-transcript.json", "voice talk"],
+  ["voice-past.json", "voice's past talks"],
+  ["voice-picks.json", "voice's picks"],
+  ["voice-terms.json", "voice's saved words"],
+  ["sent-files.json", "files chats sent"],
+  ["coder-window.json", "Coder's window place"],
+  ["activity.json", "activity log"],
+  ["activity.jsonl", "activity log"],
+  ["activity", "activity log"],
+  ["logs", "logs"],
+];
+const CODER_HOME = [
+  ["projects", "chats' memory, undo snapshots, plans and background output"],
+  ["debug", "chats' debug logs"],
+  ["scheduled-tasks", "scheduled tasks' prompts"],
+];
+// (Kept on purpose, said in the plan so a reader knows it wasn't forgotten.)
+const KEPT = [
+  "the sign-in (account.bin, desktop-install.json and the browser storage)",
+  "the agent's code (agent/)",
+  "Remote Control's settings and the phone helper",
+  "~/.coder's CODER.md, settings.json, rules, skills, commands, agents, workflows, output styles, plugins, connector sign-ins and helpers' memory",
+  "project files: a project's own .coder/ and CODER.md, ~/.coder/chats, ~/.coder/repos, ~/.coder/worktrees",
+];
+
+const isLink = (p, fsx) => { try { return fsx.lstatSync(p).isSymbolicLink(); } catch { return false; } };
+const exists = (p, fsx) => { try { fsx.lstatSync(p); return true; } catch { return false; } };
+
+/**
+ * What would be deleted. `userData`: the app's data folder; `home`: the person's home folder; `logs`: the app's logs folder when
+ * it is not in userData (a Mac's ~/Library/Logs/Go Farther), only if its own name is the app's (`appName`).
+ * -> { items: [{ path, what }], blocked: [{ path, what, why }], kept: [...] }: only what is there.
+ */
+function wipePlan({ userData, home, logs = "", appName = "Go Farther", fsx = fs }) {
+  const items = [], blocked = [];
+  const add = (base, name, what) => {
+    const p = path.join(base, name);
+    if (!exists(p, fsx)) return;
+    if (isLink(p, fsx)) blocked.push({ path: p, what, why: "it is a link; delete what it points to by hand" });
+    else items.push({ path: p, what });
+  };
+  if (userData && path.isAbsolute(userData)) for (const [n, w] of USER_DATA) add(userData, n, w);
+  if (logs && path.isAbsolute(logs) && path.basename(logs) === appName && path.dirname(logs) !== path.resolve(String(userData || ""))) {
+    if (exists(logs, fsx)) { if (isLink(logs, fsx)) blocked.push({ path: logs, what: "logs", why: "it is a link; delete what it points to by hand" }); else items.push({ path: logs, what: "logs" }); }
+  }
+  if (home && path.isAbsolute(home)) {
+    const top = path.join(home, ".coder");
+    if (exists(top, fsx) && isLink(top, fsx)) {
+      for (const [n, w] of CODER_HOME) blocked.push({ path: path.join(top, n), what: w, why: "~/.coder is a link; delete it by hand" });
+    } else for (const [n, w] of CODER_HOME) add(top, n, w);
+  }
+  return { items, blocked, kept: KEPT.slice() };
+}
+
+/** Deletes what the plan lists. -> { deleted: [{ path, what }], failed: [{ path, what, why }] } (the plan's blocked ones too). */
+function runWipe(plan, { fsx = fs } = {}) {
+  const deleted = [], failed = plan.blocked.map((b) => ({ ...b }));
+  for (const it of plan.items) {
+    try {
+      // (A last check: never through a link, even one made since the plan.)
+      if (isLink(it.path, fsx)) { failed.push({ ...it, why: "it is a link; delete what it points to by hand" }); continue; }
+      fsx.rmSync(it.path, { recursive: true, force: true, maxRetries: 3 });
+      if (exists(it.path, fsx)) failed.push({ ...it, why: "it is still there" });
+      else deleted.push(it);
+    } catch (e) { failed.push({ ...it, why: String((e && e.code) || (e && e.message) || e) }); }
+  }
+  return { deleted, failed };
+}
+
+/** The page's request, checked here too: only the word typed exactly. */
+const confirmed = (o) => !!o && typeof o === "object" && o.confirm === WORD;
+
+/** Leaves the note the next start acts on. */
+function markPending(userData, { fsx = fs, now = Date.now() } = {}) {
+  fsx.mkdirSync(userData, { recursive: true });
+  fsx.writeFileSync(path.join(userData, PENDING), JSON.stringify({ at: now }));
+  return true;
+}
+
+/**
+ * AT START, before anything else (main.js): when the note is there, delete, then take the note away. -> the result, or null when
+ * nothing was asked. The note goes even when something failed, so a start never deletes twice without being asked again.
+ */
+function runPending({ userData, home, logs = "", appName = "Go Farther", fsx = fs }) {
+  const note = path.join(userData, PENDING);
+  if (!exists(note, fsx)) return null;
+  let res;
+  try { res = runWipe(wipePlan({ userData, home, logs, appName, fsx }), { fsx }); }
+  finally { try { fsx.rmSync(note, { force: true }); } catch { /* the next start tries again */ } }
+  return res;
+}
+
+/** The words shown after the restart. */
+function resultWords(res) {
+  if (!res) return null;
+  const head = res.failed.length ? "Some Go Farther data on this computer couldn't be deleted." : "Go Farther's data on this computer was deleted.";
+  const done = res.deleted.length ? "Deleted: " + [...new Set(res.deleted.map((d) => d.what))].join(", ") + "." : "There was nothing to delete.";
+  const left = res.failed.length ? "\n\nNot deleted (delete these by hand):\n" + res.failed.map((f) => "• " + f.path + " (" + f.why + ")").join("\n") : "";
+  return { message: head, detail: done + "\nYour project files and your account were not touched." + left, failed: res.failed.length > 0 };
+}
+
+module.exports = { WORD, PENDING, USER_DATA, CODER_HOME, KEPT, wipePlan, runWipe, confirmed, markPending, runPending, resultWords };

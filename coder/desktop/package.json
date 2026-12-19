@@ -147,6 +147,7 @@
       "computer-mac.jxa",
       "computer-win.ps1",
       "hook-hub.js",
+      "wipe.js",
       "release-notes/*.md",
       "package.json"
     ],
