@@ -22,6 +22,23 @@ before sending a file to a connector", on by default; off, nothing asks about fi
 Tests: connfile-1219 (first file asks, same connector doesn't, another connector asks, Auto asks, switch off, Don't send,
 unattended run). Not tried live yet.
 
+## 2026-12-19: Plugin downloads locked down like the reference app's
+
+When the desktop app adds a marketplace or installs or updates a plugin with git, git now runs locked down the same way the
+reference app's does: it never asks for a password (no prompts, no askpass program, no sign-in window), ssh runs in batch mode
+and only talks to a server whose key is already in known_hosts, and only https, http and ssh are allowed (a file:/// source you
+name yourself still works, but never for a submodule). Every git address is checked before git runs, and these are refused with
+the reason: ext:: and fd:: (they run a program instead of downloading), an address starting with "-", spaces or control
+characters, "%00" or a broken "%", a backslash, a second "@" or brackets before the host, an ssh host or user that isn't a
+plain name, ? or # in an ssh address, "://" inside user@host:path, git://, ftp://, and a file: address that names another
+computer. A branch or tag starting with "-" is refused too. A marketplace already saved with an address that is now refused
+stops loading, with its plugins, and says why. A clone that fails on a host key now says so in plain words (not yet in
+known_hosts, or changed) instead of "git clone failed". The website side uses the same address check for plugins it downloads
+from GitHub. Ordinary https://github.com/... and git@github.com:... addresses work as before. Change: a plugin whose git
+submodule comes over file:// no longer installs (the reference app refuses those too).
+Tests: test/plugin-git-lockdown-1219.test.mjs (PGL1-PGL9) and the updated plugins-core-1209 test. No live test yet: it needs
+the desktop app with a build that has this change.
+
 ## 2026-12-19: Six more safety rules copied from Claude Code (tested before and after)
 
 Each was first tried on Coder's own code; all six showed the gap, so each was fixed the way Claude Code does it and tried again.
