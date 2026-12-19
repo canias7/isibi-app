@@ -3473,6 +3473,16 @@ export function fetchDecision(url, { mode = "auto", rules = {}, input = null } =
 }
 
 /**
+ * THE DOMAINS THE PERSON'S OWN WebFetch ALLOW RULES NAME (2026-12-19): their specs ("domain:example.com"), which let a site on
+ * the blocked list through (coder-webfetch.mjs blockedFetchHost), as Browser(domain:…) does for the browser. A rule on the
+ * whole tool (WebFetch) names no site, so it does not.
+ */
+export function fetchAllowDomains(rules = {}) {
+  const r = rules && typeof rules === "object" ? rules : {};
+  return rulesFor(r.allow, "WebFetch", false).map((x) => x.spec).filter((s) => typeof s === "string" && /^domain:/.test(s));
+}
+
+/**
  * WHERE CODER'S BROWSER MAY GO (2026-11-30; Claude in Chrome's per-site permission): a host by the owner's Browser rules,
  * deny first, then ask, then allow -> { verdict: "deny" | "ask" | "allow" | "", rule }. "" is no rule: the chat decides (a
  * card the first time, none in Auto).

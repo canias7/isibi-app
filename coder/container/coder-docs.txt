@@ -229,6 +229,8 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - A web page: Coder asks the first time it wants to open a site, once for each new site, and the card shows the whole address. Allow opens it that once; Always remembers the site for this folder (it becomes a rule like WebFetch(domain:docs.example.com)). Well-known documentation sites, and sites a rule of yours allows, open without asking; a site a rule denies is never opened; Deny on the card stops that step. On the Permissions page, the WebFetch row can be set to Always allow (any site, no question) or Never.
 
+- Blocked sites: Coder never fetches a site on its blocked list (adult and pirated content, the same list as its browser's), even when a page redirects there. To let one through, add your own rule naming it, such as WebFetch(domain:example.com), to Allow; a rule for every site doesn't count. Addresses on your private network are never fetched.
+
 - A web search: Coder asks before it searches. Allow searches that once; Always in this folder stops the question in this folder (it becomes a WebSearch rule in your Permission rules); Deny stops that step. On the Permissions page, the WebSearch row can be set to Always allow (no question) or Never.
 
 - Reading a file outside your folders follows Folders, "Reading files outside this chat's folders": reading, searching or listing anywhere outside the chat's folder and the folders you added. In Manual it starts on Ask (Always allow and Never too); in Auto on Always allow (or Never). The password and key folders, such as ~/.ssh, also follow their own special permission. Files inside the folder are read without asking, a .env too; to keep one from Coder, add a rule like Read(.env) set to Deny.

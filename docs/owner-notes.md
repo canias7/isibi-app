@@ -33,6 +33,16 @@ Also: the Privacy page now says you can delete your account yourself from Profil
 is 2026-12-19. The users' guide says the same. Tests: `coder/test/account-delete-1219.test.mjs` (a fake bucket with two
 accounts: only the right one's data goes) and `coder/desktop/test/delacct-1219.test.mjs`. Nothing was deployed.
 
+## 2026-12-19: Web fetch refuses blocked sites, like the browser
+
+Coder's web fetch now checks the site against the browser's blocked list (adult and pirated content) before it fetches, and
+again on every redirect, so a page that redirects to a blocked site is refused too. Link titles for web search results skip
+blocked sites as well. Coder is told in one line that the site is on the blocked list and that you can allow it with a rule.
+Your own `WebFetch(domain:...)` Allow rule naming the site lets it through, the same way `Browser(domain:...)` does for the
+browser; a rule for every site doesn't count. Private addresses are still never fetched. One difference from Claude Code: its
+allow rule doesn't skip its check (it has a setting to turn the check off instead); ours follows the browser's rule, as you
+approved. The users' guide has a line on it. Tests WB1 to WB5. Not yet tried live in the app.
+
 ## 2026-12-19: "Read only" when you trust a folder
 
 "Trust this folder?" now has a third button, **Read only**, between Cancel and Trust folder, with one line under the text:
