@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: The agent's code updates only when it's signed with our key
+
+The desktop app gets the agent's newest code from gofarther.dev after each deploy. Before, it only checked that the file
+matched what the site's own list said. Now it works like Claude Code's releases: each deploy signs the code with our own
+private key, and the app, which carries the matching public key, installs an update only when the signature checks out. No
+signature or a wrong one: the update is refused, the agent already on the computer keeps running, and the app logs one line.
+The key doesn't exist yet, so for now nothing changes: the app's public key is empty and updates work as before, and the
+deploy goes out unsigned with a warning instead of failing.
+
+What you do, once (also in coder/README.md, "Signed agent updates"):
+1. On GitHub, make a fine-grained token: your picture, Settings, Developer settings, Personal access tokens, Fine-grained
+   tokens, Generate new token. Expiration tomorrow, only this repository, permission "Secrets: Read and write".
+2. In the repository: Settings, Secrets and variables, Actions, New repository secret. Name it AGENT_KEY_WRITER and paste
+   the token.
+3. Actions, "make signing key", Run workflow (leave the box empty). It makes the key, saves the private half as the secret
+   AGENT_SIGNING_KEY (nobody sees it) and shows the public half in the run's summary.
+4. Send me the public key from that summary. I put it in the app.
+5. Delete the AGENT_KEY_WRITER secret and the token.
+Why not a download of the key: the repository is public, and a public repository's run downloads can be fetched by anyone
+signed in to GitHub. Tests SIG1-SIG9.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when

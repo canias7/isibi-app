@@ -209,7 +209,11 @@ jobs:
           node-version: "22"
       - name: Install Coder's packages
         run: npm ci --no-audit --no-fund
+      # (2026-12-19: signed with AGENT_SIGNING_KEY when that secret exists; without it, unsigned with a warning. The
+      # secret is only handed to this one step.)
       - name: "The agent's code for the desktop app, over the air (public/agent/)"
+        env:
+          AGENT_SIGNING_KEY: ${{ secrets.AGENT_SIGNING_KEY }}
         run: node make-agent-bundle.mjs "$(git rev-parse --short=12 HEAD)"
       # (2026-12-18: a test copy uses CODER_TEST_TOKEN_SEED when that secret exists, so its key differs from the live one;
       # without it, it stays as before.)

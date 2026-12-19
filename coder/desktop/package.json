@@ -93,6 +93,7 @@
       "launcher-setup.js",
       "memory.js",
       "agent-ota.js",
+      "agent-signing-key.js",
       "fix-pty.js",
       "desk.js",
       "desk-files.js",
