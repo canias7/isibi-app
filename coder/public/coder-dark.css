@@ -538,6 +538,9 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #bbb7b3 }
 .cd-pl-n { color: #85837f }
 .cd-pl-n i { color: #888377 }
 .cd-pl-q { color: #a3a29e }
+.cd-sec-list { color: #85837f }
+.cd-sec-list i { color: #888377 }
+.cd-sec-list code { color: #c6c4c0 }
 .cd-pl .cd-perm-done.cd-pl-ans.cd-pl-denied { color: #ecebeb }
 .cd-pl-more { color: #abe5ea }
 .cd-pl-count { color: #808080 }
@@ -1150,6 +1153,10 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-bgw-kind.on .cd-bgw-n { color: #212121 }
 }
 #gfApp .cd-local-conn { color: #8d887f }
+#gfApp .cd-nl-private { color: #c8c5bf }
+#gfApp .cd-nl-private b { color: #ecebeb }
+#gfApp .cd-nl-private small { color: #8d887f }
+#gfApp .cd-priv-chip { background: #343230; color: #b6b2ac }
 #gfApp .cd-local-away { color: #8d887f }
 #gfApp .cd-cloud-paused { border: 1px solid #595751; color: #c9c6c0 }
 #gfApp .cd-trust-path { background: #2f2e2c; color: #ebedef }

@@ -13,7 +13,8 @@ import { pluginsApi } from "./coder-plugins.mjs";
 import { artifactNow } from "./coder-artifacts.mjs";
 import { commentsNow } from "./coder-artifact-live.mjs";
 import { resourceCall, connectorWait } from "./coder-mcp.mjs";
-import { signedIn, desktopOk, DESKTOP_HEADER } from "./coder-local.mjs";
+import { signedIn, desktopOk, DESKTOP_HEADER, privateView } from "./coder-local.mjs";
+import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { appJwt } from "./coder-mentions.mjs";
 import { setChatAutofix } from "./coder-ghlocal.mjs";
 
@@ -102,11 +103,13 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
  * plugin, skill and guide lists. Pull requests are the person's own `gh` in a local chat.
  */
 export const LOCAL_ENV_REFUSED = Object.freeze(["pr_read", "pull_request", "pr_update", "pr_review", "mcp_wait"]);
+/** And in a private chat: pages and pull requests (2026-12-19). */
+export const PRIVATE_ENV_REFUSED = Object.freeze(["artifact", "artifact_comments", "pull_request", "pr_read", "pr_update", "pr_review"]);
 export async function handleLocalEnv(request, env, deps, { now = Date.now() } = {}) {
   // (`deps.cloudPaused`, the Worker's, always: a page published from a local chat queues no wake for a cloud chat. 2026-12-05.)
   const cloudPaused = !!(deps && deps.cloudPaused === true);
   if (request.method !== "POST") return answer({ error: "method" }, 405);
-  const bucket = env && env.CODER_BUCKET;
+  let bucket = env && env.CODER_BUCKET;
   if (!bucket) return answer({ error: "storage is not available" }, 503);
   if (request.headers.get("origin") !== null) return answer({ error: "local chats run only in the desktop app" }, 403);
   const who = await signedIn(request, env, deps);
@@ -115,12 +118,19 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return answer({ error: "local chats run only in the desktop app" }, 403);
   const id = String(request.headers.get("x-coder-local-chat") || "");
   if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(id)) return answer({ error: "not a local chat" }, 403);
-  const meta = await getJson(bucket, metaKey(uid, id), null);
+  // (A PRIVATE CHAT, 2026-12-19, container/coder-private.mjs: no record, and nothing of it is written here (privateView).
+  // Pages and pull requests, which would be kept with the chat, are refused in it.)
+  const priv = isPrivateChat(id);
+  const meta = priv ? privateMeta(id) : await getJson(bucket, metaKey(uid, id), null);
   if (!meta || meta.where !== "local") return answer({ error: "not a local chat" }, 403);
   let body = null;
   try { body = JSON.parse(await bodyText(request)); } catch { body = null; }
   if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
   const action = String(body.action || "");
+  if (priv) {
+    if (PRIVATE_ENV_REFUSED.includes(action) || LOCAL_PR_ACTIONS.includes(action)) return answer({ error: "error: that is not available in a private chat. " + PRIVATE_NOT_KEPT }, 400);
+    bucket = privateView(bucket, uid, id);
+  }
   // (A LOCAL GITHUB CHAT'S DRAFT PULL REQUEST, 2026-12-10: opened here with the person's GitHub sign-in; no token leaves.)
   if (action === "pull_request" && typeof body.localRepo === "string") return answer(await localPrOpen(env, bucket, uid, id, meta, body, { fetchFn: (deps && deps.fetchFn) || fetch }));
   // (A LOCAL GITHUB CHAT'S PUSH, PULL AND FETCH, 2026-12-10: a short-lived token for the one repository, for one git command.)

@@ -14,7 +14,7 @@ const { HOME, signinIdOf, isInsideApp, isSafeOutside, whereTo, fromAppFrame, gua
 const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
-const { makeLocal } = require("./local");
+const { makeLocal, sweepPrivate } = require("./local");
 const { makeAgentOta } = require("./agent-ota");
 const { makeEnvs } = require("./envs");
 const { makeUpdater } = require("./updater");
@@ -440,6 +440,8 @@ ipcMain.handle("local:archived", allowed((o) => envList().archived(String((o && 
 ipcMain.handle("local:chatWorktree", allowed((chat) => envList().worktreeOf(String(chat || ""))));
 // (Archived chats' worktrees past their 30 days, removed as the app starts.)
 app.whenReady().then(() => { try { envList().sweep(); } catch { /* next start */ } fold().sweepLoose(envList().paths()).catch(() => 0); });
+// (Private chats' temporary folders left by a quit or a crash: deleted at the start. local.js sweepPrivate.)
+app.whenReady().then(() => { try { sweepPrivate(); } catch { /* next start */ } });
 // (EACH GITHUB CHAT ITS OWN WORKTREE, 2026-12-11, folders.js: the branch control's list of GitHub's branches; a worktree picked
 // and then left, removed when nothing is in it; what a chat's worktree would lose, for the remove window; the chat removed.)
 ipcMain.handle("local:branches", allowed((r, a) => fold().branches(String(r || ""), { auth: (repo) => loc().gitToken({ token: String((a && a.token) || ""), proof: String((a && a.proof) || ""), repo }) })));
@@ -451,6 +453,9 @@ ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o &&
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
 ipcMain.handle("local:stop", allowed((o) => loc().stop(o || {})));
+// (PRIVATE CHATS, 2026-12-19: the page keeps them in memory only, so a page that loads again has none; it asks for every
+// private chat's runner to be ended and its temporary folders deleted. local.js dropAllPrivate.)
+ipcMain.handle("local:dropPrivate", allowed(() => loc().dropAllPrivate()));
 // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03; desk.js, browser-pane.js): "Open in" (Terminal,
 // Finder / Explorer, an editor found here), the terminal pane (node-pty, a tab per terminal, each can pop out into its own
 // window and dock back), and the Browser pane (a web view inside this window, where the page draws it: .claude/launch.json's

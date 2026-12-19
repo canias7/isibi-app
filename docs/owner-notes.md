@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Private chat ("Private: don't save this chat")
+
+New switch on the new-chat screen, under the message box: "Private: don't save this chat", with the line "Not saved on this
+computer or on Go Farther's servers. Messages still go to the AI to get answers." It is off by default and off again for each
+new chat. A private chat shows a small "Private" chip next to its name (where Share was). Copied from the reference's setting
+that skips writing prompt history and transcripts to disk, with your extra asks on top.
+- Not saved on our servers: no record, steps, messages or title (the server only keeps the day's count of AI calls, as for
+  every chat). Not saved on the computer: no transcript and no history of what was typed; the chat lives in the app's memory.
+- While it is open, a turn's working files (plan, to-dos, long output, attached pictures, undo snapshots) sit in a temporary
+  folder of its own, deleted when you close the chat (Delete or Archive in the list), and any left over are deleted when the
+  app starts or the window loads again. After a close or a restart it is gone from the list.
+- Auto memory is off in it; Coder writes memory only if you ask in words. Your files that Coder changes stay changed.
+- The safer option for the phone: Remote Control can't connect it, so it never shows there. The voice can't talk in it
+  ("Talking in" doesn't list it; kept to the chat page, since the voice keeps chat titles and picks on the computer). Other
+  chats can't list, read, message, rename or stop it.
+- Not in a private chat: Share, Pin, pages, pull requests, /btw, /goal, /autocompact, a connector's question (its tools work).
+- Settings, Activity: a private chat's steps are not in it at all (not even its name).
+- Screenshots: the new-chat screen with the switch on, and a private chat with its chip. Tests PC1-PC8 (`test/private-chat-1219.test.mjs`)
+  and DP1-DP5 (`desktop/test/private-1219.test.mjs`). Not yet tried live in the desktop app.
 ## 2026-12-19: The test suite passes again after today's merges
 
 The deploy's test step (run 50469434400) failed on 22 tests after about 15 features were merged in one day. Most were
@@ -679,6 +698,17 @@ found. Test VF-net.
   reconnected by itself in 1.4 s and carried on the same talk (at the end it still knew the first check). The second connection
   ran 22 minutes with no problem. The app's own 30-minute cut wasn't reached live (covered by the automated tests).
 About 43 more voice minutes.
+## 2026-12-19: Secrets checked before Coder commits or pushes
+
+Copied from Claude Code's security-guidance plugin, which checks each commit and push. Before Coder runs `git commit` or
+`git push` (or pushes with push_branch / Create PR), the lines it would add are checked for keys and tokens with the free
+checker Coder already had for memory (no AI call, nothing paid). If one is found, nothing runs and a card asks you, in the
+same style as the other asks in the chat: the file and line, the kind of key, and the key hidden as its first 4 characters
+then ••••. "Remove it" tells Coder to take it out and try again; "It's fine, continue" lets that one commit or push run
+once. It asks in Auto too; in a scheduled task, with no one to answer, the commit or push is not run and Coder is told why.
+Made-up keys in examples and tests are left alone: on this repository's last 200 commits (and all 867 in the copy) it
+flagged nothing. One difference from Claude Code: its check is an AI review that never stops anything; ours is a free
+pattern check that stops and asks, as you asked. Screenshot of the card: shown in the chat. Tests: secret-commit-1219.
 
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 

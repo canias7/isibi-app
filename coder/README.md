@@ -3384,6 +3384,29 @@ load". A tool whose full name `mcp__server__tool` is over 64 characters (`TOOL_N
 the helper ends. Connector pictures: PNG, JPEG, GIF (shown as its first frame) and WebP, the original saved with
 `save_upload` (`connectorPictures`). Tests: `test/cxfix-1215.test.mjs`.
 
+## Private chats (2026-12-19)
+
+The new-chat screen's switch "Private: don't save this chat" (off by default; Claude Code's `CLAUDE_CODE_SKIP_PROMPT_HISTORY`,
+"skip writing prompt history and session transcripts to disk") starts a chat whose id is `priv-` + 16 letters or digits
+(`container/coder-private.mjs`; the server's own ids always end in 8 random characters, so none can look like one).
+- **The page** (`public/coder.js`, "PRIVATE CHATS"): the chat's record, steps and conversation live in `PRIV`, in memory only.
+  `privCall` answers what would go to the server (open, local-save, rename, delete, archive = close; everything else 409);
+  only `local-setup` and the connectors' GET go to the Worker, with `pfolder`/`pcid` for its permission rules. A "Private"
+  chip replaces Share; no Remote Control switch, no Pin, not in the voice's list. Each load calls `DESKTOP_LOCAL.dropPrivate()`.
+- **The Worker**: no record is read or written. `/api/coder/model` and `/api/coder/mcp` accept a private id with the desktop
+  credential alone (`privateMeta`); its connector calls see the bucket through `privateView` (writes under the chat's key
+  dropped, the tool map made for each call, a connector's question refused). `/projects/<priv>/…` answers only `local-setup`
+  and `connectors` GET; the env route refuses pages and pull requests (`PRIVATE_ENV_REFUSED`). Only the account's daily call
+  count is written, as for every chat.
+- **The runner** (`container/coder-local.mjs`): no transcript (`server.mjs` gives the agent no transcript writer) and no
+  Activity log lines (`turnActivity` is not started for it); the turn's
+  working files (plans, to-dos, `.out`, `.seen`, helpers, undo checkpoints) go in `<tmp>/coder-private-<chat>`, deleted by
+  `close()`; auto memory is off (`prefs.autoMemoryOff`). The project's MCP choices and `/memory` stay the project's.
+- **The desktop app** (`desktop/local.js`): nothing remembered for it (no `envs` note, no sent-files list); `stop()` and the
+  runner's exit delete its folders; `sweepPrivate()` at the app's start; `dropAllPrivate()` when the page loads again; other
+  chats' peer tools can't reach it; `remote.js` refuses to connect it.
+- Tests: `test/private-chat-1219.test.mjs`, `desktop/test/private-1219.test.mjs`.
+
 ## Remote Control (2026-12-10)
 
 Phase 1: a local chat can be watched and driven from the phone app (`coder/mobile`; the page shows remote chats only inside
@@ -3921,6 +3944,38 @@ pull, and a branch's fetch. Main process rather than the page: the page never ho
 connection the computer's own git is used (public repositories still clone) and a failed clone says "Connect GitHub in
 Repositories to open private repositories." A copy with uncommitted changes still refuses to switch branch. Needs a new
 desktop build. Tests: `test/gh-clone-token-1210.test.mjs`.
+
+## Secrets checked before a commit or a push (2026-12-19)
+
+Before Coder's own `git commit` or `git push` runs (Bash or PowerShell, any part of the command, `git -C dir` and a
+leading `cd dir &&` followed), and before `push_branch` / `pull_request` push, the lines they would add are scanned for
+secrets (`container/coder-commitscan.mjs`, called from `coder-agent.mjs` `secretScan` / `secretGate`). Free and local: the
+rules of `coder-secretscan.mjs` (the same high-confidence rules and private-key check used before memory writes), no model
+call. After Claude Code's security-guidance plugin, which checks each commit and push Claude makes through its Bash tool;
+the difference, by the owner's word: that plugin's commit review is a model review that never blocks, Coder's is a pattern
+scan that holds the command and asks.
+
+- **What is scanned (added lines only).** `git commit`: the staged diff (`git diff --cached`); with `-a`/`--all` or a
+  `git add` in the same command, the tracked changes too (`git diff HEAD`), and with `git add` the untracked files.
+  `git push`: every commit being pushed (`git log -p <upstream>..<ref>`, or `<ref> --not --remotes` with no upstream; a
+  named branch is used as the ref; `--delete` sends nothing). `push_branch` / `pull_request`: what the machine will commit
+  and the unpushed commits. At most 8 MB of diff, 500 commits, 500 untracked files.
+- **On a hit** the command doesn't run. The secret card (`tool: "secret_scan"`, drawn by `coder.js` `permLine` like the
+  other asks, floating, no white box) shows "Possible secret in this commit / push", each place as file:line · kind ·
+  the value masked (first 4 characters then `••••`; the value never reaches the page, the events or what Coder is told),
+  and two choices: **It's fine, continue** (this one command runs once; a push's own card is not shown again) and
+  **Remove it** (not run; Coder is told the places and to take the secret out, out of the unpushed commits for a push,
+  and run it again; the turn goes on). It asks in every mode, Auto and Bypass too (`strict`, `hooksMayAllow: false`, no
+  hooks, no checker). Where no one can answer (a scheduled run, a job from GitHub, a machine that cannot wait) it is
+  refused with a plain reason ("no one is here to say it is fine").
+- **False alarms left out.** Values that are plainly made up (EXAMPLE and similar words, `xxxx`, a run of one character,
+  `1234567`/`abcdefg`, fewer than 8 different characters); a private key shorter than 120 base64 characters; and in
+  example, sample, template, `.env.example`, test and fixture files a line that says it is fake or a value spelled in
+  words (`...KeyForTheWeather`, `SECRETVALUE123`). A real-looking key in a test or example file is still found. Measured
+  on this repository's history: 0 of the last 200 commits and 0 of all 867 commits in the checkout flagged (before the
+  test-file word check: 3 commits, 7 places, all made-up keys in `coder/test/`).
+
+Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; the card in the browser).
 
 ## GitHub automation for local GitHub chats (2026-12-10)
 
