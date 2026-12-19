@@ -5,8 +5,8 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, powerSaveBlocker, screen, globalShortcut, systemPreferences, desktopCapturer } = require("electron");
-const { windowBounds } = require("./window-state");
+const { app, BaseWindow, BrowserWindow, WebContentsView, View, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, powerSaveBlocker, screen, globalShortcut, systemPreferences, desktopCapturer } = require("electron");
+const CW = require("./coder-window");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -27,13 +27,12 @@ const { makeAwake } = require("./awake");
 const { makeMemory } = require("./memory");
 const { bundledRipgrep } = require("./ripgrep");
 const { bundledTools } = require("./tool-path");
-const { makeRemote, hideOnClose, loginItem, startedHidden } = require("./remote");
+const { makeRemote, loginItem, startedHidden } = require("./remote");
 const { makeLauncherSetup } = require("./launcher-setup");
 const V = require("./voice");
 const VL = require("./voice-logic");
 const VT = require("./voice-tools");
 const VB = require("./voice-board");
-const { makeVoiceKey, comboLabel } = require("./voice-key");
 const CS = require("./computer");
 const { makeComputer } = require("./computer-run");
 const { makeNative } = require("./computer-native");
@@ -45,47 +44,162 @@ const { makeHookHub } = require("./hook-hub");
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
 
+// CODER IS A WINDOW INSIDE THE VOICE VIEW (owner, 2026-12-19: "the desktop app becomes voice first"; coder-window.js). `win` is
+// Coder's window: frameless, with the app's own thin bar on top (coder-bar.html: "Coder", – □ ✕), then gofarther.dev under it.
+// The page's own layout is untouched: it is its own view under the bar, and the Browser pane's views sit in the same box as the
+// page, so the page's numbers still fit them. `win.webContents` is the page's.
 let win = null;
-const stateFile = () => path.join(app.getPath("userData"), "window.json");
+/** "open", "min" (– : hidden, Coder keeps working) or "off" (✕ : stopped, the window gone). */
+let coderState = "open";
+/** Where the logo was left (screen points), while Coder is hidden or off; null: at the window's corner. */
+let coderLogo = null;
+const stateFile = () => path.join(app.getPath("userData"), "coder-window.json");
 const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile(), "utf8")); } catch { return {}; } };
+const workAreas = () => { const p = screen.getPrimaryDisplay(); return [p, ...screen.getAllDisplays().filter((d) => d.id !== p.id)].map((d) => d.workArea); };
+let coderSaved = null;
+/** Coder's place and size, kept for the next time (and the next start). */
+function coderSave() {
+  if (!win || win.isDestroyed()) return;
+  try { coderSaved = { ...win.getNormalBounds(), maximized: win.isMaximized() }; fs.writeFileSync(stateFile(), JSON.stringify(coderSaved)); } catch { /* not saved */ }
+}
 
+/** A message box over Coder's window, or on its own while Coder is hidden or off. */
+const msgBox = (o) => (win && !win.isDestroyed() && win.isVisible() ? dialog.showMessageBox(win, o) : dialog.showMessageBox(o));
 function openOutside(url) { if (isSafeOutside(url)) shell.openExternal(url); }
 
-function createWindow() {
-  const st = readState();
-  win = new BrowserWindow({
-    // (A sane size and place after a restart: window-state.js windowBounds, 2026-12-11.)
-    ...windowBounds(st, screen.getAllDisplays().map((d) => d.workArea)),
-    title: "Go Farther", backgroundColor: "#faf9f7", show: false,
-    autoHideMenuBar: process.platform !== "darwin",
-    // backgroundThrottling off: a minimized window still watches the chats for Coder's notifications (owner item 8).
-    // preload: only the route controls (preload.js), for gofarther.dev's own pages.
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, backgroundThrottling: false, preload: path.join(__dirname, "preload.js") },
+/** Lays out the bar and the page in Coder's window. */
+function coderLayout(w) {
+  if (!w || w.isDestroyed()) return;
+  const [cw, ch] = w.getContentSize();
+  const top = CW.BAR_H, h = Math.max(0, ch - top);
+  w.coderBar.setBounds({ x: 0, y: 0, width: cw, height: top });
+  w.pageBox.setBounds({ x: 0, y: top, width: cw, height: h });
+  w.pageView.setBounds({ x: 0, y: 0, width: cw, height: h });
+  if (paneTools) paneTools.place();
+}
+function createWindow(at) {
+  const st = coderSaved || readState();
+  const b = at || CW.coderBounds(st, workAreas());
+  const mac = process.platform === "darwin";
+  const w = new BaseWindow({ ...b, minWidth: CW.MIN_W, minHeight: CW.MIN_H, title: "Coder", backgroundColor: "#faf9f7", show: false, frame: false, ...(mac ? { titleBarStyle: "hidden" } : {}) });
+  if (mac) { try { w.setWindowButtonVisibility(false); } catch { /* not here */ } }
+  // The bar: the app's own file, only its three buttons (coder-bar-preload.js).
+  const bar = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, preload: path.join(__dirname, "coder-bar-preload.js") } });
+  bar.setBackgroundColor("#161616");
+  bar.webContents.on("will-navigate", (e) => e.preventDefault());
+  bar.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  // backgroundThrottling off: a hidden window still watches the chats for Coder's notifications (owner item 8).
+  // preload: only the route controls (preload.js), for gofarther.dev's own pages.
+  const page = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, backgroundThrottling: false, preload: path.join(__dirname, "preload.js") } });
+  page.setBackgroundColor("#faf9f7");
+  const box = new View();
+  box.addChildView(page);
+  w.contentView.addChildView(bar);
+  w.contentView.addChildView(box);
+  // (The page's own window, to everything that used the old one: its webContents, loadURL and loadFile; the Browser pane's
+  //  views go in `paneHost`, the box the page is in.)
+  w.coderBar = bar; w.pageView = page; w.pageBox = box; w.webContents = page.webContents;
+  w.loadURL = (u) => page.webContents.loadURL(u);
+  w.loadFile = (f) => page.webContents.loadFile(f);
+  w.paneHost = { contentView: box, getContentSize: () => { const r = box.getBounds(); return [r.width, r.height]; }, isDestroyed: () => w.isDestroyed() };
+  win = w;
+  coderLayout(w);
+  w.on("resize", () => { coderLayout(w); coderMoved(); });
+  w.on("move", () => coderMoved());
+  const barState = () => { try { bar.webContents.send("coderbar:state", { maximized: w.isMaximized() }); } catch { /* gone */ } };
+  w.on("maximize", () => { coderLayout(w); barState(); });
+  w.on("unmaximize", () => { coderLayout(w); barState(); });
+  bar.webContents.once("did-finish-load", () => {
+    if (st.maximized && !at) w.maximize();
+    barState();
+    if (coderState === "open" && !runHidden) { w.show(); coderMoved(); }
   });
-  win.once("ready-to-show", () => { if (st.maximized) win.maximize(); if (!runHidden) win.show(); });
-  // KEEP RUNNING WHEN WINDOW IS CLOSED (Remote Control, 2026-12-10): with the setting on and a chat connected, closing hides
-  // the app to the tray (Windows) or the menu bar (Mac); only Quit stops it. Otherwise closing works as before.
-  win.on("close", (e) => {
-    // (And with voice mode on: its key works only while the app runs, so closing hides it to the tray or menu bar. 2026-12-17.)
-    if (hideOnClose({ keepRunning: rc().settings().keepRunning, connected: rc().connectedCount(), quitting }) || (!quitting && voiceKeeps())) { e.preventDefault(); win.hide(); runHidden = true; trayUpdate(); return; }
+  bar.webContents.loadFile(path.join(__dirname, "coder-bar.html"));
+  // CLOSING: ✕ on the bar, the menu's Close, or the system: Coder stops (coderClose). Quitting: the window just closes.
+  w.on("close", (e) => {
+    coderSave();
+    if (quitting) return;
+    e.preventDefault();
+    coderClose();
   });
-  win.on("close", () => { try { fs.writeFileSync(stateFile(), JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() })); } catch { /* not saved */ } });
-  win.on("closed", () => { win = null; });
+  // (A window's views don't end with it: the page and the bar are closed too, so the page is really gone.)
+  w.on("closed", () => { if (win === w) win = null; for (const v of [page, bar]) { try { if (!v.webContents.isDestroyed()) v.webContents.close(); } catch { /* gone */ } } });
 
   // LINKS: the app's own pages (and GitHub's sign-in) stay; everything else opens in the browser.
   // (2026-12-13, the safety audit: links.js whereTo. gofarther.dev also serves pages the AI wrote, under /api/coder/...; those
   // are never loaded in this window, by window.open, a link or a redirect: they go to the computer's browser, which has no bridge.)
-  win.webContents.setWindowOpenHandler(({ url }) => { if (whereTo(url, "open") === "inside") win.loadURL(url); else openOutside(url); return { action: "deny" }; });
-  win.webContents.on("will-navigate", (e, url) => { if (whereTo(url, "navigate") !== "inside") { e.preventDefault(); openOutside(url); } });
-  win.webContents.on("will-redirect", (e, url, _inPlace, isMainFrame) => { if (whereTo(url, "redirect", isMainFrame === false || e.isMainFrame === false ? false : true) !== "inside") { e.preventDefault(); openOutside(url); } });
+  w.webContents.setWindowOpenHandler(({ url }) => { if (whereTo(url, "open") === "inside") win.loadURL(url); else openOutside(url); return { action: "deny" }; });
+  w.webContents.on("will-navigate", (e, url) => { if (whereTo(url, "navigate") !== "inside") { e.preventDefault(); openOutside(url); } });
+  w.webContents.on("will-redirect", (e, url, _inPlace, isMainFrame) => { if (whereTo(url, "redirect", isMainFrame === false || e.isMainFrame === false ? false : true) !== "inside") { e.preventDefault(); openOutside(url); } });
 
   // NO INTERNET: a small page with "Try again" instead of a blank window.
-  win.webContents.on("did-fail-load", (_e, code, _desc, url, isMain) => {
-    if (isMain && code !== -3 /* cancelled */ && isInsideApp(url)) win.loadFile(path.join(__dirname, "offline.html"));
+  w.webContents.on("did-fail-load", (_e, code, _desc, url, isMain) => {
+    if (isMain && code !== -3 /* cancelled */ && isInsideApp(url)) w.loadFile(path.join(__dirname, "offline.html"));
   });
-  win.loadURL(pendingSignin ? HOME + "#gf_oauth=" + pendingSignin : HOME);
+  w.loadURL(pendingSignin ? HOME + "#gf_oauth=" + pendingSignin : HOME);
   pendingSignin = "";
+  return w;
 }
+/** Coder's window moved or resized: the voice view leaves its shading off it. */
+let coderMoveTimer = null;
+function coderMoved() {
+  clearTimeout(coderMoveTimer);
+  coderMoveTimer = setTimeout(() => toVoice("voice:coder", coderView()), 60);
+}
+/** What the voice view shows of Coder: the window's place (for the shading) or the logo, where, and its glow. */
+function coderView() {
+  const o = voiceWin && !voiceWin.isDestroyed() ? voiceWin.getBounds() : { x: 0, y: 0 };
+  const lv = CW.logoView(coderState);
+  const open = coderState === "open" && win && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+  const rect = open ? win.getBounds() : null;
+  const base = coderSaved || readState();
+  const logo = coderLogo || CW.logoAt(win && !win.isDestroyed() ? win.getNormalBounds() : CW.coderBounds(base, workAreas()));
+  return { state: coderState, glow: lv.glow, logo: lv.show ? { x: logo.x - o.x, y: logo.y - o.y } : null, rect: rect ? { x: rect.x - o.x, y: rect.y - o.y, width: rect.width, height: rect.height } : null };
+}
+/** – : Coder's window hides; Coder keeps working; its logo shows (green glow) at the window's corner. */
+function coderMinimize() {
+  if (!win || win.isDestroyed() || coderState !== "open") return;
+  coderSave();
+  coderLogo = CW.logoAt(win.getNormalBounds());
+  coderState = CW.next(coderState, "minimize"); runHidden = true;
+  win.hide();
+  toVoice("voice:coder", coderView()); trayUpdate();
+}
+/** ✕ : Coder stops. Its window is gone, the chats' runners and Coder's terminals and servers stop (as quitting does); the voice
+ *  view and the app stay, with the logo (red glow) where the window was. */
+function coderClose() {
+  if (win && !win.isDestroyed()) {
+    coderSave();
+    if (coderState === "open") coderLogo = CW.logoAt(win.getNormalBounds());
+  }
+  coderState = CW.next(coderState, "close"); runHidden = true;
+  try { if (localRun) localRun.stopAll(); } catch { /* stopped */ }
+  try { if (deskTools) deskTools.stopAll(); } catch { /* stopped */ }
+  try { if (paneTools) paneTools.closeAll(); } catch { /* closed */ }
+  const w = win; win = null;
+  if (w && !w.isDestroyed()) { try { w.destroy(); } catch { /* gone */ } }
+  toVoice("voice:coder", coderView()); trayUpdate();
+}
+/** Coder's window again: where the logo is (`at`, screen points) or where it was; made again when Coder was off. */
+function coderOpen(at) {
+  const base = coderSaved || readState();
+  const size = win && !win.isDestroyed() ? win.getNormalBounds() : { width: base.width, height: base.height };
+  const logo = at || coderLogo;
+  const b = logo ? CW.windowAtLogo(logo, size, workAreas()) : null;
+  coderState = CW.next(coderState, "open"); runHidden = false; coderLogo = null;
+  if (!win || win.isDestroyed()) createWindow(b || undefined);
+  else {
+    if (b && !win.isMaximized()) win.setBounds(b);
+    if (win.isMinimized()) win.restore();
+    win.show(); win.focus();
+    try { win.webContents.focus(); } catch { /* not yet */ }
+  }
+  toVoice("voice:coder", coderView()); trayUpdate();
+}
+const fromBar = (e) => !!win && !win.isDestroyed() && e.sender === win.coderBar.webContents;
+ipcMain.on("coderbar:min", (e) => { if (fromBar(e)) coderMinimize(); });
+ipcMain.on("coderbar:max", (e) => { if (!fromBar(e)) return; if (win.isMaximized()) win.unmaximize(); else win.maximize(); });
+ipcMain.on("coderbar:close", (e) => { if (fromBar(e)) coderClose(); });
 
 function buildMenu() {
   const mac = process.platform === "darwin";
@@ -95,12 +209,13 @@ function buildMenu() {
     ...(mac ? [{ label: app.name, submenu: [{ role: "about" }, checkItem, { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, ...quitItems()] }] : []),
     // (CMD+W CLOSES THE CHAT, not the window, 2026-12-15: the reference desktop app's "Cmd W Close session". The page takes the
     // key; closing the window moves to Cmd+Shift+W, Ctrl+Shift+W on Windows, as a browser's Close Window.)
-    { label: "File", submenu: [{ label: "New chat", accelerator: "CmdOrCtrl+N", click: () => win && win.loadURL(HOME) }, { type: "separator" }, ...(mac ? [{ role: "close", accelerator: "Cmd+Shift+W" }] : quitItems())] },
+    { label: "File", submenu: [{ label: "New chat", accelerator: "CmdOrCtrl+N", click: () => win && win.loadURL(HOME) }, { type: "separator" }, ...(mac ? [{ label: "Close Coder", accelerator: "Cmd+Shift+W", click: () => coderClose() }] : quitItems())] },
     // Copy, paste and the rest only work on a Mac when the menu has them.
     { role: "editMenu" },
-    { label: "View", submenu: [{ role: "reload" }, { type: "separator" }, { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] },
+    // (Coder's page is a view in its window since 2026-12-19, so these act on it by name.)
+    { label: "View", submenu: [{ label: "Reload", accelerator: "CmdOrCtrl+R", click: () => win && win.webContents.reload() }, { type: "separator" }, { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => win && win.webContents.setZoomLevel(0) }, { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => win && win.webContents.setZoomLevel(win.webContents.getZoomLevel() + 0.5) }, { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => win && win.webContents.setZoomLevel(win.webContents.getZoomLevel() - 0.5) }, { type: "separator" }, { label: "Toggle Full Screen", accelerator: mac ? "Ctrl+Cmd+F" : "F11", click: () => win && win.setFullScreen(!win.isFullScreen()) }] },
     { label: "History", submenu: [{ label: "Back", accelerator: mac ? "Cmd+[" : "Alt+Left", click: () => win && win.webContents.navigationHistory.canGoBack() && win.webContents.navigationHistory.goBack() }, { label: "Forward", accelerator: mac ? "Cmd+]" : "Alt+Right", click: () => win && win.webContents.navigationHistory.canGoForward() && win.webContents.navigationHistory.goForward() }] },
-    mac ? { role: "windowMenu" } : { label: "Window", submenu: [{ role: "minimize" }, { role: "close", accelerator: "Ctrl+Shift+W" }] },
+    mac ? { role: "windowMenu" } : { label: "Window", submenu: [{ label: "Minimize Coder", click: () => coderMinimize() }, { label: "Close Coder", accelerator: "Ctrl+Shift+W", click: () => coderClose() }] },
     { role: "help", submenu: [{ label: "Go Farther on the web", click: () => shell.openExternal(HOME) }, ...(mac ? [] : [checkItem])] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -181,16 +296,17 @@ let quitting = false;
 let runHidden = startedHidden(process.argv, (() => { try { return app.getLoginItemSettings(); } catch { return null; } })());
 let remoteCtl = null, tray = null;
 const rc = () => remoteCtl || (remoteCtl = makeRemote({ server: HOME.replace(/\/+$/, ""), file: path.join(app.getPath("userData"), "remote.json"), local: loc(), computer: os.hostname().replace(/\.local$/, ""), version: app.getVersion(), hidden: () => runHidden }));
-function showWin() { runHidden = false; if (!win) createWindow(); else { win.show(); win.focus(); } trayUpdate(); }
+/** Coder's window to the front (made again if it was off). The voice view is always up. */
+function showWin() { voiceShow(); coderOpen(); }
+/** The tray or menu bar icon (always there: the voice view is the app, 2026-12-19): Open Go Farther (the voice view), Open
+ *  Coder, Quit Go Farther. */
 function trayUpdate() {
   const n = remoteCtl ? remoteCtl.connectedCount() : 0;
   const rcOn = !!n && rc().settings().keepRunning;
-  // (VOICE MODE, 2026-12-17: its key needs the app running, so the tray or menu bar icon stays while it is on.)
-  const vOn = voiceKeeps();
-  if (!rcOn && !vOn) { if (tray) { tray.destroy(); tray = null; } return; }
-  if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "build", "icon.png")).resize({ width: 16, height: 16 })); tray.on("click", showWin); }
-  tray.setToolTip(rcOn ? "Go Farther · Remote Control is on (" + n + (n === 1 ? " chat" : " chats") + ")" : "Go Farther · Voice mode is on (" + voiceKeyLabel() + ")");
-  tray.setContextMenu(Menu.buildFromTemplate([...(rcOn ? [{ label: "Remote Control is on", enabled: false }] : []), ...(vOn ? [{ label: "Voice mode (" + voiceKeyLabel() + ")", click: () => voiceToggle() }] : []), { label: "Open Go Farther", click: showWin }, { type: "separator" }, ...quitItems()]));
+  if (!app.isReady()) return;
+  if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "build", "icon.png")).resize({ width: 16, height: 16 })); tray.on("click", () => voiceShow()); }
+  tray.setToolTip(rcOn ? "Go Farther · Remote Control is on (" + n + (n === 1 ? " chat" : " chats") + ")" : "Go Farther");
+  tray.setContextMenu(Menu.buildFromTemplate([...(rcOn ? [{ label: "Remote Control is on", enabled: false }] : []), { label: "Open Go Farther", click: () => voiceShow() }, { label: "Open Coder", click: () => showWin() }, { type: "separator" }, ...quitItems("Quit Go Farther")]));
 }
 // LET MY PHONE OPEN THE APP (2026-12-10; launcher-setup.js, launcher/launcher.js): the open-the-app helper, off by default.
 let launcherCtl = null;
@@ -198,8 +314,9 @@ const launcher = () => launcherCtl || (launcherCtl = makeLauncherSetup({ server:
   script: app.isPackaged ? path.join(process.resourcesPath, "launcher", "launcher.js") : path.join(__dirname, "launcher", "launcher.js"),
   appArgs: app.isPackaged ? ["--hidden"] : [app.getAppPath(), "--hidden"], computer: os.hostname().replace(/\.local$/, ""), local: loc() }));
 /** "Quit", and with the helper on, "Quit and stop the helper" (it is removed; the phone can't open the app until it is turned on again). */
-function quitItems() {
+function quitItems(label = "") {
   const quit = { label: "Quit", accelerator: "CmdOrCtrl+Q", click: () => { quitting = true; app.quit(); } };
+  if (label) quit.label = label; // ("Quit Go Farther" in the tray, 2026-12-19)
   if (!launcher().isOn()) return [quit];
   return [quit, { label: "Quit and stop the helper", click: () => { launcher().removeLocal(); rc().setSettings({ launcherRevoke: true }); quitting = true; app.quit(); } }];
 }
@@ -290,10 +407,10 @@ const sendPage = (ch, m) => {
   if (ch === "desk:term" && m && termWins.has(m.id)) { const w = termWins.get(m.id); if (!w.isDestroyed()) w.webContents.send("termwin:data", m); return; }
   if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send(ch, m);
 };
-const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win : null), desk: desk(), send: sendPage }));
+const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win.paneHost : null), desk: desk(), send: sendPage }));
 const desk = () => deskTools || (deskTools = makeDesk({ folders: fold(), openPath: (f) => shell.openPath(f), send: sendPage,
   openWindow: async (url, folder) => { await pane().load(folder, url); },
-  confirmSite: async (host) => (await dialog.showMessageBox(win, { type: "question", message: "Open " + host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0 }));
+  confirmSite: async (host) => (await msgBox({ type: "question", message: "Open " + host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0 }));
 ipcMain.handle("desk:apps", allowed(() => desk().apps()));
 // THE CHANGES AND FILES PANES (2026-12-11; desk-files.js): the folder's files, one file's text, its git changes. Writes only through fileWrite.
 let deskFiles = null;
@@ -362,7 +479,7 @@ ipcMain.handle("desk:paneClear", allowed(() => pane().clearData()));
 // (Select an element in the Browser, Cmd/Ctrl+Shift+S: the page waits for the person's click in the pane, or Esc.)
 ipcMain.handle("desk:panePick", allowed((o) => { const f = String((o && o.folder) || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); const chat = String((o && o.chat) || ""); return o && o.cancel === true ? pane().pickCancel({ folder: f, chat }) : pane().pick({ folder: f, chat }); }));
 // A NOTIFICATION CLICKED: the window comes to the front (the page opens the chat).
-ipcMain.handle("desk:focus", allowed(() => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } return true; }));
+ipcMain.handle("desk:focus", allowed(() => { coderOpen(); return true; }));
 app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (sched) sched.stop(); if (awakeCtl) awakeCtl.stop(); if (deskTools) deskTools.stopAll(); if (paneTools) paneTools.closeAll(); });
 // LOCAL SCHEDULED TASKS (2026-12-02; scheduled.js): checked every minute while the app is open, from when the page is ready
 // to start runs; again when the computer wakes (missed runs). A due run goes to gofarther.dev's own page, which starts it as
@@ -402,7 +519,8 @@ ipcMain.handle("sched:event", allowed((o) => sc().fireEvent(o || {})));
 // reads the state and starts the download; on an unsigned Mac the item opens the download page instead (Squirrel.Mac
 // needs a signed app). Only in the packaged app. Changes go only to gofarther.dev's own page.
 let updater = null;
-const sendStatus = (s) => { if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send("update:status", s); };
+// (UPDATES BELONG TO GO FARTHER, owner 2026-12-19: shown in the voice view's menu, no longer on Coder's page.)
+const sendStatus = (s) => toVoice("voice:update", s);
 function upd() {
   if (updater || !app.isPackaged) return updater;
   const { autoUpdater } = require("electron-updater");
@@ -412,10 +530,12 @@ async function checkFromMenu() {
   const u = upd();
   const s = u ? await u.check() : { state: "none" };
   const msg = s.state === "none" ? "Go Farther is up to date (" + app.getVersion() + ")." : "Go Farther " + (s.version || "") + " is available.";
-  if (win) dialog.showMessageBox(win, { type: "info", message: msg, buttons: s.state === "available" ? ["Download update", "Later"] : ["OK"] }).then((r) => { if (s.state === "available" && r.response === 0) u.install(); });
+  msgBox({ type: "info", message: msg, buttons: s.state === "available" ? ["Download update", "Later"] : ["OK"] }).then((r) => { if (s.state === "available" && r.response === 0) u.install(); });
 }
-ipcMain.handle("update:status", allowed(() => (upd() ? upd().status() : { state: "none" })));
-ipcMain.handle("update:install", allowed(() => (upd() ? upd().install() : { state: "none" })));
+const updateStatus = () => (upd() ? upd().status() : updateFake || { state: "none" });
+// (GOFARTHER_FAKE_UPDATE=available|downloading|ready: the update panel shown with a made-up status, for pictures of it in an
+//  unpackaged app; nothing is downloaded.)
+const updateFake = !app.isPackaged && /^(available|downloading|ready)$/.test(process.env.GOFARTHER_FAKE_UPDATE || "") ? { state: process.env.GOFARTHER_FAKE_UPDATE, version: "0.1.99", percent: 45, manual: false } : null;
 
 app.whenReady().then(() => {
   // ONLY WHAT THE SITE NEEDS: notifications, copying, and the microphone for voice dictation on gofarther.dev's own page
@@ -423,12 +543,18 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((wc, permission, done, details) => done(mayAllow(permission, details, wc, details && details.requestingUrl)));
   session.defaultSession.setPermissionCheckHandler((wc, permission, origin, details) => permission !== "media" || mayCheckMedia(details, wc, origin));
   buildMenu();
+  // (THE VOICE VIEW IS THE APP, owner 2026-12-19: it opens at the start and stays; Coder's window opens in it, bottom right.
+  //  Started hidden at login: Coder runs hidden, its logo showing.)
+  if (runHidden) { coderState = "min"; }
   createWindow();
+  voiceShow();
+  trayUpdate();
   if (upd()) upd().start();
   awake();
   // (The computer woke: each task's missed runs are looked for, scheduled.js.)
   powerMonitor.on("resume", () => { if (sched) sched.woke(); });
-  app.on("activate", () => { if (!win) createWindow(); else if (runHidden && !win.isVisible()) showWin(); });
+  // (The Dock or taskbar: the voice view, as it was; Coder stays as the person left it.)
+  app.on("activate", () => { voiceShow(); if (coderState === "open" && win && !win.isDestroyed() && !win.isVisible()) win.show(); });
 });
 // THE SIGN-IN COMES BACK (2026-12-11): gofarther://signin?id=… from the computer's browser. Only that exact form is read; the
 // page then takes the sign-in with the secret it kept (coder-oauth.mjs), so a link from anywhere else signs nobody in.
@@ -438,28 +564,31 @@ let pendingSignin = "";
 function signinBack(raw) {
   const id = signinIdOf(raw);
   if (!id) return;
-  if (!win) { pendingSignin = id; return; }
+  // (Coder closed with ✕ meanwhile: it opens again, with the sign-in. 2026-12-19.)
+  if (!win) { pendingSignin = id; if (app.isReady()) showWin(); return; }
   win.loadURL(HOME + "#gf_oauth=" + id);
   showWin();
 }
 app.on("open-url", (e, url) => { e.preventDefault(); signinBack(url); });
 const firstLink = process.argv.find((a) => String(a).startsWith("gofarther://"));
 if (firstLink) pendingSignin = signinIdOf(firstLink);
-app.on("second-instance", (_e, argv) => { const link = (argv || []).find((a) => String(a).startsWith("gofarther://")); if (link) signinBack(link); if (win) { if (win.isMinimized()) win.restore(); showWin(); } });
+app.on("second-instance", (_e, argv) => { const link = (argv || []).find((a) => String(a).startsWith("gofarther://")); if (link) signinBack(link); voiceShow(); if (coderState === "open" && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+// (The voice view is always up, so this happens only while quitting.)
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 // No other window or frame may load anything but the app and GitHub's sign-in.
 app.on("web-contents-created", (_e, wc) => {
   wc.on("will-attach-webview", (e) => e.preventDefault());
 });
 
-// ── VOICE MODE FROM ANYWHERE ON THE COMPUTER (owner, 2026-12-17; voice.js, voice-key.js, voice-tools.js, voice-board.js) ──
-// The voice key opens a black sound wave above the Dock; the person talks. ONE CHAT AT A TIME (owner, 2026-12-17, like Grok
+// ── VOICE MODE (owner, 2026-12-17; voice.js, voice-tools.js, voice-board.js) ──
+// THE VOICE VIEW IS THE APP (owner, 2026-12-19): it opens when Go Farther starts and stays up (no voice key any more; Esc
+// doesn't close it); its ✕ at the top right quits Go Farther. A black sound wave above the Dock; the person talks. ONE CHAT AT A TIME (owner, 2026-12-17, like Grok
 // Bot's voice chat): the voice talks in the chat picked above the wave ("Talking in <chat>"): the chat open in the window when
 // the bubble opens, or New chat. Everything said goes to that chat and its answers and approvals are read back; another chat
 // is only announced when it needs the person ("<chat> needs you · Switch ⌘N"). The bubble stays up until the person closes it.
 // The talk itself never goes into a chat (owner, 2026-12-17: "keep the transcript but that doesn't go into the actual chat"):
 // only the person's requests sent with send_to_chat, and Coder's own answers, are in it; the Transcript stays the voice's own.
-let voiceStore = null, voiceTxStore = null, voiceWin = null, voiceOpen = false, voiceOpenedAt = 0, voiceNote = "", voicePick = null, voiceKeyCtl = null, voiceKeyNow = { using: "", why: "" }, voiceOpenChat = "";
+let voiceStore = null, voiceTxStore = null, voiceWin = null, voiceOpen = false, voiceOpenedAt = 0, voiceNote = "", voicePick = null, voiceOpenChat = "";
 let voiceTarget = { chat: "", title: "", folder: "", status: "" }, voiceChats = [], voiceReady = Promise.resolve(), voiceAlertNow = "";
 const voiceSet = () => voiceStore || (voiceStore = V.makeSettings(path.join(app.getPath("userData"), "voice.json")));
 const voiceTx = () => voiceTxStore || (voiceTxStore = V.makeTranscriptStore(path.join(app.getPath("userData"), "voice-transcript.json")));
@@ -555,6 +684,8 @@ async function voiceAppTool(name, a) {
     voiceReports.mute(a.chat); voiceAlertPush();
     return { ok: true, muted: (voiceChats.find((c) => c.chat === a.chat) || {}).title || a.chat, until: "the voice is closed" };
   }
+  // (Coder's window again, after the person said yes: 2026-12-19, voice-tools.js open_coder.)
+  if (name === "open_coder") { const was = coderState; coderOpen(); return { ok: true, was: was === "open" ? "Coder was already open." : "Coder is open again." }; }
   if (name === "change_settings") {
     const cur = await voicePickFor(voiceTarget.chat), models = voiceModels();
     const m = a.model ? models.find((x) => x.id === a.model || String(x.name).toLowerCase().startsWith(String(a.model).toLowerCase())) : models.find((x) => x.id === cur.model) || models[0];
@@ -576,6 +707,8 @@ const voiceTools = VT.makeVoiceTools({
   match: async (q) => { await voiceRecent(); return VB.matchChat(voiceChats, q, voiceTarget.chat || voiceOpenChat); },
   target: () => voiceTarget.chat,
   app: voiceAppTool,
+  // (Coder off, 2026-12-19: what needs it answers "Coder is off. Ask the person if they want it opened.")
+  coderOff: () => coderState === "off",
   // (Computer control, 2026-12-17: computer-tools.js; refused when the setting is None.)
   computer: (name, args) => voiceComputer()(name, args, { personSpokeAt: voiceHeardAt }),
 });
@@ -590,23 +723,6 @@ function voiceContext(history, { resume = false } = {}) {
   const talk = resume || !history ? { summary: "", recent: "" } : VB.compactHistory(history);
   return ["Status board of the chats (needs you first; you only act in the one you are talking in):\n" + board, mem, past ? "Earlier voice talks (newest first):\n" + past : "", talk.summary, talk.recent ? "The talk so far (latest last):\n" + talk.recent : ""].filter(Boolean).join("\n\n");
 }
-const voiceKeeps = () => !quitting && voiceSet().get().enabled && !!voiceKeyNow.using;
-function voiceKeyLabel() { const u = voiceKeyNow.using; return u === "doubleShift" ? "Double Shift" : u === "custom" ? voiceSet().get().custom : comboLabel(); }
-const voiceKey = () => voiceKeyCtl || (voiceKeyCtl = makeVoiceKey({
-  loadHook: () => hookHub,
-  globalShortcut,
-  trusted: () => { try { return systemPreferences.isTrustedAccessibilityClient(false); } catch { return false; } },
-  // (The same key stops computer control while it works: Skydive rule 5. 2026-12-17.)
-  onToggle: () => { if (computerKeyStops()) return; voiceToggle(); },
-  // (While the voice uses the screen, Esc twice stops that first (computer control's own Esc twice), never the voice too.)
-  onEscape: () => { const h = compCtl && compCtl.holder(); if (h && h.who === "voice") return; if (voiceOpen) voiceClose(); },
-  // (ON BY DEFAULT, owner 2026-12-17: no prompt and no notice when the app starts. On a Mac the Accessibility question comes the
-  // first time voice mode is opened, with a short explanation first (voiceAccessAsk); until then the fallback key works.)
-  onFallback: (why) => { voiceNote = why + " Using " + comboLabel() + " for now; Settings, General can turn Double Shift on."; },
-}));
-/** On a Mac without the permission: whether the bubble explains and asks for it (once, the first time it is needed). */
-const voiceAccessAsk = () => { const s = voiceSet().get(); return process.platform === "darwin" && s.enabled && s.key === "doubleShift" && voiceKeyNow.using !== "doubleShift" && !s.askedAccess && !voiceAccess(); };
-function voiceApplyKey() { const s = voiceSet().get(); try { voiceKeyNow = voiceKey().apply({ enabled: s.enabled, choice: s.key, custom: s.custom }); } catch (e) { voiceKeyNow = { using: "", why: String((e && e.message) || e) }; } trayUpdate(); return voiceKeyNow; }
 function voiceWindow() {
   if (voiceWin && !voiceWin.isDestroyed()) return voiceWin;
   voiceWin = new BrowserWindow(V.overlayOptions(V.overlayBounds(screen), path.join(__dirname, "voice-preload.js")));
@@ -619,11 +735,14 @@ function voiceWindow() {
   wc.on("will-navigate", (e) => e.preventDefault());
   wc.setWindowOpenHandler(() => ({ action: "deny" }));
   voiceWin.loadFile(path.join(__dirname, "voice.html"));
+  // (The voice view is the app: only quitting closes it, 2026-12-19.)
+  voiceWin.on("close", (e) => { if (!quitting) e.preventDefault(); });
   voiceWin.on("closed", () => { voiceWin = null; voiceOpen = false; });
   return voiceWin;
 }
 function voiceShow() {
   const w = voiceWindow();
+  if (voiceOpen) { if (!w.isVisible()) w.showInactive(); return; }
   voiceOpen = true; voiceOpenedAt = Date.now();
   // (WHICH CHAT: the one open in the window, or New chat. Ready before the overlay asks for its state.)
   voiceReady = voiceRecent().then(() => voiceSetTarget(voiceOpenChat && voiceChats.some((c) => c.chat === voiceOpenChat) ? voiceOpenChat : "")).catch(() => null);
@@ -631,28 +750,9 @@ function voiceShow() {
   w.setIgnoreMouseEvents(true, { forward: true });
   const go = () => { if (!voiceOpen) return; w.showInactive(); w.webContents.send("voice:opened", {}); };
   if (w.webContents.isLoading()) w.webContents.once("did-finish-load", go); else go();
-  voiceKey().escape(true);
 }
-function voiceClose() {
-  if (!voiceWin || !voiceOpen) return;
-  voiceOpen = false; voiceKey().escape(false);
-  // (The voice lets go of the computer, and its answers about apps end with the talk.)
-  if (compCtl) compCtl.forget("voice");
-  voiceWin.webContents.send("voice:closing", {});
-  voiceWin.setIgnoreMouseEvents(true, { forward: true });
-  // (Mutes last until the bubble closes; the sidebar stops saying "Voice chat in progress".)
-  voiceReports.unmuteAll(); voiceAlertNow = "";
-  voicePage.ask("target", { chat: "" }).catch(() => null);
-  // (THE TALK'S SHORT SUMMARY, kept for later talks in the voice's own store, once the overlay saved its last lines. Nothing
-  // of the talk is written into a chat: owner, 2026-12-17.)
-  const since = voiceOpenedAt;
-  setTimeout(() => {
-    const h = voiceTx().get().filter((x) => !(x.at < since));
-    voicePast().add(VB.pastSummary(h));
-    if (voiceWin && !voiceOpen) voiceWin.hide();
-  }, 600);
-}
-function voiceToggle() { if (voiceOpen) voiceClose(); else voiceShow(); }
+// (QUITTING: the talk's short summary is kept at once; there is no wait for the bubble to close.)
+app.on("before-quit", () => { if (!voiceOpen) return; voiceOpen = false; try { const since = voiceOpenedAt; voicePast().add(VB.pastSummary(voiceTx().get().filter((x) => !(x.at < since)))); } catch { /* not kept */ } });
 const fromVoice = (e) => !!voiceWin && !voiceWin.isDestroyed() && e.sender === voiceWin.webContents;
 const voiceOnly = (f) => (e, arg) => { if (!fromVoice(e)) throw new Error("not allowed"); return f(arg || {}); };
 const toVoice = (ch, v) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.webContents.send(ch, v); };
@@ -685,14 +785,20 @@ async function voiceTake() { const out = []; for (const l of voiceReports.take()
 // (The overlay's asks.)
 ipcMain.handle("voice:state", voiceOnly(async () => {
   await voiceReady;
-  const ask = voiceAccessAsk();
-  return { settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...(compSet().get().mode !== "none" ? VOICE_COMPUTER_DEFS : []), ...VT.XAI_TOOLS], pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: ask ? "" : voiceNote, access: ask ? { ask: true } : null, mac: process.platform === "darwin" };
+  return { settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...(compSet().get().mode !== "none" ? VOICE_COMPUTER_DEFS : []), ...VT.XAI_TOOLS], pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: voiceNote, mac: process.platform === "darwin", coder: coderView(), update: updateStatus() };
 }));
 ipcMain.handle("voice:set", voiceOnly((o) => voiceSet().set(o)));
 // (A paid line only while the bubble is open: a token asked after it closed, or that arrives after, is refused. Audit 2026-12-18.)
 const VOICE_CLOSED = { error: "Voice mode is closed." };
+const VOICE_CODER_OFF = "Coder is off. Click its logo to open it, then talk.";
+/** Coder's page is up (its sign-in gives the voice its token). */
+const pageReady = () => !!win && !win.isDestroyed() && !win.webContents.isLoading() && isAppRoute(win.webContents.getURL());
 ipcMain.handle("voice:token", voiceOnly(async (o) => {
   if (!voiceOpen) return VOICE_CLOSED;
+  // (2026-12-19: the voice view opens with the app, before Coder's page has loaded: it waits for the page, up to 15 s. While
+  //  Coder is off there is no page and so no token: said plainly.)
+  for (let i = 0; i < 60 && coderState !== "off" && !pageReady(); i++) await new Promise((r) => setTimeout(r, 250));
+  if (coderState === "off") return { error: VOICE_CODER_OFF };
   const t = await voicePage.ask("session", { model: voiceSet().get().voiceModel });
   if (!voiceOpen) return VOICE_CLOSED;
   // (No internet, 2026-12-18: said as such, not as a sign-in problem.)
@@ -712,18 +818,21 @@ ipcMain.handle("voice:switch", voiceOnly((o) => voiceSetTarget(String(o.chat || 
 ipcMain.handle("voice:reports", voiceOnly(() => voiceTake()));
 ipcMain.handle("voice:history", voiceOnly(() => voiceTx().get()));
 ipcMain.handle("voice:saveHistory", (e, h) => { if (!fromVoice(e)) throw new Error("not allowed"); return voiceTx().save(h); });
-// (The Accessibility question for Double Shift, asked from the bubble with its short explanation: once.)
-ipcMain.handle("voice:accessAnswer", voiceOnly((o) => { voiceSet().set({ askedAccess: true }); if (o.allow === true) { try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* not on this system */ } setTimeout(voiceApplyKey, 4000); } return { ok: true }; }));
 ipcMain.on("voice:interactive", (e, yes) => { if (fromVoice(e)) voiceWin.setIgnoreMouseEvents(!yes, { forward: true }); });
-ipcMain.on("voice:close", (e) => { if (fromVoice(e)) voiceClose(); });
+// (THE VOICE VIEW'S ✕, owner 2026-12-19: quits Go Farther at once, the voice and Coder, with no question. The usual clean-up runs
+//  in before-quit; `quitting` first, so nothing hides itself instead of closing.)
+ipcMain.on("voice:quit", (e) => { if (fromVoice(e)) { quitting = true; app.quit(); } });
+// (Coder's logo in the voice view: a click opens Coder where the logo is; a drag moves it. Overlay points → screen points.)
+const voicePoint = (o) => { const b = voiceWin && !voiceWin.isDestroyed() ? voiceWin.getBounds() : { x: 0, y: 0 }; const x = Number(o && o.x), y = Number(o && o.y); return Number.isFinite(x) && Number.isFinite(y) ? { x: Math.round(b.x + x), y: Math.round(b.y + y) } : null; };
+ipcMain.on("voice:coderOpen", (e, o) => { if (fromVoice(e)) coderOpen(voicePoint(o) || undefined); });
+ipcMain.on("voice:coderLogo", (e, o) => { if (fromVoice(e)) { const p = voicePoint(o); if (p) coderLogo = p; } });
+// (Updates in the voice view's menu: Download, Download from the website, or Restart to update; updater.js does the rest.)
+ipcMain.handle("voice:updateInstall", voiceOnly(() => (upd() ? upd().install() : updateStatus())));
 // (The page's side: its Settings, its answers, and the chats' states.)
-const voiceAccess = () => process.platform !== "darwin" || (() => { try { return systemPreferences.isTrustedAccessibilityClient(false); } catch { return false; } })();
-const voiceView = () => ({ ...voiceSet().get(), using: voiceKeyNow.using, why: voiceKeyNow.why || "", platform: process.platform, comboLabel: comboLabel(), access: voiceAccess() });
+const voiceView = () => ({ ...voiceSet().get(), platform: process.platform });
 ipcMain.handle("voice:settings", allowed(() => voiceView()));
-ipcMain.handle("voice:setSettings", allowed((o) => { const r = voiceSet().set(o || {}); if (r.error) return { ...voiceView(), error: r.error }; voiceApplyKey(); toVoice("voice:settings", voiceSet().get()); if (!r.enabled) voiceClose(); return voiceView(); }));
-ipcMain.handle("voice:askAccess", allowed(() => { try { if (process.platform === "darwin") systemPreferences.isTrustedAccessibilityClient(true); } catch { /* not on this system */ } setTimeout(voiceApplyKey, 4000); return voiceView(); }));
+ipcMain.handle("voice:setSettings", allowed((o) => { const r = voiceSet().set(o || {}); if (r.error) return { ...voiceView(), error: r.error }; toVoice("voice:settings", voiceSet().get()); return voiceView(); }));
 ipcMain.handle("voice:showWin", allowed(() => { showWin(); return true; }));
-ipcMain.handle("voice:toggle", allowed(() => { voiceToggle(); return { open: voiceOpen }; }));
 ipcMain.handle("voice:reply", allowed((o) => voicePage.reply(o && o.id, o && o.value)));
 ipcMain.handle("voice:event", allowed((o) => {
   if (!o || typeof o !== "object") return false;
@@ -741,15 +850,13 @@ ipcMain.handle("voice:event", allowed((o) => {
   }
   return false;
 }));
-app.whenReady().then(() => { voiceApplyKey(); });
-app.on("will-quit", () => { try { if (voiceKeyCtl) voiceKeyCtl.stop(); } catch { /* gone */ } });
 
 // ── COMPUTER CONTROL (owner, 2026-12-17; computer.js, computer-run.js, computer-native.js, computer-shot.js, computer-tools.js) ──
 // The voice can see the screen and use the mouse and keyboard in the person's apps, as the setting allows (App access: None,
 // Limited or Full, kept with the account; the page hands it here). Only the voice since 2026-12-19 (the owner: "Computer use
 // (the screen) belongs to the voice only"): a chat's step is refused, computerForChat. One at a time;
 // while it works a glowing border and a tag show over everything (computer-overlay.html); the person moving the mouse pauses it;
-// Esc twice, the voice key or the tag's Stop stops it.
+// Esc twice or the tag's Stop stops it.
 const hookHub = makeHookHub(() => require("uiohook-napi"));
 let compStore = null, compCtl = null, compWin = null, compHelper = null, compNative = null, compWatching = false, compCount = 0, voiceComp = null;
 const compCounts = new Map();
@@ -800,13 +907,11 @@ function comp() {
     isSelf: isGoFarther,
     // (Every window of Go Farther a person sees, covered in each frame: the main one, a popped-out terminal, a security-key
     // window. Not the overlay or the voice's dark layer: they cover the whole screen and are left out by content protection.)
-    selfRects: () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w !== compWin && w !== voiceWin && w !== compHelper && w.isVisible() && !w.isMinimized()).map((w) => w.getBounds()),
+    selfRects: () => BaseWindow.getAllWindows().filter((w) => !w.isDestroyed() && w !== compWin && w !== voiceWin && w !== compHelper && w.isVisible() && !w.isMinimized()).map((w) => w.getBounds()),
   });
   return compCtl;
 }
 const voiceComputer = () => voiceComp || (voiceComp = makeVoiceComputer(comp()));
-/** The voice key while computer control works: it stops it instead (true), and voice mode is not opened. */
-function computerKeyStops() { return !!compCtl && !!compCtl.holder() && compCtl.stop(); }
 // (The person's mouse and Esc, watched only while computer control works.)
 const compMove = (e) => { if (!compCtl || !e) return; const p = process.platform === "win32" && typeof screen.screenToDipPoint === "function" ? screen.screenToDipPoint({ x: e.x, y: e.y }) : { x: e.x, y: e.y }; compCtl.mouse(p.x, p.y, Date.now(), false); };
 const compClick = () => { if (compCtl) compCtl.mouse(NaN, NaN, Date.now(), true); };
@@ -818,7 +923,7 @@ function compWatch(on) {
     if (on) { h.on("mousemove", compMove); h.on("mousedown", compClick); h.on("keydown", compKey); h.start(); }
     else { h.removeListener("mousemove", compMove); h.removeListener("mousedown", compClick); h.removeListener("keydown", compKey); h.stop(); }
     compWatching = on;
-  } catch { compWatching = false; /* no watcher: the tag's Stop and the voice key still stop it */ }
+  } catch { compWatching = false; /* no watcher: the tag's Stop still stops it */ }
 }
 /**
  * A LOCAL CHAT'S COMPUTER STEP, from its runner (local.js "computer"): REFUSED since 2026-12-19 (the owner: "a Coder chat can't

@@ -42,6 +42,8 @@
   const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7c2 0 3.7.7 5.1 1.6M22 12s-3.6 7-10 7c-2 0-3.7-.7-5.1-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>';
   const SCREEN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
+  // (The update icon, owner 2026-12-19: an arrow down to a line; a small dot on it.)
+  const UPD_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
   const MODE_NAME = { manual: "Manual", plan: "Plan", auto: "Auto" };
   const EFFORT_NAME = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high" };
 
@@ -52,13 +54,15 @@
     level: 0, aiLevel: 0, aiBusy: false, calls: 0, callsInResponse: false,
     // (One chat at a time: the picked chat ("" is New chat), the Recent list, the other chat that needs the person, the words
     // the voice should hear right, the picked chat's messages to seed, xAI's conversation for resuming, alerts said this time.)
-    target: { chat: "", title: "" }, chats: [], alert: null, terms: [], items: [], conv: null, said: new Set(), force: [], access: null, mac: true, openedAt: 0,
+    target: { chat: "", title: "" }, chats: [], alert: null, terms: [], items: [], conv: null, said: new Set(), force: [], mac: true, openedAt: 0,
     // (Talked over: the answer being made, the force_message lines' items and responses, the answers cut and what of them
     // was heard, the responses whose late audio is dropped, and each answer's words so far.)
     resp: "", forced: new Set(), forcedResp: new Set(), forceNext: 0, cut: new Map(), dropResp: new Set(), dropAnon: false, tx: new Map(),
     // (The one check-in: Coder is working on what the voice sent it; response.create sent and not yet started; the person
     // talking on xAI's side; they talked since the last answer started; the check-in answer expected after the idle event.)
     coderBusy: false, progN: 0, asked: 0, inSpeech: false, spokeSinceDone: false, expectIdle: 0,
+    // (Coder in the voice view, 2026-12-19: its state, its logo's place and glow, its window's place; the app's update.)
+    coder: { state: "open", glow: "", logo: null, rect: null }, update: { state: "none" },
   };
 
   // ── DRAWING ──
@@ -85,7 +89,19 @@
   // (or clicking it) opens that row's own panel beside the first one. Leaving the menu closes both; a click keeps them
   // (another click, or Esc, closes). The microphone and the Transcript are at the bottom, left of the wave; the chat's
   // model, effort and mode at the bottom right, "Talking in" above them.
-  const RAIL_PANELS = new Set(["voice"]);
+  const RAIL_PANELS = new Set(["voice", "update"]);
+  /** Whether there is an update to show (the icon shows only then). */
+  const hasUpdate = () => !!S.update && ["available", "downloading", "ready"].includes(S.update.state);
+  /** THE UPDATE PANEL (owner, 2026-12-19: updates belong to Go Farther): "Go Farther <version> is ready", then Download (or
+   *  Download from the website on an unsigned Mac), "Downloading… 45%", or Restart to update. */
+  function updatePanel() {
+    const u = S.update || {};
+    const head = '<div class="uh">Go Farther ' + esc(u.version || "") + " is ready</div>";
+    const act = u.state === "downloading" ? '<div class="ub busy" role="status">Downloading\u2026 ' + Math.max(0, Math.min(100, Math.round(Number(u.percent) || 0))) + "%</div>"
+      : u.state === "ready" ? '<div class="ub" role="menuitem" data-upd>Restart to update</div>'
+      : '<div class="ub" role="menuitem" data-upd>' + (u.manual ? "Download from the website" : "Download") + "</div>";
+    return '<div class="rp rs" data-panel="update" role="menu" aria-label="Update">' + head + act + "</div>";
+  }
   const SUBS = ["voice", "speed", "volume"];
   const railBtn = (id, icon, label, on = false, extra = "") => '<button type="button" class="rb' + (on ? " on" : "") + (S.pin === id ? " pin" : "") + extra + '" data-rail="' + id + '" title="' + esc(label) + '" aria-label="' + esc(label) + '"' + (RAIL_PANELS.has(id) ? ' aria-haspopup="true" aria-expanded="' + ((S.pin || S.hov) === id) + '"' : ' aria-pressed="' + on + '"') + ">" + icon + "</button>";
   const subValue = (id) => id === "voice" ? L.voiceName(S.settings.voice) : id === "speed" ? L.clampSpeed(S.settings.speed).toFixed(1) + "\u00d7" : L.clampVolume(S.settings.volume) + "%";
@@ -93,6 +109,7 @@
   function railPanel(vm) {
     const id = S.pin || S.hov;
     if (!RAIL_PANELS.has(id) || S.hide) return "";
+    if (id === "update") return hasUpdate() ? updatePanel() : "";
     const rows = SUBS.map((k) => '<div class="rw' + (S.sub === k ? " on" : "") + '" role="menuitem" aria-haspopup="true" aria-expanded="' + (S.sub === k) + '" data-sub="' + k + '"><span class="nm">' + SUB_NAME[k] + '</span><span class="v">' + esc(subValue(k)) + "</span>" + GT + "</div>").join("");
     return '<div class="rp rs" data-panel="main" role="menu" aria-label="Voice">' + rows + "</div>" + subPanel(vm);
   }
@@ -114,6 +131,7 @@
       // (SCREEN CONTROL, owner 2026-12-18: on, the voice uses the screen itself instead of handing the job to the chat. Shown only
       //  while computer control is on; off at each opening.)
       (screenTools() ? railBtn("screen", SCREEN, "Screen control", S.screen, "") : "") +
+      (hasUpdate() ? railBtn("update", UPD_IC + "<i></i>", "Update", false, " upd") : "") +
       "</div>" + railPanel(vm);
     fitPanel();
   }
@@ -198,6 +216,50 @@
   };
   document.addEventListener("pointerup", eyeUp);
   document.addEventListener("pointercancel", eyeUp);
+  // CODER IN THE VOICE VIEW (owner, 2026-12-19; coder-window.js): while Coder's window shows, the shading leaves a hole where it
+  // is; while it is hidden (–) or off (✕), its logo shows where the window was, glowing green or red. A click on the logo opens
+  // Coder there; a drag moves the logo anywhere (a press without moving is a click), and Coder opens where it was left.
+  const CWL = window.CoderWindow;
+  let logoDrag = null, logoAt = null;
+  function drawCoder() {
+    const c = S.coder || {}, lg = $("clogo"); if (!lg) return;
+    const r = c.state === "open" && c.rect;
+    document.body.classList.toggle("chole", !!r);
+    if (r) { const st = document.body.style; st.setProperty("--cx", r.x + "px"); st.setProperty("--cy", r.y + "px"); st.setProperty("--cw", r.width + "px"); st.setProperty("--ch", r.height + "px"); }
+    // (Coder's window over the top-right corner, maximized say: the ✕ that quits moves down below Coder's bar, so Coder's own ✕
+    //  is never under it.)
+    const q = $("quit");
+    if (q) q.style.top = r && r.x + r.width > window.innerWidth - 60 && r.y < 60 ? Math.round(r.y + CWL.BAR_H + 12) + "px" : "";
+    const v = CWL.logoView(c.state);
+    lg.hidden = !v.show || !c.logo;
+    lg.classList.toggle("green", v.glow === "green"); lg.classList.toggle("red", v.glow === "red");
+    lg.title = c.state === "off" ? "Open Coder (it's off)" : "Open Coder";
+    lg.setAttribute("aria-label", lg.title);
+    if (!lg.hidden && !logoDrag) { logoAt = CWL.clampLogo(c.logo, window.innerWidth, window.innerHeight); lg.style.left = logoAt.x + "px"; lg.style.top = logoAt.y + "px"; }
+  }
+  document.addEventListener("pointerdown", (e) => {
+    const lg = e.target && e.target.closest && e.target.closest("#clogo");
+    if (!lg || e.button !== 0 || !logoAt) return;
+    logoDrag = { sx: e.clientX, sy: e.clientY, x0: logoAt.x, y0: logoAt.y, id: e.pointerId, moved: false };
+    try { lg.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!logoDrag || e.pointerId !== logoDrag.id) return;
+    if (!logoDrag.moved && CWL.isClick({ x: logoDrag.sx, y: logoDrag.sy }, { x: e.clientX, y: e.clientY })) return;
+    logoDrag.moved = true; document.body.classList.add("dragging-logo");
+    logoAt = CWL.clampLogo({ x: logoDrag.x0 + e.clientX - logoDrag.sx, y: logoDrag.y0 + e.clientY - logoDrag.sy }, window.innerWidth, window.innerHeight);
+    const lg = $("clogo"); lg.style.left = logoAt.x + "px"; lg.style.top = logoAt.y + "px";
+  });
+  const logoUp = (e) => {
+    if (!logoDrag || (e && e.pointerId !== logoDrag.id)) return;
+    const d = logoDrag; logoDrag = null; document.body.classList.remove("dragging-logo");
+    if (e.type === "pointercancel") return;
+    if (d.moved) { S.coder = { ...S.coder, logo: logoAt }; if (app) app.coderLogo(logoAt); return; }
+    if (app) app.coderOpen(logoAt);
+  };
+  document.addEventListener("pointerup", logoUp);
+  document.addEventListener("pointercancel", logoUp);
+  window.addEventListener("resize", () => drawCoder());
   /** "Talking in", its menu and the needs-you line: above the chat's own controls, at the bottom right. */
   function placeTop() {
     const r = $("right") && $("right").getBoundingClientRect();
@@ -248,6 +310,7 @@
     document.body.classList.toggle("tr", !!S.transcript);
     document.body.classList.toggle("hid", !!S.hide);
     placeEye();
+    drawCoder();
     $("note").textContent = S.note || "";
     drawPicker();
   }
@@ -266,9 +329,6 @@
     $("al").innerHTML = a ? '<i aria-hidden="true"></i>' + esc(a.text) + '<button type="button" class="go" data-switch="' + esc(S.alert.chat) + '">' + esc(a.go) + "</button>" : "";
     $("al").hidden = !a;
     placeTop();
-    // (On a Mac without the permission, the first time it is needed: what Double Shift needs, and why, before the Mac asks.)
-    $("ask").innerHTML = S.access && S.access.ask ? "<span>Double Shift needs the Mac\u2019s Accessibility permission. It only lets Go Farther notice two taps of Shift; nothing you type is kept.</span>" + '<button type="button" class="pill" data-access="yes">Allow</button><button type="button" class="pill" data-access="no">Not now</button>' : "";
-    $("ask").hidden = !(S.access && S.access.ask);
   }
   function drawTranscript() {
     const box = $("tx");
@@ -688,7 +748,7 @@
   // ── CLICKS ──
   let hit = false;
   document.addEventListener("mousemove", (e) => {
-    const over = !!eyeDrag || !!(e.target && e.target.closest && e.target.closest("[data-hit], .pop, .rp"));
+    const over = !!eyeDrag || !!logoDrag || !!(e.target && e.target.closest && e.target.closest("[data-hit], .pop, .rp"));
     if (over !== hit) { hit = over; if (app) app.interactive(over); }
   });
   document.addEventListener("keydown", (e) => {
@@ -698,7 +758,8 @@
       if (k === "n") { e.preventDefault(); switchTo(""); return; }
       if (/^[1-5]$/.test(k)) { const c = S.chats.filter((x) => x && x.chat)[Number(k) - 1]; if (c) { e.preventDefault(); switchTo(c.chat); } return; }
     }
-    if (e.key === "Escape") { if (S.menu || S.pin || S.hov) { S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; drawControls(); } else if (app) app.close(); } });
+    // (Esc closes an open menu or panel only: the voice view is the app and stays up, owner 2026-12-19.)
+    if (e.key === "Escape") { if (S.menu || S.pin || S.hov) { S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; drawControls(); } } });
   const saveSettings = (patch) => {
     S.settings = { ...S.settings, ...patch };
     if (A.gain && "volume" in patch) A.gain.gain.value = L.clampVolume(S.settings.volume) / 100;
@@ -714,9 +775,10 @@
     if (play1) { e.stopPropagation(); const r = app ? await app.sample(play1.dataset.play).catch(() => null) : null; if (!(await playClip(r))) say((r && r.error) || "The sample couldn't be played."); return; }
     const sw = el.closest("[data-switch]");
     if (sw) { e.stopPropagation(); switchTo(sw.getAttribute("data-switch") || ""); return; }
-    const acc = el.closest("[data-access]");
-    if (acc) { const yes = acc.getAttribute("data-access") === "yes"; S.access = null; drawPicker(); if (app) app.accessAnswer(yes).catch(() => {}); return; }
-    if (el.closest("[data-picker]")) {
+    // (The voice view's ✕: quits Go Farther at once, owner 2026-12-19.)
+    if (el.closest("[data-quit]")) { if (app && app.quit) app.quit(); return; }
+    if (el.closest("#clogo")) return; // (Coder's logo: its press and release do it, below)
+    if (el.closest("[data-upd]")) { if (app) app.updateInstall().then((u) => { if (u && u.state) { S.update = u; drawRail(); } }).catch(() => {}); return; }    if (el.closest("[data-picker]")) {
       S.menu = S.menu === "chats" ? "" : "chats"; drawControls();
       if (S.menu === "chats" && app) app.chats().then((r) => { if (r && Array.isArray(r.chats)) { S.chats = r.chats; drawPicker(); } }).catch(() => {});
       return;
@@ -773,7 +835,9 @@
     if (st) {
       S.settings = { ...S.settings, ...st.settings }; S.tools = st.tools || []; if (st.pick) S.pick = { ...S.pick, ...st.pick }; W.line.setAlways(!!S.settings.alwaysConnected);
       if (st.target) S.target = { chat: String(st.target.chat || ""), title: String(st.target.title || "") };
-      S.chats = Array.isArray(st.chats) ? st.chats : []; S.terms = Array.isArray(st.terms) ? st.terms : []; S.access = st.access || null; S.mac = st.mac !== false;
+      S.chats = Array.isArray(st.chats) ? st.chats : []; S.terms = Array.isArray(st.terms) ? st.terms : []; S.mac = st.mac !== false;
+      if (st.coder) S.coder = st.coder;
+      if (st.update) S.update = st.update;
     }
     const h = app ? await app.history().catch(() => []) : [];
     if (stale()) return;
@@ -807,8 +871,10 @@
     app.onReport((r) => { if (S.open) report(r); });
     app.onTarget((p) => targeted(p));
     app.onAlert((a) => { if (S.open) alerted(a); });
+    if (app.onCoder) app.onCoder((c) => { if (c) { S.coder = c; drawCoder(); } });
+    if (app.onUpdate) app.onUpdate((u) => { if (u) { S.update = u; if (!hasUpdate() && (S.pin === "update" || S.hov === "update")) { S.pin = ""; S.hov = ""; } drawRail(); } });
     app.onSettings((s) => { if (s) { S.settings = { ...S.settings, ...s }; W.line.setAlways(!!S.settings.alwaysConnected); drawControls(); } });
   }
   // (For pictures of the overlay with no app behind it, and its test: a state set and a still frame drawn; audio heard.)
-  window.VoiceOverlay = { S, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawWave(t); } };
+  window.VoiceOverlay = { S, drawCoder, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawWave(t); } };
 })();

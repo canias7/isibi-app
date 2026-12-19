@@ -168,8 +168,9 @@ test("VF-heard a spoken yes answers only the step whose question the voice said 
 });
 
 test("VF-esc while the voice uses the screen, Esc twice stops that, never the voice too (2026-12-18)", () => {
+  // (changed 2026-12-19: the voice view is the app) Esc never closes the voice any more: there is no voice key watching it.
   const m = readFileSync(join(here, "..", "main.js"), "utf8");
-  assert.match(m, /onEscape: \(\) => \{ const h = compCtl && compCtl\.holder\(\); if \(h && h\.who === "voice"\) return; if \(voiceOpen\) voiceClose\(\); \},/);
+  assert.doesNotMatch(m, /onEscape:|voiceClose\(/);
 });
 
 test("VF-both every message the voice sent gets its result told (live test 2026-12-18: 'apples' then 'bananas' told only bananas)", () => {

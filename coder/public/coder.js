@@ -14504,54 +14504,21 @@
     DESKTOP_VOICE.onCmd((c) => { Promise.resolve().then(() => vmDo(c)).then((v) => DESKTOP_VOICE.reply(c.id, v), (er) => DESKTOP_VOICE.reply(c.id, { error: String((er && er.message) || er).slice(0, 200) })).catch(() => {}); });
     setInterval(vmWatch, 2000);
   }
-  // THE SETTINGS' VOICE MODE SECTION (desktop app only): on or off, the key, and Always connected. Every on/off is a switch.
+  // THE SETTINGS' VOICE MODE SECTION (desktop app only): Always connected (a switch). (2026-12-19: the voice view is the app, up
+  // as soon as Go Farther opens, so there is no on/off and no voice key any more: no Double Shift, no shortcut to record.)
   function vmodeSetHTML() {
     if (GLOOPY || !DESKTOP_VOICE) return '';
     const s = VM.st || {};
-    const combo = s.comboLabel || (IS_MAC ? 'Option+Space' : 'Ctrl+Space');
-    const keyNow = s.using === 'doubleShift' ? 'Double Shift' : s.using === 'custom' ? s.custom : s.using === 'combo' ? combo : '';
-    const opt = (v, l, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(l) + '</option>';
     return '<div class="cd-set-head" id="cdSetVm">Voice mode</div>' +
-      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmOn"' + (s.enabled !== false ? ' checked' : '') + '><span><b>Voice mode</b><br>Press the voice key anywhere on this computer and talk in one chat at a time: the chat open in the window, or a new one. “Talking in” above the wave picks another; the voice tells you in its own words what that chat did, asks its approvals out loud, and tells you when another chat needs you. The app keeps running in the ' + (IS_MAC ? 'menu bar' : 'tray') + ' for it.</span></label>' +
-      (s.enabled !== false ? '<label class="cd-set-row"><span><b>Voice key</b><br>' + (keyNow ? 'Now: ' + esc(keyNow) + '.' : 'Not working right now.') + (s.why ? ' ' + esc(s.why) : '') + '</span>' +
-        '<select id="cdSetVmKey" aria-label="Voice key">' + opt('doubleShift', 'Double Shift (tap Shift twice)', s.key === 'doubleShift' || !s.key) + opt('combo', combo, s.key === 'combo') + opt('custom', s.custom ? 'Your own: ' + s.custom : 'Record your own…', s.key === 'custom') + '<option value="" disabled>Hold a key to talk (later)</option></select></label>' +
-        (VM.rec ? '<p class="cd-set-hint" role="status">Press the keys you want now (one or more of ' + (IS_MAC ? '⌘, ⌥, ⌃' : 'Ctrl, Alt') + ', ⇧ with one key). Esc cancels.</p>' : '') +
-        (s.platform === 'darwin' && s.key === 'doubleShift' && s.access === false ? '<p class="cd-set-hint">Double Shift needs the Mac’s Accessibility permission, which only lets Go Farther notice two taps of Shift; nothing you type is kept. Until then ' + esc(combo) + ' opens voice mode, and the first time you use it the Mac asks. <button type="button" class="cd-set-link" id="cdSetVmAccess">Turn it on now</button></p>' : '') +
-        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmAlways"' + (s.alwaysConnected ? ' checked' : '') + '><span><b>Always connected</b><br>Off: the voice connects only while someone is talking and hangs up after 10 seconds of quiet, so you pay only for talk. On: it stays connected while the wave is up, which costs more.</span></label>' : '') +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmAlways"' + (s.alwaysConnected ? ' checked' : '') + '><span><b>Always connected</b><br>Off: the voice connects only while someone is talking and hangs up after 10 seconds of quiet, so you pay only for talk. On: it stays connected while the wave is up, which costs more.</span></label>' +
       (VM.err ? '<p class="cd-set-err" role="alert">' + esc(VM.err) + '</p>' : '');
-  }
-  /** A key press as an Electron shortcut ("Alt+Shift+V"), or '' while only modifiers are down. */
-  function vmAccel(e) {
-    const k = e.key;
-    if (['Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(k)) return '';
-    const mods = [e.ctrlKey ? 'Control' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', e.metaKey ? 'Command' : ''].filter(Boolean);
-    if (!mods.length) return '';
-    const code = String(e.code || '');
-    const key = /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit[0-9]$/.test(code) ? code.slice(5) : /^F([1-9]|1[0-9]|2[0-4])$/.test(code) ? code : code === 'Space' ? 'Space' : '';
-    return key ? mods.join('+') + '+' + key : '';
   }
   function vmodeSetWire(box, paint) {
     if (GLOOPY || !DESKTOP_VOICE) return;
     if (!VM.loaded) DESKTOP_VOICE.settings().then((v) => { VM.loaded = true; VM.st = v; if (box.isConnected) paint(); }, () => { VM.loaded = true; });
     const save = async (patch) => { try { const v = await DESKTOP_VOICE.save(patch); VM.st = v; VM.err = (v && v.error) || ''; } catch (er) { VM.err = 'It could not be changed. Try again.'; } if (box.isConnected) paint(); };
     const $ = (id) => box.querySelector('#' + id);
-    if ($('cdSetVmOn')) $('cdSetVmOn').onchange = (e) => save({ enabled: !!e.currentTarget.checked });
     if ($('cdSetVmAlways')) $('cdSetVmAlways').onchange = (e) => save({ alwaysConnected: !!e.currentTarget.checked });
-    if ($('cdSetVmAccess')) $('cdSetVmAccess').onclick = async () => { try { VM.st = await DESKTOP_VOICE.askAccess(); } catch (er) { /* as it was */ } if (box.isConnected) paint(); };
-    if ($('cdSetVmKey')) $('cdSetVmKey').onchange = (e) => {
-      const v = e.currentTarget.value;
-      if (v !== 'custom') return save({ key: v });
-      VM.rec = true; paint();
-      const onKey = (k) => {
-        k.preventDefault(); k.stopPropagation();
-        if (k.key === 'Escape') { document.removeEventListener('keydown', onKey, true); VM.rec = false; return paint(); }
-        const acc = vmAccel(k);
-        if (!acc) return;
-        document.removeEventListener('keydown', onKey, true); VM.rec = false;
-        save({ key: 'custom', custom: acc });
-      };
-      document.addEventListener('keydown', onKey, true);
-    };
   }
   // ── COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js): Coder's chats and the voice can use the screen, mouse and
   // keyboard in the person's apps, as this section allows: None (off, the default), Limited (a list of apps, one per line;

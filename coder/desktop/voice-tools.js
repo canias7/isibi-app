@@ -4,6 +4,8 @@
 //   - The picked chat (done by the page, which holds the chats; main.js passes the call on with the picked chat filled in):
 //     start_chat (only while the pick is New chat), send_to_chat, stop_chat2, rename_chat2, answer_approval, approve_plan,
 //     open_chat, change_settings (the picked chat's own model, effort and mode). None of them takes another chat.
+//   - open_coder (2026-12-19): Coder's window again after the person closed it (✕) and said yes to opening it. While Coder is
+//     off, every tool that needs it answers "Coder is off. Ask the person if they want it opened."
 //   - Switching and muting, done by the app: switch_chat (matched on the titles; "new" is New chat), mute_chat (another chat's
 //     "needs you" stays quiet until the bubble closes).
 //   - stop_updates (2026-12-18): no more spoken progress updates for the task Coder is working on (done in the overlay).
@@ -49,6 +51,8 @@ const TOOL_DEFS = [
   fn("answer_approval", "Answer the waiting approval of the chat you are talking in (asked out loud, in your own short words), only as the person said: yes is allow_once, no is deny, and anything else they say about it is deny_with_instruction with their words as the instruction.", { choice: str("The person's answer.", { enum: ["allow_once", "deny", "deny_with_instruction"] }), instruction: str("With deny_with_instruction: what Coder should do instead, in the person's words.") }, ["choice"]),
   fn("approve_plan", "Accept or reject the plan of the chat you are talking in, only as the person said.", { accept: { type: "boolean", description: "true accepts the plan, false rejects it." }, note: str("Words to send with a rejection.") }, ["accept"]),
   fn("open_chat", "Bring the app to the front on the chat you are talking in."),
+  // (CODER OFF, owner 2026-12-19: the person closed Coder with its ✕; the voice asks, and opens it only on their yes.)
+  fn("open_coder", "Open Coder again after it was closed, only once the person said yes to opening it."),
   fn("change_settings", "Change the model, effort or mode of the chat you are talking in (for New chat: what it will start with). Other chats and the message box keep theirs.", { model: str("The model's name."), effort: str("The effort.", { enum: EFFORTS }), mode: str("The mode.", { enum: MODES }) }),
   fn("memory_read", "Read Coder's memory notes for a folder (the Memory page's notes).", { folder: str("A folder's name or path; leave out for the folder used last."), name: str("One note's file name, like MEMORY.md; leave out for the list and MEMORY.md.") }),
   fn("memory_save", "Save a note in Coder's memory for a folder, only when the person asks you to remember something. It shows on the Memory page.", { text: str("What to remember, in a sentence or two."), name: str("A short file name for the note, like voice-notes.md; leave out to add to voice-notes.md."), folder: str("A folder's name or path; leave out for the folder used last.") }, ["text"]),
@@ -65,7 +69,11 @@ const MEMORY_TOOLS = new Set(["memory_read", "memory_save"]);
 /** The tools that act, always on the picked chat (never a chat the voice names): main.js fills it in. */
 const TARGET_TOOLS = new Set(["send_to_chat", "stop_chat2", "rename_chat2", "answer_approval", "approve_plan", "open_chat"]);
 /** The app's own tools (switching, muting, the picked chat's settings). */
-const APP_TOOLS = new Set(["switch_chat", "mute_chat", "change_settings"]);
+const APP_TOOLS = new Set(["switch_chat", "mute_chat", "change_settings", "open_coder"]);
+/** What needs Coder running (its page holds the chats): refused while Coder is off. */
+const NEEDS_CODER = new Set([...PAGE_TOOLS, "switch_chat", "change_settings"]);
+/** The answer while Coder is off (coder-window.js CODER_OFF). */
+const CODER_OFF = "Coder is off. Ask the person if they want it opened.";
 /** Kept for the board's name matching (read_chat2 may name any chat; mute_chat names another chat). */
 const CHAT_TOOLS = new Set(["read_chat2", "mute_chat"]);
 const toolNames = () => TOOL_DEFS.map((t) => t.name);
@@ -254,7 +262,7 @@ function memoryText(memo, folder, max = 1500) {
  * The voice's tool calls. `target()` is the picked chat's id ("" for New chat); `app(name, args)` does switch_chat, mute_chat
  * and change_settings; `match(q)` matches a name on the chats' titles (voice-board.js matchChat).
  */
-function makeVoiceTools({ page, looks, memory = null, match = null, computer = null, target = () => "", app = null }) {
+function makeVoiceTools({ page, looks, memory = null, match = null, computer = null, target = () => "", app = null, coderOff = () => false }) {
   const OPS = { start_chat: "start", send_to_chat: "send", stop_chat2: "stop", rename_chat2: "rename", list_chats: "list", read_chat2: "read", answer_approval: "answer", approve_plan: "plan", open_chat: "open" };
   return {
     async run(name, argsText) {
@@ -268,6 +276,7 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
         // (COMPUTER CONTROL, 2026-12-17: computer-tools.js, answered by computer-run.js as the caller "voice".)
         if (VOICE_COMPUTER_NAMES.includes(name)) return typeof computer === "function" ? String(await computer(name, args)) : JSON.stringify({ error: "Computer control is off. The person can turn it on in Settings, General, Computer control." });
         if (MEMORY_TOOLS.has(name)) return JSON.stringify(memory ? memory[name](args) : { error: "Memory isn't available." }).slice(0, 12000);
+        if (NEEDS_CODER.has(name) && coderOff()) return JSON.stringify({ error: CODER_OFF, coderOff: true });
         const cur = String(target() || "");
         if (name === "mute_chat" || (name === "read_chat2" && args.chat)) {
           // (WHICH CHAT, for a look or a mute: a name is matched on the titles; two matches are asked about.)
@@ -302,4 +311,4 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
 }
 
 
-module.exports = { TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, LOCAL_TOOLS, MEMORY_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, makeLooks, makeMemoryTools, memoryText, makeVoiceTools, globRe, denyRules, SECRET };
+module.exports = { TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, LOCAL_TOOLS, MEMORY_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, NEEDS_CODER, CODER_OFF, makeLooks, makeMemoryTools, memoryText, makeVoiceTools, globRe, denyRules, SECRET };

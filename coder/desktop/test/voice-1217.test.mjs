@@ -9,87 +9,12 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const L = require("../voice-logic.js");
-const K = require("../voice-key.js");
 const T = require("../voice-tools.js");
 const V = require("../voice.js");
 const B = require("../voice-board.js");
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
-// ── THE KEY ──
-test("V-key1 a clean double tap of Shift fires; typing capitals never does", () => {
-  const d = K.makeDoubleTap();
-  const tap = (t0) => { d.down(42, t0); return d.up(42, t0 + 60); };
-  assert.equal(tap(0), false);
-  assert.equal(tap(200), true, "second tap within 350 ms");
-  // Shift held for a capital: another key comes between.
-  const c = K.makeDoubleTap();
-  c.down(42, 0); c.down(30, 20); c.up(42, 80); c.down(42, 150); c.down(48, 170); assert.equal(c.up(42, 220), false);
-  // ALL CAPS: Shift held over many letters.
-  const a = K.makeDoubleTap();
-  a.down(42, 0); for (let i = 0; i < 5; i++) a.down(30 + i, 10 + i * 10); assert.equal(a.up(42, 80), false); a.down(42, 120); assert.equal(a.up(42, 170), false);
-  // A letter between two taps.
-  const b = K.makeDoubleTap();
-  b.down(42, 0); b.up(42, 50); b.down(30, 100); b.down(42, 150); assert.equal(b.up(42, 200), false);
-  // Too slow.
-  const s = K.makeDoubleTap();
-  s.down(42, 0); s.up(42, 50); s.down(42, 500); assert.equal(s.up(42, 550), false);
-  // Held too long.
-  const h = K.makeDoubleTap();
-  h.down(42, 0); h.up(42, 50); h.down(42, 100); assert.equal(h.up(42, 600), false);
-  // Key repeat while held is ignored; right Shift counts.
-  const r = K.makeDoubleTap();
-  r.down(54, 0); r.down(54, 30); r.up(54, 60); r.down(54, 150); assert.equal(r.up(54, 200), true);
-});
-
-test("V-key2 the shortcuts: Double Shift through the hook, the fallback when it can't start, a recorded one", () => {
-  const fakeShortcut = () => { const reg = new Map(); return { reg, register: (a, f) => { if (a === "Control+Alt+T") return false; reg.set(a, f); return true; }, unregister: (a) => reg.delete(a) }; };
-  const hook = () => { const h = { on: {}, started: 0, on2: null }; return { uIOhook: { on: (n, f) => { h.on[n] = f; }, removeListener: (n) => { delete h.on[n]; }, start: () => { h.started++; }, stop: () => { h.started--; } }, h }; };
-  let toggled = 0, fell = "";
-  const hk = hook(), gs = fakeShortcut();
-  let now = 0;
-  const k = K.makeVoiceKey({ loadHook: () => hk, globalShortcut: gs, platform: "win32", onToggle: () => toggled++, onFallback: (w) => { fell = w; }, now: () => now });
-  assert.deepEqual(k.apply({ choice: "doubleShift" }), { using: "doubleShift", why: "" });
-  for (const t of [0, 200]) { now = t; hk.h.on.keydown({ keycode: 42 }); now = t + 50; hk.h.on.keyup({ keycode: 42 }); }
-  assert.equal(toggled, 1);
-  // Esc closes only while asked for.
-  let escs = 0;
-  let et = 10_000;
-  const k2 = K.makeVoiceKey({ loadHook: () => hk, globalShortcut: gs, platform: "win32", onToggle: () => {}, onEscape: () => escs++, now: () => et });
-  k2.apply({ choice: "doubleShift" }); hk.h.on.keydown({ keycode: 1 }); assert.equal(escs, 0); k2.escape(true);
-  // (Esc twice, 2026-12-18: one Esc does nothing; a second within ESC_TWICE_MS closes; a slow second is a first again.)
-  hk.h.on.keydown({ keycode: 1 }); assert.equal(escs, 0, "one Esc: nothing");
-  et += 500; hk.h.on.keydown({ keycode: 1 }); assert.equal(escs, 1, "Esc twice: closes");
-  et += 5000; hk.h.on.keydown({ keycode: 1 }); et += K.ESC_TWICE_MS + 100; hk.h.on.keydown({ keycode: 1 }); assert.equal(escs, 1, "too slow: not twice");
-  // Mac without the Accessibility permission: Option+Space, told once.
-  const gs2 = fakeShortcut();
-  const m = K.makeVoiceKey({ loadHook: () => { throw new Error("no"); }, globalShortcut: gs2, platform: "darwin", trusted: () => false, onToggle: () => {}, onFallback: (w) => { fell = w; } });
-  const r = m.apply({ choice: "doubleShift" });
-  assert.equal(r.using, "combo"); assert.ok(gs2.reg.has("Alt+Space")); assert.match(fell, /Accessibility/);
-  // The hook failing on Windows: Ctrl+Space.
-  const gs3 = fakeShortcut();
-  const w = K.makeVoiceKey({ loadHook: () => { throw new Error("no binary"); }, globalShortcut: gs3, platform: "win32", onToggle: () => {} });
-  assert.equal(w.apply({ choice: "doubleShift" }).using, "combo"); assert.ok(gs3.reg.has("Control+Space"));
-  // A recorded shortcut; one that's taken; off.
-  const gs4 = fakeShortcut();
-  const c = K.makeVoiceKey({ loadHook: () => { throw new Error("x"); }, globalShortcut: gs4, platform: "win32", onToggle: () => {} });
-  assert.equal(c.apply({ choice: "custom", custom: "Alt+Shift+V" }).using, "custom"); assert.ok(gs4.reg.has("Alt+Shift+V"));
-  assert.match(c.apply({ choice: "custom", custom: "Control+Alt+T" }).why, /taken/);
-  assert.deepEqual(c.apply({ enabled: false }), { using: "", why: "" }); assert.equal(gs4.reg.size, 0);
-  // A double Shift doesn't fire a recorded shortcut's setting.
-  let t2 = 0; const hk5 = hook();
-  const c5 = K.makeVoiceKey({ loadHook: () => hk5, globalShortcut: fakeShortcut(), platform: "win32", onToggle: () => t2++ });
-  c5.apply({ choice: "custom", custom: "Alt+Shift+V" });
-  for (const t of [0, 200]) { hk5.h.on.keydown({ keycode: 42 }); hk5.h.on.keyup({ keycode: 42 }); }
-  assert.equal(t2, 0);
-});
-
-test("V-key3 recorded shortcuts must be modifiers and one key", () => {
-  for (const ok of ["Alt+Space", "Control+Shift+V", "Command+Alt+K", "Alt+F5"]) assert.equal(K.validAccelerator(ok), true, ok);
-  for (const no of ["", "V", "Shift", "Alt+Shift", "Alt+Shift+Ctrl+Cmd+V", "Alt+Ü", "Foo+V"]) assert.equal(K.validAccelerator(no), false, no);
-  // Nothing about keys is kept: the key file never writes or sends.
-  const src = read("voice-key.js");
-  assert.doesNotMatch(src, /writeFile|fetch\(|ipcRenderer|webContents/);
-});
+// ── THE KEY ── (changed 2026-12-19: the voice view is the app) no voice key any more: double Shift, the fallback and recorded shortcuts went with voice-key.js (V-key1–3).
 
 // ── THE PAID LINE ──
 test("V-line1 connects when the person talks, hangs up after the quiet time, the wave stays", () => {
@@ -194,7 +119,8 @@ test("V-tools1 the naming rule: a voice tool never has the name of one of Coder'
   for (const n of ["stop_chat", "read_chat", "rename_chat", "Read", "Grep", "Glob"]) assert.ok(coder.has(n), "Coder has " + n);
   for (const n of T.toolNames()) assert.ok(!coder.has(n), n + " clashes with a Coder tool");
   // (One chat at a time, 2026-12-17: switch_chat and mute_chat added; the acting tools take no chat. voicechat-1217.test.mjs.)
-  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "switch_chat", "mute_chat", "stop_updates", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_chat", "change_settings", "memory_read", "memory_save", "Read2", "Grep2", "Glob2", "git_info"]);
+  // (open_coder: changed 2026-12-19: the voice view is the app, voicefirst-1219.test.mjs.)
+  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "switch_chat", "mute_chat", "stop_updates", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_chat", "open_coder", "change_settings", "memory_read", "memory_save", "Read2", "Grep2", "Glob2", "git_info"]);
   assert.deepEqual(T.XAI_TOOLS, [{ type: "web_search" }, { type: "x_search" }]);
   for (const t of T.TOOL_DEFS) { assert.equal(t.type, "function"); assert.equal(t.parameters.type, "object"); assert.ok(t.description.length > 10); }
   // Nothing that edits, writes, runs commands or pushes.
@@ -346,12 +272,12 @@ test("V-board4 context: older talk squeezed, the last exchanges kept, a past tal
 test("V-app1 settings: defaults, only known values, a bad shortcut refused", () => {
   const d = mkdtempSync(join(tmpdir(), "vs-"));
   const s = V.makeSettings(join(d, "v.json"));
-  assert.deepEqual(s.get(), { enabled: true, key: "doubleShift", custom: "", voice: "eve", voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false, toldFallback: false, askedAccess: false });
+  // (changed 2026-12-19: the voice view is the app) no on/off and no key.
+  assert.deepEqual(s.get(), { voice: "eve", voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false });
   s.set({ voice: "luna", speed: 3, volume: -4, alwaysConnected: true, evil: 1 });
   const again = V.makeSettings(join(d, "v.json")).get();
   assert.equal(again.voice, "luna"); assert.equal(again.speed, 1.5); assert.equal(again.volume, 0); assert.equal(again.alwaysConnected, true); assert.ok(!("evil" in again));
-  assert.match(s.set({ custom: "V" }).error, /can't be used/);
-  assert.equal(s.set({ key: "custom" }).key, "doubleShift", "custom with no shortcut falls back");
+  assert.ok(!("key" in s.set({ key: "custom", custom: "Alt+V", enabled: false })), "the old key settings are not kept");
 });
 test("V-app2 the page bridge: answers, no page, no answer", async () => {
   let posted = null;
@@ -366,19 +292,22 @@ test("V-app2 the page bridge: answers, no page, no answer", async () => {
 });
 test("V-app3 main.js: the overlay, the key, the tray, the page's routes; preloads; packaging of the key hook", () => {
   const main = read("main.js"), pre = read("preload.js"), vpre = read("voice-preload.js"), pkg = JSON.parse(read("package.json"));
-  assert.ok(main.includes("quitting }) || (!quitting && voiceKeeps())"), "closing hides while voice mode is on");
-  assert.match(main, /Voice mode \(" \+ voiceKeyLabel\(\)/);
+  // (changed 2026-12-19: the voice view is the app) the tray is always there, with Open Coder and Quit Go Farther; no voice key.
+  assert.match(main, /\{ label: "Open Coder", click: \(\) => showWin\(\) \}/);
+  assert.match(main, /quitItems\("Quit Go Farther"\)/);
+  assert.doesNotMatch(main, /voiceKeeps|voiceKeyLabel|voice-key/);
   assert.match(main, /showInactive\(\)/, "never takes the focus");
   assert.match(main, /setIgnoreMouseEvents\(true, \{ forward: true \}\)/, "clicks go through");
   assert.match(main, /permission === "media" && w === wc/, "the overlay's microphone only");
   for (const ch of ["voice:state", "voice:token", "voice:tool", "voice:tts", "voice:sample", "voice:history", "voice:saveHistory"]) assert.match(main, new RegExp('"' + ch + '", voiceOnly|"' + ch + '", \\(e'), ch);
-  for (const ch of ["voice:settings", "voice:setSettings", "voice:reply", "voice:event", "voice:toggle"]) assert.match(main, new RegExp('"' + ch + '", allowed'), ch);
+  for (const ch of ["voice:settings", "voice:setSettings", "voice:reply", "voice:event"]) // (changed 2026-12-19: the voice view is the app) no voice:toggle
+  assert.match(main, new RegExp('"' + ch + '", allowed'), ch);
   assert.match(pre, /voice: \{[\s\S]*onCmd/);
   assert.match(vpre, /exposeInMainWorld\("voiceApp"/);
   assert.equal(pkg.dependencies["uiohook-napi"], "1.5.5");
   assert.ok(pkg.build.asarUnpack.includes("node_modules/uiohook-napi/**"));
   assert.match(pkg.build.mac.x64ArchFiles, /uiohook-napi\/prebuilds/);
-  for (const f of ["voice.js", "voice-key.js", "voice-tools.js", "voice-board.js", "voice-logic.js", "voice-preload.js", "voice.html", "voice-overlay.js", "voice-worklet.js"]) assert.ok(pkg.build.files.includes(f), f);
+  for (const f of ["voice.js", "voice-tools.js", "voice-board.js", "voice-logic.js", "voice-preload.js", "voice.html", "voice-overlay.js", "voice-worklet.js"]) assert.ok(pkg.build.files.includes(f), f);
   assert.match(pkg.build.mac.extendInfo.NSMicrophoneUsageDescription, /voice mode/);
   // The overlay connects only to xAI's voice line and loads only its own scripts.
   assert.match(read("voice.html"), /connect-src wss:\/\/api\.x\.ai; /);

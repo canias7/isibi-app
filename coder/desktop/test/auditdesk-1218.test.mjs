@@ -137,7 +137,8 @@ test("AD-voice1 open then close before the app answers: stays closed, no paid li
 
 test("AD-voice2 the app refuses a token or a tool while the bubble is closed", () => {
   const m = src("main.js");
-  assert.match(m, /ipcMain\.handle\("voice:token", voiceOnly\(async \(o\) => \{\n  if \(!voiceOpen\) return VOICE_CLOSED;\n  const t = await voicePage\.ask\("session"[^\n]*\n  if \(!voiceOpen\) return VOICE_CLOSED;/);
+  // (changed 2026-12-19: the voice view is the app; the token waits for Coder's page between the two checks.)
+  assert.match(m, /ipcMain\.handle\("voice:token", voiceOnly\(async \(o\) => \{\n  if \(!voiceOpen\) return VOICE_CLOSED;\n[\s\S]{0,600}?  const t = await voicePage\.ask\("session"[^\n]*\n  if \(!voiceOpen\) return VOICE_CLOSED;/);
   // (2026-12-19: the handler also keeps when the person last spoke, for allow_app and resume_computer.)
   assert.match(m, /ipcMain\.handle\("voice:tool", voiceOnly\(\(o\) => \{ voiceHeardAt = Number\(o && o\.heardAt\) \|\| 0; return voiceOpen \? voiceTools\.run\(/);
   const o = src("voice-overlay.js");

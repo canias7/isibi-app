@@ -30,6 +30,34 @@ Not changed: the old Computer control section in Coder's Settings is still there
 say voice mode). Tests: desktop/test/voiceonly-1219.test.mjs (new), and the old tests that had chats using the screen,
 changed (each says so).
 
+## 2026-12-19: Voice first, stage 1 built: the voice view is the app, Coder a window inside it (release notes 0.1.80)
+
+What you'll see when Go Farther opens:
+- The voice view comes up at once and stays up. No more double Shift (or the other key), and Esc no longer closes it. The key
+  setting and the voice mode on/off switch are gone from Settings, General (Always connected stays). One ✕ at the top right of
+  the screen quits Go Farther at once, the voice and Coder, with no question.
+- Coder is a small window (about 420×320) at the bottom right, above "Talking in" and the chat's pills, with its own thin bar
+  drawn by the app (not the page): "Coder", and – □ ✕. Drag the bar to move it, pull an edge or corner to resize; its place and
+  size are kept for next time.
+- – hides Coder; it keeps working. Its logo (plain black square, white Coder mark) stays where the window was, with a soft green
+  glow. ✕ closes Coder: the window is gone and its chats' work stops (as quitting does), but the voice and the app stay; the logo
+  glows soft light red. Click the logo to open Coder there; drag the logo anywhere first and Coder opens where you left it.
+- Ask the voice for something that needs Coder while it's closed: it hears "Coder is off. Ask the person if they want it
+  opened." and, after your yes, opens it (a new voice tool, open_coder).
+- Updates are Go Farther's now: an update icon (arrow down to a line, small green dot) shows in the left menu only when there is
+  an update. Pointing at it shows "Go Farther <version> is ready" and Download (Download from the website on your unsigned Mac),
+  then "Downloading… 45%", then Restart to update (the same restart as before, quitting first). The page's own update item
+  no longer shows in the app.
+- The tray / menu bar icon is always there: Open Go Farther, Open Coder, Quit Go Farther.
+- Things to know: while Coder is closed the voice can't start a new talk (its sign-in lives in Coder's page), so it says "Coder is
+  off. Click its logo to open it, then talk." This goes away when sign-in moves into the voice view. When Coder is maximized, the
+  quitting ✕ moves just below Coder's bar so it never sits on Coder's own ✕. Remote Control's "keep running when the window is
+  closed" no longer changes what ✕ does: ✕ always stops Coder.
+- Tried in the app on Linux (no paid calls): start, –, logo dragged and clicked (Coder reopened at the logo), ✕ (red logo, the
+  page really gone), open_coder, □ and restore, the update panel with a made-up "available" status, and the ✕ that quits.
+  Not tried here: dragging the bar and resizing by hand, and a real Mac or Windows (needs a desktop build).
+- Tests: `coder/desktop/test/voicefirst-1219.test.mjs` (new); older tests that assumed double Shift or the old window changed.
+
 ## 2026-12-19: The desktop app becomes voice first (your design, mock-ups only so far)
 
 Decided today, not built yet:
@@ -58,6 +86,9 @@ Decided today, not built yet:
   password managers, banking, payment, investing and crypto apps, each removable), Permissions (the Mac's). Apps reach
   Limited's list mainly by "Always" on the question asked when the voice first needs one (as Claude and ChatGPT do).
   "Look only" for browsers: not now.
+- App updates belong to Go Farther, not Coder: in the voice view, an update icon shows in the left menu only when an update is
+  available; pointing at it gives floating tabs (the new version, Download, the progress, Restart to update). Coder's own update
+  item goes in the desktop app.
 
 ## 2026-12-19: Voice mode's menu rearranged (your new layout)
 

@@ -71,11 +71,10 @@ test("VCP3 the page: the voice's ops on the picked chat with its own settings; h
 
 test("VCP4 Settings › Voice mode tells of one chat at a time and the Mac's permission; every on/off is a switch; no assistant names", () => {
   const js = read("public/coder.js");
-  const set = js.slice(js.indexOf("function vmodeSetHTML()"), js.indexOf("function vmAccel("));
-  assert.match(set, /talk in one chat at a time: the chat open in the window, or a new one\. “Talking in” above the wave picks another/);
-  assert.match(set, /tells you when another chat needs you/);
-  assert.match(set, /only lets Go Farther notice two taps of Shift; nothing you type is kept/);
-  assert.match(set, /s\.enabled !== false \? ' checked'/, "on by default");
+  // (changed 2026-12-19: the voice view is the app) the section has only Always connected: no on/off switch, no key, no Mac permission for a key.
+  const set = js.slice(js.indexOf("function vmodeSetHTML()"), js.indexOf("function vmodeSetWire("));
+  assert.match(set, /id="cdSetVmAlways"/);
+  assert.doesNotMatch(set, /two taps of Shift|cdSetVmOn/);
   assert.doesNotMatch(set, /type="checkbox"(?![^>]*class="cd-switch")/, "switches, not tick boxes");
   assert.doesNotMatch(set, /Claude|Anthropic/);
 });

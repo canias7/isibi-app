@@ -3953,10 +3953,21 @@ open"). Its permissions and events are in the steps under "The GitHub App".
 
 ## Voice mode: one chat at a time (desktop app, 2026-12-17)
 
-Double Shift anywhere on the computer opens the voice bubble (`desktop/voice.html`, `voice-overlay.js`), a line to xAI's
-realtime voice pinned to `grok-voice-3.0` (the Worker issues a short-lived secret, `src/coder-voice-live.mjs`; no key leaves
-the server). On by default; on a Mac the Accessibility prompt comes the first time double Shift is needed, after a short
-explanation in the bubble (`voice:accessAnswer`).
+The voice view (`desktop/voice.html`, `voice-overlay.js`) is the desktop app (2026-12-19): it opens when Go Farther starts and
+stays up (no voice key: double Shift, the fallback shortcut and Esc twice are gone); its ✕ at the top right quits the app
+(`voice:quit`). It holds a line to xAI's realtime voice pinned to `grok-voice-3.0` (the Worker issues a short-lived secret,
+`src/coder-voice-live.mjs`; no key leaves the server).
+
+- **Coder is a window inside it** (2026-12-19, `desktop/coder-window.js`, `coder-bar.html`): a frameless window, about 420×320
+  at the bottom right, with the app's own bar on top ("Coder", – □ ✕; the page is its own view under the bar, so its layout is
+  untouched). Its place and size are kept in `coder-window.json`. – hides it (Coder keeps working; the voice view shows Coder's
+  logo with a soft green glow); ✕ closes it (the window is destroyed and the chats' runners, terminals and servers stop, as
+  when quitting; the logo glows soft red). A click on the logo opens Coder where the logo is; the logo can be dragged first.
+  While Coder is off, the voice's tools that need it answer "Coder is off. Ask the person if they want it opened.", and
+  `open_coder` opens it after the person's yes. The tray or menu bar icon has Open Go Farther, Open Coder and Quit Go Farther.
+- **Updates** (2026-12-19) are Go Farther's: an update icon in the voice view's menu, only while one is available,
+  downloading or ready; its panel has Download (Download from the website on an unsigned Mac), the percent, then Restart to
+  update (`voice:updateInstall`, `updater.js`). The page no longer gets an update bridge, so its update item stays hidden.
 
 - **One chat at a time** (owner's decisions, 2026-12-17). The voice talks in its *target*: the chat open on screen when the
   bubble opens, or "New chat". Everything said goes to that chat (`send_to_chat`), and only that chat's answers and approvals
@@ -4080,7 +4091,7 @@ on GitHub's real Mac and Windows: the test buttons' suite "rules" (`desktop/test
   a button named Send, Delete and the like, a key press of Return, cmd+Return or ctrl+Return in an app that isn't a terminal,
   or a typed text ending with a newline. After the countdown the app there is looked at again; if it changed, or may no longer
   be used, nothing is sent ("The app in front changed during the countdown; nothing was sent.").
-- Computer control stop: Esc pressed twice within 0.8 s (`ESC_GAP_MS`), the voice key or the tag's Stop. After a stop nobody gets
+- Computer control stop: Esc pressed twice within 0.8 s (`ESC_GAP_MS`) or the tag's Stop. After a stop nobody gets
   the computer, the chats waiting in line included, until the person says to go on: a new message in a chat, Resume on the tag,
   or speaking to the voice again.
 - Computer control typing: at most 4,000 characters a step (`TYPE_MAX`), by paste. A stop or the person's hand on the mouse

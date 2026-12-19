@@ -477,13 +477,17 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 ## Voice mode
 
-In the desktop app you can talk to Coder from anywhere on your computer. A sound wave floats at the bottom of the screen, you talk, and Coder works in your chat and answers out loud. The voice is Grok Voice.
+The desktop app opens into voice mode: a sound wave floats at the bottom of your screen, you talk, and Coder works in your chat and answers out loud. The voice is Grok Voice.
 
 ### Starting and stopping
 
-- Tap Shift twice to start it, and again to stop it; Esc twice stops it too. It's on by default: turn it off, change its key or record your own in Settings, General, Voice mode.
+- Voice mode is the app: it's there as soon as Go Farther opens, and stays up. The ✕ at the top right of the screen quits Go Farther (the voice and Coder) at once.
 
-- On a Mac, the first time you tap Shift twice the wave asks for the Mac's Accessibility permission, and says why first: it only lets Go Farther notice two taps of Shift; nothing you type is kept. Not now leaves it off for now.
+- Coder is a small window in it, at the bottom right. Drag its bar to move it, pull an edge or a corner to resize it, and use –, □ and ✕ at its top right. – hides it while Coder keeps working: its logo stays, with a soft green glow. ✕ closes Coder and stops its work: the logo stays, with a soft red glow. Click the logo to open Coder again, or drag the logo anywhere first: Coder opens where you left it.
+
+- If you ask the voice for something that needs Coder while it's closed, it asks whether to open it.
+
+- When there's a new version of Go Farther, an update icon shows in the menu on the left: point at it to download it, and then to restart into it.
 
 ### One chat at a time
 
@@ -549,7 +553,7 @@ In the desktop app, only the voice can see your screen and use the mouse and key
 
 - Before a step that sends a message or deletes for good, including pressing Return in an app that isn't a terminal, a 3-second countdown with a Stop shows. If another app comes to the front meanwhile, nothing is sent.
 
-- Press Esc twice (within 0.8 seconds), your voice key, or Stop on the tag to stop it. After a stop the voice doesn't use the computer until you say to go on: press Resume, or speak to the voice.
+- Press Esc twice (within 0.8 seconds) or Stop on the tag to stop it. After a stop the voice doesn't use the computer until you say to go on: press Resume, or speak to the voice.
 
 ### Limits
 
