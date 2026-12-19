@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Web fetch refuses blocked sites, like the browser
+
+Coder's web fetch now checks the site against the browser's blocked list (adult and pirated content) before it fetches, and
+again on every redirect, so a page that redirects to a blocked site is refused too. Link titles for web search results skip
+blocked sites as well. Coder is told in one line that the site is on the blocked list and that you can allow it with a rule.
+Your own `WebFetch(domain:...)` Allow rule naming the site lets it through, the same way `Browser(domain:...)` does for the
+browser; a rule for every site doesn't count. Private addresses are still never fetched. One difference from Claude Code: its
+allow rule doesn't skip its check (it has a setting to turn the check off instead); ours follows the browser's rule, as you
+approved. The users' guide has a line on it. Tests WB1 to WB5. Not yet tried live in the app.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when
