@@ -9,6 +9,64 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: The safety check looks at the browser's clicks and typing in every mode
+
+Claude Code's desktop docs (the Browser pane's "Browse external sites") say its safety check reviews Claude's write actions
+on external pages, such as typing, in every permission mode, not only in Auto. A blocked step doesn't run; after repeated
+blocks it asks you instead. Coder now does the same (review row P4-18).
+
+- **Which steps:** on a website, each click (left, right, double, triple), typing, key press, drag, form field, script run in
+  the page, and file or picture put into the page goes to the safety check first, in Manual, Accept edits, Plan and Auto.
+  Reading a page, screenshots, zoom, scrolling, hover, waiting and opening a page are not checked. Claude Code doesn't list
+  them one by one; it says "write actions ... such as typing", so this is our reading of it.
+- **What the check sees:** the same as for any other step: your messages, the project's instructions and Coder's steps.
+  Never the page's text.
+- **A block:** the step doesn't happen, and Coder gets the same message as an Auto block. No card on a single block, in
+  Manual either (Claude Code doesn't offer one). After 3 blocks in a row or 20 in a chat, Auto's fallback: you get a card,
+  Allow once or Deny. If you set the safety checker to Ask under Special permissions, you get that card on each block.
+- **Not checked:** your local dev servers (localhost) and your project's own files, Bypass permissions (as Claude Code can
+  skip it there), and chats where Auto mode is turned off.
+- **Checker down:** Auto's existing handling: the step doesn't happen, and Coder is told to try again later.
+- **Cost:** each checked step is one small Grok call (low effort, no tools).
+- **A finding while building it:** before this, the checker didn't look at browser steps in Auto either (only the rule-based
+  checks and the site card did), so Auto now gets the check too.
+- Docs: a new "Browser" section in the users' guide. Tests: `coder/test/browser-review-1219.test.mjs`, with a fake checker.
+  Not yet tried live in the desktop app.
+
+## 2026-12-19: The website no longer loads the security scan's computer-only code
+
+The `/security-scan` command's text now lives in its own small file (`coder/container/coder-secscan-text.mjs`), so the
+website only loads that text and not the scan's file-reading code, which works only on a computer. Also, three new
+files are now copied into Coder's machine image (the scan's text, the connector key filter and the plugin download
+checks). Tests WF21 and CD78 pass.
+
+## 2026-12-19: Two more hook events: when you stop Coder, and when its answer is shown
+
+Copied from Claude Code's hooks. **Interrupt** runs when a turn is stopped: the Stop button, Esc, the voice's or the
+phone's stop, another chat's stop, your No on a card, or the safety checker's refusal. It's told who stopped it (`user`,
+`session` for another chat, `system` for a check or the app), why (`stop`, `permission_denied`, `other`) and from where
+(`terminal` for the chat's window, `client` for the voice, the phone or another chat); its matcher picks the "who". It's
+for logging or tidying up: what it prints isn't used, and the stop doesn't wait on it (the app keeps the chat's runner
+alive until it finishes, at most a minute, so it isn't cut off). **MessageDisplay** runs on each of Coder's answers and can
+show different text in its place, or hide it, for example to strip the formatting; Coder itself keeps its own words. If it
+fails or takes over 10 seconds, the answer shows as it was. Both run only where every other hook runs (a trusted folder; none in a read-only chat).
+Two small differences from Claude Code: Coder's answers come whole, so MessageDisplay runs once per answer (as Claude
+Code's does outside its terminal), and Coder can't rewind a turn while it runs, so the "rewind" reason never comes. The
+guide's hooks section has both. Tests: `coder/test/hooks-interrupt-display-1219.test.mjs`.
+
+## 2026-12-19: Coder asks before sending a file to a connector, with a switch to turn it off
+
+Copied from Claude Code's "Approve files sent to a connector". The first time a chat would send a file from your computer to a
+connector, Coder asks in the chat: "Send `q3.pdf` to Linear?", with Send and Don't send. It asks in every mode, Auto and Bypass
+too. After Send, that connector doesn't ask again on this computer, in any chat (Claude Code remembers it per computer, not per
+chat; one line to change if you'd rather it asked again in each chat). Don't send stops that one call and Coder is told you
+said no; a scheduled run with nobody there doesn't send it and Coder is told why. Google Drive, Gmail and Microsoft 365 never
+ask, as in Claude Code. "A file sent" means the tool's input names a file that is on your computer: its path or a file://
+address (web addresses, folders and missing files don't count). New switch on the Permissions page, under Connectors: "Ask
+before sending a file to a connector", on by default; off, nothing asks about files and each tool's own setting still applies.
+Tests: connfile-1219 (first file asks, same connector doesn't, another connector asks, Auto asks, switch off, Don't send,
+unattended run). Not tried live yet.
+
 ## 2026-12-19: Plugin downloads locked down like the reference app's
 
 When the desktop app adds a marketplace or installs or updates a plugin with git, git now runs locked down the same way the

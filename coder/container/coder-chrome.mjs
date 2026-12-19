@@ -57,7 +57,7 @@ import { spawnSync } from "node:child_process";
 import { GIF_FRAMES_MAX, GIF_MAX_W, GIF_MAX_H, GIF_BYTES_MAX } from "./coder-gif.mjs";
 import { CC_TOOL } from "./coder-hooks.mjs";
 import { CHROME_TOOL_NAMES, EXTRA_CC_NAMES } from "./coder-extra-names.mjs";
-import { wrapUntrusted, siteCategory, blockedNote, stepRisk, refusedText, CATEGORY_WORDS } from "./coder-browser-safety.mjs";
+import { wrapUntrusted, siteCategory, blockedNote, stepRisk, refusedText, CATEGORY_WORDS, reviewedStep } from "./coder-browser-safety.mjs";
 
 for (const n of CHROME_TOOL_NAMES) CC_TOOL[n] = EXTRA_CC_NAMES[n];
 export { CHROME_TOOL_NAMES };
@@ -318,7 +318,8 @@ export async function closeChromeTabs(hub) {
 /**
  * ONE CALL. ctx: { args, id, deps (deps.chrome: the hub), emit, reply, scrub, root, plan (Plan mode now), auto (Auto mode
  * now), siteRule(host) → { verdict, rule }, askOwner(card), canAsk(), answerOutcome(a), readDenied(full), pic(base64, type),
- * dir (where long results go) }. Returns "stop", "no" or "".
+ * dir (where long results go), review({ name, args, host }) (the safety checker on a write action: reviewGate) }. Returns
+ * "stop", "no" or "".
  */
 export async function chromeTool(name, ctx) {
   const { id, deps, emit, reply } = ctx;
@@ -358,6 +359,8 @@ export async function chromeTool(name, ctx) {
   } catch (e) {
     if (e && e.ownerStop) return "stop";
     if (e && e.ownerNo) { reply(e.message); emit({ type: "result", id, code: -1, ran: false, output: "Not run: you said no." }); return "no"; }
+    // (Blocked by the safety checker, reviewGate: the step was not done; Coder is told why, in Auto's words.)
+    if (e && e.reviewBlock) { emit({ type: "result", id, code: -1, ran: false, output: String(e.shown || e.message).slice(0, 2000), ...(e.notRun ? { notRun: e.notRun } : {}) }); reply(back + e.message); return ""; }
     return say(back + "error: " + String((e && e.message) || e).replace(/^error: /, ""), false);
   }
 }
@@ -480,6 +483,33 @@ async function riskGate(risk, { ctx }) {
   const card = { tool: "browser_risk", id: ctx.id, risk: risk.kind, what: risk.what, why: "A high-risk step: Coder's browser asks before it, even on an allowed site.", told: "Permission for the step (" + risk.what + ") was not given." };
   await askSite(ctx, card);
 }
+/**
+ * THE SAFETY CHECKER ON A WRITE ACTION, IN EVERY MODE (2026-12-19, review P4-18; coder-browser-safety.mjs reviewedStep): on an
+ * external page (a web address, not a local one), ctx.review({ name, args }) has the checker judge the step first →
+ * null (go on), { block, shown, notRun } (not done: Coder is told `block`, the chat shows `shown`), or { ask, onYes } (after
+ * repeated blocks: the owner is asked on the high-risk step's card, Allow once or Deny). Throws when the step is not done.
+ */
+async function reviewGate(name, args, lane, { hub, st, ctx }) {
+  let url = "";
+  try { const d = typeof hub.describe === "function" ? await hub.describe("", lane) : null; url = d ? String(d.url || "") : ""; } catch { url = ""; }
+  const host = siteOfUrl(url);
+  if (!host || isLocalHost(host)) return;
+  const r = await ctx.review({ name, args, host });
+  if (!r) return;
+  if (r.block) throw Object.assign(new Error(String(r.block)), { reviewBlock: true, shown: r.shown || "", notRun: r.notRun || "" });
+  if (r.ask) {
+    const what = (ctx.scrub || ((x) => x))(stepLabel(name, args));
+    await askSite(ctx, { tool: "browser_risk", id: ctx.id, risk: "checker", what, why: String(r.ask), told: "Permission for the step (" + what + ") was not given." });
+    if (typeof r.onYes === "function") r.onYes();
+  }
+}
+/** A browser step in a few words, for the card at the limit of blocks. */
+function stepLabel(name, args) {
+  const a = args && typeof args === "object" ? args : {};
+  if (name === "computer") return String(a.action || "step").replace(/_/g, " ") + (a.ref ? " " + a.ref : Array.isArray(a.coordinate) ? " at [" + a.coordinate.join(", ") + "]" : "") + (a.text !== undefined ? " " + JSON.stringify(String(a.text).slice(0, 80)) : "");
+  return name.replace(/_/g, " ") + (a.ref ? " " + a.ref : "");
+}
+
 /** What the element a step acts on is (the browser's elInfo), for the high-risk check; null when it can't be told. */
 async function elOf(hub, lane, { ref = "", coordinate = null } = {}) {
   if (typeof hub.cc !== "function") return null;
@@ -609,6 +639,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
   const page = (r) => guard(String(r.text || ""));
   const cc = (op, a = {}) => { if (typeof hub.cc !== "function") throw new Error("that is not available in this browser"); return hub.cc(op, a, lane); };
   if (ON_PAGE_TOOLS.includes(name)) await pageGate(lane, { hub, st, ctx });
+  if (typeof ctx.review === "function" && reviewedStep(name, args)) await reviewGate(name, args, lane, { hub, st, ctx });
   if (name === "tabs_context_mcp" && live) {
     let L = live;
     if (!L.tabs.length) {
@@ -838,7 +869,10 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
       let timer;
       const over = new Promise((_, no) => { timer = setTimeout(() => no(late(i, n)), Math.max(0, until - Date.now())); });
       try { outs.push("[" + (i + 1) + "] " + n + ": " + (await Promise.race([step(n, (s && (s.input || s.args)) || {}, { hub, st, ctx }), over]))); }
-      catch (e) { if (e && (e.ownerStop || e.ownerNo || e.batchLate)) throw e; throw new Error("step " + (i + 1) + " (" + n + ") failed: " + String((e && e.message) || e) + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : "")); }
+      catch (e) {
+        if (e && (e.ownerStop || e.ownerNo || e.batchLate)) throw e;
+        if (e && e.reviewBlock) throw Object.assign(new Error("step " + (i + 1) + " (" + n + ") was not done: " + e.message + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : "")), { reviewBlock: true, shown: e.shown || "", notRun: e.notRun || "" });
+        throw new Error("step " + (i + 1) + " (" + n + ") failed: " + String((e && e.message) || e) + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : "")); }
       finally { clearTimeout(timer); }
     }
     return outs.join("\n\n");
