@@ -402,6 +402,33 @@
     }
     return out;
   }
+  // ── THE PERSON'S OWN WORDS TO CODER (owner, 2026-12-19): what the voice sends a chat (send_to_chat, start_chat) carries the
+  //    person's own words as heard since the voice last sent to that chat, so Coder sees both: the voice's message, then a marked
+  //    block. Left out when they say the same as the voice's message. coder.js shows the block as a second, grey line. ──
+  const WORDS_MAX = 2000;
+  const HEARD_MARK = "\n\n(The person's own words, as heard: ";
+  /** The person's lines in `history` for `chat`, heard after `since`, joined; the newest kept when longer than `max`. */
+  function personWords(history, { chat = "", since = 0, max = WORDS_MAX } = {}) {
+    const xs = (Array.isArray(history) ? history : []).filter((h) => h && h.who === "person" && String(h.chat || "") === String(chat || "") && Number(h.at || 0) > since).map((h) => String(h.text || "").replace(/\s+/g, " ").trim()).filter(Boolean);
+    let t = xs.join(" ");
+    if (t.length > max) t = "…" + t.slice(t.length - max + 1);
+    return t;
+  }
+  const flat = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  /** The voice's message with the person's words added, or the message alone when they add nothing (empty, or the same words). */
+  function addPersonWords(text, words) {
+    const m = String(text || ""), w = String(words || "").trim();
+    if (!w) return m;
+    const fm = flat(m), fw = flat(w);
+    if (!fw || fm === fw || (fw.length >= 3 && fm.includes(fw))) return m;
+    return m + HEARD_MARK + w.slice(0, WORDS_MAX) + ")";
+  }
+  /** A message split into the voice's own words and the person's: { text, heard } (heard "" when there is none). */
+  function splitHeard(text) {
+    const s = String(text || ""), i = s.indexOf(HEARD_MARK);
+    if (i < 0 || !s.endsWith(")")) return { text: s, heard: "" };
+    return { text: s.slice(0, i), heard: s.slice(i + HEARD_MARK.length, -1) };
+  }
   /** The session.update for a new connection: the voice, speed, tools and instructions, the keyterms, resumption on. */
   function sessionUpdate({ voice = DEFAULT_VOICE, speed = 1, tools = [], summary = "", reports = [], context = "", target = null, pick = null, terms = [], idleMs = null } = {}) {
     return {
@@ -609,5 +636,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

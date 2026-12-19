@@ -47,7 +47,10 @@
   const MODE_NAME = { manual: "Manual", plan: "Plan", auto: "Auto" };
   const EFFORT_NAME = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high" };
 
+  /** The tools that send the person's request to a chat (they carry the person's own words). */
+  const SENDS = new Set(["send_to_chat", "start_chat"]);
   const S = {
+    sentAt: {}, // (chat → when the voice last sent to it: the person's words after that go with the next message)
     open: false, settings: { voice: "eve", voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false },
     pick: { models: [{ id: "grok-4.7", name: "Grok", efforts: ["low", "medium", "high", "xhigh"] }], model: "grok-4.7", effort: "medium", mode: "manual" },
     tools: [], muted: false, menu: "", note: "", history: [], reports: [], transcript: false, screen: false, instr: "", pin: "", hov: "", sub: "", hide: false,
@@ -562,7 +565,12 @@
     if (t === "response.function_call_arguments.done") {
       S.calls++; S.callsInResponse = true;
       // (stop_updates is the overlay's own: no more progress lines for this task.)
-      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}"), S.heardAt || 0).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
+      // (THE PERSON'S OWN WORDS, 2026-12-19: with send_to_chat and start_chat, what the person said in this chat since the voice
+      //  last sent to it, so Coder sees their words as well as the voice's message; L.personWords, L.addPersonWords.)
+      const sendsTo = SENDS.has(m.name) ? String(S.target.chat || "") : null;
+      const words = sendsTo != null ? L.personWords(S.history, { chat: sendsTo, since: Math.max(S.sentAt[sendsTo] || 0, S.openedAt || 0) }) : "";
+      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}"), S.heardAt || 0, words).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
+      if (sendsTo != null && !/"error"\s*:/.test(String(out))) S.sentAt[sendsTo] = Date.now();
       remember("tool", m.name + " " + String(out).slice(0, 160));
       // (A waiting step the voice read itself (read_chat2) and then asks about counts as heard once that answer is said to the
       //  end, like a retold one. Live test 2026-12-18.)

@@ -4023,7 +4023,18 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   `makeTranscriptStore`), and on close only a short summary is added to past talks (`voice-past.json`) for the next
   connection. There is no page op `card` any more; a `local-save` with `note: true` (from an app not yet updated) writes
   nothing, and a `voicechat` event an earlier build saved is not shown.
-- **xAI features used:** `audio.input.transcription.keyterms` (chat titles, "Coder", folder and repo names; at most 100 of 50
+- **Keyterms** (2026-12-19, `voice-terms.js`): a short base list always first (Go Farther, Coder, chat, voice, Screen control
+  and common coding words), then the chat talked in and its folder, then terms learned per person and kept only on the
+  computer (`userData/voice-terms.json`, each with a count and last-used time): chat titles, folder and repo names, file names
+  of the open chat's folder (top level and recently changed files, at most 30), computer control's Limited apps and the apps
+  it opened, names/CamelCase/identifiers said in at least 2 of the person's lines, and corrections ("no, I said X", "not Y, X",
+  boosted). Ranked by `log2(1+count) + 3·0.5^(age in weeks) + boost`; titles and folders count once a day. Rebuilt on each
+  connection and chat switch (`voiceTerms` in `main.js`).
+- **The person's own words to Coder** (2026-12-19): with `send_to_chat` and `start_chat` the overlay passes what the person
+  said in that chat since the voice last sent to it (`personWords`, at most 2000 characters); `voice-tools.js` adds it under
+  the voice's message as "(The person's own words, as heard: …)" (`addPersonWords`; left out when it says the same). The
+  chat shows it folded under the voice's bubble ("Your words, as heard", `voiceHeardOf` in `coder.js`); Coder reads both.
+- **xAI features used:** `audio.input.transcription.keyterms` (see Keyterms above; at most 100 of 50
   characters), `turn_detection.idle_timeout_ms` (the one check-in), `replace` (pronunciation), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
   otherwise our own summary of past talks), `force_message`. Approvals stay spoken, never shown.
 - **Talked over** (2026-12-18, the way OpenAI's Realtime API and Gemini Live do it; xAI's line is OpenAI-Realtime compatible).

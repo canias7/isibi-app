@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: The voice hears your words better, and Coder gets your exact words
+
+Live tests heard "chat" as "cat", "cherries" as "carries" and "Go Farther" as "Godfather". The voice now tells the speech
+recognition up to 100 words to listen for, each time it connects and each time you switch chats:
+- A short fixed list, always: Go Farther, Coder, chat, voice, Screen control, and common coding words (commit, branch, repo,
+  pull request, deploy, npm, API, TypeScript, JavaScript, React, Python, terminal, localhost, GitHub, README, JSON).
+- Words it learns from you, kept only on your computer: your chat titles, folder and repository names, file names in the
+  open chat's folder (the top level and recently changed files, not everything), the apps on your Computer control list and
+  the apps it opened, names and code words you say in two or more messages, and your corrections: say "no, I said cherries"
+  or "not carries, cherries" and "cherries" goes near the top. The most used and most recent win.
+Also: when the voice sends your request to a chat, your own words (what you said since it last sent to that chat) now go
+with its message, so Coder sees both. In the chat they show folded under the Voice message as "Your words, as heard".
+They are left out when they say the same as the voice's message. Tests KT-base, KT-score, KT-fix, KT-said, KT-file, KT-files,
+KT-main, EW-logic, EW-tools, EW-page, EW-overlay (fakes only, no paid calls). Not yet tried live with the real voice.
+
 ## 2026-12-19: Voice first, stage 1 built: the voice view is the app, Coder a window inside it (release notes 0.1.80)
 
 What you'll see when Go Farther opens:

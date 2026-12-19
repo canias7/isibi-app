@@ -119,6 +119,7 @@
       "voice.js",
       "voice-tools.js",
       "voice-board.js",
+      "voice-terms.js",
       "voice-logic.js",
       "voice-preload.js",
       "voice.html",

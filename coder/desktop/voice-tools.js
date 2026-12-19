@@ -23,6 +23,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { VOICE_COMPUTER_NAMES } = require("./computer-tools");
+const { addPersonWords } = require("./voice-logic");
 
 /** Coder's own tool names the voice's would clash with (coder/container: coder-agents.mjs, coder-tools.mjs). */
 const CODER_CLASHES = ["stop_chat", "read_chat", "rename_chat", "Read", "Grep", "Glob"];
@@ -265,7 +266,8 @@ function memoryText(memo, folder, max = 1500) {
 function makeVoiceTools({ page, looks, memory = null, match = null, computer = null, target = () => "", app = null, coderOff = () => false }) {
   const OPS = { start_chat: "start", send_to_chat: "send", stop_chat2: "stop", rename_chat2: "rename", list_chats: "list", read_chat2: "read", answer_approval: "answer", approve_plan: "plan", open_chat: "open" };
   return {
-    async run(name, argsText) {
+    /** `extra.words`: the person's own words since the voice last sent to the chat (the overlay's), for send_to_chat and start_chat. */
+    async run(name, argsText, extra = {}) {
       let args = {};
       try { args = typeof argsText === "string" && argsText ? JSON.parse(argsText) : argsText && typeof argsText === "object" ? argsText : {}; } catch { return JSON.stringify({ error: "The tool's arguments weren't valid JSON." }); }
       if (!args || typeof args !== "object" || Array.isArray(args)) args = {};
@@ -297,6 +299,10 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
             args = { ...args, chat: cur };
           }
           if (name === "read_chat2" && !args.chat) { if (!cur) return JSON.stringify({ error: "You are talking in New chat. Name a chat to read." }); args.chat = cur; }
+          // (THE PERSON'S OWN WORDS, 2026-12-19: added under the voice's message, marked, unless they say the same thing.)
+          const words = extra && typeof extra.words === "string" ? extra.words : "";
+          if (words && name === "send_to_chat") args = { ...args, text: addPersonWords(String(args.text || ""), words) };
+          if (words && name === "start_chat") args = { ...args, request: addPersonWords(String(args.request || ""), words) };
           const r = await page(OPS[name], args);
           // (NOT DONE YET, 2026-12-18, the owner's Mac: a second after send_to_chat the voice said "There it is. Two lines down
           //  now", before Coder had typed anything. A request handed on is only sent: the result says so.)
