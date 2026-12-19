@@ -66,6 +66,8 @@
     coderBusy: false, progN: 0, asked: 0, inSpeech: false, spokeSinceDone: false, expectIdle: 0,
     // (Coder in the voice view, 2026-12-19: its state, its logo's place and glow, its window's place; the app's update.)
     coder: { state: "open", glow: "", logo: null, rect: null }, update: { state: "none" },
+    // (The panels' deeper levels (2026-12-19): the tab open a level below S.sub, the + list of apps, the microphone's state.)
+    sub2: "", picker: false, mic: "",
   };
 
   // ── DRAWING ──
@@ -92,18 +94,28 @@
   // (or clicking it) opens that row's own panel beside the first one. Leaving the menu closes both; a click keeps them
   // (another click, or Esc, closes). The microphone and the Transcript are at the bottom, left of the wave; the chat's
   // model, effort and mode at the bottom right, "Talking in" above them.
-  const RAIL_PANELS = new Set(["voice", "update"]);
+  // (STAGE 3 OF THE VOICE-FIRST APP, owner 2026-12-19: the menu is the eye, Voice, Screen control, the update icon when there is
+  //  one, then Profile; every panel is little floating tabs (voice-panels.js draws Screen control's and Profile's).)
+  const RAIL_PANELS = new Set(["voice", "screen", "update", "profile"]);
+  const Panels = window.VoicePanels.make({ S, app, redraw: () => drawRail(), screenTools: () => screenTools(), modeChanged: (k) => modeChanged(k) });
+  /** App access changed in the panel: the voice's tools read again (None has no screen tools), Screen control off with None. */
+  function modeChanged(k) {
+    if (k === "none" && S.screen) { S.screen = false; if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, false) } }); }
+    if (app) app.state().then((st) => { if (st && Array.isArray(st.tools)) { S.tools = st.tools; drawRail(); } }).catch(() => {});
+    drawRail();
+  }
   /** Whether there is an update to show (the icon shows only then). */
   const hasUpdate = () => !!S.update && ["available", "downloading", "ready"].includes(S.update.state);
   /** THE UPDATE PANEL (owner, 2026-12-19: updates belong to Go Farther): "Go Farther <version> is ready", then Download (or
    *  Download from the website on an unsigned Mac), "Downloading… 45%", or Restart to update. */
   function updatePanel() {
     const u = S.update || {};
-    const head = '<div class="uh">Go Farther ' + esc(u.version || "") + " is ready</div>";
-    const act = u.state === "downloading" ? '<div class="ub busy" role="status">Downloading\u2026 ' + Math.max(0, Math.min(100, Math.round(Number(u.percent) || 0))) + "%</div>"
-      : u.state === "ready" ? '<div class="ub" role="menuitem" data-upd>Restart to update</div>'
-      : '<div class="ub" role="menuitem" data-upd>' + (u.manual ? "Download from the website" : "Download") + "</div>";
-    return '<div class="rp rs" data-panel="update" role="menu" aria-label="Update">' + head + act + "</div>";
+    // (As little floating tabs too, owner 2026-12-19: the version, then the one thing to do.)
+    const head = '<div class="tab uh">Go Farther ' + esc(u.version || "") + " is ready</div>";
+    const act = u.state === "downloading" ? '<div class="tab ub busy" role="status">Downloading\u2026 ' + Math.max(0, Math.min(100, Math.round(Number(u.percent) || 0))) + "%</div>"
+      : u.state === "ready" ? '<div class="tab ub" role="menuitem" data-upd>Restart to update</div>'
+      : '<div class="tab ub" role="menuitem" data-upd>' + (u.manual ? "Download from the website" : "Download") + "</div>";
+    return '<div class="rp rs ft" data-panel="update" data-lv="1" role="menu" aria-label="Update">' + head + act + "</div>";
   }
   const SUBS = ["voice", "speed", "volume"];
   const railBtn = (id, icon, label, on = false, extra = "") => '<button type="button" class="rb' + (on ? " on" : "") + (S.pin === id ? " pin" : "") + extra + '" data-rail="' + id + '" title="' + esc(label) + '" aria-label="' + esc(label) + '"' + (RAIL_PANELS.has(id) ? ' aria-haspopup="true" aria-expanded="' + ((S.pin || S.hov) === id) + '"' : ' aria-pressed="' + on + '"') + ">" + icon + "</button>";
@@ -113,29 +125,40 @@
     const id = S.pin || S.hov;
     if (!RAIL_PANELS.has(id) || S.hide) return "";
     if (id === "update") return hasUpdate() ? updatePanel() : "";
-    const rows = SUBS.map((k) => '<div class="rw' + (S.sub === k ? " on" : "") + '" role="menuitem" aria-haspopup="true" aria-expanded="' + (S.sub === k) + '" data-sub="' + k + '"><span class="nm">' + SUB_NAME[k] + '</span><span class="v">' + esc(subValue(k)) + "</span>" + GT + "</div>").join("");
-    return '<div class="rp rs" data-panel="main" role="menu" aria-label="Voice">' + rows + "</div>" + subPanel(vm);
+    if (id === "screen" || id === "profile") return Panels.panel(id);
+    // (THE VOICE PANEL AS FLOATING TABS, owner 2026-12-19: its three rows are separate pills; the open one white.)
+    const rows = SUBS.map((k) => '<div class="tab rw' + (S.sub === k ? " on" : "") + '" role="menuitem" aria-haspopup="true" aria-expanded="' + (S.sub === k) + '" data-sub="' + k + '"' + (S.sub === k ? " data-anchor" : "") + '><span class="nm">' + SUB_NAME[k] + '</span><span class="v">' + esc(subValue(k)) + "</span>" + GT + "</div>").join("");
+    return '<div class="rp rs ft" data-panel="main" data-lv="1" role="menu" aria-label="Voice">' + rows + "</div>" + subPanel(vm);
   }
   function subPanel(vm) {
     const id = S.sub;
-    const it = (attr, val, label, on, more = "") => '<div class="it' + (on ? " is-on" : "") + '" role="menuitem" ' + attr + '="' + esc(val) + '">' + esc(label) + more + "</div>";
-    if (id === "voice") return '<div class="rp sub" data-panel="voice"><div class="hd">Voice model</div>' + L.VOICE_MODELS.map((m) => it("data-vmodel", m.id, m.name, m.id === vm.id)).join("") +
-      '<div class="hd">Voice</div><div class="vl">' + L.VOICES.map((v) => it("data-voice", L.voiceId(v), v, L.voiceId(v) === S.settings.voice, '<button type="button" class="play" data-play="' + esc(L.voiceId(v)) + '" title="Play a sample of ' + esc(v) + '" aria-label="Play a sample of ' + esc(v) + '">&#9654;</button>')).join("") + "</div></div>";
-    if (id === "speed") return '<div class="rp sub slider" data-panel="speed">Speaking speed: ' + L.clampSpeed(S.settings.speed).toFixed(1) + '&times;<input type="range" min="0.7" max="1.5" step="0.1" value="' + L.clampSpeed(S.settings.speed) + '" data-speed aria-label="Speaking speed"><div class="row"><span>0.7&times;</span><span>1.5&times;</span></div></div>';
-    if (id === "volume") return '<div class="rp sub slider" data-panel="volume">Volume: ' + L.clampVolume(S.settings.volume) + '%<input type="range" min="0" max="100" step="1" value="' + L.clampVolume(S.settings.volume) + '" data-volume aria-label="Voice volume"><div class="row"><span>0</span><span>100%</span></div></div>';
+    const it = (attr, val, label, on, more = "") => '<div class="tab it' + (on ? " is-on" : "") + '" role="menuitem" ' + attr + '="' + esc(val) + '"><span class="nm">' + esc(label) + "</span>" + more + (on ? '<span class="ck" aria-hidden="true">&#10003;</span>' : "") + "</div>";
+    if (id === "voice") return '<div class="rp sub ft" data-panel="voice" data-lv="2"><div class="hd">Voice model</div>' + L.VOICE_MODELS.map((m) => it("data-vmodel", m.id, m.name, m.id === vm.id)).join("") +
+      '<div class="hd">Voice</div><div class="vl" data-keep="vl">' + L.VOICES.map((v) => it("data-voice", L.voiceId(v), v, L.voiceId(v) === S.settings.voice, '<button type="button" class="play" data-play="' + esc(L.voiceId(v)) + '" title="Play a sample of ' + esc(v) + '" aria-label="Play a sample of ' + esc(v) + '">&#9654;</button>')).join("") + "</div></div>";
+    if (id === "speed") return '<div class="rp sub fbox slider" data-panel="speed" data-lv="2" data-dy="-6">Speaking speed: ' + L.clampSpeed(S.settings.speed).toFixed(1) + '&times;<input type="range" min="0.7" max="1.5" step="0.1" value="' + L.clampSpeed(S.settings.speed) + '" data-speed aria-label="Speaking speed"><div class="row"><span>0.7&times;</span><span>1.5&times;</span></div></div>';
+    if (id === "volume") return '<div class="rp sub fbox slider" data-panel="volume" data-lv="2" data-dy="-6">Volume: ' + L.clampVolume(S.settings.volume) + '%<input type="range" min="0" max="100" step="1" value="' + L.clampVolume(S.settings.volume) + '" data-volume aria-label="Voice volume"><div class="row"><span>0</span><span>100%</span></div></div>';
     return "";
   }
   function drawRail(vm) {
     vm = vm || L.VOICE_MODELS.find((m) => m.id === S.settings.voiceModel) || L.VOICE_MODELS[0];
+    // (A redraw keeps where a row was scrolled to and the field being typed in: data-keep.)
+    const kept = {}, fo = document.activeElement && document.activeElement.closest && document.activeElement.closest("#rail [data-keep]");
+    for (const el of $("rail").querySelectorAll("[data-keep]")) kept[el.dataset.keep] = [el.scrollLeft, el.scrollTop];
+    const focus = fo ? { k: fo.dataset.keep, a: fo.selectionStart, b: fo.selectionEnd } : null;
     $("rail").innerHTML = '<div class="rc">' +
       railBtn("eye", S.hide ? EYE_OFF : EYE, S.hide ? "Show the controls" : "Hide the controls", false, " eye") +
       '<div class="sep"></div>' +
       railBtn("voice", VOICE_IC, "Voice") +
-      // (SCREEN CONTROL, owner 2026-12-18: on, the voice uses the screen itself instead of handing the job to the chat. Shown only
-      //  while computer control is on; off at each opening.)
-      (screenTools() ? railBtn("screen", SCREEN, "Screen control", S.screen, "") : "") +
+      // (SCREEN CONTROL, owner 2026-12-19: always in the menu; its panel holds the Screen control switch (on, the voice uses the
+      //  screen itself instead of handing the job to the chat; off at each opening), the screen helper's Model, App access and
+      //  the Mac's Permissions.)
+      railBtn("screen", SCREEN, "Screen control") +
       (hasUpdate() ? railBtn("update", UPD_IC + "<i></i>", "Update", false, " upd") : "") +
+      '<div class="sep"></div>' +
+      railBtn("profile", Panels.avatar(), "Profile", false, " prof") +
       "</div>" + railPanel(vm);
+    for (const el of $("rail").querySelectorAll("[data-keep]")) { const k = kept[el.dataset.keep]; if (k) { el.scrollLeft = k[0]; el.scrollTop = k[1]; } }
+    if (focus) { const el = $("rail").querySelector('[data-keep="' + focus.k + '"]'); if (el) { el.focus(); try { if (focus.a != null) el.setSelectionRange(focus.a, focus.b); } catch (e) { /* not a text field */ } } }
     fitPanel();
   }
   /** The microphone and the Transcript: round buttons at the bottom, left of the wave (the microphone next to it). They stay put. */
@@ -172,25 +195,30 @@
     else if (mid > window.innerWidth * 0.75) document.body.classList.add("rail-r");
     fitPanel();
   }
-  /** The open panel: to the right of the column, or to its left when there isn't room; moved up to fit above the bottom. Its
-   *  row's own panel goes beside it, level with the row, on the same side (or the other when there's no room), kept on the screen. */
+  /** The open panel: to the right of the menu, or to its left when there isn't room; each deeper column or box beside the
+   *  one before, level with its open tab (data-anchor; data-dy moves it up), on the same side (or the other when there's no
+   *  room), moved up or down to stay on the screen. */
   function fitPanel() {
-    const r = $("rail"), p = r && r.querySelector(".rp.rs"); if (!p) return;
-    p.classList.remove("flip"); p.style.top = "";
-    const rr = r.getBoundingClientRect(), pr = p.getBoundingClientRect();
-    if (rr.right + 10 + pr.width > window.innerWidth - 4 && rr.left - 10 - pr.width >= 4) p.classList.add("flip");
-    const over = rr.top + pr.height - (window.innerHeight - 8);
-    if (over > 0) p.style.top = -Math.min(over, rr.top - 8) + "px";
-    const sp = r.querySelector(".rp.sub"), row = S.sub && p.querySelector('[data-sub="' + S.sub + '"]');
-    if (!sp || !row) return;
-    sp.classList.remove("flip");
-    const fr = p.getBoundingClientRect(), wr = row.getBoundingClientRect(), sw = sp.offsetWidth, sh = sp.offsetHeight;
-    const roomR = fr.right + 8 + sw <= window.innerWidth - 4, roomL = fr.left - 8 - sw >= 4;
-    const left = p.classList.contains("flip") ? (roomL || !roomR) : (!roomR && roomL);
-    if (left) sp.classList.add("flip");
-    const x = left ? fr.left - 8 - sw : fr.right + 8;
-    const y = Math.max(8, Math.min(window.innerHeight - 8 - sh, wr.top - 10));
-    sp.style.left = Math.round(x - rr.left) + "px"; sp.style.top = Math.round(y - rr.top) + "px";
+    const r = $("rail"); if (!r) return;
+    const ps = [...r.querySelectorAll(".rp[data-lv]")].sort((a, b) => Number(a.dataset.lv) - Number(b.dataset.lv));
+    if (!ps.length) return;
+    const rr = r.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+    let prev = null, left = false;
+    for (const p of ps) {
+      p.classList.remove("flip"); p.style.left = "0px"; p.style.top = "0px"; p.style.right = "auto";
+      const w = p.offsetWidth, h = p.offsetHeight, lv = Number(p.dataset.lv);
+      const base = lv === 1 || !prev ? (r.querySelector(".rc") || r).getBoundingClientRect() : prev.getBoundingClientRect();
+      const icon = lv === 1 ? r.querySelector('.rc [data-rail="' + (S.pin || S.hov) + '"]') : null;
+      const anchor = lv === 1 ? icon : prev && (prev.querySelector("[data-anchor]") || prev);
+      const roomR = base.right + 10 + w <= W - 4, roomL = base.left - 10 - w >= 4;
+      left = lv === 1 || !prev ? !roomR && roomL : left ? roomL || !roomR : !roomR && roomL;
+      if (left) p.classList.add("flip");
+      const x = left ? base.left - 10 - w : base.right + 10;
+      const at = anchor ? anchor.getBoundingClientRect().top : base.top;
+      const y = Math.max(8, Math.min(H - 8 - h, at + (Number(p.dataset.dy) || 0)));
+      p.style.left = Math.round(x - rr.left) + "px"; p.style.top = Math.round(y - rr.top) + "px";
+      prev = p;
+    }
   }
   window.addEventListener("resize", () => placeEye());
   let eyeDrag = null, eyeMoved = false;
@@ -277,12 +305,15 @@
     const inRail = e.target && e.target.closest && e.target.closest("#rail");
     if (inRail) { clearTimeout(railLeave); railLeave = null; }
     if (eyeDrag && eyeMoved) return; // (no panels while the menu is being moved)
-    if (b && RAIL_PANELS.has(b.dataset.rail) && S.hov !== b.dataset.rail && !S.pin) { S.hov = b.dataset.rail; drawRail(); }
-    else if (b && !RAIL_PANELS.has(b.dataset.rail) && (S.hov || S.sub) && !S.pin) { S.hov = ""; S.sub = ""; drawRail(); }
-    // (A row of the Voice panel opens its own panel beside it; moving into that panel keeps both: all of #rail is inside.)
+    if (b && RAIL_PANELS.has(b.dataset.rail) && S.hov !== b.dataset.rail && !S.pin) { S.hov = b.dataset.rail; S.sub = ""; S.sub2 = ""; S.picker = false; Panels.closed(); drawRail(); Panels.shown(S.hov); }
+    else if (b && !RAIL_PANELS.has(b.dataset.rail) && (S.hov || S.sub) && !S.pin) { S.hov = ""; S.sub = ""; Panels.closed(); drawRail(); }
+    // (A tab with › opens its own column or box beside it (data-sub, then data-sub2 a level deeper); a tab without one closes
+    //  what was open beside it; moving into a column or box keeps them all: all of #rail is inside.)
     const row = e.target && e.target.closest && e.target.closest("#rail [data-sub]");
-    if (row && (S.pin || S.hov) === "voice" && S.sub !== row.dataset.sub) { S.sub = row.dataset.sub; drawRail(); }
-    if (!inRail && S.hov && !railLeave) railLeave = setTimeout(() => { railLeave = null; if (S.hov) { S.hov = ""; S.sub = ""; drawRail(); } }, 250);
+    if (row && (S.pin || S.hov) && S.sub !== row.dataset.sub) { S.sub = row.dataset.sub; S.sub2 = ""; S.picker = false; drawRail(); }
+    const row2 = e.target && e.target.closest && e.target.closest("#rail [data-sub2]");
+    if (row2 && (S.pin || S.hov) && S.sub2 !== row2.dataset.sub2) { S.sub2 = row2.dataset.sub2; S.picker = false; drawRail(); }
+    if (!inRail && S.hov && !railLeave) railLeave = setTimeout(() => { railLeave = null; if (S.hov) { S.hov = ""; S.sub = ""; Panels.closed(); drawRail(); } }, 250);
   });
   function fitRight() {
     const r = $("right"); if (!r) return;
@@ -392,7 +423,8 @@
       A.node.port.onmessage = (e) => onMic(e.data);
       src.connect(A.node);
       setMuted(S.muted);
-    } catch (e) { if (!stale()) say("The microphone isn't available. Check that Go Farther may use it."); }
+      S.mic = "allowed"; // (for the Permissions tab)
+    } catch (e) { if (!stale()) { S.mic = "blocked"; say("The microphone isn't available. Check that Go Farther may use it."); } }
   }
   function stopAudio() {
     stopPlayback();
@@ -767,7 +799,9 @@
       if (/^[1-5]$/.test(k)) { const c = S.chats.filter((x) => x && x.chat)[Number(k) - 1]; if (c) { e.preventDefault(); switchTo(c.chat); } return; }
     }
     // (Esc closes an open menu or panel only: the voice view is the app and stays up, owner 2026-12-19.)
-    if (e.key === "Escape") { if (S.menu || S.pin || S.hov) { S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; drawControls(); } } });
+    if (e.key === "Escape") { if (S.menu || S.pin || S.hov) { S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; Panels.closed(); drawControls(); } return; }
+    Panels.key(e);
+  });
   const saveSettings = (patch) => {
     S.settings = { ...S.settings, ...patch };
     if (A.gain && "volume" in patch) A.gain.gain.value = L.clampVolume(S.settings.volume) / 100;
@@ -786,7 +820,19 @@
     // (The voice view's ✕: quits Go Farther at once, owner 2026-12-19.)
     if (el.closest("[data-quit]")) { if (app && app.quit) app.quit(); return; }
     if (el.closest("#clogo")) return; // (Coder's logo: its press and release do it, below)
-    if (el.closest("[data-upd]")) { if (app) app.updateInstall().then((u) => { if (u && u.state) { S.update = u; drawRail(); } }).catch(() => {}); return; }    if (el.closest("[data-picker]")) {
+    if (el.closest("[data-upd]")) { if (app) app.updateInstall().then((u) => { if (u && u.state) { S.update = u; drawRail(); } }).catch(() => {}); return; }
+    // (A click inside Screen control's or Profile's panel shown by pointing keeps it, so a switch, the + list or a field stays
+    //  while the mouse goes elsewhere; the Voice panel's choices leave it as it was.)
+    if (el.closest("#rail .rp") && (S.hov === "screen" || S.hov === "profile") && !S.pin) { S.pin = S.hov; S.hov = ""; }
+    // (Screen control's and Profile's tabs: voice-panels.js.)
+    if (el.closest("#rail [data-screen].dis")) return;
+    if (Panels.click(el, e)) return;
+    if (el.closest("[data-screen]")) {
+      S.screen = !S.screen; S.menu = ""; drawControls();
+      if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, S.screen) } });
+      return;
+    }
+    if (el.closest("[data-picker]")) {
       S.menu = S.menu === "chats" ? "" : "chats"; drawControls();
       if (S.menu === "chats" && app) app.chats().then((r) => { if (r && Array.isArray(r.chats)) { S.chats = r.chats; drawPicker(); } }).catch(() => {});
       return;
@@ -796,19 +842,20 @@
     const pick = (attr) => { const x = el.closest("[" + attr + "]"); return x ? x.getAttribute(attr) : null; };
     let v;
     const sr = el.closest("#rail [data-sub]");
-    if (sr) { S.sub = sr.dataset.sub; S.pin = "voice"; S.hov = ""; S.menu = ""; drawControls(); return; } // (a click keeps both open)
+    if (sr) { S.sub = sr.dataset.sub; S.sub2 = ""; S.picker = false; S.pin = S.pin || S.hov || "voice"; S.hov = ""; S.menu = ""; drawControls(); return; } // (a click keeps them open)
+    const sr2 = el.closest("#rail [data-sub2]");
+    if (sr2) { S.sub2 = sr2.dataset.sub2; S.picker = false; S.pin = S.pin || S.hov; S.hov = ""; drawControls(); return; }
     const rb = el.closest("[data-rail]");
     if (rb) {
       const id = rb.dataset.rail;
       if (eyeMoved) { eyeMoved = false; return; } // (that was a drag, not a click)
-      if (RAIL_PANELS.has(id)) { S.pin = S.pin === id ? "" : id; S.hov = S.pin ? "" : id; S.menu = ""; drawControls(); return; }
-      if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.sub = ""; S.menu = ""; drawControls(); return; }
-      if (id === "screen") { S.screen = !S.screen; S.menu = ""; drawControls(); if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, S.screen) } }); return; }
-    }
-    if (el.closest("[data-screen]")) {
-      S.screen = !S.screen; S.menu = ""; drawControls();
-      if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, S.screen) } });
-      return;
+      if (RAIL_PANELS.has(id)) {
+        const was = S.pin || S.hov;
+        S.pin = S.pin === id ? "" : id; S.hov = S.pin ? "" : id; S.menu = "";
+        if (was !== id) { S.sub = ""; Panels.closed(); Panels.shown(id); }
+        drawControls(); return;
+      }
+      if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.sub = ""; Panels.closed(); S.menu = ""; drawControls(); return; }
     }
     if (el.closest("[data-transcript]")) { S.transcript = !S.transcript; S.menu = ""; drawControls(); drawTranscript(); return; }
     if ((v = pick("data-vmodel")) !== null) { saveSettings({ voiceModel: v }); S.menu = ""; }
@@ -817,18 +864,21 @@
     else if ((v = pick("data-effort")) !== null) { savePick({ effort: v }); S.menu = ""; }
     else if ((v = pick("data-mode")) !== null) { savePick({ mode: v }); S.menu = ""; }
     else if (el.closest("[data-mute]")) setMuted(!S.muted);
-    else if (!el.closest(".pop, .cm, .rp")) { if (!S.menu && !S.pin) return; S.menu = ""; S.pin = ""; S.sub = ""; }
+    else if (!el.closest(".pop, .cm, .rp")) { if (!S.menu && !S.pin) return; S.menu = ""; S.pin = ""; S.sub = ""; Panels.closed(); }
     else return;
     drawControls();
   });
   document.addEventListener("input", (e) => {
+    if (Panels.input(e)) return;
     const pop = e.target.closest && e.target.closest(".pop, .rp");
     if (e.target.matches("[data-speed]")) { saveSettings({ speed: L.clampSpeed(e.target.value) }); if (pop) pop.firstChild.textContent = "Speaking speed: " + L.clampSpeed(e.target.value).toFixed(1); }
     if (e.target.matches("[data-volume]")) { saveSettings({ volume: L.clampVolume(e.target.value) }); if (pop) pop.firstChild.textContent = "Volume: " + L.clampVolume(e.target.value) + "%"; }
     // (The Voice panel's row shows the new value as the slider moves.)
     for (const k of ["speed", "volume"]) { const v = e.target.matches("[data-" + k + "]") && document.querySelector('#rail [data-sub="' + k + '"] .v'); if (v) v.textContent = subValue(k); }
   });
-  document.addEventListener("change", (e) => { if (e.target.matches("[data-speed], [data-volume]")) drawControls(); });
+  document.addEventListener("change", (e) => { if (Panels.change(e)) return; if (e.target.matches("[data-speed], [data-volume]")) drawControls(); });
+  // (The mouse wheel over an app row in Screen control's panel scrolls it left and right.)
+  document.addEventListener("wheel", (e) => { Panels.wheel(e); }, { passive: false });
 
   // ── OPEN AND CLOSE ──
   // (OPEN THEN CLOSED QUICKLY, audit 2026-12-18: each opening has its number; after every wait, an opening that was closed
@@ -851,11 +901,12 @@
     if (stale()) return;
     S.history = L.cleanHistory(h);
     S.opening = false;
-    S.open = true; S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.transcript = false; S.screen = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
+    S.open = true; S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.sub2 = ""; S.picker = false; S.transcript = false; S.screen = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
     S.coderBusy = false; S.progN = 0; P.stop(); S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.expectIdle = 0;
     S.resp = ""; S.forced = new Set(); S.forcedResp = new Set(); S.forceNext = 0; S.cut = new Map(); S.dropResp = new Set(); S.dropAnon = false; S.tx = new Map();
     document.body.classList.add("on");
     drawControls(); drawTranscript();
+    Panels.opened(); // (the Profile icon's picture, Screen control's settings)
     await startAudio();
     if (seq !== openSeq || !S.open) return;
     const waiting = app ? await app.reports().catch(() => []) : [];
@@ -884,5 +935,5 @@
     app.onSettings((s) => { if (s) { S.settings = { ...S.settings, ...s }; W.line.setAlways(!!S.settings.alwaysConnected); drawControls(); } });
   }
   // (For pictures of the overlay with no app behind it, and its test: a state set and a still frame drawn; audio heard.)
-  window.VoiceOverlay = { S, drawCoder, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawWave(t); } };
+  window.VoiceOverlay = { S, drawCoder, panels: Panels, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawWave(t); Panels.opened(); } };
 })();

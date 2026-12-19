@@ -39,7 +39,7 @@ const { makeComputer } = require("./computer-run");
 const { makeNative } = require("./computer-native");
 const { makeCapture, makeProbe } = require("./computer-shot");
 const { VOICE_COMPUTER_DEFS, makeVoiceComputer } = require("./computer-tools");
-const { makeAppList } = require("./computer-apps");
+const { makeAppList, pickAppOptions, appNameOfPath } = require("./computer-apps");
 const SA = require("./screen-agent");
 const { makeHookHub } = require("./hook-hub");
 
@@ -1009,6 +1009,43 @@ ipcMain.handle("voice:computerSave", voiceOnly((o) => {
 ipcMain.handle("voice:computerApps", voiceOnly(async () => ({ apps: await appList.list() })));
 ipcMain.handle("voice:computerIcon", voiceOnly(async (o) => ({ name: String(o.name || "").slice(0, 80), icon: await appList.icon(String(o.name || "").slice(0, 80)) })));
 ipcMain.handle("voice:computerAskAccess", voiceOnly(() => compAskAccess()));
+// ("Choose from the Applications folder…" in the + list, 2026-12-19: the system's picker over the voice view; the app's name.)
+ipcMain.handle("voice:computerPickApp", voiceOnly(async () => {
+  const o = pickAppOptions({ platform: process.platform });
+  const r = await (voiceWin && !voiceWin.isDestroyed() ? dialog.showOpenDialog(voiceWin, o) : dialog.showOpenDialog(o)).catch(() => null);
+  const name = r && !r.canceled && Array.isArray(r.filePaths) && r.filePaths[0] ? appNameOfPath(r.filePaths[0], process.platform) : "";
+  return name ? { name } : { canceled: true };
+}));
+// (Screen control's Permissions tab, 2026-12-19: where to allow each one. On a Mac Screen Recording and Accessibility are asked
+//  first, as Settings' buttons did, so Go Farther is on the list it opens; the microphone too. On Windows the microphone only.)
+const PERM_PANES = { screen: "Privacy_ScreenCapture", access: "Privacy_Accessibility", mic: "Privacy_Microphone" };
+ipcMain.handle("voice:computerOpenSettings", voiceOnly(async (o) => {
+  const which = String((o && o.which) || "");
+  if (!PERM_PANES[which]) return false;
+  if (process.platform === "darwin") {
+    if (which === "screen" && macScreen() !== "granted") { try { await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } }); } catch { /* asked */ } }
+    if (which === "access" && !macAccess()) { try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* asked */ } }
+    if (which === "mic") { try { await systemPreferences.askForMediaAccess("microphone"); } catch { /* asked */ } }
+    shell.openExternal("x-apple.systempreferences:com.apple.preference.security?" + PERM_PANES[which]);
+    return true;
+  }
+  if (process.platform === "win32" && which === "mic") { shell.openExternal("ms-settings:privacy-microphone"); return true; }
+  return false;
+}));
+// THE VOICE VIEW'S PROFILE (2026-12-19; voice-preload.js): the picture, name and email, the plan, the name and photo changed,
+// and signing out, from the account the app is signed in to (Coder's page, coder.js vmDo, until the sign-in moves into the app).
+// Only the voice overlay may ask. With no page to ask, said plainly.
+const PROFILE_OFF = { error: "Open Coder to see your profile." };
+const profileAsk = async (op, args = {}) => (pageReady() ? (await voicePage.ask(op, args)) || PROFILE_OFF : PROFILE_OFF);
+ipcMain.handle("voice:profile", voiceOnly(() => profileAsk("profile")));
+ipcMain.handle("voice:profileSetName", voiceOnly((o) => profileAsk("setName", { name: String(o.name || "").slice(0, 80) })));
+ipcMain.handle("voice:profileSetPhoto", voiceOnly((o) => {
+  const data = String(o.data || ""), type = String(o.type || "");
+  if (!/^image\/(jpeg|png|webp)$/.test(type) || !data || data.length > 12 * 1024 * 1024 || !/^[A-Za-z0-9+/=]+$/.test(data)) return { ok: false, error: "Pick a picture (JPEG, PNG or WebP), 8 MB at most." };
+  return profileAsk("setPhoto", { data, type });
+}));
+ipcMain.handle("voice:profileRemovePhoto", voiceOnly(() => profileAsk("removePhoto")));
+ipcMain.handle("voice:signOut", voiceOnly(() => profileAsk("signOut")));
 // (The first time Limited or Full is chosen on a Mac: the two permissions asked, and their System Settings panes.)
 ipcMain.handle("computer:askAccess", allowed(() => compAskAccess()));
 async function compAskAccess() {

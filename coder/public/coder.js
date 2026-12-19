@@ -51,9 +51,12 @@
     PATHS.pconnectors = '/plugins/connectors';
     // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): a full page with its own left menu in place of the sidebar,
     // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
+    // (THE DESKTOP APP HAS NO PROFILE HERE, owner 2026-12-19: it moved to the voice view's Profile panel; Settings opens on
+    // General there. The website keeps it.)
+    const NO_PROFILE = typeof window !== 'undefined' && !!(window.gofartherDesktop && window.gofartherDesktop.voice);
     const SET_MENU = [
       // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
-      ['Account', [['profile', 'Profile', 'profile']]],
+      ...(NO_PROFILE ? [] : [['Account', [['profile', 'Profile', 'profile']]]]),
       ['App', [['settings', 'General', 'general']]],
       // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
       // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
@@ -63,7 +66,7 @@
     const SET_KEYS = {};
     SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
     // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
-    const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', '/settings': 'profile', '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
+    const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', '/settings': NO_PROFILE ? 'settings' : 'profile', ...(NO_PROFILE ? { '/settings/profile': 'settings' } : {}), '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
       '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
     const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
@@ -14456,12 +14459,31 @@
     const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
     return r && r.status === 200 ? { ok: true, answered: c.kind } : { error: 'The answer could not be sent.' };
   }
+  async function vmProfile(op, a) {
+    const P = window.gfProfile;
+    if (op === 'signOut') { if (!window.gfSignOut) return { error: 'Signing out is not ready yet. Try again in a moment.' }; setTimeout(() => { window.gfSignOut(); }, 0); return { ok: true }; }
+    if (!P) return { error: 'Your profile is not ready yet. Try again in a moment.' };
+    const view = () => { const w = P.get(); return { name: w.name, email: w.email, photo: w.photoUrl || '', letter: w.letter, plan: 'Free while testing' }; };
+    if (op === 'profile') { await P.load(); return view(); }
+    if (op === 'setName') { const r = await P.setName(String(a.name == null ? '' : a.name)); return r.ok ? { ok: true, ...view() } : { ok: false, error: r.error }; }
+    if (op === 'removePhoto') { const r = await P.removePhoto(); return r.ok ? { ok: true, ...view() } : { ok: false, error: r.error }; }
+    // (The picture comes as base64 with its type; made into a file, it is cropped and made small as Settings did.)
+    const type = String(a.type || ''), data = String(a.data || '');
+    if (!/^image\/(jpeg|png|webp)$/.test(type) || !data) return { ok: false, error: 'Pick a picture (JPEG, PNG or WebP).' };
+    let file;
+    try { const bin = atob(data), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); file = new File([u], 'photo', { type }); } catch (e) { return { ok: false, error: "That picture couldn't be read. Try a JPEG or PNG." }; }
+    const r = await P.setPhoto(file);
+    return r.ok ? { ok: true, ...view() } : { ok: false, error: r.error };
+  }
   async function vmDo(c) {
     const a = (c && c.args) || {};
     const op = String((c && c.op) || '');
     // (The screen helper's model calls, 2026-12-19 (desktop/screen-agent.js): the sign-in goes to the desktop app's own process,
     //  as a local chat's start sends it; never to the voice window.)
     if (op === 'auth') return authPair();
+    // (THE VOICE VIEW'S PROFILE, 2026-12-19: the desktop app's Profile panel shows and changes the account's profile here, through
+    //  window.gfProfile (profile.js), the one source the sidebar uses; Settings > Profile is not in the desktop app any more.)
+    if (op === 'profile' || op === 'setName' || op === 'setPhoto' || op === 'removePhoto' || op === 'signOut') return vmProfile(op, a);
     if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
     if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
     if (op === 'list') return { chats: vmChats().map((x) => vmState(x.id)), open: S.project && S.project.where === 'local' ? S.project.id : '' };
@@ -17765,7 +17787,7 @@
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
-      profile: showProfile, appearance: () => showSettings(), memory: showMemory,
+      profile: () => (DESKTOP_VOICE ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule,
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'plugins'); },
@@ -18120,7 +18142,7 @@
       // SETTINGS IN GLOOPY'S TAB ARE GLOOPY'S (owner, 2026-11-13: "fix 2"): the gear's Settings opens the same Settings as
       // Gloopy's own button there; Coder's (its machine's background commands, disk and memory warnings, hooks, Auto mode)
       // are in Coder's tab, as they do nothing for Gloopy.
-      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else showProfile(); } }); }
+      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else if (DESKTOP_VOICE) showSettings(); else showProfile(); } }); }
       if (!S.connHook) {
         S.connHook = true;
         window.addEventListener('gf:connectors', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showConnectors(); });

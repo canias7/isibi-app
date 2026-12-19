@@ -41,16 +41,16 @@ const withPw = (name, fn) => test(name, { skip: !pw && "playwright not installed
   try { await fn(b); } finally { await b.close(); }
 });
 
-withPw("VM1 the menu, top to bottom: the eye, Voice, Screen control; no Transcript, microphone, speed or volume icons in it; the wave icon is called Voice, not settings (owner, 2026-12-19)", async (b) => {
+withPw("VM1 the menu, top to bottom: the eye, Voice, Screen control, then Profile; no Transcript, microphone, speed or volume icons in it; the wave icon is called Voice, not settings (owner, 2026-12-19)", async (b) => {
   const p = await open(b);
   const ids = await p.evaluate(() => [...document.querySelectorAll("#rail .rc [data-rail]")].map((e) => e.dataset.rail));
-  assert.deepEqual(ids, ["eye", "voice", "screen"]);
+  assert.deepEqual(ids, ["eye", "voice", "screen", "profile"]); // (changed 2026-12-19, stage 3: Profile at the end)
   assert.equal(await p.locator("[data-rail=voice]").getAttribute("title"), "Voice");
   assert.doesNotMatch(await p.locator("[data-rail=voice]").innerHTML(), /circle/, "the wave icon, not a gear");
   for (const id of ["transcript", "mute", "speed", "volume", "settings"]) assert.equal(await p.locator(`[data-rail=${id}]`).count(), 0, id);
-  // Computer control off: no Screen control.
+  // (changed 2026-12-19, stage 3: Screen control is always there, its panel holds App access; with None its switch is off.)
   const q = await open(b, { tools: [] });
-  assert.deepEqual(await q.evaluate(() => [...document.querySelectorAll("#rail .rc [data-rail]")].map((e) => e.dataset.rail)), ["eye", "voice"]);
+  assert.deepEqual(await q.evaluate(() => [...document.querySelectorAll("#rail .rc [data-rail]")].map((e) => e.dataset.rail)), ["eye", "voice", "screen", "profile"]);
   assert.equal(await p.locator("#right [data-transcript], #right [data-screen], #right [data-mute]").count(), 0, "only the chat's model, effort and mode at the bottom right");
 });
 
@@ -85,7 +85,8 @@ withPw("VM3 pointing at a row opens its own panel beside the first, level with t
     assert.equal(await sub(p), k, k);
     const fr = await p.locator(".rp.rs").boundingBox(), sr = await p.locator(".rp.sub").boundingBox(), rr = await p.locator(`.rp.rs [data-sub=${k}]`).boundingBox();
     assert.ok(sr.x >= fr.x + fr.width && sr.x - (fr.x + fr.width) <= 12, k + ": right beside the first panel");
-    assert.ok(Math.abs(sr.y - (rr.y - 10)) <= 2, k + ": level with its row");
+    // (changed 2026-12-19, stage 3: a column of tabs starts level with its row; a box (the sliders) 6px above it.)
+    assert.ok(Math.abs(sr.y - (rr.y - (k === "voice" ? 0 : 6))) <= 2, k + ": level with its row " + JSON.stringify([sr.y, rr.y]));
   }
   assert.match(await p.innerText(".rp.sub"), /Voice model[\s\S]*Voice[\s\S]*Eve/);
   assert.ok(await p.locator(".rp.sub [data-play]").count() > 3, "the samples' ▶");
@@ -224,7 +225,7 @@ withPw("VM7 the menu shown can be dragged too (by an icon or its bar), kept on t
   assert.ok(rc.x + rc.width <= 1280 && rc.y + rc.height <= 800 && rc.x >= 0 && rc.y >= 0, "on the screen: " + JSON.stringify(rc));
   await p.mouse.move(640, 200); await p.waitForTimeout(300);
   await p.click("[data-rail=screen]");
-  assert.equal(await p.evaluate(() => window.VoiceOverlay.S.screen), true, "a plain click still works");
+  assert.equal(await p.evaluate(() => window.VoiceOverlay.S.pin), "screen", "a plain click still works (changed 2026-12-19: it keeps Screen control's panel)");
   assert.deepEqual(await p.locator("#right").boundingBox(), right0);
   assert.deepEqual(await p.locator("#left").boundingBox(), left0);
 });

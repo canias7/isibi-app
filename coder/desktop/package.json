@@ -124,6 +124,8 @@
       "voice-preload.js",
       "voice.html",
       "voice-overlay.js",
+      "voice-panels.js",
+      "voice-panels.css",
       "voice-worklet.js",
       "computer.js",
       "computer-run.js",

@@ -116,7 +116,8 @@ test("VF1-5 no voice key: no file, no Double Shift, Esc doesn't close the voice,
   assert.doesNotMatch(main, /voice-key|makeVoiceKey|voiceToggle|voiceApplyKey|"voice:close"|"voice:toggle"|"voice:askAccess"/);
   assert.doesNotMatch(pre, /"voice:askAccess"|"voice:toggle"/);
   assert.doesNotMatch(vpre, /close: |accessAnswer/);
-  assert.match(ov, /if \(e\.key === "Escape"\) \{ if \(S\.menu \|\| S\.pin \|\| S\.hov\) \{ S\.menu = ""; S\.pin = ""; S\.hov = ""; S\.sub = ""; drawControls\(\); \} \} \}\);/, "Esc closes a menu only");
+  // (changed 2026-12-19, stage 3: Esc also forgets the panels' deeper boxes, Panels.closed.)
+  assert.match(ov, /if \(e\.key === "Escape"\) \{ if \(S\.menu \|\| S\.pin \|\| S\.hov\) \{ S\.menu = ""; S\.pin = ""; S\.hov = ""; S\.sub = ""; Panels\.closed\(\); drawControls\(\); \} return; \}/, "Esc closes a menu only");
   assert.doesNotMatch(ov, /app\.close\(\)/);
   assert.deepEqual(Object.keys(V.DEFAULTS).sort(), ["alwaysConnected", "speed", "voice", "voiceModel", "volume"]);
   assert.equal(JSON.parse(read("package.json")).build.files.includes("voice-key.js"), false);
@@ -200,10 +201,11 @@ const railIds = (p) => p.evaluate(() => [...document.querySelectorAll("#rail .rc
 
 withPw("VF1-8a the update icon only while there is an update; its panel per state; Download, then Restart to update", async (b) => {
   const p = await open(b);
-  assert.deepEqual(await railIds(p), ["eye", "voice"], "no update: no icon");
+  // (changed 2026-12-19, stage 3: Screen control is always in the menu, Profile at its end.)
+  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "profile"], "no update: no icon");
   for (const [st, words] of [["available", "Download"], ["downloading", "Downloading\u2026 45%"], ["ready", "Restart to update"]]) {
     await p.evaluate((st) => window.__emit("update", { state: st, version: "0.1.99", percent: 45, manual: false }), st);
-    assert.deepEqual(await railIds(p), ["eye", "voice", "update"], st);
+    assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "update", "profile"], st);
     await p.hover("[data-rail=update]");
     await p.waitForTimeout(50);
     assert.equal(await p.locator(".rp[data-panel=update] .uh").innerText(), "Go Farther 0.1.99 is ready", st);
@@ -222,7 +224,7 @@ withPw("VF1-8a the update icon only while there is an update; its panel per stat
   assert.equal(await p.evaluate(() => window.__log.install), 1);
   assert.equal((await p.locator(".rp[data-panel=update] .ub").innerText()).trim(), "Downloading\u2026 0%", "the answer shows at once");
   await p.evaluate(() => window.__emit("update", { state: "none" }));
-  assert.deepEqual(await railIds(p), ["eye", "voice"], "gone again");
+  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "profile"], "gone again");
   assert.equal(await p.locator(".rp[data-panel=update]").count(), 0);
 });
 

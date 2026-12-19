@@ -27,6 +27,16 @@ contextBridge.exposeInMainWorld("voiceApp", {
   computerAskAccess: () => ipcRenderer.invoke("voice:computerAskAccess"),
   computerApps: () => ipcRenderer.invoke("voice:computerApps"),
   computerIcon: (name) => ipcRenderer.invoke("voice:computerIcon", { name: String(name || "").slice(0, 80) }),
+  // ("Choose from the Applications folder…" and Permissions' "Open System Settings", 2026-12-19.)
+  computerPickApp: () => ipcRenderer.invoke("voice:computerPickApp"),
+  computerOpenSettings: (which) => ipcRenderer.invoke("voice:computerOpenSettings", { which: String(which || "") }),
+  // (THE PROFILE PANEL, 2026-12-19: { name, email, photo (a data: URL or ""), plan, letter }; the name, the photo as base64 with
+  //  its type, removing it, signing out.)
+  profile: () => ipcRenderer.invoke("voice:profile"),
+  profileSetName: (name) => ipcRenderer.invoke("voice:profileSetName", { name: String(name == null ? "" : name).slice(0, 80) }),
+  profileSetPhoto: (o) => ipcRenderer.invoke("voice:profileSetPhoto", { data: String((o && o.data) || ""), type: String((o && o.type) || "") }),
+  profileRemovePhoto: () => ipcRenderer.invoke("voice:profileRemovePhoto"),
+  signOut: () => ipcRenderer.invoke("voice:signOut"),
   // (The screen helper's model and effort, 2026-12-19: screen-agent.js; for the Model tab of Screen control's panel.)
   screenHelper: () => ipcRenderer.invoke("voice:screenHelper"),
   setScreenHelper: (o) => ipcRenderer.invoke("voice:setScreenHelper", o && typeof o === "object" ? { ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) } : {}),

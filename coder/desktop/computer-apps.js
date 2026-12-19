@@ -123,4 +123,21 @@ function makeAppList({ platform = process.platform, roots = null, fsx = fs, home
   };
 }
 
-module.exports = { appRoots, readApps, makeAppList, LIST_MS, RUNNING_MS, MAX_APPS, MAX_ICONS, WIN_DEPTH, NOT_AN_APP };
+// "CHOOSE FROM THE APPLICATIONS FOLDER…" (owner, 2026-12-19: at the bottom of Screen control's + list): the system's own file
+// picker, opened where the apps are; the app picked is named as the list names it.
+/** The picker's options: on a Mac the Applications folder, apps only; on Windows the Start menu's programs, shortcuts and programs. */
+function pickAppOptions({ platform = process.platform, env = process.env } = {}) {
+  if (platform === "darwin") return { title: "Choose an app", defaultPath: "/Applications", buttonLabel: "Add", properties: ["openFile"], filters: [{ name: "Apps", extensions: ["app"] }] };
+  const roots = appRoots({ platform, env });
+  return { title: "Choose a program", ...(roots[0] ? { defaultPath: roots[0] } : {}), buttonLabel: "Add", properties: ["openFile"], filters: [{ name: "Programs", extensions: ["lnk", "exe"] }] };
+}
+/** The app's name from the path picked ("/Applications/Figma.app" → "Figma", "…\\Slack.lnk" → "Slack"); "" when it isn't an app. */
+function appNameOfPath(p, platform = process.platform) {
+  const P = platform === "win32" ? path.win32 : path.posix;
+  const base = P.basename(String(p || "").replace(/[\\/]+$/, ""));
+  const re = platform === "darwin" ? /\.app$/i : platform === "win32" ? /\.(lnk|exe)$/i : /$^/;
+  if (!re.test(base)) return "";
+  return C.cleanApp(base.replace(re, "")) || "";
+}
+
+module.exports = { appRoots, readApps, makeAppList, pickAppOptions, appNameOfPath, LIST_MS, RUNNING_MS, MAX_APPS, MAX_ICONS, WIN_DEPTH, NOT_AN_APP };

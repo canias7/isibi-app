@@ -39,7 +39,9 @@ const fakes = () => {
   window.WebSocket = class { send() {} close() {} };
 };
 
-test("SC3 the button, in the menu on the left (since 2026-12-19): only with computer control on; a press turns it on (white) and off", { skip: !pw && "playwright not installed" }, async () => {
+// (changed 2026-12-19, stage 3: the menu's Screen control icon opens its panel; the switch is the panel's first tab, and with
+//  App access None (no screen tools) it is off and can't be turned on.)
+test("SC3 the Screen control switch, the first tab of its panel in the menu on the left: off with no screen tools; a press turns it on and off", { skip: !pw && "playwright not installed" }, async () => {
   const { chromium } = require(pw);
   let b;
   try { b = await chromium.launch(); } catch { return; }
@@ -50,16 +52,18 @@ test("SC3 the button, in the menu on the left (since 2026-12-19): only with comp
     await p.waitForFunction(() => !!window.VoiceOverlay);
     const pick = { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium", "high"] }] };
     await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "send_to_chat" }], pick }), pick);
-    assert.equal(await p.locator("[data-rail=screen]").count(), 0, "computer control off: no button");
-    await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "send_to_chat" }, { name: "type2" }], pick, screen: false }), pick);
-    const btn = p.locator("[data-rail=screen]");
-    assert.equal(await btn.count(), 1);
-    assert.equal(await btn.getAttribute("title"), "Screen control");
-    assert.equal(await btn.getAttribute("aria-pressed"), "false");
-    await btn.click();
+    assert.equal(await p.locator("[data-rail=screen]").getAttribute("title"), "Screen control");
+    await p.click("[data-rail=screen]");
+    const sw = p.locator(".rp[data-panel=screen] [data-screen]");
+    assert.match(await sw.getAttribute("class"), /\bdis\b/, "App access None: no screen tools");
+    await sw.click();
+    assert.equal(await p.evaluate(() => window.VoiceOverlay.S.screen), false, "can't be turned on");
+    await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "send_to_chat" }, { name: "type2" }], pick, screen: false, pin: "screen" }), pick);
+    assert.equal(await p.locator(".rp[data-panel=screen] [data-screen] .sw").getAttribute("aria-checked"), "false");
+    await p.click(".rp[data-panel=screen] [data-screen]");
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.screen), true);
-    assert.match(await p.locator("[data-rail=screen]").getAttribute("class"), /\bon\b/, "on: white");
-    await p.locator("[data-rail=screen]").click();
+    assert.match(await p.locator(".rp[data-panel=screen] [data-screen] .sw").getAttribute("class"), /\bon\b/, "on: the switch is green");
+    await p.click(".rp[data-panel=screen] [data-screen]");
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.screen), false);
   } finally { await b.close(); }
 });
