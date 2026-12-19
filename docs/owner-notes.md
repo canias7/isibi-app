@@ -9,6 +9,30 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: The safety check looks at the browser's clicks and typing in every mode
+
+Claude Code's desktop docs (the Browser pane's "Browse external sites") say its safety check reviews Claude's write actions
+on external pages, such as typing, in every permission mode, not only in Auto. A blocked step doesn't run; after repeated
+blocks it asks you instead. Coder now does the same (review row P4-18).
+
+- **Which steps:** on a website, each click (left, right, double, triple), typing, key press, drag, form field, script run in
+  the page, and file or picture put into the page goes to the safety check first, in Manual, Accept edits, Plan and Auto.
+  Reading a page, screenshots, zoom, scrolling, hover, waiting and opening a page are not checked. Claude Code doesn't list
+  them one by one; it says "write actions ... such as typing", so this is our reading of it.
+- **What the check sees:** the same as for any other step: your messages, the project's instructions and Coder's steps.
+  Never the page's text.
+- **A block:** the step doesn't happen, and Coder gets the same message as an Auto block. No card on a single block, in
+  Manual either (Claude Code doesn't offer one). After 3 blocks in a row or 20 in a chat, Auto's fallback: you get a card,
+  Allow once or Deny. If you set the safety checker to Ask under Special permissions, you get that card on each block.
+- **Not checked:** your local dev servers (localhost) and your project's own files, Bypass permissions (as Claude Code can
+  skip it there), and chats where Auto mode is turned off.
+- **Checker down:** Auto's existing handling: the step doesn't happen, and Coder is told to try again later.
+- **Cost:** each checked step is one small Grok call (low effort, no tools).
+- **A finding while building it:** before this, the checker didn't look at browser steps in Auto either (only the rule-based
+  checks and the site card did), so Auto now gets the check too.
+- Docs: a new "Browser" section in the users' guide. Tests: `coder/test/browser-review-1219.test.mjs`, with a fake checker.
+  Not yet tried live in the desktop app.
+
 ## 2026-12-19: Delete your own account, from Profile
 
 A person can now delete their own account in the app, the way Claude's account settings do. In the voice view's Profile

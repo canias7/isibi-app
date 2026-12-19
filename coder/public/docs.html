@@ -61,6 +61,8 @@
       <a class="dc-sub" href="#conn-coder">In Coder's chats</a>
       <a class="dc-sub" href="#conn-gloopy">In Gloopy's chat</a>
       <a class="dc-sub" href="#conn-more">Prompts, resources and big answers</a>
+      <a href="#browser">Browser</a>
+      <a class="dc-sub" href="#br-check">The safety check on websites</a>
       <a href="#tool-search">Tool search</a>
       <a class="dc-sub" href="#ts-which">Which tools wait</a>
       <a class="dc-sub" href="#ts-how">How it works</a>
@@ -369,6 +371,20 @@
           <li>A call still running after <b>2 minutes</b> goes on in the background, and Coder is told its answer when it comes.</li>
           <li>A local connector that runs a tool as an <b>MCP task</b> lets Coder answer you at once. When the task ends, the chat says so and Coder picks up the result, even if the chat was idle. <b>Stop</b> on its row in the background list stops following it.</li>
           <li>Coder loads a connector's tools only when it needs them: see <a href="#tool-search">Tool search</a>.</li>
+        </ul>
+      </section>
+
+      <section id="browser">
+        <h2>Browser</h2>
+        <p class="dc-lead">In the desktop app, Coder can open websites in the Browser pane, read them and act on them: click, type and fill in forms.</p>
+
+        <h3 id="br-check">The safety check on websites</h3>
+        <ul>
+          <li>In every mode, Manual, Plan and Auto, Coder's safety check also looks at each click, typing, key press and form entry on a website before it happens, and the same for running a script in the page or putting a file or picture into it. It sees your messages, your project's instructions and Coder's steps, never what the page says.</li>
+          <li>Reading a page, taking a screenshot, scrolling and opening a page are not checked. Neither are your local dev servers (<code>localhost</code>) and your project's own files.</li>
+          <li>If the check thinks a step is risky, the step doesn't happen and Coder is told why, as in Auto. After 3 blocked steps in a row, or 20 in a chat, you are asked instead: <b>Allow once</b> or <b>Deny</b>. If the check can't be reached, the step doesn't happen and Coder is told to try again later.</li>
+          <li>Each checked step is one small extra Grok call. With Auto mode turned off in Settings, or in Bypass permissions, there is no check.</li>
+          <li>This comes on top of the questions you already get: the card for a site you haven't allowed yet, and the card before a high-risk step (a download, a password, a deletion).</li>
         </ul>
       </section>
 

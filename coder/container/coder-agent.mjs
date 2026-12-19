@@ -10881,13 +10881,51 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (o === "no") return noEnd(i, "stopped: the owner said no");
       } else if (CHROME_TOOL_NAMES.includes(c.name) && !github && !offered) {
         // (Claude in Chrome's browser tools, on Coder's own browser, not Gloopy's: coder-chrome.mjs, 2026-11-23.)
-        const o = await chromeTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, answerOutcome,
+        // THE SAFETY CHECKER ON THE BROWSER'S WRITE ACTIONS, IN EVERY MODE (2026-12-19, review P4-18; the reference app's desktop
+        // docs, "Browse external sites": "When auto mode is available for the session, its safety classifiers review Claude's
+        // write actions on external pages, such as typing. The review applies in every permission mode, though [it] can skip it
+        // in Bypass permissions mode. A flagged action is blocked, or needs your approval after repeated blocks."). Manual,
+        // Accept edits, Plan and Auto alike: a click, typing, a key, a drag, a form field, JavaScript or an upload on an external
+        // page (coder-chrome.mjs reviewGate) goes to the checker first, as Auto's actions do, with what it sees for any action
+        // (never the page's content). A block: not done, Coder told why in Auto's words; at the limit of blocks, Auto's fallback,
+        // the owner asked; no verdict, Auto's handling of none. Not in Bypass permissions, nor where Auto is not available.
+        let browserStop = false;
+        const browserReview = checker && autoOff !== true && !github ? async ({ name: sName, args: sArgs }) => {
+          if (modeNow() === "bypassPermissions") return null;
+          const action = actionShown(sName, sArgs), key = "browser\n" + action;
+          if (declined.has(key)) { const told = noVerdictTold(model || "The classifier", "hard", "it declined to judge this action", sName); return { block: told, shown: told, notRun: NOT_RUN_ROW }; }
+          await pauseMs(noVerdictWait(noVerdictRow));
+          const v = await checkAction(deps, { model, convo, skipId: c.id, context, notes: checkerNotes, action, mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
+          if (v.usage) usage.push(v.usage);
+          if (v.error) {
+            // (Auto's handling of no verdict, noVerdict: declined, never asked again this job; unavailable or unreadable, a growing
+            // wait, and the turn stops after NO_VERDICT_STOP in a row.)
+            const kind = v.kind === "hard" ? "hard" : v.kind === "transient" ? "transient" : "unavailable";
+            if (kind === "hard") declined.add(key);
+            else if (noVerdictAt !== rounds) { noVerdictRow++; noVerdictAt = rounds; }
+            const stop = kind !== "hard" && noVerdictRow >= NO_VERDICT_STOP;
+            const told = stop ? noVerdictStopTold(sName) : kind === "unavailable" ? checkUnavailable(model || "The classifier", sName, typeof v.why === "string" ? v.why : "") : noVerdictTold(model || "The classifier", kind, v.error, sName);
+            if (stop) browserStop = true;
+            return { block: told + await deniedHooks(c, stop ? STOPPED_NO_VERDICT : kind === "unavailable" ? "Classifier unavailable" : NO_VERDICT + ": " + (model || "The classifier") + " gave no verdict" + (v.error ? " (" + v.error + ")" : ""), { retry: kind === "unavailable" && !stop }), shown: told, notRun: NOT_RUN_ROW };
+          }
+          noVerdictRow = 0;
+          const st = checkerState(...checkKey());
+          if (v.decision !== "block") { countAllowed(st); return null; }
+          const why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : "");
+          // (The safety checker on Ask, Special permissions: the person answers instead, its reason on the card.)
+          if (checkerAsks()) return { ask: checkerAskWhy(v.rule, v.reason) };
+          const lim = countBlock(st);
+          if (!lim || !canAsk()) return { block: autoDenied(why0) + await deniedHooks(c, why0), shown: blockedShown(v.rule, v.reason) };
+          return { ask: limitWhy(lim, why0, "browser step"), onYes: () => resume(st) };
+        } : null;
+        const o = await chromeTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, answerOutcome, review: browserReview,
           readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }),
           auto: modeNow() === "auto", siteRule: (host) => browserSiteDecision(host, ownRules), browserDefault: browserDefault === true, addRule,
           // (The Permissions page's Browser row on Always allow: no site card, 2026-12-17; financial sites, blocked kinds and
           // the owner's Browser(domain:…) deny and ask rules still apply.)
           allowAll: pickedFor(picked.allow, "navigate"),
           pic: (shot, type = "jpeg") => roundPics.push({ path: "the browser", urls: ["data:image/" + (type === "png" ? "png" : "jpeg") + ";base64," + shot] }) });
+        if (browserStop) return stopNoVerdict(i);
         if (o === "stop") return stopNow(reply);
         if (o === "no") return noEnd(i, "stopped: the owner said no");
       } else if (c.name === "suggest_connectors" && !github && !offered) {
