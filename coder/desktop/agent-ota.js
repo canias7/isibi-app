@@ -7,12 +7,19 @@
 // older version kept its tools only until the second deploy after it, the audit of 2026-12-04); the rest are removed once
 // nothing runs from them. A version's name is letters, digits, "." and "-", starting with a letter or digit and never with
 // "..": nothing else is ever unpacked, made current or deleted.
+//
+// SIGNED UPDATES (2026-12-19; agent-signing-key.js). Once the app carries our public key, the manifest must also carry a
+// signature ("sig") made with our private key over its version, file name, SHA-256 and size. It is checked before the
+// bundle is even downloaded; no signature or a wrong one keeps the agent already here and logs one line. A version that
+// was installed before the key was in the app is not trusted either: the packed copy runs until a signed one is installed.
+// While the key is empty, updates work as before.
 "use strict";
 
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const zlib = require("node:zlib");
+const { AGENT_PUBLIC_KEY, signedText } = require("./agent-signing-key");
 
 const VERSION_RE = /^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$/;
 /** A version's name: never ".", ".." or a hidden name (".." named the app's own data folder: the audit, 2026-12-04). */
@@ -26,15 +33,30 @@ function readJson(f) { try { return JSON.parse(fs.readFileSync(f, "utf8")); } ca
  * `dir`: where versions are kept (the app's data folder/agent). `bundled`: the packed coder-local.mjs. `server`: the site.
  * Returns { script, version, from: "ota" | "bundled" }.
  */
-function makeAgentOta({ dir, bundled, server, fetchFn = fetch, now = Date.now }) {
+function makeAgentOta({ dir, bundled, server, fetchFn = fetch, now = Date.now, publicKey = AGENT_PUBLIC_KEY, log = (l) => console.warn(l) }) {
   const currentFile = path.join(dir, "current.json");
+  // (A key that is there but can't be read refuses every update: never back to unsigned.)
+  const signing = String(publicKey || "").trim() !== "";
+  let key = null;
+  if (signing) { try { key = crypto.createPublicKey(String(publicKey)); if (key.asymmetricKeyType !== "ed25519") key = null; } catch { key = null; } }
+
+  /** Throws unless the manifest is signed with our key. Nothing to check while the app has no key. */
+  function checkSignature(m) {
+    if (!signing) return;
+    if (!key) throw new Error("signature: the app's key can't be read");
+    if (typeof m.sig !== "string" || !m.sig) throw new Error("signature: none");
+    const sig = Buffer.from(m.sig, "base64");
+    let ok = false;
+    try { ok = sig.length === 64 && crypto.verify(null, Buffer.from(signedText(m), "utf8"), key, sig); } catch { ok = false; }
+    if (!ok) throw new Error("signature: does not match");
+  }
   let checking = null;
   const held = new Map(); // version -> how many running runners were started from it
 
   /** The script to run now: the current downloaded version's when it is whole, else the packed one. */
   function script() {
     const c = readJson(currentFile);
-    if (c && VERSION.test(c.version)) {
+    if (c && VERSION.test(c.version) && (!signing || c.signed === true)) {
       const s = path.join(dir, c.version, "coder-local.mjs");
       if (fs.existsSync(s)) return { script: s, version: c.version, from: "ota" };
     }
@@ -114,6 +136,7 @@ function makeAgentOta({ dir, bundled, server, fetchFn = fetch, now = Date.now })
         const m = JSON.parse((await get(base + "manifest.json?t=" + now(), "manifest")).toString("utf8"));
         const v = String((m && m.version) || "");
         if (!VERSION.test(v) || m.file !== "agent-" + v + ".json.gz" || !/^[a-f0-9]{64}$/.test(String(m.sha256)) || !(m.size > 0 && m.size <= MAX_BYTES)) throw new Error("bad manifest");
+        checkSignature(m);
         if (v === before.version && before.from === "ota") return { updated: false, version: v };
         const gz = await get(base + m.file, "bundle");
         if (gz.length !== m.size) throw new Error("size differs");
@@ -121,12 +144,14 @@ function makeAgentOta({ dir, bundled, server, fetchFn = fetch, now = Date.now })
         fs.mkdirSync(dir, { recursive: true });
         // (A version a running chat was started from, named again by the site: used as it is, never unpacked over.)
         if (!(held.has(v) && fs.existsSync(path.join(dir, v, "coder-local.mjs")))) unpack(v, gz);
-        fs.writeFileSync(currentFile + ".tmp", JSON.stringify({ version: v, at: new Date(now()).toISOString() }));
+        fs.writeFileSync(currentFile + ".tmp", JSON.stringify({ version: v, at: new Date(now()).toISOString(), ...(signing ? { signed: true } : {}) }));
         fs.renameSync(currentFile + ".tmp", currentFile);
         prune([v, before.version]);
         return { updated: true, version: v };
       } catch (e) {
-        return { updated: false, version: before.version, error: String((e && e.message) || e) };
+        const error = String((e && e.message) || e);
+        if (error.startsWith("signature:")) { try { log("Coder: refused an agent update from the site (" + error.replace("signature: ", "signature ") + "); keeping " + before.version + "."); } catch { /* logging only */ } }
+        return { updated: false, version: before.version, error };
       } finally { checking = null; }
     })();
     return checking;

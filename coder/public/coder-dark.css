@@ -80,6 +80,8 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .gf-chatctx-item { color: #ecebeb }
 .gf-chatctx-item:hover, .gf-chatctx-item:focus-visible, .gf-chatctx-item[aria-expanded="true"] { background: #32302e }
 .gf-chatctx-arrow { color: #8d887f }
+.gf-appwait-msg { color: #bbb7b3 }
+.gf-appwait-msg b { color: #edeceb }
 .cd { background: #2b2a27; color: #ebedef }
 .cd-head { border-bottom: 1px solid #494642 }
 .cd-branch { color: #8a919d }
@@ -1153,6 +1155,9 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-trust-path { background: #2f2e2c; color: #ebedef }
 #gfApp .cd-sure-row .cd-trust-yes { background: #dee1e4; border-color: #e1e3e6; color: #212121 }
 #gfApp .cd-trust-note { color: #aba69f }
+#gfApp .cd-trust-ro-note { color: #aba69f }
+#gfApp .cd-trust-ro-note b { color: #d3d1cd }
+#gfApp .cd-roc .cd-envc-desc { color: #c9c6c0 }
 #gfApp .cd-hl { color: #dbdee1 }
 #gfApp .cd-hl-i { color: #8a919d }
 #gfApp .cd-hl-m { color: #8a919d }
@@ -1538,6 +1543,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-set-rvcols > span { color: #8a919d }
 #gfApp .cd-peer .cd-peer-from { color: #9e9e9e }
 #gfApp .cd-peer .cd-peer-bubble { background: #2c2c2f; color: #ecebeb }
+#gfApp .cd-peer .cd-peer-heard { color: #9e9e9e }
 #gfApp .cd-peer .cd-peer-link { text-decoration-color: #66635c }
 #gfApp .cd-peer .cd-peer-link:hover, #gfApp .cd-peer .cd-peer-link:focus-visible { color: #ecebeb }
 #gfApp .cd-sent { background: #2c2c2f; color: #ecebeb }
@@ -1917,6 +1923,9 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sure-row .cd-trust-yes { background: #eeece6; border-color: #eeece6; color: #1f1e1d; }
 #gfApp .cd-trust-path { background: #2f2e2b; color: #eeece6; }
 #gfApp .cd-trust-note, #gfApp .cd-trust-g { color: #a8a49c; }
+#gfApp .cd-trust-ro-note { color: #a8a49c; }
+#gfApp .cd-trust-ro-note b { color: #eeece6; }
+#gfApp .cd-roc .cd-envc-desc { color: #c9c5bc; }
 #gfApp .cd-local-conn { color: #a8a49c; }
 /* coder.css */
 #gfApp .cd-nl-menu, #gfApp .cd-nl-search { background: #262624; border-color: #3a3936; color: #eeece6; }
@@ -1939,6 +1948,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 /* coder.css */
 #gfApp .cd-peer .cd-peer-from { color: #a3a19c; }
 #gfApp .cd-peer .cd-peer-bubble { background: #3a3452; color: #ecebf5; }
+#gfApp .cd-peer .cd-peer-heard { color: #b9b6cc; }
 /* coder.css */
 #gfApp .cd-peer .cd-peer-link { text-decoration-color: #6b6862; }
 #gfApp .cd-peer .cd-peer-link:hover, #gfApp .cd-peer .cd-peer-link:focus-visible { color: #ecebf5; }

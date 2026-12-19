@@ -20,7 +20,9 @@ test("WS4: nothing saved: the default; the least width keeps the sidebar", () =>
   assert.equal(windowBounds({}, A).width, 1280);
   assert.ok(MIN_W >= 900);
   const src = readFileSync(new URL("../main.js", import.meta.url), "utf8");
-  assert.match(src, /\.\.\.windowBounds\(st, screen\.getAllDisplays\(\)/);
+  // (changed 2026-12-19: the voice view is the app; Coder's window is small and placed by coder-window.js coderBounds,
+  //  voicefirst-1219.test.mjs. windowBounds is no longer used by main.js.)
+  assert.match(src, /CW\.coderBounds\(st, workAreas\(\)\)/);
   assert.doesNotMatch(src, /minWidth: 380/);
   assert.match(readFileSync(new URL("../package.json", import.meta.url), "utf8"), /"window-state\.js"/);
 });

@@ -3,6 +3,56 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## A "Stable" choice for Coder's updates (owner, 2026-12-19)
+
+**Status:** later (owner, 2026-12-19: "Ok next", after hearing the trade-offs).
+
+- Like Claude Code's release channels: Latest (today), Stable (only updates out for a week), or stay on a version.
+- Kept forced for now: few testers, frequent deploys, and updates are signed. Add it when there are real users or teams.
+
+## Trusted devices for Remote Control (owner, 2026-12-19)
+
+**Status:** skipped for now (owner, 2026-12-19: "Skip remote control for now").
+
+- Like Claude Code's trusted devices: a new phone must be allowed on the computer before it can steer a local chat;
+  a Devices list (last used, remove one) and "Log out of all devices". Today any device signed in to the account can.
+
+## Safe mode (owner, 2026-12-19)
+
+**Status:** not now (owner, 2026-12-19: "Nah no rn").
+
+- Like Claude Code's safe mode: start with plugins, connectors, hooks and custom settings off, to get out of a broken
+  add-on. A "Start in safe mode" item in the tray menu and a "Safe mode" label at the top of Coder.
+
+## A way to report security problems (owner, 2026-12-19)
+
+**Status:** on hold (owner, 2026-12-19: "Hold this for now").
+
+- Like Claude Code's security page: say where to report a security problem privately.
+- A standard security file in the repo (GitHub then offers private reporting to the owner), and a "Report a security
+  problem" line with a contact email on the Privacy page and in the guide. Needs the owner's choice of email, or
+  GitHub's private reporting only.
+
+## A fuller Privacy page (owner, 2026-12-19)
+
+**Status:** not built; kept for later (owner, 2026-12-19: "No rn, note it for the future").
+
+- Name the AI provider (xAI, Grok), and say that the voice (audio) and screen control (pictures of the screen) go to it.
+- Say who else gets what: Supabase (sign-in), Cloudflare (storage).
+- Say how long chats' records, settings and account data are kept, and whether xAI trains on what is sent (check
+  xAI's current terms first).
+- Like Claude Code's data-usage and privacy pages. Have someone check it before the app opens to the public.
+
+## Run everything in a container (owner, 2026-12-19)
+
+**Status:** not built; kept for later (owner, 2026-12-19: "Yes do that").
+
+- **What it is:** like Claude Code's dev container option, a setting that runs a whole local chat, its plugins,
+  connectors and hooks included, inside a container that sees only the project folder.
+- **Today:** Coder's sandbox (`/sandbox`) fences only the commands Coder runs, as Claude Code's sandbox does by
+  default. Plugins, connectors and hooks run as normal programs on the computer, and folder trust asks first.
+- **Why later:** it needs Docker on the person's computer (a big install) and is mostly used by teams.
+
 ## Computer control (owner, 2026-12-17)
 
 **Status:** built on the branch `helper-computer-1217` (2026-12-17, made from `helper-voice-1217`), not merged or deployed. It needs a real test on a Mac and on Windows (the clicks, keys and button lists go through each system's own helper), then a live test with Grok. See owner-notes 2026-12-17 "Computer control". The owner wants it for Coder's chats and for the voice command center.

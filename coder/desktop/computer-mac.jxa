@@ -26,23 +26,67 @@ function frontApp() {
   var a = $.NSWorkspace.sharedWorkspace.frontmostApplication;
   return { name: ObjC.unwrap(a.localizedName) || "", bundle: ObjC.unwrap(a.bundleIdentifier) || "", pid: a.processIdentifier };
 }
+// (EVERY LAYER, 2026-12-19: only the apps' own windows (layer 0) were listed, so a click on the menu bar, a menu bar icon or the
+// Dock was put down to the app behind it, and a blocked app's menus or panels above layer 0 weren't covered. Now every window
+// on the screen, front to back, with its layer; invisible ones (alpha 0) left out.)
 function windows() {
   // kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements; front to back.
   var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0))) || [];
   var out = [];
   for (var i = 0; i < list.length; i++) {
     var w = list[i];
-    if (!w || w.kCGWindowLayer !== 0 || !w.kCGWindowBounds) continue;
+    if (!w || !w.kCGWindowBounds || w.kCGWindowAlpha === 0) continue;
     var b = w.kCGWindowBounds;
     if (b.Width < 4 || b.Height < 4) continue;
-    out.push({ name: w.kCGWindowOwnerName || "", pid: w.kCGWindowOwnerPID, title: w.kCGWindowName || "", x: b.X, y: b.Y, width: b.Width, height: b.Height });
+    out.push({ name: w.kCGWindowOwnerName || "", pid: w.kCGWindowOwnerPID, title: w.kCGWindowName || "", layer: w.kCGWindowLayer || 0, x: b.X, y: b.Y, width: b.Width, height: b.Height });
   }
   return out;
 }
-function appAt(x, y) {
-  var ws = windows();
-  for (var i = 0; i < ws.length; i++) { var w = ws[i]; if (x >= w.x && y >= w.y && x < w.x + w.width && y < w.y + w.height) return { name: w.name, pid: w.pid }; }
+/** The app owning the topmost window at a point, on any layer: the menu bar is the Window Server's, the Dock the Dock's. `skip`:
+ *  Go Farther's pid, whose windows above the apps (the overlay over the whole screen) are passed over; its own app windows
+ *  (layer 0) still count, so a click there is refused. */
+// (The Dock's window covers the whole screen, mostly clear (GitHub's real Mac, 2026-12-19: every click asked about "Dock"). So
+// a window above the apps that covers about the whole screen is passed over, and the Dock is told by the screen's area it takes:
+// the part of a screen outside its visible frame, below the menu bar.)
+function screensCG() {
+  var list = $.NSScreen.screens, n = list.count, out = [];
+  if (!n) return out;
+  var H = list.objectAtIndex(0).frame.size.height;
+  for (var i = 0; i < n; i++) {
+    var sc = list.objectAtIndex(i), f = sc.frame, v = sc.visibleFrame;
+    out.push({ x: f.origin.x, y: H - (f.origin.y + f.size.height), w: f.size.width, h: f.size.height, vx: v.origin.x, vy: H - (v.origin.y + v.size.height), vw: v.size.width, vh: v.size.height });
+  }
+  return out;
+}
+function appAt(x, y, skip) {
+  var ws = windows(), scs = [];
+  try { scs = screensCG(); } catch (e) { scs = []; }
+  var sc = null;
+  for (var j = 0; j < scs.length; j++) { var q = scs[j]; if (x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h) { sc = q; break; } }
+  if (sc && y >= sc.vy && !(x >= sc.vx && y >= sc.vy && x < sc.vx + sc.vw && y < sc.vy + sc.vh)) {
+    var dock = 0; for (var k = 0; k < ws.length; k++) if (ws[k].name === "Dock") { dock = ws[k].pid; break; }
+    return { name: "Dock", pid: dock, layer: 20 };
+  }
+  for (var i = 0; i < ws.length; i++) {
+    var w = ws[i];
+    if (skip && w.pid === skip && w.layer !== 0) continue;
+    if (w.layer !== 0 && sc && w.width >= sc.w * 0.9 && w.height >= sc.h * 0.9) continue;
+    if (x >= w.x && y >= w.y && x < w.x + w.width && y < w.y + w.height) return { name: w.name, pid: w.pid, layer: w.layer };
+  }
+  if (sc && y < sc.vy) return { name: "Window Server", pid: 0, layer: 24 };
   return frontApp();
+}
+/** A running app brought to the front by its pid (2026-12-19), never opened by a name. */
+function activate(o) {
+  var pid = Number(o.pid) || 0;
+  var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+  if (!pid || !a || a.isNil()) throw new Error("that app isn't running any more");
+  try { a.activateWithOptions(2); } catch (e) { /* by System Events below */ }
+  delay(0.2);
+  if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== pid) {
+    try { var q = Application("System Events").applicationProcesses.whose({ unixId: pid }); if (q.length) q[0].frontmost = true; } catch (e) { /* not brought */ }
+  }
+  return true;
 }
 function click(o) {
   var right = o.button === "right", n = Math.max(1, Math.min(3, o.count || 1)), f = flagsOf(o.mods);
@@ -163,6 +207,8 @@ function type(o) {
 }
 function openApp(o) {
   var name = String(o.name || "");
+  // (An installed app's name only, 2026-12-19: never a path, a file or a web address. computer.js checks it first.)
+  if (/[\\\/:]/.test(name)) throw new Error("give an app's name, not a path or an address");
   try { var a = Application(name); a.activate(); return true; } catch (e) { /* by its file */ }
   var ok = $.NSWorkspace.sharedWorkspace.launchApplication($(name));
   if (!ok) throw new Error("no app called " + name + " on this Mac");
@@ -184,18 +230,36 @@ function frontProcess(se) {
   try { var f = frontApp(); var q = se.applicationProcesses.whose({ unixId: f.pid }); if (q.length) return q[0]; } catch (e) { /* none */ }
   return null;
 }
+/** Chrome-based apps (Electron: Slack, Discord, VS Code…) build the list of a page's buttons only once something asks for it
+ *  (2026-12-19: on GitHub's real Mac a small Electron app's Send button wasn't in the list). Asked through AXManualAccessibility,
+ *  which those apps take; any other app ignores it. → true when it was set. */
+function askForWebList(pid) {
+  try {
+    ObjC.import("ApplicationServices");
+    var el = $.AXUIElementCreateApplication(pid);
+    return $.AXUIElementSetAttributeValue(el, $("AXManualAccessibility"), $.NSNumber.numberWithBool(true)) === 0;
+  } catch (e) { return false; }
+}
 function elements() {
   var se = Application("System Events");
   var p = frontProcess(se);
   if (!p) return { app: "", elements: [] };
   var front = p.name();
+  var asked = false;
+  try { asked = askForWebList(p.unixId()); } catch (e) { asked = false; }
+  var first = walk(p);
+  // (Once asked, such an app needs a moment to build it: one more walk then, as on Windows.)
+  if (asked && first.length < 12) { pause(0.6); var again = walk(p); if (again.length > first.length) first = again; }
+  return { app: front, elements: first };
+}
+function walk(p) {
   var roots = [];
   try { if (p.windows.length) roots.push(p.windows[0]); } catch (e) { /* none */ }
   try { roots.push(p.menuBars[0]); } catch (e) { /* none */ }
   var out = [];
   for (var r = 0; r < roots.length && out.length < 300; r++) {
     var spec = roots[r].uiElements;
-    for (var depth = 1; depth <= 7 && out.length < 300; depth++) {
+    for (var depth = 1; depth <= 9 && out.length < 300; depth++) {
       var roles, names, descs, pos, size;
       try { roles = flat(spec.role(), []); names = flat(spec.name(), []); descs = flat(spec.description(), []); pos = flat(spec.position(), []); size = flat(spec.size(), []); } catch (e) { break; }
       // (position and size are pairs: flat() opened them too, so they are read two by two.)
@@ -212,10 +276,10 @@ function elements() {
       spec = spec.uiElements;
     }
   }
-  return { app: front, elements: out };
+  return out;
 }
 
-var OPS = { frontApp: frontApp, windows: windows, appAt: function (o) { return appAt(o.x, o.y); }, click: click, drag: drag, scroll: scroll, key: key, type: type, openApp: openApp, hideApp: hideApp, elements: elements };
+var OPS = { frontApp: frontApp, windows: windows, appAt: function (o) { return appAt(o.x, o.y, Number(o.skip) || 0); }, activate: activate, click: click, drag: drag, scroll: scroll, key: key, type: type, openApp: openApp, hideApp: hideApp, elements: elements };
 function run(argv) {
   var req = {};
   try { req = JSON.parse(argv[0] || "{}"); } catch (e) { return JSON.stringify({ ok: false, error: "bad request" }); }
