@@ -45,13 +45,35 @@ function windows() {
 /** The app owning the topmost window at a point, on any layer: the menu bar is the Window Server's, the Dock the Dock's. `skip`:
  *  Go Farther's pid, whose windows above the apps (the overlay over the whole screen) are passed over; its own app windows
  *  (layer 0) still count, so a click there is refused. */
+// (The Dock's window covers the whole screen, mostly clear (GitHub's real Mac, 2026-12-19: every click asked about "Dock"). So
+// a window above the apps that covers about the whole screen is passed over, and the Dock is told by the screen's area it takes:
+// the part of a screen outside its visible frame, below the menu bar.)
+function screensCG() {
+  var list = $.NSScreen.screens, n = list.count, out = [];
+  if (!n) return out;
+  var H = list.objectAtIndex(0).frame.size.height;
+  for (var i = 0; i < n; i++) {
+    var sc = list.objectAtIndex(i), f = sc.frame, v = sc.visibleFrame;
+    out.push({ x: f.origin.x, y: H - (f.origin.y + f.size.height), w: f.size.width, h: f.size.height, vx: v.origin.x, vy: H - (v.origin.y + v.size.height), vw: v.size.width, vh: v.size.height });
+  }
+  return out;
+}
 function appAt(x, y, skip) {
-  var ws = windows();
+  var ws = windows(), scs = [];
+  try { scs = screensCG(); } catch (e) { scs = []; }
+  var sc = null;
+  for (var j = 0; j < scs.length; j++) { var q = scs[j]; if (x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h) { sc = q; break; } }
+  if (sc && y >= sc.vy && !(x >= sc.vx && y >= sc.vy && x < sc.vx + sc.vw && y < sc.vy + sc.vh)) {
+    var dock = 0; for (var k = 0; k < ws.length; k++) if (ws[k].name === "Dock") { dock = ws[k].pid; break; }
+    return { name: "Dock", pid: dock, layer: 20 };
+  }
   for (var i = 0; i < ws.length; i++) {
     var w = ws[i];
     if (skip && w.pid === skip && w.layer !== 0) continue;
+    if (w.layer !== 0 && sc && w.width >= sc.w * 0.9 && w.height >= sc.h * 0.9) continue;
     if (x >= w.x && y >= w.y && x < w.x + w.width && y < w.y + w.height) return { name: w.name, pid: w.pid, layer: w.layer };
   }
+  if (sc && y < sc.vy) return { name: "Window Server", pid: 0, layer: 24 };
   return frontApp();
 }
 /** A running app brought to the front by its pid (2026-12-19), never opened by a name. */

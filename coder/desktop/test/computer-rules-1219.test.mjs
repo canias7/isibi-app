@@ -344,6 +344,8 @@ test("CR-mac1 the menu bar, the Dock and menu bar icons are named and asked abou
   const jxa = src("computer-mac.jxa");
   assert.doesNotMatch(jxa, /kCGWindowLayer !== 0 \|\| !w\.kCGWindowBounds/, "every layer is listed");
   assert.match(jxa, /if \(skip && w\.pid === skip && w\.layer !== 0\) continue;/, "Go Farther's overlay passed over");
+  assert.match(jxa, /if \(w\.layer !== 0 && sc && w\.width >= sc\.w \* 0\.9 && w\.height >= sc\.h \* 0\.9\) continue;/, "the Dock's clear full-screen window passed over");
+  assert.match(jxa, /return \{ name: "Dock", pid: dock, layer: 20 \};/, "the Dock told by the screen's area");
   assert.match(src("computer-native.js"), /appAt: \(x, y\) => r\("appAt", \{ \.\.\.P\(x, y\), skip: Number\(selfPid\) \|\| 0 \}\)/);
 });
 

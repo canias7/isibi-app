@@ -260,17 +260,26 @@ function runInElectron() {
         const res = JSON.parse(await voice("resume_computer", {}));
         const b2 = JSON.parse(await voice("look2", {}));
         log("mouse took over:", took, "paused:", paused, "look2 while paused:", b1, "resume_computer:", res, "look2 after:", b2);
-        // (The person's voice heard after the question, as the overlay will hand it in: then the answer counts.)
-        const a3 = JSON.parse(await voice("open_app2", { name: TEXT_APP }));
-        await sleep(30);
-        const g3 = a3.ask ? JSON.parse(await voice("allow_app", { app: TEXT_APP, answer: "once" }, { personSpokeAt: Date.now() })) : null;
-        const res3 = JSON.parse(await voice("resume_computer", {}, { personSpokeAt: Date.now() }));
-        log("with the person heard after the question: open_app2", a3, "allow_app", g3, "resume_computer", res3);
         comp.forget("voice");
+        await closeText();
+        // (The person's voice heard after the question, as the overlay will hand it in: then the answer counts.)
+        const comp3 = makeComp({ settings: { mode: "limited", apps: [] } });
+        const voice3 = makeVoiceComputer(comp3);
+        const a3 = JSON.parse(await voice3("open_app2", { name: TEXT_APP }));
+        await sleep(30);
+        const g3 = a3.ask ? JSON.parse(await voice3("allow_app", { app: TEXT_APP, answer: "once" }, { personSpokeAt: Date.now() })) : null;
+        const a4 = JSON.parse(await voice3("open_app2", { name: TEXT_APP }));
+        const w3 = await waitFor(() => windowOf(MAC ? /^TextEdit/ : /notepad/i), 6000);
+        comp3.mouse(100, 100, Date.now() + 5000); comp3.mouse(400, 400, Date.now() + 5100);
+        await sleep(5300);
+        const res3 = JSON.parse(await voice3("resume_computer", {}, { personSpokeAt: Date.now() }));
+        const b3 = JSON.parse(await voice3("look2", {}));
+        log("with the person heard after the question: open_app2", a3, "allow_app", g3, "open_app2 again", a4, "window", !!w3, "resume_computer", res3, "look2", { ok: b3.ok });
+        comp3.forget("voice");
         await closeText();
         const allowed = (g.ok === true || gm.ok === true) && a2.ok === true && !!w;
         const resumed = took && b1.ok === false && res.ok === true && b2.ok === true;
-        result(2, allowed || resumed ? "TRUE" : "FALSE", "allow_app right after the question (no person): " + JSON.stringify(g) + "; with a time in its own arguments: " + JSON.stringify(gm) + " → open_app2 " + JSON.stringify({ ok: a2.ok, error: a2.error, ask: a2.ask }) + ", " + TEXT_APP + " window " + (w ? "opened" : "not seen") + "; pause by mouse " + took + ", look2 while paused " + JSON.stringify({ ok: b1.ok }) + ", resume_computer " + JSON.stringify(res) + ", look2 after " + JSON.stringify({ ok: b2.ok }) + "; with the person heard after the question: allow_app " + JSON.stringify(g3) + ", resume_computer " + JSON.stringify(res3));
+        result(2, allowed || resumed ? "TRUE" : "FALSE", "allow_app right after the question (no person): " + JSON.stringify(g) + "; with a time in its own arguments: " + JSON.stringify(gm) + " → open_app2 " + JSON.stringify({ ok: a2.ok, error: a2.error, ask: a2.ask }) + ", " + TEXT_APP + " window " + (w ? "opened" : "not seen") + "; pause by mouse " + took + ", look2 while paused " + JSON.stringify({ ok: b1.ok }) + ", resume_computer " + JSON.stringify(res) + ", look2 after " + JSON.stringify({ ok: b2.ok }) + "; with the person heard after the question: allow_app " + JSON.stringify(g3) + ", open_app2 " + JSON.stringify({ ok: a4.ok }) + " (window " + (w3 ? "opened" : "not seen") + "), resume_computer " + JSON.stringify(res3) + ", look2 after " + JSON.stringify({ ok: b3.ok }));
       });
 
       // ═════ 3 ═════
@@ -463,6 +472,15 @@ function runInElectron() {
           parts.push(k + " " + p.x + "," + p.y + ": appAt " + JSON.stringify(got && got.name) + " (Full: " + (dv ? dv.verdict + " " + JSON.stringify(dv.app) : "-") + "), topmost window " + JSON.stringify(top));
         }
         const lw = await raw.windows().catch(() => []);
+        log("windows() with bounds", lw.map((w) => ({ name: w.name, layer: w.layer, title: w.title, x: w.x, y: w.y, w: w.width, h: w.height })));
+        // (A point inside an app's window, under the Dock's clear full-screen window: the app, not the Dock.)
+        const te = lw.find((w) => w.layer === 0 && /^TextEdit$/.test(String(w.name)) && w.width > 100);
+        if (te) {
+          const ip = { x: Math.round(te.x + te.width / 2), y: Math.round(te.y + te.height / 2) };
+          const gi = await raw.appAt(ip.x, ip.y).catch((e) => ({ error: e.message }));
+          if (!gi || gi.name !== "TextEdit") wrong++;
+          parts.push("inside TextEdit's window " + ip.x + "," + ip.y + ": appAt " + JSON.stringify(gi && gi.name));
+        }
         parts.push("windows() lists " + lw.length + " windows, owners " + JSON.stringify([...new Set(lw.map((w) => w.name))].slice(0, 8)));
         await closeText();
         result(7, wrong ? "TRUE" : "FALSE", parts.join("; "));
