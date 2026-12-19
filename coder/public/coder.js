@@ -1509,7 +1509,7 @@
         if (on) S.events = S.events.concat([said]); else lt.evs.push(said);
         await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
         lscChanged();
-        return on && ltOn(chat) ? localStop(true) : ltStopAway(chat);
+        return on && ltOn(chat) ? localStop(true, STOP_SYSTEM) : ltStopAway(chat);
       }
       setTimeout(look, 1000);
     };
@@ -4358,7 +4358,7 @@
   }
   async function stop() {
     if (!S.project || S.stopping) return;
-    if (!GLOOPY && S.project.where === 'local') { if (localHere(S.project) && S.running) return localStop(); return; }
+    if (!GLOOPY && S.project.where === 'local') { if (localHere(S.project) && S.running) return localStop(false, STOP_HERE); return; }
     S.rewindAfter = false;
     const id = S.project.id;
     // STOP WHILE THE MESSAGE IS STILL ON ITS WAY (the frontend audit of 2026-11-24): the Worker puts the chat back with the
@@ -14490,7 +14490,7 @@
       if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text, voice: true }).catch(() => null); return { ok: true, queued: true }; }
       return (await ltBgTurn(id, { text, ...turn, voice: true }).catch(() => false)) ? { ok: true } : { error: 'The message could not be sent now. Try again in a moment.' };
     }
-    if (op === 'stop') { if (open) { if (S.running) await localStop(); return { ok: true }; } if (LT.has(id)) await ltCall(id, 'POST', '/stop', {}).catch(() => null); return { ok: true }; }
+    if (op === 'stop') { if (open) { if (S.running) await localStop(false, STOP_APP); return { ok: true }; } if (LT.has(id)) await ltCall(id, 'POST', '/stop', STOP_APP).catch(() => null); return { ok: true }; }
     if (op === 'rename') {
       const title = String(a.title || '').trim().slice(0, 120);
       if (!title) return { error: 'Say the new name.' };
@@ -14879,7 +14879,7 @@
       if (!(await ltBgTurn(id, { text, typed: true }).catch(() => false)) && text.trim()) { S.localQ = [...(S.localQ || []), { id, qid: '', text }]; setTimeout(() => { localQueueGo(id); }, 3000); }
       return;
     }
-    if (c.kind === 'stop') { if (open) return S.running ? localStop() : undefined; return LT.has(id) ? ltCall(id, 'POST', '/stop', {}).catch(() => null) : undefined; }
+    if (c.kind === 'stop') { if (open) return S.running ? localStop(false, STOP_APP) : undefined; return LT.has(id) ? ltCall(id, 'POST', '/stop', STOP_APP).catch(() => null) : undefined; }
     if (c.kind === 'answer') {
       const ev = (open ? S.events : RC.cache[id] || []).find((e) => e && e.pid === c.pid);
       // (FIRST ANSWER WINS: a card already answered here is left as it is.)
@@ -15147,13 +15147,34 @@
   async function ltStopAway(id) {
     const run = LT.get(id); if (!run) return;
     run.stopping = true;
-    await ltCall(id, 'POST', '/stop', {}).catch(() => null);
+    await ltCall(id, 'POST', '/stop', STOP_SYSTEM).catch(() => null);
+    await lstopHooksWait((path) => ltCall(id, 'GET', path + '&project=' + encodeURIComponent(id)));
     await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null);
     return ltEnd(run, null);
   }
   const skillBgPrompt = (name) => '/subtask Finish the /' + name + ' skill that was running in the conversation, from where it stopped, following its instructions. Then report what you did.';
   const LSTOP_TRIES = 20, LSTOP_WAIT_MS = 200;
-  async function localStop(quiet) {
+  // WHO STOPPED THE TURN, for its Interrupt hooks (2026-12-19; coder-hookevents.mjs stopInfoOf): the Stop button or Esc in
+  // the chat's own window; the voice or the phone (an app's request); a stop Coder's app makes itself (a scheduled run that
+  // waited too long for an answer); or another stop of the person's (a skill moved to the background).
+  const STOP_HERE = { by: 'user', reason: 'stop', via: 'terminal' }, STOP_APP = { by: 'user', reason: 'stop', via: 'client' };
+  const STOP_SYSTEM = { by: 'system', reason: 'other' }, STOP_OTHER = { by: 'user', reason: 'other', via: 'terminal' };
+  // THE TURN'S INTERRUPT HOOKS FINISH BEFORE ITS RUNNER IS ENDED (2026-12-19): ending the runner ends every program it started,
+  // so the stop waits while the runner says they still run (`interrupting`, the time they may still take), as long as that,
+  // and at most LSTOP_HOOKS_MAX_MS; a runner that says none run, answers nothing, or is gone is ended at once, as before. (The
+  // turn's end is waited for above, when Stop is pressed; a stop the app makes itself does not wait for it.)
+  const LSTOP_HOOKS_MAX_MS = 60_000;
+  async function lstopHooksWait(get) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < LSTOP_HOOKS_MAX_MS) {
+      const st = await Promise.resolve().then(() => get('/state?since=999999999')).catch(() => null);
+      const b = st && st.status === 200 ? st.body : null;
+      const left = b ? Number(b.interrupting) || 0 : 0;
+      if (!(left > 0)) return;
+      await new Promise((ok) => setTimeout(ok, Math.min(LSTOP_WAIT_MS, left)));
+    }
+  }
+  async function localStop(quiet, how) {
     const p = S.project; if (!p) return;
     // (A look in flight sees the stopped runner as "not running": it is not one that died, `stopping`. And the rules its
     // last cards added are read once more before it goes, so a stopped turn keeps its "Always allow".)
@@ -15190,7 +15211,7 @@
         S.events = S.events.concat(shown);
       }
     }
-    const stopped = await localCall('POST', '/stop', {}, p.id).catch(() => null);
+    const stopped = await localCall('POST', '/stop', how && typeof how === 'object' ? how : STOP_HERE, p.id).catch(() => null);
     // WHAT CODER DID BEFORE STOP IS REMEMBERED (the reliability audit, 2026-12-13, R4). Stop ended the runner at once and the
     // chat's saved conversation stayed as it was before the turn: "continue" then met a Coder that knew neither your message
     // nor what it had just done, with the steps still on screen. The runner hands back the conversation so far once its
@@ -15208,6 +15229,7 @@
         await new Promise((ok) => setTimeout(ok, LSTOP_WAIT_MS));
       }
     }
+    if (stopped && stopped.status === 200) await lstopHooksWait((path) => localCall('GET', path + '&project=' + encodeURIComponent(p.id), null, p.id));
     await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
     if (run && convo) run.stopMsgs = convo;
     const shownStill = ltOn(p.id);
@@ -16990,7 +17012,7 @@
       const b = e.currentTarget, name = b.dataset.skillBg, p = S.project;
       if (!p || !name) return;
       b.disabled = true; b.textContent = 'Moving…';
-      await localStop(true);
+      await localStop(true, STOP_OTHER);
       if (S.project && S.project.id === p.id) localSend(skillBgPrompt(name), { shown: 'Run /' + name + ' in the background' });
     });
     on('[data-bg-move]', 'click', async (e) => {

@@ -55,7 +55,7 @@ import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCr
 import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, schedTaskCall, schedTaskVerb, schedTaskMode } from "./coder-schedtasks.mjs";
 // ANOTHER CHAT IN SPLIT VIEW, FROM A LOCAL CHAT (2026-12-15): open_in_split_view, answered by the page (coder-splitview.mjs).
 import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat } from "./coder-splitview.mjs";
-import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf } from "./coder-hookevents.mjs";
+import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
 import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
 import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews, AFK_MS, afkNote } from "./coder-askuser.mjs";
@@ -3106,6 +3106,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     } catch { /* the skills as they were */ }
   };
   const offered = Array.isArray(tools) ? new Set(tools.map((t) => t && t.function && t.function.name).filter(Boolean)) : null;
+  // (A PermissionRequest hook's interrupt: true ends the turn as a Stop does: its Interrupt hooks hear the system stopped it, a
+  // denial: interruptNow below. 2026-12-19.)
+  let hookInterrupted = false;
+  const markHookInterrupt = () => { hookInterrupted = true; };
   // GLOOPY'S TOOLS HELD BACK UNTIL NEEDED (the owner, 2026-11-15: "yes fix it too"; gloopy-agent.mjs GLOOPY_HELD_BACK): those
   // of `holdBack` it is offered are named in tool search's note and sent only once tool_search has loaded them, from then on
   // for the rest of the chat, as Coder's deferred tools (coder-toolsearch.mjs). Its connectors keep their connector_search.
@@ -3648,7 +3652,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A HOOK'S NO: Coder is given what Claude Code gives its model, the hook's own message, or its words for a no with none,
     // and not the words for the owner's own No; the step says the hook said no. Live test, 2026-11-13: the step read "Not run:
     // you said no." and Coder was told "The owner doesn't want to proceed …" before the hook's message.)
-    if (o && o.decision === "deny") { if (o.stop) return { answer: { choice: "stop", comment: "" } }; const why = o.reason ? scrub(o.reason) : ""; return { answer: { choice: "no", comment: why || denied, hookDenied: true, hookWhy: why } }; }
+    if (o && o.decision === "deny") { if (o.stop) { markHookInterrupt(); return { answer: { choice: "stop", comment: "" } }; } const why = o.reason ? scrub(o.reason) : ""; return { answer: { choice: "no", comment: why || denied, hookDenied: true, hookWhy: why } }; }
     return null;
   };
   /**
@@ -3824,7 +3828,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const tool = ccTool("ask_user");
     const o = await runHooks("PermissionRequest", tool, { tool_name: tool, tool_input: hookIn }, { tool, input: hookIn, ctx: { cwd: hookCtx().cwd, root: deps.root || "/", home: deps.home || "" } });
     if (o && o.decision === "allow" && o.updatedInput) return { answer: { choice: "yes", updatedInput: o.updatedInput }, take: () => { if (o.updatedPermissions) applyUpdates(o.updatedPermissions); } };
-    if (o && o.decision === "deny") { if (o.stop) return { answer: { choice: "stop" } }; const why = o.reason ? scrub(o.reason) : ""; return { answer: { choice: "no", comment: why || denied, hookDenied: true, hookWhy: why } }; }
+    if (o && o.decision === "deny") { if (o.stop) { markHookInterrupt(); return { answer: { choice: "stop" } }; } const why = o.reason ? scrub(o.reason) : ""; return { answer: { choice: "no", comment: why || denied, hookDenied: true, hookWhy: why } }; }
     return null;
   };
   /**
@@ -4267,6 +4271,56 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A prompt hook's "ok": false that ends the turn: "the reason appears in the chat as a warning line".)
     if (o.endTurn) emit({ type: "note", text: scrub(event + " hook: " + o.endTurn).slice(0, 2000), hook: event, warn: true });
     return o;
+  };
+  // MESSAGEDISPLAY AND INTERRUPT HOOKS (Claude Code's, 2026-12-19; coder-hookevents.mjs). Only in the main conversation of
+  // Coder's own chats (not a helper's, not Gloopy's), from the chat's hooks as every other event's: what Coder's machine
+  // gave this job (a trusted folder's, the owner's), so none run where hooks don't.
+  const mainChat = () => who === "Coder" && !offered && !subagent && !asHelper;
+  const turnId = randomUUID();
+  /** Whether MessageDisplay hooks are set: Coder's answer is then not shown word by word while it comes (its drafts). */
+  const displayHooked = () => mainChat() && hookList.some((h) => h && h.event === "MessageDisplay");
+  /**
+   * THE TEXT SHOWN FOR ONE OF CODER'S ANSWERS (MessageDisplay: "Runs while an assistant message streams to the screen"):
+   * Coder's answer comes whole, as Claude Code's does "in non-interactive runs", so the hooks run once per answer with
+   * `index` 0, `final` true and the whole text in `delta`. What they give in displayContent is shown in its place; the
+   * conversation keeps Coder's own words ("display-only … Claude never sees the replacement"). A hook that fails or times
+   * out shows the original, and says nothing in the chat ("notes the failure only in debug output, not in the session").
+   */
+  const displayedText = async (text) => {
+    if (!displayHooked() || !String(text || "")) return text;
+    try {
+      const list = hooksFor(hookList, "MessageDisplay", "");
+      if (!list.length) return text;
+      const input = hookInput("MessageDisplay", { ...hookCtx(), transcript: transcriptNow() }, { turn_id: turnId, message_id: randomUUID(), index: 0, final: true, delta: String(text) });
+      const bg = (h) => h.type === "command" && (h.async === true || h.asyncRewake === true);
+      for (const h of list) if (bg(h)) startAsync(h, input);
+      const runs = await Promise.all(list.filter((h) => !bg(h)).map(async (h) => { try { return { hook: h, result: hookResultSafe("MessageDisplay", await runHook(h, input), h) }; } catch { return null; } }));
+      const d = displayContentOf(runs);
+      return d === null ? text : d;
+    } catch { return text; }
+  };
+  /** One of Coder's answers in the chat, as its MessageDisplay hooks show it (nothing when a hook hid it). */
+  const emitSaid = async (said, more = {}) => { const s = scrub(String(await displayedText(scrub(String(said || ""))))); if (s) emit({ type: "text", text: s, ...more }); };
+  /**
+   * INTERRUPT HOOKS (Claude Code: "Runs when an interrupt ends Claude's turn in the main conversation, such as when you press
+   * Esc"): once, as the turn ends stopped, or a No or the checker's denial ends it. Matched on `source`; their output and exit
+   * code are not used ("async" and "asyncRewake" are ignored on Interrupt). The turn does not wait for them ("You can send
+   * your next prompt while the hook runs"): Coder's machine is told, so the app keeps it until they finish (deps.interrupting).
+   */
+  let interruptRan = false;
+  const interruptNow = (info) => {
+    if (interruptRan || !mainChat()) return;
+    interruptRan = true;
+    try {
+      let given = info;
+      if (!given) { try { given = typeof deps.stopInfo === "function" ? deps.stopInfo() : null; } catch { given = null; } }
+      const fields = interruptFields(hookInterrupted ? { source: "system", reason: "permission_denied" } : given);
+      const list = hookList.length ? hooksFor(hookList, "Interrupt", fields.source) : [];
+      if (!list.length) return;
+      const input = hookInput("Interrupt", { ...hookCtx(), transcript: transcriptNow() }, fields);
+      const p = Promise.all(list.map((h) => Promise.resolve().then(() => runHook(h, input)).catch(() => null))).then(() => {}, () => {});
+      if (typeof deps.interrupting === "function") deps.interrupting(p, Math.max(...list.map((h) => Number(h.timeout) || 30)) * 1000);
+    } catch { /* the stop goes on */ }
   };
   // (InstructionsLoaded: "runs asynchronously", nothing waits for it. DirectoryAdded: "Claude Code doesn't wait for the hook",
   // its systemMessage reaches Coder on the next round, as a background hook's news does. 2026-11-27, coder-hookevents.mjs.)
@@ -6324,7 +6378,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     return contextUsage({ deferred, system: systemText(), tools: sending.filter((t) => !isMcp(t)), connectors: sending.filter(isMcp).map((t) => ({ name: t.function.name, ...t })), memory: (Array.isArray(ctxNow) ? ctxNow : []).filter((p) => String(p.key).startsWith("i:") && memoryName(p.key)).map((p) => ({ name: memoryName(p.key), text: p.text })), messages: convo, limits: L && !L.chars ? L : null, window: shown, model });
   };
   const ctxUsage = () => { try { return usageNow(); } catch { return null; } };
-  const end = (status, extra = {}) => ((jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(goalState ? { goal: { ...goalState, turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
+  // (A turn that ends stopped runs its Interrupt hooks: interruptNow. 2026-12-19.)
+  const end = (status, extra = {}) => ((status === "stopped" ? interruptNow() : null), (jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(goalState ? { goal: { ...goalState, turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
   // A ROUND THAT ENDS EARLY (round 5; the owner, 2026-11-14: "Yes pls"; coder-parallel.mjs). Claude Code 2.1.325, in its cloud
   // sessions: the owner's No without words is its deny with "interrupt", which aborts the turn; their Stop aborts it as
   // "remote-cancel". Its executor keeps what each call of the reply had returned by then, gives a call still running its
@@ -6507,6 +6562,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     if (closing.why === "park") return parkEnd(closing.p);
     // (The auto mode checker's denial ended the turn, round 6: the owner's line, Claude Code's, and no mark of an interrupted turn.)
     // (Or the 20th refusal in a row under denyInsteadOfPrompting: its own line, closing.summary.)
+    // (Interrupt hooks: the checker's denial ends the turn, "a permission check … stops the turn", a denial; a No is the
+    // owner's own denial. 2026-12-19.)
+    if (closing.why === "checker") interruptNow({ source: "system", reason: "permission_denied" });
+    if (closing.why === "no") interruptNow({ source: "user", reason: "permission_denied" });
     if (closing.why === "checker") { flushHeld(); const line = closing.summary || NO_VERDICT_STOP_SHOWN; emit({ type: "error", text: line }); return end(line === NO_VERDICT_STOP_SHOWN ? "failed" : "done", { summary: lastSaid || line }); }
     // (Coder's no-verdict stop ends "failed", not "done": Claude Code's "Fixed cloud sessions … not being marked as failed when
     // auto mode stopped a turn because the server returned no safety verdict". Audit M-g-22; Gloopy's stop is as before.)
@@ -6879,7 +6938,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (The system message: Coder's instructions, and a job from GitHub's own note; the same at every request of the chat. Its
     // context is in the conversation: ctxOn, above. Gloopy's stays after its instructions. systemText.)
     lastTools = sending.tools;
-    try { answer = await sendOrStop({ model, ...(effort ? { effort } : {}), ...(drafting ? { onDelta } : {}), onRetry: (x) => emit({ type: "note", text: retryLine(x), retry: true }), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(convo)], tools: sending.tools, tool_choice: "auto" }); }
+    try { answer = await sendOrStop({ model, ...(effort ? { effort } : {}), ...(drafting && !displayHooked() ? { onDelta } : {}), onRetry: (x) => emit({ type: "note", text: retryLine(x), retry: true }), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(convo)], tools: sending.tools, tool_choice: "auto" }); }
     catch (e) {
       // CLAUDE CODE'S REACTIVE COMPACTION: a request Grok refused as too long is summarized and sent again, once.
       let failWhy = "";
@@ -6930,7 +6989,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     if (!back && answer && answer.cutOff && answer.message) {
       const cutSaid = typeof answer.message.content === "string" ? answer.message.content : "";
       convo.push({ role: "assistant", content: cutSaid, ...(tsUpfrontNew ? { toolsDeclared: tsUpfrontNew } : {}), ...(tsLocksNew ? { toolLocks: tsLocksNew, toolLocksV: TOOLS_V } : {}), ...sysMark() });
-      if (cutSaid.trim()) { emit({ type: "text", text: scrub(cutSaid.trim()) }); lastSaid = scrub(cutSaid.trim()).slice(0, 4000); }
+      if (cutSaid.trim()) { await emitSaid(cutSaid.trim()); lastSaid = scrub(cutSaid.trim()).slice(0, 4000); }
       emit({ type: "error", text: CUT_OFF_ERROR });
       return end("send", { why: "output token maximum" });
     }
@@ -6951,7 +7010,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const raised = /setup/i.test(saidAll) && /fail|exit/i.test(saidAll);
     if (!calls.length && nudges && setupFailed && !setupNudged && !raised && !github && !undoRequest) {
       setupNudged = true;
-      if (said) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); }
+      if (said) { await emitSaid(said); lastSaid = scrub(said).slice(0, 4000); }
       const why = setupFailed.timedOut ? "it ran past the 5-minute limit" : "exit code " + setupFailed.code;
       convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: the repo's setup script FAILED before this job (" + why + "). Its last output:\n" + String(setupFailed.output || "(none)").slice(-1500) + "\nBefore you finish, tell the owner in a few lines which command failed and its exit code. Never stand in for what it failed to set up with made-up results.)" });
       continue;
@@ -6981,7 +7040,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       await Promise.race([Promise.race([...mcpBg.values()].map((b) => b.promise)), new Promise((r) => { waitT = setTimeout(r, left); })]);
       clearTimeout(waitT);
       const notes = takeBgConnectors();
-      if (notes.length) { if (said) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner, about your connector calls in the background:\n" + notes.join("\n\n") + ")" }); continue; }
+      if (notes.length) { if (said) { await emitSaid(said); lastSaid = scrub(said).slice(0, 4000); } convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner, about your connector calls in the background:\n" + notes.join("\n\n") + ")" }); continue; }
     }
     // AN AGENT STILL RUNNING IN THE BACKGROUND (Claude Code: "you will be automatically notified when it completes"): its
     // notification is waited for and given to Coder before the turn ends.
@@ -7009,7 +7068,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       clearTimeout(waitT); mainWake = null;
       const notes = takeAgentNotes();
       const msgs = mainInbox.length > 0 && !isSubHere();
-      if (notes.length || msgs) { if (said && !stale) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } await pushAgentNotes(notes); takeLiveLaunch(); takeMainInbox(); continue; }
+      if (notes.length || msgs) { if (said && !stale) { await emitSaid(said); lastSaid = scrub(said).slice(0, 4000); } await pushAgentNotes(notes); takeLiveLaunch(); takeMainInbox(); continue; }
     }
     // A BACKGROUND HELPER WAKES WHEN ITS LAST BACKGROUND COMMAND ENDS (batch 7, 2026-12-09; the reference fixed "background
     // subagents not woken when their last background Bash finishes"): one that answers while commands it started itself still
@@ -7040,7 +7099,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             notes.push(n.note);
             try { if (deps.bg && typeof deps.bg.told === "function") await deps.bg.told(j.pid); } catch { /* best effort */ }
           }
-          if (said) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); }
+          if (said) { await emitSaid(said); lastSaid = scrub(said).slice(0, 4000); }
           convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: the last of your own background commands ended, so you are woken to go on.\n" + notes.join("\n\n") + ")" });
           continue;
         }
@@ -7059,7 +7118,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const announced = !calls.length && who === "Gloopy" && !actNudged ? aboutToAct(said) : "";
     if (announced) {
       actNudged = true;
-      emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000);
+      await emitSaid(said); lastSaid = scrub(said).slice(0, 4000);
       convo.push({ role: "user", appNote: true, content: "(Note from Gloopy's app, not the owner: your answer called no tool, so it would end your turn, but it says you are about to take a step: “" + plain(announced).slice(0, 200) + "”. If the job isn't done, take that step now with its tool. If it is done, or you are waiting for the owner, answer again in words, briefly.)" });
       continue;
     }
@@ -7096,7 +7155,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           emit({ type: "goal", state: "stalled", condition: goalOn.condition, reason: scrub("Coder answered the goal check " + goalIdle + " times in a row without using a tool, so the loop stopped. The goal is still set; it is checked again after your next message.").slice(0, 1000), turns: goalTurns });
         } else {
           emit({ type: "goal", state: "working", condition: goalOn.condition, reason: scrub(v.reason || "").slice(0, 1000), turns: goalTurns });
-          if (said) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); }
+          if (said) { await emitSaid(said); lastSaid = scrub(said).slice(0, 4000); }
           convo.push({ role: "user", appNote: true, content: scrub(goalNotMetNote(goalOn.condition, v.reason || "")) });
           continue;
         }
@@ -7108,12 +7167,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (Not in one of Coder's subagents: its end runs the chat's SubagentStop hooks instead, from its agent call; coder-agents.mjs.)
     if (!calls.length && hookList.length && !subagent) {
       const o = await runHooks("Stop", "", { stop_hook_active: stopHookActive, last_assistant_message: scrub(said).slice(0, 20000), background_tasks: backgroundTasks(jobs, agentBg), session_crons: sessionCrons(cronSt, { local: isLocal }) });
-      if (o && o.stop) { if (said) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } return stopByHook(o); }
+      if (o && o.stop) { if (said) { await emitSaid(said); lastSaid = scrub(said).slice(0, 4000); } return stopByHook(o); }
       if (o && (o.decision === "block" || o.context.length) && stopCap > 0 && stopRun >= stopCap) {
         emit({ type: "note", text: "Stop hooks blocked " + stopRun + " times in a row; ending the turn anyway.", hook: "Stop" });
       } else if (o && (o.decision === "block" || o.context.length)) {
         stopRun++; stopHookActive = true;
-        if (said) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); }
+        if (said) { await emitSaid(said); lastSaid = scrub(said).slice(0, 4000); }
         const why = o.decision === "block" ? o.blocks.join("\n") : "Stop hook feedback:\n" + o.context.join("\n");
         convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + scrub(why) + ")" });
         emit({ type: "note", text: scrub(o.decision === "block" ? "A Stop hook kept Coder going: " + (o.reason || "") : "Stop hook feedback: " + o.context.join(" ")).slice(0, 600), hook: "Stop" });
@@ -7153,7 +7212,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: before you finish, your changes were committed and pushed to the chat's branch. The push's result: " + (r && r.ok ? r.text.replace(/^ok: /, "") : "it failed (" + (r ? r.why : "no answer") + "); it is tried again when your turn is saved") + ". Now give the owner your final answer, saying truthfully what was pushed.)" });
         continue;
       }
-      emit({ type: "done", text: scrub(sg.text), ...(turnShots.length ? { shots: turnShots.slice(-2).map((x) => x.thumb) } : {}) });
+      // (The answer as its MessageDisplay hooks show it: displayedText. 2026-12-19.)
+      emit({ type: "done", text: scrub(String(await displayedText(scrub(sg.text)))), ...(turnShots.length ? { shots: turnShots.slice(-2).map((x) => x.thumb) } : {}) });
       // THE NEXT-MESSAGE SUGGESTION, CLAUDE CODE'S WAY (the owner, 2026-11-17: "build it claude code way"; its docs: "generates
       // each of these next-prompt suggestions with a short background request to the same model your session is using ... it
       // reuses the conversation's prompt cache"): after the answer is shown, one short request with the chat as it is (same
@@ -7175,7 +7235,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     }
     // GLOOPY'S LINES AS IT WORKS (2026-11-12, live test: one on almost every click; Grok Bot posts two or three a task): one
     // in the chat at most every SAY_EVERY_MS; the others only in the status line under the chat (`quiet`).
-    if (said) { const quiet = who === "Gloopy" && lastShown > 0 && now() - lastShown < SAY_EVERY_MS; emit({ type: "text", text: scrub(said), ...(quiet ? { quiet: true } : {}) }); if (!quiet) lastShown = now(); lastSaid = scrub(said).slice(0, 4000); }
+    if (said) { const quiet = who === "Gloopy" && lastShown > 0 && now() - lastShown < SAY_EVERY_MS; await emitSaid(said, quiet ? { quiet: true } : {}); if (!quiet) lastShown = now(); lastSaid = scrub(said).slice(0, 4000); }
 
     // THE PICTURES THIS ROUND'S READS OPENED (owner item 1): a tool answers in text only (xAI's docs), so
     // they go to Grok right after the round's answers, as a note from Coder's app with them attached.

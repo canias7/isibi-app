@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Two more hook events: when you stop Coder, and when its answer is shown
+
+Copied from Claude Code's hooks. **Interrupt** runs when a turn is stopped: the Stop button, Esc, the voice's or the
+phone's stop, another chat's stop, your No on a card, or the safety checker's refusal. It's told who stopped it (`user`,
+`session` for another chat, `system` for a check or the app), why (`stop`, `permission_denied`, `other`) and from where
+(`terminal` for the chat's window, `client` for the voice, the phone or another chat); its matcher picks the "who". It's
+for logging or tidying up: what it prints isn't used, and the stop doesn't wait on it (the app keeps the chat's runner
+alive until it finishes, at most a minute, so it isn't cut off). **MessageDisplay** runs on each of Coder's answers and can
+show different text in its place, or hide it, for example to strip the formatting; Coder itself keeps its own words. If it
+fails or takes over 10 seconds, the answer shows as it was. Both run only where every other hook runs (a trusted folder).
+Two small differences from Claude Code: Coder's answers come whole, so MessageDisplay runs once per answer (as Claude
+Code's does outside its terminal), and Coder can't rewind a turn while it runs, so the "rewind" reason never comes. The
+guide's hooks section has both. Tests: `coder/test/hooks-interrupt-display-1219.test.mjs`.
+
 ## 2026-12-19: A way to report security problems, on hold (your words: "Hold this for now")
 
 Claude Code says where to report a security problem privately; Go Farther doesn't yet. Kept in

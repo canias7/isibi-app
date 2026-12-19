@@ -1276,6 +1276,26 @@ is on; `CODER_TOOL_MEMORY_CGROUP_EXCLUDE` names the kinds the memory cap covers
 (`hooks`, `lsp`, `helper`; `none`, `all-new`), never a hook that can block.
 Tests: `test/hooks-more.test.mjs`.
 
+**Interrupt and MessageDisplay hooks** (2026-12-19, Claude Code's events). Interrupt
+runs once when a turn of the main chat ends stopped (Stop, Esc, the voice's or the
+phone's stop, another chat's `stop_chat`, a scheduled run that waited too long), a
+No ends it, or the checker's denial or a PermissionRequest hook's `interrupt: true`
+does; its input has `source` (user, session, system; the matcher), `reason` (stop,
+permission_denied, other) and `via` when known (terminal: the chat's own window;
+client: the voice, the phone, another chat). The page sends `by`, `reason` and `via`
+with `/stop` (`stopInfoOf`); its output and exit code are not used, `async` is
+ignored, 30 seconds by default. The turn does not wait for it; the page waits, up to
+the hooks' time (at most a minute), before it ends the chat's runner, which would end
+them (`interrupting` in `/state`). MessageDisplay runs once per answer of Coder's, as
+Claude Code's does outside its terminal (`index` 0, `final` true, the whole answer in
+`delta`, a `turn_id` and `message_id`); its `displayContent` replaces only what the
+chat shows (empty hides it), the conversation keeps the original; 10 seconds by
+default; a failure shows the original and says nothing; with such hooks the answer
+is not drafted word by word. Both come from the chat's hooks like every other event,
+so they run only where hooks run (a trusted folder). Coder has no rewind of a
+running turn, so `reason: "rewind"` never comes. `coder-hookevents.mjs`; tests:
+`test/hooks-interrupt-display-1219.test.mjs`.
+
 **A monitor on a WebSocket, and Monitor rules** (owner, 2026-11-10: "yea do all of
 them"). `monitor` takes `ws: { url, protocols }` in place of a command (Claude
 Code's WebSocket source): each text message is one event, a binary one comes as

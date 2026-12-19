@@ -249,6 +249,10 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Hooks are your own commands that run around Coder's steps (before a tool, after it, when a job starts or ends), written in settings format. One can stop a step, change it, or tell Coder something.
 
+- When you stop Coder (Interrupt): runs when a turn is stopped, by the Stop button, Esc, the voice or the phone, by another chat, by your No, or by the safety checker. It gets source (user, session for another chat, system for a check or the app), reason (stop, permission_denied, other) and, when known, via (terminal for this window, client for the voice, the phone or another chat). Set matcher to a source to pick which ones. It's for logging or tidying up: what it prints is not used, and the stop never waits on it. It may run for 30 seconds unless you give it a timeout.
+
+- When Coder's answer is shown (MessageDisplay): runs for each answer, with turn_id, message_id, index (0), final (true) and the whole answer in delta. Answer with {"hookSpecificOutput": {"hookEventName": "MessageDisplay", "displayContent": "…"}} to show other text in its place (an empty one hides it), for example to strip formatting. Only what you see changes: Coder keeps its own words. If the hook fails or takes longer than 10 seconds, the answer is shown as it was. No matcher.
+
 - Safety hook scripts. When one of your hooks that runs before a tool (PreToolUse) or before a question (PermissionRequest) runs a script, such as scripts/guard.sh, any change to that script follows Permissions (in the sidebar, under More), Special permissions, "Editing safety hook scripts": a Write, an Edit, or a command that writes it (in bash or PowerShell). Ask (the start, in every mode): a card "Coder wants to change your hook script …. Allow?", even when the rest of the page would let the edit run. Never: refused. Only your own setting counts: a project's files can't change it.
 
 - A hook whose pattern (its matcher) is not valid blocks the steps it would check, and the chat says which setting is wrong. Settings won't save one.
