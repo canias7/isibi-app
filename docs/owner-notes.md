@@ -30,6 +30,13 @@ Decided today, not built yet:
 - Moving from Coder to the voice view: Profile, notifications, the theme, voice and dictation settings, computer control, the
   desktop app's options (keep running, open at login, stay awake), updates, Remote Control. Staying in Coder: chats, Pages,
   Schedule, Plugins (GitHub too), Memory, the coding permissions and settings, the panes inside a chat.
+- Computer use (the screen) belongs to the voice only: the voice uses the screen and can give work to Coder's chats, but a
+  Coder chat can't use the screen at all (its screen tools go). Screen control's panel: Screen control (switch), App access
+  (None, Limited, Full as three switches, one on at a time; pointing at Limited shows its apps with their real icons, ✕ to
+  remove, "+ Add an app" listing the computer's apps; pointing at Full shows the never-these apps, filled in by default with
+  password managers, banking, payment, investing and crypto apps, each removable), Permissions (the Mac's). Apps reach
+  Limited's list mainly by "Always" on the question asked when the voice first needs one (as Claude and ChatGPT do).
+  "Look only" for browsers: not now.
 
 ## 2026-12-19: Voice mode's menu rearranged (your new layout)
 
