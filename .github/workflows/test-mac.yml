@@ -22,11 +22,11 @@ on:
         required: true
         default: "main"
       suite:
-        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), or both"
+        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, or rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs)"
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both]
+        options: [basic, limits, both, rules]
 
 permissions:
   contents: read
@@ -97,7 +97,7 @@ jobs:
               for c in "$ELECTRON" /usr/bin/osascript "$NODE" /bin/bash /bin/zsh /bin/sh /usr/libexec/sshd-keygen-wrapper; do grant "$db" $svc "$c" 1; done
               grant "$db" $svc com.github.Electron 0
             done
-            for target in com.apple.systemevents com.apple.TextEdit com.apple.calculator com.apple.keychainaccess; do
+            for target in com.apple.systemevents com.apple.TextEdit com.apple.calculator com.apple.keychainaccess com.apple.Terminal; do
               for c in "$ELECTRON" /usr/bin/osascript "$NODE" /bin/bash /usr/libexec/sshd-keygen-wrapper; do grant "$db" kTCCServiceAppleEvents "$c" 1 $target; done
               grant "$db" kTCCServiceAppleEvents com.github.Electron 0 $target
             done
@@ -122,20 +122,26 @@ jobs:
           pkill -x TextEdit || true
           exit 0
       - name: Computer control on TextEdit
-        if: ${{ inputs.suite != 'limits' }}
+        if: ${{ inputs.suite == 'basic' || inputs.suite == 'both' }}
         env:
           MACCC_OUT: ${{ runner.temp }}/maccc
         run: node test/mac-computer-live.mjs
       # (THE LIMITS SUITE, 2026-12-18: every action and safety rule at its limits, through the app's own safety layer, its real
       # overlay window and its key and mouse watcher; a fixture app it starts; frames and the overlay's look kept in ui/.)
       - name: Computer control at its limits
-        if: ${{ !cancelled() && inputs.suite != 'basic' }}
+        if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
         env:
           CCLIM_OUT: ${{ runner.temp }}/maccc/limits
         run: node test/computer-limits-live.mjs
       # (The page's computer-control card and settings, drawn by the page's own code in Chromium on this Mac, for their look.)
+      # (THE RULES SUITE, 2026-12-19: how each safety rule behaves on this real screen; one line "RESULT <n> ..." per check.)
+      - name: Computer control's rules
+        if: ${{ !cancelled() && inputs.suite == 'rules' }}
+        env:
+          CCRULES_OUT: ${{ runner.temp }}/maccc/rules
+        run: node test/computer-rules-live.mjs
       - name: The page's card and settings (screenshots)
-        if: ${{ !cancelled() && inputs.suite != 'basic' }}
+        if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
         continue-on-error: true
         working-directory: coder
         env:
