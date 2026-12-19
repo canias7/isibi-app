@@ -487,7 +487,7 @@ In the desktop app you can talk to Coder from anywhere on your computer. A sound
 
 ### One chat at a time
 
-- The menu on the left of the screen holds voice mode's own settings: the voice (Grok Voice and which voice), its speed and volume, Screen control, Transcript, the microphone and the eye. Point at an icon to see its panel; click it to keep the panel open. The eye hides everything but itself, the wave and the shading too, while you keep talking: drag the eye anywhere on the screen, and click it to bring everything back. It stays where you leave it. The chat's own model, effort and mode stay at the bottom right.
+- The menu on the left of the screen holds voice mode's own settings: the voice (Grok Voice and which voice), its speed and volume, Screen control, Transcript, the microphone and the eye. Point at an icon to see its panel; click it to keep the panel open. The eye hides everything but itself, the wave and the shading too, while you keep talking: drag the eye anywhere on the screen, and click it to bring everything back. The menu then opens where you left the eye, its panels opening to whichever side has room. The chat's own model, effort and mode stay at the bottom right.
 
 - The voice talks in one chat: the one open in the window when you start it, or a new chat. The line at the bottom right, above that chat's model, effort and mode, says which: Talking in and the chat's name.
 

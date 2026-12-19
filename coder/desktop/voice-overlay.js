@@ -109,17 +109,44 @@
       railBtn("mute", S.muted ? MIC_OFF : MIC, S.muted ? "Unmute the microphone" : "Mute the microphone", false, S.muted ? " off" : "") +
       railBtn("eye", S.hide ? EYE_OFF : EYE, S.hide ? "Show the controls" : "Hide the controls", false, " eye") +
       "</div>" + railPanel(vm);
+    fitPanel();
   }
   // THE EYE, MOVED (owner, 2026-12-19): while everything is hidden the eye can be dragged anywhere; where it was left is kept on
   // this computer for next time. A press that doesn't move is a click (show everything again).
   const EYE_KEY = "gf-voice-eye";
   let eyePos = (() => { try { const v = JSON.parse(localStorage.getItem(EYE_KEY) || "null"); return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? v : null; } catch (e) { return null; } })();
   const clampEye = (x, y) => ({ x: Math.max(4, Math.min(window.innerWidth - 48, Math.round(x))), y: Math.max(4, Math.min(window.innerHeight - 48, Math.round(y))) });
+  // (THE MENU WHERE THE EYE WAS LEFT, owner 2026-12-19: shown again, the column opens around the eye's place, kept on the
+  //  screen; its panels open to the side with room, and are moved up or down to fit; the side shade follows it.)
   function placeEye() {
     const r = $("rail"); if (!r) return;
-    if (S.hide && eyePos) { const c = clampEye(eyePos.x, eyePos.y); r.style.left = c.x + "px"; r.style.top = c.y + "px"; r.style.transform = "none"; }
-    else { r.style.left = ""; r.style.top = ""; r.style.transform = ""; }
+    document.body.classList.remove("rail-l", "rail-r");
+    if (!eyePos) { r.style.left = ""; r.style.top = ""; r.style.transform = ""; document.body.classList.add("rail-l"); fitPanel(); return; }
+    const c = clampEye(eyePos.x, eyePos.y);
+    let x = c.x, y = c.y;
+    if (!S.hide) {
+      // The eye keeps its place: the column is set so its eye lands where the eye was, then kept on the screen.
+      r.style.left = "0px"; r.style.top = "0px"; r.style.transform = "none";
+      const rr = r.querySelector(".rc").getBoundingClientRect(), er = r.querySelector('[data-rail="eye"]').getBoundingClientRect();
+      x = Math.max(4, Math.min(window.innerWidth - rr.width - 4, c.x - (er.left - rr.left)));
+      y = Math.max(4, Math.min(window.innerHeight - rr.height - 4, c.y - (er.top - rr.top)));
+    }
+    r.style.left = Math.round(x) + "px"; r.style.top = Math.round(y) + "px"; r.style.transform = "none";
+    const mid = x + 24;
+    if (mid < window.innerWidth * 0.25) document.body.classList.add("rail-l");
+    else if (mid > window.innerWidth * 0.75) document.body.classList.add("rail-r");
+    fitPanel();
   }
+  /** The open panel: to the right of the column, or to its left when there isn't room; moved up to fit above the bottom. */
+  function fitPanel() {
+    const r = $("rail"), p = r && r.querySelector(".rp"); if (!p) return;
+    p.classList.remove("flip"); p.style.top = "";
+    const rr = r.getBoundingClientRect(), pr = p.getBoundingClientRect();
+    if (rr.right + 10 + pr.width > window.innerWidth - 4 && rr.left - 10 - pr.width >= 4) p.classList.add("flip");
+    const over = rr.top + pr.height - (window.innerHeight - 8);
+    if (over > 0) p.style.top = -Math.min(over, rr.top - 8) + "px";
+  }
+  window.addEventListener("resize", () => placeEye());
   let eyeDrag = null, eyeMoved = false;
   document.addEventListener("pointerdown", (e) => {
     const b = e.target && e.target.closest && e.target.closest('[data-rail="eye"]');

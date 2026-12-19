@@ -14,7 +14,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 Voice mode's own controls moved into a menu at the left edge of the screen: a column of icons (the voice, speed, volume,
 Screen control, Transcript, the microphone, and an eye). Pointing at an icon shows its panel (the voice panel has the voice
 model and the list of voices with ▶ samples; speed and volume have their sliders); moving away hides it; a click keeps it open
-until another click or Esc. The eye hides everything but itself (the wave and both shades too) while you keep talking; then you can drag the eye anywhere on the screen, and a click without dragging brings everything back. Where you leave it is kept for next time. The chat's
+until another click or Esc. The eye hides everything but itself (the wave and both shades too) while you keep talking; then you can drag the eye anywhere on the screen, and a click without dragging brings everything back. Where you leave it is kept for next time, and when everything comes back the menu opens around that spot, kept on the screen: near the right edge its panels open to the left, near the bottom they move up to fit, and the side shade follows the menu (left edge, right edge, or none in the middle). The chat's
 own model, effort and mode stay at the bottom right, with "Talking in <chat>" now just above them (lined up on the right)
 instead of in the middle. A soft shade from the left edge sits behind the menu, as the bottom has one. The guide and the voice's own instructions say "the menu on the left" now. Tried on the test app
 (screenshots sent); tests VM1, SC3 and the voice tests that clicked the old buttons.

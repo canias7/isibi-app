@@ -87,7 +87,7 @@ test("VM2 a soft shade from the left edge behind the menu, shown with the bubble
   const { readFileSync } = await import("node:fs");
   const h = readFileSync(join(here, "..", "voice.html"), "utf8");
   assert.match(h, /\.darkl\{position:fixed;inset:0;pointer-events:none;opacity:0;[^}]*linear-gradient\(to right,rgba\(0,0,0,\.7\) 0,/);
-  assert.match(h, /body\.on \.darkl\{opacity:1\}/);
+  assert.match(h, /body\.on\.rail-l \.darkl,body\.on\.rail-r \.darkr\{opacity:1\}/, "the shade follows the menu's side");
   assert.match(h, /<div class="darkl"><\/div>/);
 });
 
@@ -109,20 +109,58 @@ test("VM3 the eye hides everything but itself (wave and shades too); dragged, it
     assert.equal(await p.locator("[data-rail=eye]").isVisible(), true);
     // Drag it.
     const e = await p.locator("[data-rail=eye]").boundingBox();
-    await p.mouse.move(e.x + 20, e.y + 20); await p.mouse.down(); await p.mouse.move(600, 300, { steps: 8 }); await p.mouse.move(900, 200, { steps: 8 }); await p.mouse.up();
+    await p.mouse.move(e.x + 20, e.y + 20); await p.mouse.down(); await p.mouse.move(600, 300, { steps: 8 }); await p.mouse.move(900, 500, { steps: 8 }); await p.mouse.up();
     const at = await p.locator("[data-rail=eye]").boundingBox();
-    assert.ok(Math.abs(at.x + 20 - 900) <= 3 && Math.abs(at.y + 20 - 200) <= 3, "moved under the pointer: " + JSON.stringify(at));
+    assert.ok(Math.abs(at.x + 20 - 900) <= 3 && Math.abs(at.y + 20 - 500) <= 3, "moved under the pointer: " + JSON.stringify(at));
     assert.equal(await p.evaluate(() => document.body.classList.contains("hid")), true, "a drag isn't a click: still hidden");
     const kept = await p.evaluate(() => JSON.parse(localStorage.getItem("gf-voice-eye")));
     assert.ok(kept && Math.abs(kept.x - at.x) <= 2 && Math.abs(kept.y - at.y) <= 2, "kept for next time: " + JSON.stringify(kept));
-    // A click brings everything back, the menu in its place.
+    // A click brings everything back, the menu around the eye's place.
     await p.click("[data-rail=eye]");
     assert.equal(await p.evaluate(() => document.body.classList.contains("hid")), false);
     assert.equal(await p.locator("[data-rail=voice]").isVisible(), true);
-    assert.ok((await p.locator("#rail").boundingBox()).x < 40, "the menu back at the left");
+    const shown = await p.locator("[data-rail=eye]").boundingBox();
+    assert.ok(Math.abs(shown.x - at.x) <= 4 && Math.abs(shown.y - at.y) <= 4, "the menu opens where the eye was left (changed 2026-12-19)");
     // Hidden again: the eye where it was left.
     await p.click("[data-rail=eye]");
     const again = await p.locator("[data-rail=eye]").boundingBox();
     assert.ok(Math.abs(again.x - at.x) <= 1 && Math.abs(again.y - at.y) <= 1, "where it was left");
+  } finally { await b.close(); }
+});
+
+test("VM4 shown again, the menu opens where the eye was left, kept on the screen; its panels open to the side with room and fit above the bottom; the shade follows its side (owner, 2026-12-19)", { skip: !pw && "playwright not installed" }, async () => {
+  const { chromium } = require(pw);
+  let b;
+  try { b = await chromium.launch(); } catch { return; }
+  try {
+    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    await p.addInitScript(fakes);
+    await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
+    await p.waitForFunction(() => !!window.VoiceOverlay);
+    const pick = { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium", "high"] }] };
+    await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Tabs test" } }), pick);
+    const drag = async (x, y) => { const e = await p.locator("[data-rail=eye]").boundingBox(); await p.mouse.move(e.x + 20, e.y + 20); await p.mouse.down(); await p.mouse.move(x, y, { steps: 10 }); await p.mouse.up(); };
+    const rect = (sel) => p.locator(sel).boundingBox();
+    // The right edge.
+    await p.click("[data-rail=eye]"); await drag(1230, 380); await p.click("[data-rail=eye]");
+    let rail = await rect("#rail .rc"), eye = await rect("[data-rail=eye]");
+    assert.ok(rail.x + rail.width <= 1280 && rail.y >= 0 && rail.y + rail.height <= 800, "on the screen");
+    assert.ok(Math.abs(eye.y + 20 - 380) <= 4, "the eye where it was left");
+    assert.equal(await p.evaluate(() => document.body.classList.contains("rail-r")), true);
+    await p.hover("[data-rail=voice]");
+    let panel = await rect(".rp");
+    assert.ok(panel.x + panel.width <= rail.x, "the panel opens to the left");
+    await p.mouse.move(640, 300); await p.waitForTimeout(400);
+    // The bottom right corner.
+    await p.click("[data-rail=eye]"); await drag(1230, 770); await p.click("[data-rail=eye]");
+    rail = await rect("#rail .rc");
+    assert.ok(rail.y + rail.height <= 800, "kept above the bottom");
+    await p.hover("[data-rail=voice]");
+    panel = await rect(".rp");
+    assert.ok(panel.y + panel.height <= 800 && panel.y >= 0, "the panel fits: " + JSON.stringify(panel));
+    await p.mouse.move(640, 300); await p.waitForTimeout(400);
+    // The middle: no side shade.
+    await p.click("[data-rail=eye]"); await drag(640, 300); await p.click("[data-rail=eye]");
+    assert.equal(await p.evaluate(() => document.body.classList.contains("rail-l") || document.body.classList.contains("rail-r")), false);
   } finally { await b.close(); }
 });
