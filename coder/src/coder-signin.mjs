@@ -23,6 +23,7 @@
 // 100 codes an hour, counted before Supabase is asked; only CODER_USERS' emails
 // are sent one (2026-12-18). Both counts are kept in
 // CODER_BUCKET, so without the bucket nobody can sign in (fail closed).
+import { accountDeleted, DELETED_WORDS } from "./coder-account-scope.mjs";
 import { makeTicket, readTicket, proofFor, proofOk, proofReady, sessionIdOf, takeCodeTry, takeSendTry, takeIpTry, takeAllTry, clearCodeCount } from "./coder-auth.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -118,6 +119,8 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
       const r = await gotrue("verify", { type, email, token: code });
       const s = r.ok ? sessionOf(r.d) : null;
       if (!s) return json({ error: why(r.d, "That code did not work.") }, 401);
+      // (An account deleted from the app can't sign in again: no proof for it. 2026-12-19.)
+      if (await accountDeleted(env, s.user.id)) return json({ error: DELETED_WORDS, deleted: true }, 403);
       // THE PROOF that this session was made through the code step here.
       const proof = await proofFor(env, sessionIdOf(s.access_token));
       if (!proof) return json({ error: "Sign-in did not finish. Try again." }, 502);
@@ -135,6 +138,7 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
       // later (the audit, 2026-11-06, after review).
       const ended = r.status >= 400 && r.status < 500 && r.status !== 429;
       if (!s) return json(ended ? { error: "the session ended", ended: true } : { error: "The session could not be renewed. Try again in a minute.", ended: false }, ended ? 401 : 502);
+      if (await accountDeleted(env, s.user.id)) return json({ error: "the session ended", ended: true }, 401);
       // THE PROOF CARRIES OVER (the audit, 2026-11-06): Supabase keeps a session's
       // id when it refreshes it, so a proof valid for the new token is handed back;
       // any other is left out (and the page signs in again).

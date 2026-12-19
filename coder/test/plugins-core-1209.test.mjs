@@ -126,25 +126,30 @@ test("installing locally from a git marketplace: dependencies, refusing to disab
   git(pRepo, "init", "-q", "-b", "main");
   execFileSync("git", ["-c", "protocol.file.allow=always", "submodule", "add", "-q", "file://" + subRepo, "lib"], { cwd: pRepo, stdio: "ignore" });
   const pSha = repo(pRepo);
-  const mk2 = join(d, "mk2"); put(join(mk2, ".coder-plugin", "marketplace.json"), { name: "pins", plugins: [{ name: "pinned", source: { source: "url", url: "file://" + pRepo, sha: pSha } }] });
+  // (2026-12-19: plugin git runs are locked down like the reference app's, protocol.file.allow is never for a submodule, so a
+  // file:// submodule is refused, even with the person's own git setting saying always; the pin itself still works.)
+  const pRepo2 = join(d, "pinned2"); plugin(pRepo2, "pinned2"); const pSha2 = repo(pRepo2);
+  const mk2 = join(d, "mk2"); put(join(mk2, ".coder-plugin", "marketplace.json"), { name: "pins", plugins: [{ name: "pinned", source: { source: "url", url: "file://" + pRepo, sha: pSha } }, { name: "pinned2", source: { source: "url", url: "file://" + pRepo2, sha: pSha2 } }] });
   assert.ok((await L.addMarketplace(mk2)).ok);
   process.env.GIT_CONFIG_COUNT = "1"; process.env.GIT_CONFIG_KEY_0 = "protocol.file.allow"; process.env.GIT_CONFIG_VALUE_0 = "always";
-  const pr = await L.installPlugin("pinned@pins");
+  const pBad = await L.installPlugin("pinned@pins");
+  delete process.env.GIT_CONFIG_COUNT; delete process.env.GIT_CONFIG_KEY_0; delete process.env.GIT_CONFIG_VALUE_0;
+  assert.match(pBad.error, /git submodules/);
+  const pr = await L.installPlugin("pinned2@pins");
   assert.ok(pr.ok, pr.error);
-  const pi = L.listInstalled().find((x) => x.id === "pinned@pins");
-  assert.equal(pi.commit, pSha);
-  assert.equal(readFileSync(join(pi.installPath, "lib", "lib.txt"), "utf8"), "lib");
+  const pi = L.listInstalled().find((x) => x.id === "pinned2@pins");
+  assert.equal(pi.commit, pSha2);
 
   // (A marketplace registered under a name that now fails stops loading, with its plugins.)
   const known = JSON.parse(readFileSync(join(home, ".coder", "plugins", "known_marketplaces.json"), "utf8"));
   known["claude-plugins-v2"] = known.pins; delete known.pins;
   writeFileSync(join(home, ".coder", "plugins", "known_marketplaces.json"), JSON.stringify(known));
   const ip = JSON.parse(readFileSync(join(home, ".coder", "plugins", "installed_plugins.json"), "utf8"));
-  ip.plugins["pinned@claude-plugins-v2"] = ip.plugins["pinned@pins"];
+  ip.plugins["pinned2@claude-plugins-v2"] = ip.plugins["pinned2@pins"];
   writeFileSync(join(home, ".coder", "plugins", "installed_plugins.json"), JSON.stringify(ip));
-  const st = JSON.parse(readFileSync(join(home, ".coder", "settings.json"), "utf8")); st.enabledPlugins["pinned@claude-plugins-v2"] = true; writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify(st));
+  const st = JSON.parse(readFileSync(join(home, ".coder", "settings.json"), "utf8")); st.enabledPlugins["pinned2@claude-plugins-v2"] = true; writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify(st));
   assert.ok(L.listMarketplaces().find((m) => m.name === "claude-plugins-v2").stopped);
-  assert.ok(!P.localPlugins(home, d).plugins.some((p) => p.id === "pinned@claude-plugins-v2"));
+  assert.ok(!P.localPlugins(home, d).plugins.some((p) => p.id === "pinned2@claude-plugins-v2"));
   assert.ok(sha);
 });
 

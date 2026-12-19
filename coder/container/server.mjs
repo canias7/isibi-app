@@ -18,12 +18,14 @@
 // (CODER_RUN_UID), with a bare environment. The token is never written into
 // the repository's settings.
 import { codeModeOn } from "./coder-codemode.mjs";
+import { stopInfoOf } from "./coder-hookevents.mjs";
 import { applyToolChoices } from "./coder-toolchoices.mjs";
 import http from "node:http";
 import { setMcpTokensPref, withLocalResources } from "./coder-resources.mjs";
 import { cleanMemoryFiles, memoryTopicName, MEMORY_FILE_MAX, MEMORY_FILES_MAX, memoryFolderName, memoryNotices, utf8Cut, memoryFilesBase } from "./memory-files.mjs";
 import os from "node:os";
 import { spawn, spawnSync, execFile } from "node:child_process";
+import { snapshotTree, runReview as runSecReview, findingsNote, findingsForCoder, gitRunner as secGitRunner } from "./coder-secreview.mjs";
 import { createHash, randomUUID, randomBytes, randomInt } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, stat, chown, open, unlink, rm, lstat, realpath, lchown, chmod, rename, rmdir, symlink } from "node:fs/promises";
 import { constants } from "node:fs";
@@ -38,7 +40,7 @@ import { TIMER_MAX_S, ownDirect, shArg } from "./coder-own.mjs";
 import { shellPlan, switchOf, bashDenyOf, psDirectArgs, PS_ARG_MAX, psFileRun, msysToWin } from "./coder-winshell.mjs";
 import { psScript as psScriptOf } from "./coder-ps.mjs";
 import { prFetchRefs, prFetchFailedText, prAmbiguousText, prWorktreeName, ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD, baseUnresolvedText, PARTIAL_CLONE_TEXT, isPartialCloneFailure, worktreeRootOf, worktreeGoneText } from "./coder-worktree.mjs";
-import { memoryLoaded, memorySafe } from "./coder-tools.mjs";
+import { memoryLoaded, memorySafe, promptSafe } from "./coder-tools.mjs";
 import { IDLE_PROMPT_MS } from "./coder-fmhooks.mjs";
 import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, hookDirect, setHooksNoGitBash, splitHookOut, asyncHookTexts, sessionEndBudget, sessionEndHookLimit, httpUrlAllowed, runMcpToolHook, stopCapOf } from "./coder-hooks.mjs";
 import { autoModeSetting } from "./coder-checker.mjs";
@@ -51,6 +53,7 @@ import { webFetchSettings } from "./coder-webfetch.mjs";
 import { scrubVars, scriptCapsIn } from "./coder-scrub.mjs";
 import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-config.mjs";
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
+import { readOnlyChat } from "./coder-readonly.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE } from "./gloopy-browser.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
@@ -85,6 +88,7 @@ import { withRunSkills } from "./coder-run-skills.mjs";
 import { withMoreSkills } from "./coder-more-skills.mjs";
 import { cleanTurnStyle } from "./coder-output-styles.mjs";
 import { isDebugCommand, startDebugLog, turnDebugLog } from "./coder-debuglog.mjs";
+import { turnActivity, activityDays } from "./coder-activity.mjs";
 import { withWorkflowSkills } from "./coder-workflow-skills.mjs";
 import { localWorktreeSweep } from "./coder-worktree-local.mjs";
 import { worktreeBindStore } from "./coder-worktree.mjs";
@@ -93,7 +97,7 @@ import { AGENT_ID, pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, 
 import { applyPluginSwitches, repoEnabledPlugins, ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
 import { monitorsToStart, monitorCommand, pluginMonitorsAllowed } from "./coder-pluginmonitors.mjs";
-import { BUILTIN_RULES, parseRulesFile, checkEdit, editedText } from "./coder-security.mjs";
+import { BUILTIN_RULES, parseRulesFile, checkEdit, editedText, slowRuleNote } from "./coder-security.mjs";
 export { globMatch, globAny, expandBraces };
 import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secrets.mjs";
 import { secretsIn } from "./coder-secretscan.mjs";
@@ -104,6 +108,7 @@ import { chatRows } from "./coder-chatmsg.mjs";
 import { voiceNote, VOICE_NAME, makeChatInbox, makeStreak, chatRef, tooBig, resolveChat, peerNote, STREAK_REFUSAL, sendMaxOf, selfLine, chatMentionsOf, chatMentionNote, chatLogFrom, chatLogAdd, readChatText, stoppedByNote, stoppedByChatNote, CHAT_ASK_SID, CHAT_ASK_MS, chatAskValue, chatsWithPage } from "./coder-chatmsg.mjs";
 // (Open in split view's answers from the page, 2026-12-15.)
 import { SPLIT_SID, splitAckValue } from "./coder-splitview.mjs";
+import { pidNsBox } from "./coder-pidns.mjs";
 
 const RAW_OUTPUT_MAX = 1024 * 1024;
 /** The owner's own command in Gloopy's terminal (2026-11-12) is ended after this many seconds. */
@@ -690,6 +695,8 @@ export function prefsIn(p) {
     // (Settings: "Use Auto's checker in Plan", Claude Code's useAutoModeDuringPlan, on unless turned off; only an off is sent.
     // 2026-12-16; with the settings files: planChecksOn.)
     ...(x.planChecksOff === true ? { planChecksOff: true } : {}),
+    // (Settings: "Security review after each turn", off unless turned on; only an on is sent. 2026-12-19, coder-secreview.mjs.)
+    ...(x.secReview === true ? { secReview: true } : {}),
     // (Settings: Auto mode turned off, Claude Code's disableAutoMode.)
     autoOff: x.autoOff === true,
     // (Settings: "Messages a chat can send to other chats before waiting for you", 100 unless set; 1 to 100,000. 2026-12-14.)
@@ -1456,7 +1463,7 @@ export function chatStoppedBy(project, t, body) {
   if (Array.isArray(t.events)) t.events.push({ at: Date.now(), type: "note", text: stoppedByNote(body && body.fromName), byChat: String((body && body.from) || "") });
   // (Its AI is told on the next turn, once, that another chat stopped it, not the owner: stopNote below. 2026-12-14.)
   { const from = String((body && body.from) || ""); const m = CHAT_META.get(project) || {}; CHAT_META.set(project, { ...m, stoppedBy: { name: String((body && body.fromName) || "").slice(0, 120), ref: from ? chatRef(from) : "" } }); }
-  if (!t.stop) t.stopAt = Date.now();
+  if (!t.stop) { t.stopAt = Date.now(); t.stopInfo = stopInfoOf(body, { peer: true }); }
   t.stop = true; t.stopBy = "chat"; endForeground(t); if (t.release) t.release();
   return { ok: true, status: "stopped" };
 }
@@ -1697,7 +1704,9 @@ export function readMonitor(j, { flood = MONITOR_FLOOD, now = Date.now() } = {})
  * repository's disableAllHooks no longer turns the owner's hooks off, nor its false back on; it still turns off the
  * repository's own hooks, as before. The owner's own disableAllHooks: true turns every hook off, as before.
  */
-export function hooksForTurn(root, account, { github = false, several = false, trust = false, plugins = null } = {}) {
+export function hooksForTurn(root, account, { github = false, several = false, trust = false, plugins = null, readOnly = readOnlyChat() } = {}) {
+  // (READ ONLY, 2026-12-19, coder-readonly.mjs: no hook runs in a read-only chat, the folder's, the plugins' or the person's.)
+  if (readOnly === true) return withProblems([], []);
   const mine = hooksFrom(account && typeof account === "object" ? account : null, "settings");
   // (MATCHERS THAT ARE WRONG, said in the chat once, with where they are: safety item 5 of 2026-12-15, Claude Code's "lists the
   // entry as an invalid setting when you start an interactive session". `problems` on the list returned.)
@@ -1711,7 +1720,7 @@ export function hooksForTurn(root, account, { github = false, several = false, t
     const where = pluginPathOk(p.root) && pluginPathOk(p.data) ? { pluginRoot: p.root, pluginData: p.data, ...(p.options && typeof p.options === "object" && !Array.isArray(p.options) ? { pluginOptions: p.options } : {}) } : {};
     const pr = hooksFrom({ hooks: p.hooks }, "plugin");
     for (const t of pr.matcherProblems) said.push("the plugin " + p.plugin.slice(0, 64) + "'s hooks: " + t);
-    for (const h of pr.list) mine.list.push({ ...h, plugin: p.plugin.slice(0, 64), ...where });
+    for (const h of pr.list) mine.list.push({ ...h, plugin: p.plugin.slice(0, 64), ...(typeof p.id === "string" && p.id ? { pluginId: p.id.slice(0, 130) } : {}), ...where });
   }
   const repo = { list: [], disabled: false, httpUrls: null, httpEnvVars: null };
   const offIn = {}; // each file's own disableAllHooks, when it sets one
@@ -1754,6 +1763,8 @@ export function hooksForTurn(root, account, { github = false, several = false, t
 const withProblems = (list, problems) => Object.defineProperty(list, "problems", { value: problems, enumerable: false });
 /** What a chat was last told of its hooks' wrong matchers (said again only when that changes). */
 const HOOK_PROBLEMS_SAID = new Map();
+// (Each local chat's mode at its last turn, for the activity log's mode change between turns: coder-activity.mjs.)
+const ACTIVITY_MODES = new Map();
 /**
  * A REPOSITORY'S OWN SETTINGS FILES, as Claude Code's project settings (.claude/settings.json, then .claude/settings.local.json):
  * read as plain files inside the project, never through a link, at most 1 MB each, as the hooks are (hooksForTurn): [{ file, json }].
@@ -6069,6 +6080,13 @@ export function modelTarget(x) {
   return { url: u.href, headers: { "x-coder-chat": chat, "x-coder-turn": String(turn), "x-coder-until": until, "x-coder-model": pass } };
 }
 
+/**
+ * WHAT THE SECURITY REVIEW FOUND, FOR CODER'S NEXT MESSAGE (Settings, "Security review after each turn", 2026-12-19): the
+ * findings shown to the owner as a note are told to Coder once, with the chat's next message, so "yes, fix it" has something
+ * to go on (Claude Code gives them to Claude at once; Coder only when the owner answers). Kept while this app runs.
+ */
+export const SEC_NEWS = new Map();
+export function secNewsTake(project) { const n = SEC_NEWS.get(project) || ""; SEC_NEWS.delete(project); return n; }
 /** A finished turn's next-message suggestion still on its way, dropped: its request aborted, and nothing shown. */
 export function suggestDrop(t) {
   if (!t || !t.suggesting) return;
@@ -7883,7 +7901,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // THE CHAT'S PLUGIN MONITORS (coder-pluginmonitors.mjs, 2026-12-09): `when: always` ones start before the first answer (and
       // a plugin's turned on since, at its next message); `on-skill-invoke:<skill>` ones the first time that skill runs. Never
       // in a job from GitHub (Claude Code's -p) or Gloopy's. Outside the sandbox: execIn without the sandbox's wrap.
-      const pluginMons = LOCAL && pluginMonitorsAllowed({ github: body.github === true, gloopy }) && Array.isArray(body.pluginMonitors) ? body.pluginMonitors.filter((p) => p && typeof p === "object" && pluginPathOk(String(p.root || ""))).slice(0, 30) : [];
+      const pluginMons = LOCAL && !readOnlyChat() && pluginMonitorsAllowed({ github: body.github === true, gloopy }) && Array.isArray(body.pluginMonitors) ? body.pluginMonitors.filter((p) => p && typeof p === "object" && pluginPathOk(String(p.root || ""))).slice(0, 30) : [];
       const monStart = (trigger) => (!pluginMons.length ? Promise.resolve([]) : startPluginMonitors(project, pluginMons, trigger, { run: (command, env) => execIn(dir, command, 1, { bgDir, kill: false, home, room: t.room, box: t.box, prefix: "", extraEnv: env, ...(t.cwd && t.cwd !== home0 ? { start: t.cwd } : {}) }), cwd: t.cwd, home, bgDir, noReap: t.noReap === true, note: (text) => t.events.push({ at: Date.now(), type: "note", text, warn: true }) }).catch(() => []));
       void monStart("always");
       // THE CHAT'S DEBUG LOG (coder-debuglog.mjs, 2026-12-15, the reference's /debug): a local chat's /debug turns it on, and every
@@ -7901,7 +7919,27 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         } catch { dbg = null; }
       }
       t.dbg = dbg;
+      // THE ACTIVITY LOG (coder-activity.mjs, 2026-12-19; Claude Code's audit events): a local chat's commands, file edits, reads
+      // outside its folder, web fetches, connector calls, hooks and mode changes, each with its decision and who made it, one
+      // line each in ~/.coder/activity.jsonl on this computer, for Settings, Activity. Lines older than the "Keep chats for"
+      // time (cleanupPeriodDays; 30 days) go. Nothing here can cost the turn.
+      let act = null;
+      if (LOCAL && !gloopy && LOCAL.home) {
+        try {
+          act = turnActivity({ home: LOCAL.home, chat: project, title: typeof body.chatTitle === "string" ? body.chatTitle : "", root: dir, mode: t.mode, days: activityDays(LOCAL.home), secrets: Object.entries(LOCAL_ENV || {}).filter(([k, v]) => typeof v === "string" && secretVar(k, v)).map(([, v]) => v) });
+          if (act && ACTIVITY_MODES.has(project)) act.mode(ACTIVITY_MODES.get(project), t.mode, "you");
+          ACTIVITY_MODES.set(project, t.mode);
+        } catch { act = null; }
+      }
+      t.act = act;
+      // (THE SECURITY REVIEW'S BASELINE, Settings' "Security review after each turn": the work tree as a git tree before the
+      // turn changes anything, with the person's own git and a throwaway copy of their index (coder-secreview.mjs
+      // snapshotTree); none outside a git repository, so no review there, as Claude Code's skips. Not for a job from GitHub.)
+      const secOn = !!LOCAL && !gloopy && body.github !== true && PREFS.secReview === true;
+      const secGit = secOn ? secGitRunner(LOCAL_ENV || process.env) : null;
+      const secBaseP = secOn ? snapshotTree(dir, { run: secGit }).catch(() => null) : Promise.resolve(null);
       const turnDeps = {
+        ...(act ? { activity: (h) => act.hint(h) } : {}),
         send: timedSend(t.timing, ((f) => (dbg ? dbg.send(f) : f))(via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars)))),
         pluginSkillRan: (name) => { void monStart({ skill: String(name || "") }); },
         // (A LOCAL CHAT'S CHECKPOINTS, 2026-12-02: a file's state before a file tool changes it, coder-local.mjs and
@@ -8250,6 +8288,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             const whyOut = goOut ? "retry" : inside ? "" : w.why === "excluded" || w.excluded === true || (sp && sp.outside === "excluded") ? "excluded" : "";
             if (sp && sp.on) sbxFacts = { on: true, sandboxed: inside, outside: whyOut, ...(sp.retryIgnored ? { retryIgnored: sp.retryIgnored } : {}), ...(!inside && !whyOut ? { unavailable: String(w.detail || w.unavailable || sp.detail || "") } : {}) };
           }
+          // (THE SCRUB'S OWN PID NAMESPACE ON LINUX, 2026-12-19: with CODER_SUBPROCESS_ENV_SCRUB on, the AI's Bash command runs
+          // where it sees only its own processes, so it can't read another process's environment through /proc; Claude Code's
+          // env-vars docs. Not inside the sandbox, which has one already; nothing changes where unshare can't do it without
+          // root: coder-pidns.mjs.)
+          if (!boxed && LOCAL && !WIN && t.sbxScrub && !tool && !hook && !ps && !direct && !own) { const nb = pidNsBox({ scrub: true, shell: t.shell || "bash" }); if (nb) boxed = nb; }
           const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
           // WHAT THE SANDBOX DID TO IT, IN ITS RESULT (sandboxing.md: "When the sandbox blocks a network connection, Claude Code
           // names the denied host in the command's result, so Claude sees what was blocked"; settings-reference.md,
@@ -8354,6 +8397,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ...(gloopy ? {} : { helperCheckin: { clock: (t.checkin = t.checkin && typeof t.checkin === "object" ? t.checkin : { since: 0 }), everyMs: checkinMsOf(PREFS.checkinMin), running: () => [...HELPERS.values()].filter((r) => r.project === project && !r.end).map((r) => ({ id: r.id, desc: r.desc, at: r.at })) } }),
         // (When the owner pressed Stop: a call of the round whose result came before then keeps it, as Claude Code keeps it. Round 5.)
         stoppedAt: () => t.stopAt || 0,
+        // (INTERRUPT HOOKS, 2026-12-19: who stopped the turn; and the hooks still running after it ended, which the page waits
+        // for, up to their time, before it ends this chat's runner. coder-agent.mjs interruptNow.)
+        stopInfo: () => t.stopInfo || null,
+        interrupting: (p, ms) => { t.interrupting = { p, until: Date.now() + (Number(ms) > 0 ? Number(ms) : 30_000) }; Promise.resolve(p).finally(() => { if (t.interrupting && t.interrupting.p === p) t.interrupting = null; }).catch(() => {}); },
         // (THE AUTO MODE CHECK'S DENIAL THAT ENDS THE TURN, round 6: every command of this job still running in the foreground goes
         // on in the background, as Claude Code's Bash does at that abort; each one's answer says so. How many moved.)
         moveRunning: () => { let n = 0; for (const fn of [...(t.movers || [])]) { try { if (fn("turn")) n++; } catch { /* ended meanwhile */ } } return n; },
@@ -8548,12 +8595,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const rel = projectRel(dir, args && args.path), text = editedText(tool, args);
           // (A subfolder's own instructions the start's search did not reach, looked up now: folderNotes, audit M-f-12.)
           const found = gloopy || !mdsOn ? [] : await folderNotes(dir, args && args.path, shownNotes, { tool, found: !!ins.found, excludes: mdExcludes, withhold: insWithhold, known: new Set(later.map((x) => x && x.name)), mode: insMode }).catch(() => []);
-          return [laterNotes(later, dir, args && args.path, shownNotes, tool, found), rel && text !== null ? checkEdit(rel, text, secRules, shownSec, () => saveShownSec(shownSecFile, shownSec)) : ""].filter(Boolean).join("\n\n");
+          return [laterNotes(later, dir, args && args.path, shownNotes, tool, found), rel && text !== null ? checkEdit(rel, text, secRules, shownSec, () => saveShownSec(shownSecFile, shownSec), { onSlow: (name) => t.events.push({ at: Date.now(), type: "note", text: slowRuleNote(name) }) }) : ""].filter(Boolean).join("\n\n");
         },
         // THE ANSWER SHOWN ENDS THE WAIT (the owner, 2026-11-18: "do it claude code way"; a one-line answer kept the chat busy
         // ~12 s more while the next-message suggestion was asked for; Claude Code makes it "a short background request"):
         // once Coder's answer is out, the page is told the job has answered, and the suggestion comes after it.
-        emit: (e) => { if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (dbg) dbg.event(e); if (e && e.type === "done" && !gloopy) t.answerDone = true; },
+        emit: (e) => { if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (dbg) dbg.event(e); if (act) { act.event(e); if (e && e.type === "mode" && e.mode) ACTIVITY_MODES.set(project, String(e.mode)); } if (e && e.type === "done" && !gloopy) t.answerDone = true; },
         // THE NEXT-MESSAGE SUGGESTION IN THE BACKGROUND (2026-12-14; Claude Code's "a short background request" after it responds):
         // in a local chat the turn ends without waiting for it. It is made here and, when it comes, added to the ended turn's
         // steps, where the page looks for it (/state `suggesting`). A new turn of this chat cuts it off (its request aborted)
@@ -8564,6 +8611,28 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           Promise.resolve().then(() => make(job.ac.signal)).catch(() => "").then((text) => {
             if (t.suggesting === job) t.suggesting = null;
             if (!job.ac.signal.aborted && typeof text === "string" && text && turns.get(project) === t) t.events.push({ at: Date.now(), type: "suggest", text });
+          });
+        } } : {}),
+        // THE SECURITY REVIEW AFTER THE TURN (Settings, General, "Security review after each turn", off unless turned on; owner,
+        // 2026-12-19; Claude Code's security-guidance plugin, "Checks at the end of each turn": "The review runs in the
+        // background, so Claude's reply is not delayed"): the turn's code changes, from the work tree as it was when the
+        // turn began (secBaseP) to now, go to one call to the chat's model, after the answer. Its findings are shown as a
+        // note in the chat (on the ended turn, or the one running by then) and told to Coder with the next message
+        // (secNewsTake); a clean review shows nothing; a failed one is only logged. A new turn never cuts it off.
+        // coder-secreview.mjs.
+        ...(secOn ? { secReviewLater: (ask) => {
+          const job = { at: Date.now() };
+          t.secReviewing = job;
+          const log = (m) => { console.log("coder: security review: " + m); try { if (dbg) dbg.line("security", m); } catch { /* best effort */ } };
+          secBaseP.then((base) => runSecReview({ base, dir, ask, run: secGit, home: LOCAL.home || "", log })).catch((e) => { log("it stopped: " + String((e && e.message) || e).slice(0, 200)); return { status: "failed", findings: [] }; }).then((r) => {
+            if (t.secReviewing === job) t.secReviewing = null;
+            if (r.status === "issues") {
+              const ev = { at: Date.now(), type: "note", warn: true, secReview: r.findings.map((f) => ({ file: f.file, line: f.line, issue: f.issue, fix: f.fix, severity: f.severity })), text: scrub(findingsNote(r.findings)) };
+              const cur = turns.get(project) || t;
+              cur.events.push(ev);
+              SEC_NEWS.set(project, scrub(findingsForCoder(r.findings)));
+            } else if (r.status === "skipped") log("skipped (" + (r.why || "nothing to review") + ")");
+            else if (r.status === "clean") log("no issues in " + r.files.length + " file" + (r.files.length === 1 ? "" : "s"));
           });
         } } : {}),
         // Gloopy's browser, through this service (its own user); the sign-in's filling is never the AI's.
@@ -8609,7 +8678,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         return { status: "error", messages, crashed: true, summary: why };
       };
       const earlierBox = gloopy ? null : { list: readEarlier(earlierFileOf(memRoot, project), project), agents: null };
-      picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo).then((msgsIn) => runCoder(turnDeps, { earlier: earlierBox, notices, helperNotes: takeHelperNews(project), lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), ...(LOCAL ? { compactVars: compactVarsLocal(rawVars) } : {}), autoBg: t.autoBg === true, noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: homeSw.denyInstead === true, netReadsOk: PREFS.netReads === "allow", outsideReadsAsk: PREFS.outsideReadsOff !== true, hookScriptCheck: PREFS.hookScriptCheckOff !== true, browserDefault: !gloopy && PREFS.browserDefault === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", codeMode: !gloopy && !!LOCAL && codeModeOn(ownerRaw, PREFS), fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, modePicked: body.modePicked === true, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, psInfo: psOn ? { edition: (plan && t.psExe && t.psExe.edition) || "core", exe: plan && t.psExe && !t.psDirect ? String(t.psExe.path) : "", direct: !!t.direct, primary: !!(plan && plan.primary === "powershell"), bashOff: !!(plan && !plan.tools.bash), cmdRmOff: !!(LOCAL_LAUNCH && LOCAL_ENV && ["CODER_DISABLE_POWERSHELL_CMD_RM_DENY", "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY"].some((n) => LOCAL_LAUNCH.has(n) && varOn(LOCAL_ENV[n]))), defaultShell: !!t.direct } : null, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: body.prePlanMode === "acceptEdits" ? "acceptEdits" : "auto", respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: ownReadBlock || repoSet.blockReads, writeBlock: ownWriteBlock || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsLeftOut: Array.isArray(body.connectorsLeftOut) ? body.connectorsLeftOut.filter((x) => x && typeof x.name === "string" && typeof x.tool === "string").slice(0, 20) : [], connectorsWithResources: Array.isArray(body.connectorsWithResources) ? body.connectorsWithResources.map(String).slice(0, 20) : null, connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: planChecksOn({ varOff: varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), prefsOff: !gloopy && PREFS.planChecksOff === true, fileSays: LOCAL && !gloopy ? planChecksSetting({ home: LOCAL.home, folder: LOCAL.folder }) : null }), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && ((body.schedule && typeof body.schedule === "object") || LOCAL) ? { ...(body.schedule && typeof body.schedule === "object" ? body.schedule : {}), keepalive: loopKeepaliveOn(rawVars), ...(LOCAL && cronOffOn(rawVars) ? { off: true } : {}) } : null, noRepo: !gloopy && !LOCAL && !body.repo && body.noRepo === true, planClear: LOCAL && !gloopy ? planClearSetting({ home: LOCAL.home, folder: LOCAL.folder }) : null, local: LOCAL && !gloopy ? { folder: LOCAL.folder, home: LOCAL.home, platform: LOCAL.platform, os: LOCAL.os, shell: t.shell || LOCAL.shell, ...(plan ? { noBash: !plan.tools.bash, psPrimary: plan.primary === "powershell", shellError: t.shellError || "" } : {}), ...(process.env.CODER_GIT_BUNDLED === "1" ? { gitBundled: true } : {}), git: gitAbove(dir), noGitSteps: gitOff, credit } : null, reviewLevel: !gloopy && typeof body.reviewLevel === "string" ? body.reviewLevel.slice(0, 10) : "", reviewMd: !gloopy && (body.reviewMd === "all" || body.reviewMd === "root") ? body.reviewMd : "", goal: !gloopy && body.goal && typeof body.goal.condition === "string" ? { condition: body.goal.condition.slice(0, 4000) } : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, outputStyle: gloopy || body.github === true ? null : cleanTurnStyle(body.outputStyle), cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + String(body.text || ""), ...(body.compact && typeof body.compact === "object" ? { compact: { focus: String(body.compact.focus || "").slice(0, 300) } } : {}), shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, fromVoice, ...effortFor(body, repoSet, env, t) , skills: gloopy || body.github === true ? [] : (() => { try { return withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(withHomeSkills(readSkills(dir)), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, repoSet), local: !!LOCAL }), repoSet, rawVars); } catch { return []; } })(), skillSet: { fraction: repoSet.listFraction ?? null, chars: charBudgetOf(rawVars.CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET), descChars: skillDescCharsFor(repoSet, LOCAL && !gloopy ? body.userSettings : null, PREFS), failedPlugins: Array.isArray(body.failedPlugins) ? body.failedPlugins.filter((x) => x && typeof x.plugin === "string").slice(0, 20).map((x) => ({ plugin: x.plugin.slice(0, 100), why: String(x.why || "").slice(0, 200) })) : [] }, pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), bundledOff: bundledOffFor(rawVars, repoSet), feedbackOff: !gloopy && body.feedbackOff === true, workflowSize: repoSet.workflowSize || "", personalWorkflows: gloopy || body.github === true ? null : body.personalWorkflows, wfRuns: gloopy ? [] : cleanWfRuns(body.wfRuns), savedWorkflows: gloopy || body.github === true ? [] : savedWorkflowNames((d) => { const f = join(dir, d); return existsSync(f) ? readdirSync(f) : []; }).concat(gloopy || body.github === true ? [] : pluginWorkflowNames(pluginWorkflowRoots(body.pluginFiles), { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) })), mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts }))
+      Promise.all([picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo), secBaseP]).then(([msgsIn]) => runCoder(turnDeps, { earlier: earlierBox, notices, secNote: secNewsTake(project), helperNotes: takeHelperNews(project), lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), ...(LOCAL ? { compactVars: compactVarsLocal(rawVars) } : {}), autoBg: t.autoBg === true, noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: homeSw.denyInstead === true, ...(!gloopy && body.skipAsks === true ? { skipAsks: true } : {}), netReadsOk: PREFS.netReads === "allow", outsideReadsAsk: PREFS.outsideReadsOff !== true, hookScriptCheck: PREFS.hookScriptCheckOff !== true, browserDefault: !gloopy && PREFS.browserDefault === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", codeMode: !gloopy && !!LOCAL && codeModeOn(ownerRaw, PREFS), fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, modePicked: body.modePicked === true, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, psInfo: psOn ? { edition: (plan && t.psExe && t.psExe.edition) || "core", exe: plan && t.psExe && !t.psDirect ? String(t.psExe.path) : "", direct: !!t.direct, primary: !!(plan && plan.primary === "powershell"), bashOff: !!(plan && !plan.tools.bash), cmdRmOff: !!(LOCAL_LAUNCH && LOCAL_ENV && ["CODER_DISABLE_POWERSHELL_CMD_RM_DENY", "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY"].some((n) => LOCAL_LAUNCH.has(n) && varOn(LOCAL_ENV[n]))), defaultShell: !!t.direct } : null, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: body.prePlanMode === "acceptEdits" ? "acceptEdits" : "auto", respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: ownReadBlock || repoSet.blockReads, writeBlock: ownWriteBlock || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsLeftOut: Array.isArray(body.connectorsLeftOut) ? body.connectorsLeftOut.filter((x) => x && typeof x.name === "string" && typeof x.tool === "string").slice(0, 20) : [], connectorsWithResources: Array.isArray(body.connectorsWithResources) ? body.connectorsWithResources.map(String).slice(0, 20) : null, connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: planChecksOn({ varOff: varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), prefsOff: !gloopy && PREFS.planChecksOff === true, fileSays: LOCAL && !gloopy ? planChecksSetting({ home: LOCAL.home, folder: LOCAL.folder }) : null }), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && ((body.schedule && typeof body.schedule === "object") || LOCAL) ? { ...(body.schedule && typeof body.schedule === "object" ? body.schedule : {}), keepalive: loopKeepaliveOn(rawVars), ...(LOCAL && cronOffOn(rawVars) ? { off: true } : {}) } : null, noRepo: !gloopy && !LOCAL && !body.repo && body.noRepo === true, planClear: LOCAL && !gloopy ? planClearSetting({ home: LOCAL.home, folder: LOCAL.folder }) : null, local: LOCAL && !gloopy ? { folder: LOCAL.folder, home: LOCAL.home, platform: LOCAL.platform, os: LOCAL.os, shell: t.shell || LOCAL.shell, ...(plan ? { noBash: !plan.tools.bash, psPrimary: plan.primary === "powershell", shellError: t.shellError || "" } : {}), ...(process.env.CODER_GIT_BUNDLED === "1" ? { gitBundled: true } : {}), git: gitAbove(dir), noGitSteps: gitOff, credit } : null, reviewLevel: !gloopy && typeof body.reviewLevel === "string" ? body.reviewLevel.slice(0, 10) : "", reviewMd: !gloopy && (body.reviewMd === "all" || body.reviewMd === "root") ? body.reviewMd : "", secScan: !gloopy && body.github !== true && body.secScan === true, goal: !gloopy && body.goal && typeof body.goal.condition === "string" ? { condition: body.goal.condition.slice(0, 4000) } : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, outputStyle: gloopy || body.github === true ? null : cleanTurnStyle(body.outputStyle), cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + promptSafe(String(body.text || "")), ...(body.compact && typeof body.compact === "object" ? { compact: { focus: String(body.compact.focus || "").slice(0, 300) } } : {}), shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, fromVoice, ...effortFor(body, repoSet, env, t) , skills: gloopy || body.github === true ? [] : (() => { try { return withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(withHomeSkills(readSkills(dir)), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, repoSet), local: !!LOCAL }), repoSet, rawVars); } catch { return []; } })(), skillSet: { fraction: repoSet.listFraction ?? null, chars: charBudgetOf(rawVars.CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET), descChars: skillDescCharsFor(repoSet, LOCAL && !gloopy ? body.userSettings : null, PREFS), failedPlugins: Array.isArray(body.failedPlugins) ? body.failedPlugins.filter((x) => x && typeof x.plugin === "string").slice(0, 20).map((x) => ({ plugin: x.plugin.slice(0, 100), why: String(x.why || "").slice(0, 200) })) : [] }, pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), bundledOff: bundledOffFor(rawVars, repoSet), feedbackOff: !gloopy && body.feedbackOff === true, workflowSize: repoSet.workflowSize || "", personalWorkflows: gloopy || body.github === true ? null : body.personalWorkflows, wfRuns: gloopy ? [] : cleanWfRuns(body.wfRuns), savedWorkflows: gloopy || body.github === true ? [] : savedWorkflowNames((d) => { const f = join(dir, d); return existsSync(f) ? readdirSync(f) : []; }).concat(gloopy || body.github === true ? [] : pluginWorkflowNames(pluginWorkflowRoots(body.pluginFiles), { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) })), mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts }))
         // (Its job is over: a connector's question still waiting closes, coder-elicit.mjs.)
         // (A BACKGROUND HELPER'S CARD STILL OPEN WHEN CODER ANSWERS keeps the turn open until it is answered: live test
         // 2026-12-01, two helpers' Bash cards ended "No answer" ~9 s in, when the reply ended, the owner still answering.
@@ -8649,6 +8718,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             t.running = false; t.drafting = null;
             // (The suggestion still coming says so with the result, so the page goes on looking for it after the turn.)
             if (t.suggesting && t.result) t.result.suggesting = true;
+            // (And the security review still coming, `secReviewing`: the page looks for its note after the turn the same way.)
+            if (t.secReviewing && t.result) t.result.secReviewing = true;
             if (!gloopy) idleSoon(project, t);
             // (Told to whoever made this app, after the turn: a local runner refreshes the account's plugins, connectors and
             // skills in the background then, never before a turn. coder-local.mjs. 2026-12-14.)
@@ -8889,9 +8960,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // job with nothing new is answered as soon as it has a new step, its end or its answer, not at once.
         const waitMs = Math.min(25_000, Math.max(0, Number(url.searchParams.get("wait")) || 0));
         // (A finished turn whose suggestion is still coming, `suggesting`: the look waits for it the same way.)
-        if (waitMs && !t.running && t.suggesting && t.events.length <= since) {
+        if (waitMs && !t.running && (t.suggesting || t.secReviewing) && t.events.length <= since) {
           const until = Date.now() + waitMs;
-          while (Date.now() < until && t.suggesting && t.events.length <= since) await new Promise((ok) => setTimeout(ok, 100));
+          while (Date.now() < until && (t.suggesting || t.secReviewing) && t.events.length <= since) await new Promise((ok) => setTimeout(ok, 100));
         }
         if (waitMs && t.running && !t.result && !t.answerDone && t.events.length <= since) {
           const until = Date.now() + waitMs, prog = t.progress && t.progress.at, draft = t.drafting && t.drafting.at;
@@ -8899,7 +8970,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         }
         // (`asking`: the card a step waits on now, for Coder's Worker before it makes an environment card's change: A5.)
         // (`answered`: the answer's last steps are all sent; the turn is only being tidied up. 2026-11-16.)
-        return send(200, { running: t.running, started: t.started, ...phaseOf(t), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.suggesting ? { suggesting: true } : {}), ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.drafting ? { drafting: t.drafting } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
+        // (`interrupting`: its Interrupt hooks still run, the milliseconds they may still take.)
+        const hooksLeft = t.interrupting ? Math.max(0, t.interrupting.until - Date.now()) : 0;
+        return send(200, { running: t.running, started: t.started, ...phaseOf(t), ...(hooksLeft > 0 ? { interrupting: hooksLeft } : {}), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.suggesting ? { suggesting: true } : {}), ...(t.secReviewing ? { secReviewing: true } : {}), ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.drafting ? { drafting: t.drafting } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
       }
       // THE CHAT'S BACKGROUND COMMANDS (tool 4): those still running, and how many ended that Coder is not told of yet
       // (Coder's Worker then starts a turn to tell it, as Claude Code "re-invokes you when it exits").
@@ -9250,7 +9323,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       }
       // THE OWNER'S STOP: the turn's own commands end, its background ones go on (like Claude Code's, which keep running when
       // you interrupt Claude; they end with the background list's Stop, /bgstop); the turn's end ends anything else of the AI's.
-      if (url.pathname === "/stop" && req.method === "POST") { if (t) { if (!t.stop) t.stopAt = Date.now(); t.stop = true; endForeground(t); if (t.release) t.release(); } return send(200, { ok: true, running: !!(t && t.running), finished: !!(t && t.result && !t.claimed) }); }
+      // (Who stopped it and how, for its Interrupt hooks: the page says `by`, `reason` and `via`; stopInfoOf. 2026-12-19.)
+      if (url.pathname === "/stop" && req.method === "POST") { if (t) { if (!t.stop) { t.stopAt = Date.now(); t.stopInfo = stopInfoOf(body); } t.stop = true; endForeground(t); if (t.release) t.release(); } return send(200, { ok: true, running: !!(t && t.running), finished: !!(t && t.result && !t.claimed) }); }
       // THE ENVIRONMENT'S COPY IS SAVED (or could not be): the job waiting for it goes on.
       if (url.pathname === "/go" && req.method === "POST") { const was = !!(t && t.release); if (was) t.release(typeof body.note === "string" ? body.note : ""); return send(200, { ok: true, went: was }); }
       // UNDO A JOB (owner, 2026-11-05, "add 2"): its commit is reverted (a new

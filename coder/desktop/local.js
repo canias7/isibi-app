@@ -145,11 +145,18 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       if (e.network && (e.network.mode === "limited" || e.network.mode === "none")) network = { mode: e.network.mode, sites: e.network.mode === "limited" ? [...(e.network.sites || [])] : [], name: String(e.name || "") };
       if (typeof worktree !== "boolean" && !before) wt = e.worktree === true;
     }
-    if (!folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used.");
+    // (READ ONLY, owner 2026-12-19, Claude Code's --restricted: a folder answered "Read only" in "Trust this folder?" starts
+    // its chat with readOnly, decided HERE from the folder list, never by the page. Not in a saved environment, and no
+    // worktree: making one would write to the folder's git.)
+    const readOnly = !envId && !folders.isTrusted(folder) && typeof folders.isReadOnly === "function" && folders.isReadOnly(folder);
+    if (readOnly) wt = false;
+    if (!readOnly && !folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used.");
     for (const x of extra) if (!folders.isTrusted(x)) throw new Error("Only a trusted folder can be used.");
     if (!credential) throw new Error("Sign in to the desktop app first.");
     // (A runner already starting: this start waits for it too, so nothing is sent before it is up. 2026-12-03 e.)
-    if (runners.has(chat)) return runners.get(chat).ready.then((m) => ({ ok: true, again: true, folder: m.folder, shell: m.shell }));
+    // (One started read only for a folder trusted since: ended, and started again with everything. 2026-12-19.)
+    if (runners.has(chat) && runners.get(chat).readOnly && !readOnly) stop({ chat });
+    if (runners.has(chat)) return runners.get(chat).ready.then((m) => ({ ok: true, again: true, folder: m.folder, shell: m.shell, ...(runners.get(chat) && runners.get(chat).readOnly ? { readOnly: true } : {}) }));
     gone.delete(chat);
     // (The script this runner is started from: its downloaded version is kept while it runs, agent-ota.js hold. 2026-12-04.)
     const file = typeof script === "function" ? script() : script;
@@ -171,7 +178,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       stdio: ["ignore", "pipe", "pipe", "ipc"],
       env: runnerEnv({ ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1", ...(scratchFor(chat, platform) ? { CODER_SCRATCH: scratchFor(chat, platform) } : {}), ...(rgPath ? { CODER_RIPGREP_PATH: String(rgPath) } : {}), ...(gitNow.kind === "bundled" ? { CODER_GIT_BUNDLED: "1" } : {}), ...toolsEnv(typeof tools === "function" ? tools() : tools) }, gitNow),
     });
-    const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo, folder };
+    const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo, folder, readOnly };
     r.ready = new Promise((ok, no) => { r.ok = ok; r.no = no; });
     r.ready.catch(() => {}); // (Its failure is told to whoever waits on it: start, or a call.)
     // A RUNNER THAT NEVER SAYS IT IS READY (2026-12-13, the audit: nothing limited its start, so the chat's first message and
@@ -189,6 +196,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       if (!m || typeof m !== "object") return;
       // (A runner whose code can't limit the network (an older copy) never runs a Limited or None chat: said, and ended.)
       if (m.type === "ready" && network && m.net !== network.mode) { started(); const why = "This copy of Coder can't limit network access, which this chat's environment asks for. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
+      // (A runner whose code can't keep a chat read only (an older copy) never runs one: said, and ended. 2026-12-19.)
+      else if (m.type === "ready" && readOnly && m.readOnly !== true) { started(); const why = "This copy of Coder can't keep a chat read only. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
       else if (m.type === "ready") { started(); if (envs && m.worktree) envs.noteWorktree(chat, m.worktree); r.ok(m); }
       // (A start that failed ends its runner and is forgotten, so the next message starts a fresh one. 2026-12-03 e.)
       else if (m.type === "error") { started(); gone.set(chat, String(m.error || "Coder could not start on this computer.")); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(m.error)); killTree(child, platform); }
@@ -233,8 +242,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     if (envs && !priv) envs.opened(chat);
     // (Settings > Worktree location and Branch prefix, for a new worktree.)
     const wset = envs ? envs.settings() : { worktreeLocation: "", branchPrefix: "" };
-    child.send({ type: "init", folder, extra, vars, ...(network ? { network } : {}), worktree: wt, worktreeLocation: wset.worktreeLocation, branchPrefix: wset.branchPrefix, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
-    return r.ready.then((m) => ({ ok: true, folder: m.folder, shell: m.shell, worktree: m.worktree || null }));
+    child.send({ type: "init", folder, extra, vars, ...(network ? { network } : {}), ...(readOnly ? { readOnly: true } : {}), worktree: wt, worktreeLocation: wset.worktreeLocation, branchPrefix: wset.branchPrefix, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
+    return r.ready.then((m) => ({ ok: true, folder: m.folder, shell: m.shell, worktree: m.worktree || null, ...(readOnly ? { readOnly: true } : {}) }));
   }
 
   async function call({ chat, method, path: p, body, token, proof }) {

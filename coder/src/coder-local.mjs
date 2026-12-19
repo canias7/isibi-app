@@ -337,6 +337,13 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
   // (`note: true` was voice mode's "Voice chat" item, sent when the bubble closed. The owner, 2026-12-17: "keep the transcript
   // but that doesn't go into the actual chat". Such a save, from an app not yet updated, now writes nothing and changes nothing.)
   if (body.note === true && !replace) return meta;
+  // (`after: true`, 2026-12-19: a step that came after the turn's end was saved, the security review's note (Settings,
+  // "Security review after each turn"): only added to the steps; the chat's record and conversation stay as they are.)
+  if (body.after === true && !replace) {
+    const add = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(0, 20) : [];
+    if (add.length) await append(add);
+    return meta;
+  }
   if (body.partial === true && !replace) {
     const add = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(0, 2000) : [];
     if (add.length) await append(add);
@@ -358,6 +365,8 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
 export function localTurnMeta(meta, body, now = Date.now()) {
   // (`note: true`, the old voice chat item: the chat's record stays as it is. 2026-12-17.)
   if (body.note === true && body.replace !== true) return meta;
+  // (`after: true`, a step added after the turn's end: the record stays as it is too. 2026-12-19.)
+  if (body.after === true && body.replace !== true) return meta;
   if (body.partial === true && body.replace !== true) {
     const t = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
     // (A TURN WITH STEPS SAVED AND NO END YET, `turnOpen`, 2026-12-13: set by the steps saved as the turn goes, dropped by the
