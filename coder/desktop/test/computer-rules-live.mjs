@@ -54,7 +54,7 @@ Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([
 const out = (o) => { try { process.stdout.write(JSON.stringify(o) + "\n"); } catch {} };
 app.whenReady().then(() => {
   const b = JSON.parse(process.env.FIX_BOUNDS);
-  const win = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, useContentSize: true, title: "Rules other app", webPreferences: { nodeIntegration: true, contextIsolation: false, spellcheck: false } });
+  const win = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, useContentSize: true, title: "Rules other app", alwaysOnTop: true, webPreferences: { nodeIntegration: true, contextIsolation: false, spellcheck: false } });
   win.loadFile(require("path").join(__dirname, "index.html"));
   ipcMain.on("ev", (_e, o) => {
     const cb = win.getContentBounds();
@@ -187,6 +187,11 @@ function runInElectron() {
         const comp = makeComp({ settings: { mode: "full", apps: [] } });
         const who = "c1";
         const term = MAC ? "Terminal" : "PowerShell";
+        // (Windows: the shells running before, so only the one this check opens is closed after. The runner's own console is
+        // never touched.)
+        await frontApp();
+        const shellPids = async () => WIN ? (await ps("@(Get-Process powershell, pwsh, cmd -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }) -join ','")).out.split(",").filter(Boolean) : [];
+        const pidsBefore = await shellPids();
         const r1 = await comp.act(who, "open_app", { name: term }, ctx);
         log("open_app " + term, brief(r1));
         if (!r1.ask) return result(1, "UNTESTABLE", "open_app " + term + " did not ask: " + brief(r1));
@@ -197,7 +202,10 @@ function runInElectron() {
         await sleep(2500);
         const f = await frontApp();
         log("front app now", f);
-        cleanups.push(async () => { if (f && f.pid && !isSelfPid(f)) { if (MAC) await sh("/usr/bin/pkill", ["-x", "Terminal"]); else await sh("taskkill", ["/PID", String(f.pid), "/T", "/F"]); } });
+        const newPids = (await shellPids()).filter((x) => !pidsBefore.includes(x));
+        log("shells this check started:", newPids);
+        const closeTerm = async () => { if (MAC) await sh("/usr/bin/pkill", ["-x", "Terminal"]); else for (const x of newPids) await sh("taskkill", ["/PID", x, "/F"]); };
+        if (WIN && !newPids.length) { comp.forget(who); return result(1, "UNTESTABLE", "open_app PowerShell started no new shell; front " + JSON.stringify(f)); }
         const r3 = await comp.act(who, "type", { text: "echo hi" }, ctx);
         log("type 'echo hi' (no Return)", brief(r3));
         let via = "the open_app answer";
@@ -206,9 +214,11 @@ function runInElectron() {
           // (On some systems the terminal's window goes by another name than the one opened: the answer is then given where
           // the person would first be asked, a click in its window, and the typed text tried after that.)
           const lk = await comp.act(who, "look", {}, ctx);
+          const img = lk.image || r2.image;
           const w = f && f.pid ? (await raw.windows().catch(() => [])).find((x) => x.pid === f.pid && x.width > 60) : null;
-          if (lk.image && w) {
-            const v = toView(mid(w), lk.image);
+          log("for the click: frame", img && img.width, "window", w);
+          if (img && w) {
+            const v = toView(mid(w), img);
             const rc = await comp.act(who, "click", v, ctx);
             log("click in the terminal's window", brief(rc));
             if (rc.ask) { comp.grant(who, rc.ask.app, "once"); log("granted once:", rc.ask.app); via = "the answer to a click in its window (" + rc.ask.app + ")"; }
@@ -220,6 +230,7 @@ function runInElectron() {
         const r4 = await comp.act(who, "type", { text: " there" }, ctx);
         log("a second type", brief(r4));
         comp.forget(who);
+        await closeTerm();
         if (typed.ok) result(1, "TRUE", "after one Allow (given for " + via + "), type 'echo hi' ran in " + (f && f.name) + " with no new question: " + brief(typed) + "; the next type asked: " + brief(r4) + (r3.ask && r3b ? "; first type before that had asked about " + r3.ask.app : ""));
         else result(1, "FALSE", "type after the Allow: " + brief(typed) + (r3b ? " (first try " + brief(r3) + ")" : ""));
       });
@@ -346,7 +357,7 @@ function runInElectron() {
         const early = existsSync(s.marker);
         log("marker after the held step:", early);
         // Go Farther in front: this process's own window.
-        self.show(); self.focus(); try { app.focus({ steal: true }); } catch { /* not here */ }
+        self.setAlwaysOnTop(true); self.show(); self.focus(); try { app.focus({ steal: true }); } catch { /* not here */ }
         await sleep(500);
         const sb = self.getBounds();
         await raw.click(sb.x + Math.round(sb.width / 2), sb.y + Math.round(sb.height / 2), "left", 1, []);
@@ -356,7 +367,7 @@ function runInElectron() {
         const t = await comp.act(who, "type", { text: "x" }, { ...ctx, gate: "manual" });
         log("type at the manual gate", brief(t));
         const ran = await waitFor(() => existsSync(s.marker), 20000, 250);
-        self.hide();
+        self.setAlwaysOnTop(false); self.hide();
         comp.forget(who);
         if (!g.gate) return result(5, "UNTESTABLE", "open_app was not held at the gate: " + brief(g));
         if (!isSelfPid(f)) return result(5, "UNTESTABLE", "couldn't put Go Farther's window in front: front was " + JSON.stringify(f) + "; marker " + !!ran);
@@ -451,7 +462,8 @@ function runInElectron() {
       await runCheck(9, "Stop gives the computer to the next chat in line", async () => {
         await closeText();
         await openText(); await sleep(800);
-        const comp = makeComp({ settings: { mode: "full", apps: [] } });
+        let field9 = null;
+        const comp = makeComp({ settings: { mode: "full", apps: [] }, native: { ...raw, type: async (t, o) => { const r = await raw.type(t, o); field9 = r && r.field; return r; } } });
         const a = await comp.act("chatA", "look", {}, { label: "Chat A" });
         log("chat A look", brief(a), "holder", comp.holder());
         let bDone = null, bAt = 0;
@@ -462,7 +474,7 @@ function runInElectron() {
         const t0 = Date.now();
         const st = comp.stop();
         await Promise.race([bp, sleep(20000)]);
-        const txt = await readText();
+        const txt = (MAC ? await readText() : null) || field9;
         log("waiting before Stop", waitingBefore, "B still waiting:", stillWaiting, "stop()", st, "B's step", brief(bDone), "in", bAt ? bAt - t0 : null, "ms; holder now", comp.holder(), "text now", txt);
         comp.forget("chatA"); comp.forget("chatB");
         await closeText();
@@ -493,24 +505,26 @@ function runInElectron() {
         await closeText();
         const w = await openText(); await sleep(800);
         if (!w) return result(11, "UNTESTABLE", TEXT_APP + " didn't open");
-        let field = null;
-        const wrapped = { ...raw, type: async (t, o) => { const r = await raw.type(t, o); field = r && r.field; return r; } };
+        let field = null, began = 0;
+        const wrapped = { ...raw, type: async (t, o) => { began = Date.now(); const r = await raw.type(t, o); field = r && r.field; return r; } };
         const comp = makeComp({ settings: { mode: "full", apps: [] }, native: wrapped });
         const text = "0123456789".repeat(300);
         const t0 = Date.now();
         const p = comp.act("c11", "type", { text, clear: true }, ctx);
-        await sleep(60);
+        await waitFor(() => began, 10000, 5);
+        await sleep(30);
+        const stopAt = Date.now() - t0;
         const st = comp.stop();
         comp.mouse(50, 50, Date.now() + 2000); comp.mouse(600, 600, Date.now() + 2050);
         const r = await p;
         const ms = Date.now() - t0;
         const txt = MAC ? await readText() : field;
         const len = txt == null ? null : String(txt).replace(/\s+$/, "").length;
-        log("3000 characters: stop() 60 ms in →", st, "; step", brief(r), "took", ms, "ms; text length in the app", len);
+        log("3000 characters: the paste began at", began ? began - t0 : null, "ms, stop() at", stopAt, "ms →", st, "; step", brief(r), "took", ms, "ms; text length in the app", len);
         comp.forget("c11");
         await closeText();
         if (len === null) return result(11, "UNTESTABLE", "couldn't read the text back; step " + brief(r) + " in " + ms + " ms");
-        result(11, len >= 3000 ? "TRUE" : "FALSE", "Stop 60 ms after the step began (stop() → " + st + ") and a mouse move: the step answered " + brief(r) + " after " + ms + " ms; " + TEXT_APP + " holds " + len + " of 3000 characters");
+        result(11, len >= 3000 ? "TRUE" : "FALSE", "Stop 30 ms after the paste itself began (" + stopAt + " ms into the step; stop() → " + st + ") and a mouse move: the step answered " + brief(r) + " after " + ms + " ms; " + TEXT_APP + " holds " + len + " of 3000 characters");
       });
 
       // ═════ 12 ═════
