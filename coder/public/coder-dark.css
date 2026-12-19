@@ -80,6 +80,8 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .gf-chatctx-item { color: #ecebeb }
 .gf-chatctx-item:hover, .gf-chatctx-item:focus-visible, .gf-chatctx-item[aria-expanded="true"] { background: #32302e }
 .gf-chatctx-arrow { color: #8d887f }
+.gf-appwait-msg { color: #bbb7b3 }
+.gf-appwait-msg b { color: #edeceb }
 .cd { background: #2b2a27; color: #ebedef }
 .cd-head { border-bottom: 1px solid #494642 }
 .cd-branch { color: #8a919d }

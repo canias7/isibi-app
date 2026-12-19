@@ -14459,31 +14459,15 @@
     const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
     return r && r.status === 200 ? { ok: true, answered: c.kind } : { error: 'The answer could not be sent.' };
   }
-  async function vmProfile(op, a) {
-    const P = window.gfProfile;
-    if (op === 'signOut') { if (!window.gfSignOut) return { error: 'Signing out is not ready yet. Try again in a moment.' }; setTimeout(() => { window.gfSignOut(); }, 0); return { ok: true }; }
-    if (!P) return { error: 'Your profile is not ready yet. Try again in a moment.' };
-    const view = () => { const w = P.get(); return { name: w.name, email: w.email, photo: w.photoUrl || '', letter: w.letter, plan: 'Free while testing' }; };
-    if (op === 'profile') { await P.load(); return view(); }
-    if (op === 'setName') { const r = await P.setName(String(a.name == null ? '' : a.name)); return r.ok ? { ok: true, ...view() } : { ok: false, error: r.error }; }
-    if (op === 'removePhoto') { const r = await P.removePhoto(); return r.ok ? { ok: true, ...view() } : { ok: false, error: r.error }; }
-    // (The picture comes as base64 with its type; made into a file, it is cropped and made small as Settings did.)
-    const type = String(a.type || ''), data = String(a.data || '');
-    if (!/^image\/(jpeg|png|webp)$/.test(type) || !data) return { ok: false, error: 'Pick a picture (JPEG, PNG or WebP).' };
-    let file;
-    try { const bin = atob(data), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); file = new File([u], 'photo', { type }); } catch (e) { return { ok: false, error: "That picture couldn't be read. Try a JPEG or PNG." }; }
-    const r = await P.setPhoto(file);
-    return r.ok ? { ok: true, ...view() } : { ok: false, error: r.error };
-  }
   async function vmDo(c) {
     const a = (c && c.args) || {};
     const op = String((c && c.op) || '');
     // (The screen helper's model calls, 2026-12-19 (desktop/screen-agent.js): the sign-in goes to the desktop app's own process,
     //  as a local chat's start sends it; never to the voice window.)
     if (op === 'auth') return authPair();
-    // (THE VOICE VIEW'S PROFILE, 2026-12-19: the desktop app's Profile panel shows and changes the account's profile here, through
-    //  window.gfProfile (profile.js), the one source the sidebar uses; Settings > Profile is not in the desktop app any more.)
-    if (op === 'profile' || op === 'setName' || op === 'setPhoto' || op === 'removePhoto' || op === 'signOut') return vmProfile(op, a);
+    // (THE VOICE VIEW'S PROFILE, 2026-12-19: changed there (desktop/voice-profile.js), the sidebar's name and picture are read
+    //  again; Settings > Profile is not in the desktop app any more.)
+    if (op === 'profileReload') { if (window.gfProfile) await window.gfProfile.load(true).catch(() => null); return { ok: true }; }
     if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
     if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
     if (op === 'list') return { chats: vmChats().map((x) => vmState(x.id)), open: S.project && S.project.where === 'local' ? S.project.id : '' };

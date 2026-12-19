@@ -136,6 +136,43 @@ body.chole .dark,body.chole .dark2,body.chole .darkl,body.chole .darkr{mask-imag
 .rp .ub.busy{cursor:default;color:rgba(255,255,255,.7)}.rp .ub.busy:hover{background:transparent}
 body.hid .quit,body.hid .clogo{visibility:hidden;opacity:0}
 .note{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);color:rgba(255,255,255,.55);font:500 12px inherit;white-space:nowrap}
+/* SIGN-IN IN THE VOICE VIEW (owner-approved mock-ups, 2026-12-19; voice first, stage 2): signed out, a dark card in the middle
+   over the desktop; the menu, the bottom controls, "Talking in" and Coder are hidden and the wave dimmed; the quitting ✕ stays. */
+body.signin #rail,body.signin #left,body.signin #right,body.signin #cp,body.signin #cm,body.signin #al,body.signin #ask,body.signin .clogo,body.signin .tx,body.signin .greet{visibility:hidden}
+body.signin .wave{opacity:.35}
+body.signin .dark2,body.signin .darkl,body.signin .darkr{opacity:0}
+.sicard{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:9;width:380px;box-sizing:border-box;padding:26px 26px 22px;border-radius:20px;background:rgba(14,14,14,.9);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 70px rgba(0,0,0,.55);color:#f2f2f2;font:400 14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;text-align:center;-webkit-user-select:text;user-select:text}
+.sicard[hidden]{display:none}
+.sicard .lg{width:44px;height:44px;border-radius:12px;background:#000;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;border:1px solid rgba(255,255,255,.12)}
+.sicard h1{font-size:21px;font-weight:600;line-height:1.2;margin:0 0 6px}
+.sicard .sub{color:rgba(255,255,255,.6);margin:0 0 18px;overflow-wrap:anywhere}
+.sicard form{margin:0}
+.sicard .bt{display:flex;width:100%;align-items:center;justify-content:center;gap:10px;height:42px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#f2f2f2;margin:0 0 10px;font:500 14px/1 inherit;cursor:pointer;padding:0 14px;box-sizing:border-box}
+.sicard .bt:hover{background:rgba(255,255,255,.11)}
+.sicard .bt.pr{background:#f2f2f2;color:#111;border-color:#f2f2f2}
+.sicard .bt.pr:hover{background:#fff}
+.sicard .bt:disabled{opacity:.6;cursor:default}
+.sicard .or{display:flex;align-items:center;gap:10px;color:rgba(255,255,255,.4);font-size:12px;margin:6px 0 12px}
+.sicard .or:before,.sicard .or:after{content:"";flex:1;height:1px;background:rgba(255,255,255,.12)}
+.sicard .in{display:block;width:100%;box-sizing:border-box;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);padding:0 14px;color:#f2f2f2;font:400 14px inherit;margin:0 0 10px;outline:none;text-align:left}
+.sicard .in::placeholder{color:rgba(255,255,255,.45)}
+.sicard .in:focus{border-color:rgba(255,255,255,.45)}
+.sicard .fine{color:rgba(255,255,255,.4);font-size:11px;margin:10px 0 0}
+.sicard .fine a{color:rgba(255,255,255,.6);text-decoration:underline;cursor:pointer}
+.sicard .code{display:flex;gap:8px;justify-content:center;margin:4px 0 12px}
+.sicard .cb{width:42px;height:50px;box-sizing:border-box;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#f2f2f2;text-align:center;font:600 22px inherit;padding:0;outline:none;caret-color:transparent}
+.sicard .cb:focus{border-color:#f2f2f2}
+.sicard .err{min-height:0;margin:0 0 10px;color:#fca5a5;font-size:12.5px;line-height:1.35}
+.sicard .err:empty{display:none}
+.sicard .err.ok{color:rgba(255,255,255,.65)}
+.sicard .lk{display:flex;justify-content:center;gap:18px;margin-top:6px}
+.sicard .lk button{border:0;background:transparent;color:rgba(255,255,255,.6);font:400 12px inherit;cursor:pointer;padding:2px}
+.sicard .lk button:hover{color:#fff}
+/* The voice's one greeting after signing in, under the wave's controls' line: the voice's name, then its words. */
+.greet{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:3;max-width:640px;color:#fff;font:400 17px/1.4 inherit;text-shadow:0 1px 3px #000,0 0 14px #000;text-align:center;transition:opacity .6s ease}
+.greet[hidden]{display:none}
+.greet small{display:block;color:rgba(255,255,255,.5);font-size:11px;margin-bottom:4px}
+.greet.fade{opacity:0}
 </style>
 <!-- (The panels as little floating tabs, owner 2026-12-19: voice-panels.css, with voice-panels.js.) -->
 <link rel="stylesheet" href="voice-panels.css"></head>
@@ -154,6 +191,7 @@ body.hid .quit,body.hid .clogo{visibility:hidden;opacity:0}
 <div class="rail" id="rail" data-hit></div>
 <button type="button" class="pill icon quit" id="quit" data-hit data-quit title="Quit Go Farther" aria-label="Quit Go Farther"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button type="button" class="clogo" id="clogo" data-hit hidden title="Open Coder" aria-label="Open Coder"><svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M30 34L14 50l16 16"/><path d="M42 70l16-40"/><path d="M66 70h20"/></svg></button>
+<div class="greet" id="greet" role="status" hidden></div>
 <div class="stage" id="stage">
   <div class="side l" id="left" data-hit></div>
   <div class="wave" id="wave" aria-hidden="true"></div>
@@ -163,5 +201,7 @@ body.hid .quit,body.hid .clogo{visibility:hidden;opacity:0}
 <script src="voice-logic.js"></script>
 <script src="coder-window.js"></script>
 <script src="voice-panels.js"></script>
+<script src="voice-signin.js"></script>
 <script src="voice-overlay.js"></script>
+<script src="voice-card.js"></script>
 </body></html>

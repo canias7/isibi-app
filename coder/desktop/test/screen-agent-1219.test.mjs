@@ -263,7 +263,9 @@ test("SH12 the app's wiring: the tools only while computer control is on, the se
   assert.match(main, /ipcMain\.handle\("voice:setScreenHelper", voiceOnly\(/);
   assert.match(main, /app\.on\("before-quit", \(\) => \{ if \(screenAgentCtl\) screenAgentCtl\.stop\(\); \}\);/);
   assert.match(main, /screen: \(name, args\) => \(compSet\(\)\.get\(\)\.mode === "none" \?/);
-  assert.match(main, /voicePage\.ask\("auth", \{\}\)/);
+  // (Stage 2, 2026-12-19: its sign-in is the app's own, account.js, so it works while Coder is closed.)
+  assert.match(main, /auth: accountAuth,/);
+  assert.match(main, /const accountAuth = async \(\) => \{ const token = await account\(\)\.accessToken\(\); const ps = account\(\)\.pageSession\(\); return token && ps \? \{ token, proof: ps\.proof \} : null; \};/);
   assert.match(pre, /screenHelper: \(\) => ipcRenderer\.invoke\("voice:screenHelper"\)/);
   assert.match(pre, /setScreenHelper: /);
 });

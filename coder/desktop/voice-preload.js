@@ -1,5 +1,5 @@
 // WHAT THE VOICE OVERLAY MAY ASK OF THE APP (2026-12-17; voice.js, voice.html). Only this window (the app's own file,
-// voice.html) gets it: its settings, quitting, Coder's logo and the app's updates (2026-12-19), a short-lived voice token, its tool calls and reports, the chat picker (one chat at a
+// voice.html) gets it: its settings, the sign-in card's steps (2026-12-19), quitting, Coder's logo and the app's updates (2026-12-19), a short-lived voice token, its tool calls and reports, the chat picker (one chat at a
 // time, 2026-12-17), and whether its clicks go through to the app behind it.
 "use strict";
 
@@ -31,12 +31,11 @@ contextBridge.exposeInMainWorld("voiceApp", {
   computerPickApp: () => ipcRenderer.invoke("voice:computerPickApp"),
   computerOpenSettings: (which) => ipcRenderer.invoke("voice:computerOpenSettings", { which: String(which || "") }),
   // (THE PROFILE PANEL, 2026-12-19: { name, email, photo (a data: URL or ""), plan, letter }; the name, the photo as base64 with
-  //  its type, removing it, signing out.)
+  //  its type, removing it. Signing out is account.signOut, stage 2's.)
   profile: () => ipcRenderer.invoke("voice:profile"),
   profileSetName: (name) => ipcRenderer.invoke("voice:profileSetName", { name: String(name == null ? "" : name).slice(0, 80) }),
   profileSetPhoto: (o) => ipcRenderer.invoke("voice:profileSetPhoto", { data: String((o && o.data) || ""), type: String((o && o.type) || "") }),
   profileRemovePhoto: () => ipcRenderer.invoke("voice:profileRemovePhoto"),
-  signOut: () => ipcRenderer.invoke("voice:signOut"),
   // (The screen helper's model and effort, 2026-12-19: screen-agent.js; for the Model tab of Screen control's panel.)
   screenHelper: () => ipcRenderer.invoke("voice:screenHelper"),
   setScreenHelper: (o) => ipcRenderer.invoke("voice:setScreenHelper", o && typeof o === "object" ? { ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) } : {}),
@@ -46,6 +45,19 @@ contextBridge.exposeInMainWorld("voiceApp", {
   coderOpen: (p) => ipcRenderer.send("voice:coderOpen", { x: Number(p && p.x), y: Number(p && p.y) }),
   coderLogo: (p) => ipcRenderer.send("voice:coderLogo", { x: Number(p && p.x), y: Number(p && p.y) }),
   updateInstall: () => ipcRenderer.invoke("voice:updateInstall"),
+  // (SIGN-IN IN THE VOICE VIEW, stage 2 2026-12-19: the card's steps, done by the main process, account.js; never a token here.)
+  account: {
+    sendCode: (email) => ipcRenderer.invoke("account:sendCode", { email: String(email || "").slice(0, 300) }),
+    resend: () => ipcRenderer.invoke("account:resend"),
+    back: () => ipcRenderer.invoke("account:back"),
+    verify: (code) => ipcRenderer.invoke("account:verify", { code: String(code || "").slice(0, 20) }),
+    oauth: (provider) => ipcRenderer.invoke("account:oauth", { provider: String(provider || "") }),
+    cancel: () => ipcRenderer.invoke("account:cancel"),
+    signOut: () => ipcRenderer.invoke("account:signOut"),
+    legal: (which) => ipcRenderer.send("account:legal", which === "privacy" ? "privacy" : "terms"),
+    focus: () => ipcRenderer.send("account:focus"),
+  },
+  onAccount: on("voice:account"),
   onCoder: on("voice:coder"),
   onUpdate: on("voice:update"),
   onOpen: on("voice:opened"),

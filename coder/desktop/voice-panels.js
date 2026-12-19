@@ -279,7 +279,8 @@
       if (el.closest("#rail [data-signout]")) {
         if (P.busy === "out") return true;
         P.busy = "out"; ctx.redraw();
-        Promise.resolve(app && app.signOut ? app.signOut() : null).catch(() => null).then((r) => { P.busy = ""; if (r && r.ok) { P.prof = { error: "Signed out." }; S.pin = ""; S.hov = ""; S.sub = ""; } ctx.redraw(); });
+        // (The app's sign-out, stage 2's account.js: the voice view then shows its sign-in card.)
+        Promise.resolve(app && app.account && app.account.signOut ? app.account.signOut() : null).catch(() => null).then((r) => { P.busy = ""; if (r !== null && r !== undefined && !(r && r.error)) { P.prof = null; S.pin = ""; S.hov = ""; S.sub = ""; } ctx.redraw(); });
         return true;
       }
       if (el.closest("#rail .fbox")) return true; // (inside a box: nothing else)

@@ -150,7 +150,8 @@ test("VF-net a dead line is noticed and said; offline says the internet, not the
   assert.match(o, /function lineLost\(\) \{[\s\S]{0,300}W\.line\.lost\(\);[\s\S]{0,200}say\(L\.NET_LOST\);/);
   assert.match(o, /W\.line\.lost\(\); say\(!navigator\.onLine \? L\.NET_LOST :/);
   const m = readFileSync(join(here, "..", "main.js"), "utf8");
-  assert.match(m, /net\.isOnline\(\); \} catch \{ \/\* unknown \*\/ \} return online \? t \|\| \{ error: "Open Go Farther and sign in to use voice mode\." \} : \{ error: VL\.NET_LOST \};/);
+  // (Stage 2, 2026-12-19: the token comes with the app's own sign-in; offline is still said as offline.)
+  assert.match(m, /net\.isOnline\(\); \} catch \{ \/\* unknown \*\/ \} return online && !\(t && t\.offline\) \? \{ error: \(t && t\.error\) \|\| "Voice couldn't connect\. Try again\." \} : \{ error: VL\.NET_LOST \};/);
 });
 
 test("VF-heard a spoken yes answers only the step whose question the voice said to the end (audit + live test 2026-12-18: a yes meant for alpha.txt allowed beta.txt)", () => {

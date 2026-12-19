@@ -1,10 +1,10 @@
 // THE PROFILE MOVES TO THE VOICE VIEW (owner, 2026-12-19, voice first stage 3): in the desktop app, Settings has no Profile any
-// more (it opens on General; /settings/profile leads there), and the voice view's Profile panel asks Coder's page for the
-// profile, changes the name and photo and signs out through the voice bridge (vmDo's profile ops, window.gfProfile). The
-// website keeps Settings > Profile as it was.
+// more (it opens on General; /settings/profile leads there); the voice view's Profile panel changes the name and photo with
+// the app's own sign-in (desktop/voice-profile.js) and the page reads its profile again after. The website keeps Settings >
+// Profile as it was.
 //   VP1  the website: Settings lists Profile and General and opens on Profile
 //   VP2  the desktop app: Settings lists General only and opens on it; /settings/profile opens General
-//   VP3  the desktop app: the voice bridge's profile, setName, setPhoto, removePhoto and signOut ops
+//   VP3  the desktop app: a change made in the voice view's Profile is read again by the page (the voice bridge's profileReload)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -16,8 +16,6 @@ try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch 
 const skip = { skip: !chromium && "playwright not installed" };
 const PUB = new URL("../public/", import.meta.url).pathname;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
-// (A 1×1 PNG, as base64.)
-const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 async function open(browser, { desktop = false, at = "/" } = {}) {
   const store = { name: "", photo: false, posts: [] };
@@ -88,29 +86,17 @@ test("VP2 the desktop app: Settings has no Profile and opens on General; /settin
   } finally { await browser.close(); }
 });
 
-test("VP3 the desktop app: the voice view's Profile asks the page: profile, setName, setPhoto, removePhoto, signOut", skip, async () => {
+test("VP3 the desktop app: a change made in the voice view's Profile is read again here (profileReload), so the sidebar shows it", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors, store, replies } = await open(browser, { desktop: true });
     await page.waitForFunction(() => typeof window.__cmd === "function");
-    const ask = async (id, op, args = {}) => { await page.evaluate(([id, op, args]) => window.__cmd({ id, op, args }), [id, op, args]); for (let i = 0; i < 100 && !(id in replies); i++) await new Promise((r) => setTimeout(r, 100)); return replies[id]; };
-    assert.deepEqual(await ask("v1", "profile"), { name: "Ana", email: "ana@test.dev", photo: "", letter: "A", plan: "Free while testing" });
-    const n = await ask("v2", "setName", { name: "Ana Maria" });
-    assert.equal(n.ok, true); assert.equal(n.name, "Ana Maria");
-    assert.deepEqual(store.posts[0], ["name", "Ana Maria"]);
-    const bad = await ask("v3", "setName", { name: "a\nb" });
-    assert.equal(bad.ok, false); assert.match(bad.error, /line breaks/);
-    const ph = await ask("v4", "setPhoto", { data: PNG, type: "image/png" });
-    assert.equal(ph.ok, true, JSON.stringify(ph)); assert.match(ph.photo, /^data:image\/jpeg;base64,/, "made small as Settings did");
-    assert.deepEqual(store.posts[1], ["photo"]);
-    const nope = await ask("v5", "setPhoto", { data: PNG, type: "image/gif" });
-    assert.equal(nope.ok, false);
-    const rm = await ask("v6", "removePhoto");
-    assert.equal(rm.ok, true); assert.equal(rm.photo, "");
-    assert.deepEqual(store.posts[2], ["rmphoto"]);
-    assert.deepEqual(await ask("v7", "signOut"), { ok: true });
-    for (let i = 0; i < 50 && !store.out; i++) await new Promise((r) => setTimeout(r, 100));
-    assert.equal(store.out, 1, "signed out (window.gfSignOut, as Settings' Sign out)");
+    await page.waitForFunction(() => window.gfProfile && window.gfProfile.get().name === "Ana");
+    store.name = "Ana Maria"; // (changed in the voice view, through the app: voice-profile.js)
+    await page.evaluate(() => window.__cmd({ id: "v1", op: "profileReload", args: {} }));
+    for (let i = 0; i < 100 && !("v1" in replies); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual(replies.v1, { ok: true });
+    assert.equal(await page.evaluate(() => window.gfProfile.get().name), "Ana Maria");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
