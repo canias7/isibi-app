@@ -19,6 +19,40 @@ browser; a rule for every site doesn't count. Private addresses are still never 
 allow rule doesn't skip its check (it has a setting to turn the check off instead); ours follows the browser's rule, as you
 approved. The users' guide has a line on it. Tests WB1 to WB5. Not yet tried live in the app.
 
+## 2026-12-19: "Read only" when you trust a folder
+
+"Trust this folder?" now has a third button, **Read only**, between Cancel and Trust folder, with one line under the text:
+"Coder can read and explain the code, but can't run commands, change files or go online." It is copied from Claude Code's
+`--restricted` mode (2.1.248), which takes away the tools that run commands or code and WebFetch, and loads nothing of the
+folder's own; ours also takes away edit and write, as you asked.
+
+- In a read-only chat Coder only gets: read, grep, glob, its questions to you, plan mode's two buttons and its task list. Every
+  other tool (bash, edit, write, web fetch and search, the browser, the screen, helpers, workflows, connectors) is gone from its
+  list, and refused in the code if it calls one anyway. Nothing of the folder's runs: no hooks, no connectors, no plugins,
+  no skills. Your own ! commands, Bypass permissions, push, pull and pull requests are off too. Coder is told it is read only.
+- The choice is remembered for that folder on this computer. A chat there shows a small grey **Read only** label next to its
+  name; a click explains it and has **Trust this folder**, which trusts it and restarts the chat with everything from your
+  next message.
+- Not covered yet: the Files pane, memory and the Schedule page still need a trusted folder.
+- Not tried live in the desktop app yet. Screenshots (with fakes): the question with three answers, a chat with the label,
+  the label clicked. Tests: coder/test/readonly-1219.test.mjs, coder/desktop/test/readonly-1219.test.mjs.
+
+## 2026-12-19: Coder's updates stay forced for now
+
+Claude Code lets people pick Latest or Stable updates, or stay on a version. While Coder is in testing, everyone keeps
+getting the newest agent code at once (it must carry our signature). A "Stable" choice is kept in
+`docs/future-changes.md` for when there are real users. Nothing in the app changed.
+
+## 2026-12-19: Trusted devices for Remote Control, skipped for now (your words: "Skip remote control for now")
+
+Claude Code makes a new phone be allowed before it can steer a chat, with a Devices list and "Log out of all devices".
+Kept in `docs/future-changes.md`. Nothing in the app changed.
+
+## 2026-12-19: Safe mode, not now (your words: "Nah no rn")
+
+Claude Code can start with every add-on (plugins, connectors, hooks) off, to get out of a broken one. Kept in
+`docs/future-changes.md`. Nothing in the app changed.
+
 ## 2026-12-19: A way to report security problems, on hold (your words: "Hold this for now")
 
 Claude Code says where to report a security problem privately; Go Farther doesn't yet. Kept in

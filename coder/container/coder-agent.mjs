@@ -48,6 +48,7 @@ import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, spl
 import { LSP_DESCRIPTION, LSP_PROPERTIES, LSP_REQUIRED, LSP_RESULT_MAX, needsKeeper, noticeText } from "./coder-lsp.mjs";
 import { WEB_SEARCH_TOOL, WEB_SEARCH_MODE_TOOL, WEB_SEARCH_NAME, SEARCH_UNGRANTED, searchDecision, searchAskText, searchBudget, searchMaxOf, searchRefillsOf, usedUpText, searchText, searchShown, runWebSearch, checkInput as checkSearchInput, searchModeTools, SEARCH_MODE_NOTE, hookParamsFor } from "./coder-websearch.mjs";
 import { envNet, envNetNote, webRefusal, fetchAsk as envFetchAsk, searchAsk as envSearchAsk } from "./coder-envnet.mjs";
+import { readOnlyChat, readOnlyKeeps, readOnlyRefusal, readOnlyTools, READ_ONLY_NOTE } from "./coder-readonly.mjs";
 // (Claude Code's task list: its TaskCreate, TaskGet, TaskList and TaskUpdate, in place of Coder's todo; the owner, 2026-11-14.)
 // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23): CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger (coder-schedule.mjs).
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
@@ -3028,6 +3029,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // `gh pr create` was refused with words about GitHub tools it does not have, it was never told it works on the owner's own
   // computer, and in a chat set to Bypass permissions it did not run in Bypass. It is handed down with `deps`, which every
   // helper of this chat is started from. A helper keeps its own time limit: `localFromChat`.)
+  // READ ONLY (2026-12-19, coder-readonly.mjs; Claude Code's --restricted): nothing of the folder's own runs in this chat: no
+  // hooks, no skills (their commands and hooks), no plugin agents, no Code Mode. Its tools are kept to the read ones below.
+  const roChat = readOnlyChat();
+  if (roChat) { hooks = []; skills = []; skillShellOff = true; pluginAgents = null; codeMode = false; workflowsOff = true; system = String(system || "") + "\n\n" + READ_ONLY_NOTE; }
   const localFromChat = !local && !github && !!deps && !!deps.localOf && typeof deps.localOf === "object";
   if (localFromChat) local = deps.localOf;
   const isLocal = !!(local && typeof local === "object" && !github);
@@ -5003,6 +5008,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   { const mine = resourceToolsFor({ github, offered: !!offered, hasConnectors: !github && typeof deps.mcp === "function", hasResources: !Array.isArray(connectorsWithResources) || connectorsWithResources.length > 0, local: isLocal, refresh: refreshTools === true }).filter(ownOffered).filter((t) => !(isLocal && localToolOff(t.function.name, deps)));
     const at = chatTools.findIndex((t) => t && t.function && (mcpByName.has(t.function.name) || t.function.name === "connector_search" || t.function.name === "skill"));
     chatTools.splice(at < 0 ? chatTools.length : at, 0, ...mine); }
+  // (READ ONLY, 2026-12-19: only the read tools stay offered; grep and glob come back, as with no shell. coder-readonly.mjs.)
+  if (roChat) chatTools.splice(0, chatTools.length, ...readOnlyTools(chatTools, SEARCH_TOOLS.map((t) => (isLocal ? localTool(t) : t))));
   const chatHas = (name) => chatTools.some((t) => t && t.function && t.function.name === name);
   // (web_search with Claude Code's `mode`, and its note as its own part of the system prompt while the tool is offered,
   // coder-websearch.mjs: Coder's own chats and jobs, not Gloopy's. The owner, 2026-11-14, chose to add it.)
@@ -7557,6 +7564,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (2026-11-19, Claude Code 2.1.321: "Fixed Bash commands sometimes running in the wrong folder when Claude sent several at
         // once and an earlier one changed folders": none after a cd starts before it has run, in its turn.)
         if (movesFolder(calls[k])) break;
+        // (READ ONLY, 2026-12-19: a tool it doesn't have never starts early; it is refused in its turn.)
+        if (roChat && !readOnlyKeeps(calls[k].name)) break;
         try { await startEarly(calls[k]); } catch { /* it runs in its turn */ }
       }
     };
@@ -7681,6 +7690,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (A TOOL A LOCAL CHAT DOES NOT HAVE, called anyway, LOCAL_OFF_TOOLS: the same answer, instead of a cloud-only step that
       // fails halfway, as send_user_file did until 2026-12-17. 2026-12-04.)
       if (!offered && ((isLocal && (localToolOff(c.name, deps) || localCronGone(c.name))) || cloudGhOff(c.name, isLocal))) { reply("Error: No such tool available: " + c.name); continue; }
+      // (READ ONLY, 2026-12-19: any other tool called anyway is refused here, before any check, card or hook. coder-readonly.mjs.)
+      if (roChat && !readOnlyKeeps(c.name)) { reply(readOnlyRefusal(c.name)); continue; }
       if (!c.rerun && isTaskTool(c.name)) {
         const v = checkTaskInput(c.name, c.args);
         // (A deferred tool called before tool_search loaded it: Claude Code's note after its error, tsHint.)

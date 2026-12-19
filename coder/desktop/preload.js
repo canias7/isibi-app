@@ -69,6 +69,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     scratch: () => ipcRenderer.invoke("local:scratch"),
     clone: (repo, branch, a) => ipcRenderer.invoke("local:clone", String(repo || ""), String(branch || ""), { token: String((a && a.token) || ""), proof: String((a && a.proof) || "") }),
     trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
+    readOnly: (p) => ipcRenderer.invoke("local:readOnly", String(p || "")),
     forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
     inspect: (p) => ipcRenderer.invoke("local:inspect", String(p || "")),
     // A FOLDER'S MEMORIES (2026-12-04; memory.js): what Coder remembers about a trusted folder, for the Memory page.
