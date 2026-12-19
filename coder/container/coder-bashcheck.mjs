@@ -1,6 +1,7 @@
 // CLAUDE CODE'S CHECKS ON A COMMAND, BEFORE AND AFTER IT RUNS (tool 4, bash; the owner, 2026-11-09: "do all of those and
 // double check again against the claude code docs pls"). Each is read from Claude Code's docs and from Claude Code 2.1.319
 // itself (its words, tried for real on 2026-11-09), on the command as coder-shell.mjs reads it.
+import { deviceDriveMsys } from "./coder-winpath.mjs";
 import { posix } from "node:path";
 import { lstatSync, readlinkSync, statSync, readdirSync } from "node:fs";
 import { parseShell, unwrapped, leadWords, topTexts, basename } from "./coder-shell.mjs";
@@ -544,7 +545,9 @@ function targetDanger(a, { c, prog = "rm", words = [a], recursive, here, hereKno
   if (top && !top[2] && TOP_NAMES.has(top[3]) && top[1] !== "HOME") return say(raw, "The target starts with a shell expansion this check cannot read and ends in a top-level directory name: if the expansion is empty, this removes '/" + top[3] + "'.", prog, LITERAL_THEN);
   // WHERE IT IS: ~ and $HOME are the home folder; a trailing substitution counts as empty ("rm -rf ~/$(cmd)": the home
   // folder); a relative target counts from where the command is.
-  let path = text.replace(/^\$\{?HOME\}?(?=\/|$)/, homeDir);
+  // (A device-prefixed drive path, \\?\C:\x or \??\C:\x, is that drive's path, in Git Bash's spelling /c/x, so a drive's
+  // root or a folder at its top is seen for what it is: coder-winpath.mjs, 2026-12-19.)
+  let path = (deviceDriveMsys(text) || text).replace(/^\$\{?HOME\}?(?=\/|$)/, homeDir);
   if (a.tilde) path = path.replace(/^~(?=\/|$)/, homeDir);
   // (Only a TRAILING one: a target that starts with a substitution and goes on, "$(pwd)/dist", is an expansion this check
   // cannot read, not flagged, as Claude Code's list has it. L-machine-27.)

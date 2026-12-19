@@ -16,6 +16,7 @@ import { tmpdir, homedir } from "node:os";
 import { spawn } from "node:child_process";
 import { psParseRequest, PS_PARSE_TIMEOUT_MS, PS_PARSE_TRIES } from "./coder-psparse.mjs";
 import { grepTool, globTool } from "./coder-search.mjs";
+import { plainWinPath } from "./coder-winpath.mjs";
 import { secretsIn, memorySecretsRefused } from "./coder-secretscan.mjs";
 import { lookup as lookupCb } from "node:dns";
 import http from "node:http";
@@ -99,7 +100,8 @@ export const nulPathName = (tool) => CC_PATH_NAME[tool] || (tool ? tool + " path
  * the project, " a.txt" a file whose name starts with a space). Coder's machine runs this script with the AI's own home.
  */
 export function toolPath(p) {
-  const n = String(p ?? "").trim();
+  // (A device-prefixed drive path, \\?\C:\x, as the plain drive path: coder-winpath.mjs, 2026-12-19.)
+  const n = plainWinPath(String(p ?? "").trim());
   if (!n) return BASE;
   const home = process.env.HOME || homedir();
   if (n === "~") return home;
@@ -2092,7 +2094,10 @@ function viaProxy(url) {
  */
 export async function toolWebFetch(args, request = null) {
   const { fetchPage } = await import("./coder-webfetch.mjs");
-  return fetchPage(args || {}, { isPrivate: privateAddress, lookup: safeLookup, proxy: process.env.CODER_NET_LIMITED === "1" ? String(process.env.HTTPS_PROXY || "") : "", scratch: SCRATCH, ...(typeof request === "function" ? { request } : {}) });
+  // (allow_domains: the person's WebFetch(domain:…) allow rules, put in by Coder's loop, never by the model: they let a site on
+  // the blocked list through, coder-webfetch.mjs blockedFetchHost.)
+  const a = args || {};
+  return fetchPage(a, { allowDomains: Array.isArray(a.allow_domains) ? a.allow_domains.filter((d) => typeof d === "string").slice(0, 200) : [], isPrivate: privateAddress, lookup: safeLookup, proxy: process.env.CODER_NET_LIMITED === "1" ? String(process.env.HTTPS_PROXY || "") : "", scratch: SCRATCH, ...(typeof request === "function" ? { request } : {}) });
 }
 
 /**
@@ -2903,6 +2908,7 @@ export const errorLine = (e) => { const m = String((e && e.message) || e); retur
 export const TITLE_BYTES = 65_536, TITLE_MS = 5_000, TITLE_HOPS = 5;
 export async function toolPageTitles({ urls = [] } = {}, { get = null } = {}) {
   const { titleOf, TITLES_MAX } = await import("./coder-websearch.mjs");
+  const { blockedFetchHost } = await import("./coder-webfetch.mjs");
   const list = (Array.isArray(urls) ? urls : []).filter((u) => typeof u === "string" && /^https?:\/\/\S+$/i.test(u) && u.length <= 2048).slice(0, TITLES_MAX);
   // (A page that moves (http to https, a bare host to www, a short link) is followed, at most TITLE_HOPS times: live test of
   // the parameters tab, 2026-11-24, most links kept their address as their title, since a redirect was taken as no title.)
@@ -2910,6 +2916,8 @@ export async function toolPageTitles({ urls = [] } = {}, { get = null } = {}) {
     let u;
     try { u = new URL(url); } catch { return done(""); }
     if (!/^https?:$/.test(u.protocol)) return done("");
+    // (A site on the blocked list is not opened for its title, nor followed to on a redirect: coder-webfetch.mjs.)
+    if (blockedFetchHost(u.hostname)) return done("");
     let over = false, req = null;
     const timer = setTimeout(() => { over = true; try { if (req) req.destroy(); } catch { /* gone */ } done(""); }, TITLE_MS);
     const finish = (t) => { if (over) return; over = true; clearTimeout(timer); try { if (req) req.destroy(); } catch { /* gone */ } done(t); };

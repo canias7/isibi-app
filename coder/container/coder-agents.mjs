@@ -1,4 +1,5 @@
 import { chatRows } from "./coder-chatmsg.mjs";
+import { SUBAGENT_UNTRUSTED_RULE } from "./coder-untrusted.mjs";
 // CLAUDE CODE'S AGENT, SUBAGENTHANDBACK, LISTAGENTS, SENDMESSAGE AND WORKFLOW TOOLS FOR CODER (2026-11-23).
 //
 // Claude Code's tools reference: Agent "Spawns a subagent with its own context window to handle a task"; SubagentHandback
@@ -643,6 +644,7 @@ export const SUBAGENT_SYSTEM = `You are an agent for Coder, the owner's AI codin
 - Your commands always start in the project's folder (or your worktree): a cd never carries over to your next command, nor to the chat's, so use full paths or cd within the one command.
 - Never ask the owner questions: you can't talk to them. A step that needs their OK shows them its approval card, as Coder's own steps do, and waits for their answer; if they say no, don't try it another way: say so in your report.
 - ${NO_REDELEGATE}
+${SUBAGENT_UNTRUSTED_RULE}
 ${HANDBACK_LINE}`;
 
 /** What every custom agent is told after its own instructions. */

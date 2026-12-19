@@ -7,7 +7,9 @@
 //     effort: Low, Medium, High, Extra high), "App access" (None, Limited, Full: three switches, one on; Limited's apps and
 //     Full's never-these apps as one row of real icons, ✕ to remove, + to add from the computer's apps), "Permissions" (the
 //     Mac's Screen Recording, Accessibility and Microphone; on Windows the microphone only).
-//   - PROFILE: the picture, name and email; Name (a box to change it), Photo (Change photo, Remove photo), Plan, Sign out.
+//   - PROFILE: the picture, name and email; Name (a box to change it), Photo (Change photo, Remove photo), Plan, Sign out, and
+//     Delete account in a soft red (2026-12-19): its box asks "Delete your account?", and its red Delete button works only
+//     with DELETE typed (account.js deleteAccount; the app then signs out everywhere and the card says the account was deleted).
 (function () {
   "use strict";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -27,6 +29,11 @@
   const ICONS_AT_ONCE = 40;
   /** A picture chosen for the profile: at most this big before it is made small in Coder's page. */
   const PHOTO_MAX = 8 * 1024 * 1024;
+  /** Delete account's box (owner, 2026-12-19). */
+  const DEL_WORD = "DELETE";
+  const DEL_TEXT = "This removes your chats, settings, memory, connectors and plugins from Go Farther. Files on your computer aren\u2019t touched. This can\u2019t be undone.";
+  /** Whether what is typed lets Delete go: exactly DELETE (spaces around it don't count). */
+  const delReady = (v) => String(v == null ? "" : v).trim() === DEL_WORD;
 
   function make(ctx) {
     const S = ctx.S, app = ctx.app;
@@ -39,6 +46,7 @@
       all: null, // (the computer's apps for the + list)
       q: "", // (the + list's search)
       name: null, // (the name being typed)
+      del: "", // (what is typed in Delete account's box)
       err: "",
       busy: "",
     };
@@ -176,7 +184,8 @@
         (p ? tab('data-sub="name" aria-haspopup="true"', '<span class="nm">Name</span><span class="v">' + esc(p.name) + " " + GT + "</span>", S.sub === "name") +
           tab('data-sub="photo" aria-haspopup="true"', '<span class="nm">Photo</span><span class="v">' + GT + "</span>", S.sub === "photo") +
           tab('data-sub=""', '<span class="nm">Plan</span><span class="v">' + esc(p.plan || PLAN) + "</span>") +
-          tab('data-sub="" data-signout', '<span class="nm so">' + (P.busy === "out" ? "Signing out\u2026" : "Sign out") + "</span>") : "") + "</div>";
+          tab('data-sub="" data-signout', '<span class="nm so">' + (P.busy === "out" ? "Signing out\u2026" : "Sign out") + "</span>") +
+          tab('data-sub="delacct" data-delacct aria-haspopup="dialog"', '<span class="nm so">Delete account</span>', S.sub === "delacct") : "") + "</div>";
       let two = "";
       if (p && S.sub === "name") two = '<div class="rp sub fbox namebox" data-panel="name" data-lv="2" data-dy="-6"><label class="lb" for="vpName">Your name</label>' +
         '<input type="text" id="vpName" class="in" data-pname data-keep="pname" maxlength="40" autocomplete="name" spellcheck="false" value="' + esc(P.name != null ? P.name : p.name) + '">' +
@@ -187,6 +196,16 @@
         (p.photo ? '<div class="it" role="button" tabindex="0" data-prmphoto>' + (P.busy === "rm" ? "Removing\u2026" : "Remove photo") + "</div>" : "") +
         (P.err ? '<div class="err" role="alert">' + esc(P.err) + "</div>" : "") +
         '<input type="file" data-pfile accept="image/jpeg,image/png,image/webp" hidden></div>';
+      if (p && S.sub === "delacct") {
+        const busy = P.busy === "del";
+        two = '<div class="rp sub fbox delbox" data-panel="delacct" data-lv="2" data-dy="-118" role="dialog" aria-label="Delete your account">' +
+          '<div class="dt">Delete your account?</div><p class="dx">' + esc(DEL_TEXT) + "</p>" +
+          '<label class="lb" for="vpDel">Type DELETE to confirm</label>' +
+          '<input type="text" id="vpDel" class="in" data-pdel data-keep="pdel" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" value="' + esc(P.del) + '"' + (busy ? " disabled" : "") + ">" +
+          (P.err ? '<div class="err" role="alert">' + esc(P.err) + "</div>" : "") +
+          '<div class="dr"><button type="button" class="bt gh" data-pdelno' + (busy ? " disabled" : "") + ">Cancel</button>" +
+          '<button type="button" class="bt rd" data-pdelgo' + (busy || !delReady(P.del) ? " disabled" : "") + ">" + (busy ? "Deleting\u2026" : "Delete") + "</button></div></div>";
+      }
       return one + two;
     }
     function panel(id) { return id === "screen" ? screenPanel() : id === "profile" ? profilePanel() : ""; }
@@ -256,6 +275,17 @@
       if (r && r.ok) { P.prof = { ...P.prof, photo: "" }; S.sub = ""; } else P.err = (r && r.error) || "The photo could not be removed.";
       ctx.redraw();
     }
+    /** Delete account's red button: only with DELETE typed. Done, the app signs out everywhere (main.js) and the card comes back
+     *  saying the account was deleted; this panel is closed. */
+    async function deleteAccount() {
+      if (P.busy === "del" || !delReady(P.del)) return;
+      P.busy = "del"; P.err = ""; ctx.redraw();
+      const r = app && app.account && app.account.deleteAccount ? await app.account.deleteAccount(DEL_WORD).catch(() => null) : null;
+      P.busy = "";
+      if (r && r.ok) { P.prof = null; P.del = ""; S.pin = ""; S.hov = ""; S.sub = ""; }
+      else P.err = (r && r.error) || "The account could not be deleted. Try again.";
+      ctx.redraw();
+    }
     /** A click in one of these panels: done here (true), or left to the overlay (false). */
     function click(el, e) {
       let x;
@@ -283,6 +313,9 @@
         Promise.resolve(app && app.account && app.account.signOut ? app.account.signOut() : null).catch(() => null).then((r) => { P.busy = ""; if (r !== null && r !== undefined && !(r && r.error)) { P.prof = null; S.pin = ""; S.hov = ""; S.sub = ""; } ctx.redraw(); });
         return true;
       }
+      if (el.closest("#rail [data-pdelgo]")) { deleteAccount(); return true; }
+      if (el.closest("#rail [data-pdelno]")) { if (P.busy !== "del") { P.del = ""; P.err = ""; S.sub = ""; ctx.redraw(); } return true; }
+      if (el.closest("#rail [data-pdel]")) return true;
       if (el.closest("#rail .fbox")) return true; // (inside a box: nothing else)
       return false;
     }
@@ -298,12 +331,18 @@
       const t = e.target;
       if (t.matches && t.matches("[data-appq]")) { P.q = t.value; const l = document.querySelector("#rail .plist"); if (l) { l.innerHTML = pickerRows(listOf(S.sub2)); l.scrollTop = 0; } return true; }
       if (t.matches && t.matches("[data-pname]")) { P.name = t.value; return true; }
+      if (t.matches && t.matches("[data-pdel]")) {
+        P.del = t.value; if (P.err) { P.err = ""; const er = document.querySelector("#rail .delbox .err"); if (er) er.remove(); }
+        const go = document.querySelector("#rail [data-pdelgo]"); if (go) go.disabled = P.busy === "del" || !delReady(P.del);
+        return true;
+      }
       return false;
     }
     function change(e) { if (e.target.matches && e.target.matches("[data-pfile]")) { const f = e.target.files && e.target.files[0]; e.target.value = ""; setPhoto(f); return true; } return false; }
     function key(e) {
       const t = e.target;
       if (e.key === "Enter" && t.matches && t.matches("[data-pname]")) { e.preventDefault(); saveName(); return true; }
+      if (e.key === "Enter" && t.matches && t.matches("[data-pdel]")) { e.preventDefault(); deleteAccount(); return true; }
       if (e.key === "Enter" && t.matches && t.matches("[data-addname], [data-pickapp], [data-pphoto], [data-prmphoto]")) { e.preventDefault(); t.click(); return true; }
       return false;
     }
@@ -316,8 +355,8 @@
       return true;
     }
     /** Closed (Esc, or another menu): the deeper boxes and the typing are forgotten. */
-    function closed() { S.sub2 = ""; S.picker = false; P.q = ""; P.name = null; P.err = ""; }
+    function closed() { S.sub2 = ""; S.picker = false; P.q = ""; P.name = null; P.del = ""; P.err = ""; }
     return { panel, avatar, opened, shown, click, input, change, key, wheel, closed, loadScreen, loadProfile, EFFORTS };
   }
-  window.VoicePanels = { make, EFFORTS, PLAN };
+  window.VoicePanels = { make, EFFORTS, PLAN, DEL_TEXT, delReady };
 })();
