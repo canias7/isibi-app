@@ -6334,8 +6334,17 @@
     // back"): the sender's name opens the sending chat, while that chat is still in the list; plain text once it is gone.)
     const from = !plain && typeof e.chat === 'string' && e.chat && (S.projects || []).some((q) => q.id === e.chat && !q.removing) ? e.chat : '';
     const nameHTML = from ? '<button type="button" class="cd-peer-n cd-peer-link" data-peer-chat="' + esc(from) + '" title="Open the chat “' + esc(who) + '”">' + esc(who) + '</button>' : '<span class="cd-peer-n">' + esc(who) + '</span>';
-    return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '">' + nameHTML + '<span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(String(e.text || '')) + '</div>' +
+    // (THE PERSON'S OWN WORDS under the voice's message, 2026-12-19, desktop voice-logic.js addPersonWords: the voice's words in
+    // the bubble, then theirs folded under "Your words, as heard"; Coder itself reads both.)
+    const vh = e.kind === 'voice' ? voiceHeardOf(e.text) : { text: String(e.text || ''), heard: '' };
+    return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '">' + nameHTML + '<span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(vh.text) + (vh.heard ? '<details class="cd-peer-heard"><summary>Your words, as heard</summary>' + esc(vh.heard) + '</details>' : '') + '</div>' +
       (plain ? '' : '<div class="cd-meta cd-meta-p"><span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>' + (e.kind === 'voice' ? '<span class="cd-peer-av cd-peer-av-voice" aria-hidden="true">' + voiceBadge() + '</span>' : window.coderMarkHTML ? '<span class="cd-peer-av" aria-hidden="true">' + window.coderMarkHTML(30) + '</span>' : '')) + '</div>';
+  }
+  /** A voice message split into the voice's words and the person's own (the marked block at its end), or no words of theirs. */
+  const VOICE_HEARD = "\n\n(The person's own words, as heard: ";
+  function voiceHeardOf(t) {
+    const s = String(t || ''), i = s.indexOf(VOICE_HEARD);
+    return i < 0 || !s.endsWith(')') ? { text: s, heard: '' } : { text: s.slice(0, i), heard: s.slice(i + VOICE_HEARD.length, -1) };
   }
   /** The voice's badge: a black circle with a small white sound wave, as the voice's bubble draws it. */
   function voiceBadge() { return '<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="15" fill="#111"/><g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 13v4M12 10.5v9M15 8.5v13M18 10.5v9M21 13v4"/></g></svg>'; }
@@ -14449,6 +14458,9 @@
   async function vmDo(c) {
     const a = (c && c.args) || {};
     const op = String((c && c.op) || '');
+    // (The screen helper's model calls, 2026-12-19 (desktop/screen-agent.js): the sign-in goes to the desktop app's own process,
+    //  as a local chat's start sends it; never to the voice window.)
+    if (op === 'auth') return authPair();
     if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
     if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
     if (op === 'list') return { chats: vmChats().map((x) => vmState(x.id)), open: S.project && S.project.where === 'local' ? S.project.id : '' };

@@ -4023,7 +4023,18 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   `makeTranscriptStore`), and on close only a short summary is added to past talks (`voice-past.json`) for the next
   connection. There is no page op `card` any more; a `local-save` with `note: true` (from an app not yet updated) writes
   nothing, and a `voicechat` event an earlier build saved is not shown.
-- **xAI features used:** `audio.input.transcription.keyterms` (chat titles, "Coder", folder and repo names; at most 100 of 50
+- **Keyterms** (2026-12-19, `voice-terms.js`): a short base list always first (Go Farther, Coder, chat, voice, Screen control
+  and common coding words), then the chat talked in and its folder, then terms learned per person and kept only on the
+  computer (`userData/voice-terms.json`, each with a count and last-used time): chat titles, folder and repo names, file names
+  of the open chat's folder (top level and recently changed files, at most 30), computer control's Limited apps and the apps
+  it opened, names/CamelCase/identifiers said in at least 2 of the person's lines, and corrections ("no, I said X", "not Y, X",
+  boosted). Ranked by `log2(1+count) + 3·0.5^(age in weeks) + boost`; titles and folders count once a day. Rebuilt on each
+  connection and chat switch (`voiceTerms` in `main.js`).
+- **The person's own words to Coder** (2026-12-19): with `send_to_chat` and `start_chat` the overlay passes what the person
+  said in that chat since the voice last sent to it (`personWords`, at most 2000 characters); `voice-tools.js` adds it under
+  the voice's message as "(The person's own words, as heard: …)" (`addPersonWords`; left out when it says the same). The
+  chat shows it folded under the voice's bubble ("Your words, as heard", `voiceHeardOf` in `coder.js`); Coder reads both.
+- **xAI features used:** `audio.input.transcription.keyterms` (see Keyterms above; at most 100 of 50
   characters), `turn_detection.idle_timeout_ms` (the one check-in), `replace` (pronunciation), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
   otherwise our own summary of past talks), `force_message`. Approvals stay spoken, never shown.
 - **Talked over** (2026-12-18, the way OpenAI's Realtime API and Gemini Live do it; xAI's line is OpenAI-Realtime compatible).
@@ -4106,6 +4117,35 @@ on GitHub's real Mac and Windows: the test buttons' suite "rules" (`desktop/test
   pause. The overlay sends `heardAt` (when it last heard the person finish speaking, ms on this computer's clock) with each
   `voice:tool` call; main.js hands it to `makeVoiceComputer` as `personSpokeAt`. The voice's stop ends when the person speaks
   to it again, or with Resume on the tag.
+
+## The voice's screen helper (desktop app, 2026-12-19)
+
+The voice (Grok Voice) doesn't see the screen. For a task on the screen it calls `do_on_screen(task)`, and
+`desktop/screen-agent.js` runs a helper agent in the app's main process on Grok 4.7, which takes pictures:
+
+- Its steps (look, list_elements, click, double_click, right_click, type, key, scroll, drag, open_app, wait) go through the same
+  `makeComputer` controller as the voice's own tools, as the caller `"voice"`: App access, the blocked apps, the terminal rule,
+  the countdown, the mouse pause, Esc twice and the tag apply unchanged. Each look's frame goes to the model as an image (the two
+  newest are kept in its talk). It ends with `finish(summary)`, or stops to `ask_person(question)`.
+- Its model calls go to the Worker's local route, `POST /api/coder/model`, with the page's sign-in (the voice bridge's `auth`
+  ask, `authPair()` in `public/coder.js`) and the desktop credential (`local.js`), as the pseudo chat `voice-screen`
+  (`VOICE_SCREEN_CHAT` in `src/coder-local.mjs`: it skips only the chat-record check; the model list, the day's count and the
+  rest stay). `reasoning.effort` is the setting's effort.
+- Limits: 40 steps (`STEP_MAX`) and 10 minutes of its own running time (`TIME_MAX_MS`); then it stops and says so. One task at
+  a time. `stop_screen_task` (or quitting the app, or computer control set to None) stops it, cutting off a model call.
+- Stops for the person: an "Allow?" (it returns `{ needs: "allow", app, question }`; the voice asks out loud, the answer goes
+  through `allow_app` with the `heardAt` proof, then `continue_screen_task` does the same step again), its own question
+  (`continue_screen_task({ answer })`, counted only when the person spoke after it), or the person taking the mouse
+  (`resume_computer`, then `continue_screen_task`).
+- Its news reaches the voice through `toVoice("voice:report", …)` as reports of kind `"screen"` (`screen`: progress, needs,
+  done, failed, stopped, limit; progress at most every 12 s); `voice-logic.js` `retell` turns them into the voice's
+  instructions. Coder's own reports are unchanged.
+- Its setting, `{ model: "grok-4.7", effort: "medium" }` by default (efforts low, medium, high, xhigh), is kept in
+  `screen-helper.json` in the app's data folder, read and saved by the voice window only (`voice:screenHelper`,
+  `voice:setScreenHelper`; `voiceApp.screenHelper()` / `setScreenHelper()` in `voice-preload.js`), for the Model tab of Screen
+  control's panel (not built yet).
+- Tests: `desktop/test/screen-agent-1219.test.mjs` (fakes for the model and the system helper; any real fetch fails),
+  `test/voice-screen-1219.test.mjs` (the Worker's side).
 
 ## Voice dictation (Workers AI)
 

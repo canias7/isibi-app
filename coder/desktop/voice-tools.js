@@ -23,6 +23,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { VOICE_COMPUTER_NAMES } = require("./computer-tools");
+const { SCREEN_TOOL_NAMES } = require("./screen-agent");
+const { addPersonWords } = require("./voice-logic");
 
 /** Coder's own tool names the voice's would clash with (coder/container: coder-agents.mjs, coder-tools.mjs). */
 const CODER_CLASHES = ["stop_chat", "read_chat", "rename_chat", "Read", "Grep", "Glob"];
@@ -262,10 +264,11 @@ function memoryText(memo, folder, max = 1500) {
  * The voice's tool calls. `target()` is the picked chat's id ("" for New chat); `app(name, args)` does switch_chat, mute_chat
  * and change_settings; `match(q)` matches a name on the chats' titles (voice-board.js matchChat).
  */
-function makeVoiceTools({ page, looks, memory = null, match = null, computer = null, target = () => "", app = null, coderOff = () => false }) {
+function makeVoiceTools({ page, looks, memory = null, match = null, computer = null, screen = null, target = () => "", app = null, coderOff = () => false }) {
   const OPS = { start_chat: "start", send_to_chat: "send", stop_chat2: "stop", rename_chat2: "rename", list_chats: "list", read_chat2: "read", answer_approval: "answer", approve_plan: "plan", open_chat: "open" };
   return {
-    async run(name, argsText) {
+    /** `extra.words`: the person's own words since the voice last sent to the chat (the overlay's), for send_to_chat and start_chat. */
+    async run(name, argsText, extra = {}) {
       let args = {};
       try { args = typeof argsText === "string" && argsText ? JSON.parse(argsText) : argsText && typeof argsText === "object" ? argsText : {}; } catch { return JSON.stringify({ error: "The tool's arguments weren't valid JSON." }); }
       if (!args || typeof args !== "object" || Array.isArray(args)) args = {};
@@ -274,6 +277,8 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
         if (name === "stop_updates") return JSON.stringify({ ok: true });
         if (LOCAL_TOOLS.has(name)) return JSON.stringify(looks[name](args)).slice(0, 12000);
         // (COMPUTER CONTROL, 2026-12-17: computer-tools.js, answered by computer-run.js as the caller "voice".)
+        // (THE SCREEN HELPER, 2026-12-19: screen-agent.js, a model that sees the screen, working through the same computer control.)
+        if (SCREEN_TOOL_NAMES.includes(name)) return typeof screen === "function" ? String(await screen(name, args)) : JSON.stringify({ error: "Computer control is off. The person can turn it on in Screen control." });
         if (VOICE_COMPUTER_NAMES.includes(name)) return typeof computer === "function" ? String(await computer(name, args)) : JSON.stringify({ error: "Computer control is off. The person can turn it on in Settings, General, Computer control." });
         if (MEMORY_TOOLS.has(name)) return JSON.stringify(memory ? memory[name](args) : { error: "Memory isn't available." }).slice(0, 12000);
         if (NEEDS_CODER.has(name) && coderOff()) return JSON.stringify({ error: CODER_OFF, coderOff: true });
@@ -297,6 +302,10 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
             args = { ...args, chat: cur };
           }
           if (name === "read_chat2" && !args.chat) { if (!cur) return JSON.stringify({ error: "You are talking in New chat. Name a chat to read." }); args.chat = cur; }
+          // (THE PERSON'S OWN WORDS, 2026-12-19: added under the voice's message, marked, unless they say the same thing.)
+          const words = extra && typeof extra.words === "string" ? extra.words : "";
+          if (words && name === "send_to_chat") args = { ...args, text: addPersonWords(String(args.text || ""), words) };
+          if (words && name === "start_chat") args = { ...args, request: addPersonWords(String(args.request || ""), words) };
           const r = await page(OPS[name], args);
           // (NOT DONE YET, 2026-12-18, the owner's Mac: a second after send_to_chat the voice said "There it is. Two lines down
           //  now", before Coder had typed anything. A request handed on is only sent: the result says so.)
