@@ -26,6 +26,26 @@ submodule comes over file:// no longer installs (the reference app refuses those
 Tests: test/plugin-git-lockdown-1219.test.mjs (PGL1-PGL9) and the updated plugins-core-1209 test. No live test yet: it needs
 the desktop app with a build that has this change.
 
+## 2026-12-19: Six more safety rules copied from Claude Code (tested before and after)
+
+Each was first tried on Coder's own code; all six showed the gap, so each was fixed the way Claude Code does it and tried again.
+- **Mac's hidden paths** (/.vol/<number>/<number>, /.nofollow/…, /.resolve/…): they can reach any file under another name, or a
+  network drive. Before: `cat /.vol/…` ran in Auto with no card, and reads went through. Now a command that names one asks
+  in every mode; Read, Grep and Glob treat it like a network path (asked first, nothing looked up before your yes); following
+  links stops at one.
+- **Windows shortcuts**: a command that writes, moves or deletes a `.lnk` file now asks in every mode, whatever Always allow
+  says (before: it ran). Reading one is still fine.
+- **Downloads marked as downloaded (Mac)**: a file the web fetch saves (a PDF, a picture) now gets the Mac's "downloaded from
+  the internet" mark, so the Mac checks it before it opens. Only on a Mac.
+- **find with both -prune and -delete**: refused outright in every mode, in Claude Code's words ("-prune does nothing with
+  -delete … Nothing was deleted"), because -delete empties the folder -prune was meant to keep. Before: it asked, or in Auto
+  went to the checker. It is also refused if built while it runs.
+- **Fewer needless questions**: `git -C sub log` now counts under your allow rule `Bash(git log:*)`; `awk '{print $1}' file`
+  runs without asking. awk that could write or run something (`system()`, `print > file`, `-i inplace`, `-f`) still asks.
+- **Linux, with the environment scrub on**: commands now run in their own process space, so they can't read another
+  program's settings (and keys) through /proc. Only where Linux allows it without admin rights; otherwise nothing changes.
+Tests: `safety-more-1219`.
+
 ## 2026-12-19: Settings, Activity: what Coder did and who decided
 
 A new page in Settings, under General: **Activity**. It lists what Coder did in your chats on this computer, newest first:
@@ -80,7 +100,10 @@ Each was tried first by running Coder's real check, then fixed the way Claude Co
 6. **Windows spellings.** `/C/Users/Dev`, `/c/USERS/dev`, the short name `DEV~1`, `PROGRA~1`, `/c/Windows`, `C:/Windows`,
    `C:\Windows` and `C:/` were not caught; nor was the home folder when Windows gives it as `C:\Users\dev`. Now each is read
    the way Git Bash reads it, letters in any case and short names included, and Windows, Program Files, ProgramData and Users
-   count as system folders. (2.1.84, 2.1.292, 2.1.296.)
+   count as system folders. (2.1.84, 2.1.292, 2.1.296.) Also: in a command, `C:\Windows\x` was read as a file inside the
+   project, so `cat 'C:\Windows\x'` ran without asking in Manual and `echo > 'C:\Windows\x'` in Accept edits; now a drive path
+   is that place on the drive, outside the project, and asks. PowerShell's `Remove-Item C:\Windows` (or `C:\`, `C:\PROGRA~1`) is
+   now refused like `rm -rf /`.
 7. **Auto sets aside more broad allow rules:** `Bash(npm@10 run *)`, `pnpm exec`, `yarn exec`, `bun exec`, `npm x`, and
    wildcard rules on a Windows backslash path such as `Bash(C:\tools\x.exe *)`. Kept, as Claude Code keeps them:
    `PowerShell(.\scripts\build.ps1 *)` (Claude Code put these back), `uvx` and `pipx run` (not on its list). (2.1.327.)

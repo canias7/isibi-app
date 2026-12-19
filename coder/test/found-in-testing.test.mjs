@@ -1490,7 +1490,8 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   // (And "Scheduled tasks", 2026-12-15: sched-1215.)
   // (And "Voice mode", the owner's one-chat-at-a-time design of 2026-12-17: voicechat-1217.)
   // (And "Computer control", its rules and numbers for people, 2026-12-19: computer-rules-1219.)
-  assert.deepEqual(sections, ["read", "write", "edit", "bash", "connectors", "tool-search", "other-chats", "styles", "scheduled", "readonly", "voice", "computer-control"]); // (readonly: read-only commands, on the branch 2026-12-19) (styles: output styles, 2026-12-15)
+  // (And "/security-scan", "Read only" and "Data on this computer", 2026-12-19.)
+  assert.deepEqual(sections, ["read", "write", "edit", "bash", "connectors", "tool-search", "other-chats", "styles", "security-scan", "scheduled", "readonly", "voice", "computer-control", "local-data"]); // (readonly: read-only commands, on the branch 2026-12-19) (styles: output styles, 2026-12-15)
   for (const other of ["Grep", "Glob", "Web fetch", "Testing", "Next"]) assert.ok(!new RegExp("<h[1-3][^>]*>" + other + "\\b").test(page) && !page.includes(">" + other + "</a>") && !page.includes(">" + other + "</span>"), other + " is not on the page yet");
   // Plain HTML and CSS, its links all go somewhere.
   // (One script file of the page's own, the theme before first paint, 2026-12-18; nothing inline, which script-src 'self' would refuse.)

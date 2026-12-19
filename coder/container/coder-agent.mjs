@@ -30,7 +30,7 @@ const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
 import { winNetworkOrDevice, plainWinPath } from "./coder-winpath.mjs";
-import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder } from "./coder-bashcheck.mjs";
+import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
 import { createHash, randomUUID } from "node:crypto";
@@ -1032,13 +1032,17 @@ export const outsideTold = (tool, path) => "Coder requested permissions to " + (
  * on macOS and Linux a /net automount path): \\server\share, //server/share or /net/host/... Looking one up can contact the
  * computer it names, so Read, Grep and Glob always ask first.
  */
+/**
+ * (And macOS's /.vol, /.nofollow and /.resolve, Claude Code 2.1.281: they "can reach a network mount", and /.vol names a file by
+ * its number, so it is looked up only after the owner says yes: coder-bashcheck.mjs macKernelPath. 2026-12-19.)
+ */
 // (Windows' other spellings too, owner 2026-12-19, as Claude Code 2.1.233/2.1.234: the device prefixes \\?\UNC\, \\.\UNC\,
 // \??\UNC\ and //?/UNC/, WebDAV's host@SSL forms, and any device path that is not a drive path; coder-winpath.mjs.)
-export const networkPath = (p) => { const s = String(p ?? "").trim(); return winNetworkOrDevice(s) || /^\/net\/[^/]+/.test(s); };
+export const networkPath = (p) => { const s = String(p ?? "").trim(); return winNetworkOrDevice(s) || /^\/net\/[^/]+/.test(s) || macKernelPath(s, { glob: true }); };
 /** The value of a read, grep or glob call that names a network path (its path, file path, or a glob's pattern), or "". */
 export const networkPathOf = (tool, args) => { if (!args || typeof args !== "object" || !(tool === "read" || tool === "grep" || tool === "glob")) return ""; for (const v of [args.path, args.file_path, tool === "glob" ? args.pattern : undefined]) if (typeof v === "string" && networkPath(v)) return v.trim(); return ""; };
 /** The card's line for a network path (the outside card, its own words). */
-export const networkWhy = (tool, path) => "Coder wants to " + (tool === "read" ? "read" : "search") + " " + path + ", which is a network path. Looking it up can contact the computer it names.";
+export const networkWhy = (tool, path) => "Coder wants to " + (tool === "read" ? "read" : "search") + " " + path + (macKernelPath(path) ? ", a macOS /.vol, /.nofollow or /.resolve path. It can reach any file under another name, or a network mount." : ", which is a network path. Looking it up can contact the computer it names.");
 export const READ_BLOCKED = (path, dirs) => "error: " + path + " is outside " + (Array.isArray(dirs) ? dirs : []).filter((x) => typeof x === "string" && x).join(", ") + "; the CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES setting blocks reads outside the working directories. Ask the owner to add the directory with /add-dir, or to remove that setting.";
 /**
  * The file tools' refusals under the write block (Bash docs pass 6, the owner, 2026-11-10: "yea do all of them"; Claude Code
@@ -8069,6 +8073,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // owner's own, as in Claude Code on their computer, and a local chat has no GitHub tools, so gh is how a PR is made.
         const ghWrite = c.ps || onLocal ? "" : ghWriteBlocked(command);
         if (ghWrite) { refuse(ghWrite); continue; }
+        // A find WITH BOTH -prune AND -delete (Claude Code 2.1.353): -delete empties the folder -prune was meant to keep, so it
+        // is refused outright, in every mode, in Claude Code's words (2026-12-19).
+        const findPD = c.ps ? "" : findPruneDelete(command);
+        if (findPD) { refuse(findPD); continue; }
         const where0 = typeof deps.here === "function" ? String(deps.here() || "") : "";
         // THE SAME COMMAND, STILL RUNNING where its timeout moved it (Claude Code: "Not started: this same command, in this
         // directory, was moved to the background and has been running for …").
