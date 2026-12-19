@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Coder's updates stay forced for now
+
+Claude Code lets people pick Latest or Stable updates, or stay on a version. While Coder is in testing, everyone keeps
+getting the newest agent code at once (it must carry our signature). A "Stable" choice is kept in
+`docs/future-changes.md` for when there are real users. Nothing in the app changed.
+
 ## 2026-12-19: Trusted devices for Remote Control, skipped for now (your words: "Skip remote control for now")
 
 Claude Code makes a new phone be allowed before it can steer a chat, with a Devices list and "Log out of all devices".
