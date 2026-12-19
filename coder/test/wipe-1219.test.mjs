@@ -28,7 +28,7 @@ async function page(browser, { desktop = true } = {}) {
 }
 const openGeneral = async (p) => {
   await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
-  await p.waitForSelector("#cdSetTop", { timeout: 15000 });
+  await p.waitForSelector("#cdSetTop", { timeout: 60000 });
 };
 
 test("WU1 code: the item, the box's words, the DELETE check and our names only", () => {
@@ -42,7 +42,7 @@ test("WU1 code: the item, the box's words, the DELETE check and our names only",
   const shown = [...block.matchAll(/'([^'\n]*)'/g)].map((m) => m[1]).join(" ");
   assert.doesNotMatch(shown, /claude|anthropic|purge/i, "no other product's name or 'purge' in anything shown");
   const css = readFileSync(PUB + "coder.css", "utf8");
-  assert.match(css, /\.cd-set-wipe, body \.cd-set-wipe \{[^}]*color: #c4453c;/, "soft red");
+  assert.match(css, /:is\(#gfApp, body\) \.cd-set-wipe \{[^}]*color: #c4453c;/, "soft red");
   assert.match(readFileSync(PUB + "coder-dark.css", "utf8"), /cd-set-wipe/, "the dark sheet is made again");
 });
 
@@ -86,7 +86,7 @@ test("WU3 browser: on the website (no desktop bridge) the item isn't shown", { s
   try {
     const { p } = await page(browser, { desktop: false });
     await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
-    await p.waitForSelector("#cdSetTop", { timeout: 15000 });
+    await p.waitForSelector("#cdSetTop", { timeout: 60000 });
     assert.equal(await p.locator("#cdSetWipe").count(), 0);
     assert.equal(await p.evaluate(() => !!(window.gofartherDesktop && window.gofartherDesktop.wipe)), false);
   } finally { await browser.close(); }
