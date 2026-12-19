@@ -7464,6 +7464,27 @@
     for (let go = true; go;) { go = false; for (const p of PASTE_SENT.keys()) if (t.length > p.length && t.endsWith(p) && (t.endsWith('\n\n' + p) || t === p)) { pastes.unshift(p); t = t.slice(0, t.length - p.length).replace(/\n\n$/, ''); go = true; break; } else if (t === p) { pastes.unshift(p); t = ''; break; } }
     return { text: t, pastes };
   }
+  // HIDDEN CHARACTERS IN WHAT THE PERSON TYPES (2026-12-19; the reference app, 2.1.277 and 2.1.316: "invisible Unicode formatting and
+  // tag characters in a prompt are removed", "plain prompts now send cleaned on the first Enter, and commands still wait for
+  // review"): the box's text loses its zero-width, bidi, tag and other formatting characters before it is sent; the joiners
+  // U+200C and U+200D and the emoji variation selectors stay. A / command that had some is put back cleaned, to be checked and
+  // sent with Enter again. (The same rule as the agent's promptSafe in container/coder-tools.mjs, which cleans it again.)
+  const PROMPT_HIDDEN = /[\p{Cf}\p{DI}]/u, PROMPT_KEEP = new Set([0x200c, 0x200d, 0xfe0e, 0xfe0f]);
+  function promptClean(v) {
+    let out = '';
+    for (const ch of String(v == null ? '' : v)) if (PROMPT_KEEP.has(ch.codePointAt(0)) || !PROMPT_HIDDEN.test(ch)) out += ch;
+    return out;
+  }
+  function sendTyped(input, opts) {
+    const t = boxText(input && input.value), clean = promptClean(t);
+    if (clean !== t && /^\s*\//.test(clean)) {
+      if (input) { input.value = promptClean(input.value); S.draft = input.value; }
+      (S.pastes || []).forEach((x) => { x.text = promptClean(x.text); });
+      S.error = 'Hidden characters were taken out of this command. Check it, then press Enter again to send it.';
+      return draw();
+    }
+    return send(clean, opts);
+  }
   function boxText(v) {
     const t = String(v || ''), ps = (S.pastes || []).map((x) => x.text);
     ps.forEach((x) => { if (!PASTE_SENT.has(x)) PASTE_SENT.set(x, PASTE_SENT.size); });
@@ -17756,10 +17777,10 @@
         }
         // (Enter while Coder works queues the message; Ctrl+Enter, or ⌘+Enter, sends what is queued right away, as the reference app
         // Code's docs; with nothing running both send.)
-        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(boxText(input.value), e.ctrlKey || e.metaKey ? { now: true } : undefined); }
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTyped(input, e.ctrlKey || e.metaKey ? { now: true } : undefined); }
       });
     }
-    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); send(boxText(input && input.value)); });
+    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); sendTyped(input); });
   }
 
   // (Each page by its address: the sidebar's pages, opened again on reload and on back or forward.)

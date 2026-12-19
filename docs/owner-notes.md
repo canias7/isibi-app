@@ -9,6 +9,36 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Nine safety rules copied from Claude Code, each tried before and after
+
+Each was tried first by running Coder's real check, then fixed the way Claude Code's changelog says, then tried again. Tests in
+`coder/test/safety-rules-1219.test.mjs`.
+
+1. **A delete through xargs asks.** With an allow rule `Bash(rm *)`, `echo /etc/passwd | xargs rm` ran without asking (also
+   `xargs sed -i` under `Bash(sed *)`). Now a program that xargs runs is not covered by that program's own rule; a rule that
+   names xargs, `Bash(xargs rm *)`, still covers it. (Claude Code 2.1.347.)
+2. **A Read deny also covers folder-wide searches.** With `Read(./.env)` denied, `grep -r SECRET .`, `grep -R`, `rg`, `rg -uu`,
+   `git grep` and `git grep --untracked` ran without asking. Now a search through a whole folder asks when one of your Read
+   deny rules can reach a file inside it. `git blame --ignore-revs-file=.env` is now refused like `cat .env`. (2.1.259.)
+3. **`rm -rf $1`, `"$1"`, `"$@"`, `${1}`** now count as dangerous removals, unless the command gives `$1` a value. (2.1.261.)
+4. **macOS's `/private/etc`, `/private/var`, `/private/tmp` and `/private/home`** now count as system folders. (2.1.113.)
+5. **`rm -rf $PWD`, `"$PWD"`, `${PWD}` and `$OLDPWD`** now count as removing the working folder. (2.1.281, 2.1.330.)
+6. **Windows spellings.** `/C/Users/Dev`, `/c/USERS/dev`, the short name `DEV~1`, `PROGRA~1`, `/c/Windows`, `C:/Windows`,
+   `C:\Windows` and `C:/` were not caught; nor was the home folder when Windows gives it as `C:\Users\dev`. Now each is read
+   the way Git Bash reads it, letters in any case and short names included, and Windows, Program Files, ProgramData and Users
+   count as system folders. (2.1.84, 2.1.292, 2.1.296.)
+7. **Auto sets aside more broad allow rules:** `Bash(npm@10 run *)`, `pnpm exec`, `yarn exec`, `bun exec`, `npm x`, and
+   wildcard rules on a Windows backslash path such as `Bash(C:\tools\x.exe *)`. Kept, as Claude Code keeps them:
+   `PowerShell(.\scripts\build.ps1 *)` (Claude Code put these back), `uvx` and `pipx run` (not on its list). (2.1.327.)
+8. **A repository's security patterns can't freeze an edit.** A pattern like `(a|a)*b` in `.coder/security-patterns.json` got
+   past the check for slow patterns and took 9 seconds on 24 letters (more on longer text). Now the check catches it, and every
+   repository pattern runs with a half-second limit: one that runs longer is stopped and skipped from then on, with a note.
+9. **Hidden characters are taken out of what you type.** Zero-width, direction-changing and tag characters are removed from a
+   message before it is sent (joiners that Persian and Arabic need, and emoji selectors, stay). A / command that had some is
+   put back in the box cleaned, so you check it and press Enter again. Before, only memory was cleaned. (2.1.277, 2.1.316.)
+
+Not live-tested in the desktop app yet.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when
