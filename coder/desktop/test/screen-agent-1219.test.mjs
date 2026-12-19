@@ -256,12 +256,12 @@ test("SH11 the voice's tools: names that clash with nothing; routed by voice-too
   assert.match(VL.SCREEN_ON, /do_on_screen/);
 });
 
-test("SH12 the app's wiring: the tools only while computer control is on, the settings guarded to the voice window, stopped when voice mode closes", () => {
+test("SH12 the app's wiring: the tools only while computer control is on, the settings guarded to the voice window, stopped when the app quits", () => {
   const main = read("main.js"), pre = read("voice-preload.js");
   assert.match(main, /compSet\(\)\.get\(\)\.mode !== "none" \? \[\.\.\.VOICE_COMPUTER_DEFS, \.\.\.SA\.SCREEN_TOOL_DEFS\]/);
   assert.match(main, /ipcMain\.handle\("voice:screenHelper", voiceOnly\(/);
   assert.match(main, /ipcMain\.handle\("voice:setScreenHelper", voiceOnly\(/);
-  assert.match(main, /if \(screenAgentCtl\) screenAgentCtl\.stop\(\);\n\s+if \(compCtl\) compCtl\.forget\("voice"\);/);
+  assert.match(main, /app\.on\("before-quit", \(\) => \{ if \(screenAgentCtl\) screenAgentCtl\.stop\(\); \}\);/);
   assert.match(main, /screen: \(name, args\) => \(compSet\(\)\.get\(\)\.mode === "none" \?/);
   assert.match(main, /voicePage\.ask\("auth", \{\}\)/);
   assert.match(pre, /screenHelper: \(\) => ipcRenderer\.invoke\("voice:screenHelper"\)/);

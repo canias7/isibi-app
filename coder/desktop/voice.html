@@ -113,6 +113,28 @@ body.hid #right,body.hid #cp,body.hid #cm,body.hid #al,body.hid .stage,body.hid 
 body.hid .rail .rc{background:transparent;border-color:transparent;box-shadow:none;padding:0}
 body.hid .rail .rb.eye{background:rgba(10,10,10,.85);border:1px solid rgba(255,255,255,.18);box-shadow:0 0 14px rgba(0,0,0,.6);cursor:grab}
 body.hid .rail{transition:opacity .35s ease}
+/* THE VOICE VIEW IS THE APP (owner, 2026-12-19): one ✕ at the top right quits Go Farther. */
+.quit{position:fixed;top:16px;right:16px;z-index:6;opacity:0;transition:opacity .35s ease}
+body.on .quit{opacity:1}
+.quit svg{width:14px;height:14px}
+/* CODER'S LOGO (owner, 2026-12-19): a plain black rounded square with the white Coder mark, no ring, no label; a soft green glow
+   while Coder runs hidden (–), a soft light red one when it is off (✕). A click opens Coder; it can be dragged anywhere. */
+.clogo{position:fixed;z-index:4;width:48px;height:48px;border-radius:12px;background:#000;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;border:0;transition:box-shadow .3s ease}
+.clogo[hidden]{display:none}
+.clogo svg{width:30px;height:30px}
+.clogo.green{box-shadow:0 0 14px 3px rgba(74,222,128,.45),0 0 32px 8px rgba(74,222,128,.18)}
+.clogo.red{box-shadow:0 0 14px 3px rgba(252,165,165,.5),0 0 32px 8px rgba(252,165,165,.2)}
+body.dragging-logo .clogo{cursor:grabbing}
+/* Coder's window keeps its own look: the shading leaves a hole where it is. */
+body.chole .dark,body.chole .dark2,body.chole .darkl,body.chole .darkr{mask-image:linear-gradient(#000,#000),linear-gradient(#000,#000);mask-size:100% 100%,var(--cw) var(--ch);mask-position:0 0,var(--cx) var(--cy);mask-repeat:no-repeat;mask-composite:exclude}
+/* THE UPDATE ICON (owner, 2026-12-19): only while an update is there, downloading or ready; a small dot on it. */
+.rb.upd{position:relative}
+.rb.upd i{position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 6px rgba(74,222,128,.7)}
+.rp .uh{padding:9px 10px;color:#fff;white-space:nowrap}
+.rp .ub{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;cursor:pointer}
+.rp .ub:hover{background:rgba(255,255,255,.1)}
+.rp .ub.busy{cursor:default;color:rgba(255,255,255,.7)}.rp .ub.busy:hover{background:transparent}
+body.hid .quit,body.hid .clogo{visibility:hidden;opacity:0}
 .note{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);color:rgba(255,255,255,.55);font:500 12px inherit;white-space:nowrap}
 </style></head>
 <body>
@@ -128,6 +150,8 @@ body.hid .rail{transition:opacity .35s ease}
   <div class="ask" id="ask" data-hit hidden></div>
 </div>
 <div class="rail" id="rail" data-hit></div>
+<button type="button" class="pill icon quit" id="quit" data-hit data-quit title="Quit Go Farther" aria-label="Quit Go Farther"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<button type="button" class="clogo" id="clogo" data-hit hidden title="Open Coder" aria-label="Open Coder"><svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M30 34L14 50l16 16"/><path d="M42 70l16-40"/><path d="M66 70h20"/></svg></button>
 <div class="stage" id="stage">
   <div class="side l" id="left" data-hit></div>
   <div class="wave" id="wave" aria-hidden="true"></div>
@@ -135,5 +159,6 @@ body.hid .rail{transition:opacity .35s ease}
   <div class="note" id="note" role="status"></div>
 </div>
 <script src="voice-logic.js"></script>
+<script src="coder-window.js"></script>
 <script src="voice-overlay.js"></script>
 </body></html>

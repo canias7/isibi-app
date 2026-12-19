@@ -89,7 +89,8 @@ test("L5 the app's wiring: the overlay covers the whole screen on a Mac; every w
   assert.match(ov, /enableLargerThanScreen: true/, "else a Mac pushes it below the menu bar and its bottom edge off the screen");
   const jxa = readFileSync(new URL("../computer-mac.jxa", import.meta.url), "utf8");
   assert.match(jxa, /se\.keystroke\("a", \{ using: \["command down"\] \}\); pause\(0\.15\); se\.keyCode\(51\)/, "clear waits for select-all");
-  assert.match(main, /selfRects: \(\) => BrowserWindow\.getAllWindows\(\)\.filter\(\(w\) => !w\.isDestroyed\(\) && w !== compWin && w !== voiceWin && w !== compHelper/);
+  // (changed 2026-12-19: the voice view is the app) Coder's window is a BaseWindow; BaseWindow.getAllWindows lists it with the rest.
+  assert.match(main, /selfRects: \(\) => BaseWindow\.getAllWindows\(\)\.filter\(\(w\) => !w\.isDestroyed\(\) && w !== compWin && w !== voiceWin && w !== compHelper/);
 });
 
 test("L6 the app's own Escape presses never stop it; the person's still do", async () => {

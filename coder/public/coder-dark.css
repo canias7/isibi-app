@@ -1536,6 +1536,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-set-rvcols > span { color: #8a919d }
 #gfApp .cd-peer .cd-peer-from { color: #9e9e9e }
 #gfApp .cd-peer .cd-peer-bubble { background: #2c2c2f; color: #ecebeb }
+#gfApp .cd-peer .cd-peer-heard { color: #9e9e9e }
 #gfApp .cd-peer .cd-peer-link { text-decoration-color: #66635c }
 #gfApp .cd-peer .cd-peer-link:hover, #gfApp .cd-peer .cd-peer-link:focus-visible { color: #ecebeb }
 #gfApp .cd-sent { background: #2c2c2f; color: #ecebeb }
@@ -1937,6 +1938,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 /* coder.css */
 #gfApp .cd-peer .cd-peer-from { color: #a3a19c; }
 #gfApp .cd-peer .cd-peer-bubble { background: #3a3452; color: #ecebf5; }
+#gfApp .cd-peer .cd-peer-heard { color: #b9b6cc; }
 /* coder.css */
 #gfApp .cd-peer .cd-peer-link { text-decoration-color: #6b6862; }
 #gfApp .cd-peer .cd-peer-link:hover, #gfApp .cd-peer .cd-peer-link:focus-visible { color: #ecebf5; }
