@@ -513,7 +513,7 @@ A private chat is not saved: not on your computer, and not on Go Farther's serve
 
 - Not kept on Go Farther's servers: the chat, its messages, its steps and its title. The servers keep only your account's count of the day's AI calls, as for any chat.
 
-- Not kept on your computer: no transcript and no history of what you typed. The conversation is kept in the app's memory while the chat is open.
+- Not kept on your computer: no transcript and no history of what you typed, and none of its steps in Settings, Activity. The conversation is kept in the app's memory while the chat is open.
 
 - Kept only while it is open: what a turn needs as it works (its plan, its to-do list, long command output, attached pictures and the undo snapshots for /rewind) goes in a temporary folder of its own. That folder is deleted when you close the chat, and any left behind are deleted when the app starts.
 

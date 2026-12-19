@@ -7924,7 +7924,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // line each in ~/.coder/activity.jsonl on this computer, for Settings, Activity. Lines older than the "Keep chats for"
       // time (cleanupPeriodDays; 30 days) go. Nothing here can cost the turn.
       let act = null;
-      if (LOCAL && !gloopy && LOCAL.home) {
+      // (A PRIVATE CHAT, 2026-12-19, coder-private.mjs: none of its steps are in the log, not even their names.)
+      if (LOCAL && !gloopy && LOCAL.home && !isPrivateChat(project)) {
         try {
           act = turnActivity({ home: LOCAL.home, chat: project, title: typeof body.chatTitle === "string" ? body.chatTitle : "", root: dir, mode: t.mode, days: activityDays(LOCAL.home), secrets: Object.entries(LOCAL_ENV || {}).filter(([k, v]) => typeof v === "string" && secretVar(k, v)).map(([, v]) => v) });
           if (act && ACTIVITY_MODES.has(project)) act.mode(ACTIVITY_MODES.get(project), t.mode, "you");

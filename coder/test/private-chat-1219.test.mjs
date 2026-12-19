@@ -223,6 +223,10 @@ test("PC6 on the computer: a private chat writes no transcript and nothing under
     assert.deepEqual(after.filter((f) => !before.includes(f)), [], "and no new file at all there");
     for (const f of after) assert.equal(readFileSync(join(c.home, f), "utf8").includes("private diary"), false, f + " holds none of its words");
     assert.doesNotMatch(told(p.sent[0]), /ZEBRA-MEMORY-42/, "auto memory is off in a private chat");
+    // (THE ACTIVITY LOG, ~/.coder/activity.jsonl: the normal chat's steps are there; none of the private chat's, not even its id.)
+    const act = join(c.home, ".coder", "activity.jsonl");
+    assert.ok(existsSync(act) && readFileSync(act, "utf8").includes("local-norm1234"), "a normal chat's steps are in the Activity log");
+    assert.equal(readFileSync(act, "utf8").includes(PRIV), false, "a private chat is not in the Activity log");
     // (Rewind's undo snapshots, while it is open, are in the temporary folder too.)
     const cps = await p.r.call("GET", "/checkpoints?project=" + PRIV);
     assert.equal(cps.status, 200);

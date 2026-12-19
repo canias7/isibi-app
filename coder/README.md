@@ -3398,7 +3398,8 @@ The new-chat screen's switch "Private: don't save this chat" (off by default; Cl
   dropped, the tool map made for each call, a connector's question refused). `/projects/<priv>/…` answers only `local-setup`
   and `connectors` GET; the env route refuses pages and pull requests (`PRIVATE_ENV_REFUSED`). Only the account's daily call
   count is written, as for every chat.
-- **The runner** (`container/coder-local.mjs`): no transcript (`server.mjs` gives the agent no transcript writer); the turn's
+- **The runner** (`container/coder-local.mjs`): no transcript (`server.mjs` gives the agent no transcript writer) and no
+  Activity log lines (`turnActivity` is not started for it); the turn's
   working files (plans, to-dos, `.out`, `.seen`, helpers, undo checkpoints) go in `<tmp>/coder-private-<chat>`, deleted by
   `close()`; auto memory is off (`prefs.autoMemoryOff`). The project's MCP choices and `/memory` stay the project's.
 - **The desktop app** (`desktop/local.js`): nothing remembered for it (no `envs` note, no sent-files list); `stop()` and the

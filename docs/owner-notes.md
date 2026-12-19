@@ -25,7 +25,7 @@ that skips writing prompt history and transcripts to disk, with your extra asks 
   ("Talking in" doesn't list it; kept to the chat page, since the voice keeps chat titles and picks on the computer). Other
   chats can't list, read, message, rename or stop it.
 - Not in a private chat: Share, Pin, pages, pull requests, /btw, /goal, /autocompact, a connector's question (its tools work).
-- The Activity log hasn't landed yet, so there is nothing to hide there for now.
+- Settings, Activity: a private chat's steps are not in it at all (not even its name).
 - Screenshots: the new-chat screen with the switch on, and a private chat with its chip. Tests PC1-PC8 (`test/private-chat-1219.test.mjs`)
   and DP1-DP5 (`desktop/test/private-1219.test.mjs`). Not yet tried live in the desktop app.
 
