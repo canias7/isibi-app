@@ -11,13 +11,12 @@
 //
 // The id says a chat is private: "priv-" and 16 letters or digits. Coder's server makes every other chat's id, always with 8
 // random characters at the end (coder-routes.mjs projectIdFor), so no other chat can look like one.
-import { join } from "node:path";
+// (No Node module here: Coder's Worker loads this file too.)
 
 export const PRIVATE_CHAT = /^priv-[a-z0-9]{16}$/;
 export const isPrivateChat = (id) => PRIVATE_CHAT.test(String(id || ""));
-/** The temporary folder a private chat's runner keeps its working files in: `<tmp>/coder-private-<chat>`; '' for any other chat. */
+/** The temporary folder a private chat's runner keeps its working files in: `<tmp>/coder-private-<chat>` (coder-local.mjs privateDirFor). */
 export const PRIVATE_DIR_PREFIX = "coder-private-";
-export const privateDirFor = (tmp, chat) => (isPrivateChat(chat) && typeof tmp === "string" && tmp ? join(tmp, PRIVATE_DIR_PREFIX + chat) : "");
 /** What the Worker tells a person who asks it for something a private chat does not have (it keeps nothing there). */
 export const PRIVATE_NOT_KEPT = "This is a private chat: nothing of it is kept on Go Farther's servers.";
 /**

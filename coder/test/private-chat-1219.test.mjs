@@ -52,8 +52,8 @@ test("PC1 a private chat's id, its record for one request, its temporary folder;
   const m = P.privateMeta(PRIV, { folder: "/Users/ana/shop", computerId: INSTALL });
   assert.deepEqual([m.id, m.where, m.private, m.folder, m.computerId], [PRIV, "local", true, "/Users/ana/shop", INSTALL]);
   assert.equal(P.privateMeta(PRIV, { computerId: "nope" }).computerId, undefined, "only an install id");
-  assert.equal(P.privateDirFor("/tmp", PRIV), join("/tmp", "coder-private-" + PRIV));
-  assert.equal(P.privateDirFor("/tmp", "local-abc12345"), "", "never for another chat");
+  assert.equal(RUN.privateDirFor("/tmp", PRIV), join("/tmp", "coder-private-" + PRIV));
+  assert.equal(RUN.privateDirFor("/tmp", "local-abc12345"), "", "never for another chat");
   // (The desktop app's copy of the pattern is the same.)
   const D = require("../desktop/local.js");
   assert.equal(D.PRIVATE_CHAT.source, P.PRIVATE_CHAT.source);
@@ -213,7 +213,7 @@ test("PC6 on the computer: a private chat writes no transcript and nothing under
     assert.equal(p.st.result.status, "done", JSON.stringify(p.st.events).slice(0, 400));
     assert.equal(readFileSync(join(c.proj, "note.txt"), "utf8"), "hello\n", "it did its work");
     assert.equal(p.r.private, true);
-    const dir = P.privateDirFor(c.tmp, PRIV);
+    const dir = RUN.privateDirFor(c.tmp, PRIV);
     assert.equal(p.r.work.memRoot, dir, "its working folder is the temporary one");
     assert.ok(existsSync(dir), "the temporary folder while it is open");
     const inTmp = filesUnder(dir);

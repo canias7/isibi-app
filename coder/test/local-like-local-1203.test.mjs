@@ -204,7 +204,8 @@ test("LL6b the page: a local chat has one switch, Manual, Plan or Auto (owner 20
 test("LL5 the runner no longer forces noRepo, and keeps its folders out of the temporary folder", () => {
   assert.equal(/noRepo: true/.test(RUNNER), false);
   assert.match(RUNNER, /noRepo: false/);
-  assert.equal(/mkdtempSync|tmpdir\(\)/.test(RUNNER), false);
+  // (Only a private chat keeps its working files in the temporary folder, 2026-12-19: private-chat-1219. Its default, `tmp = tmpdir()`.)
+  assert.equal(/mkdtempSync|tmpdir\(\)/.test(RUNNER.replace("tmp = tmpdir() }", "")), false);
   assert.match(SERVER, /worktree: LOCAL \? undefined : async \(a\) =>/, "worktrees by the person's own git");
   assert.match(SERVER, /\.\.\.\(body\.readOnly === true \|\| LOCAL \? \{\} : \{ pushNow:/, "no push by Coder");
 });

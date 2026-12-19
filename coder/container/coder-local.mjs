@@ -42,7 +42,7 @@ import { readSkills, skillEventList, skillIssues, skillIssueText } from "./coder
 import { planStore } from "./coder-plan-file.mjs";
 import { spawn as nodeSpawn } from "node:child_process";
 import { withOwnerSkills } from "./coder-plugins.mjs";
-import { isPrivateChat, privateDirFor } from "./coder-private.mjs";
+import { isPrivateChat, PRIVATE_DIR_PREFIX } from "./coder-private.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
 export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, liveFetch: null });
@@ -472,6 +472,8 @@ export function adoptMemories(fromDir, toDir, { once = true, only = null } = {})
   } catch { /* what was copied stays */ }
   return n;
 }
+/** A private chat's temporary folder, `<tmp>/coder-private-<chat>`; '' for any other chat. */
+export const privateDirFor = (tmp, chat) => (isPrivateChat(chat) && typeof tmp === "string" && tmp ? join(tmp, PRIVATE_DIR_PREFIX + chat) : "");
 /** A private chat's temporary folder, deleted (only one named by privateDirFor). → whether it is gone. */
 export function dropPrivateDir(dir) {
   if (typeof dir !== "string" || !/[\\/]coder-private-priv-[a-z0-9]{16}$/.test(dir)) return false;
