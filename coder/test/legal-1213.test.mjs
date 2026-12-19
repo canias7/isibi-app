@@ -41,7 +41,7 @@ test("HEAD works, POST is refused", async () => {
 
 test("the sign-in card links to both", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  const legal = /<p class="gf-small gf-legal">([\s\S]*?)<\/p>/.exec(html)[1];
+  const legal = /<p class="gf-small gf-legal"[^>]*>([\s\S]*?)<\/p>/.exec(html)[1]; // (its id since 2026-12-19: two-factor hides it)
   assert.match(legal, /href="\/terms"/);
   assert.match(legal, /href="\/privacy"/);
 });
