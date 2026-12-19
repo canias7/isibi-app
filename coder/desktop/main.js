@@ -429,6 +429,12 @@ ipcMain.handle("local:pluginRemove", plugCall((p, o) => p.removePlugin(String(o.
 ipcMain.handle("local:pluginEnable", plugCall((p, o) => p.setPluginEnabled(String(o.id || ""), !!o.on)));
 ipcMain.handle("local:pluginPrune", plugCall((p) => p.prune()));
 ipcMain.handle("local:pluginValidate", plugCall(async (p, o) => (await import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "local-plugin-install.mjs")).href)).validateFolder(String(o.folder || ""))));
+// SETTINGS, ACTIVITY (2026-12-19; container/coder-activity.mjs): what Coder did in local chats on this computer and who decided,
+// read from ~/.coder/activity.jsonl, newest first. Read only; lines older than the "Keep chats for" time (cleanupPeriodDays in
+// ~/.coder/settings.json, or the page's `days`; 30 days when neither is set) are dropped as it is read.
+const actMod = () => import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "coder-activity.mjs")).href);
+const actDays = (o, m) => { const n = Number(o && o.days); return Number.isInteger(n) && n >= 1 && n <= 3650 ? n : m.activityDays(os.homedir()); };
+ipcMain.handle("local:activity", allowed(async (o) => { try { const m = await actMod(); return m.readActivity(m.activityPath(os.homedir()), { days: actDays(o, m), limit: 2000 }); } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; } }));
 ipcMain.handle("local:archived", allowed((o) => envList().archived(String((o && o.chat) || ""), !!(o && o.archived))));
 // (The worktree a chat is in, if any: the page's remove window says it stays on disk. Read only. 2026-12-05.)
 ipcMain.handle("local:chatWorktree", allowed((chat) => envList().worktreeOf(String(chat || ""))));

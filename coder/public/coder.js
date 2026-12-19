@@ -57,7 +57,8 @@
     const SET_MENU = [
       // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
       ...(NO_PROFILE ? [] : [['Account', [['profile', 'Profile', 'profile']]]]),
-      ['App', [['settings', 'General', 'general']]],
+      // (ACTIVITY, 2026-12-19, owner-approved: what Coder did in local chats on this computer and who decided; showActivity.)
+      ['App', [['settings', 'General', 'general'], ['activity', 'Activity', 'activity']]],
       // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
       // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
       // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
@@ -1850,6 +1851,71 @@
   const insShort = (v) => (/-and-/.test(v || '') ? 'and' : !v || /-or-/.test(v) ? 'or' : 'only');
   // (`part`, 2026-12-11: the settings screen shows this page twice, as General and as GitHub; each shows its own rows, the
   // others stay in the page hidden, so every switch is wired as before.)
+  // SETTINGS, ACTIVITY (2026-12-19, the owner approved it; the reference's audit events: each tool decision with its source,
+  // mode changes, hook runs, connector calls and blocked actions). What Coder did in local chats on this computer and who
+  // decided, read through the desktop app from ~/.coder/activity.jsonl (container/coder-activity.mjs): a plain list, newest
+  // first, with All / Blocked / Asked and a search; a row opens its chat. Kept on the computer only: the website says so.
+  const ACT_KIND = { command: 'Command', edit: 'File edit', read: 'Read outside the folder', web: 'Web', connector: 'Connector', hook: 'Hook', mode: 'Mode change' };
+  const ACT_BY = { you: 'You', rule: 'Your rules', checker: 'Auto checker', hook: 'A hook', safety: 'Safety rule' };
+  const ACT_RES = { allowed: 'Allowed', asked: 'Asked', blocked: 'Blocked' };
+  const ACT_FILTERS = [['all', 'All'], ['blocked', 'Blocked'], ['asked', 'Asked']];
+  const ACT_WEB = 'Activity is kept on your computer. Open the desktop app to see it.';
+  /** When a line happened, short: the time today, else the day and the time. */
+  const actWhen = (iso, now = new Date()) => {
+    const d = new Date(iso); if (isNaN(d)) return '';
+    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + t;
+  };
+  /** The lines the filter and the search leave. */
+  const actPick = (items, filter, q) => {
+    const w = String(q || '').trim().toLowerCase();
+    return (items || []).filter((x) => (filter === 'all' || x.decision === filter) && (!w || [x.what, x.title, ACT_KIND[x.kind], ACT_BY[x.by], ACT_RES[x.decision], x.tool].some((v) => String(v || '').toLowerCase().includes(w))));
+  };
+  async function showActivity() {
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-activity'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Activity');
+    wrap.append(box); PAGE.mount(wrap, 'activity', () => close());
+    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const key = (e) => { if (e.key === 'Escape' && !(e.target && e.target.id === 'cdActQ' && e.target.value)) close(); };
+    document.addEventListener('keydown', key);
+    const st = { filter: 'all', q: '', items: null, days: 30, err: '' };
+    const can = !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.activity === 'function');
+    const titleOf = (x) => { const p = (S.projects || []).find((y) => y && y.id === x.chat); return (p && p.title) || x.title || 'Untitled chat'; };
+    const rowHTML = (x) => '<button type="button" class="cd-act-row" data-act-chat="' + esc(x.chat || '') + '"' + (x.chat ? '' : ' disabled') + '>' +
+      '<span class="cd-act-when">' + esc(actWhen(x.at)) + '</span>' +
+      '<span class="cd-act-chat">' + esc(titleOf(x)) + '</span>' +
+      '<span class="cd-act-what"><span class="cd-act-kind">' + esc(ACT_KIND[x.kind] || x.kind) + '</span><span class="cd-act-desc">' + esc(x.what || '') + '</span></span>' +
+      '<span class="cd-act-res is-' + esc(x.decision) + '">' + esc(ACT_RES[x.decision] || x.decision) + (x.decision === 'asked' ? '<span class="cd-act-ans"> · ' + (x.answer === 'yes' ? 'yes' : 'no') + '</span>' : '') + '</span>' +
+      '<span class="cd-act-by">' + esc(ACT_BY[x.by] || x.by || '') + '</span></button>';
+    const listHTML = () => {
+      if (!can) return '<p class="cd-set-fact cd-act-none" id="cdActWeb">' + esc(DESKTOP_LOCAL ? 'Update the desktop app to see Activity.' : ACT_WEB) + '</p>';
+      if (st.err) return '<p class="cd-secret-err">' + esc(st.err) + '</p>';
+      if (!st.items) return '<p class="cd-set-fact cd-act-none">Reading the activity on this computer…</p>';
+      const shown = actPick(st.items, st.filter, st.q);
+      if (!shown.length) return '<p class="cd-set-fact cd-act-none">' + (st.items.length ? 'Nothing matches.' : 'No activity yet. Commands, file edits, web fetches and connector calls in your chats on this computer show here.') + '</p>';
+      return '<div class="cd-act-list" role="list"><div class="cd-act-row cd-act-headrow" aria-hidden="true"><span>When</span><span>Chat</span><span>What</span><span>Result</span><span>Who decided</span></div>' + shown.map(rowHTML).join('') + '</div>';
+    };
+    const paintList = () => { const l = box.querySelector('.cd-act-body'); if (l) l.innerHTML = listHTML(); wireRows(); };
+    const wireRows = () => box.querySelectorAll('[data-act-chat]').forEach((b) => { b.onclick = () => { const id = b.dataset.actChat; if (!id) return; close(); PAGE.close(); openProject(id); }; });
+    const paint = () => {
+      box.innerHTML = '<div class="cd-sure-title">Activity</div>' +
+        '<p class="cd-set-fact cd-act-top">' + esc(can ? 'What Coder did in your chats on this computer, and who decided. Kept on this computer for ' + st.days + ' days.' : 'What Coder did in your chats on your computer, and who decided.') + '</p>' +
+        (can ? '<div class="cd-act-bar"><div class="cd-mem-tabs cd-act-tabs" role="tablist">' + ACT_FILTERS.map(([k, n]) => '<button type="button" role="tab" data-act-filter="' + k + '" aria-selected="' + (k === st.filter) + '">' + n + '</button>').join('') + '</div>' +
+          '<input class="cd-mem-search cd-act-search" id="cdActQ" type="search" placeholder="Search" aria-label="Search activity" value="' + esc(st.q) + '"></div>' : '') +
+        '<div class="cd-act-body">' + listHTML() + '</div>';
+      box.querySelectorAll('[data-act-filter]').forEach((b) => { b.onclick = () => { st.filter = b.dataset.actFilter; box.querySelectorAll('[data-act-filter]').forEach((y) => y.setAttribute('aria-selected', String(y === b))); paintList(); }; });
+      const q = box.querySelector('#cdActQ'); if (q) q.oninput = () => { st.q = q.value; paintList(); };
+      wireRows();
+    };
+    paint();
+    if (!can) return;
+    try {
+      const r = await DESKTOP_LOCAL.activity({});
+      if (r && r.ok) { st.items = Array.isArray(r.items) ? r.items : []; if (Number(r.days) >= 1) st.days = Number(r.days); }
+      else st.err = 'The activity could not be read on this computer.' + (r && r.error ? ' ' + r.error : '');
+    } catch (e) { st.err = 'The activity could not be read: the desktop app did not answer.'; }
+    if (wrap.isConnected) paint();
+  }
   async function showSettings(part) {
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
@@ -17949,7 +18015,7 @@
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
       profile: () => (DESKTOP_VOICE ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
-      pages: showPagesList, schedule: showSchedule,
+      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'plugins'); },
       pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },

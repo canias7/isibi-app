@@ -85,7 +85,14 @@ import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./c
 import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, scheduledSlash, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillMissText, mentionedSkillsNote, skillIssues, skillIssueText, skillFilesSig, changedSkillFile, withSkillImports, skillInContext, alreadyLoaded, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool, TABS_MAX as CHROME_TABS_MAX, PANE_TABS_MAX } from "./coder-chrome.mjs";
-import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
+import { checkAction as checkAction0, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
+// THE CHECKER'S VERDICT FOR THE ACTIVITY LOG (coder-activity.mjs, 2026-12-19; Claude Code's tool_decision classifier_verdict):
+// each check of a call tells deps.activity its call's id and verdict. The log never costs the check.
+const checkAction = async (deps, a = {}) => {
+  const v = await checkAction0(deps, a);
+  try { if (deps && typeof deps.activity === "function" && a && a.skipId) deps.activity({ type: "checker", id: String(a.skipId), decision: v && v.decision ? v.decision : "none" }); } catch { /* only the log */ }
+  return v;
+};
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
 import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
@@ -4319,6 +4326,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     if (o.sessionTitle && !(event === "SessionStart" && value === "compact")) sessionTitle = scrub(o.sessionTitle).slice(0, 200);
     // (A prompt hook's "ok": false that ends the turn: "the reason appears in the chat as a warning line".)
     if (o.endTurn) emit({ type: "note", text: scrub(event + " hook: " + o.endTurn).slice(0, 2000), hook: event, warn: true });
+    // (THE HOOK'S RUN FOR THE ACTIVITY LOG, coder-activity.mjs: Claude Code's hook_execution_complete, with its call's id and
+    // what the hooks decided.)
+    try { if (typeof deps.activity === "function") deps.activity({ type: "hook", event, value: typeof value === "string" ? value : "", id: extra && extra.tool_use_id ? String(extra.tool_use_id) : "", n: list.length, decision: (o && o.decision) || "", reason: (o && o.reason) || "" }); } catch { /* only the log */ }
     return o;
   };
   // (InstructionsLoaded: "runs asynchronously", nothing waits for it. DirectoryAdded: "Claude Code doesn't wait for the hook",
