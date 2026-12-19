@@ -14,13 +14,13 @@
 // is on), the person's user-level files are read from their real home (~/.claude/settings.json, CLAUDE.md, rules, skills,
 // agents), and a chat's memory, plans and background output are kept in a lasting folder for the project
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
-import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync, rmSync } from "node:fs";
 import { saveWorkflowScript } from "./coder-agents.mjs";
 import { gifRecorder } from "./coder-gif.mjs";
 import { enterNewScript, markOf, freshBase, worktreeSettingsFrom, shq, WORKTREE_DIR, worktreeDirLinkText, worktreeDirOutsideText } from "./coder-worktree.mjs";
 import { SCRATCH } from "./coder-tools.mjs";
 import { spawnSync } from "node:child_process";
-import { homedir, release, version as osVersion } from "node:os";
+import { homedir, release, version as osVersion, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, delimiter, resolve, sep, basename, win32 } from "node:path";
 import { findGitBash, findPowerShell } from "./coder-winshell.mjs";
 import { createHash } from "node:crypto";
@@ -42,6 +42,7 @@ import { readSkills, skillEventList, skillIssues, skillIssueText } from "./coder
 import { planStore } from "./coder-plan-file.mjs";
 import { spawn as nodeSpawn } from "node:child_process";
 import { withOwnerSkills } from "./coder-plugins.mjs";
+import { isPrivateChat, privateDirFor } from "./coder-private.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
 export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, liveFetch: null });
@@ -471,6 +472,12 @@ export function adoptMemories(fromDir, toDir, { once = true, only = null } = {})
   } catch { /* what was copied stays */ }
   return n;
 }
+/** A private chat's temporary folder, deleted (only one named by privateDirFor). → whether it is gone. */
+export function dropPrivateDir(dir) {
+  if (typeof dir !== "string" || !/[\\/]coder-private-priv-[a-z0-9]{16}$/.test(dir)) return false;
+  try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* gone at the app's next start */ }
+  return !existsSync(dir);
+}
 /** The project's lasting folder and its parts, made. `folder`: where the session works (a worktree's is its main checkout's). */
 export function localDataRoots(home, folder) {
   const project = mainCheckout(folder);
@@ -759,7 +766,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere, tmp = tmpdir() } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
@@ -787,6 +794,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const runEnv = { ...env, PATH: sh.path, CODER_LOCAL: "1" };
   delete runEnv.CODER_CONTROL_KEY; delete runEnv.XAI_API_KEY;
   const roots = memRoot && gitRoot && bgRoot ? { memRoot, gitRoot, bgRoot } : localDataRoots(realHome, real);
+  // A PRIVATE CHAT (2026-12-19, coder-private.mjs): what a turn needs while the chat is open (its plans, to-dos, long output,
+  // attached pictures, helpers' notes, undo snapshots) goes in a temporary folder of its own, `<tmp>/coder-private-<chat>`,
+  // never in the project's lasting folder; it is deleted when the runner closes (and by the desktop app when it stops the
+  // chat or starts). No transcript is written at all (server.mjs). The project's MCP choices and /memory stay the project's.
+  const priv = isPrivateChat(chat);
+  const privDir = priv ? privateDirFor(tmp, chat) : "";
+  const work = priv ? { memRoot: privDir, gitRoot: join(privDir, "git"), bgRoot: join(privDir, "background") } : roots;
+  if (priv) for (const d of Object.values(work)) mkdirSync(d, { recursive: true, mode: 0o700 });
   // (`shellUnset`: nothing gave a $SHELL, so the /bin/bash the commands' environment gets is Coder's stand-in, not the
   // person's choice: the shell is then looked for, zsh first. server.mjs's pickLocalShell, 2026-12-05.)
   const shellUnset = ![env.SHELL, loginVars.SHELL, settings.env && settings.env.SHELL, vars && vars.SHELL].some((v) => typeof v === "string" && v);
@@ -885,7 +900,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   try { sweepOldCheckpoints({ root: roots.memRoot, days: cleanupDaysFrom({ home: realHome, folder: real }), skip: chat ? [String(chat)] : [] }); } catch { /* best effort */ }
   const cpOf = (chat) => {
     if (!CHAT_ID.test(String(chat || ""))) return null;
-    if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: roots.memRoot, folder: real, chat })); } catch { return null; } }
+    if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: work.memRoot, folder: real, chat })); } catch { return null; } }
     return cps.get(chat);
   };
   // (THE GITHUB CONNECTION MADE IN THE APP, for this folder's push, pull and fetch, 2026-12-10: a short-lived token for the
@@ -900,10 +915,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
     return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true };
   }
-  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
+  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
   return {
-    folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full",
-    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return mcp.close(); },
+    folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, work, private: priv, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full",
+    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return Promise.resolve(mcp.close()).finally(() => { if (privDir) dropPrivateDir(privDir); }); },
     // (EVERY COMMAND THIS RUNNER STARTED, ENDED: when the app quits or stops this runner. Each runs in a process group of
     // its own, so ending the runner alone left a dev server running after the app was closed. 2026-12-04.)
     endCommands() { try { return S.endAllCommands("SIGKILL"); } catch { return 0; } },
@@ -930,7 +945,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         let r; try { r = saveWorkflowScript(realHome, pb.script, { lstat: (f) => { try { return { symlink: lstatSync(f).isSymbolicLink() }; } catch { return null; } }, mkdir: (f) => mkdirSync(f, { recursive: true }), write: (f, t) => writeFileSync(f, t) }); } catch (e) { r = { error: "it could not be written: " + String(e && e.message || e).slice(0, 200) }; }
         return { status: 200, body: r.error ? { ok: false, why: r.error } : { ok: true, name: r.name, path: r.path, personal: true } };
       }
-      if (p === "/plan") return planCall({ memRoot: roots.memRoot, env: cmdEnv, platform }, body);
+      if (p === "/plan") return planCall({ memRoot: work.memRoot, env: cmdEnv, platform }, body);
       if (p === "/memory") return memoryCall({ home: realHome, folder: real, memRoot: roots.memRoot }, method, body);
       // (YOUR PLUGINS, CONNECTORS OR SKILLS CHANGED on Coder's pages, 2026-12-14: the page says so, and the account's part is
       // loaded again now, in the background; the next turn uses it. Asked as /state?reload=1, which every installed desktop
@@ -1033,6 +1048,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
         b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), connectorsLeftOut: typeof mcp.leftOut === "function" ? mcp.leftOut() : [], ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: [...new Set([...(typeof mcp.withResources === "function" ? mcp.withResources() : []), ...(Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String) : [])])].slice(0, 20), ownerSkills: ownSkills, failedPlugins: Array.isArray(plugins.failed) ? plugins.failed : [], pluginHooks: [...plugins.pluginHooks, ...synced.pluginHooks], pluginAgents: [...plugins.pluginAgents, ...synced.pluginAgents].slice(0, 30), pluginFiles: [...plugins.pluginFiles, ...synced.pluginFiles], pluginMonitors: [...(plugins.pluginMonitors || []), ...(synced.pluginMonitors || [])].slice(0, 30), secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
         delete b.allowBypass; delete b.account;
+        // (A PRIVATE CHAT'S MEMORY, 2026-12-19: auto memory off, so nothing is read from or written to the project's memory by
+        // itself; the person can still ask Coder in words to write something down.)
+        if (priv) b.prefs = { ...(b.prefs || {}), autoMemoryOff: true };
         // (THE CHAT'S OUTPUT STYLE, read from this computer's files each turn: coder-output-styles.mjs, 2026-12-15. Default sends none.)
         try { b.outputStyle = styleForTurn(activeOutputStyle({ folder: real, home: realHome, plugins: [...plugins.pluginFiles, ...synced.pluginFiles] })); } catch { b.outputStyle = null; }
         // (A MESSAGE THAT IS ONE OF THIS COMPUTER'S SERVERS' PROMPTS, /<server>:<prompt> or /mcp__<server>__<prompt>: the
@@ -1047,7 +1065,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         delete b.localFiles; delete b.attached; delete b.attachedLeft;
         if (CHAT_ID.test(String(body.project || "")) && ((Array.isArray(body.images) && body.images.length) || (Array.isArray(body.localFiles) && body.localFiles.length))) {
           let kept = null;
-          try { kept = keepAttached(join(roots.memRoot, String(body.project) + ".out", "attached"), { images: body.images, files: body.localFiles }); } catch { kept = { pics: [], put: [], missed: (Array.isArray(body.localFiles) ? body.localFiles : []).map((f) => attachName(f && f.name)), left: 0, shown: [] }; }
+          try { kept = keepAttached(join(work.memRoot, String(body.project) + ".out", "attached"), { images: body.images, files: body.localFiles }); } catch { kept = { pics: [], put: [], missed: (Array.isArray(body.localFiles) ? body.localFiles : []).map((f) => attachName(f && f.name)), left: 0, shown: [] }; }
           const said = attachedNote(kept);
           if (said) { b.shown = typeof body.shown === "string" && body.shown ? body.shown : String(body.text || ""); b.text = String(body.text || "") + said; }
           if (kept.shown.length) b.attached = kept.shown;

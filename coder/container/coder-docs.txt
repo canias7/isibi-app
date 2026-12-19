@@ -431,6 +431,44 @@ An output style changes how Coder talks to you. Default is Coder as it always is
 
 - /debug turns on a log for that chat, on this computer: ~/.coder/debug/<chat>.txt. It has each turn's model requests, steps, errors and connector failures, never secrets or your messages. A long log continues in a new file, and only the 40 newest logs are kept. Delete the file to turn it off.
 
+## Private chats
+
+A private chat is not saved: not on your computer, and not on Go Farther's servers. Use it for something you don't want kept. Its messages still go to the AI to get answers.
+
+### Starting one
+
+- On the new-chat screen, turn on Private: don't save this chat under the message box, then send your first message. The switch is off by default, and it is off again for the next new chat.
+
+- A private chat shows a small Private chip next to its name at the top.
+
+- It is in your chat list while it is open. Delete it from the list, or archive it, to close it. It is also gone when you quit the app, or when the window loads again.
+
+### What is and isn't kept
+
+- Not kept on Go Farther's servers: the chat, its messages, its steps and its title. The servers keep only your account's count of the day's AI calls, as for any chat.
+
+- Not kept on your computer: no transcript and no history of what you typed. The conversation is kept in the app's memory while the chat is open.
+
+- Kept only while it is open: what a turn needs as it works (its plan, its to-do list, long command output, attached pictures and the undo snapshots for /rewind) goes in a temporary folder of its own. That folder is deleted when you close the chat, and any left behind are deleted when the app starts.
+
+- Your files: what Coder changes in your folder stays changed, as in any chat. Only the chat itself is not kept.
+
+- Memory: auto memory is off in a private chat, so nothing is saved to memory by itself and saved memory isn't read. You can still ask Coder in words to write something down.
+
+- The AI: your messages and Coder's work still go to the AI (xAI) to get answers, through Go Farther's servers, as in any chat.
+
+### What a private chat can't do
+
+- It can't be shared, and it isn't offered to Remote Control, so it never shows on your phone.
+
+- The voice can't talk in it, and your other chats can't list, read, message, rename or stop it.
+
+- It can't publish a page or open a pull request, since both are kept with the chat. /btw, /goal and /autocompact aren't available in it either.
+
+- A connector can't ask you a question in it. The connector's tools still work.
+
+- It can't be pinned, and it can't open in the second pane of split view.
+
 ## Scheduled tasks
 
 The Schedule page's tasks start a new chat in a folder on this computer, on a schedule, once at a set time, or when you click Run now. They run only while the desktop app is open and the computer is awake.

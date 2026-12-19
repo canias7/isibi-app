@@ -3232,6 +3232,28 @@ load". A tool whose full name `mcp__server__tool` is over 64 characters (`TOOL_N
 the helper ends. Connector pictures: PNG, JPEG, GIF (shown as its first frame) and WebP, the original saved with
 `save_upload` (`connectorPictures`). Tests: `test/cxfix-1215.test.mjs`.
 
+## Private chats (2026-12-19)
+
+The new-chat screen's switch "Private: don't save this chat" (off by default; Claude Code's `CLAUDE_CODE_SKIP_PROMPT_HISTORY`,
+"skip writing prompt history and session transcripts to disk") starts a chat whose id is `priv-` + 16 letters or digits
+(`container/coder-private.mjs`; the server's own ids always end in 8 random characters, so none can look like one).
+- **The page** (`public/coder.js`, "PRIVATE CHATS"): the chat's record, steps and conversation live in `PRIV`, in memory only.
+  `privCall` answers what would go to the server (open, local-save, rename, delete, archive = close; everything else 409);
+  only `local-setup` and the connectors' GET go to the Worker, with `pfolder`/`pcid` for its permission rules. A "Private"
+  chip replaces Share; no Remote Control switch, no Pin, not in the voice's list. Each load calls `DESKTOP_LOCAL.dropPrivate()`.
+- **The Worker**: no record is read or written. `/api/coder/model` and `/api/coder/mcp` accept a private id with the desktop
+  credential alone (`privateMeta`); its connector calls see the bucket through `privateView` (writes under the chat's key
+  dropped, the tool map made for each call, a connector's question refused). `/projects/<priv>/…` answers only `local-setup`
+  and `connectors` GET; the env route refuses pages and pull requests (`PRIVATE_ENV_REFUSED`). Only the account's daily call
+  count is written, as for every chat.
+- **The runner** (`container/coder-local.mjs`): no transcript (`server.mjs` gives the agent no transcript writer); the turn's
+  working files (plans, to-dos, `.out`, `.seen`, helpers, undo checkpoints) go in `<tmp>/coder-private-<chat>`, deleted by
+  `close()`; auto memory is off (`prefs.autoMemoryOff`). The project's MCP choices and `/memory` stay the project's.
+- **The desktop app** (`desktop/local.js`): nothing remembered for it (no `envs` note, no sent-files list); `stop()` and the
+  runner's exit delete its folders; `sweepPrivate()` at the app's start; `dropAllPrivate()` when the page loads again; other
+  chats' peer tools can't reach it; `remote.js` refuses to connect it.
+- Tests: `test/private-chat-1219.test.mjs`, `desktop/test/private-1219.test.mjs`.
+
 ## Remote Control (2026-12-10)
 
 Phase 1: a local chat can be watched and driven from the phone app (`coder/mobile`; the page shows remote chats only inside

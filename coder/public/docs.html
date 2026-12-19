@@ -77,6 +77,10 @@
       <a class="dc-sub" href="#style-pick">Choosing a style</a>
       <a class="dc-sub" href="#style-files">Your own styles</a>
       <a class="dc-sub" href="#btw-fork">Side questions with /btw</a>
+      <a href="#private">Private chats</a>
+      <a class="dc-sub" href="#pc-start">Starting one</a>
+      <a class="dc-sub" href="#pc-kept">What is and isn't kept</a>
+      <a class="dc-sub" href="#pc-not">What a private chat can't do</a>
       <a href="#scheduled">Scheduled tasks</a>
       <a class="dc-sub" href="#st-ask">Asking Coder</a>
       <a class="dc-sub" href="#st-options">A task's options</a>
@@ -475,6 +479,37 @@
         <ul>
           <li><b>Ctrl+O</b> switches between <b>Normal</b> and <b>Verbose</b>, which shows every step in full. Your choice stays for every chat, and after the app restarts.</li>
           <li><code>/debug</code> turns on a log for that chat, on this computer: <code>~/.coder/debug/&lt;chat&gt;.txt</code>. It has each turn's model requests, steps, errors and connector failures, never secrets or your messages. A long log continues in a new file, and only the 40 newest logs are kept. Delete the file to turn it off.</li>
+        </ul>
+      </section>
+
+      <section id="private">
+        <h2>Private chats</h2>
+        <p class="dc-lead">A private chat is not saved: not on your computer, and not on Go Farther's servers. Use it for something you don't want kept. Its messages still go to the AI to get answers.</p>
+
+        <h3 id="pc-start">Starting one</h3>
+        <ul>
+          <li>On the new-chat screen, turn on <b>Private: don't save this chat</b> under the message box, then send your first message. The switch is off by default, and it is off again for the next new chat.</li>
+          <li>A private chat shows a small <b>Private</b> chip next to its name at the top.</li>
+          <li>It is in your chat list while it is open. Delete it from the list, or archive it, to close it. It is also gone when you quit the app, or when the window loads again.</li>
+        </ul>
+
+        <h3 id="pc-kept">What is and isn't kept</h3>
+        <ul>
+          <li><b>Not kept on Go Farther's servers:</b> the chat, its messages, its steps and its title. The servers keep only your account's count of the day's AI calls, as for any chat.</li>
+          <li><b>Not kept on your computer:</b> no transcript and no history of what you typed. The conversation is kept in the app's memory while the chat is open.</li>
+          <li><b>Kept only while it is open:</b> what a turn needs as it works (its plan, its to-do list, long command output, attached pictures and the undo snapshots for <code>/rewind</code>) goes in a temporary folder of its own. That folder is deleted when you close the chat, and any left behind are deleted when the app starts.</li>
+          <li><b>Your files:</b> what Coder changes in your folder stays changed, as in any chat. Only the chat itself is not kept.</li>
+          <li><b>Memory:</b> auto memory is off in a private chat, so nothing is saved to memory by itself and saved memory isn't read. You can still ask Coder in words to write something down.</li>
+          <li><b>The AI:</b> your messages and Coder's work still go to the AI (xAI) to get answers, through Go Farther's servers, as in any chat.</li>
+        </ul>
+
+        <h3 id="pc-not">What a private chat can't do</h3>
+        <ul>
+          <li>It can't be shared, and it isn't offered to Remote Control, so it never shows on your phone.</li>
+          <li>The voice can't talk in it, and your other chats can't list, read, message, rename or stop it.</li>
+          <li>It can't publish a page or open a pull request, since both are kept with the chat. <code>/btw</code>, <code>/goal</code> and <code>/autocompact</code> aren't available in it either.</li>
+          <li>A connector can't ask you a question in it. The connector's tools still work.</li>
+          <li>It can't be pinned, and it can't open in the second pane of split view.</li>
         </ul>
       </section>
 

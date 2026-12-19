@@ -16,7 +16,8 @@ import { cacheKeyFor, MODEL_BODY_MAX, modelCallBody } from "./coder-model-gate.m
 import { goalAfter } from "../container/coder-goal.mjs";
 import { chatKind } from "../container/chat-kind.mjs";
 import { hiddenByLocal } from "../container/mcp-endpoint.mjs";
-import { jobConnectors, mcpCallFor, readConnectors, refreshChanged } from "./coder-mcp.mjs";
+import { jobConnectors, mcpCallFor, readConnectors, refreshChanged, readConnectorSettings, toolsFor, jobToolsKey } from "./coder-mcp.mjs";
+import { isPrivateChat, privateMeta } from "../container/coder-private.mjs";
 import { ownerSkills, ownerPluginParts, readPlugins, pluginId } from "./coder-plugins.mjs";
 import { getJson, putJson, updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 
@@ -175,7 +176,8 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   try {
     if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return err("local chats run only in the desktop app", 403);
     if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return err("not a local chat", 403);
-    if (chat !== VOICE_SCREEN_CHAT) {
+    // (A PRIVATE CHAT, 2026-12-19, has no record here: the desktop app's credential is all it shows. coder-private.mjs.)
+    if (chat !== VOICE_SCREEN_CHAT && !isPrivateChat(chat)) {
       const meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
       if (!meta || meta.where !== "local") return err("not a local chat", 403);
     }
@@ -210,7 +212,7 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
 export const LOCAL_MCP_TURN = "local";
 export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now = Date.now() } = {}) {
   if (request.method !== "POST") return err("method", 405);
-  const bucket = env && env.CODER_BUCKET;
+  let bucket = env && env.CODER_BUCKET;
   if (!bucket) return err("storage is not available", 503);
   if (request.headers.get("origin") !== null) return err("local chats run only in the desktop app", 403);
   const who = await signedIn(request, env, deps);
@@ -221,11 +223,19 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   try {
     if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return err("local chats run only in the desktop app", 403);
     if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return err("not a local chat", 403);
-    meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
+    meta = isPrivateChat(chat) ? privateMeta(chat) : await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
   } catch (e) { return storageDown(e); }
   if (!meta || meta.where !== "local") return err("not a local chat", 403);
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
+  // A PRIVATE CHAT'S CONNECTORS (2026-12-19): the account's connectors work in it, but nothing of the chat is kept here. Its
+  // map of tool names is worked out again for each call from the account's connectors (privateView), never saved; a question
+  // a connector asks is cancelled, as for a call that can't ask (its answer would have to be kept here to reach the call).
+  if (isPrivateChat(chat)) {
+    if (body && body.answer) return err(PRIVATE_NO_ASK, 400);
+    bucket = privateView(bucket, uid, chat);
+    if (body && typeof body === "object") body = { ...body, ask: false };
+  }
   // (A connector whose server sent list_changed is read again first, 2026-12-09: refreshChanged.)
   // (`syncedOff`, 2026-12-09: the account plugins this computer turned off (syncAccountPlugins, "<name>@synced": false); their
   // connectors are left out of this chat's list, as the rest of those plugins is.)
@@ -247,6 +257,34 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   // each turn (ownerSkills). No model call. Live check: a skill added from Discover was "Unknown command" in a local chat.)
   if (body && body.skills === true) return json({ ok: true, skills: await ownerSkills(bucket, uid).catch(() => []) });
   return mcpCallFor(env, bucket, uid, chat, LOCAL_MCP_TURN, meta, body, { fetchFn, now });
+}
+
+/** What a connector's question in a private chat is answered with. */
+export const PRIVATE_NO_ASK = "A connector's question can't be answered in a private chat.";
+/**
+ * THE BUCKET AS A PRIVATE CHAT'S CONNECTOR CALLS SEE IT (2026-12-19): everything of the account as it is (its connectors and
+ * their sign-ins); the chat's own files are not there and are never written: a write under `coder/<uid>/<chat>/` is dropped,
+ * and its tool map (jobToolsKey) is the one jobConnectors would have kept, made now from the account's connectors.
+ */
+export function privateView(bucket, uid, chat) {
+  const mine = "coder/" + uid + "/" + chat + "/", mapKey = jobToolsKey(uid, chat);
+  const asObject = (value) => { const text = JSON.stringify(value); return { text: async () => text, json: async () => JSON.parse(text), etag: "", httpEtag: "" }; };
+  return new Proxy(bucket, {
+    get(target, prop) {
+      if (prop === "get") return async (key, ...rest) => {
+        if (key === mapKey) {
+          const all = await readConnectors(target, uid).catch(() => []);
+          const allOff = (await readConnectorSettings(target, uid).catch(() => ({ allOff: false }))).allOff === true;
+          return asObject({ turn: LOCAL_MCP_TURN, map: toolsFor(all, [], [], { allOff }).map });
+        }
+        if (String(key).startsWith(mine)) return null;
+        return target.get(key, ...rest);
+      };
+      if (prop === "put" || prop === "delete") return async (key, ...rest) => (String(key).startsWith(mine) ? null : target[prop](key, ...rest));
+      const v = target[prop];
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
 }
 
 /** A new local chat's record, from the page's `{ computer, computerId, folder }`; null when they are not usable. */

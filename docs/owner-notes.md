@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Private chat ("Private: don't save this chat")
+
+New switch on the new-chat screen, under the message box: "Private: don't save this chat", with the line "Not saved on this
+computer or on Go Farther's servers. Messages still go to the AI to get answers." It is off by default and off again for each
+new chat. A private chat shows a small "Private" chip next to its name (where Share was). Copied from the reference's setting
+that skips writing prompt history and transcripts to disk, with your extra asks on top.
+- Not saved on our servers: no record, steps, messages or title (the server only keeps the day's count of AI calls, as for
+  every chat). Not saved on the computer: no transcript and no history of what was typed; the chat lives in the app's memory.
+- While it is open, a turn's working files (plan, to-dos, long output, attached pictures, undo snapshots) sit in a temporary
+  folder of its own, deleted when you close the chat (Delete or Archive in the list), and any left over are deleted when the
+  app starts or the window loads again. After a close or a restart it is gone from the list.
+- Auto memory is off in it; Coder writes memory only if you ask in words. Your files that Coder changes stay changed.
+- The safer option for the phone: Remote Control can't connect it, so it never shows there. The voice can't talk in it
+  ("Talking in" doesn't list it; kept to the chat page, since the voice keeps chat titles and picks on the computer). Other
+  chats can't list, read, message, rename or stop it.
+- Not in a private chat: Share, Pin, pages, pull requests, /btw, /goal, /autocompact, a connector's question (its tools work).
+- The Activity log hasn't landed yet, so there is nothing to hide there for now.
+- Screenshots: the new-chat screen with the switch on, and a private chat with its chip. Tests PC1-PC8 (`test/private-chat-1219.test.mjs`)
+  and DP1-DP5 (`desktop/test/private-1219.test.mjs`). Not yet tried live in the desktop app.
+
 ## 2026-12-19: A way to report security problems, on hold (your words: "Hold this for now")
 
 Claude Code says where to report a security problem privately; Go Farther doesn't yet. Kept in

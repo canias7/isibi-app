@@ -10,12 +10,35 @@
 const { spawn: nodeSpawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { parseVars } = require("./envs");
 const { chooseGit, runnerEnv } = require("./git-path");
 const { toolsEnv } = require("./tool-path");
 
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
+// PRIVATE CHATS (2026-12-19; coder/container/coder-private.mjs, the same pattern and folder name): kept in memory only. Their
+// runner keeps a turn's working files in `<tmp>/coder-private-<chat>`, deleted when the chat is stopped, when its runner ends,
+// and when the app starts; nothing of theirs is remembered here (no environment or worktree note, no list of sent files), and
+// the other chats' tools can't list, read, message, rename or stop one.
+const PRIVATE_CHAT = /^priv-[a-z0-9]{16}$/;
+const isPrivate = (chat) => PRIVATE_CHAT.test(String(chat || ""));
+const privateDirs = (chat, tmp = os.tmpdir(), platform = process.platform) => (isPrivate(chat) ? [path.join(tmp, "coder-private-" + chat), ...(platform !== "win32" ? ["/tmp/coder-scratch/" + chat] : [])] : []);
+/** A private chat's temporary folders, deleted. `rm`: fs.rmSync (tests pass their own). */
+function dropPrivate(chat, { tmp = os.tmpdir(), platform = process.platform, rm = fs.rmSync } = {}) {
+  let n = 0;
+  for (const d of privateDirs(chat, tmp, platform)) { try { rm(d, { recursive: true, force: true, maxRetries: 3 }); n++; } catch { /* the next start tries again */ } }
+  return n;
+}
+/** Every private chat's folders left from before (the app quit or crashed with one open), except the chats in `keep`. */
+function sweepPrivate({ keep = [], tmp = os.tmpdir(), platform = process.platform, rm = fs.rmSync, list = (d) => fs.readdirSync(d) } = {}) {
+  const left = new Set();
+  try { for (const n of list(tmp)) { const m = /^coder-private-(priv-[a-z0-9]{16})$/.exec(n); if (m) left.add(m[1]); } } catch { /* none */ }
+  if (platform !== "win32") { try { for (const n of list("/tmp/coder-scratch")) if (isPrivate(n)) left.add(n); } catch { /* none */ } }
+  let n = 0;
+  for (const chat of left) if (!keep.includes(chat)) n += dropPrivate(chat, { tmp, platform, rm });
+  return n;
+}
 const CALL_MS = 60_000;
 // (How long a runner may take to say it is ready: generous, as its start may make a worktree of a large repository. 2026-12-13.)
 const START_MS = 120_000;
@@ -106,7 +129,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     // A SAVED ENVIRONMENT (2026-12-02): its first folder is the chat's folder, the others extra folders Coder may use; its
     // variables go to the chat's commands; its Worktree default unless the new-chat row said otherwise. Remembered per chat,
     // so the runner starts the same way after the app restarts.
-    const before = envs ? envs.chat(chat) : null;
+    const priv = isPrivate(chat);
+    const before = envs && !priv ? envs.chat(chat) : null;
     const envId = String(env || (before && before.env) || "");
     let extra = [], vars = {}, wt = typeof worktree === "boolean" ? worktree : before ? before.worktree : false;
     // (ITS NETWORK ACCESS, 2026-12-14: Full, Limited with its sites, or None; the runner enforces it, coder-envnet.mjs.)
@@ -183,7 +207,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       // (THE OWNER'S OTHER CHATS, 2026-12-11: this chat lists them or messages one; passed on here, never through the network.)
       else if (m.type === "peer" && Number.isInteger(m.id)) { Promise.resolve().then(() => peer(chat, String(m.op || ""), m.args && typeof m.args === "object" ? m.args : {})).then((value) => { try { child.send({ type: "peerReply", id: m.id, value }); } catch { /* gone */ } }, () => { try { child.send({ type: "peerReply", id: m.id, value: null }); } catch { /* gone */ } }); }
       // (A FILE SEND_USER_FILE SENT, 2026-12-17: its paths, kept for this chat only (sent-files.js); never another chat's.)
-      else if (m.type === "sent" && typeof onSent === "function") { try { onSent({ chat, paths: Array.isArray(m.paths) ? m.paths.filter((x) => typeof x === "string").slice(0, 50) : [] }); } catch { /* the page shows the names */ } }
+      else if (m.type === "sent" && typeof onSent === "function" && !priv) { try { onSent({ chat, paths: Array.isArray(m.paths) ? m.paths.filter((x) => typeof x === "string").slice(0, 50) : [] }); } catch { /* the page shows the names */ } }
       else if (m.type === "wake" && m.chat === chat && typeof onWake === "function") { try { onWake({ chat }); } catch { /* the page looks again itself */ } }
       else if (m.type === "reply" && r.waiting.has(m.id)) { const w = r.waiting.get(m.id); r.waiting.delete(m.id); w({ status: m.status, body: m.body }); }
     });
@@ -193,18 +217,20 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       if (!gone.has(chat) || runners.get(chat) === r) gone.set(chat, why);
       if (runners.get(chat) === r) runners.delete(chat);
       letGo();
+      // (A private chat's temporary folders go with its runner.)
+      if (priv && !runners.has(chat)) dropPrivate(chat, { platform });
       // (Its hold on the computer and its answers about apps go with it: computer-run.js forget.)
       if (typeof onComputer === "function") Promise.resolve().then(() => onComputer({ chat, folder, op: "forget", args: {} })).catch(() => {});
       r.no(new Error(why)); for (const w of r.waiting.values()) w({ status: 503, body: { error: why } }); r.waiting.clear(); });
     // (It could not be started at all, e.g. the app's own program missing: said, not thrown in this process.)
     child.on("error", (e) => { started(); const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); letGo(); r.no(new Error(why)); });
     runners.set(chat, r);
-    if (envs && !before) { envs.remember(chat, { env: envId, worktree: wt }); envs.used(folder); }
+    if (envs && !before && !priv) { envs.remember(chat, { env: envId, worktree: wt }); envs.used(folder); }
     // (A GITHUB CHAT'S OWN WORKTREE, 2026-12-11, folders.js clone: noted for the chat, so it is removed about 30 days after the
     // chat is archived or last opened, or when the chat is removed; its branch is the chat's coder/<chat>.)
-    const own = envs && typeof folders.worktreeInfo === "function" ? folders.worktreeInfo(folder) : null;
+    const own = envs && !priv && typeof folders.worktreeInfo === "function" ? folders.worktreeInfo(folder) : null;
     if (own && typeof envs.noteWorktree === "function" && !(typeof envs.worktreeOf === "function" && envs.worktreeOf(chat))) envs.noteWorktree(chat, { path: own.path, root: own.root, branch: "coder/" + (chat.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 12)) });
-    if (envs) envs.opened(chat);
+    if (envs && !priv) envs.opened(chat);
     // (Settings > Worktree location and Branch prefix, for a new worktree.)
     const wset = envs ? envs.settings() : { worktreeLocation: "", branchPrefix: "" };
     child.send({ type: "init", folder, extra, vars, ...(network ? { network } : {}), worktree: wt, worktreeLocation: wset.worktreeLocation, branchPrefix: wset.branchPrefix, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
@@ -258,12 +284,12 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   /** `from` lists the other open chats ("list") or hands one a message ("deliver", { to, text, notify, kind, fromName }). */
   async function peer(from, op, args) {
     if (op === "list") {
-      const rows = await Promise.all([...runners.keys()].filter((c) => c !== from).map((c) => peerCall(c, "GET", "/peerinfo?project=" + encodeURIComponent(c))));
+      const rows = await Promise.all([...runners.keys()].filter((c) => c !== from && !isPrivate(c)).map((c) => peerCall(c, "GET", "/peerinfo?project=" + encodeURIComponent(c))));
       return rows.filter((x) => x && x.ok && CHAT_ID.test(String(x.chat || ""))).map((x) => ({ chat: x.chat, name: String(x.name || "").slice(0, 120), busy: x.busy === true, where: String(x.where || "").slice(0, 120) }));
     }
     if (op === "deliver") {
       const to = String(args.to || "");
-      if (!CHAT_ID.test(to) || to === from || !runners.has(to)) return { ok: false, status: "refused", why: "Not delivered: that chat is not open on this computer." };
+      if (!CHAT_ID.test(to) || to === from || !runners.has(to) || isPrivate(to)) return { ok: false, status: "refused", why: "Not delivered: that chat is not open on this computer." };
       const got = await peerCall(to, "POST", "/peerin", { project: to, from, text: typeof args.text === "string" ? args.text : "", notify: args.notify === true, kind: args.kind === "notice" ? "notice" : "message", fromName: String(args.fromName || "").slice(0, 120) });
       return got || { ok: false, status: "refused", why: "Not delivered: that chat did not answer." };
     }
@@ -276,7 +302,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     // (READ, RENAME OR STOP ANOTHER OPEN CHAT, 2026-12-14: read_chat, rename_peer_chat, stop_chat. Read wakes nothing there.)
     if (op === "read" || op === "rename" || op === "stop") {
       const to = String(args.to || "");
-      if (!CHAT_ID.test(to) || to === from || !runners.has(to)) return { ok: false, status: "refused", why: "Not done: that chat is not open on this computer." };
+      if (!CHAT_ID.test(to) || to === from || !runners.has(to) || isPrivate(to)) return { ok: false, status: "refused", why: "Not done: that chat is not open on this computer." };
       const got = op === "read" ? await peerCall(to, "GET", "/peerread?project=" + encodeURIComponent(to))
         : await peerCall(to, "POST", op === "rename" ? "/peerrename" : "/peerstop", { project: to, from, title: String(args.title || "").slice(0, 200), fromName: String(args.fromName || "").slice(0, 120) });
       return got || { ok: false, status: "refused", why: "Not done: that chat did not answer." };
@@ -286,14 +312,19 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
 
   function stop({ chat }) {
     const r = runners.get(String(chat || ""));
-    if (!r) return { ok: true, stopped: false };
+    // (A private chat's temporary folders: deleted now, and again once its runner has had the time to end.)
+    const drop = () => { if (isPrivate(chat) && !runners.has(String(chat))) dropPrivate(String(chat), { platform }); };
+    if (!r) { drop(); return { ok: true, stopped: false }; }
     runners.delete(String(chat)); gone.delete(String(chat));
     clearTimeout(r.startTimer); killTree(r.child, platform); r.letGo();
+    if (isPrivate(chat)) { gone.delete(String(chat)); drop(); const t = setTimeout(drop, KILL_GRACE_MS + 500); if (typeof t.unref === "function") t.unref(); }
     return { ok: true, stopped: true };
   }
   const stopAll = () => { for (const chat of [...runners.keys()]) stop({ chat }); };
+  /** Every private chat ended and its folders deleted (the page was loaded again, so the chats it held in memory are gone). */
+  const dropAllPrivate = () => { for (const chat of [...runners.keys()]) if (isPrivate(chat)) stop({ chat }); return sweepPrivate({ keep: [...runners.keys()], platform }); };
   // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
-  return { signin, gitToken, start, call, stop, stopAll, peer, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
+  return { signin, gitToken, start, call, stop, stopAll, dropAllPrivate, peer, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
-module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS };
+module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS, PRIVATE_CHAT, isPrivate, privateDirs, dropPrivate, sweepPrivate };
