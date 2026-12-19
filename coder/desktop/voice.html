@@ -76,7 +76,9 @@ body.on .top{opacity:1;transform:none}
 body.picking .al{display:none}
 .ask{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:760px;color:rgba(255,255,255,.8);font:500 13px/1.35 inherit;text-shadow:0 1px 3px #000}
 .ask .pill{height:28px;font-size:13px}
-/* THE MENU ON THE LEFT (owner-approved mockup A, 2026-12-19): icons in a column; an icon's panel on hover, kept by a click. */
+/* THE MENU ON THE LEFT (owner-approved mockup A, 2026-12-19; rearranged the same day): the eye, Voice, Screen control in a
+   column; Voice's panel on hover, kept by a click, and a row's own panel beside it. The microphone and the Transcript are
+   round buttons at the bottom, left of the wave (#left). */
 .rail{position:fixed;z-index:5;left:24px;top:50%;transform:translate(-8px,-50%);opacity:0;transition:opacity .35s ease,transform .35s ease;font:500 14px/1.3 inherit;color:#f2f2f2}
 body.on .rail{opacity:1;transform:translate(0,-50%)}
 .rail .rc{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:16px;background:rgba(10,10,10,.78);border:1px solid rgba(255,255,255,.14);box-shadow:0 0 18px rgba(0,0,0,.6)}
@@ -95,6 +97,13 @@ body.on .rail{opacity:1;transform:translate(0,-50%)}
 .rp .vl::-webkit-scrollbar{width:6px}.rp .vl::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:3px}
 .rp.slider{width:240px;padding:14px 16px;bottom:auto}
 .rp.flip{left:auto;right:66px}
+/* The Voice panel's three rows (owner, 2026-12-19): Voice, Speed, Volume with their values; a row's own panel opens beside it. */
+.rp.rs{min-width:200px;padding:6px}
+.rp .rw{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;cursor:pointer}
+.rp .rw:hover,.rp .rw.on{background:rgba(255,255,255,.1)}
+.rp .rw .v{margin-left:auto;color:rgba(255,255,255,.55)}
+.rp .rw .gt{color:rgba(255,255,255,.45);font-size:16px;line-height:1}
+.rp.sub,.rp.sub.flip{left:0;top:0;right:auto}
 .rp.slider .row{display:flex;justify-content:space-between;color:rgba(255,255,255,.5);font-size:11px;margin-top:8px}
 .rp.slider input{width:100%;margin-top:10px;accent-color:#f2f2f2}
 /* The eye (owner, 2026-12-19): everything goes but the eye itself, wave and shades too; the talk goes on. The eye can then be

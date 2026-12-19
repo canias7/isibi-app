@@ -1,6 +1,7 @@
-// The menu on the left (owner-approved mockup A, 2026-12-19): a column of icons at the left edge; an icon's panel shows while
-// the mouse is over it and goes when it leaves; a click keeps it open; the eye hides every control but itself; "Talking in"
-// above the chat's own controls at the bottom right.
+// The menu on the left (owner-approved mockup A, 2026-12-19; rearranged by the owner the same day): the eye on top, then one
+// Voice icon (the wave: a voice icon, not a settings one) whose small panel has three rows, Voice, Speed and Volume, each
+// opening its own panel beside it; then Screen control. The microphone and the Transcript are round buttons at the bottom,
+// left of the wave. The menu can be dragged; the eye hides everything but itself; "Talking in" above the chat's controls.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -20,70 +21,215 @@ const fakes = () => {
   window.WebSocket = class { send() {} close() {} };
 };
 
-test("VM1 hover shows an icon's panel and leaving hides it; a click keeps it; the eye hides the rest and brings it back; 'Talking in' sits above the chat's controls", { skip: !pw && "playwright not installed" }, async () => {
+const PICK = { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium", "high"] }] };
+async function open(b, patch = {}) {
+  const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  await p.addInitScript(fakes);
+  await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
+  await p.waitForFunction(() => !!window.VoiceOverlay);
+  await p.evaluate(([pick, patch]) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Tabs test" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1.5, volume: 80 }, ...patch }), [PICK, patch]);
+  return p;
+}
+const panel = (p) => p.evaluate(() => { const e = document.querySelector(".rp.rs"); return e ? e.dataset.panel : null; });
+const sub = (p) => p.evaluate(() => { const e = document.querySelector(".rp.sub"); return e ? e.dataset.panel : null; });
+const away = async (p) => { await p.mouse.move(5, 795); await p.waitForTimeout(400); };
+const drag = async (p, x, y) => { const e = await p.locator("[data-rail=eye]").boundingBox(); await p.mouse.move(e.x + 20, e.y + 20); await p.mouse.down(); await p.mouse.move(x, y, { steps: 10 }); await p.mouse.up(); };
+const withPw = (name, fn) => test(name, { skip: !pw && "playwright not installed" }, async () => {
   const { chromium } = require(pw);
   let b;
   try { b = await chromium.launch(); } catch { return; }
-  try {
-    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
-    await p.addInitScript(fakes);
-    await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
-    await p.waitForFunction(() => !!window.VoiceOverlay);
-    const pick = { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium", "high"] }] };
-    await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Tabs test" } }), pick);
-    const panel = () => p.evaluate(() => { const e = document.querySelector(".rp"); return e ? e.dataset.panel : null; });
-    for (const id of ["voice", "speed", "volume", "screen", "transcript", "mute", "eye"]) assert.equal(await p.locator(`[data-rail=${id}]`).count(), 1, id);
-    assert.equal(await p.locator("#left .pill").count(), 0, "nothing left at the bottom left");
-    assert.equal(await p.locator("#right [data-transcript], #right [data-screen]").count(), 0, "only the chat's model, effort and mode at the bottom right");
-    // Hover, leave.
-    await p.hover("[data-rail=voice]");
-    assert.equal(await panel(), "voice");
-    assert.match(await p.innerText(".rp"), /Voice model[\s\S]*Voice/);
-    await p.hover("[data-rail=speed]");
-    assert.equal(await panel(), "speed");
-    await p.mouse.move(700, 300);
-    await p.waitForTimeout(400);
-    assert.equal(await panel(), null, "the mouse left: the panel goes");
-    // Into the panel: it stays.
-    await p.hover("[data-rail=volume]");
-    const r = await p.locator(".rp").boundingBox();
-    await p.mouse.move(r.x + 20, r.y + 20, { steps: 4 });
-    await p.waitForTimeout(400);
-    assert.equal(await panel(), "volume");
-    // A click keeps it; another closes it.
-    await p.click("[data-rail=voice]");
-    await p.mouse.move(700, 300);
-    await p.waitForTimeout(400);
-    assert.equal(await panel(), "voice", "kept after a click");
-    await p.hover("[data-rail=speed]");
-    assert.equal(await panel(), "voice", "a kept panel isn't replaced by hovering another icon");
-    await p.click("[data-rail=voice]");
-    await p.mouse.move(700, 300);
-    await p.waitForTimeout(400);
-    assert.equal(await panel(), null);
-    // Choosing a voice from the panel.
-    await p.click("[data-rail=voice]");
-    await p.click('.rp [data-voice="eve"]');
-    assert.equal(await p.evaluate(() => window.VoiceOverlay.S.settings.voice), "eve");
-    await p.keyboard.press("Escape");
-    assert.equal(await panel(), null, "Esc closes a kept panel");
-    // The eye.
-    await p.click("[data-rail=eye]");
-    assert.equal(await p.evaluate(() => document.body.classList.contains("hid")), true);
-    assert.equal(await p.locator("[data-rail=voice]").isVisible(), false);
-    assert.equal(await p.locator("#right").isVisible(), false);
-    assert.equal(await p.locator("[data-rail=eye]").isVisible(), true);
-    assert.equal(await p.locator("[data-rail=eye]").getAttribute("title"), "Show the controls");
-    await p.click("[data-rail=eye]");
-    assert.equal(await p.locator("[data-rail=voice]").isVisible(), true);
-    // "Talking in" above the chat's controls, their right edges lined up.
-    const cp = await p.locator("#cp .pill").boundingBox(), rt = await p.locator("#right").boundingBox();
-    assert.ok(cp.y + cp.height <= rt.y, "above");
-    assert.ok(Math.abs((cp.x + cp.width) - (rt.x + rt.width)) <= 2, "right edges lined up: " + (cp.x + cp.width) + " / " + (rt.x + rt.width));
-  } finally { await b.close(); }
+  try { await fn(b); } finally { await b.close(); }
 });
 
-test("VM2 a soft shade from the left edge behind the menu, shown with the bubble (owner, 2026-12-19)", async () => {
+withPw("VM1 the menu, top to bottom: the eye, Voice, Screen control; no Transcript, microphone, speed or volume icons in it; the wave icon is called Voice, not settings (owner, 2026-12-19)", async (b) => {
+  const p = await open(b);
+  const ids = await p.evaluate(() => [...document.querySelectorAll("#rail .rc [data-rail]")].map((e) => e.dataset.rail));
+  assert.deepEqual(ids, ["eye", "voice", "screen"]);
+  assert.equal(await p.locator("[data-rail=voice]").getAttribute("title"), "Voice");
+  assert.doesNotMatch(await p.locator("[data-rail=voice]").innerHTML(), /circle/, "the wave icon, not a gear");
+  for (const id of ["transcript", "mute", "speed", "volume", "settings"]) assert.equal(await p.locator(`[data-rail=${id}]`).count(), 0, id);
+  // Computer control off: no Screen control.
+  const q = await open(b, { tools: [] });
+  assert.deepEqual(await q.evaluate(() => [...document.querySelectorAll("#rail .rc [data-rail]")].map((e) => e.dataset.rail)), ["eye", "voice"]);
+  assert.equal(await p.locator("#right [data-transcript], #right [data-screen], #right [data-mute]").count(), 0, "only the chat's model, effort and mode at the bottom right");
+});
+
+withPw("VM2 pointing at Voice shows three rows with their values; leaving hides it; a click keeps it; Esc closes; 'Talking in' sits above the chat's controls", async (b) => {
+  const p = await open(b);
+  assert.equal(await panel(p), null);
+  await p.hover("[data-rail=voice]");
+  assert.equal(await panel(p), "main");
+  const rows = await p.evaluate(() => [...document.querySelectorAll(".rp.rs [data-sub]")].map((r) => [r.dataset.sub, r.querySelector(".nm").textContent, r.querySelector(".v").textContent, !!r.querySelector(".gt")]));
+  assert.deepEqual(rows, [["voice", "Voice", "Ara", true], ["speed", "Speed", "1.5\u00d7", true], ["volume", "Volume", "80%", true]]);
+  await away(p);
+  assert.equal(await panel(p), null, "the mouse left: the panel goes");
+  await p.click("[data-rail=voice]");
+  await away(p);
+  assert.equal(await panel(p), "main", "kept after a click");
+  await p.click("[data-rail=voice]");
+  await away(p);
+  assert.equal(await panel(p), null, "another click closes it");
+  await p.click("[data-rail=voice]");
+  await p.keyboard.press("Escape");
+  assert.equal(await panel(p), null, "Esc closes a kept panel");
+  const cp = await p.locator("#cp .pill").boundingBox(), rt = await p.locator("#right").boundingBox();
+  assert.ok(cp.y + cp.height <= rt.y, "above");
+  assert.ok(Math.abs((cp.x + cp.width) - (rt.x + rt.width)) <= 2, "right edges lined up");
+});
+
+withPw("VM3 pointing at a row opens its own panel beside the first, level with the row; moving into it keeps both; choosing a voice there; a click on a row keeps both; leaving closes both", async (b) => {
+  const p = await open(b);
+  await p.hover("[data-rail=voice]");
+  for (const k of ["speed", "volume", "voice"]) {
+    await p.hover(`.rp.rs [data-sub=${k}]`);
+    assert.equal(await sub(p), k, k);
+    const fr = await p.locator(".rp.rs").boundingBox(), sr = await p.locator(".rp.sub").boundingBox(), rr = await p.locator(`.rp.rs [data-sub=${k}]`).boundingBox();
+    assert.ok(sr.x >= fr.x + fr.width && sr.x - (fr.x + fr.width) <= 12, k + ": right beside the first panel");
+    assert.ok(Math.abs(sr.y - (rr.y - 10)) <= 2, k + ": level with its row");
+  }
+  assert.match(await p.innerText(".rp.sub"), /Voice model[\s\S]*Voice[\s\S]*Eve/);
+  assert.ok(await p.locator(".rp.sub [data-play]").count() > 3, "the samples' ▶");
+  // Across the gap into the sub-panel, slowly: both stay.
+  const sr = await p.locator(".rp.sub").boundingBox(), vr = await p.locator(".rp.rs [data-sub=voice]").boundingBox();
+  await p.mouse.move(vr.x + vr.width - 5, vr.y + 10);
+  await p.mouse.move(sr.x + 30, vr.y + 12, { steps: 12 });
+  await p.waitForTimeout(400);
+  assert.equal(await panel(p), "main"); assert.equal(await sub(p), "voice");
+  await p.click('.rp.sub [data-voice="eve"]');
+  assert.equal(await p.evaluate(() => window.VoiceOverlay.S.settings.voice), "eve");
+  assert.equal(await p.locator(".rp.rs [data-sub=voice] .v").innerText(), "Eve", "the row shows the new voice");
+  await away(p);
+  assert.equal(await panel(p), null); assert.equal(await sub(p), null, "leaving closes both");
+  // A click on a row (touch, precision): opens it and keeps both.
+  await p.click("[data-rail=voice]");
+  await p.click(".rp.rs [data-sub=speed]");
+  await away(p);
+  assert.equal(await panel(p), "main"); assert.equal(await sub(p), "speed");
+  // The slider changes the row's value as it moves.
+  await p.evaluate(() => { const i = document.querySelector("[data-speed]"); i.value = "1.2"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+  assert.equal(await p.locator(".rp.rs [data-sub=speed] .v").innerText(), "1.2\u00d7");
+  assert.equal(await p.evaluate(() => window.VoiceOverlay.S.settings.speed), 1.2);
+  await p.keyboard.press("Escape");
+  assert.equal(await panel(p), null); assert.equal(await sub(p), null, "Esc closes both");
+});
+
+withPw("VM4 the microphone and the Transcript are round buttons at the bottom left of the wave (the microphone next to it), they work, stay put, and hide with everything else", async (b) => {
+  const p = await open(b);
+  await p.waitForTimeout(600);
+  const ids = await p.evaluate(() => [...document.querySelectorAll("#left > *")].map((e) => [e.hasAttribute("data-mute") ? "mute" : e.hasAttribute("data-transcript") ? "transcript" : "?", e.className]));
+  assert.deepEqual(ids, [["transcript", "pill icon"], ["mute", "pill icon"]]);
+  const wave = await p.locator("#wave").boundingBox(), mic = await p.locator("#left [data-mute]").boundingBox(), tx = await p.locator("#left [data-transcript]").boundingBox();
+  assert.ok(tx.x + tx.width < mic.x && mic.x + mic.width < wave.x, "left of the wave, the microphone closest");
+  assert.ok(Math.abs((mic.y + mic.height / 2) - (wave.y + wave.height / 2)) <= 3, "level with the wave");
+  assert.equal(await p.locator("#left [data-transcript]").getAttribute("title"), "Transcript");
+  assert.match(await p.locator("#left [data-transcript]").innerHTML(), /M4 5h16v11H10l-4 4v-4H4z/, "the speech-bubble icon");
+  // The microphone.
+  await p.click("#left [data-mute]");
+  assert.equal(await p.evaluate(() => window.VoiceOverlay.S.muted), true);
+  assert.match(await p.locator("#left [data-mute]").getAttribute("class"), /\boff\b/, "red while muted");
+  assert.equal(await p.locator("#left [data-mute]").getAttribute("title"), "Unmute the microphone");
+  await p.click("#left [data-mute]");
+  assert.equal(await p.evaluate(() => window.VoiceOverlay.S.muted), false);
+  // The Transcript.
+  await p.click("#left [data-transcript]");
+  assert.equal(await p.evaluate(() => window.VoiceOverlay.S.transcript && document.body.classList.contains("tr")), true);
+  assert.match(await p.locator("#left [data-transcript]").getAttribute("class"), /is-white/, "white while on");
+  await p.click("#left [data-transcript]");
+  assert.equal(await p.evaluate(() => window.VoiceOverlay.S.transcript), false);
+  // Not draggable: a press and move doesn't move them.
+  const before = await p.locator("#left [data-mute]").boundingBox();
+  await p.mouse.move(before.x + 17, before.y + 17); await p.mouse.down(); await p.mouse.move(500, 300, { steps: 8 }); await p.mouse.up();
+  assert.deepEqual(await p.locator("#left [data-mute]").boundingBox(), before);
+  // The eye hides them.
+  await p.click("[data-rail=eye]");
+  assert.equal(await p.locator("#left [data-mute]").isVisible(), false);
+  assert.equal(await p.locator("#left [data-transcript]").isVisible(), false);
+  assert.equal(await p.locator("[data-rail=voice]").isVisible(), false);
+  assert.equal(await p.locator("[data-rail=eye]").isVisible(), true);
+});
+
+withPw("VM5 at the right edge the panels open to the left, the row's panel too; near the bottom they move up to fit; with room they open right", async (b) => {
+  const p = await open(b);
+  await p.click("[data-rail=eye]"); await drag(p, 1230, 380); await p.click("[data-rail=eye]");
+  const rail = await p.locator("#rail .rc").boundingBox();
+  assert.equal(await p.evaluate(() => document.body.classList.contains("rail-r")), true);
+  await p.hover("[data-rail=voice]");
+  const fr = await p.locator(".rp.rs").boundingBox();
+  assert.ok(fr.x + fr.width <= rail.x, "the first panel opens to the left");
+  await p.hover(".rp.rs [data-sub=speed]");
+  const sr = await p.locator(".rp.sub").boundingBox();
+  assert.ok(sr.x + sr.width <= fr.x && sr.x >= 0, "the row's panel opens to the left of it: " + JSON.stringify([sr, fr]));
+  assert.match(await p.locator(".rp.sub").getAttribute("class"), /\bflip\b/);
+  await away(p);
+  // The bottom right corner: the voice list fits above the bottom.
+  await p.click("[data-rail=eye]"); await drag(p, 1230, 770); await p.click("[data-rail=eye]");
+  await p.hover("[data-rail=voice]");
+  await p.hover(".rp.rs [data-sub=voice]");
+  const vr = await p.locator(".rp.sub").boundingBox(), f2 = await p.locator(".rp.rs").boundingBox();
+  assert.ok(vr.y >= 0 && vr.y + vr.height <= 800, "fits: " + JSON.stringify(vr));
+  assert.ok(f2.y >= 0 && f2.y + f2.height <= 800, "the first panel fits too");
+  assert.ok(vr.x + vr.width <= f2.x, "on the left");
+  await away(p);
+  // Just left of the middle with the first panel to the right but no room for the row's panel there: it flips.
+  await p.click("[data-rail=eye]"); await drag(p, 880, 300); await p.click("[data-rail=eye]");
+  await p.hover("[data-rail=voice]");
+  await p.hover(".rp.rs [data-sub=voice]");
+  const f3 = await p.locator(".rp.rs").boundingBox(), s3 = await p.locator(".rp.sub").boundingBox();
+  assert.ok(f3.x > (await p.locator("#rail .rc").boundingBox()).x, "the first panel to the right");
+  assert.ok(s3.x >= 0 && s3.x + s3.width <= 1280, "the row's panel on the screen: " + JSON.stringify(s3));
+  await away(p);
+  // The left edge: both to the right.
+  await p.click("[data-rail=eye]"); await drag(p, 40, 300); await p.click("[data-rail=eye]");
+  await p.hover("[data-rail=voice]");
+  await p.hover(".rp.rs [data-sub=volume]");
+  const f4 = await p.locator(".rp.rs").boundingBox(), s4 = await p.locator(".rp.sub").boundingBox();
+  assert.ok(s4.x >= f4.x + f4.width, "to the right");
+});
+
+withPw("VM6 the eye hides everything but itself (wave and shades too); dragged, it stays where it's left (kept for next time); a click brings everything back, the menu around the eye (owner, 2026-12-19)", async (b) => {
+  const p = await open(b);
+  await p.click("[data-rail=eye]");
+  const hidden = (sel) => p.evaluate((sel) => getComputedStyle(document.querySelector(sel)).visibility === "hidden", sel);
+  for (const sel of [".stage", ".dark", ".darkl", "#right", "#cp"]) assert.equal(await hidden(sel), true, sel + " hidden");
+  const e = await p.locator("[data-rail=eye]").boundingBox();
+  await p.mouse.move(e.x + 20, e.y + 20); await p.mouse.down(); await p.mouse.move(600, 300, { steps: 8 }); await p.mouse.move(900, 500, { steps: 8 }); await p.mouse.up();
+  const at = await p.locator("[data-rail=eye]").boundingBox();
+  assert.ok(Math.abs(at.x + 20 - 900) <= 3 && Math.abs(at.y + 20 - 500) <= 3, "moved under the pointer: " + JSON.stringify(at));
+  assert.equal(await p.evaluate(() => document.body.classList.contains("hid")), true, "a drag isn't a click");
+  const kept = await p.evaluate(() => JSON.parse(localStorage.getItem("gf-voice-eye")));
+  assert.ok(kept && Math.abs(kept.x - at.x) <= 2 && Math.abs(kept.y - at.y) <= 2, "kept for next time");
+  await p.click("[data-rail=eye]");
+  assert.equal(await p.locator("[data-rail=voice]").isVisible(), true);
+  const shown = await p.locator("[data-rail=eye]").boundingBox();
+  assert.ok(Math.abs(shown.x - at.x) <= 4 && Math.abs(shown.y - at.y) <= 4, "the menu opens where the eye was left");
+  await p.click("[data-rail=eye]");
+  const again = await p.locator("[data-rail=eye]").boundingBox();
+  assert.ok(Math.abs(again.x - at.x) <= 1 && Math.abs(again.y - at.y) <= 1, "where it was left");
+});
+
+withPw("VM7 the menu shown can be dragged too (by an icon or its bar), kept on the screen; a drag isn't a click; the bottom controls stay put (owner, 2026-12-19)", async (b) => {
+  const p = await open(b);
+  await p.waitForTimeout(600);
+  const right0 = await p.locator("#right").boundingBox(), left0 = await p.locator("#left").boundingBox();
+  const t = await p.locator("[data-rail=screen]").boundingBox();
+  await p.mouse.move(t.x + 20, t.y + 20); await p.mouse.down(); await p.mouse.move(700, 400, { steps: 10 }); await p.mouse.up();
+  const t2 = await p.locator("[data-rail=screen]").boundingBox();
+  assert.ok(Math.abs(t2.x + 20 - 700) <= 4 && Math.abs(t2.y + 20 - 400) <= 4, "moved under the pointer: " + JSON.stringify(t2));
+  assert.equal(await p.evaluate(() => window.VoiceOverlay.S.screen), false, "a drag isn't a click");
+  // Dragged by Voice: no panel kept afterwards.
+  const v = await p.locator("[data-rail=voice]").boundingBox();
+  await p.mouse.move(v.x + 20, v.y + 20); await p.mouse.down(); await p.mouse.move(1279, 799, { steps: 10 }); await p.mouse.up();
+  assert.equal(await p.evaluate(() => window.VoiceOverlay.S.pin), "", "a drag by Voice doesn't keep its panel");
+  const rc = await p.locator("#rail .rc").boundingBox();
+  assert.ok(rc.x + rc.width <= 1280 && rc.y + rc.height <= 800 && rc.x >= 0 && rc.y >= 0, "on the screen: " + JSON.stringify(rc));
+  await p.mouse.move(640, 200); await p.waitForTimeout(300);
+  await p.click("[data-rail=screen]");
+  assert.equal(await p.evaluate(() => window.VoiceOverlay.S.screen), true, "a plain click still works");
+  assert.deepEqual(await p.locator("#right").boundingBox(), right0);
+  assert.deepEqual(await p.locator("#left").boundingBox(), left0);
+});
+
+test("VM8 a soft shade from the left edge behind the menu, shown with the bubble (owner, 2026-12-19)", async () => {
   const { readFileSync } = await import("node:fs");
   const h = readFileSync(join(here, "..", "voice.html"), "utf8");
   assert.match(h, /\.darkl\{position:fixed;inset:0;pointer-events:none;opacity:0;[^}]*linear-gradient\(to right,rgba\(0,0,0,\.7\) 0,/);
@@ -91,113 +237,3 @@ test("VM2 a soft shade from the left edge behind the menu, shown with the bubble
   assert.match(h, /<div class="darkl"><\/div>/);
 });
 
-test("VM3 the eye hides everything but itself (wave and shades too); dragged, it stays where it's left (kept for next time); a click without dragging brings everything back (owner, 2026-12-19)", { skip: !pw && "playwright not installed" }, async () => {
-  const { chromium } = require(pw);
-  let b;
-  try { b = await chromium.launch(); } catch { return; }
-  try {
-    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
-    await p.addInitScript(fakes);
-    await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
-    await p.waitForFunction(() => !!window.VoiceOverlay);
-    const pick = { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium", "high"] }] };
-    await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Tabs test" } }), pick);
-    await p.click("[data-rail=eye]");
-    const hidden = (sel) => p.evaluate((sel) => getComputedStyle(document.querySelector(sel)).visibility === "hidden", sel);
-    for (const sel of [".stage", ".dark", ".darkl", "#right", "#cp"]) assert.equal(await hidden(sel), true, sel + " hidden");
-    assert.equal(await p.locator("[data-rail=voice]").isVisible(), false);
-    assert.equal(await p.locator("[data-rail=eye]").isVisible(), true);
-    // Drag it.
-    const e = await p.locator("[data-rail=eye]").boundingBox();
-    await p.mouse.move(e.x + 20, e.y + 20); await p.mouse.down(); await p.mouse.move(600, 300, { steps: 8 }); await p.mouse.move(900, 500, { steps: 8 }); await p.mouse.up();
-    const at = await p.locator("[data-rail=eye]").boundingBox();
-    assert.ok(Math.abs(at.x + 20 - 900) <= 3 && Math.abs(at.y + 20 - 500) <= 3, "moved under the pointer: " + JSON.stringify(at));
-    assert.equal(await p.evaluate(() => document.body.classList.contains("hid")), true, "a drag isn't a click: still hidden");
-    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem("gf-voice-eye")));
-    assert.ok(kept && Math.abs(kept.x - at.x) <= 2 && Math.abs(kept.y - at.y) <= 2, "kept for next time: " + JSON.stringify(kept));
-    // A click brings everything back, the menu around the eye's place.
-    await p.click("[data-rail=eye]");
-    assert.equal(await p.evaluate(() => document.body.classList.contains("hid")), false);
-    assert.equal(await p.locator("[data-rail=voice]").isVisible(), true);
-    const shown = await p.locator("[data-rail=eye]").boundingBox();
-    assert.ok(Math.abs(shown.x - at.x) <= 4 && Math.abs(shown.y - at.y) <= 4, "the menu opens where the eye was left (changed 2026-12-19)");
-    // Hidden again: the eye where it was left.
-    await p.click("[data-rail=eye]");
-    const again = await p.locator("[data-rail=eye]").boundingBox();
-    assert.ok(Math.abs(again.x - at.x) <= 1 && Math.abs(again.y - at.y) <= 1, "where it was left");
-  } finally { await b.close(); }
-});
-
-test("VM4 shown again, the menu opens where the eye was left, kept on the screen; its panels open to the side with room and fit above the bottom; the shade follows its side (owner, 2026-12-19)", { skip: !pw && "playwright not installed" }, async () => {
-  const { chromium } = require(pw);
-  let b;
-  try { b = await chromium.launch(); } catch { return; }
-  try {
-    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
-    await p.addInitScript(fakes);
-    await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
-    await p.waitForFunction(() => !!window.VoiceOverlay);
-    const pick = { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium", "high"] }] };
-    await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Tabs test" } }), pick);
-    const drag = async (x, y) => { const e = await p.locator("[data-rail=eye]").boundingBox(); await p.mouse.move(e.x + 20, e.y + 20); await p.mouse.down(); await p.mouse.move(x, y, { steps: 10 }); await p.mouse.up(); };
-    const rect = (sel) => p.locator(sel).boundingBox();
-    // The right edge.
-    await p.click("[data-rail=eye]"); await drag(1230, 380); await p.click("[data-rail=eye]");
-    let rail = await rect("#rail .rc"), eye = await rect("[data-rail=eye]");
-    assert.ok(rail.x + rail.width <= 1280 && rail.y >= 0 && rail.y + rail.height <= 800, "on the screen");
-    assert.ok(Math.abs(eye.y + 20 - 380) <= 4, "the eye where it was left");
-    assert.equal(await p.evaluate(() => document.body.classList.contains("rail-r")), true);
-    await p.hover("[data-rail=voice]");
-    let panel = await rect(".rp");
-    assert.ok(panel.x + panel.width <= rail.x, "the panel opens to the left");
-    await p.mouse.move(640, 300); await p.waitForTimeout(400);
-    // The bottom right corner.
-    await p.click("[data-rail=eye]"); await drag(1230, 770); await p.click("[data-rail=eye]");
-    rail = await rect("#rail .rc");
-    assert.ok(rail.y + rail.height <= 800, "kept above the bottom");
-    await p.hover("[data-rail=voice]");
-    panel = await rect(".rp");
-    assert.ok(panel.y + panel.height <= 800 && panel.y >= 0, "the panel fits: " + JSON.stringify(panel));
-    await p.mouse.move(640, 300); await p.waitForTimeout(400);
-    // The middle: no side shade.
-    await p.click("[data-rail=eye]"); await drag(640, 300); await p.click("[data-rail=eye]");
-    assert.equal(await p.evaluate(() => document.body.classList.contains("rail-l") || document.body.classList.contains("rail-r")), false);
-  } finally { await b.close(); }
-});
-
-test("VM5 the menu shown can be dragged too (by an icon or its bar), kept on the screen; a drag isn't a click; the bottom controls stay put (owner, 2026-12-19)", { skip: !pw && "playwright not installed" }, async () => {
-  const { chromium } = require(pw);
-  let b;
-  try { b = await chromium.launch(); } catch { return; }
-  try {
-    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
-    await p.addInitScript(fakes);
-    await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
-    await p.waitForFunction(() => !!window.VoiceOverlay);
-    const pick = { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium", "high"] }] };
-    await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Tabs test" } }), pick);
-    await p.waitForTimeout(600); // (the slide-in is over)
-    const right0 = await p.locator("#right").boundingBox();
-    // Grab the Transcript icon and drag: the menu moves, Transcript isn't switched on.
-    const t = await p.locator("[data-rail=transcript]").boundingBox();
-    await p.mouse.move(t.x + 20, t.y + 20); await p.mouse.down(); await p.mouse.move(700, 400, { steps: 10 }); await p.mouse.up();
-    const t2 = await p.locator("[data-rail=transcript]").boundingBox();
-    assert.ok(Math.abs(t2.x + 20 - 700) <= 4 && Math.abs(t2.y + 20 - 400) <= 4, "moved under the pointer: " + JSON.stringify(t2));
-    assert.equal(await p.evaluate(() => window.VoiceOverlay.S.transcript), false, "a drag isn't a click");
-    assert.equal(await p.evaluate(() => document.body.classList.contains("hid")), false);
-    // Dragged past the right edge and the bottom: kept on the screen.
-    await p.mouse.move(t2.x + 20, t2.y + 20); await p.mouse.down(); await p.mouse.move(1279, 799, { steps: 10 }); await p.mouse.up();
-    const rc = await p.locator("#rail .rc").boundingBox();
-    assert.ok(rc.x + rc.width <= 1280 && rc.y + rc.height <= 800 && rc.x >= 0 && rc.y >= 0, "on the screen: " + JSON.stringify(rc));
-    assert.equal(await p.evaluate(() => document.body.classList.contains("rail-r")), true);
-    await p.hover("[data-rail=speed]");
-    const panel = await p.locator(".rp").boundingBox();
-    assert.ok(panel.x + panel.width <= rc.x && panel.y + panel.height <= 800, "its panel opens to the left and fits");
-    // A plain click still works.
-    await p.mouse.move(640, 200); await p.waitForTimeout(300);
-    await p.click("[data-rail=transcript]");
-    assert.equal(await p.evaluate(() => window.VoiceOverlay.S.transcript), true);
-    // The bottom controls didn't move.
-    assert.deepEqual(await p.locator("#right").boundingBox(), right0);
-  } finally { await b.close(); }
-});

@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Voice mode's menu rearranged (your new layout)
+
+The menu on the left is now, from the top: the eye, one Voice icon (the sound-wave icon, a voice icon, not a settings one),
+and Screen control (only while computer control is on). Pointing at Voice shows a small panel with three rows: Voice (shows
+the voice's name, e.g. "Ara"), Speed (e.g. "1.5×") and Volume (e.g. "80%"), each with a › arrow. Pointing at a row opens its
+own panel right beside it, level with the row: the voice model and the voices with ▶ samples, the speed slider, or the
+volume slider. You can move from the first panel into that one without either closing; leaving the menu closes both; a click
+on Voice or on a row keeps them open until Esc (or another click on Voice). Near the right edge both open to the left, and near
+the bottom they move up to stay on the screen. The microphone and Transcript left the menu: they are round buttons at the
+bottom, just left of the wave (the microphone next to it, red when muted; Transcript white when on, with a new speech-bubble
+icon). They stay put and hide with everything else when you use the eye. The guide says so too. Tests VM1–VM8 (rewritten for
+the new layout), and the voice tests that clicked the old Transcript and microphone icons now click the bottom buttons.
+
 ## 2026-12-19: Voice mode's menu on the left (your design A)
 
 Voice mode's own controls moved into a menu at the left edge of the screen: a column of icons (the voice, speed, volume,

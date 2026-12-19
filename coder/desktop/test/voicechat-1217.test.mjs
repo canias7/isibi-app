@@ -300,7 +300,7 @@ test("VC-12 the talk stays in the bubble (owner, 2026-12-17): the Transcript is 
   assert.match(close, /voicePage\.ask\("target", \{ chat: "" \}\)/, "the sidebar's line ends");
   assert.doesNotMatch(close, /voicePage\.ask\("(card|send)"/, "nothing of the talk goes to the page");
   // The Transcript pill and its view are as they were.
-  assert.match(ov, /railBtn\("transcript", TX_IC, "Transcript", S\.transcript\)/);
+  assert.match(ov, /data-transcript title="Transcript" aria-label="Transcript" aria-pressed="' \+ !!S\.transcript \+ '">' \+ TX_IC/);
   assert.match(ov, /L\.transcriptLines\(S\.history, S\.settings\.voice\)/);
   const dir = mkdtempSync(join(tmpdir(), "vtx-"));
   const s = V.makeTranscriptStore(join(dir, "t.json"));

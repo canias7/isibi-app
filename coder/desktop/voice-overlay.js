@@ -36,19 +36,19 @@
   const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   const MIC_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></svg>';
   const VOICE_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>';
-  const SPEED_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 14l4-4"/><path d="M4 18a9 9 0 1 1 16 0"/></svg>';
-  const TX_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6h14M5 10h14M5 14h9M5 18h6"/></svg>';
+  // (The Transcript's icon, owner 2026-12-19: a speech bubble with two lines of text.)
+  const TX_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/></svg>';
+  const GT = '<span class="gt" aria-hidden="true">&#8250;</span>';
   const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7c2 0 3.7.7 5.1 1.6M22 12s-3.6 7-10 7c-2 0-3.7-.7-5.1-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>';
   const SCREEN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
-  const SPEAKER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
   const MODE_NAME = { manual: "Manual", plan: "Plan", auto: "Auto" };
   const EFFORT_NAME = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high" };
 
   const S = {
     open: false, settings: { voice: "eve", voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false },
     pick: { models: [{ id: "grok-4.7", name: "Grok", efforts: ["low", "medium", "high", "xhigh"] }], model: "grok-4.7", effort: "medium", mode: "manual" },
-    tools: [], muted: false, menu: "", note: "", history: [], reports: [], transcript: false, screen: false, instr: "", pin: "", hov: "", hide: false,
+    tools: [], muted: false, menu: "", note: "", history: [], reports: [], transcript: false, screen: false, instr: "", pin: "", hov: "", sub: "", hide: false,
     level: 0, aiLevel: 0, aiBusy: false, calls: 0, callsInResponse: false,
     // (One chat at a time: the picked chat ("" is New chat), the Recent list, the other chat that needs the person, the words
     // the voice should hear right, the picked chat's messages to seed, xAI's conversation for resuming, alerts said this time.)
@@ -78,38 +78,51 @@
   }
   const screenTools = () => Array.isArray(S.tools) && S.tools.some((t) => t && (t.name === "type2" || t === "type2"));
   /** The right side's words fit, or the Screen control button shows its icon alone. */
-  // THE MENU ON THE LEFT (owner-approved mockup A, 2026-12-19): a column of icons at the left edge; an icon's panel shows while
-  // the mouse is over it and goes when the mouse leaves; a click keeps it open (another click, or Esc, closes it). Voice (the
-  // voice model and the voices), speed, volume, Screen control (only while computer control is on), Transcript, the microphone,
-  // and the eye, which hides every control but itself while the talk goes on. The chat's model, effort and mode stay at the
-  // bottom right, with "Talking in" above them.
-  const RAIL_PANELS = new Set(["voice", "speed", "volume"]);
+  // THE MENU ON THE LEFT (owner-approved mockup A, 2026-12-19; rearranged by the owner the same day): a column of icons that
+  // can be dragged anywhere. Top to bottom: the eye (hides every control but itself while the talk goes on), Voice (the
+  // wave icon: a voice icon, not a settings one, owner's word), and Screen control (only while computer control is on).
+  // Pointing at Voice shows a small panel with three rows, Voice, Speed and Volume, each with its value; pointing at a row
+  // (or clicking it) opens that row's own panel beside the first one. Leaving the menu closes both; a click keeps them
+  // (another click, or Esc, closes). The microphone and the Transcript are at the bottom, left of the wave; the chat's
+  // model, effort and mode at the bottom right, "Talking in" above them.
+  const RAIL_PANELS = new Set(["voice"]);
+  const SUBS = ["voice", "speed", "volume"];
   const railBtn = (id, icon, label, on = false, extra = "") => '<button type="button" class="rb' + (on ? " on" : "") + (S.pin === id ? " pin" : "") + extra + '" data-rail="' + id + '" title="' + esc(label) + '" aria-label="' + esc(label) + '"' + (RAIL_PANELS.has(id) ? ' aria-haspopup="true" aria-expanded="' + ((S.pin || S.hov) === id) + '"' : ' aria-pressed="' + on + '"') + ">" + icon + "</button>";
+  const subValue = (id) => id === "voice" ? L.voiceName(S.settings.voice) : id === "speed" ? L.clampSpeed(S.settings.speed).toFixed(1) + "\u00d7" : L.clampVolume(S.settings.volume) + "%";
+  const SUB_NAME = { voice: "Voice", speed: "Speed", volume: "Volume" };
   function railPanel(vm) {
     const id = S.pin || S.hov;
     if (!RAIL_PANELS.has(id) || S.hide) return "";
+    const rows = SUBS.map((k) => '<div class="rw' + (S.sub === k ? " on" : "") + '" role="menuitem" aria-haspopup="true" aria-expanded="' + (S.sub === k) + '" data-sub="' + k + '"><span class="nm">' + SUB_NAME[k] + '</span><span class="v">' + esc(subValue(k)) + "</span>" + GT + "</div>").join("");
+    return '<div class="rp rs" data-panel="main" role="menu" aria-label="Voice">' + rows + "</div>" + subPanel(vm);
+  }
+  function subPanel(vm) {
+    const id = S.sub;
     const it = (attr, val, label, on, more = "") => '<div class="it' + (on ? " is-on" : "") + '" role="menuitem" ' + attr + '="' + esc(val) + '">' + esc(label) + more + "</div>";
-    if (id === "voice") return '<div class="rp" data-panel="voice"><div class="hd">Voice model</div>' + L.VOICE_MODELS.map((m) => it("data-vmodel", m.id, m.name, m.id === vm.id)).join("") +
+    if (id === "voice") return '<div class="rp sub" data-panel="voice"><div class="hd">Voice model</div>' + L.VOICE_MODELS.map((m) => it("data-vmodel", m.id, m.name, m.id === vm.id)).join("") +
       '<div class="hd">Voice</div><div class="vl">' + L.VOICES.map((v) => it("data-voice", L.voiceId(v), v, L.voiceId(v) === S.settings.voice, '<button type="button" class="play" data-play="' + esc(L.voiceId(v)) + '" title="Play a sample of ' + esc(v) + '" aria-label="Play a sample of ' + esc(v) + '">&#9654;</button>')).join("") + "</div></div>";
-    if (id === "speed") return '<div class="rp slider" data-panel="speed">Speaking speed: ' + L.clampSpeed(S.settings.speed).toFixed(1) + '&times;<input type="range" min="0.7" max="1.5" step="0.1" value="' + L.clampSpeed(S.settings.speed) + '" data-speed aria-label="Speaking speed"><div class="row"><span>0.7&times;</span><span>1.5&times;</span></div></div>';
-    return '<div class="rp slider" data-panel="volume">Volume: ' + L.clampVolume(S.settings.volume) + '%<input type="range" min="0" max="100" step="1" value="' + L.clampVolume(S.settings.volume) + '" data-volume aria-label="Voice volume"><div class="row"><span>0</span><span>100%</span></div></div>';
+    if (id === "speed") return '<div class="rp sub slider" data-panel="speed">Speaking speed: ' + L.clampSpeed(S.settings.speed).toFixed(1) + '&times;<input type="range" min="0.7" max="1.5" step="0.1" value="' + L.clampSpeed(S.settings.speed) + '" data-speed aria-label="Speaking speed"><div class="row"><span>0.7&times;</span><span>1.5&times;</span></div></div>';
+    if (id === "volume") return '<div class="rp sub slider" data-panel="volume">Volume: ' + L.clampVolume(S.settings.volume) + '%<input type="range" min="0" max="100" step="1" value="' + L.clampVolume(S.settings.volume) + '" data-volume aria-label="Voice volume"><div class="row"><span>0</span><span>100%</span></div></div>';
+    return "";
   }
   function drawRail(vm) {
     vm = vm || L.VOICE_MODELS.find((m) => m.id === S.settings.voiceModel) || L.VOICE_MODELS[0];
     $("rail").innerHTML = '<div class="rc">' +
-      railBtn("voice", VOICE_IC, "Voice: " + vm.name + ", " + L.voiceName(S.settings.voice)) +
-      railBtn("speed", SPEED_IC, "Speaking speed: " + L.clampSpeed(S.settings.speed).toFixed(1) + "×") +
-      railBtn("volume", SPEAKER, "Volume") +
+      railBtn("eye", S.hide ? EYE_OFF : EYE, S.hide ? "Show the controls" : "Hide the controls", false, " eye") +
       '<div class="sep"></div>' +
+      railBtn("voice", VOICE_IC, "Voice") +
       // (SCREEN CONTROL, owner 2026-12-18: on, the voice uses the screen itself instead of handing the job to the chat. Shown only
       //  while computer control is on; off at each opening.)
       (screenTools() ? railBtn("screen", SCREEN, "Screen control", S.screen, "") : "") +
-      railBtn("transcript", TX_IC, "Transcript", S.transcript) +
-      '<div class="sep"></div>' +
-      railBtn("mute", S.muted ? MIC_OFF : MIC, S.muted ? "Unmute the microphone" : "Mute the microphone", false, S.muted ? " off" : "") +
-      railBtn("eye", S.hide ? EYE_OFF : EYE, S.hide ? "Show the controls" : "Hide the controls", false, " eye") +
       "</div>" + railPanel(vm);
     fitPanel();
+  }
+  /** The microphone and the Transcript: round buttons at the bottom, left of the wave (the microphone next to it). They stay put. */
+  function drawLeft() {
+    const mic = S.muted ? "Unmute the microphone" : "Mute the microphone";
+    $("left").innerHTML =
+      '<button type="button" class="pill icon' + (S.transcript ? " is-white" : "") + '" data-transcript title="Transcript" aria-label="Transcript" aria-pressed="' + !!S.transcript + '">' + TX_IC + "</button>" +
+      '<button type="button" class="pill icon' + (S.muted ? " off" : "") + '" data-mute title="' + mic + '" aria-label="' + mic + '" aria-pressed="' + !!S.muted + '">' + (S.muted ? MIC_OFF : MIC) + "</button>";
   }
   // THE EYE, MOVED (owner, 2026-12-19): while everything is hidden the eye can be dragged anywhere; where it was left is kept on
   // this computer for next time. A press that doesn't move is a click (show everything again).
@@ -138,14 +151,25 @@
     else if (mid > window.innerWidth * 0.75) document.body.classList.add("rail-r");
     fitPanel();
   }
-  /** The open panel: to the right of the column, or to its left when there isn't room; moved up to fit above the bottom. */
+  /** The open panel: to the right of the column, or to its left when there isn't room; moved up to fit above the bottom. Its
+   *  row's own panel goes beside it, level with the row, on the same side (or the other when there's no room), kept on the screen. */
   function fitPanel() {
-    const r = $("rail"), p = r && r.querySelector(".rp"); if (!p) return;
+    const r = $("rail"), p = r && r.querySelector(".rp.rs"); if (!p) return;
     p.classList.remove("flip"); p.style.top = "";
     const rr = r.getBoundingClientRect(), pr = p.getBoundingClientRect();
     if (rr.right + 10 + pr.width > window.innerWidth - 4 && rr.left - 10 - pr.width >= 4) p.classList.add("flip");
     const over = rr.top + pr.height - (window.innerHeight - 8);
     if (over > 0) p.style.top = -Math.min(over, rr.top - 8) + "px";
+    const sp = r.querySelector(".rp.sub"), row = S.sub && p.querySelector('[data-sub="' + S.sub + '"]');
+    if (!sp || !row) return;
+    sp.classList.remove("flip");
+    const fr = p.getBoundingClientRect(), wr = row.getBoundingClientRect(), sw = sp.offsetWidth, sh = sp.offsetHeight;
+    const roomR = fr.right + 8 + sw <= window.innerWidth - 4, roomL = fr.left - 8 - sw >= 4;
+    const left = p.classList.contains("flip") ? (roomL || !roomR) : (!roomR && roomL);
+    if (left) sp.classList.add("flip");
+    const x = left ? fr.left - 8 - sw : fr.right + 8;
+    const y = Math.max(8, Math.min(window.innerHeight - 8 - sh, wr.top - 10));
+    sp.style.left = Math.round(x - rr.left) + "px"; sp.style.top = Math.round(y - rr.top) + "px";
   }
   window.addEventListener("resize", () => placeEye());
   let eyeDrag = null, eyeMoved = false;
@@ -161,7 +185,7 @@
   document.addEventListener("pointermove", (e) => {
     if (!eyeDrag || e.pointerId !== eyeDrag.id) return;
     if (!eyeMoved && Math.hypot(e.clientX - eyeDrag.sx, e.clientY - eyeDrag.sy) < 4) return;
-    if (!eyeMoved) { try { $("rail").querySelector(".rc").setPointerCapture(e.pointerId); } catch (er) { /* fine */ } if (S.hov) { S.hov = ""; drawRail(); } }
+    if (!eyeMoved) { try { $("rail").querySelector(".rc").setPointerCapture(e.pointerId); } catch (er) { /* fine */ } if (S.hov) { S.hov = ""; S.sub = ""; drawRail(); } }
     eyeMoved = true; document.body.classList.add("dragging");
     const rc = $("rail").querySelector(".rc");
     const x = Math.max(4, Math.min(window.innerWidth - rc.offsetWidth - 4, e.clientX - eyeDrag.dx)), y = Math.max(4, Math.min(window.innerHeight - rc.offsetHeight - 4, e.clientY - eyeDrag.dy));
@@ -189,8 +213,11 @@
     if (inRail) { clearTimeout(railLeave); railLeave = null; }
     if (eyeDrag && eyeMoved) return; // (no panels while the menu is being moved)
     if (b && RAIL_PANELS.has(b.dataset.rail) && S.hov !== b.dataset.rail && !S.pin) { S.hov = b.dataset.rail; drawRail(); }
-    else if (b && !RAIL_PANELS.has(b.dataset.rail) && S.hov && !S.pin) { S.hov = ""; drawRail(); }
-    if (!inRail && S.hov && !railLeave) railLeave = setTimeout(() => { railLeave = null; if (S.hov) { S.hov = ""; drawRail(); } }, 250);
+    else if (b && !RAIL_PANELS.has(b.dataset.rail) && (S.hov || S.sub) && !S.pin) { S.hov = ""; S.sub = ""; drawRail(); }
+    // (A row of the Voice panel opens its own panel beside it; moving into that panel keeps both: all of #rail is inside.)
+    const row = e.target && e.target.closest && e.target.closest("#rail [data-sub]");
+    if (row && (S.pin || S.hov) === "voice" && S.sub !== row.dataset.sub) { S.sub = row.dataset.sub; drawRail(); }
+    if (!inRail && S.hov && !railLeave) railLeave = setTimeout(() => { railLeave = null; if (S.hov) { S.hov = ""; S.sub = ""; drawRail(); } }, 250);
   });
   function fitRight() {
     const r = $("right"); if (!r) return;
@@ -212,6 +239,7 @@
   function drawControls() {
     const vm = L.VOICE_MODELS.find((m) => m.id === S.settings.voiceModel) || L.VOICE_MODELS[0];
     drawRail(vm);
+    drawLeft();
     const m = S.pick.models.find((x) => x.id === S.pick.model) || S.pick.models[0] || {};
     $("right").innerHTML =
       wrap("model", pill("model", esc(shortModel(m.name)) + " " + CH)) +
@@ -670,7 +698,7 @@
       if (k === "n") { e.preventDefault(); switchTo(""); return; }
       if (/^[1-5]$/.test(k)) { const c = S.chats.filter((x) => x && x.chat)[Number(k) - 1]; if (c) { e.preventDefault(); switchTo(c.chat); } return; }
     }
-    if (e.key === "Escape") { if (S.menu || S.pin) { S.menu = ""; S.pin = ""; S.hov = ""; drawControls(); } else if (app) app.close(); } });
+    if (e.key === "Escape") { if (S.menu || S.pin || S.hov) { S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; drawControls(); } else if (app) app.close(); } });
   const saveSettings = (patch) => {
     S.settings = { ...S.settings, ...patch };
     if (A.gain && "volume" in patch) A.gain.gain.value = L.clampVolume(S.settings.volume) / 100;
@@ -697,14 +725,14 @@
     if (p) { S.menu = S.menu === p.dataset.pill ? "" : p.dataset.pill; drawControls(); return; }
     const pick = (attr) => { const x = el.closest("[" + attr + "]"); return x ? x.getAttribute(attr) : null; };
     let v;
+    const sr = el.closest("#rail [data-sub]");
+    if (sr) { S.sub = sr.dataset.sub; S.pin = "voice"; S.hov = ""; S.menu = ""; drawControls(); return; } // (a click keeps both open)
     const rb = el.closest("[data-rail]");
     if (rb) {
       const id = rb.dataset.rail;
-      if (RAIL_PANELS.has(id)) { S.pin = S.pin === id ? "" : id; S.hov = S.pin ? "" : id; S.menu = ""; drawControls(); return; }
-      if (id === "transcript") { S.transcript = !S.transcript; S.menu = ""; drawControls(); drawTranscript(); return; }
-      if (id === "mute") { setMuted(!S.muted); drawControls(); return; }
       if (eyeMoved) { eyeMoved = false; return; } // (that was a drag, not a click)
-      if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.menu = ""; drawControls(); return; }
+      if (RAIL_PANELS.has(id)) { S.pin = S.pin === id ? "" : id; S.hov = S.pin ? "" : id; S.menu = ""; drawControls(); return; }
+      if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.sub = ""; S.menu = ""; drawControls(); return; }
       if (id === "screen") { S.screen = !S.screen; S.menu = ""; drawControls(); if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, S.screen) } }); return; }
     }
     if (el.closest("[data-screen]")) {
@@ -719,7 +747,7 @@
     else if ((v = pick("data-effort")) !== null) { savePick({ effort: v }); S.menu = ""; }
     else if ((v = pick("data-mode")) !== null) { savePick({ mode: v }); S.menu = ""; }
     else if (el.closest("[data-mute]")) setMuted(!S.muted);
-    else if (!el.closest(".pop, .cm, .rp")) { if (!S.menu && !S.pin) return; S.menu = ""; S.pin = ""; }
+    else if (!el.closest(".pop, .cm, .rp")) { if (!S.menu && !S.pin) return; S.menu = ""; S.pin = ""; S.sub = ""; }
     else return;
     drawControls();
   });
@@ -727,6 +755,8 @@
     const pop = e.target.closest && e.target.closest(".pop, .rp");
     if (e.target.matches("[data-speed]")) { saveSettings({ speed: L.clampSpeed(e.target.value) }); if (pop) pop.firstChild.textContent = "Speaking speed: " + L.clampSpeed(e.target.value).toFixed(1); }
     if (e.target.matches("[data-volume]")) { saveSettings({ volume: L.clampVolume(e.target.value) }); if (pop) pop.firstChild.textContent = "Volume: " + L.clampVolume(e.target.value) + "%"; }
+    // (The Voice panel's row shows the new value as the slider moves.)
+    for (const k of ["speed", "volume"]) { const v = e.target.matches("[data-" + k + "]") && document.querySelector('#rail [data-sub="' + k + '"] .v'); if (v) v.textContent = subValue(k); }
   });
   document.addEventListener("change", (e) => { if (e.target.matches("[data-speed], [data-volume]")) drawControls(); });
 
@@ -749,7 +779,7 @@
     if (stale()) return;
     S.history = L.cleanHistory(h);
     S.opening = false;
-    S.open = true; S.menu = ""; S.pin = ""; S.hov = ""; S.transcript = false; S.screen = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
+    S.open = true; S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.transcript = false; S.screen = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
     S.coderBusy = false; S.progN = 0; P.stop(); S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.expectIdle = 0;
     S.resp = ""; S.forced = new Set(); S.forcedResp = new Set(); S.forceNext = 0; S.cut = new Map(); S.dropResp = new Set(); S.dropAnon = false; S.tx = new Map();
     document.body.classList.add("on");
