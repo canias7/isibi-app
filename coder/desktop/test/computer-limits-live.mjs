@@ -5,9 +5,9 @@
 // It drives the app's own code the way main.js wires it, the safety layer included: computer-run.js's makeComputer with the real
 // system helper (computer-native.js → computer-mac.jxa / computer-win.ps1), the real screen feed and frames (computer-feed.js,
 // computer-shot.js with its covering window), the real overlay window (computer-overlay.html, its preload and main.js's IPC),
-// the real key and mouse watcher (hook-hub.js on uiohook-napi), and a chat's side as the agent runs it (container/
-// coder-computer.mjs computerCall through container/coder-local.mjs computerAsker, main.js's computerForChat copied here): the
-// approval card's answers (Allow once / Always in this chat / Deny) and Plan mode go through that path.
+// the real key and mouse watcher (hook-hub.js on uiohook-napi), and a plain caller of makeComputer answering the Limited
+// question (once / always / deny, as the voice's allow_app does). (Changed 2026-12-19: only the voice uses the screen. The
+// chat's side that was driven here, container/coder-computer.mjs through the runner's channel, is gone, and Plan mode with it.)
 // One difference from main.js, said plainly: main.js counts any app named "Electron" as Go Farther itself when it is not
 // packaged (a developer's run); here only this process (its pid) and "Go Farther" are, as in the packaged app, so the
 // test's own fixture app (a second Electron, another pid) counts as another app.
@@ -258,31 +258,23 @@ function runInElectron() {
         }
         return r;
       }
-      // main.js computerForChat, copied (its "act", "grant", "endTurn", "resume", "state").
-      async function computerForChat({ chat, op, args }) {
-        const a = args || {};
-        if (op === "state") return { mode: settingsNow.mode, apps: settingsNow.apps, platform: process.platform, supported: true };
-        if (op === "endTurn") { comp.endTurn(chat); return true; }
-        if (op === "resume") return comp.resume(chat);
-        if (op === "grant") return comp.grant(chat, String(a.app || ""), a.scope === "chat" ? "chat" : "once");
-        if (op === "act") return guarded(chat, String(a.name || ""), a.args && typeof a.args === "object" ? a.args : {}, { label: String(a.label || "").slice(0, 80) });
-        throw new Error("not a computer step");
-      }
-      // A chat's runner (container/coder-local.mjs computerAsker) and its agent's call (container/coder-computer.mjs computerCall).
-      const { computerAsker } = await import(pathToFileURL(join(CODER, "container", "coder-local.mjs")).href);
-      const CC = await import(pathToFileURL(join(CODER, "container", "coder-computer.mjs")).href);
-      const runners = new Map();
-      const runnerOf = (chat) => {
-        if (runners.has(chat)) return runners.get(chat);
-        let asker = null;
-        asker = computerAsker((m) => { if (m.type !== "computer") return; Promise.resolve().then(() => computerForChat({ chat, op: m.op, args: m.args })).then((value) => asker.replies({ id: m.id, ok: true, value }), (e) => asker.replies({ id: m.id, ok: false, error: String(e && e.message || e) })); });
-        runners.set(chat, asker);
-        return asker;
-      };
+      // A PLAIN CALLER of makeComputer, as the voice's computer-tools.js is (changed 2026-12-19: only the voice uses the screen;
+      // the chat's path that stood here is gone): the Limited question's answer, "yes" (once), "always" (for this caller until
+      // it lets go) or "no", or null (no one answered); a "yes" or "always" is granted and the step done again.
       const asked = [];
-      /** One step as the agent makes it; `answer`: the card's answer ("yes" Allow once, "always", "no" Deny) or null (no one). */
-      const call = (chat, name, args = {}, { answer = null, plan = false } = {}) => CC.computerCall(name, args, { hub: { ...runnerOf(chat).hub, act: (n, a) => runnerOf(chat).hub.act(n, a, "Limits chat") }, plan, ask: async (app) => { asked.push(app); return answer ? { choice: answer } : null; } });
-      const endTurn = (chat) => runnerOf(chat).hub.endTurn();
+      async function call(who, name, args = {}, { answer = null } = {}) {
+        let r = await guarded(who, name, args, { label: "Limits caller" });
+        if (r && r.ask) {
+          asked.push(r.ask.app);
+          if (!answer) return { failed: true, text: "Not done: " + String(r.ask.question || "") + " No one answered, so the app was not used." };
+          if (answer === "no") return { failed: true, no: true, text: "The person said no: don't use " + String(r.ask.app) };
+          comp.grant(who, r.ask.app, answer === "always" ? "chat" : "once");
+          r = await guarded(who, name, args, { label: "Limits caller" });
+        }
+        if (!r || typeof r !== "object") return { failed: true, text: "error: no answer" };
+        return { failed: !r.ok, text: String(r.text || r.error || (r.ok ? "ok" : "not done")), ...(r.image ? { image: r.image } : {}) };
+      }
+      const endTurn = (who) => comp.endTurn(who);
       const act = (name, args = {}, who = "lim", label = "Limits chat") => guarded(who, name, args, { label });
 
       // ── frames and pictures ──
@@ -378,7 +370,7 @@ function runInElectron() {
         for (const [n, a] of tools) out.push([n, await call("none", n, a)]);
         check("None: all 11 tools are refused with \"Computer control is off\"", out.every(([, r]) => r.failed && /Computer control is off/.test(r.text)), out.filter(([, r]) => !/Computer control is off/.test(r.text)).map(([n, r]) => n + ": " + r.text).join(" | "));
         check("None: the helper did nothing and nothing holds the computer", did.length === before && !comp.holder(), "steps " + (did.length - before));
-        check("None: no card was asked", asked.length === 0, JSON.stringify(asked));
+        check("None: nothing was asked", asked.length === 0, JSON.stringify(asked));
       }
 
       // ═════ FULL: look, the frame's covers, the overlay kept out of frames, quiet and waiting looks, the grid ═════
@@ -942,7 +934,7 @@ function runInElectron() {
         comp.endTurn("lim");
       }
 
-      // ═════ LIMITED, through the chat's own path: listed apps freely, others ask; the card's three answers; a new chat asks ═════
+      // ═════ LIMITED: listed apps freely, others ask; the three answers; another caller asks again (changed 2026-12-19) ═════
       {
         const listed = MAC ? "TextEdit" : "Notepad";
         setMode("limited", [listed]);
@@ -952,7 +944,7 @@ function runInElectron() {
         asked.length = 0;
         let n0 = did.length;
         const no = await call("c1", "click", pad, { answer: "no" });
-        check("Limited, an app not on the list: the card asks \"Coder wants to use <app>. Allow?\"", asked.length === 1, JSON.stringify(asked));
+        check("Limited, an app not on the list: it asks \"Coder wants to use <app>. Allow?\"", asked.length === 1, JSON.stringify(asked));
         check("Limited, Deny: the step is not done, Coder is told no", no.failed && no.no && /The person said no/.test(no.text) && did.length === n0, no.text);
         m = mark();
         const once = await call("c1", "click", pad, { answer: "yes" });
@@ -965,17 +957,17 @@ function runInElectron() {
         await endTurn("c1");
         n0 = did.length;
         const nobody = await call("c1", "click", pad, { answer: null });
-        check("Allow once: after the turn ends it asks again (here no one answers: not done)", asked.length === 1 && nobody.failed && /No one answered/.test(nobody.text) && did.length === n0, nobody.text);
+        check("Allow once: after the caller lets go it asks again (here no one answers: not done)", asked.length === 1 && nobody.failed && /No one answered/.test(nobody.text) && did.length === n0, nobody.text);
         asked.length = 0;
         const always = await call("c1", "click", pad, { answer: "always" });
         await endTurn("c1");
         const later = await call("c1", "click", pad, { answer: null });
-        check("Always in this chat: done, and no more asking in that chat, next turn too", !always.failed && !later.failed && asked.length === 1, JSON.stringify({ asked, always: always.text.slice(0, 80), later: later.text.slice(0, 80) }));
+        check("Always: done, and no more asking for that caller, after its turn ends too", !always.failed && !later.failed && asked.length === 1, JSON.stringify({ asked, always: always.text.slice(0, 80), later: later.text.slice(0, 80) }));
         await endTurn("c1");
         asked.length = 0;
         await call("c2", "look", {});
         const other = await call("c2", "click", pad, { answer: "no" });
-        check("Always in this chat is for that chat only: a new chat asks again", asked.length === 1 && other.failed, JSON.stringify(asked));
+        check("Always is for that caller only: another caller asks again", asked.length === 1 && other.failed, JSON.stringify(asked));
         await endTurn("c2");
         // The listed app: used freely.
         asked.length = 0;
@@ -990,20 +982,7 @@ function runInElectron() {
         await endTurn("c1");
       }
 
-      // ═════ PLAN MODE: only look and list_elements ═════
-      {
-        setMode("full");
-        const n0 = did.length;
-        const steps = [["click", { x: 5, y: 5 }], ["double_click", { x: 5, y: 5 }], ["right_click", { x: 5, y: 5 }], ["type", { text: "x" }], ["key", { keys: "Return" }], ["scroll", { direction: "down" }], ["drag", { x: 1, y: 1, to_x: 9, to_y: 9 }], ["open_app", { name: "Calculator" }], ["show_on_screen", { x: 5, y: 5 }]];
-        const out = [];
-        for (const [n, a] of steps) out.push([n, await call("p1", n, a, { plan: true })]);
-        check("Plan mode: the 9 tools that act are refused (\"Plan mode only looks\")", out.every(([, r]) => r.failed && /Plan mode only looks/.test(r.text)), out.filter(([, r]) => !/Plan mode only looks/.test(r.text)).map(([n, r]) => n + ": " + r.text).join(" | "));
-        check("Plan mode: nothing was done", did.length === n0, "steps " + (did.length - n0));
-        const lk2 = await call("p1", "look", {}, { plan: true });
-        const le2 = await call("p1", "list_elements", {}, { plan: true });
-        check("Plan mode: look and list_elements work", !lk2.failed && !le2.failed, lk2.text.slice(0, 80) + " | " + le2.text.slice(0, 80));
-        await endTurn("p1");
-      }
+      // (PLAN MODE was a chat's: gone with the chats' screen tools, 2026-12-19.)
       // ═════ the settings change mid-way: None while a chat holds stops it (main.js computer:save) ═════
       {
         await act("look", {});

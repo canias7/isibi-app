@@ -10,8 +10,9 @@ const W = await import("../src/coder-watch.mjs");
 const SV = await import("../container/server.mjs");
 const A = await import("../container/coder-agent.mjs");
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
-// (Computer control, 2026-12-17: None to start, with the starting blocked apps; computer-1217.test.mjs.)
-const COMP0 = { mode: "none", apps: [], blocked: [...R.COMPUTER_BLOCKED] };
+// (Computer control, 2026-12-17: the starting blocked apps; computer-1217.test.mjs. Changed 2026-12-19: Limited to start, and
+//  `v`, the defaults the list has seen.)
+const COMP0 = { mode: "limited", apps: [], blocked: [...R.COMPUTER_BLOCKED], v: 2 };
 
 function fakeBucket(seed = {}) {
   const m = new Map(Object.entries(seed));
@@ -125,7 +126,8 @@ test("CD380c the page: Settings in the gear's menu opens a dialog with the three
   const page = read("public/coder.js");
   // (Opened by the view that is showing: the page has Coder's and Gloopy's, each listening; merged 2026-11-13.)
   // (In Gloopy's tab, Gloopy's own Settings: owner, 2026-11-13, "fix 2".)
-  assert.match(page, /window\.addEventListener\('gf:settings', \(\) => \{ if \(S\.root && S\.root\.isConnected && S\.root\.getClientRects\(\)\.length\) \{ if \(GLOOPY\) showGloopySettings\(\); else showProfile\(\); \} \}\);/);
+  // (changed 2026-12-19: in the desktop app Settings opens on General; Profile is the voice view's.)
+  assert.match(page, /window\.addEventListener\('gf:settings', \(\) => \{ if \(S\.root && S\.root\.isConnected && S\.root\.getClientRects\(\)\.length\) \{ if \(GLOOPY\) showGloopySettings\(\); else if \(DESKTOP_VOICE\) showSettings\(\); else showProfile\(\); \} \}\);/);
   assert.match(page, /const BG_HOURS = \[2, 4, 8, 12, 24\], DISK_GIB = \[0, 1, 2, 5, 10, 20\], MEM_GIB = \[0, 1, 2, 4, 8\];/);
   assert.match(page, /body: JSON\.stringify\(\{ prefs: \{ \[field\]: value \} \}\)/);
   for (const words of ["Longest one may run", "Stopping one also stops what it started in the background", "Warn Coder when the disk has less than", "<summary>Advanced</summary>"]) assert.ok(page.includes(words), words);

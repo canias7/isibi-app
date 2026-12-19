@@ -117,7 +117,8 @@ test("GM4 one page, two views (Coder's and Gloopy's): the mode and connectors ch
     assert.match(ui, new RegExp("window\\.addEventListener\\('" + ev + "', \\(\\) => \\{ " + shown + " " + fn + "\\(\\); \\}\\);"), ev);
   }
   // (Settings: Gloopy's own in Gloopy's tab, Coder's in Coder's: owner, 2026-11-13, "fix 2".)
-  assert.match(ui, new RegExp("window\\.addEventListener\\('gf:settings', \\(\\) => \\{ " + shown + " \\{ if \\(GLOOPY\\) showGloopySettings\\(\\); else showProfile\\(\\); \\} \\}\\);"), "gf:settings");
+  // (changed 2026-12-19: in the desktop app Settings opens on General; Profile is the voice view's.)
+  assert.match(ui, new RegExp("window\\.addEventListener\\('gf:settings', \\(\\) => \\{ " + shown + " \\{ if \\(GLOOPY\\) showGloopySettings\\(\\); else if \\(DESKTOP_VOICE\\) showSettings\\(\\); else showProfile\\(\\); \\} \\}\\);"), "gf:settings");
   assert.match(ui, /if \(back && !GLOOPY\) \{ history\.replaceState/, "a connector's sign-in comes back to Coder's view");
   // Gloopy's Worker still makes /compact's summary itself (Coder's runs on its machine, as a turn).
   assert.match(ui, /if \(r\.data\.compacted \|\| r\.data\.handled\) \{ S\.project = r\.data\.project;/);

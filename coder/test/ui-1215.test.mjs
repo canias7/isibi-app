@@ -154,8 +154,10 @@ test("U7 a step from the runner has the input in a turn", async () => {
 // ── THE DESKTOP APP (item 1) ────────────────────────────────────────────────────────────────────────────────────────────
 test("U8 the desktop app leaves Cmd+W to the page (close the chat): Close Window is Cmd+Shift+W, Ctrl+Shift+W on Windows; Select an element is wired", () => {
   const main = src("../desktop/main.js");
-  assert.ok(main.includes('...(mac ? [{ role: "close", accelerator: "Cmd+Shift+W" }] : quitItems())'));
-  assert.ok(main.includes('mac ? { role: "windowMenu" } : { label: "Window", submenu: [{ role: "minimize" }, { role: "close", accelerator: "Ctrl+Shift+W" }] },'));
+  // (changed 2026-12-19: the voice view is the app) the same keys now close Coder's window by name (the focused window may be the
+  // voice view, which only quitting closes).
+  assert.ok(main.includes('...(mac ? [{ label: "Close Coder", accelerator: "Cmd+Shift+W", click: () => coderClose() }] : quitItems())'));
+  assert.ok(main.includes('mac ? { role: "windowMenu" } : { label: "Window", submenu: [{ label: "Minimize Coder", click: () => coderMinimize() }, { label: "Close Coder", accelerator: "Ctrl+Shift+W", click: () => coderClose() }] },'));
   assert.equal(/accelerator: "(CmdOrCtrl|Cmd|Ctrl)\+(\/|W|;|O|Shift\+(I|E|S|\]|\[))"/.test(main), false, "no menu item takes the page's keys");
   assert.ok(main.includes('ipcMain.handle("desk:panePick", allowed('));
   assert.ok(src("../desktop/preload.js").includes('panePick: (o) => ipcRenderer.invoke("desk:panePick", { folder: String((o && o.folder) || ""), chat: String((o && o.chat) || ""), cancel: !!(o && o.cancel) }),'), "(chat since 2026-12-17: each chat's own tabs)");
