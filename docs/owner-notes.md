@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: /security-scan checks the whole project for security problems
+
+Type `/security-scan` in a chat and Coder checks the whole folder, not just your latest changes (that is still
+`/security-review`). Copied from Claude Code's security scan and its security review: Coder first maps the folder and picks
+the risky parts (sign-in, input handling, running commands and files, secrets, network calls, dependencies), then reads
+them, double-checks each problem, and reports only the ones it is confident are real, ranked high, medium, low. The report
+is a normal message in the chat: a summary line, each finding with its file and line, what's wrong, why it matters and the
+fix, a Coverage part saying what it skipped, then "Which should I fix?". Nothing changes until you answer.
+
+During the scan Coder can only read and search: edits, commands, the web, connectors and helpers are refused in the code,
+not just asked nicely. On a big folder it skips `node_modules`, build folders, lock files and files over 256 KB, reviews at
+most 60 files, and stops after 80 file reads, 40 searches or 30 steps; what it left out is named in the report. It uses
+the chat's own model. Stop works as usual.
+
+Different from Claude Code, on purpose: one chat on Grok instead of several helper agents, the report is the chat's answer
+instead of files in a folder, and fixes are made in the chat when you pick them instead of patch files. Tested with a fake
+model only (no paid calls); not yet tried live in the desktop app.
+
 ## 2026-12-19: A way to report security problems, on hold (your words: "Hold this for now")
 
 Claude Code says where to report a security problem privately; Go Farther doesn't yet. Kept in

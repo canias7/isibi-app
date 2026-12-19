@@ -36,6 +36,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { wsPrivateHost, PRIVATE_DEST, PICS_MARK, WRITE_MARK, FACTS_MARK, WRITE_SHOW_LINES, PDF_PAGES_MAX, PDF_PAGES_FREE, READ_CHARS, READ_LARGE_CHARS, notTextKind, SCRATCH, picSize, picMinFit, PIC_MIN_SIDE, PIC_MIN_PIXELS, fileInputProblem, asPicture } from "./coder-tools.mjs";
 import { headTail } from "./coder-mcperr.mjs";
+import { secScanTool, scanBudget, scanMap, mapNote, SCAN_CAPS } from "./coder-secscan.mjs";
 import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
 import { inputCheckFor } from "./coder-inputs.mjs";
@@ -3015,7 +3016,7 @@ export function bgDoneLine(kind, name, how) {
   if (/^(?:workflow|helper|agent)$/i.test(nm)) nm = "";
   return (nm ? "Background " + what + " “" + nm + "”" : "A background " + what) + (how === "killed" ? " was stopped." : how === "ok" ? " finished." : " failed.");
 }
-export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null } = {}) {
+export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, secScan = false } = {}) {
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
   // (A local chat, on the owner's own computer: localSystem. 2026-12-03.)
@@ -3058,6 +3059,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (And no limit of steps on a local chat's own turn, 2026-12-04: Claude Code on the person's computer has none unless they
   // ask for one (--max-turns). The 60 steps were for Coder's cloud machines. A helper keeps the limit it is started with.)
   if (isLocal && !subagent && maxRounds === CODER_MAX_ROUNDS) maxRounds = Infinity;
+  // /security-scan (coder-secscan.mjs, 2026-12-19): read-only, enforced here. Only read, grep and glob are offered (toolDenied),
+  // any other call is refused before it runs (scanGate), the scan's reads and searches are counted, and its rounds capped.
+  secScan = secScan === true && !github && !subagent;
+  const scanGate = secScan ? scanBudget() : null;
+  if (secScan) { maxRounds = Math.min(maxRounds, SCAN_CAPS.rounds); searchTools = true; }
   // (A connector's headersHelper, the environment's CODER_MCP_HEADERS_HELPER: its headers go with each connector call, and a
   // helper that fails stops the call. coder-mcphelper.mjs; 2026-11-23.)
   if (mcpHeadersHelper && typeof deps.mcp === "function" && typeof deps.exec === "function") deps = { ...deps, mcp: withHeadersHelper(deps.mcp, headersHelperFor(mcpHeadersHelper, deps.exec)) };
@@ -4881,7 +4887,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // command on Never for Bash.)
   const otherNeverBash = !!(ownRules.toolChoices && Array.isArray(ownRules.toolChoices.otherDeny) && ownRules.toolChoices.otherDeny.includes("Bash"));
   const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && (winSearch || otherNeverBash || !!wholeRule(ownRules, "deny", "Bash"));
-  const toolDenied = (name) =>!github && !!(name && (wholeRule(ownRules, "deny", ccTool(name)) || plainToolRule(ownRules, "deny", ccTool(name)) || (name === "monitor" && wholeRule(ownRules, "deny", "Bash")) || pickedFor(picked.deny, name)));
+  const toolDenied = (name) =>!github && !!(name && ((secScan && !secScanTool(name)) || wholeRule(ownRules, "deny", ccTool(name)) || plainToolRule(ownRules, "deny", ccTool(name)) || (name === "monitor" && wholeRule(ownRules, "deny", "Bash")) || pickedFor(picked.deny, name)));
   // (A tool set to Never on the Tools page, not by a rule the owner or the repository wrote: refused in the page's words,
   // toolChoiceDenied, and named so in the system message. The owner, 2026-11-28: Coder said Bash "is blocked by a permission rule".)
   const pageNever = (name) => !github && !!name && (pickedFor(picked.deny, name) || (pageMadeRule(ownRules, ccTool(name)) && !!wholeRule(ownRules, "deny", ccTool(name))));
@@ -5390,6 +5396,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         else if (turnStyle && wasKey !== null && wasKey !== nowKey) convo.push({ role: "user", appNote: true, styleNow: turnStyle.name, styleKey: nowKey, content: styleEditedNote(turnStyle) });
       }
       convo.push({ role: "user", content: text.trim() + picNote, ...(fitted.send.length ? { images: fitted.send.map((x) => "data:" + x.type + ";base64," + x.data) } : {}) });
+      // (/security-scan's project map, step 1: what to review first, and what was left out. coder-secscan.mjs scanMap.)
+      if (secScan) { let mapped = null; try { mapped = typeof deps.root === "string" && deps.root ? scanMap(deps.root, deps.scanFs ? { fs: deps.scanFs } : {}) : null; } catch { mapped = null; } convo.push({ role: "user", appNote: true, content: mapNote(mapped) }); }
       // The chat shows what the owner typed (`shown`); Coder also gets the notes added to it. (A scheduled run of Gloopy's,
       // 2026-11-09, opens with a note in the chat, not as the owner's own message.)
       // (VOICE MODE'S MESSAGE, `fromVoice`, owner 2026-12-17: shown as the voice's own message, like another chat's, never as
@@ -7439,6 +7447,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // which ran beside that card before the job paused; nor a tool in the request's tools only because the chat's record keeps
       // it: refused in its turn, tsKeptOnly.)
       if (!x || !x.id || early.has(x.id) || answeredNow(x.id) || (back && back.call && x.id === back.call.id) || !x.args || typeof x.args !== "object" || Array.isArray(x.args) || tsKeptOnly.has(x.name)) return;
+      // (/security-scan: nothing it does not offer, and nothing past its caps, starts early; its turn refuses it.)
+      if (scanGate && scanGate.peek(x.name, x.args)) return;
       const mode0 = modeNow();
       let args = { ...x.args };
       const f = EARLY_CHECKS.has(x.name) ? inputCheckFor(x.name) : null;
@@ -7649,6 +7659,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (2026-11-19: a number, true, a list or an object sent as a string is refused for that call, as Claude Code refuses
       // input that fails its check, and the turn goes on.)
       if (typeof c.args !== "object" || Array.isArray(c.args)) { reply("error: InputValidationError: The input must be an object of named parameters"); continue; }
+      // (/security-scan: a tool it does not offer, or one past the scan's caps, is refused before anything runs. coder-secscan.mjs.)
+      if (scanGate) { const no = scanGate.check(c.name, c.args); if (no) { reply(no); continue; } }
       // A TOOL THIS AGENT WAS NOT OFFERED (Gloopy, 2026-11-09) is not run, even when its name is one of Coder's.
       if (!offered && (c.name === "browser" || c.name === "sign_in" || c.name === "pay" || c.name === "handoff" || c.name === "schedule" || c.name === "webhook" || c.name === "helpers" || c.name === "page" || c.name === "files" || c.name === "todo")) { reply("error: no such tool: " + c.name + (c.name === "browser" ? " (use Chrome or Playwright through bash)" : "")); continue; }
       if (offered && !offered.has(c.name) && !mcpByName.has(c.name) && !(mcpDeferred && c.name === "connector_search") && !((gTs || sTs) && c.name === TOOL_SEARCH)) { reply("error: no such tool: " + c.name.slice(0, 40) + " (your tools are " + [...offered].join(", ") + "; to finish, answer in words)"); continue; }

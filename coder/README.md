@@ -3030,6 +3030,29 @@ the tools we have done in the coder"); its numbers are checked against the code
 **While testing:** only the accounts in `CODER_USERS` may use it, and nothing is
 charged. `CODER_ON` `"off"` makes every `/api/coder/` address answer 404.
 
+## The security scan: `/security-scan` (2026-12-19)
+
+A whole-project security scan in a local chat, copied from the reference's security scan plugin and its security-review
+command (`container/coder-secscan.mjs`; tests in `test/secscan-1219.test.mjs`).
+
+- **The command.** The page lists it in the / menu and sends it as a turn command (`LOCAL_TURN_CMDS`); the server's
+  `slashTurn` (local-setup) turns it into its ask (`SECSCAN_TEXT`, plus what was typed after it) with `secScan: true`; the
+  page passes the flag on to the runner, which gives `runCoder` its `secScan`. A cloud chat (paused) has no such command.
+- **Steps, as the reference's:** scope (a project map made by the runner, `scanMap`), threat model and attack surface,
+  scanning by categories (input validation, auth, crypto and secrets, injection and code execution, data exposure, network,
+  dependencies), verifying each candidate again (confidence 0.8 or more), ranking HIGH / MEDIUM / LOW, a fix for each.
+  The reference's exclusions are kept (denial of service, rate limits, regex DoS, open redirects, tests and Markdown, …).
+- **Report:** the chat's answer: a summary line, `## Findings` (each `### n. SEVERITY: title`, `file:line`, What's wrong,
+  Why it matters, Fix, Confidence), `## Coverage`, and "Which should I fix?". Nothing is changed in the scan's turn.
+- **Read-only in code:** with `secScan`, `toolDenied` hides every tool but `read`, `grep` and `glob` (no connectors, skills,
+  helpers, web, shell or REPL), and `scanBudget` refuses any other call before it runs, in its turn and in the early
+  parallel runs.
+- **Caps (`SCAN_CAPS`):** the map walks at most 20,000 files, skips `SKIP_DIRS`, lock, minified, binary and doc files and
+  files over 256 KB, and picks at most 60 files / 800 KB, riskiest first; the run allows 80 different files read, 40
+  grep or glob calls and 30 rounds. What was left out is in the map's note, for the report's Coverage.
+- **Different from the reference, on purpose:** one chat on the chat's own model instead of several agents, no result
+  files or SARIF, no patch files (fixes are made in the chat once the person picks them).
+
 ## Output styles, /btw forks, helper names and new commands (2026-12-15)
 
 Built the way Claude Code does them, with Coder's names.

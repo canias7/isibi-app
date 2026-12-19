@@ -77,6 +77,7 @@
       <a class="dc-sub" href="#style-pick">Choosing a style</a>
       <a class="dc-sub" href="#style-files">Your own styles</a>
       <a class="dc-sub" href="#btw-fork">Side questions with /btw</a>
+      <a href="#security-scan">Security scan</a>
       <a href="#scheduled">Scheduled tasks</a>
       <a class="dc-sub" href="#st-ask">Asking Coder</a>
       <a class="dc-sub" href="#st-options">A task's options</a>
@@ -475,6 +476,20 @@
         <ul>
           <li><b>Ctrl+O</b> switches between <b>Normal</b> and <b>Verbose</b>, which shows every step in full. Your choice stays for every chat, and after the app restarts.</li>
           <li><code>/debug</code> turns on a log for that chat, on this computer: <code>~/.coder/debug/&lt;chat&gt;.txt</code>. It has each turn's model requests, steps, errors and connector failures, never secrets or your messages. A long log continues in a new file, and only the 40 newest logs are kept. Delete the file to turn it off.</li>
+        </ul>
+      </section>
+
+      <section id="security-scan">
+        <h2>Security scan</h2>
+        <p class="dc-lead">Type <code>/security-scan</code> in a chat to check the whole folder for security risks. It only reads: nothing is changed until you say what to fix.</p>
+        <ul>
+          <li>Coder first maps the folder and picks the risky parts: sign-in and permissions, input handling, file and command execution, secrets and config, network calls and dependencies. Then it reads them and follows the data from where it comes in to where it is used.</li>
+          <li>It reports only risks it is confident are real, and leaves out ones that are only theoretical, such as missing rate limits or denial of service.</li>
+          <li>The report is Coder's answer in the chat: a one-line summary, then the findings, most severe first (high, medium, low), each with its file and line, what is wrong, why it matters and the fix. A Coverage part says what was looked at and what was skipped. It ends with "Which should I fix?": answer with the ones you want, and Coder fixes those.</li>
+          <li>During the scan Coder can only read and search files. Edits, commands, the web, connectors and helpers are refused.</li>
+          <li>To keep it quick on a big folder, it skips <code>node_modules</code>, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named in the report. To look at one part closely, add it after the command, for example <code>/security-scan the payments API</code>.</li>
+          <li>It uses the chat's own model. Press Stop at any time; nothing has been changed.</li>
+          <li>To check only your latest changes, use <code>/security-review</code> instead.</li>
         </ul>
       </section>
 

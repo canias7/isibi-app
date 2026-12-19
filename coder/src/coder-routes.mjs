@@ -41,6 +41,7 @@ import { resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { hookFactsFor } from "./coder-hookfacts.mjs";
 import { parseGoalCmd, goalAfter } from "../container/coder-goal.mjs";
 import { loopTurn, localLoop } from "../container/coder-loop.mjs";
+import { secScanTurn } from "../container/coder-secscan.mjs";
 import { pickModel, CODER_MODELS } from "../container/coder-model.mjs";
 import { recordedSystem } from "../container/coder-compact.mjs";
 import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut, mergeMemoryFiles, mergeMemoryIndex } from "../container/memory-files.mjs";
@@ -546,7 +547,7 @@ export const LOCAL_REVIEW_COMMENT_TEXT = " Then post the findings that survived 
 export function slashTurn(text, { local = false } = {}) {
   const reviews = local ? LOCAL_REVIEWS : REVIEWS;
   const t = String(text || "").trim();
-  const m = /^\/(init|review|code-review|security-review|team-onboarding|loop|proactive|doctor|checkup)(?:\s+([\s\S]*))?$/i.exec(t);
+  const m = /^\/(init|review|code-review|security-review|security-scan|team-onboarding|loop|proactive|doctor|checkup)(?:\s+([\s\S]*))?$/i.exec(t);
   if (!m) return null;
   // /loop (Claude Code's bundled skill, 2026-11-29; container/coder-loop.mjs): a fixed interval through cron_create, else self-paced.
   // /proactive: "Alias: `/proactive`" (code.claude.com/docs/en/commands, /loop row).
@@ -557,6 +558,9 @@ export function slashTurn(text, { local = false } = {}) {
   if (cmd === "init") return { label, text: INIT_TEXT + (more ? "\n\nThe owner added: " + more : "") };
   if (cmd === "doctor" || cmd === "checkup") return doctorTurn(more, label);
   if (cmd === "team-onboarding") return { label, text: ONBOARDING_TEXT + (more ? "\n\nThe owner added: " + more : "") };
+  // (/security-scan, 2026-12-19: the whole project, read-only: container/coder-secscan.mjs. Only a local chat's runner
+  // enforces read-only (runCoder's secScan), so it is a local chat's command only; cloud chats are paused.)
+  if (cmd === "security-scan") return local ? { label, text: secScanTurn(more), secScan: true } : null;
   if (cmd === "security-review") return { label, text: reviews.security.text + (more ? "\n\nThe owner added: " + more : "") };
   const comment = /(?:^|\s)--comment(?=\s|$)/.test(more);
   if (comment) more = more.replace(/(?:^|\s)--comment(?=\s|$)/g, " ").trim();
@@ -2452,7 +2456,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const mp = machinePrefs(saved), prefs = {};
       for (const kk of LOCAL_ACCOUNT_PREFS) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
       const account = { hooks: machineHooks(saved), prefs };
-      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), ...((await feedbackOff(bucket, uid)) ? { feedbackOff: true } : {}), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
+      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), ...((await feedbackOff(bucket, uid)) ? { feedbackOff: true } : {}), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}), ...(turn.secScan ? { secScan: true } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
     }
     // (A GET of its connectors is answered, 2026-12-16: the Suggested connectors card's list and its query's matches; a local
     // turn's connectors are the account's, as this chat's record has them. Refused, the card waited for good.)
