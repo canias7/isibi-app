@@ -5,7 +5,7 @@ Open Coder
 
 # Coder docs
 
-How Coder's tools work: read, write, edit, bash, connectors, your other chats and voice mode so far, with more on the way.
+How Coder's tools work: read, write, edit, bash, connectors, your other chats, read only folders and voice mode so far, with more on the way.
 
 ## Read
 
@@ -474,6 +474,32 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 ### Finished chats
 
 - The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes.
+
+## Read only folders
+
+When you open a folder for the first time, Coder asks whether to trust it. Read only is the choice for code you want explained but not touched, like a project someone sent you.
+
+### Choosing read only
+
+- "Trust this folder?" has three buttons: Cancel, Read only and Trust folder.
+
+- Read only is remembered for that folder on this computer, so it isn't asked again.
+
+- A chat in the folder shows a small Read only label next to its name.
+
+### What Coder can and can't do
+
+- Coder can read files, search them and list them, and explain what it finds. It can still ask you questions and keep its task list.
+
+- It can't run commands, edit or write files, fetch web pages or search the web, use the browser or your screen, start helpers, or call connectors. Those tools aren't offered, and a call to one is refused.
+
+- Nothing of the folder's own runs: not its hooks, its connectors, its plugins, or skills with commands in them. Your own commands with ! don't run either, and Bypass permissions is off.
+
+- Pushing, pulling and opening a pull request are off too.
+
+### Trusting the folder later
+
+- Click the Read only label, then Trust this folder. Coder can then run commands, change files and go online from your next message, as the chat's mode allows. The folder's hooks run from then on too.
 
 ## Voice mode
 

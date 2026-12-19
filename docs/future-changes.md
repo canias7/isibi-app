@@ -3,6 +3,36 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## A "Stable" choice for Coder's updates (owner, 2026-12-19)
+
+**Status:** later (owner, 2026-12-19: "Ok next", after hearing the trade-offs).
+
+- Like Claude Code's release channels: Latest (today), Stable (only updates out for a week), or stay on a version.
+- Kept forced for now: few testers, frequent deploys, and updates are signed. Add it when there are real users or teams.
+
+## Trusted devices for Remote Control (owner, 2026-12-19)
+
+**Status:** skipped for now (owner, 2026-12-19: "Skip remote control for now").
+
+- Like Claude Code's trusted devices: a new phone must be allowed on the computer before it can steer a local chat;
+  a Devices list (last used, remove one) and "Log out of all devices". Today any device signed in to the account can.
+
+## Safe mode (owner, 2026-12-19)
+
+**Status:** not now (owner, 2026-12-19: "Nah no rn").
+
+- Like Claude Code's safe mode: start with plugins, connectors, hooks and custom settings off, to get out of a broken
+  add-on. A "Start in safe mode" item in the tray menu and a "Safe mode" label at the top of Coder.
+
+## A way to report security problems (owner, 2026-12-19)
+
+**Status:** on hold (owner, 2026-12-19: "Hold this for now").
+
+- Like Claude Code's security page: say where to report a security problem privately.
+- A standard security file in the repo (GitHub then offers private reporting to the owner), and a "Report a security
+  problem" line with a contact email on the Privacy page and in the guide. Needs the owner's choice of email, or
+  GitHub's private reporting only.
+
 ## A fuller Privacy page (owner, 2026-12-19)
 
 **Status:** not built; kept for later (owner, 2026-12-19: "No rn, note it for the future").

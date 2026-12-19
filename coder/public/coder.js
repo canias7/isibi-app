@@ -1139,6 +1139,8 @@
   // History with each skipped run's reason, Instructions), makes and edits them (Name, Description, Instructions with the
   // permission mode and model, Folder, Schedule: Hourly, Daily, Weekdays, Weekly, Manual or Custom), and starts each run the
   // app hands it as a NEW local chat in the task's folder, with its mode and model (runScheduled).
+  const TRUST_SHORT = 'Trusting turns on everything, its hooks too.';
+  const READ_ONLY_TEXT = 'Coder can read and explain the code, but can’t run commands, change files or go online.';
   const TRUST_TEXT = 'Coder will read, change and run files in this folder on this computer. If the folder has settings of its own, its hooks run once you trust it; its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page. Only trust a folder whose contents you know.';
   const DESKTOP_SCHED = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.scheduled ? window.gofartherDesktop.scheduled : null;
   const LSC_KINDS = [['hourly', 'Hourly'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['manual', 'Manual'], ['custom', "Custom"], ['github', 'GitHub event']];
@@ -7038,6 +7040,29 @@
       '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>Changes apply to new chats</span><button type="button" class="cd-btn-2" id="cdEnvCardEdit">Edit environment</button></div></div>' : '';
     return '<span class="cd-envp-wrap"><button type="button" class="cd-envpill" id="cdEnvPill" aria-haspopup="dialog" aria-expanded="' + !!S.envCard + '" title="Environment: ' + esc(e.name) + (e.description ? ' · ' + esc(e.description) : '') + '">' + MONITOR_IC + '<span class="cd-ell">' + esc(e.name) + '</span></button>' + card + '</span>';
   }
+  // A LOCAL CHAT IN A FOLDER KEPT AS READ ONLY (owner, 2026-12-19; desktop/folders.js readOnly, container/coder-readonly.mjs).
+  const chatReadOnly = (p) => !!(p && p.where === 'local' && localHere(p) && ((S.local && S.local.folders) || []).some((f) => f && f.path === p.folder && f.readOnly && !f.trusted));
+  const RO_IC = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  function roPillHTML(p) {
+    if (!chatReadOnly(p)) return '';
+    const card = S.roCard ? '<div class="cd-envc cd-roc" id="cdRoCard" role="dialog" aria-label="Read only">' +
+      '<b class="cd-envc-name">' + RO_IC + '<span>Read only</span></b>' +
+      '<div class="cd-envc-desc">' + esc(READ_ONLY_TEXT) + '</div>' +
+      '<div class="cd-envc-desc">It can read and search the files in <code>' + esc(p.folder) + '</code>. It can’t run commands, edit or write files, fetch or open the web, use the browser or call connectors, and nothing of the folder’s own runs (its hooks, connectors or plugins).</div>' +
+      '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>' + esc(TRUST_SHORT) + '</span><button type="button" class="cd-btn-2" id="cdRoTrust">Trust this folder</button></div></div>' : '';
+    return '<span class="cd-ro-wrap"><button type="button" class="cd-envpill cd-ropill" id="cdRoPill" aria-haspopup="dialog" aria-expanded="' + !!S.roCard + '" title="Read only: ' + esc(READ_ONLY_TEXT) + '">' + RO_IC + '<span>Read only</span></button>' + card + '</span>';
+  }
+  /** "Trust this folder" on the Read only label: the folder is trusted, the chat's read-only runner ends, and the next message starts it with everything. */
+  async function roTrust() {
+    const p = S.project; S.roCard = false;
+    if (!p || !chatReadOnly(p)) return draw();
+    let ok = false; try { ok = await DESKTOP_LOCAL.trust(p.folder); } catch (er) { ok = false; }
+    if (!ok) { note('That folder can’t be trusted. Choose a folder inside your home folder instead.'); return draw(); }
+    try { await DESKTOP_LOCAL.stop({ chat: p.id }); } catch (er) { /* it ends on the next start */ }
+    await loadLocal();
+    note('Trusted ' + p.folder + '. From your next message Coder can run commands, change files and go online, as the chat’s mode allows.');
+    draw();
+  }
   const SHARE_IC = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>';
   // (The bar shows at most 30 characters of the name, then "…"; the full name on hover and in the rename box. Owner, 2026-12-11.)
   const shortTitle = (t) => { const a = Array.from(String(t || '')); return a.length > 30 ? a.slice(0, 30).join('').trimEnd() + '…' : a.join(''); };
@@ -7056,6 +7081,9 @@
         : '<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" title="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>') +
         // SHARE, AN ICON BUTTON right after the chat's name (owner, 2026-12-11): opens the same Share chat window the menu's Share did.
         (S.renaming ? '' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" title="Share">' + SHARE_IC + '</button>') +
+        // READ ONLY (owner, 2026-12-19): a small grey label by the name, the environment pill's look; a click explains it and
+        // offers "Trust this folder".
+        roPillHTML(p) +
         // (No ▾ menu by the title any more, owner 2026-12-11: Rename is the click on the title, Share and Remote Control are in the bar.)
         // (A local GitHub chat's repository moved under the chat box, owner 2026-12-11.)
         // (A local folder chat's folder moved under the chat box too, owner 2026-12-11: a chat is a repository OR a folder.)
@@ -12277,6 +12305,8 @@
   // form's own question each had a copy of the short one, and what trusting really turns on was said only for a folder
   // whose settings ask for something. Now both say it, for every folder: hooks on once trusted; allow rules and extra
   // folders off until the box on the Permission rules page.
+  // (Read only is offered where the desktop app can keep it, and never for an environment's folder.)
+  const roOffered = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.readOnly === 'function' && !(S.local && S.local.trustFor === 'env'));
   function trustHTML() {
     const f = S.local && S.local.trustAsk;
     if (!f) return '';
@@ -12285,7 +12315,10 @@
       '<code class="cd-trust-path">' + esc(f.repo ? f.repo + ' (' + (f.label || f.path) + ')' : f.path) + '</code>' +
       (f.problem ? '<p class="cd-errline cd-trust-problem" role="alert">' + esc(f.problem) + '</p>' : '<div class="cd-sure-text">' + esc(TRUST_TEXT) + '</div>') +
       (f.problem ? '' : trustGrantsHTML(f.grants)) +
-      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdTrustNo">Cancel</button><button type="button" class="cd-trust-yes" id="cdTrustYes"' + (f.problem || f.checking ? ' disabled' : '') + '>Trust folder</button></div>' +
+      // READ ONLY (owner, 2026-12-19; the reference's --restricted): a third answer, for a folder you only want read and
+      // explained. Not for an environment's folder, which must be trusted.
+      (f.problem || !roOffered() ? '' : '<p class="cd-trust-ro-note"><b>Read only:</b> ' + esc(READ_ONLY_TEXT) + '</p>') +
+      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdTrustNo">Cancel</button>' + (roOffered() ? '<button type="button" class="cd-sure-no cd-trust-ro" id="cdTrustRo"' + (f.problem || f.checking ? ' disabled' : '') + '>Read only</button>' : '') + '<button type="button" class="cd-trust-yes" id="cdTrustYes"' + (f.problem || f.checking ? ' disabled' : '') + '>Trust folder</button></div>' +
     '</div></div>';
   }
   // WHAT THE FOLDER WOULD GRANT (2026-12-03; the permissions docs: a project's allow rules and extra directories apply "only
@@ -12324,7 +12357,8 @@
     if (!f) return;
     S.local.error = '';
     const look = typeof DESKTOP_LOCAL.inspect === 'function';
-    if (f.trusted) {
+    // (A folder kept as read only is picked as a trusted one is: the question was answered. 2026-12-19.)
+    if (f.trusted || (f.readOnly && roOffered())) {
       const i = look ? await DESKTOP_LOCAL.inspect(f.path).catch(() => null) : null;
       if (i && i.problem) { S.local.error = i.problem; S.local.pick = ''; return draw(); }
       S.local.pick = f.path; S.local.pickRepo = ''; S.local.pickGh = null; S.nlShowRepos = false; return draw();
@@ -12358,6 +12392,17 @@
   async function trustFolder(yes) {
     const f = S.local && S.local.trustAsk; if (!f) return;
     if (yes && (f.problem || f.checking)) return;
+    // (READ ONLY, 2026-12-19: kept for the folder by the desktop app (folders.js readOnly), then the folder is picked as a
+    // trusted one is. A chat there starts read only: desktop/local.js decides it, not this page.)
+    if (yes === 'ro') {
+      if (!roOffered()) return;
+      S.local.trustAsk = null;
+      let ok = false; try { ok = await DESKTOP_LOCAL.readOnly(f.path); } catch (er) { ok = false; }
+      if (typeof f.done === 'function') { draw(); return f.done(ok); }
+      if (ok) { S.local.pick = f.path; S.local.pickRepo = ''; S.local.pickGh = null; S.nlShowRepos = false; S.nlMenu = ''; return loadLocal(); }
+      S.local.error = 'That folder can’t be opened. Choose a folder inside your home folder instead.';
+      return draw();
+    }
     S.local.trustAsk = null;
     if (typeof f.done === 'function') {
       let ok = false;
@@ -16863,6 +16908,7 @@
     on('#cdNlForm', 'drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } });
     on('#cdTrustYes', 'click', () => trustFolder(true));
     on('#cdTrustNo', 'click', () => trustFolder(false));
+    on('#cdTrustRo', 'click', () => trustFolder('ro'));
     on('#cdMenu', 'click', () => window.dispatchEvent(new CustomEvent('gf:side', { detail: true })));
     on('.cd-cmd-row', 'click', (e) => { vToggle(e.currentTarget.dataset.step); draw(); });
     on('.cd-wchg-more', 'click', (e) => { vToggle(e.currentTarget.dataset.change); draw(); });
@@ -17499,6 +17545,14 @@
         document.addEventListener('click', off, true); document.addEventListener('keydown', off, true);
       }
     });
+    on('#cdRoPill', 'click', (e) => {
+      e.stopPropagation(); S.roCard = !S.roCard; draw();
+      if (S.roCard) {
+        const off = (ev) => { if (ev.type === 'keydown' && ev.key !== 'Escape') return; if (ev.type === 'click' && ev.target.closest && ev.target.closest('#cdRoCard, #cdRoPill')) return; document.removeEventListener('click', off, true); document.removeEventListener('keydown', off, true); if (S.roCard) { S.roCard = false; draw(); } };
+        document.addEventListener('click', off, true); document.addEventListener('keydown', off, true);
+      }
+    });
+    on('#cdRoTrust', 'click', () => roTrust());
     on('#cdEnvCardEdit', 'click', () => { const e = chatEnv(S.project); S.envCard = false; if (e) openEnvDialog(e.id); else draw(); });
     on('[data-fb-review]', 'click', (e) => fbAct('review', Number(e.currentTarget.dataset.fbReview)));
     on('[data-fb-send]', 'click', (e) => fbAct('send', Number(e.currentTarget.dataset.fbSend)));
