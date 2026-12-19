@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Coder asks before sending a file to a connector, with a switch to turn it off
+
+Copied from Claude Code's "Approve files sent to a connector". The first time a chat would send a file from your computer to a
+connector, Coder asks in the chat: "Send `q3.pdf` to Linear?", with Send and Don't send. It asks in every mode, Auto and Bypass
+too. After Send, that connector doesn't ask again on this computer, in any chat (Claude Code remembers it per computer, not per
+chat; one line to change if you'd rather it asked again in each chat). Don't send stops that one call and Coder is told you
+said no; a scheduled run with nobody there doesn't send it and Coder is told why. Google Drive, Gmail and Microsoft 365 never
+ask, as in Claude Code. "A file sent" means the tool's input names a file that is on your computer: its path or a file://
+address (web addresses, folders and missing files don't count). New switch on the Permissions page, under Connectors: "Ask
+before sending a file to a connector", on by default; off, nothing asks about files and each tool's own setting still applies.
+Tests: connfile-1219 (first file asks, same connector doesn't, another connector asks, Auto asks, switch off, Don't send,
+unattended run). Not tried live yet.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when

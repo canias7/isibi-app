@@ -285,6 +285,20 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - A Blocked tool is never offered. A tool whose service asks for your OK every time always asks, whatever it's set to.
 
+### Sending a file from your computer
+
+- The first time a chat would send a file from your computer to a connector, Coder asks: Send `q3.pdf` to Linear?, with Send and Don't send. It asks in every mode, Auto too.
+
+- A file counts when the tool's input names a file on your computer: its path (from the chat's folder, from ~/ or in full) or a file:// address. Web addresses, folders and files that don't exist don't count.
+
+- After Send, that connector doesn't ask again on this computer, in any chat. Don't send stops that one call, and Coder is told you chose not to send it. Google Drive, Gmail and Microsoft 365 never ask.
+
+- Where no one can answer, such as a scheduled task's run, the file isn't sent and Coder is told why.
+
+- To turn the asking off, use the switch Ask before sending a file to a connector on the Permissions page, under Connectors. It's on by default. Off, nothing asks about files; each tool's own setting still applies.
+
+- The connectors you said Send to are kept in ~/.coder/connector-files.json. Delete the file to be asked again.
+
 ### In Coder's chats
 
 - The connectors button by the message box turns each connector on or off for that chat.

@@ -3192,6 +3192,19 @@ auto mode does); scheduled tasks keep the mode saved with the task.
 - **/context** lists the custom helper types and where each loaded from: Project, Personal or Plugin.
 - **Ctrl+X Ctrl+K** stops every running background helper (the background list's Stop all): the first press says how many it will stop, a second within 3 seconds stops them. Listed in /help.
 
+## Files sent to a connector (2026-12-19)
+
+Claude Code's "Approve files sent to a connector" (mcp.md): in a local chat, the first connector call whose input names a file on
+this computer asks the person, in every mode (Auto and Bypass too; a PermissionRequest hook's allow doesn't answer it): a card
+(`tool: "connector_file"`) "Send `<file>` to <connector>?", Send / Don't send. A file counts when a string anywhere in the call's
+input is a `file://` address or a path (absolute, `~/`, or from the chat's folder, with a separator or an extension) of an
+existing regular file. Send is remembered per connector on the computer (`~/.coder/connector-files.json`), so later files to it,
+in any chat, don't ask, as Claude Code's "files sent in later sessions on the same computer". Don't send refuses that call
+with a plain reason and the turn goes on; with no one to answer (a scheduled run, dontAsk, no card) it is refused. Google Drive,
+Gmail and Microsoft 365 never ask. A read-only call that would ask is not started early. The switch "Ask before sending a file to
+a connector" (Permissions, Connectors; tool choice `connFileAsk`, on unless "off") turns it off. Files:
+`container/coder-connfile.mjs`, the call path in `container/coder-agent.mjs`; tests `test/connfile-1219.test.mjs`.
+
 ## Connectors on this computer (2026-12-09)
 
 Local chats run MCP servers from `~/.coder.json` (scope "local": under `projects.<folder>.mcpServers`; scope "user": its own

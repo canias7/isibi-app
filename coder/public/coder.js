@@ -10088,6 +10088,8 @@
     // only and never change the Limited list: Allow once lasts until this turn ends.)
     if (e.tool === 'computer_app') return e.shell ? [['yes', 'Allow this step'], ['no', 'Deny']] : [['yes', 'Allow once'], ['always', 'Always in this chat'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
+    // (A FILE FROM THIS COMPUTER TO A CONNECTOR, the first to that connector, 2026-12-19: Send or Don't send.)
+    if (e.tool === 'connector_file') return [['yes', 'Send'], ['no', 'Don\u2019t send']];
     if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
     // (THE SANDBOX'S TWO CARDS, the owner, 2026-12-05: Allow and Deny only. A site: Allow is for this chat, the lasting list
     // is in /sandbox. A retry outside the sandbox: once.)
@@ -10252,6 +10254,9 @@
     // (The browser ask's three lines, mockup 44h: "Browser" and the site, grey "in Coder's own browser"; "Let Coder open <url>?".)
     if (e.tool === 'browser_site') return { icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: (e.onPage ? 'Let Coder use ' : 'Let Coder open ') + (e.url || ('https://' + (e.site || '') + '/')) + '?', detail: [] };
     if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
+    // (A FILE FROM THIS COMPUTER TO A CONNECTOR, 2026-12-19: the connector and the file, grey "from your computer"; then the
+    // question, "Send `report.pdf` to Linear?".)
+    if (e.tool === 'connector_file') { const fs0 = Array.isArray(e.files) ? e.files.filter((x) => typeof x === 'string') : []; return { icon: PL_ICON.plug, verb: e.app || 'Connector', obj: fs0.length === 1 ? fs0[0] : fs0.length + ' files', file: true, wf: true, br: true, count: 'from your computer', ask: e.what || '', detail: [] }; }
     if (e.tool === 'computer_app') return { icon: MONITOR_IC, verb: 'Computer control', obj: e.app || '', file: true, wf: true, br: true, count: 'on your screen', ask: (e.shell || e.manual) && e.what ? e.what : 'Coder wants to use ' + (e.app || 'this app') + '. Allow?', detail: (e.shell || e.manual) && e.why ? [e.why] : [] };
     if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: ['Asks even on an allowed site'] };
     if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: (Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s) };
@@ -10295,7 +10300,7 @@
       (commits.length ? '<div class="cd-wt-lost"><b>Commits not on another branch</b><ul>' + commits.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreCommits) + '</ul></div>' : '');
   }
   // The pills' short words; the whole of the reference app's option is each one's title.
-  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'exit_worktree', 'computer_app'];
+  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'exit_worktree', 'computer_app', 'connector_file'];
   const PL_WORDS = { yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
@@ -10307,6 +10312,8 @@
     if (ans.hook === true) return c === 'yes' ? '<span class="cd-perm-ok">Allowed</span> by your PermissionRequest hook' : c === 'stop' ? '<span class="cd-perm-no">Stopped</span>' : '<span class="cd-perm-no">Denied</span> by your PermissionRequest hook';
     if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
     if (c === 'yes' && e.tool === 'sandbox_host') return '<span class="cd-perm-ok">Allowed for this chat</span>' + said;
+    if (c === 'yes' && e.tool === 'connector_file') return '<span class="cd-perm-ok">Sent</span> · ' + esc(e.app || '') + ' won\u2019t ask again on this computer' + said;
+    if (c === 'no' && e.tool === 'connector_file') return '<span class="cd-perm-no cd-perm-rej">Not sent</span>' + said;
     if (c === 'yes' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed once</span> · ' + esc(e.app || '') + ' for this message';
     if (c === 'always' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed for this chat</span> · ' + esc(e.app || '');
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
@@ -11043,6 +11050,10 @@
         '<div class="cd-tl-row" data-pm-row="sbxOutside"><div class="cd-tl-t"><b>Running a command outside the sandbox' + wasHTML('Sandbox, Mode') + '</b><small>When a command fails inside the sandbox, Coder retries it outside. Never is strict sandbox mode.</small></div>' + pickHTML('data-sbx="outside"', 'Running a command outside the sandbox', ['ask', 'deny'], outside, off) + '</div>' +
         '<div class="cd-tl-row" data-pm-row="sbxSites"><div class="cd-tl-t"><b>Other sites from sandboxed commands</b><small>A sandboxed command wants a site that is not on your Allowed sites list: Coder asks you.</small></div><span class="cd-tl-pick cd-tl-locked is-ask" aria-label="Other sites from sandboxed commands: Ask, locked">' + LOCK + ' Ask</span></div>', ' id="cdPm-sbx"');
     };
+    // (ASK BEFORE SENDING A FILE TO A CONNECTOR, 2026-12-19, the owner: "Yes, add a setting for it. To ask or not ask"; on by
+    // default. The same in every mode, like the connectors' rows; the reference app's "Approve files sent to a connector".)
+    const connFileHTML = () => '<div class="cd-tl-row" data-pm-row="connFileAsk"><div class="cd-tl-t"><b>Ask before sending a file to a connector</b><small>On: the first time a chat would send a file from your computer to a connector, Coder asks you, in Auto too. After you say Send, that connector doesn\u2019t ask again on this computer. Google Drive, Gmail and Microsoft 365 never ask. Off: no asking; each connector\u2019s own choices below still apply.</small></div>' +
+      '<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmConnFile" aria-label="Ask before sending a file to a connector"' + (choices.connFileAsk !== 'off' ? ' checked' : '') + (busy === 'connFileAsk' ? ' disabled' : '') + '></label></div>';
     const specialHTML = () => {
       const guardOn = choices.guardAll !== 'off';
       const checker = specials.find((x) => x.id === 'special:checker'), rest = specials.filter((x) => x.id !== 'special:checker');
@@ -11059,7 +11070,7 @@
         files: groupsHTML('files') + foldersHTML(),
         commands: shells.map(shellHTML).join('') + groupsHTML('commands') + sbxHTML(),
         web: groupsHTML('web'), helpers: groupsHTML('helpers'), sched: groupsHTML('sched'), sharing: groupsHTML('sharing'), side: groupsHTML('side'),
-        skills: groupsHTML('skills') + '<h3 class="cd-pm-h3">Connectors</h3><div class="cd-pm-conns" id="cdPm-conn">' + connHTML() + '</div>',
+        skills: groupsHTML('skills') + '<h3 class="cd-pm-h3">Connectors</h3>' + connFileHTML() + '<div class="cd-pm-conns" id="cdPm-conn">' + connHTML() + '</div>',
         other: groupsHTML('other'),
         special: specialHTML(),
       };
@@ -11147,6 +11158,8 @@
       });
       const ga = box.querySelector('#cdPmGuardAll');
       if (ga) ga.onchange = () => saveChoice('guardAll', ga.checked ? 'on' : 'off', 'Check every Always allow command, ' + (ga.checked ? 'On' : 'Off'));
+      const cf = box.querySelector('#cdPmConnFile');
+      if (cf) cf.onchange = () => saveChoice('connFileAsk', cf.checked ? 'on' : 'off', 'Ask before sending a file to a connector, ' + (cf.checked ? 'On' : 'Off'));
       box.querySelectorAll('select[data-cpick]').forEach((sel) => {
         sel.onchange = async () => {
           const rw = sel.closest('.cd-pm-ctool'), cid = rw.dataset.conn, tool = rw.dataset.ctool, value = sel.value;

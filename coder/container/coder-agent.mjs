@@ -21,6 +21,7 @@
 // `tool_calls` and `tool` answers), which Grok speaks natively; the next
 // message continues from the same messages.
 import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied, keyFolderOf, keyFolderInCommand } from "./coder-toolchoices.mjs";
+import { localFilesIn, ownFileTools, approvedConnectors, rememberConnector, fileAskLine, fileRefused, fileNoOne } from "./coder-connfile.mjs";
 import { isMemoryPath, ownMemoryWrite, memoryOffWrite, MEMORY_OFF_WRITE } from "./memory-files.mjs";
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
@@ -3458,6 +3459,22 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // looks at every command a row or rule lets run, as the owner's classifyAllShell does. Off: a narrow rule's command skips
   // it, and only Any other command goes to it, Claude Code's way.)
   const guardAllOn = () => !!(ownRules.toolChoices && ownRules.toolChoices.guardAll === true);
+  // A FILE SENT FROM THIS COMPUTER TO A CONNECTOR (coder-connfile.mjs; Claude Code's "Approve files sent to a connector",
+  // 2026-12-19): the first file to each connector asks, in every mode, Auto and Bypass too; once the person says Send, that
+  // connector doesn't ask again on this computer. Google Drive, Gmail and Microsoft 365 never ask. The Permissions page's
+  // switch "Ask before sending a file to a connector" (on unless turned off) turns the asking off. Local chats only.
+  const connFilesOn = () => isLocal && !offered && !(ownRules.toolChoices && ownRules.toolChoices.connFileAsk === false);
+  const connFileName = (t) => String((t && t.label) || "").split(":")[0].trim() || "the connector";
+  const connFileKey = (t, name) => String((t && (t.server || t.connector)) || (mcpParts(name) || {}).server || name);
+  const connFilesOk = new Set();
+  /** The local files call `c` would send to connector tool `t` that need the person's OK first ([] when none does). */
+  const connFilesToAsk = (c, t) => {
+    if (!connFilesOn() || !t || !c || !c.args || typeof c.args !== "object") return [];
+    if (ownFileTools(connFileName(t), t.server, t.connector)) return [];
+    const key = connFileKey(t, c.name);
+    if (connFilesOk.has(key) || approvedConnectors(local && local.home).has(key)) return [];
+    return localFilesIn(c.args, { full: (p) => toolFullPath(deps, p) });
+  };
   const autoRulesCover = (command, ctx = null) => { if ((autoMode && autoMode.classifyAllShell === true) || guardAllOn()) return false; const keep = { allow: ownRules.allow.filter((r) => !droppedInAuto(r)) }; if (!keep.allow.length) return false; return partsAllowedByRules(command, keep, ctx); };
   // (PowerShell's in Auto, as Claude Code's: its rules without the ones Auto drops, PowerShell(*) and the like, and none with
   // classifyAllShell. In Auto a PowerShell rule only decides whether the checker is asked: psDecision's `covered`.)
@@ -7544,7 +7561,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         return;
       }
       // A CONNECTOR'S READ-ONLY TOOL that asks nothing, as Gloopy's run-ahead takes one.
-      if (mcpByName.has(x.name) && quietWith(x, true, hooked)) early.start(x.id, "mcp\n" + JSON.stringify(x.args), () => mcpRun(x));
+      // (Not one that would send a file from this computer that still needs the person's OK: connFilesToAsk, in its turn.)
+      if (mcpByName.has(x.name) && quietWith(x, true, hooked) && !connFilesToAsk(x, mcpByName.get(x.name)).length) early.start(x.id, "mcp\n" + JSON.stringify(x.args), () => mcpRun(x));
     };
     const startGroup = async (i) => {
       const to = groupEnd(calls, i, isSafe);
@@ -10983,6 +11001,26 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           if (o === "no") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
           // (A PermissionRequest hook's allow with a changed input: the call goes with it.)
           if (a.updatedInput) { const ni = toolInputFromHook(c.name, a.updatedInput); if (ni) c.args = ni; }
+        }
+        // A FILE FROM THIS COMPUTER, THE FIRST TO THIS CONNECTOR (connFilesToAsk): "Send `<file>` to <connector>?", Send or
+        // Don't send, in every mode (not answered by Bypass, nor by a hook's allow). Where no one can answer (a scheduled run,
+        // a machine with no card, dontAsk) it is refused, as Claude Code's dontAsk fails it. Send: remembered on this computer.
+        {
+          const files = connFilesToAsk(c, t);
+          if (files.length) {
+            const app = connFileName(t);
+            if (!canAsk() || turnScheduled || modeNow() === "dontAsk") { emit({ type: "note", text: "Not sent: " + files.map((f) => f.name).join(", ") + " to " + app + " needs your OK the first time, and no one was here to give it.", denied: true }); reply(fileNoOne(files, app)); continue; }
+            const a = await askOwner({ tool: "connector_file", hookTool: c.name, id: c.id, what: scrub(fileAskLine(files, app)).slice(0, 300), app: scrub(app).slice(0, 80), files: files.slice(0, 10).map((f) => scrub(f.name).slice(0, 200)), paths: files.slice(0, 10).map((f) => scrub(f.full).slice(0, 500)), why: "The first file from your computer to " + scrub(app).slice(0, 80) + " asks you first, in every mode.", told: fileNoOne(files, app), hooksMayAllow: false, strict: true });
+            const o = answerOutcome(a);
+            if (o === "stop") return stopNow(reply);
+            if (o === "time") { reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
+            if (o === "said") { reply(fileRefused(files, app) + "\n\n" + saidReply(a)); continue; }
+            // (Don't send refuses this call alone, with its reason, and Coder goes on to answer: the owner's brief, 2026-12-19.)
+            if (o === "no") { reply(a && a.unseen ? fileNoOne(files, app) : fileRefused(files, app)); continue; }
+            const key = connFileKey(t, c.name);
+            connFilesOk.add(key);
+            rememberConnector(local && local.home, key);
+          }
         }
         emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}), ...stepInput(c.args) });
         let r;
