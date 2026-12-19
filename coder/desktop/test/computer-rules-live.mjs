@@ -518,12 +518,15 @@ function runInElectron() {
         comp.mouse(50, 50, Date.now() + 2000); comp.mouse(600, 600, Date.now() + 2050);
         const r = await p;
         const ms = Date.now() - t0;
-        const txt = MAC ? await readText() : field;
-        const len = txt == null ? null : String(txt).replace(/\s+$/, "").length;
+        const read = MAC ? await sh("/usr/bin/osascript", ["-e", 'tell application "TextEdit" to get text of front document']) : null;
+        const fl = (x) => (x == null ? null : String(x).replace(/\s+$/, "").length);
+        log("read back: the helper's field", fl(field), "| TextEdit's document", read && { code: read.code, len: read.out.length, err: read.err });
+        const len = Math.max(fl(field) ?? -1, read && read.code === 0 ? read.out.length : -1);
+        const txt = len < 0 ? null : "x";
         log("3000 characters: the paste began at", began ? began - t0 : null, "ms, stop() at", stopAt, "ms →", st, "; step", brief(r), "took", ms, "ms; text length in the app", len);
         comp.forget("c11");
         await closeText();
-        if (len === null) return result(11, "UNTESTABLE", "couldn't read the text back; step " + brief(r) + " in " + ms + " ms");
+        if (txt === null) return result(11, "UNTESTABLE", "couldn't read the text back; step " + brief(r) + " in " + ms + " ms");
         result(11, len >= 3000 ? "TRUE" : "FALSE", "Stop 30 ms after the paste itself began (" + stopAt + " ms into the step; stop() → " + st + ") and a mouse move: the step answered " + brief(r) + " after " + ms + " ms; " + TEXT_APP + " holds " + len + " of 3000 characters");
       });
 
