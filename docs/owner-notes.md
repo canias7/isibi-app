@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Six more safety rules copied from Claude Code (tested before and after)
+
+Each was first tried on Coder's own code; all six showed the gap, so each was fixed the way Claude Code does it and tried again.
+- **Mac's hidden paths** (/.vol/<number>/<number>, /.nofollow/…, /.resolve/…): they can reach any file under another name, or a
+  network drive. Before: `cat /.vol/…` ran in Auto with no card, and reads went through. Now a command that names one asks
+  in every mode; Read, Grep and Glob treat it like a network path (asked first, nothing looked up before your yes); following
+  links stops at one.
+- **Windows shortcuts**: a command that writes, moves or deletes a `.lnk` file now asks in every mode, whatever Always allow
+  says (before: it ran). Reading one is still fine.
+- **Downloads marked as downloaded (Mac)**: a file the web fetch saves (a PDF, a picture) now gets the Mac's "downloaded from
+  the internet" mark, so the Mac checks it before it opens. Only on a Mac.
+- **find with both -prune and -delete**: refused outright in every mode, in Claude Code's words ("-prune does nothing with
+  -delete … Nothing was deleted"), because -delete empties the folder -prune was meant to keep. Before: it asked, or in Auto
+  went to the checker. It is also refused if built while it runs.
+- **Fewer needless questions**: `git -C sub log` now counts under your allow rule `Bash(git log:*)`; `awk '{print $1}' file`
+  runs without asking. awk that could write or run something (`system()`, `print > file`, `-i inplace`, `-f`) still asks.
+- **Linux, with the environment scrub on**: commands now run in their own process space, so they can't read another
+  program's settings (and keys) through /proc. Only where Linux allows it without admin rights; otherwise nothing changes.
+Tests: `safety-rules-1219`.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when
