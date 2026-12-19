@@ -45,6 +45,7 @@
       <a class="dc-sub" href="#edit-asks">Files Coder asks you about</a>
       <a class="dc-sub" href="#edit-no">When edit says no</a>
       <a class="dc-sub" href="#edit-kept">What stays as it was</a>
+      <a class="dc-sub" href="#edit-security">Security review after each turn</a>
       <a href="#bash">Bash</a>
       <a class="dc-sub" href="#bash-see">What you see</a>
       <a class="dc-sub" href="#bash-time">How long a command may run</a>
@@ -82,16 +83,25 @@
       <a class="dc-sub" href="#st-options">A task's options</a>
       <a class="dc-sub" href="#st-awake">Keeping the computer awake</a>
       <a class="dc-sub" href="#st-done">Finished chats</a>
+      <a href="#readonly">Read only folders</a>
+      <a class="dc-sub" href="#ro-choose">Choosing read only</a>
+      <a class="dc-sub" href="#ro-can">What Coder can and can't do</a>
+      <a class="dc-sub" href="#ro-trust">Trusting the folder later</a>
       <a href="#voice">Voice mode</a>
       <a class="dc-sub" href="#vm-start">Starting and stopping</a>
       <a class="dc-sub" href="#vm-chat">One chat at a time</a>
       <a class="dc-sub" href="#vm-other">When another chat needs you</a>
       <a class="dc-sub" href="#vm-approve">Approvals out loud</a>
       <a class="dc-sub" href="#vm-after">After you close it</a>
+      <a href="#computer-control">Computer control</a>
+      <a class="dc-sub" href="#cc-setting">Which apps</a>
+      <a class="dc-sub" href="#cc-asks">When you are asked</a>
+      <a class="dc-sub" href="#cc-stop">Taking over and stopping</a>
+      <a class="dc-sub" href="#cc-limits">Limits</a>
     </nav>
     <main class="dc-main">
       <h1>Coder docs</h1>
-      <p class="dc-lead">How Coder's tools work: read, write, edit, bash, connectors, your other chats and voice mode so far, with more on the way.</p>
+      <p class="dc-lead">How Coder's tools work: read, write, edit, bash, connectors, your other chats, read only folders and voice mode so far, with more on the way.</p>
 
       <section id="read">
         <h2>Read</h2>
@@ -227,6 +237,16 @@
           <li>The file's line endings (in a file with mixed ones, every line gets the kind most of its lines have), a UTF-16 file's format, and a byte-order mark.</li>
           <li>A script stays runnable, and a read-only file stays read-only.</li>
         </ul>
+
+        <h3 id="edit-security">Security review after each turn</h3>
+        <ul>
+          <li>Every file Coder writes or edits is checked for risky patterns, such as <code>eval(</code>, <code>innerHTML =</code> or a query built from text. A match is a warning to Coder, which fixes it or says why it is safe. This costs nothing.</li>
+          <li>For a closer look, turn on <b>Security review after each turn</b> in Settings, General. It is off by default. After a turn that changed code, one extra Grok call reads only that turn's changes (up to 30 code files, cut short when very long) with a security checklist, and nothing else of the chat.</li>
+          <li>When it finds something, a short note shows under Coder's answer, such as: <i>Possible security issue: login.js:40, the password is compared in plain text. Want me to fix it?</i> Nothing is changed until you answer; Coder knows what the note said.</li>
+          <li>When it finds nothing, nothing is shown. A turn that only changed documents or settings files (<code>.md</code>, <code>.json</code>, <code>.yaml</code>) is not reviewed, and neither is a folder that is not a git repository.</li>
+          <li>The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it.</li>
+          <li>Add your own checks in <code>.coder/coder-security-guidance.md</code> in the project (or <code>~/.coder/coder-security-guidance.md</code> for every project), in plain words. They add to the checklist; they can't switch any of it off.</li>
+        </ul>
       </section>
 
       <section id="bash">
@@ -291,6 +311,7 @@
           <li><b>Special permissions</b>, Ask or Never only: the <b>Safety checker</b> (it now looks at anything that would run without you saying yes, in every mode; Ask shows you its reason, Never refuses), with a switch <b>Check every Always allow command</b> (on: every command row on Always allow is checked; off: only Any other command); <b>Password and key folders</b> (<code>~/.ssh</code>, <code>~/.aws</code>, <code>~/.config/gcloud</code>, <code>~/.azure</code>, <code>~/.okta</code>, <code>~/.vault-token</code>, Terraform credentials, <code>~/.gnupg</code>); <b>Changing files outside this chat's folders</b> (Ask in both lists to start, so Coder asks before it writes or edits anywhere else, in Auto too); <b>Editing safety hook scripts</b> (Ask in both lists to start); <b>Deleting important folders</b>. Commands that only look always run without a check.</li>
           <li>A question is a card under the step: <b>Yes</b>, <b>Yes, and don't ask again</b> for commands like it, <b>Yes, and switch to auto mode</b>, or <b>No</b> (you can add a note).</li>
           <li>A web page: Coder asks the first time it wants to open a site, once for each new site, and the card shows the whole address. <b>Allow</b> opens it that once; <b>Always</b> remembers the site for this folder (it becomes a rule like <code>WebFetch(domain:docs.example.com)</code>). Well-known documentation sites, and sites a rule of yours allows, open without asking; a site a rule denies is never opened; <b>Deny</b> on the card stops that step. On the <b>Permissions</b> page, the WebFetch row can be set to <b>Always allow</b> (any site, no question) or <b>Never</b>.</li>
+          <li>Blocked sites: Coder never fetches a site on its blocked list (adult and pirated content, the same list as its browser's), even when a page redirects there. To let one through, add your own rule naming it, such as <code>WebFetch(domain:example.com)</code>, to <b>Allow</b>; a rule for every site doesn't count. Addresses on your private network are never fetched.</li>
           <li>A web search: Coder asks before it searches. <b>Allow</b> searches that once; <b>Always in this folder</b> stops the question in this folder (it becomes a <code>WebSearch</code> rule in your Permission rules); <b>Deny</b> stops that step. On the <b>Permissions</b> page, the WebSearch row can be set to <b>Always allow</b> (no question) or <b>Never</b>.</li>
           <li>Reading a file outside your folders follows <b>Folders</b>, "Reading files outside this chat's folders": reading, searching or listing anywhere outside the chat's folder and the folders you added. In Manual it starts on <b>Ask</b> (Always allow and Never too); in Auto on <b>Always allow</b> (or Never). The password and key folders, such as <code>~/.ssh</code>, also follow their own special permission. Files inside the folder are read without asking, a <code>.env</code> too; to keep one from Coder, add a rule like <code>Read(.env)</code> set to Deny.</li>
           <li>Network paths on Windows: reading, searching or listing a network share (<code>\\server\share</code>, <code>//server/share</code>, the same behind <code>\\?\UNC\</code>, <code>\\.\UNC\</code> or <code>\??\UNC\</code>, and WebDAV addresses such as <code>\\host@SSL\DavWWWRoot</code>) asks first in every mode, Auto too, because looking one up can send your Windows sign-in to that computer. A bash command that names one asks first too; a PowerShell command asks in Manual and goes to the safety checker in Auto. A path such as <code>\\?\C:\work\a.txt</code> is read as <code>C:\work\a.txt</code>, so the usual checks apply to it; a command that names a <code>\\?\</code> or <code>\??\</code> path is treated the same way as one that names a share. To use a share without the question, map it to a drive letter and add that folder with <code>/add-dir</code>. Keeping Windows' WebDAV service (WebClient) turned off is safest.</li>
@@ -491,6 +512,7 @@
         <h3 id="st-options">A task's options</h3>
         <ul>
           <li><b>Worktree</b>, in the new task's form and in a task's Edit form (off to start): each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.</li>
+          <li><b>When it needs my OK</b>, in the new task's form and in a task's Edit form. <b>Stop and wait for me</b> (the default, and what every older task does): a run that needs your OK waits; not answered in 5 minutes, it stops and History says "Needs your answer". <b>Skip that step and keep going</b>: a step that needs your OK is not run. Coder is told it was skipped and carries on with the rest of the task. Nothing that needs your OK runs, and steps your Permissions page blocks stay blocked. When the run ends, its History entry and its chat list them under "Skipped because they needed your OK:".</li>
           <li><b>Always allowed in</b> the task's folder, on a task's page: what you approved with Always allow during a run of any task in that folder. It is kept for the folder, so every scheduled task working there shares it: later runs don't ask again; Remove takes one back for all of them. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.</li>
           <li><b>Include completed</b>: a one-time task that already ran leaves the list. Click the sort icon above the list and tick Include completed to see it again.</li>
         </ul>
@@ -514,23 +536,64 @@
         </ul>
       </section>
 
+      <section id="readonly">
+        <h2>Read only folders</h2>
+        <p class="dc-lead">When you open a folder for the first time, Coder asks whether to trust it. Read only is the choice for code you want explained but not touched, like a project someone sent you.</p>
+
+        <h3 id="ro-choose">Choosing read only</h3>
+        <ul>
+          <li>"Trust this folder?" has three buttons: <b>Cancel</b>, <b>Read only</b> and <b>Trust folder</b>.</li>
+          <li>Read only is remembered for that folder on this computer, so it isn't asked again.</li>
+          <li>A chat in the folder shows a small <b>Read only</b> label next to its name.</li>
+        </ul>
+
+        <h3 id="ro-can">What Coder can and can't do</h3>
+        <ul>
+          <li>Coder can read files, search them and list them, and explain what it finds. It can still ask you questions and keep its task list.</li>
+          <li>It can't run commands, edit or write files, fetch web pages or search the web, use the browser or your screen, start helpers, or call connectors. Those tools aren't offered, and a call to one is refused.</li>
+          <li>Nothing of the folder's own runs: not its hooks, its connectors, its plugins, or skills with commands in them. Your own commands with <code>!</code> don't run either, and Bypass permissions is off.</li>
+          <li>Pushing, pulling and opening a pull request are off too.</li>
+        </ul>
+
+        <h3 id="ro-trust">Trusting the folder later</h3>
+        <ul>
+          <li>Click the <b>Read only</b> label, then <b>Trust this folder</b>. Coder can then run commands, change files and go online from your next message, as the chat's mode allows. The folder's hooks run from then on too.</li>
+        </ul>
+      </section>
+
       <section id="voice">
         <h2>Voice mode</h2>
-        <p class="dc-lead">In the desktop app you can talk to Coder from anywhere on your computer. A sound wave floats at the bottom of the screen, you talk, and Coder works in your chat and answers out loud. The voice is Grok Voice.</p>
+        <p class="dc-lead">The desktop app opens into voice mode: a sound wave floats at the bottom of your screen, you talk, and Coder works in your chat and answers out loud. The voice is Grok Voice.</p>
 
         <h3 id="vm-start">Starting and stopping</h3>
         <ul>
-          <li>Tap Shift twice to start it, and again to stop it; Esc twice stops it too. It's on by default: turn it off, change its key or record your own in Settings, General, Voice mode.</li>
-          <li>On a Mac, the first time you tap Shift twice the wave asks for the Mac's Accessibility permission, and says why first: it only lets Go Farther notice two taps of Shift; nothing you type is kept. <b>Not now</b> leaves it off for now.</li>
+          <li>Voice mode is the app: it's there as soon as Go Farther opens, and stays up. The <b>✕</b> at the top right of the screen quits Go Farther (the voice and Coder) at once.</li>
+          <li>You sign in to Go Farther here, once, for the voice and Coder both. Signed out, a card shows in the middle of the screen: <b>Continue with Google</b> or <b>Continue with GitHub</b> (your browser opens; the card waits until you're done, or press <b>Cancel</b>), or type your email, press <b>Continue with email</b>, and type the 6-digit code we email you (pasting it works too). <b>Send a new code</b> sends another; <b>Use another email</b> goes back. Once you're in, the voice says hello and Coder opens, already signed in. Coder's page in the app has no sign-in of its own any more.</li>
+          <li>Signing out (<b>Profile</b>, <b>Sign out</b> in the menu on the left) signs you out everywhere: Coder closes and the sign-in card comes back. Go Farther keeps you signed in between starts, sealed with your computer's own keychain.</li>
+          <li>Coder is a small window in it, at the bottom right. Drag its bar to move it, pull an edge or a corner to resize it, and use <b>–</b>, <b>□</b> and <b>✕</b> at its top right. <b>–</b> hides it while Coder keeps working: its logo stays, with a soft green glow. <b>✕</b> closes Coder and stops its work: the logo stays, with a soft red glow. Click the logo to open Coder again, or drag the logo anywhere first: Coder opens where you left it.</li>
+          <li>If you ask the voice for something that needs Coder while it's closed, it asks whether to open it.</li>
+          <li>When there's a new version of Go Farther, an update icon shows in the menu on the left: point at it to download it, and then to restart into it.</li>
         </ul>
 
         <h3 id="vm-chat">One chat at a time</h3>
         <ul>
-          <li>The voice talks in one chat: the one open in the window when you start it, or a new chat. The line above the wave says which: <b>Talking in</b> and the chat's name.</li>
+          <li>The menu on the left of the screen holds, from the top, the eye, <b>Voice</b> (the wave icon), <b>Screen control</b>, the update icon when there is one, and <b>Profile</b> (your picture, or your first letter). Each opens little floating tabs beside it: point at an icon to see them, click it to keep them, and Esc closes them; a tab with › opens its own tabs or box beside it the same way. <b>Voice</b> has Voice, Speed and Volume, each with its setting: Grok Voice and which voice (with ▶ to hear each), the speaking speed, or the volume.</li>
+          <li><b>Screen control</b> has: the <b>Screen control</b> switch (on, the voice uses the screen itself instead of handing the job to the chat); <b>Model</b>, the screen helper's model and effort (Grok 4.7: Low, Medium, High or Extra high); <b>App access</b>, three switches, only one on: <b>None</b>, <b>Limited</b> (the default: only the apps on its list; others are asked about first) or <b>Full</b> (any app except the never-these ones). Point at <b>Limited</b> or <b>Full</b> to see that list as a row of app icons: scroll it with the mouse wheel, point at an icon to see its name and a <b>✕</b> to remove it, and press <b>+</b> to add one of the apps on your computer (search them, the open ones first) or <b>Choose from the Applications folder…</b> (on Windows, <b>Choose a program…</b>). <b>Permissions</b> shows what your Mac lets Go Farther use (Screen Recording, Accessibility, Microphone), each with <b>Open System Settings</b>; on Windows, the microphone. Every change is saved at once.</li>
+          <li><b>Profile</b> shows your picture, name and email, with <b>Name</b> (type a new one and press Save), <b>Photo</b> (Change photo or Remove photo), your <b>Plan</b>, <b>Sign out</b> and <b>Delete account</b>. Delete account asks first: type DELETE and press the red Delete. It removes your chats, settings, memory, connectors and plugins from Go Farther, signs you out everywhere, and the account can't be signed in to again. Files and chat folders on your computer aren't touched. In the desktop app, Coder's Settings has no Profile any more: it opens on General.</li>
+          <li>The microphone and <b>Transcript</b> are the round buttons at the bottom, just left of the wave. Grab the menu by any icon or its bar to drag it anywhere on the screen. The eye hides everything but itself, the wave and the shading too, while you keep talking: drag the eye anywhere on the screen, and click it to bring everything back. The menu then opens where you left the eye, its panels opening to whichever side has room. The chat's own model, effort and mode stay at the bottom right.</li>
+          <li>The voice talks in one chat: the one open in the window when you start it, or a new chat. The line at the bottom right, above that chat's model, effort and mode, says which: <b>Talking in</b> and the chat's name.</li>
           <li>Click it to pick another: <b>New chat</b> (<code>⌘N</code>, <code>Ctrl+N</code> on Windows) or one of your five most recent chats (<code>⌘1</code> to <code>⌘5</code>). Each shows if it's working or needs you. You can also say it: "switch to the login fix". When you switch, the voice reads that chat's recent messages so it knows where things are.</li>
           <li>You talk with the voice freely. When you want something done, the voice sends that chat a message in its own words, and Coder's answer comes back to the voice, which tells you. In the chat the voice's message shows like a message from another chat: on the right in a purple bubble named <b>Voice</b>, with the voice's round badge, and Coder's answer under it. To work in another chat, switch to it first. In <b>New chat</b>, the first thing you ask starts the chat in the folder you pick.</li>
           <li>The voice talks like a person, not a screen reader: when the chat finishes, it tells you what happened in a sentence or two, the result first, without reading out code, file paths or lists. It leads with the result, the way a coworker would ("Done." or "Got it,"), and says file names as plain words, with no code marks in what it says or in the Transcript. It offers the details when they matter, and "read it exactly" gets you the answer word for word. It answers in the language you speak.</li>
           <li>The model, effort and mode on the right are that chat's own; for <b>New chat</b>, what the new chat will use. Changing them doesn't change your message box or your other chats.</li>
+        </ul>
+
+        <h3 id="vm-screen">The screen helper</h3>
+        <ul>
+          <li>The voice itself can't see your screen. When you ask it to do something on the screen (open an app, click through a few buttons, fill something in), it hands the task to the screen helper: a model that can see the screen (Grok 4.7) and works in your apps one small step at a time, looking after each step.</li>
+          <li>The voice tells you briefly how it's going ("Opening Figma now") and what came of it. Say "stop" and the voice stops the task. It stops by itself after 40 steps or 10 minutes and tells you.</li>
+          <li>It follows every rule of computer control: only the apps <b>App access</b> allows, never the blocked ones, the question before it uses a new app (the voice asks you out loud; your spoken answer counts), the 3-second countdown before anything that sends or deletes, your mouse pausing it, and Esc twice stopping it. It never types passwords or card numbers; it asks you to. When it isn't sure, it stops and the voice asks you.</li>
+          <li>It runs on Grok 4.7 at Medium effort unless you choose another effort (Low, Medium, High or Extra high). This is separate from the chat's own model and effort.</li>
         </ul>
 
         <h3 id="vm-other">When another chat needs you</h3>
@@ -547,8 +610,44 @@
         <h3 id="vm-after">After you close it</h3>
         <ul>
           <li>While the wave is open, the chat in the sidebar says <b>Voice chat in progress</b>.</li>
-          <li>Your talk with the voice stays in voice mode: open <b>Transcript</b> on the wave to read it. Nothing of your talk is added to the chat. The chat holds only the voice's messages to Coder and Coder's answers.</li>
+          <li>Your talk with the voice stays in voice mode: press <b>Transcript</b> at the bottom, left of the wave, to read it. Nothing of your talk is added to the chat. The chat holds only the voice's messages to Coder and Coder's answers.</li>
           <li>If you start again within 30 minutes, the voice picks up where it left off.</li>
+        </ul>
+      </section>
+
+      <section id="computer-control">
+        <h2>Computer control</h2>
+        <p class="dc-lead">In the desktop app, only the voice can see your screen and use the mouse and keyboard in your apps. Coder's chats never use the screen: the voice can give them work, and they do it with files, commands, connectors and the Browser pane. While the voice uses the computer, a glowing border and a tag show it.</p>
+
+        <h3 id="cc-setting">Which apps</h3>
+        <ul>
+          <li>App access is exactly one of <b>None</b> (off), <b>Limited</b> (the default: the apps you list; any other asks first) or <b>Full</b> (any app but the blocked ones).</li>
+          <li>The blocked list (password managers, banking, payment, investing and crypto apps such as Robinhood, Coinbase and MetaMask, and Keychain Access) is never used, on Limited or Full. Remove one to allow it; one you removed isn't added back.</li>
+          <li>Go Farther's own window is never used.</li>
+          <li><code>open_app</code> opens an installed app by its name only, never a file, a script or a web address.</li>
+        </ul>
+
+        <h3 id="cc-asks">When you are asked</h3>
+        <ul>
+          <li>"Coder wants to use Excel. Allow?", asked out loud: once is for this time; always lasts until voice mode closes. Neither changes your Limited list.</li>
+          <li>Terminals and script runners (Terminal, PowerShell, Windows Terminal, WSL, Shortcuts and the like) ask before every typed text and key press, even on Full, and show what would be typed. So do Windows Explorer's Run box and address bar, and Windows Search. Allowing the voice to open or click in a terminal never lets it type there without asking.</li>
+          <li>On a Mac, the menu bar, the Dock and the menu bar icons ask first, even on Full.</li>
+          <li>The Windows key isn't pressed, nor <code>⌘Space</code> on a Mac.</li>
+          <li>You answer out loud; the voice's yes counts only after you spoke.</li>
+        </ul>
+
+        <h3 id="cc-stop">Taking over and stopping</h3>
+        <ul>
+          <li>Move the mouse and you take over at once: the voice pauses until you say to go on, out loud or with Resume on the tag.</li>
+          <li>Before a step that sends a message or deletes for good, including pressing Return in an app that isn't a terminal, a 3-second countdown with a Stop shows. If another app comes to the front meanwhile, nothing is sent.</li>
+          <li>Press Esc twice (within 0.8 seconds) or Stop on the tag to stop it. After a stop the voice doesn't use the computer until you say to go on: press Resume, or speak to the voice.</li>
+        </ul>
+
+        <h3 id="cc-limits">Limits</h3>
+        <ul>
+          <li>When the voice does nothing on the computer for 2 minutes it lets go of it; a step waits its turn at most 10 minutes.</li>
+          <li>Typing is at most 4,000 characters at once. Looking waits at most 30 seconds for the screen to change. The buttons list holds at most 300 items. Each step has 15 seconds.</li>
+          <li>If the list of windows can't be read, no picture of the screen is taken, so blocked apps never show.</li>
         </ul>
       </section>
     </main>

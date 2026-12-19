@@ -58,7 +58,11 @@ jobs:
           exit 1
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: coder/delete-accounts.mjs
+          # (2026-12-19: the list of what an account's data is moved to coder/src/coder-account-scope.mjs, shared with the
+          # app's own "Delete account"; the script imports it.)
+          sparse-checkout: |
+            coder/delete-accounts.mjs
+            coder/src/coder-account-scope.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:

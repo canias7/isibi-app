@@ -154,7 +154,7 @@ test("VPROG-ov the overlay: first update at 30 s from the step, skipped while so
     assert.ok(!(await p.evaluate(() => window.__log.tools)).includes("stop_updates"), "stop_updates is the overlay's own");
     // Mute ends them too.
     await hand(5);
-    await p.evaluate(() => document.querySelector("[data-mute]").click());
+    await p.evaluate(() => document.querySelector("#left [data-mute]").click());
     await jump(p, 61_000);
     assert.equal((await said()).length, 4, "mute ends them");
   } finally { await b.close(); }

@@ -51,9 +51,12 @@
     PATHS.pconnectors = '/plugins/connectors';
     // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): a full page with its own left menu in place of the sidebar,
     // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
+    // (THE DESKTOP APP HAS NO PROFILE HERE, owner 2026-12-19: it moved to the voice view's Profile panel; Settings opens on
+    // General there. The website keeps it.)
+    const NO_PROFILE = typeof window !== 'undefined' && !!(window.gofartherDesktop && window.gofartherDesktop.voice);
     const SET_MENU = [
       // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
-      ['Account', [['profile', 'Profile', 'profile']]],
+      ...(NO_PROFILE ? [] : [['Account', [['profile', 'Profile', 'profile']]]]),
       ['App', [['settings', 'General', 'general']]],
       // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
       // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
@@ -63,7 +66,7 @@
     const SET_KEYS = {};
     SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
     // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
-    const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', '/settings': 'profile', '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
+    const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', '/settings': NO_PROFILE ? 'settings' : 'profile', ...(NO_PROFILE ? { '/settings/profile': 'settings' } : {}), '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
       '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
     const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
@@ -1136,6 +1139,8 @@
   // History with each skipped run's reason, Instructions), makes and edits them (Name, Description, Instructions with the
   // permission mode and model, Folder, Schedule: Hourly, Daily, Weekdays, Weekly, Manual or Custom), and starts each run the
   // app hands it as a NEW local chat in the task's folder, with its mode and model (runScheduled).
+  const TRUST_SHORT = 'Trusting turns on everything, its hooks too.';
+  const READ_ONLY_TEXT = 'Coder can read and explain the code, but can’t run commands, change files or go online.';
   const TRUST_TEXT = 'Coder will read, change and run files in this folder on this computer. If the folder has settings of its own, its hooks run once you trust it; its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page. Only trust a folder whose contents you know.';
   const DESKTOP_SCHED = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.scheduled ? window.gofartherDesktop.scheduled : null;
   const LSC_KINDS = [['hourly', 'Hourly'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['manual', 'Manual'], ['custom', "Custom"], ['github', 'GitHub event']];
@@ -1155,6 +1160,13 @@
   const lscFormModes = () => LSC_FORM_MODES.filter((x) => !(S.autoOff && x[0] === 'auto'));
   const lscModeOpts = (m) => (lscFormModes().some((x) => x[0] === m) || !LSC_MODES.some((x) => x[0] === m) ? lscFormModes() : [...lscFormModes(), [m, LSC_MODES.find((x) => x[0] === m)[1] + ' (saved earlier)']]);
   const SCHED_CARD_MIN = 5;
+  // "WHEN IT NEEDS MY OK" (owner, 2026-12-19; the reference app's dontAsk mode and denyInsteadOfPrompting): Stop and wait (the
+  // default, and every task saved before), or Skip: a step that would ask is refused at once, Coder is told so and goes on, and
+  // the run's History and its chat list what it skipped.
+  const LSC_ON_ASK = [['stop', 'Stop and wait for me'], ['skip', 'Skip that step and keep going']];
+  const lscOnAskOf = (t) => (t && t.onAsk === 'skip' ? 'skip' : 'stop');
+  const lscOnAskHint = (v) => (v === 'skip' ? 'A step that needs your OK is not run: Coder is told it was skipped and goes on with the rest. Blocked steps stay blocked. History lists what was skipped.' : 'The run waits for you. Not answered in ' + SCHED_CARD_MIN + ' minutes, it stops and History says “Needs your answer”.');
+  const SCHED_SKIPPED_HEAD = 'Skipped because they needed your OK:';
   const lscModeHint = (m) => (m === 'plan' ? 'Plan: Coder only looks and writes a plan, then waits for you to approve it. Not answered in ' + SCHED_CARD_MIN + ' minutes, the run stops and History says “Needs your answer”.'
     : m === 'auto' ? 'Auto: Coder works on its own, following the Auto list on your Permissions page; the safety checker stops risky actions. A row set to Ask still waits for you: not answered in ' + SCHED_CARD_MIN + ' minutes, the run stops and History says “Needs your answer”.'
     : m === 'default' || !LSC_MODES.some((x) => x[0] === m) ? 'Manual: Coder asks before each action your Permissions page’s Manual list sets to Ask, and nobody is there when a task runs. A card not answered in ' + SCHED_CARD_MIN + ' minutes stops the run, and History says “Needs your answer”. To let a task run by itself, pick Auto, or set what it needs to Always allow (Permissions, in the sidebar under More).'
@@ -1275,7 +1287,7 @@
     const loadFolders = async () => { try { folders = (await DESKTOP_LOCAL.recent() || []).filter((f) => f && f.trusted); } catch (er) { folders = []; } };
     const card = (t) => '<button type="button" class="cd-sc-card' + (t.name === sel ? ' is-sel' : '') + (t.enabled ? '' : ' is-off') + '" data-lsc-pick="' + esc(t.name) + '"><b>' + esc(t.name) + '</b><span class="cd-sc-when">' + esc(lscWhen(t.schedule)) + '</span>' + (lscDelay(t) ? '<span class="cd-sc-when cd-sc-delay">' + esc(lscDelay(t)) + '</span>' : '') + '<span class="cd-sc-meta"><span>' + esc(t.enabled ? (t.running ? 'Running' : t.nextRunAt ? scIn(lscNext(t)) : 'No next run') : t.completed ? 'Completed' : 'Paused') + '</span></span></button>';
     const histRow = (h, now) => now === true ? '<div class="cd-sc-run is-now"><span class="cd-sc-nowdot" aria-hidden="true"></span><span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">Running now</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>'
-      : '<div class="cd-sc-run"' + (h.why ? ' title="' + esc(h.why) + '"' : '') + '>' + (h.status === 'needs' ? '<span class="cd-sc-skip" aria-label="Needs your answer">?</span>' : scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok')) + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : h.status === 'needs' ? (h.why || 'Needs your answer') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>';
+      : '<div class="cd-sc-run' + (Array.isArray(h.skippedAsks) && h.skippedAsks.length ? ' has-skips' : '') + '"' + (h.why ? ' title="' + esc(h.why) + '"' : '') + '>' + (h.status === 'needs' ? '<span class="cd-sc-skip" aria-label="Needs your answer">?</span>' : scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok')) + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : h.status === 'needs' ? (h.why || 'Needs your answer') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + (Array.isArray(h.skippedAsks) && h.skippedAsks.length ? '<div class="cd-sc-skips"><b>' + esc(SCHED_SKIPPED_HEAD) + '</b><ul>' + h.skippedAsks.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '') + '</div>';
     // (The cloud tasks' layout: a heading row with Edit, Delete, Run now and Active; its next run; History beside the details.)
     const lscFolderName = (f) => String(f || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(f || '');
     const sec = (h, inner) => '<div class="cd-sc-sec"><h4 class="cd-sc-h4">' + esc(h) + '</h4>' + inner + '</div>';
@@ -1289,7 +1301,7 @@
       (t.enabled && t.nextRunAt && lscDelay(t) ? '<p class="cd-sc-dsub cd-sc-delaywhy">' + esc(lscWhen(t.schedule)) + ': it ' + esc(lscDelay(t)) + '. ' + esc(LSC_DELAY_WHY) + '</p>' : '') +
       '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' + ((t.history || []).length ? t.history.slice(0, 30).map((h, k) => histRow(h, k === 0 && !!t.running && (h.status === 'starting' || h.status === 'started'))).join('') : '<p class="cd-list-none">No runs yet. Click Run now to try it and answer any permission prompts.</p>') + '</div>' +
       '<div class="cd-sc-side">' + sec('Instructions', '<p>' + esc(t.prompt) + '</p>') + sec('Repeats', '<p>' + esc(lscWhen(t.schedule)) + (lscDelay(t) ? ' · ' + esc(lscDelay(t)) : '') + '</p>') +
-        sec('Runs with', '<p>' + esc((LSC_MODES.find((m) => m[0] === t.mode) || LSC_MODES[0])[1]) + ' · ' + esc((MODELS.find((m) => m.id === t.model) || { name: 'Default · ' + MODELS[0].name }).name) + (lscEffortOf(t) ? ' · ' + esc(EFFORT_NAME[lscEffortOf(t)]) + ' effort' : '') + (t.worktree ? ' · Worktree' : '') + '</p>') +
+        sec('Runs with', '<p>' + esc((LSC_MODES.find((m) => m[0] === t.mode) || LSC_MODES[0])[1]) + ' · ' + esc((MODELS.find((m) => m.id === t.model) || { name: 'Default · ' + MODELS[0].name }).name) + (lscEffortOf(t) ? ' · ' + esc(EFFORT_NAME[lscEffortOf(t)]) + ' effort' : '') + (t.worktree ? ' · Worktree' : '') + (lscOnAskOf(t) === 'skip' ? ' · Skips steps that need your OK' : '') + '</p>') +
         // ("ALWAYS ALLOWED" (2026-12-15; the reference app: "see and revoke saved tool approvals for this task from the Always
         // allowed panel"): what its runs' cards saved with Always allow, each with Remove.)
         // (BY FOLDER, the owner 2026-12-15, as the reference app keeps it: the list is the folder's, shared by every task working
@@ -1303,6 +1315,8 @@
       '<label class="cd-sc-lab" for="cdLscDesc">Description <span class="cd-sc-opt">(optional)</span></label><input class="cd-sc-in" id="cdLscDesc" value="' + esc(f.description) + '" placeholder="Left empty, it is filled in from the instructions" maxlength="300" autocomplete="off">' +
       '<label class="cd-sc-lab" for="cdLscPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdLscPrompt" rows="5" placeholder="What Coder should do when the task runs">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdLscMode" aria-label="Permission mode"', lscModeOpts(f.mode), f.mode) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscModel" aria-label="Model"', [['', 'Default · ' + MODELS[0].name], ...MODELS.map((m) => [m.id, m.name])], f.model) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscEffort" aria-label="Effort"', lscEfforts(f.model).map(([k, n]) => [k, n + ' effort']), f.effort) + '</div></div>' +
       '<span class="cd-sc-hint" id="cdLscModeHint">' + esc(lscModeHint(f.mode)) + '</span>' +
+      '<div class="cd-sc-frow cd-lsc-onask"><span class="cd-sc-flab">When it needs my OK</span>' + sel1('id="cdLscOnAsk" aria-label="When it needs my OK"', LSC_ON_ASK, lscOnAskOf(f)) + '</div>' +
+      '<span class="cd-sc-hint" id="cdLscOnAskHint">' + esc(lscOnAskHint(lscOnAskOf(f))) + '</span>' +
       '<div class="cd-sc-frow cd-sc-ffolder"><span class="cd-sc-flab">Folder</span>' + sel1('id="cdLscFolder" aria-label="Folder"', [['', folders.length ? 'Choose a folder' : 'No trusted folder yet'], ...folders.map((x) => [x.path, x.path])], f.folder) + '<button type="button" class="cd-list-btn" data-lsc-choose>Choose…</button></div>' +
       // (THE WORKTREE SWITCH, 2026-12-15; the reference app: "select Worktree in the task's Edit form after you create it. The
       // checkbox is available when the task's folder is a Git repository.")
@@ -1328,6 +1342,7 @@
       if (v('cdLscMode') !== undefined) form.mode = v('cdLscMode');
       if (v('cdLscModel') !== undefined) form.model = v('cdLscModel');
       if (v('cdLscEffort') !== undefined) form.effort = v('cdLscEffort');
+      if (v('cdLscOnAsk') !== undefined) form.onAsk = v('cdLscOnAsk') === 'skip' ? 'skip' : 'stop';
       if (v('cdLscFolder') !== undefined) form.folder = v('cdLscFolder');
       { const wt = body.querySelector('#cdLscWt'); if (wt) form.worktree = !!wt.checked; }
       if (v('cdLscTime') !== undefined) form.schedule.time = v('cdLscTime');
@@ -1349,7 +1364,7 @@
       on('[data-lsc-chat]', 'click', (e) => { e.preventDefault(); PAGE.close(); openProject(e.currentTarget.getAttribute('data-lsc-chat')); });
       on('[data-lsc-run]', 'click', async () => { const r = await DESKTOP_SCHED.runNow(sel).catch((er) => ({ error: ipcWhy(er) })); err = r && (r.error || r.skipped) ? (r.error || 'Skipped: ' + r.skipped) : ''; await load(); });
       on('[data-lsc-on]', 'click', async () => { const x = chosen(); if (!x) return; await DESKTOP_SCHED.setEnabled({ name: x.name, on: !x.enabled }).catch(() => null); await load(); });
-      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, worktree: x.worktree === true, git: x.git === true, err: '', busy: false }; paint(); });
+      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, worktree: x.worktree === true, git: x.git === true, onAsk: lscOnAskOf(x), err: '', busy: false }; paint(); });
       // (Another folder: whether it is a Git repository, for the Worktree switch.)
       on('#cdLscFolder', 'change', async () => { keepForm(); if (!form) return; form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; paint(); });
       on('[data-lsc-revoke]', 'click', async (e) => {
@@ -1368,6 +1383,7 @@
       on('#cdLscDone', 'change', (e) => { lscDoneSet(!!e.currentTarget.checked); sortOpen = false; paint(); });
       // (The mode's own line under the box follows the mode picked; the efforts are the picked model's.)
       on('#cdLscMode', 'change', () => { keepForm(); paint(); });
+      on('#cdLscOnAsk', 'change', () => { keepForm(); paint(); });
       on('#cdLscModel', 'change', () => { keepForm(); if (!lscEfforts(form.model).some((x) => x[0] === form.effort)) form.effort = lscEfforts(form.model)[0][0]; paint(); });
       on('[data-lsc-del]', 'click', async () => {
         const x = chosen(); if (!x) return;
@@ -1398,7 +1414,7 @@
         // it was needed. The reference app's own dialog has no Description box: it fills it in "from your instructions",
         // to change later in Edit. Left empty here, it is the first line of the instructions.)
         if (!String(form.description).trim()) form.description = lscDescOf(form.prompt);
-        const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule, worktree: !!(form.worktree && form.git) };
+        const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule, worktree: !!(form.worktree && form.git), onAsk: lscOnAskOf(form) };
         const r = await (form.old ? DESKTOP_SCHED.edit({ name: form.old, ...o }) : DESKTOP_SCHED.create(o)).catch((er) => ({ error: ipcWhy(er) }));
         if (!r || r.error) { form.busy = false; form.err = (r && r.error) || 'It could not be saved.'; return paint(); }
         devSet(SCHED_EFFORT_KEY + r.task.name, EFFORT_NAME[form.effort] ? form.effort : '');
@@ -1417,7 +1433,7 @@
     const every = setInterval(fresh, LSC_LOOK_MS);
     lscRefresh = fresh;
     const nb = box && box.querySelector('#cdLscNew');
-    const openNew = async () => { await loadFolders(); form = { name: '', description: '', prompt: '', mode: S.autoOff ? 'default' : 'auto', model: '', effort: MODELS[0].effort || 'low', folder: (S.project && S.project.where === 'local' && S.project.folder) || '', schedule: { kind: 'daily', time: '09:00', day: 1 }, worktree: false, git: false, err: '', busy: false }; if (form.folder) form.git = await lscIsGit(form.folder); paint(); const n = body.querySelector('#cdLscName'); if (n) n.focus(); };
+    const openNew = async () => { await loadFolders(); form = { name: '', description: '', prompt: '', mode: S.autoOff ? 'default' : 'auto', model: '', effort: MODELS[0].effort || 'low', folder: (S.project && S.project.where === 'local' && S.project.folder) || '', schedule: { kind: 'daily', time: '09:00', day: 1 }, worktree: false, git: false, onAsk: 'stop', err: '', busy: false }; if (form.folder) form.git = await lscIsGit(form.folder); paint(); const n = body.querySelector('#cdLscName'); if (n) n.focus(); };
     if (nb) nb.addEventListener('click', openNew);
     await load();
     loadCt();
@@ -1472,7 +1488,7 @@
         // (The task's model and effort for this run only; the person's own pick under the box is not touched.)
         const model = run.model && MODELS.some((m) => m.id === run.model) ? run.model : '';
         const effort = lscEffortOf(run);
-        const ok = await ltBgTurn(chat, { text: run.prompt, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}) });
+        const ok = await ltBgTurn(chat, { text: run.prompt, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}), ...(lscOnAskOf(run) === 'skip' ? { skipAsks: true } : {}) });
         if (!ok) throw new Error('The run could not be started on this computer.');
         drawSide();
         watchScheduled(run, chat);
@@ -1975,6 +1991,10 @@
         // the computer decides over this switch: 0 keeps it off, 1 on.)
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Permissions page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b><br>On, the files a command changed show under its step, in Auto and in Plan. Off, they are not shown.</span></label>' +
+        // (SECURITY REVIEW AFTER EACH TURN, the owner, 2026-12-19: the reference's security-guidance end-of-turn review, off by
+        // default. After a turn that changed code, one extra call reviews that turn's diff; findings show as a note under the
+        // answer, nothing is changed. container/coder-secreview.mjs.)
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSecReview"' + (prefs.secReview ? ' checked' : '') + '><span><b>Security review after each turn</b><br>One extra Grok call after a turn that changed code.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
@@ -2038,6 +2058,7 @@
       $('cdSetCodeMode').onchange = (e) => save('codeMode', e.currentTarget.checked);
       $('cdSetPlanClear').onchange = (e) => save('showClearContextOnPlanAccept', e.currentTarget.checked);
       $('cdSetPlanChecks').onchange = (e) => save('useAutoModeDuringPlan', e.currentTarget.checked);
+      $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
@@ -6334,8 +6355,17 @@
     // back"): the sender's name opens the sending chat, while that chat is still in the list; plain text once it is gone.)
     const from = !plain && typeof e.chat === 'string' && e.chat && (S.projects || []).some((q) => q.id === e.chat && !q.removing) ? e.chat : '';
     const nameHTML = from ? '<button type="button" class="cd-peer-n cd-peer-link" data-peer-chat="' + esc(from) + '" title="Open the chat “' + esc(who) + '”">' + esc(who) + '</button>' : '<span class="cd-peer-n">' + esc(who) + '</span>';
-    return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '">' + nameHTML + '<span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(String(e.text || '')) + '</div>' +
+    // (THE PERSON'S OWN WORDS under the voice's message, 2026-12-19, desktop voice-logic.js addPersonWords: the voice's words in
+    // the bubble, then theirs folded under "Your words, as heard"; Coder itself reads both.)
+    const vh = e.kind === 'voice' ? voiceHeardOf(e.text) : { text: String(e.text || ''), heard: '' };
+    return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '">' + nameHTML + '<span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(vh.text) + (vh.heard ? '<details class="cd-peer-heard"><summary>Your words, as heard</summary>' + esc(vh.heard) + '</details>' : '') + '</div>' +
       (plain ? '' : '<div class="cd-meta cd-meta-p"><span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>' + (e.kind === 'voice' ? '<span class="cd-peer-av cd-peer-av-voice" aria-hidden="true">' + voiceBadge() + '</span>' : window.coderMarkHTML ? '<span class="cd-peer-av" aria-hidden="true">' + window.coderMarkHTML(30) + '</span>' : '')) + '</div>';
+  }
+  /** A voice message split into the voice's words and the person's own (the marked block at its end), or no words of theirs. */
+  const VOICE_HEARD = "\n\n(The person's own words, as heard: ";
+  function voiceHeardOf(t) {
+    const s = String(t || ''), i = s.indexOf(VOICE_HEARD);
+    return i < 0 || !s.endsWith(')') ? { text: s, heard: '' } : { text: s.slice(0, i), heard: s.slice(i + VOICE_HEARD.length, -1) };
   }
   /** The voice's badge: a black circle with a small white sound wave, as the voice's bubble draws it. */
   function voiceBadge() { return '<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="15" fill="#111"/><g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 13v4M12 10.5v9M15 8.5v13M18 10.5v9M21 13v4"/></g></svg>'; }
@@ -7026,6 +7056,29 @@
       '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>Changes apply to new chats</span><button type="button" class="cd-btn-2" id="cdEnvCardEdit">Edit environment</button></div></div>' : '';
     return '<span class="cd-envp-wrap"><button type="button" class="cd-envpill" id="cdEnvPill" aria-haspopup="dialog" aria-expanded="' + !!S.envCard + '" title="Environment: ' + esc(e.name) + (e.description ? ' · ' + esc(e.description) : '') + '">' + MONITOR_IC + '<span class="cd-ell">' + esc(e.name) + '</span></button>' + card + '</span>';
   }
+  // A LOCAL CHAT IN A FOLDER KEPT AS READ ONLY (owner, 2026-12-19; desktop/folders.js readOnly, container/coder-readonly.mjs).
+  const chatReadOnly = (p) => !!(p && p.where === 'local' && localHere(p) && ((S.local && S.local.folders) || []).some((f) => f && f.path === p.folder && f.readOnly && !f.trusted));
+  const RO_IC = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  function roPillHTML(p) {
+    if (!chatReadOnly(p)) return '';
+    const card = S.roCard ? '<div class="cd-envc cd-roc" id="cdRoCard" role="dialog" aria-label="Read only">' +
+      '<b class="cd-envc-name">' + RO_IC + '<span>Read only</span></b>' +
+      '<div class="cd-envc-desc">' + esc(READ_ONLY_TEXT) + '</div>' +
+      '<div class="cd-envc-desc">It can read and search the files in <code>' + esc(p.folder) + '</code>. It can’t run commands, edit or write files, fetch or open the web, use the browser or call connectors, and nothing of the folder’s own runs (its hooks, connectors or plugins).</div>' +
+      '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>' + esc(TRUST_SHORT) + '</span><button type="button" class="cd-btn-2" id="cdRoTrust">Trust this folder</button></div></div>' : '';
+    return '<span class="cd-ro-wrap"><button type="button" class="cd-envpill cd-ropill" id="cdRoPill" aria-haspopup="dialog" aria-expanded="' + !!S.roCard + '" title="Read only: ' + esc(READ_ONLY_TEXT) + '">' + RO_IC + '<span>Read only</span></button>' + card + '</span>';
+  }
+  /** "Trust this folder" on the Read only label: the folder is trusted, the chat's read-only runner ends, and the next message starts it with everything. */
+  async function roTrust() {
+    const p = S.project; S.roCard = false;
+    if (!p || !chatReadOnly(p)) return draw();
+    let ok = false; try { ok = await DESKTOP_LOCAL.trust(p.folder); } catch (er) { ok = false; }
+    if (!ok) { note('That folder can’t be trusted. Choose a folder inside your home folder instead.'); return draw(); }
+    try { await DESKTOP_LOCAL.stop({ chat: p.id }); } catch (er) { /* it ends on the next start */ }
+    await loadLocal();
+    note('Trusted ' + p.folder + '. From your next message Coder can run commands, change files and go online, as the chat’s mode allows.');
+    draw();
+  }
   const SHARE_IC = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>';
   // (The bar shows at most 30 characters of the name, then "…"; the full name on hover and in the rename box. Owner, 2026-12-11.)
   const shortTitle = (t) => { const a = Array.from(String(t || '')); return a.length > 30 ? a.slice(0, 30).join('').trimEnd() + '…' : a.join(''); };
@@ -7044,6 +7097,9 @@
         : '<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" title="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>') +
         // SHARE, AN ICON BUTTON right after the chat's name (owner, 2026-12-11): opens the same Share chat window the menu's Share did.
         (S.renaming ? '' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" title="Share">' + SHARE_IC + '</button>') +
+        // READ ONLY (owner, 2026-12-19): a small grey label by the name, the environment pill's look; a click explains it and
+        // offers "Trust this folder".
+        roPillHTML(p) +
         // (No ▾ menu by the title any more, owner 2026-12-11: Rename is the click on the title, Share and Remote Control are in the bar.)
         // (A local GitHub chat's repository moved under the chat box, owner 2026-12-11.)
         // (A local folder chat's folder moved under the chat box too, owner 2026-12-11: a chat is a repository OR a folder.)
@@ -10085,7 +10141,8 @@
     if (e.tool === 'browser_access') return [[e.scope === 'once' ? 'yes' : e.keep ? 'forever' : 'always', 'Allow'], ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
     // (COMPUTER CONTROL'S LIMITED QUESTION, owner 2026-12-17: "Coder wants to use Excel. Allow?" Both allows are for this chat
-    // only and never change the Limited list: Allow once lasts until this turn ends.)
+    // only and never change the Limited list: Allow once lasts until this turn ends. Since 2026-12-19 a chat never uses the
+    // screen, so no new card of this kind comes: kept only so older chats' cards still read right in their history.)
     if (e.tool === 'computer_app') return e.shell ? [['yes', 'Allow this step'], ['no', 'Deny']] : [['yes', 'Allow once'], ['always', 'Always in this chat'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
     if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
@@ -12264,6 +12321,8 @@
   // form's own question each had a copy of the short one, and what trusting really turns on was said only for a folder
   // whose settings ask for something. Now both say it, for every folder: hooks on once trusted; allow rules and extra
   // folders off until the box on the Permission rules page.
+  // (Read only is offered where the desktop app can keep it, and never for an environment's folder.)
+  const roOffered = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.readOnly === 'function' && !(S.local && S.local.trustFor === 'env'));
   function trustHTML() {
     const f = S.local && S.local.trustAsk;
     if (!f) return '';
@@ -12272,7 +12331,10 @@
       '<code class="cd-trust-path">' + esc(f.repo ? f.repo + ' (' + (f.label || f.path) + ')' : f.path) + '</code>' +
       (f.problem ? '<p class="cd-errline cd-trust-problem" role="alert">' + esc(f.problem) + '</p>' : '<div class="cd-sure-text">' + esc(TRUST_TEXT) + '</div>') +
       (f.problem ? '' : trustGrantsHTML(f.grants)) +
-      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdTrustNo">Cancel</button><button type="button" class="cd-trust-yes" id="cdTrustYes"' + (f.problem || f.checking ? ' disabled' : '') + '>Trust folder</button></div>' +
+      // READ ONLY (owner, 2026-12-19; the reference's --restricted): a third answer, for a folder you only want read and
+      // explained. Not for an environment's folder, which must be trusted.
+      (f.problem || !roOffered() ? '' : '<p class="cd-trust-ro-note"><b>Read only:</b> ' + esc(READ_ONLY_TEXT) + '</p>') +
+      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdTrustNo">Cancel</button>' + (roOffered() ? '<button type="button" class="cd-sure-no cd-trust-ro" id="cdTrustRo"' + (f.problem || f.checking ? ' disabled' : '') + '>Read only</button>' : '') + '<button type="button" class="cd-trust-yes" id="cdTrustYes"' + (f.problem || f.checking ? ' disabled' : '') + '>Trust folder</button></div>' +
     '</div></div>';
   }
   // WHAT THE FOLDER WOULD GRANT (2026-12-03; the permissions docs: a project's allow rules and extra directories apply "only
@@ -12311,7 +12373,8 @@
     if (!f) return;
     S.local.error = '';
     const look = typeof DESKTOP_LOCAL.inspect === 'function';
-    if (f.trusted) {
+    // (A folder kept as read only is picked as a trusted one is: the question was answered. 2026-12-19.)
+    if (f.trusted || (f.readOnly && roOffered())) {
       const i = look ? await DESKTOP_LOCAL.inspect(f.path).catch(() => null) : null;
       if (i && i.problem) { S.local.error = i.problem; S.local.pick = ''; return draw(); }
       S.local.pick = f.path; S.local.pickRepo = ''; S.local.pickGh = null; S.nlShowRepos = false; return draw();
@@ -12345,6 +12408,17 @@
   async function trustFolder(yes) {
     const f = S.local && S.local.trustAsk; if (!f) return;
     if (yes && (f.problem || f.checking)) return;
+    // (READ ONLY, 2026-12-19: kept for the folder by the desktop app (folders.js readOnly), then the folder is picked as a
+    // trusted one is. A chat there starts read only: desktop/local.js decides it, not this page.)
+    if (yes === 'ro') {
+      if (!roOffered()) return;
+      S.local.trustAsk = null;
+      let ok = false; try { ok = await DESKTOP_LOCAL.readOnly(f.path); } catch (er) { ok = false; }
+      if (typeof f.done === 'function') { draw(); return f.done(ok); }
+      if (ok) { S.local.pick = f.path; S.local.pickRepo = ''; S.local.pickGh = null; S.nlShowRepos = false; S.nlMenu = ''; return loadLocal(); }
+      S.local.error = 'That folder can’t be opened. Choose a folder inside your home folder instead.';
+      return draw();
+    }
     S.local.trustAsk = null;
     if (typeof f.done === 'function') {
       let ok = false;
@@ -13513,7 +13587,8 @@
   const lsPending = (id) => lsMap().has(id) || LS_CHAIN.has(id);
   async function localSave0(id, body) {
     const old = lsMap().get(id);
-    if (old) { lsMap().delete(id); body = { ...old.body, ...body, events: [...(old.body.events || []), ...(body.events || [])] }; delete body.saveId; }
+    // (A step saved after its turn, `after`, joined to a waiting save of a whole turn: that save's kind wins. 2026-12-19.)
+    if (old) { lsMap().delete(id); const after = body.after === true && old.body.after === true; body = { ...old.body, ...body, events: [...(old.body.events || []), ...(body.events || [])] }; delete body.saveId; if (!after) delete body.after; }
     body = { ...body, saveId: lsNewId() };
     // (The line stays while what was not saved yet goes again with this save.)
     if (old) (S.lsTrying = S.lsTrying || new Set()).add(id);
@@ -13917,7 +13992,7 @@
       const st = setup.data;
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
       const bang = !o.wake && o.typed === true ? localBang(o.text) || '' : '';
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) return false;
@@ -13935,6 +14010,7 @@
     // (Started once ltEnd0 has shown the chat idle, which it does before anything it waits for.)
     if (result && run.suggesting) ltSuggestWatch(run.id, run.next);
     LT_ENDING.set(run.id, done);
+    if (result && result.secReviewing === true) ltSecWatch(run.id, run.next);
     return done;
   }
   // THE NEXT-MESSAGE SUGGESTION, AFTER THE TURN (2026-12-14; the reference app's "a short background request" after it
@@ -13955,12 +14031,36 @@
       since = Math.max(since, Number(st.next) || since);
     }
   }
+  // THE SECURITY REVIEW'S NOTE, AFTER THE TURN (Settings, "Security review after each turn", 2026-12-19; the reference's
+  // security-guidance review "runs in the background", so the reply is not delayed): the runner ends the turn without
+  // waiting for it. Its note (a plain warning line under the answer; a clean review shows nothing) is looked for here, shown
+  // when this chat is on screen, and added to the saved chat (`after`), on screen or not. A new turn started meanwhile shows
+  // it in its own steps instead (the runner puts it there).
+  const LT_SECREVIEW_MS = 180_000;
+  async function ltSecWatch(id, since) {
+    const until = Date.now() + LT_SECREVIEW_MS;
+    if (LT_ENDING.has(id)) await LT_ENDING.get(id).catch(() => {});
+    while (Date.now() < until && !LT.has(id)) {
+      const r = await ltCall(id, 'GET', '/state?project=' + encodeURIComponent(id) + '&since=' + since + '&wait=4000').catch(() => null);
+      const st = r && r.status === 200 ? r.body : null;
+      if (!st || !Array.isArray(st.events) || st.running || LT.has(id)) return;
+      const e = st.events.find((x) => x && x.type === 'note' && Array.isArray(x.secReview) && typeof x.text === 'string');
+      if (e) {
+        if (ltOn(id) && !LT.has(id)) { S.events = S.events.concat([e]); draw(); }
+        localSave(id, { events: [e], after: true }).catch(() => {});
+        return;
+      }
+      if (!st.secReviewing) return;
+      since = Math.max(since, Number(st.next) || since);
+    }
+  }
   async function ltEnd0(run, result) {
     const on = ltOn(run.id), p = on ? S.project : run.p;
     if (on) { S.running = false; S.drafting = null; draw(); }
     if (on && S.lpr && S.lpr.waiting) { const w = S.lpr.waiting; S.lpr.waiting = ''; setTimeout(() => localSend(w, { auto: true }), 0); }
     // (A scheduled run's chat finished its turn: the app may start the task's next run. 2026-12-02.)
-    if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: run.id }).catch(() => {}).then(lscChanged);
+    // (A run set to "Skip that step and keep going": what it skipped goes to its History. 2026-12-19.)
+    if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: run.id, ...(result && Array.isArray(result.skippedAsks) && result.skippedAsks.length ? { skipped: result.skippedAsks } : {}) }).catch(() => {}).then(lscChanged);
     // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
     // conversation no longer hold, so their Restore chat goes, Restore code stays. 2026-12-02.)
     const sum = run.sum, base = on ? S.localMsgs || [] : run.msgs0 || [];
@@ -14424,10 +14524,23 @@
     const { evs, running, open } = vmEvents(id);
     const cards = rcCards(evs, running).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
     if (!cards.length) return { error: wantPlan ? 'That chat has no plan waiting.' : 'That chat isn’t waiting for an approval.' };
-    const c = (pid && cards.find((x) => x.pid === pid)) || cards[0];
+    // (From the voice, only the step whose question the person heard: `pid`, "unheard" when none. Audit + live test 2026-12-18.)
+    if (pid === 'unheard') return { error: 'The person hasn’t heard this question yet. Tell them what it wants and ask, then pass their answer.' };
+    const c = pid ? cards.find((x) => x.pid === pid) : cards[0];
+    if (!c) return { error: 'That question was already answered. A new one is waiting: tell the person what it wants and ask again.' };
     // (VOICE'S YES, owner 2026-12-17: "yes and no and tell coder what to do different". Yes is the card's own one-time allow:
     // 'yes', or the card's only allow when it has no 'yes'. Never a "don't ask again": that stays on the Permissions page.)
-    if (choice === 'yes' && !wantPlan) { const ch = (c.options || []).map((o) => o[0]); choice = ch.includes('yes') || !ch.length ? 'yes' : ch.find((x) => x !== 'no' && x !== 'claudeDir') || 'yes'; }
+    // (Never "always" or "forever" by voice, live test 2026-12-18: the browser-access card's only Allow is a remembered one, and a
+    // spoken yes saved example.com for good. There the voice's yes is "yes", which Coder takes as once (coder-chrome askSite); a
+    // browser plan's only allow is its approval; anything else with no one-time allow is answered on the card.)
+    if (choice === 'yes' && !wantPlan) {
+      const ch = (c.options || []).map((o) => o[0]);
+      const once = ch.find((x) => x !== 'no' && x !== 'claudeDir' && x !== 'always' && x !== 'forever');
+      if (ch.includes('yes') || !ch.length || c.tool === 'browser_access') choice = 'yes';
+      else if (once) choice = once;
+      else if (c.tool === 'browser_plan') choice = 'always';
+      else return { error: 'This question has no one-time yes. Ask the person to answer it on the card in the app.' };
+    }
     // (On the open chat: the chat card's own answer, with the words as its "No, and tell Coder what to do differently".)
     if (open) { S.permNotes = { ...(S.permNotes || {}), [c.pid]: comment || '' }; await answerPerm(c.pid, choice); return { ok: true, answered: c.kind }; }
     const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
@@ -14436,6 +14549,12 @@
   async function vmDo(c) {
     const a = (c && c.args) || {};
     const op = String((c && c.op) || '');
+    // (The screen helper's model calls, 2026-12-19 (desktop/screen-agent.js): the sign-in goes to the desktop app's own process,
+    //  as a local chat's start sends it; never to the voice window.)
+    if (op === 'auth') return authPair();
+    // (THE VOICE VIEW'S PROFILE, 2026-12-19: changed there (desktop/voice-profile.js), the sidebar's name and picture are read
+    //  again; Settings > Profile is not in the desktop app any more.)
+    if (op === 'profileReload') { if (window.gfProfile) await window.gfProfile.load(true).catch(() => null); return { ok: true }; }
     if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
     if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
     if (op === 'list') return { chats: vmChats().map((x) => vmState(x.id)), open: S.project && S.project.where === 'local' ? S.project.id : '' };
@@ -14478,7 +14597,7 @@
       if (ch !== 'allow_once' && ch !== 'deny' && ch !== 'deny_with_instruction') return { error: 'The answer is allow_once, deny or deny_with_instruction.' };
       return vmAnswer(id, ch === 'allow_once' ? 'yes' : 'no', false, words, pid);
     }
-    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000));
+    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000), String(a.pid || ''));
     if (op === 'open') {
       if (DESKTOP_VOICE.show) DESKTOP_VOICE.show().catch(() => {});
       if (!open) await openProject(id);
@@ -14490,54 +14609,21 @@
     DESKTOP_VOICE.onCmd((c) => { Promise.resolve().then(() => vmDo(c)).then((v) => DESKTOP_VOICE.reply(c.id, v), (er) => DESKTOP_VOICE.reply(c.id, { error: String((er && er.message) || er).slice(0, 200) })).catch(() => {}); });
     setInterval(vmWatch, 2000);
   }
-  // THE SETTINGS' VOICE MODE SECTION (desktop app only): on or off, the key, and Always connected. Every on/off is a switch.
+  // THE SETTINGS' VOICE MODE SECTION (desktop app only): Always connected (a switch). (2026-12-19: the voice view is the app, up
+  // as soon as Go Farther opens, so there is no on/off and no voice key any more: no Double Shift, no shortcut to record.)
   function vmodeSetHTML() {
     if (GLOOPY || !DESKTOP_VOICE) return '';
     const s = VM.st || {};
-    const combo = s.comboLabel || (IS_MAC ? 'Option+Space' : 'Ctrl+Space');
-    const keyNow = s.using === 'doubleShift' ? 'Double Shift' : s.using === 'custom' ? s.custom : s.using === 'combo' ? combo : '';
-    const opt = (v, l, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(l) + '</option>';
     return '<div class="cd-set-head" id="cdSetVm">Voice mode</div>' +
-      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmOn"' + (s.enabled !== false ? ' checked' : '') + '><span><b>Voice mode</b><br>Press the voice key anywhere on this computer and talk in one chat at a time: the chat open in the window, or a new one. “Talking in” above the wave picks another; the voice tells you in its own words what that chat did, asks its approvals out loud, and tells you when another chat needs you. The app keeps running in the ' + (IS_MAC ? 'menu bar' : 'tray') + ' for it.</span></label>' +
-      (s.enabled !== false ? '<label class="cd-set-row"><span><b>Voice key</b><br>' + (keyNow ? 'Now: ' + esc(keyNow) + '.' : 'Not working right now.') + (s.why ? ' ' + esc(s.why) : '') + '</span>' +
-        '<select id="cdSetVmKey" aria-label="Voice key">' + opt('doubleShift', 'Double Shift (tap Shift twice)', s.key === 'doubleShift' || !s.key) + opt('combo', combo, s.key === 'combo') + opt('custom', s.custom ? 'Your own: ' + s.custom : 'Record your own…', s.key === 'custom') + '<option value="" disabled>Hold a key to talk (later)</option></select></label>' +
-        (VM.rec ? '<p class="cd-set-hint" role="status">Press the keys you want now (one or more of ' + (IS_MAC ? '⌘, ⌥, ⌃' : 'Ctrl, Alt') + ', ⇧ with one key). Esc cancels.</p>' : '') +
-        (s.platform === 'darwin' && s.key === 'doubleShift' && s.access === false ? '<p class="cd-set-hint">Double Shift needs the Mac’s Accessibility permission, which only lets Go Farther notice two taps of Shift; nothing you type is kept. Until then ' + esc(combo) + ' opens voice mode, and the first time you use it the Mac asks. <button type="button" class="cd-set-link" id="cdSetVmAccess">Turn it on now</button></p>' : '') +
-        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmAlways"' + (s.alwaysConnected ? ' checked' : '') + '><span><b>Always connected</b><br>Off: the voice connects only while someone is talking and hangs up after 10 seconds of quiet, so you pay only for talk. On: it stays connected while the wave is up, which costs more.</span></label>' : '') +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmAlways"' + (s.alwaysConnected ? ' checked' : '') + '><span><b>Always connected</b><br>Off: the voice connects only while someone is talking and hangs up after 10 seconds of quiet, so you pay only for talk. On: it stays connected while the wave is up, which costs more.</span></label>' +
       (VM.err ? '<p class="cd-set-err" role="alert">' + esc(VM.err) + '</p>' : '');
-  }
-  /** A key press as an Electron shortcut ("Alt+Shift+V"), or '' while only modifiers are down. */
-  function vmAccel(e) {
-    const k = e.key;
-    if (['Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(k)) return '';
-    const mods = [e.ctrlKey ? 'Control' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', e.metaKey ? 'Command' : ''].filter(Boolean);
-    if (!mods.length) return '';
-    const code = String(e.code || '');
-    const key = /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit[0-9]$/.test(code) ? code.slice(5) : /^F([1-9]|1[0-9]|2[0-4])$/.test(code) ? code : code === 'Space' ? 'Space' : '';
-    return key ? mods.join('+') + '+' + key : '';
   }
   function vmodeSetWire(box, paint) {
     if (GLOOPY || !DESKTOP_VOICE) return;
     if (!VM.loaded) DESKTOP_VOICE.settings().then((v) => { VM.loaded = true; VM.st = v; if (box.isConnected) paint(); }, () => { VM.loaded = true; });
     const save = async (patch) => { try { const v = await DESKTOP_VOICE.save(patch); VM.st = v; VM.err = (v && v.error) || ''; } catch (er) { VM.err = 'It could not be changed. Try again.'; } if (box.isConnected) paint(); };
     const $ = (id) => box.querySelector('#' + id);
-    if ($('cdSetVmOn')) $('cdSetVmOn').onchange = (e) => save({ enabled: !!e.currentTarget.checked });
     if ($('cdSetVmAlways')) $('cdSetVmAlways').onchange = (e) => save({ alwaysConnected: !!e.currentTarget.checked });
-    if ($('cdSetVmAccess')) $('cdSetVmAccess').onclick = async () => { try { VM.st = await DESKTOP_VOICE.askAccess(); } catch (er) { /* as it was */ } if (box.isConnected) paint(); };
-    if ($('cdSetVmKey')) $('cdSetVmKey').onchange = (e) => {
-      const v = e.currentTarget.value;
-      if (v !== 'custom') return save({ key: v });
-      VM.rec = true; paint();
-      const onKey = (k) => {
-        k.preventDefault(); k.stopPropagation();
-        if (k.key === 'Escape') { document.removeEventListener('keydown', onKey, true); VM.rec = false; return paint(); }
-        const acc = vmAccel(k);
-        if (!acc) return;
-        document.removeEventListener('keydown', onKey, true); VM.rec = false;
-        save({ key: 'custom', custom: acc });
-      };
-      document.addEventListener('keydown', onKey, true);
-    };
   }
   // ── COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js): Coder's chats and the voice can use the screen, mouse and
   // keyboard in the person's apps, as this section allows: None (off, the default), Limited (a list of apps, one per line;
@@ -14550,22 +14636,27 @@
   const cuApps = (t) => [...new Set(String(t || '').split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 100);
   /** The account's computer setting, handed to the desktop app (on load and after each change). */
   function cuPush(c) { if (DESKTOP_COMPUTER && c && typeof c === 'object') DESKTOP_COMPUTER.save(c).then((v) => { CU.st = v; }, () => {}); }
+  // (Changed in the voice view's Screen control panel, 2026-12-19: kept with the account too, so the next load hands it back.)
+  if (DESKTOP_COMPUTER && typeof DESKTOP_COMPUTER.onChanged === 'function') DESKTOP_COMPUTER.onChanged((v) => {
+    if (GLOOPY || !v || typeof v !== 'object') return;
+    call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { computer: { mode: v.mode, apps: Array.isArray(v.apps) ? v.apps : [], blocked: Array.isArray(v.blocked) ? v.blocked : [], v: v.v } } }) }).catch(() => {});
+  });
   function compSetHTML(prefs) {
     if (GLOOPY || !DESKTOP_COMPUTER) return '';
-    const c = prefs.computer || { mode: 'none', apps: [], blocked: [] };
+    const c = prefs.computer || { mode: 'limited', apps: [], blocked: [] };
     const st = CU.st || {};
-    const help = c.mode === 'limited' ? 'One app per line. Coder uses these freely; any other app asks first (“Coder wants to use Excel. Allow?”). Coder tries connectors, commands and the Browser pane first.'
-      : c.mode === 'full' ? 'Coder may use any app except the blocked ones. It tries connectors, commands and the Browser pane first.'
-      : 'Coder can’t see your screen or use your mouse and keyboard.';
+    const help = c.mode === 'limited' ? 'One app per line. Voice mode uses these freely; any other app asks first (“Coder wants to use Excel. Allow?”).'
+      : c.mode === 'full' ? 'Voice mode may use any app except the blocked ones.'
+      : 'Voice mode can’t see your screen or use your mouse and keyboard.';
     const perm = (on, title, text, which) => '<div class="cd-set-row cd-cu-perm"><span><b>' + title + '</b><br>' + text + '</span>' + (on ? '<span class="cd-cu-ok">On</span>' : '<button type="button" class="cd-set-link" data-cu-open="' + which + '">Open System Settings</button>') + '</div>';
     return '<div class="cd-set-head" id="cdSetCu">Computer control</div>' +
-      '<p class="cd-set-fact">Lets Coder’s chats and voice mode see your screen and use your mouse and keyboard in your apps, one chat at a time. A glowing border shows while it works; move the mouse to take over, press Esc twice to stop.</p>' +
+      '<p class="cd-set-fact">Lets voice mode see your screen and use your mouse and keyboard in your apps. Coder’s chats never use the screen. A glowing border shows while it works; move the mouse to take over, press Esc twice to stop.</p>' +
       '<div class="cd-envnet-seg cd-cu-seg" role="radiogroup" aria-label="Computer control" id="cdSetCuMode">' + ['full', 'limited', 'none'].map((m) => '<button type="button" role="radio" aria-checked="' + (c.mode === m) + '" class="cd-envnet-opt' + (c.mode === m ? ' is-cur' : '') + '" data-cu-mode="' + m + '">' + CU_LABEL[m] + '</button>').join('') + '</div>' +
       (c.mode === 'limited' ? '<textarea id="cdSetCuApps" class="cd-envdlg-vars cd-envnet-sites cd-cu-apps" rows="4" spellcheck="false" autocomplete="off" aria-label="Apps, one per line" placeholder="Excel&#10;Notes">' + esc(CU.appsDraft != null ? CU.appsDraft : (c.apps || []).join('\n')) + '</textarea>' : '') +
       '<p class="cd-set-fact" id="cdSetCuHelp">' + esc(help) + '</p>' +
       (c.mode !== 'none' && st.platform === 'darwin' ? perm(st.access === true, 'Accessibility', 'Lets Coder click, type and scroll.', 'access') + perm(st.screen === 'granted', 'Screen Recording', 'Lets Coder see what’s on your screen.', 'screen') : '') +
       (c.mode !== 'none' && st.supported === false ? '<p class="cd-set-fact">Computer control works on Mac and Windows.</p>' : '') +
-      '<div class="cd-set-row cd-cu-blk"><span><b>Blocked apps</b><br>Never used, in Limited or Full: password managers, banking apps and Keychain Access to start with. Remove one to allow it.</span></div>' +
+      '<div class="cd-set-row cd-cu-blk"><span><b>Blocked apps</b><br>Never used, in Limited or Full: password managers, banking, payment, investing and crypto apps, and Keychain Access to start with. Remove one to allow it.</span></div>' +
       '<div class="cd-cu-list" id="cdSetCuBlocked">' + (c.blocked || []).map((b) => '<span class="cd-cu-chip">' + esc(b) + '<button type="button" class="cd-cu-x" data-cu-unblock="' + esc(b) + '" aria-label="Remove ' + esc(b) + '" title="Remove">×</button></span>').join('') +
         '<span class="cd-cu-add"><input type="text" id="cdSetCuAdd" placeholder="App name" aria-label="App to block" autocomplete="off" value="' + esc(CU.add) + '"><button type="button" class="cd-set-link" id="cdSetCuAddBtn">+ Add</button></span></div>' +
       (CU.err ? '<p class="cd-set-err" role="alert">' + esc(CU.err) + '</p>' : '');
@@ -14573,7 +14664,7 @@
   function compSetWire(box, paint, prefs, save) {
     if (GLOOPY || !DESKTOP_COMPUTER) return;
     if (!CU.loaded) { CU.loaded = true; DESKTOP_COMPUTER.settings().then((v) => { CU.st = v; if (box.isConnected) paint(); }, () => {}); }
-    const cur = () => ({ mode: 'none', apps: [], blocked: [], ...(prefs.computer || {}) });
+    const cur = () => ({ mode: 'limited', apps: [], blocked: [], ...(prefs.computer || {}) });
     const put = async (next) => { CU.err = ''; await save('computer', next); if (prefs.computer) cuPush(prefs.computer); };
     box.querySelectorAll('[data-cu-mode]').forEach((b) => { b.onclick = async () => {
       const m = b.dataset.cuMode, was = cur().mode;
@@ -16859,6 +16950,7 @@
     on('#cdNlForm', 'drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } });
     on('#cdTrustYes', 'click', () => trustFolder(true));
     on('#cdTrustNo', 'click', () => trustFolder(false));
+    on('#cdTrustRo', 'click', () => trustFolder('ro'));
     on('#cdMenu', 'click', () => window.dispatchEvent(new CustomEvent('gf:side', { detail: true })));
     on('.cd-cmd-row', 'click', (e) => { vToggle(e.currentTarget.dataset.step); draw(); });
     on('.cd-wchg-more', 'click', (e) => { vToggle(e.currentTarget.dataset.change); draw(); });
@@ -17495,6 +17587,14 @@
         document.addEventListener('click', off, true); document.addEventListener('keydown', off, true);
       }
     });
+    on('#cdRoPill', 'click', (e) => {
+      e.stopPropagation(); S.roCard = !S.roCard; draw();
+      if (S.roCard) {
+        const off = (ev) => { if (ev.type === 'keydown' && ev.key !== 'Escape') return; if (ev.type === 'click' && ev.target.closest && ev.target.closest('#cdRoCard, #cdRoPill')) return; document.removeEventListener('click', off, true); document.removeEventListener('keydown', off, true); if (S.roCard) { S.roCard = false; draw(); } };
+        document.addEventListener('click', off, true); document.addEventListener('keydown', off, true);
+      }
+    });
+    on('#cdRoTrust', 'click', () => roTrust());
     on('#cdEnvCardEdit', 'click', () => { const e = chatEnv(S.project); S.envCard = false; if (e) openEnvDialog(e.id); else draw(); });
     on('[data-fb-review]', 'click', (e) => fbAct('review', Number(e.currentTarget.dataset.fbReview)));
     on('[data-fb-send]', 'click', (e) => fbAct('send', Number(e.currentTarget.dataset.fbSend)));
@@ -17767,7 +17867,7 @@
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
-      profile: showProfile, appearance: () => showSettings(), memory: showMemory,
+      profile: () => (DESKTOP_VOICE ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule,
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'plugins'); },
@@ -18122,7 +18222,7 @@
       // SETTINGS IN GLOOPY'S TAB ARE GLOOPY'S (owner, 2026-11-13: "fix 2"): the gear's Settings opens the same Settings as
       // Gloopy's own button there; Coder's (its machine's background commands, disk and memory warnings, hooks, Auto mode)
       // are in Coder's tab, as they do nothing for Gloopy.
-      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else showProfile(); } }); }
+      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else if (DESKTOP_VOICE) showSettings(); else showProfile(); } }); }
       if (!S.connHook) {
         S.connHook = true;
         window.addEventListener('gf:connectors', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showConnectors(); });

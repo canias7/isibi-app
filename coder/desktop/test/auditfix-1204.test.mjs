@@ -48,7 +48,7 @@ async function deploy(o, s, v) { s.use(v); const r = await o.check(); assert.equ
 test("AF1 a version a running chat was started from is kept through any number of updates, and removed once nothing runs from it", async () => {
   const dir = tmp("ota"), bundled = join(tmp("packed"), "coder-local.mjs"); writeFileSync(bundled, "packed");
   const b = {}; for (const v of ["v1", "v2", "v3", "v4", "v5"]) b[v] = makeBundle(fakeSrc(v), v);
-  const s = site(b), o = makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
+  const s = site(b), o = makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
   await deploy(o, s, "v1");
   // A chat's runner starts from v1, and another one too.
   const a = o.hold(o.script().script), a2 = o.hold(join(dir, "v1", "coder-local.mjs"));
@@ -82,7 +82,7 @@ test("AF1 a version a running chat was started from is kept through any number o
 test("AF2 the real agent, started from a downloaded version, still reads a file after two more deploys", async () => {
   const dir = tmp("ota2"), bundled = join(tmp("packed"), "coder-local.mjs"); writeFileSync(bundled, "packed");
   const b = { real: makeBundle(join(here, "..", "..", "container"), "real"), n1: makeBundle(fakeSrc("n1"), "n1"), n2: makeBundle(fakeSrc("n2"), "n2"), n3: makeBundle(fakeSrc("n3"), "n3") };
-  const s = site(b), o = makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
+  const s = site(b), o = makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
   await deploy(o, s, "real");
   const script = o.script().script;
   assert.equal(script, join(dir, "real", "coder-local.mjs"));
@@ -125,17 +125,17 @@ test("AF3 a version's name: never '.', '..', a hidden name or a path; the app's 
   for (const name of [".", "..", "...", ".hidden"]) {
     const gz = gzipSync(Buffer.from(JSON.stringify({ version: name, files: { "coder-local.mjs": "eA==" } })));
     const s = site({ x: { gz, manifest: { version: name, file: "agent-" + name + ".json.gz", sha256: createHash("sha256").update(gz).digest("hex"), size: gz.length } } }); s.use("x");
-    const r = await makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn }).check();
+    const r = await makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn }).check();
     assert.equal(r.updated, false, name); assert.match(r.error, /bad manifest/, name);
     assert.ok(existsSync(join(data, "local-folders.json")) && existsSync(join(data, "scheduled-tasks.json")), "the data folder is whole after '" + name + "'");
   }
   // A current.json that names "..": the packed copy runs.
   writeFileSync(join(dir, "current.json"), JSON.stringify({ version: ".." })); writeFileSync(join(data, "coder-local.mjs"), "not this");
-  const o = makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: async () => { throw new Error("offline"); } });
+  const o = makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: async () => { throw new Error("offline"); } });
   assert.equal(o.script().from, "bundled");
   // A good update: only versions and half-made folders are ever removed, nothing else that starts with a dot.
   const b = {}; for (const v of ["v1", "v2", "v3"]) b[v] = makeBundle(fakeSrc(v), v);
-  const s = site(b), o2 = makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
+  const s = site(b), o2 = makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
   for (const v of ["v1", "v2", "v3"]) await deploy(o2, s, v);
   assert.equal(existsSync(join(dir, "v1")), false);
   assert.ok(existsSync(join(dir, ".keep-me", "f")) && existsSync(join(dir, ".note")), "other dot names are left alone");

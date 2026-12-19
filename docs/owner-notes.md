@@ -23,6 +23,420 @@ under Bash, "When Coder asks first". Tests: `coder/test/winpath-1219.test.mjs`. 
 `C:\…` path in a bash command is read as a path inside the project (so `cat 'C:\Windows\x'` runs without asking in Manual),
 and a folder at the top of a drive (`C:\Windows`) isn't treated as a system folder by the removal checks. Want those fixed too?
 
+## 2026-12-19: Security review after each turn (a switch, off by default)
+
+New in Settings, General: "Security review after each turn", a switch, off unless you turn it on, with the line "One extra
+Grok call after a turn that changed code." Copied from Claude Code's security-guidance plugin (its end-of-turn review, read
+in full, and its own review checklist, copied whole). When it is on and a turn changed code files, Coder's app takes that
+turn's changes only (up to 30 code files, cut short when very long; documents and settings files like .md, .json and .yaml
+don't count) and makes one extra call to the chat's model at Low effort, with no tools and none of the chat, after the
+answer, so the answer is never held up. If it finds something, a short plain warning line shows under the answer (no box),
+for example "Possible security issue: login.js:3, the password is compared in plain text. Suggested fix: ... Want me to fix
+it?" Nothing is changed until you answer; Coder is told what the note said with your next message. If it finds nothing,
+nothing is shown (as in Claude Code). If the call fails it is skipped and only logged. It counts as one of your normal AI
+calls. Only in a folder that is a git repository (Claude Code skips outside one too). Differences from Claude Code, as you
+asked: off by default; you decide on the fix (Claude Code makes Claude fix it at once); smaller size caps so it stays cheap;
+docs- and config-only turns skipped. The review on each commit is still not built. Tests SR1 to SR10 (fake model, no paid
+call). Not yet tested live in the desktop app.
+
+## 2026-12-19: Delete your own account, from Profile
+
+A person can now delete their own account in the app, the way Claude's account settings do. In the voice view's Profile
+there is a soft-red **Delete account** tab under Sign out. It opens a small box: "Delete your account? This removes your
+chats, settings, memory, connectors and plugins from Go Farther. Files on your computer aren't touched. This can't be
+undone." The red Delete button only works once DELETE is typed; Cancel closes it. Afterwards the app signs out everywhere,
+Coder's window closes, and the sign-in card comes back with "Your account was deleted." Screenshots were shown in the chat.
+
+What gets deleted: everything our server keeps for that one account, using the same list as the "delete accounts" button
+(now shared in one file, `coder/src/coder-account-scope.mjs`): its own folder (chats, settings, memory, connectors and
+their sign-ins, plugins, profile and photo, desktop sign-ins), its records in our shared folders, its shared-chat links and
+its feedback. A list several people share (a repository's list of followers) only loses that person's entry. Kept: our
+app-wide settings, the voice samples and everyone else's data; files on the person's computer are never touched. All the
+account's sessions end, and its desktop sign-ins stop working.
+
+The sign-in account itself (in Supabase) is not deleted yet, because our server doesn't have Supabase's admin key. Instead
+the account is marked deleted (a small mark with only its id), and that mark refuses its calls, a new email code, Google or
+GitHub sign-in and renewals. The "delete accounts" button keeps these marks. To have the sign-in account deleted too, the
+server needs Supabase's service-role key as a secret called SUPABASE_SERVICE_KEY (the code already uses it when it's there).
+
+Also: the Privacy page now says you can delete your account yourself from Profile, Delete account, or email us; its date
+is 2026-12-19. The users' guide says the same. Tests: `coder/test/account-delete-1219.test.mjs` (a fake bucket with two
+accounts: only the right one's data goes) and `coder/desktop/test/delacct-1219.test.mjs`. Nothing was deployed.
+
+## 2026-12-19: Scheduled tasks: "When it needs my OK" (stop, or skip that step and keep going)
+
+A scheduled task's form has a new choice, **When it needs my OK**: **Stop and wait for me** (the default; every task you
+already have stays on it, and works as before: not answered in 5 minutes, the run stops and History says "Needs your
+answer") or **Skip that step and keep going**. With Skip, a step that would ask you is not run: Coder is told at once, in
+Claude Code's own words for this (its dontAsk / denyInsteadOfPrompting message: "The action was NOT performed ... continue
+with the parts of the task that do not require approval"), and carries on with the rest. The safety rules still hold: steps
+your Permissions page blocks stay blocked, and nothing that needs your OK runs. When the run ends, its chat and its History
+entry list "Skipped because they needed your OK:" with each step. The task's page says "Skips steps that need your OK" under
+Runs with. Tests: coder `test/sched-skip-1219.test.mjs` (default unchanged, Skip refuses and goes on, a skipped step never
+runs, deny and allow rules still decide, the form and History in the browser) and `desktop/test/sched-skip-1219.test.mjs`
+(saved with the task, old tasks are Stop, the list kept in History). Not yet tried live in the desktop app.
+
+## 2026-12-19: Web fetch refuses blocked sites, like the browser
+
+Coder's web fetch now checks the site against the browser's blocked list (adult and pirated content) before it fetches, and
+again on every redirect, so a page that redirects to a blocked site is refused too. Link titles for web search results skip
+blocked sites as well. Coder is told in one line that the site is on the blocked list and that you can allow it with a rule.
+Your own `WebFetch(domain:...)` Allow rule naming the site lets it through, the same way `Browser(domain:...)` does for the
+browser; a rule for every site doesn't count. Private addresses are still never fetched. One difference from Claude Code: its
+allow rule doesn't skip its check (it has a setting to turn the check off instead); ours follows the browser's rule, as you
+approved. The users' guide has a line on it. Tests WB1 to WB5. Not yet tried live in the app.
+
+## 2026-12-19: "Read only" when you trust a folder
+
+"Trust this folder?" now has a third button, **Read only**, between Cancel and Trust folder, with one line under the text:
+"Coder can read and explain the code, but can't run commands, change files or go online." It is copied from Claude Code's
+`--restricted` mode (2.1.248), which takes away the tools that run commands or code and WebFetch, and loads nothing of the
+folder's own; ours also takes away edit and write, as you asked.
+
+- In a read-only chat Coder only gets: read, grep, glob, its questions to you, plan mode's two buttons and its task list. Every
+  other tool (bash, edit, write, web fetch and search, the browser, the screen, helpers, workflows, connectors) is gone from its
+  list, and refused in the code if it calls one anyway. Nothing of the folder's runs: no hooks, no connectors, no plugins,
+  no skills. Your own ! commands, Bypass permissions, push, pull and pull requests are off too. Coder is told it is read only.
+- The choice is remembered for that folder on this computer. A chat there shows a small grey **Read only** label next to its
+  name; a click explains it and has **Trust this folder**, which trusts it and restarts the chat with everything from your
+  next message.
+- Not covered yet: the Files pane, memory and the Schedule page still need a trusted folder.
+- Not tried live in the desktop app yet. Screenshots (with fakes): the question with three answers, a chat with the label,
+  the label clicked. Tests: coder/test/readonly-1219.test.mjs, coder/desktop/test/readonly-1219.test.mjs.
+
+## 2026-12-19: Coder's updates stay forced for now
+
+Claude Code lets people pick Latest or Stable updates, or stay on a version. While Coder is in testing, everyone keeps
+getting the newest agent code at once (it must carry our signature). A "Stable" choice is kept in
+`docs/future-changes.md` for when there are real users. Nothing in the app changed.
+
+## 2026-12-19: Trusted devices for Remote Control, skipped for now (your words: "Skip remote control for now")
+
+Claude Code makes a new phone be allowed before it can steer a chat, with a Devices list and "Log out of all devices".
+Kept in `docs/future-changes.md`. Nothing in the app changed.
+
+## 2026-12-19: Safe mode, not now (your words: "Nah no rn")
+
+Claude Code can start with every add-on (plugins, connectors, hooks) off, to get out of a broken one. Kept in
+`docs/future-changes.md`. Nothing in the app changed.
+
+## 2026-12-19: A way to report security problems, on hold (your words: "Hold this for now")
+
+Claude Code says where to report a security problem privately; Go Farther doesn't yet. Kept in
+`docs/future-changes.md`, waiting on your choice of email (or GitHub's private reporting only). Nothing in the app
+changed.
+
+## 2026-12-19: A fuller Privacy page, kept for later (your words: "No rn, note it for the future")
+
+The Privacy page doesn't yet name xAI, mention the voice or screen control, or say how long things are kept and
+whether the AI provider trains on them. Kept in `docs/future-changes.md`. Nothing in the app changed.
+
+## 2026-12-19: The agent's code updates only when it's signed with our key
+
+The desktop app gets the agent's newest code from gofarther.dev after each deploy. Before, it only checked that the file
+matched what the site's own list said. Now it works like Claude Code's releases: each deploy signs the code with our own
+private key, and the app, which carries the matching public key, installs an update only when the signature checks out. No
+signature or a wrong one: the update is refused, the agent already on the computer keeps running, and the app logs one line.
+The key doesn't exist yet, so for now nothing changes: the app's public key is empty and updates work as before, and the
+deploy goes out unsigned with a warning instead of failing.
+
+What you do, once (also in coder/README.md, "Signed agent updates"):
+1. On GitHub, make a fine-grained token: your picture, Settings, Developer settings, Personal access tokens, Fine-grained
+   tokens, Generate new token. Expiration tomorrow, only this repository, permission "Secrets: Read and write".
+2. In the repository: Settings, Secrets and variables, Actions, New repository secret. Name it AGENT_KEY_WRITER and paste
+   the token.
+3. Actions, "make signing key", Run workflow (leave the box empty). It makes the key, saves the private half as the secret
+   AGENT_SIGNING_KEY (nobody sees it) and shows the public half in the run's summary.
+4. Send me the public key from that summary. I put it in the app.
+5. Delete the AGENT_KEY_WRITER secret and the token.
+Why not a download of the key: the repository is public, and a public repository's run downloads can be fetched by anyone
+signed in to GitHub. Tests SIG1-SIG9.
+
+## 2026-12-19: Running everything in a container, kept for later (your words: "Yes do that")
+
+Claude Code can run a whole session, its plugins, connectors and hooks included, inside a container that sees only
+the project. Coder's sandbox fences only Coder's own commands, which is also Claude Code's default. You chose to keep
+the container option for later: it needs Docker, a big install, and is mostly for teams. Added to
+`docs/future-changes.md`. Nothing in the app changed.
+
+## 2026-12-19: Voice first, stage 3 built: the voice view's panels as little floating tabs (release notes 0.1.80)
+
+Your rule, built: every option in the voice view is an icon in the left menu, and its panel opens beside it as separate
+rounded tabs. Pointing shows them, a click keeps them, leaving closes them, Esc closes them; a tab with › opens its own tabs or
+box beside it the same way. Near the right edge they open to the left; near the bottom they move up.
+- The menu: the eye, a line, Voice, Screen control, the update icon (only when there is an update), a line, Profile (your
+  photo, or your first letter on a light circle).
+- Screen control (always in the menu now): "Screen control" (the green switch: the voice uses the screen itself, as the old
+  button did; dimmed while App access is None), "Model  Grok 4.7 · Medium ›" (Grok 4.7 ✓ › then Low, Medium, High, Extra high,
+  each with its line, as in your mock-up), "App access  Limited ›" (None, Limited, Full as three switches, one on; the one you
+  click turns on and is saved at once, clicking the one on does nothing) and "Permissions ›" (Screen Recording, Accessibility
+  and Microphone with Allowed / Not allowed and "Open System Settings"; on Windows the microphone only).
+- Pointing at Limited: "Limited: the apps it may use · N" with one row of the apps' real icons; the mouse wheel scrolls it
+  sideways, the edges fade; pointing at an icon shows its name above and a plain ✕ at its corner to remove it. The round + at
+  the top right opens "Add an app: the apps on this computer": a search, each app with its icon and + (a green ✓ when it's
+  already there), the open ones first, and "Choose from the Applications folder…" (the Mac's own picker; "Choose a program…"
+  on Windows). Full is the same with "Full: any app, but never these · N". Every change is saved at once.
+- Profile: your photo, name and email at the top; Name (a box "Your name" with Save; Enter works too), Photo (Change photo,
+  Remove photo), Plan ("Free while testing"), Sign out (soft red; it is stage 2's sign-out, so the sign-in card comes back).
+  No GitHub. It uses the app's own sign-in, so it works while Coder is closed; after a change Coder's sidebar shows it too.
+- Coder's Settings has no Profile in the desktop app any more: it opens on General. The website keeps Profile.
+- The Voice panel's rows (Voice, Speed, Volume) and their panels are floating tabs too, working as before. The update panel too.
+Screenshots: the menu, Screen control's tabs, Model → efforts, App access → Limited's row, the + list, Full's row,
+Permissions, Profile with the name box, the Voice panel (sent in the chat).
+Not done: not tried in the real app on a Mac or Windows yet (needs a desktop build): the system picker, the settings panes and
+the real icons are tried with stand-ins here. Changing App access while the voice is talking takes effect on its next
+connection (the voice's tools are read again at once, but an open line keeps the ones it started with).
+Tests: desktop/test/voicepanels-1219.test.mjs (15, new), test/voice-profile-1219.test.mjs (3, new); older tests changed for
+the new menu (voicemenu VM1, VM3, VM7; screen-control SC3; voicefirst VF1-5, VF1-8a; settings, gloopy-merged, side-memory),
+each marked "(changed 2026-12-19)".
+
+## 2026-12-19: Voice first, stage 2 built: you sign in in the voice view, once, for everything (release notes 0.1.80)
+
+What you'll see:
+- Signed out, Go Farther opens to a dark card in the middle of the screen, as in your mock-ups: Coder's logo, "Welcome to Go
+  Farther", "Sign in to start talking.", Continue with Google, Continue with GitHub, "or", your email, Continue with email, and
+  the small print with the Terms and Privacy Policy links (they open in your browser). The left menu, the bottom controls,
+  "Talking in" and Coder are hidden, the wave is dimmed, and the ✕ that quits stays. Nothing listens and nothing connects.
+- Continue with email: "Check your email", "We sent a 6-digit code to …", six boxes. Typing fills them box by box (Backspace
+  goes back), pasting the code fills them all, and it signs in by itself once the sixth digit is in (Sign in works too). A
+  wrong code, a bad email or too many tries is said plainly on the card. Send a new code and Use another email work.
+- Google or GitHub: your browser opens as before, and the card says "Waiting for your browser…" with Cancel. When the browser
+  hands back to the app, you're in. If it didn't finish, the card says "Sign-in didn't finish. Try again."
+- Once you're in: the card goes, the voice view shows as usual, Coder opens already signed in (no second sign-in), and the voice
+  greets you once by first name: "Hi Chris, you're in. What are we working on today?". It's shown under the wave and said with
+  one short spoken line (the cheap text-to-speech, not a voice connection), only right after signing in.
+- One sign-in for the whole app: the app itself now holds it, sealed with your computer's keychain, and keeps you signed in
+  between starts. The voice gets its connection with it directly, so voice mode now works while Coder is closed (the "Coder is
+  off. Click its logo…" message is gone). The screen helper's model calls use it too.
+- Sign out (Coder's Settings, Profile, for now; the voice's Profile later) signs out everywhere: Coder closes and the card
+  comes back. After the next sign-in Coder opens again.
+- Coder's page in the app no longer shows its own sign-in. Until the new page is deployed, the live page still has its own.
+- Things to know: on an unsigned Mac, each update is a new app to the Mac, so the Mac may ask once after an update to let Go
+  Farther read its keychain item ("Always Allow"). The Worker now passes on the name your Google or GitHub account gave, for
+  the greeting; your own name from Profile wins when set.
+- Tried in the app on Linux with a fake sign-in server (no email sent, no paid call): the card, a bad email, the code (wrong,
+  then right), the greeting, Coder opening signed in, signing out from Coder's page, Google waiting and Cancel, a GitHub
+  sign-in that didn't finish and one that did, and staying signed in after quitting and starting again. Not tried here: a
+  real email code, a real Google or GitHub sign-in, and a real Mac or Windows (needs a desktop build and the new page deployed).
+- Tests: `coder/desktop/test/signin-1219.test.mjs` (new), `coder/test/signin-name-1219.test.mjs` (new); older tests that
+  assumed the token came through Coder's page changed.
+
+## 2026-12-19: Only the voice uses the screen; App access's rules; the computer's apps with their icons (the back end of step 4) (release notes 0.1.80)
+
+Built from your decisions above, the parts behind the screen (the Screen control panel itself comes later):
+- Coder's chats can't use the screen any more. Their screen tools (look, click, type and the rest), what they were told about
+  computer control and their "Coder wants to use Excel. Allow?" card are gone. If an older copy of a chat still asks the app,
+  the app says no: "Screen control is only for the voice." The voice keeps its own screen tools, and its instructions now say
+  the chats can't use the screen, so it does screen work itself and hands the chats code, files and commands.
+- App access is always exactly one of None, Limited or Full. Limited is the default for someone who never chose, and anything
+  else reads as Limited. Limited uses your list of apps (any other asks first); Full any app except the never-these ones.
+- The never-these list now also has investing, trading and crypto apps: Robinhood, Coinbase, Kraken, Binance, eToro, Webull,
+  Interactive Brokers (IBKR, Trader Workstation), Fidelity, Schwab, E*TRADE, TD Ameritrade, thinkorswim, Ledger Live, Exodus
+  and MetaMask, with the password managers, banks and payment apps. A list saved before today gets them added once; one you
+  remove after that is not added back.
+- The app can now list the apps on the computer (on a Mac the apps in Applications and the system's; on Windows the Start
+  menu's), each with its real icon, and mark the ones open now. Only the voice view can ask for them, and for App access; a
+  change made there is kept with your account too. Nothing shows them yet: that is the panel, later.
+- The users' guide and the README say only the voice uses the screen.
+Not changed: the old Computer control section in Coder's Settings is still there until the panel replaces it (its words now
+say voice mode). Tests: desktop/test/voiceonly-1219.test.mjs (new), and the old tests that had chats using the screen,
+changed (each says so).
+
+## 2026-12-19: The voice's screen helper, a model that can see the screen (built, not yet tried with the real model)
+
+Until now the voice clicked "blind": it heard each step's words but never saw the screen. Now, when you ask the voice to do
+something on the screen, it hands the task to a screen helper running on Grok 4.7, which gets a picture of the screen after
+each step. It works in small steps (look, one action, look again), and it uses the very same computer control as before: only
+the apps App access allows, never the blocked ones, the "Allow?" question before a new app (the voice asks you out loud and
+your spoken answer counts), the 3-second countdown before anything that sends or deletes, your mouse pausing it, Esc twice
+stopping it. It never types passwords or card numbers, and when it isn't sure it stops and the voice asks you.
+- The voice tells you briefly how it's going ("Opening Figma now") and the result. "Stop" stops it. It stops by itself after
+  40 steps or 10 minutes and says so. One screen task at a time.
+- Its model and effort are its own setting, separate from Coder's: Grok 4.7 at Medium by default (Low, Medium, High, Extra
+  high). Saved in the app; the Model tab in Screen control's panel (your design) can use it, not built yet.
+- Its AI calls go through Coder's server like the local chats' (no key on the computer). This needs a deploy of the server
+  and the page before it works in the app.
+- Not done: no real run yet. Trying it once costs a few Grok 4.7 calls with pictures, so it waits for your OK.
+Tests: desktop/test/screen-agent-1219.test.mjs (13) and test/voice-screen-1219.test.mjs (3), no paid call in any of them.
+
+## 2026-12-19: The voice hears your words better, and Coder gets your exact words
+
+Live tests heard "chat" as "cat", "cherries" as "carries" and "Go Farther" as "Godfather". The voice now tells the speech
+recognition up to 100 words to listen for, each time it connects and each time you switch chats:
+- A short fixed list, always: Go Farther, Coder, chat, voice, Screen control, and common coding words (commit, branch, repo,
+  pull request, deploy, npm, API, TypeScript, JavaScript, React, Python, terminal, localhost, GitHub, README, JSON).
+- Words it learns from you, kept only on your computer: your chat titles, folder and repository names, file names in the
+  open chat's folder (the top level and recently changed files, not everything), the apps on your Computer control list and
+  the apps it opened, names and code words you say in two or more messages, and your corrections: say "no, I said cherries"
+  or "not carries, cherries" and "cherries" goes near the top. The most used and most recent win.
+Also: when the voice sends your request to a chat, your own words (what you said since it last sent to that chat) now go
+with its message, so Coder sees both. In the chat they show folded under the Voice message as "Your words, as heard".
+They are left out when they say the same as the voice's message. Tests KT-base, KT-score, KT-fix, KT-said, KT-file, KT-files,
+KT-main, EW-logic, EW-tools, EW-page, EW-overlay (fakes only, no paid calls). Not yet tried live with the real voice.
+
+## 2026-12-19: Voice first, stage 1 built: the voice view is the app, Coder a window inside it (release notes 0.1.80)
+
+What you'll see when Go Farther opens:
+- The voice view comes up at once and stays up. No more double Shift (or the other key), and Esc no longer closes it. The key
+  setting and the voice mode on/off switch are gone from Settings, General (Always connected stays). One ✕ at the top right of
+  the screen quits Go Farther at once, the voice and Coder, with no question.
+- Coder is a small window (about 420×320) at the bottom right, above "Talking in" and the chat's pills, with its own thin bar
+  drawn by the app (not the page): "Coder", and – □ ✕. Drag the bar to move it, pull an edge or corner to resize; its place and
+  size are kept for next time.
+- – hides Coder; it keeps working. Its logo (plain black square, white Coder mark) stays where the window was, with a soft green
+  glow. ✕ closes Coder: the window is gone and its chats' work stops (as quitting does), but the voice and the app stay; the logo
+  glows soft light red. Click the logo to open Coder there; drag the logo anywhere first and Coder opens where you left it.
+- Ask the voice for something that needs Coder while it's closed: it hears "Coder is off. Ask the person if they want it
+  opened." and, after your yes, opens it (a new voice tool, open_coder).
+- Updates are Go Farther's now: an update icon (arrow down to a line, small green dot) shows in the left menu only when there is
+  an update. Pointing at it shows "Go Farther <version> is ready" and Download (Download from the website on your unsigned Mac),
+  then "Downloading… 45%", then Restart to update (the same restart as before, quitting first). The page's own update item
+  no longer shows in the app.
+- The tray / menu bar icon is always there: Open Go Farther, Open Coder, Quit Go Farther.
+- Things to know: while Coder is closed the voice can't start a new talk (its sign-in lives in Coder's page), so it says "Coder is
+  off. Click its logo to open it, then talk." This goes away when sign-in moves into the voice view. When Coder is maximized, the
+  quitting ✕ moves just below Coder's bar so it never sits on Coder's own ✕. Remote Control's "keep running when the window is
+  closed" no longer changes what ✕ does: ✕ always stops Coder.
+- Tried in the app on Linux (no paid calls): start, –, logo dragged and clicked (Coder reopened at the logo), ✕ (red logo, the
+  page really gone), open_coder, □ and restore, the update panel with a made-up "available" status, and the ✕ that quits.
+  Not tried here: dragging the bar and resizing by hand, and a real Mac or Windows (needs a desktop build).
+- Tests: `coder/desktop/test/voicefirst-1219.test.mjs` (new); older tests that assumed double Shift or the old window changed.
+
+## 2026-12-19: The desktop app becomes voice first (your design, mock-ups only so far)
+
+Decided today, not built yet:
+- The desktop app opens into the voice view over your desktop: the wave, the left menu (the eye, Voice, Screen control), the
+  mic and Transcript by the wave, "Talking in" and the chat's model, effort and mode at the bottom right.
+- Coder is a window inside it, small at the bottom right, like a normal window: drag its bar to move it, pull an edge or a
+  corner to resize, and – □ ✕ at its top right. – hides it while Coder keeps working: Coder's logo stays with a soft green glow.
+  ✕ stops Coder: the logo stays with a soft, light red glow. The logo is a plain black square with the white logo, no label;
+  clicking it opens the window again. (Go Farther is the platform, Coder the coding assistant.)
+- Sign-in happens in the voice view: a dark card (Google, GitHub, or email and then the 6-digit code); once in, the voice greets
+  you and the home view shows. Profile and the rest move there later.
+- The voice view has one ✕ at its top right, no – or □: it quits Go Farther at once (the voice and Coder), with no question.
+- Rule: every option in the voice view is an icon in the left menu whose panel opens beside it as little floating tabs (pointing
+  shows it, a click keeps it), never a big window.
+- Left menu: the eye, Voice (Voice, Speed, Volume), Screen control, Profile (picture, name and email; Name, Photo, Plan, Sign out;
+  no GitHub, which stays in Coder's connectors).
+- Computer control's settings go in Screen control's panel (None, Limited, Full; the apps it may use and never; the Mac
+  permissions). No more double Shift: the voice view is the app, up as soon as Go Farther opens; the voice key setting goes.
+- Moving from Coder to the voice view: Profile, notifications, the theme, voice and dictation settings, computer control, the
+  desktop app's options (keep running, open at login, stay awake), updates, Remote Control. Staying in Coder: chats, Pages,
+  Schedule, Plugins (GitHub too), Memory, the coding permissions and settings, the panes inside a chat.
+- Computer use (the screen) belongs to the voice only: the voice uses the screen and can give work to Coder's chats, but a
+  Coder chat can't use the screen at all (its screen tools go). Screen control's panel: Screen control (switch), App access
+  (None, Limited, Full as three switches, one on at a time; pointing at Limited shows its apps with their real icons, ✕ to
+  remove, "+ Add an app" listing the computer's apps; pointing at Full shows the never-these apps, filled in by default with
+  password managers, banking, payment, investing and crypto apps, each removable), Permissions (the Mac's). Apps reach
+  Limited's list mainly by "Always" on the question asked when the voice first needs one (as Claude and ChatGPT do).
+  "Look only" for browsers: not now.
+- App updates belong to Go Farther, not Coder: in the voice view, an update icon shows in the left menu only when an update is
+  available; pointing at it gives floating tabs (the new version, Download, the progress, Restart to update). Coder's own update
+  item goes in the desktop app.
+
+## 2026-12-19: Voice mode's menu rearranged (your new layout)
+
+The menu on the left is now, from the top: the eye, one Voice icon (the sound-wave icon, a voice icon, not a settings one),
+and Screen control (only while computer control is on). Pointing at Voice shows a small panel with three rows: Voice (shows
+the voice's name, e.g. "Ara"), Speed (e.g. "1.5×") and Volume (e.g. "80%"), each with a › arrow. Pointing at a row opens its
+own panel right beside it, level with the row: the voice model and the voices with ▶ samples, the speed slider, or the
+volume slider. You can move from the first panel into that one without either closing; leaving the menu closes both; a click
+on Voice or on a row keeps them open until Esc (or another click on Voice). Near the right edge both open to the left, and near
+the bottom they move up to stay on the screen. The microphone and Transcript left the menu: they are round buttons at the
+bottom, just left of the wave (the microphone next to it, red when muted; Transcript white when on, with a new speech-bubble
+icon). They stay put and hide with everything else when you use the eye. The guide says so too. Tests VM1–VM8 (rewritten for
+the new layout), and the voice tests that clicked the old Transcript and microphone icons now click the bottom buttons.
+
+## 2026-12-19: Voice mode's menu on the left (your design A)
+
+Voice mode's own controls moved into a menu at the left edge of the screen: a column of icons (the voice, speed, volume,
+Screen control, Transcript, the microphone, and an eye). Pointing at an icon shows its panel (the voice panel has the voice
+model and the list of voices with ▶ samples; speed and volume have their sliders); moving away hides it; a click keeps it open
+until another click or Esc. The eye hides everything but itself (the wave and both shades too) while you keep talking; then you can drag the eye anywhere on the screen, and a click without dragging brings everything back. Where you leave it is kept for next time, and when everything comes back the menu opens around that spot, kept on the screen: near the right edge its panels open to the left, near the bottom they move up to fit, and the side shade follows the menu (left edge, right edge, or none in the middle). The menu can be dragged when it's showing too: grab any icon or its bar and drop it anywhere, same rules at the edges; a press without moving is still a click. Only the chat's own controls at the bottom stay put. The chat's
+own model, effort and mode stay at the bottom right, with "Talking in <chat>" now just above them (lined up on the right)
+instead of in the middle. A soft shade from the left edge sits behind the menu, as the bottom has one. The guide and the voice's own instructions say "the menu on the left" now. Tried on the test app
+(screenshots sent); tests VM1, SC3 and the voice tests that clicked the old buttons.
+
+## 2026-12-19: Computer control: stricter safety rules, tried on GitHub's real Mac and Windows
+
+Computer control (chats and the voice using the mouse and keyboard) now follows these rules. Each was tried on GitHub's real Mac
+and Windows machines with the test buttons' suite "rules" before and after.
+
+- Terminals: answering Allow when Coder opens or clicks in a terminal no longer lets the next typed text run. Every typed text
+  or key press in a terminal still asks. Windows' Run box, Explorer's address bar and Windows Search now ask the same way, and
+  WSL, bash, Windows Terminal's own process names and the Mac's Shortcuts app count as terminals.
+- The Windows key is never pressed (win+r, win+x and the rest open the Run box and system menus), nor cmd+space (Spotlight) on
+  a Mac.
+- Open app takes an installed app's name only: a file path, a script (.bat, .command, .app…) or a web address is refused.
+- When Go Farther's window is in front, a typed step brings back the app it last really worked in, by that running app, after
+  checking it is still allowed. It never opens an app by a name it was given, and forgets it when the turn ends.
+- Sending: pressing Return (or cmd/ctrl+Return) outside a terminal, typing a text that ends with a new line, and clicking a
+  listed Send button by its place now get the 3-second countdown. After the countdown the app in front is checked again; if it
+  changed, nothing is sent.
+- Stop: after Esc twice, the voice key or Stop on the tag, no chat uses the computer (not even one waiting its turn) until you
+  say to go on: a new message in a chat, Resume on the tag, or speaking to the voice.
+- A chat that went quiet for 2 minutes now lets the next one go on time, and the mouse move that hands over the turn doesn't
+  pause the next chat.
+- If the list of windows can't be read, no picture of the screen is sent (blocked apps couldn't be greyed out).
+- On Windows the Limited list and your Allow answers go by the app's own name, never its window title (a file named Excel.txt
+  in Notepad was counted as Excel).
+- On a Mac, a click on the menu bar, the Dock or a menu bar icon is named as that and asks first, even on Full; blocked apps'
+  menus and panels are greyed out too.
+- Voice: "allow" and "go on" count only when you spoke after the question. The voice window has to send when it last heard
+  you; until it does, the voice can't answer those questions. Its stop now ends when you speak to it again or press Resume.
+- On a Mac, the buttons list now also asks apps built on Chrome (Slack, Discord, VS Code and other Electron apps) for their
+  page's buttons, so a Send button there can be found by name.
+- The numbers (2 minutes idle, 10 minutes in line, 3-second countdown, Esc twice within 0.8 s, 4,000 characters, 30 s look,
+  300 buttons, 15 s a step) are in the users' guide (/docs, Computer control) and the README.
+
+Not changed: a long text already being pasted can't be stopped halfway (a paste is one action); a stop or a mouse move just
+before it still stops it. A click by its place on a Send button that wasn't listed first gets no countdown, and VS Code's
+built-in terminal can't be told apart from the editor.
+
+Results on GitHub's real machines after the change: every rule held on three Macs (macOS 15 and the latest) and on Windows,
+except the halfway paste above. Normal use still works: the Mac's 38 TextEdit checks and Windows' 34 Notepad checks all passed.
+
+Tests: desktop/test/computer-rules-1219.test.mjs, and the real-screen checks in desktop/test/computer-rules-live.mjs.
+
+## 2026-12-19: Voice: safety and reliability fixes, each tried live first (for the next build)
+
+Each was tried live on the test app with real Grok Voice before it was changed, and again after (recorded):
+- A spoken "yes" now answers only the question the voice finished saying to you (or read from the chat and asked). Before, if
+  you answered a step on the card and Coder asked the next one, a "yes" said before the voice told you about it allowed the new
+  one. Now the voice is told the question was already answered and asks about the new one.
+- A spoken "yes" is never "always": on the browser-access question it now allows the site once (it had saved the site for good).
+- Noise (a cough, a hiss) no longer shows "Connection problem": when nothing comes back from Grok, the app first checks with
+  Grok, and only no answer to that is a dropped line.
+- Esc twice closes voice mode, as the guide says (one Esc did). While the voice uses the screen, Esc twice stops that first.
+- Two things sent to the chat back to back: both results are told ("The first printed cherries, the second grapes"); before,
+  only the last was.
+Tried and not seen: the check-in flag cancelling a result, the voice following an instruction hidden in a file (it refused),
+a reconnect loop with Grok blocked, two internal counters drifting. Left for your Mac: the double-Shift key after allowing
+Accessibility, Option+Space as the fallback, and which window gets the keyboard after clicking a voice button.
+Tests VF-heard, VF-net, VF-esc, VF-both and voice-1217's Esc test.
+
+## 2026-12-18: Voice tells you when the internet drops (release notes 0.1.79)
+
+Found in the voice tests: with the internet cut mid-call, what you said went nowhere and nothing told you. Now, once you stop
+talking, if nothing comes back from Grok within 8 seconds (its keep-alive pings don't count), the line is dropped and the
+message line above the wave says "Connection problem. Check your internet." Talking again connects again and carries on the same
+talk; the message goes away once it is connected. While the internet is down it doesn't keep trying by itself (also with Always
+connected), only when you talk. And with no internet at all, the message says that instead of "sign in". Tried live on the test
+app three times (internet cut in the voice window): the message came, and after the internet came back "Ten. That was the one
+right before you cut out." In the first try the message stayed up after reconnecting; it cleared in the next two, cause not
+found. Test VF-net.
+
+## 2026-12-18: Three more voice limits tested on the test app (recorded)
+
+- Always connected, nobody talking: the line hung up 5 min 10 s after the last thing said. Pass.
+- The internet cut in the middle of a call: what the person said while it was cut was lost with no message, and the same line
+  worked again once it came back. Not fixed yet: the app doesn't notice a dead line, and with no internet at all it would say
+  "Voice couldn't connect. Open Go Farther and sign in.", which blames the sign-in.
+- A 35-minute call, talking every 4 min: xAI closed the first connection at about 13 minutes (no message from xAI); the app
+  reconnected by itself in 1.4 s and carried on the same talk (at the end it still knew the first check). The second connection
+  ran 22 minutes with no problem. The app's own 30-minute cut wasn't reached live (covered by the automated tests).
+About 43 more voice minutes.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when

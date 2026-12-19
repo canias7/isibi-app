@@ -234,3 +234,9 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-chatctx-item:hover, .gf-chatctx-item:focus-visible, .gf-chatctx-item[aria-expanded="true"] { background: #f3efe8; outline: none; }
 .gf-chatctx-arrow { color: #8a857c; font-size: 15px; line-height: 1; }
 .gf-chatctx-sub { position: absolute; left: calc(100% + 2px); top: 0; }
+/* IN THE DESKTOP APP, SIGNED OUT (stage 2, 2026-12-19): the sign-in is in Go Farther's voice view; the page only waits. */
+.gf-gate.gf-appwait > :not(#gfAppWait) { display: none !important; }
+.gf-gate.gf-appwait { display: grid !important; place-items: center; padding: 24px; }
+.gf-appwait-msg { text-align: center; color: #57534e; max-width: 320px; }
+.gf-appwait-msg b { display: block; color: #1f1e1c; font-size: 17px; margin-bottom: 6px; }
+.gf-appwait-msg p { margin: 0; font-size: 14px; line-height: 1.45; }
