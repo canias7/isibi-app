@@ -41,6 +41,13 @@ and Windows machines with the test buttons' suite "rules" before and after.
 - The numbers (2 minutes idle, 10 minutes in line, 3-second countdown, Esc twice within 0.8 s, 4,000 characters, 30 s look,
   300 buttons, 15 s a step) are in the users' guide (/docs, Computer control) and the README.
 
+Not changed: a long text already being pasted can't be stopped halfway (a paste is one action); a stop or a mouse move just
+before it still stops it. A click by its place on a Send button that wasn't listed first gets no countdown, and VS Code's
+built-in terminal can't be told apart from the editor.
+
+Results on GitHub's real machines after the change: every rule held on three Macs (macOS 15 and the latest) and on Windows,
+except the halfway paste above. Normal use still works: the Mac's 38 TextEdit checks and Windows' 34 Notepad checks all passed.
+
 Tests: desktop/test/computer-rules-1219.test.mjs, and the real-screen checks in desktop/test/computer-rules-live.mjs.
 
 ## 2026-12-19: Voice: safety and reliability fixes, each tried live first (for the next build)
