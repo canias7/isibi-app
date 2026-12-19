@@ -21,6 +21,15 @@ Decided today, not built yet:
 - Sign-in happens in the voice view: a dark card (Google, GitHub, or email and then the 6-digit code); once in, the voice greets
   you and the home view shows. Profile and the rest move there later.
 - The voice view has one ✕ at its top right, no – or □: it quits Go Farther at once (the voice and Coder), with no question.
+- Rule: every option in the voice view is an icon in the left menu whose panel opens beside it as little floating tabs (pointing
+  shows it, a click keeps it), never a big window.
+- Left menu: the eye, Voice (Voice, Speed, Volume), Screen control, Profile (picture, name and email; Name, Photo, Plan, Sign out;
+  no GitHub, which stays in Coder's connectors).
+- Computer control's settings go in Screen control's panel (None, Limited, Full; the apps it may use and never; the Mac
+  permissions). No more double Shift: the voice view is the app, up as soon as Go Farther opens; the voice key setting goes.
+- Moving from Coder to the voice view: Profile, notifications, the theme, voice and dictation settings, computer control, the
+  desktop app's options (keep running, open at login, stay awake), updates, Remote Control. Staying in Coder: chats, Pages,
+  Schedule, Plugins (GitHub too), Memory, the coding permissions and settings, the panes inside a chat.
 
 ## 2026-12-19: Voice mode's menu rearranged (your new layout)
 
