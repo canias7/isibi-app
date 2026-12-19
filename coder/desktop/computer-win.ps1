@@ -25,6 +25,10 @@ public static class GfInput {
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
   [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
   [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr h);
@@ -238,8 +242,31 @@ function Step($q) {
       return $true
     }
     'type' { return TypeText $q }
+    'activate' {
+      # (A running app brought to the front by its pid, 2026-12-19: its top visible window made the foreground window, never
+      # opened again by a name. Windows lets a background process do it while attached to the foreground window's input.)
+      $target = [uint32]$q.pid
+      if ($target -eq 0) { throw "no app given" }
+      $h = [GfInput]::GetTopWindow([IntPtr]::Zero); $win = [IntPtr]::Zero; $n = 0
+      while ($h -ne [IntPtr]::Zero -and $n -lt 1000) {
+        $n++
+        $procId = [uint32]0; [void][GfInput]::GetWindowThreadProcessId($h, [ref]$procId)
+        if ($procId -eq $target -and [GfInput]::IsWindowVisible($h) -and -not [GfInput]::Cloaked($h)) { $r = New-Object GfInput+RECT; [void][GfInput]::GetWindowRect($h, [ref]$r); if (($r.Right - $r.Left) -ge 40 -and ($r.Bottom - $r.Top) -ge 40) { $win = $h; break } }
+        $h = [GfInput]::GetWindow($h, 2)
+      }
+      if ($win -eq [IntPtr]::Zero) { throw "that app has no window open" }
+      if ([GfInput]::IsIconic($win)) { [void][GfInput]::ShowWindow($win, 9) }
+      $fg = [GfInput]::GetForegroundWindow(); $fgPid = [uint32]0
+      $fgThread = [GfInput]::GetWindowThreadProcessId($fg, [ref]$fgPid); $me = [GfInput]::GetCurrentThreadId()
+      $attached = $false
+      if ($fgThread -ne 0 -and $fgThread -ne $me) { $attached = [GfInput]::AttachThreadInput($me, $fgThread, $true) }
+      try { [void][GfInput]::BringWindowToTop($win); [void][GfInput]::SetForegroundWindow($win) } finally { if ($attached) { [void][GfInput]::AttachThreadInput($me, $fgThread, $false) } }
+      return $true
+    }
     'openApp' {
       $name = [string]$q.name
+      # (An installed app's name only, 2026-12-19: never a path, a file or a web address. computer.js checks it first.)
+      if ($name -match '[\\/:]' -or $name -match '[*?\[\]]') { throw "give an app's name, not a path or an address" }
       try { Start-Process -FilePath $name -ErrorAction Stop; return $true } catch { }
       $dirs = @("$env:ProgramData\Microsoft\Windows\Start Menu\Programs", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs")
       $lnk = Get-ChildItem -Path $dirs -Filter '*.lnk' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -like "*$name*" } | Select-Object -First 1

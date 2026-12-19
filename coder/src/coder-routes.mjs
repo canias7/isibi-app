@@ -108,15 +108,24 @@ export function savedEffort(saved) {
 export const CHECKIN_MIN = Object.freeze([5, 10, 30, 60]);
 export const BG_HOURS = [2, 4, 8, 12, 24], DISK_GIB = [0, 1, 2, 5, 10, 20], MEM_GIB = [0, 1, 2, 4, 8];
 /**
- * COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js keeps the same rules and enforces them): "none" (off, the default),
- * "limited" (the apps listed, any other asks first) or "full" (any app), and the blocked apps, never used. A setting with no
- * blocked list gets the starting one; an empty list stays empty (the person removed them all).
+ * COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js keeps the same rules and enforces them; the voice's only since
+ * 2026-12-19): "none" (off), "limited" (the default since 2026-12-19: the apps listed, any other asks first) or "full" (any
+ * app), exactly one (anything else is "limited"), and the blocked apps, never used. A setting with no blocked list gets the
+ * starting one; an empty list stays empty (the person removed them all). `v`: the defaults a saved list has seen; one saved
+ * before version 2 gets the investing, trading and crypto apps added once (COMPUTER_BLOCKED_V2), never again after.
  */
 export const COMPUTER_MODES = Object.freeze(["none", "limited", "full"]);
-export const COMPUTER_BLOCKED = Object.freeze(["1Password", "Bitwarden", "LastPass", "Dashlane", "KeePassXC", "Keychain Access", "Passwords", "Credential Manager", "PayPal", "Venmo", "Cash App", "Chase", "Bank of America", "Wells Fargo", "Capital One", "Revolut", "Monzo"]);
+export const COMPUTER_DEFAULTS_VERSION = 2;
+export const COMPUTER_BLOCKED_V2 = Object.freeze(["Robinhood", "Coinbase", "Kraken", "Binance", "eToro", "Webull", "Interactive Brokers", "IBKR", "Trader Workstation", "Fidelity", "Schwab", "E*TRADE", "TD Ameritrade", "thinkorswim", "Ledger Live", "Exodus", "MetaMask"]);
+export const COMPUTER_BLOCKED = Object.freeze(["1Password", "Bitwarden", "LastPass", "Dashlane", "KeePassXC", "Keychain Access", "Passwords", "Credential Manager", "PayPal", "Venmo", "Cash App", "Chase", "Bank of America", "Wells Fargo", "Capital One", "Revolut", "Monzo", ...COMPUTER_BLOCKED_V2]);
 const compApp = (x) => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) : "");
 const compApps = (list) => { const out = [], seen = new Set(); for (const x of Array.isArray(list) ? list : []) { const a = compApp(x); if (!a || seen.has(a.toLowerCase())) continue; seen.add(a.toLowerCase()); out.push(a); if (out.length >= 100) break; } return out; };
-export const computerPref = (c) => { const s = c && typeof c === "object" && !Array.isArray(c) ? c : {}; return { mode: COMPUTER_MODES.includes(s.mode) ? s.mode : "none", apps: compApps(s.apps), blocked: Array.isArray(s.blocked) ? compApps(s.blocked) : [...COMPUTER_BLOCKED] }; };
+export const computerPref = (c) => {
+  const s = c && typeof c === "object" && !Array.isArray(c) ? c : {};
+  let blocked = Array.isArray(s.blocked) ? compApps(s.blocked) : [...COMPUTER_BLOCKED];
+  if (Array.isArray(s.blocked) && !(Number(s.v) >= COMPUTER_DEFAULTS_VERSION)) blocked = compApps([...blocked, ...COMPUTER_BLOCKED_V2]);
+  return { mode: COMPUTER_MODES.includes(s.mode) ? s.mode : "limited", apps: compApps(s.apps), blocked, v: COMPUTER_DEFAULTS_VERSION };
+};
 export function prefsOf(saved) {
   const s = saved && typeof saved === "object" ? saved : {};
   return {

@@ -32,13 +32,17 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   securityKey: {
     get: (o) => ipcRenderer.invoke("key:get", { origin: String((o && o.origin) || ""), request: o && typeof o.request === "object" ? o.request : {} }),
   },
-  // UPDATES (2026-12-03; updater.js): { state: none | available | downloading (percent) | ready, version, manual };
-  // install() downloads and restarts (on an unsigned Mac it opens the download page); onStatus(fn) hears each change.
-  update: {
-    status: () => ipcRenderer.invoke("update:status"),
-    install: () => ipcRenderer.invoke("update:install"),
-    onStatus: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, s) => fn(JSON.parse(JSON.stringify(s))); ipcRenderer.on("update:status", h); return () => ipcRenderer.removeListener("update:status", h); },
+  // ONE SIGN-IN FOR THE WHOLE APP (stage 2, 2026-12-19; account.js): the app signs in from the voice view and hands this page
+  // the same session; the page asks here for a renewal (only the app renews) and to sign out (everywhere), and is told of
+  // every change. No renewal token is ever handed to the page.
+  account: {
+    get: () => ipcRenderer.invoke("account:page"),
+    refresh: (refused) => ipcRenderer.invoke("account:pageRefresh", String(refused || "")),
+    signOut: () => ipcRenderer.invoke("account:pageSignOut"),
+    onChange: (fn) => { if (typeof fn === "function") ipcRenderer.on("account:changed", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },
   },
+  // (UPDATES moved to the voice view's menu, owner 2026-12-19: they belong to Go Farther, not Coder. With no `update` here the
+  //  page's own update item, update-item.js, stays hidden in the app.)
   // WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): pending() is { version, fixed, new } once after the app's version
   // went up (else null); shown() saves it as seen; all() is { version, versions: [{ version, fixed, new }] }, newest first.
   whatsNew: {
@@ -175,8 +179,6 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   voice: {
     settings: () => ipcRenderer.invoke("voice:settings"),
     save: (o) => ipcRenderer.invoke("voice:setSettings", JSON.parse(JSON.stringify(o || {}))),
-    askAccess: () => ipcRenderer.invoke("voice:askAccess"),
-    toggle: () => ipcRenderer.invoke("voice:toggle"),
     show: () => ipcRenderer.invoke("voice:showWin"),
     reply: (id, value) => ipcRenderer.invoke("voice:reply", { id: String(id || ""), value: JSON.parse(JSON.stringify(value === undefined ? null : value)) }),
     event: (o) => ipcRenderer.invoke("voice:event", JSON.parse(JSON.stringify(o || {}))),
@@ -189,6 +191,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     save: (o) => ipcRenderer.invoke("computer:save", JSON.parse(JSON.stringify(o || {}))),
     askAccess: () => ipcRenderer.invoke("computer:askAccess"),
     openSettings: (which) => ipcRenderer.invoke("computer:openSettings", which === "screen" ? "screen" : "access"),
+    // (Changed in the voice view's Screen control panel, 2026-12-19: the page keeps it with the account.)
+    onChanged: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, v) => fn(JSON.parse(JSON.stringify(v || {}))); ipcRenderer.on("computer:changed", h); return () => ipcRenderer.removeListener("computer:changed", h); },
   },
   scheduled: {
     list: () => ipcRenderer.invoke("sched:list"),
