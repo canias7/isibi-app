@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: The desktop app becomes voice first (your design, mock-ups only so far)
+
+Decided today, not built yet:
+- The desktop app opens into the voice view over your desktop: the wave, the left menu (the eye, Voice, Screen control), the
+  mic and Transcript by the wave, "Talking in" and the chat's model, effort and mode at the bottom right.
+- Coder is a window inside it, small at the bottom right, like a normal window: drag its bar to move it, pull an edge or a
+  corner to resize, and – □ ✕ at its top right. – hides it while Coder keeps working: Coder's logo stays with a soft green glow.
+  ✕ stops Coder: the logo stays with a soft, light red glow. The logo is a plain black square with the white logo, no label;
+  clicking it opens the window again. (Go Farther is the platform, Coder the coding assistant.)
+- Sign-in happens in the voice view: a dark card (Google, GitHub, or email and then the 6-digit code); once in, the voice greets
+  you and the home view shows. Profile and the rest move there later.
+- The voice view has one ✕ at its top right, no – or □: it quits Go Farther at once (the voice and Coder), with no question.
+
 ## 2026-12-19: Voice mode's menu rearranged (your new layout)
 
 The menu on the left is now, from the top: the eye, one Voice icon (the sound-wave icon, a voice icon, not a settings one),
