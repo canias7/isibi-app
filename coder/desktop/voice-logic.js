@@ -372,6 +372,15 @@
    * page's read of the turn the voice's message started (voiceText) or of the last turn. null when the voice's message is
    * not in the chat yet (`found: false`: an earlier turn ended; the voice's own turn reports when it ends).
    */
+  /** Several of the voice's own turns that ended together, as one report: each asked with its answer (an answer shared by two
+   *  messages, one turn, once). null for none. */
+  function mergeReports(list) {
+    const xs = (Array.isArray(list) ? list : []).filter(Boolean);
+    if (xs.length <= 1) return xs[0] || null;
+    const seen = new Set(), parts = [];
+    for (const x of xs) { const a = String(x.answer || "").trim(); const k = a || "\u0000" + parts.length; if (seen.has(k)) continue; seen.add(k); parts.push((x.asked ? "For \"" + String(x.asked).slice(0, 200) + "\": " : "") + (a || "(no words)")); }
+    return { ...xs[xs.length - 1], asked: xs.map((x) => x.asked).filter(Boolean).join(" / ").slice(0, 300), answer: parts.join("\n\n").slice(0, REPORT_CHARS), ...(xs.some((x) => x.stopped) ? { stopped: true } : {}) };
+  }
   function ownReport(line, r, voiceText = "") {
     if (!line) return null;
     if (voiceText && r && r.found === false) return null;
@@ -600,5 +609,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

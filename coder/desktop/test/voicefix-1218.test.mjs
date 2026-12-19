@@ -170,3 +170,19 @@ test("VF-esc while the voice uses the screen, Esc twice stops that, never the vo
   const m = readFileSync(join(here, "..", "main.js"), "utf8");
   assert.match(m, /onEscape: \(\) => \{ const h = compCtl && compCtl\.holder\(\); if \(h && h\.who === "voice"\) return; if \(voiceOpen\) voiceClose\(\); \},/);
 });
+
+test("VF-both every message the voice sent gets its result told (live test 2026-12-18: 'apples' then 'bananas' told only bananas)", () => {
+  const L = require("../voice-logic.js");
+  const one = L.mergeReports([{ kind: "answer", chat: "c", asked: "sleep 15; echo apples", answer: "It printed apples." }]);
+  assert.equal(one.answer, "It printed apples.");
+  const both = L.mergeReports([{ kind: "answer", chat: "c", asked: "echo apples", answer: "It printed apples." }, { kind: "answer", chat: "c", asked: "echo bananas", answer: "It printed bananas." }]);
+  assert.match(both.answer, /apples[\s\S]*bananas/); assert.match(both.asked, /apples \/ echo bananas/);
+  const same = L.mergeReports([{ kind: "answer", asked: "a", answer: "Did both." }, { kind: "answer", asked: "b", answer: "Did both." }]);
+  assert.equal((same.answer.match(/Did both/g) || []).length, 1, "one turn's answer once");
+  assert.equal(L.mergeReports([]), null);
+  const m = readFileSync(join(here, "..", "main.js"), "utf8");
+  assert.match(m, /const voiceSentAdd = \(chat, text\) => \{ const l = \(voiceSent\.get\(chat\) \|\| \[\]\)\.concat/);
+  assert.match(m, /for \(const t of pend\) \{ const o = VL\.ownReport\(line, await read\(t\), t\); if \(o\) found\.push\(o\); else left\.push\(t\); \}/);
+  const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
+  assert.match(o, /function newsOf\(news\) \{ const xs = news\.filter\(\(r\) => r && r\.kind === "answer"\); return xs\.length === news\.length \? L\.mergeReports\(xs\) : news\[news\.length - 1\]; \}/);
+});
