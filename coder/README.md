@@ -4225,6 +4225,7 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `CODER_GITHUB_APP_PRIVATE_KEY` | acting as the GitHub App (required) |
 | `CODER_TEST_TOKEN_SEED` | optional (2026-12-18): the test copies' token key is made from it instead of the client secret |
 | `CODER_TEST_XAI_API_KEY` | optional (2026-12-18): the test copies' Grok key instead of the live one |
+| `AGENT_SIGNING_KEY` | optional (2026-12-19): signs the agent's code for installed apps; without it the code goes out unsigned, with a warning (see "Signed agent updates") |
 
 The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
 (a tag named main does not pass), and the Worker and its keys are sent with the
@@ -4248,6 +4249,41 @@ summary) so it gets fixed. More than 10 failed files is a real break: nothing
 is run again. A test file that runs for more than 6 minutes is stopped and
 counts as failed (it used to hold the whole run). The tests' screenshots go to a temp folder; only
 `UPDATE_SCREENS=1` writes them into `docs/screens` (`test/shots.mjs`).
+
+## Signed agent updates (2026-12-19)
+
+Each deploy also sends the agent's code to installed desktop apps (`make-agent-bundle.mjs` makes it,
+`desktop/agent-ota.js` installs it). Like Claude Code's releases, it is signed: the deploy signs the manifest (the
+bundle's version, file name, SHA-256 and size; `desktop/agent-signing-key.js` has the exact text) with an Ed25519
+private key that exists only as the GitHub secret `AGENT_SIGNING_KEY`. The app carries the matching public key in
+`desktop/agent-signing-key.js` and checks the signature before it downloads or saves anything. No signature or a wrong
+one: the update is refused, the agent already on the computer keeps running, and the app logs one line ("Coder: refused
+an agent update from the site ..."). A version installed before the app had the key is not run once it has it; the
+packed copy runs until a signed update is installed.
+
+Until the key is made, `AGENT_PUBLIC_KEY` is empty and updates work as before (hash and size only), and the deploy makes
+the bundle unsigned with a warning instead of failing. Once the public key is in the app, a deploy whose secret doesn't
+match it stops with an error (those apps would refuse the update).
+
+**Making the key (the owner, once).** The **make signing key** button (`.github/workflows/make-signing-key.yml`) makes
+the key pair inside the run and saves the private half straight into the secret; only the public half is shown. Nobody
+sees the private half, and it is never a download: this repository is public, and a public repository's run downloads
+can be fetched by anyone signed in to GitHub. GitHub's own token for a run can't save secrets, so the run uses a
+short-lived token you make for it:
+
+1. On GitHub: your picture, **Settings**, **Developer settings**, **Personal access tokens**, **Fine-grained tokens**,
+   **Generate new token**. Name: "signing key". Expiration: tomorrow. Repository access: **Only select repositories**,
+   this repository. Permissions: **Secrets**, **Read and write**. Generate, and copy it.
+2. In this repository: **Settings**, **Secrets and variables**, **Actions**, **New repository secret**. Name
+   `AGENT_KEY_WRITER`, paste the token, save.
+3. **Actions**, **make signing key**, **Run workflow** (leave the box empty).
+4. Open the finished run. Its summary shows the public key: copy it and send it to Claude, who puts it into
+   `desktop/agent-signing-key.js`. From the next deploy on, the agent's code is signed.
+5. Delete the secret `AGENT_KEY_WRITER`, and the token itself (step 1's page).
+6. The next desktop build carries the key. Apps from before it keep installing updates the old way until they update.
+
+The run refuses to replace a key that is already there unless its box says REPLACE (apps with the old public key would
+refuse every update until they get the new one). Tests: `desktop/test/agent-signing.test.mjs` (SIG1-SIG9).
 
 ## Desktop downloads (2026-12-10)
 
