@@ -60,7 +60,7 @@ import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWo
 import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
 import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews, AFK_MS, afkNote } from "./coder-askuser.mjs";
-import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS } from "./coder-webfetch.mjs";
+import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE } from "./coder-webfetch.mjs";
 import { withMcpServer, guardBlock, autoIgnoresAllow, withoutAllow, hookScriptPaths } from "./coder-hooks.mjs";
 // (Claude Code's tool search in Coder's chats, its ToolSearch as tool_search: coder-toolsearch.mjs. 2026-11-14.)
 import { TOOL_SEARCH, TOOL_SEARCH_TOOL, isDeferred, decideToolSearch, toolSearchRecord, requestTools, upfrontTools, upfrontRecord, entryName, sameTools, announcement, runToolSearch, notLoadedHint, toolSearchAnswer, stillListed, retracts, isMcpName, mcpParts, mcpDescMaxOf, XAI_TOOLS_MAX, TOOL_SEARCH_CATALOG_MAX, lockTools, heldBackRefusal } from "./coder-toolsearch.mjs";
@@ -84,7 +84,7 @@ import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool, TABS_MAX as CHROME_TABS_MAX, PANE_TABS_MAX } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -2832,7 +2832,7 @@ export async function readPage(deps, { model = "", effort = "", prompt = "", con
  */
 /** (The chat's pages that failed moments ago, Claude Code 2.1.300's; coder-webfetch.mjs failureMemory.) */
 export const fetchFailures = failureMemory();
-export async function webFetchRun(deps, { model = "", effort = "", args = {}, chat = "", settings = {}, execS = 0, now = Date.now, rawChars = 0, artifactVersion = null } = {}) {
+export async function webFetchRun(deps, { model = "", effort = "", args = {}, chat = "", settings = {}, execS = 0, now = Date.now, rawChars = 0, artifactVersion = null, allowDomains = [] } = {}) {
   const t0 = now();
   const url = String(args.url ?? ""), prompt = String(args.prompt ?? ""), offset = Number.isSafeInteger(args.offset) && args.offset > 0 ? args.offset : 0;
   // A CLAUDE.AI SHARED CHAT: answered without fetching, in Claude Code's words (coder-webfetch.mjs's sharedChat).
@@ -2840,6 +2840,11 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   if (share) { const text = sharedChatText(share); return { code: 0, out: text, facts: { bytes: Buffer.byteLength(text), code: 0, codeText: NOT_FETCHED, result: text, durationMs: now() - t0, url } }; }
   // (AN INVITE LINK to a Coder page, 2026-12-07: not fetched, never accepted; coder-resources.mjs INVITE_LINK_TEXT.)
   if (artifactInviteOf(url)) return { code: 0, out: INVITE_LINK_TEXT, facts: { bytes: Buffer.byteLength(INVITE_LINK_TEXT), code: 0, codeText: NOT_FETCHED, result: INVITE_LINK_TEXT, durationMs: now() - t0, url } };
+  // (A SITE ON THE BLOCKED LIST, 2026-12-19: refused before the cache or the network, unless the person's own
+  // WebFetch(domain:…) allow rule names it; the tools script checks each redirect too. coder-webfetch.mjs blockedFetchHost.)
+  let askedHost = "";
+  try { askedHost = new URL(url).hostname.toLowerCase(); } catch { askedHost = ""; }
+  if (askedHost && blockedFetchHost(askedHost, allowDomains)) return { code: 1, out: "error: " + BLOCKED_SITE(askedHost.replace(/^\[|\]$/g, "")) };
   const deadlineMs = Number.isFinite(settings.deadlineMs) ? settings.deadlineMs : WEBFETCH_DEADLINE_MS;
   const ttl = Number.isFinite(settings.cacheTtlMs) && settings.cacheTtlMs > 0 ? settings.cacheTtlMs : WEBFETCH_CACHE_TTL_MS;
   const key = String(chat) + "\n" + url;
@@ -2850,7 +2855,7 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   // (CODER'S OWN GUIDE, from the copy on this machine: the chat's network may not allow gofarther.dev. coder-agents.mjs.)
   if (!page) { const docs = coderDocsFor(url); if (docs) page = { content: docs, bytes: Buffer.byteLength(docs), code: 200, codeText: "OK", contentType: "text/plain", binary: false }; }
   if (!page) {
-    const b64 = Buffer.from(JSON.stringify({ tool: "web_fetch", args: { url, deadline_ms: deadlineMs, ...(Number.isFinite(settings.silenceMs) ? { silence_ms: settings.silenceMs } : {}) } })).toString("base64");
+    const b64 = Buffer.from(JSON.stringify({ tool: "web_fetch", args: { url, deadline_ms: deadlineMs, ...(allowDomains.length ? { allow_domains: allowDomains } : {}), ...(Number.isFinite(settings.silenceMs) ? { silence_ms: settings.silenceMs } : {}) } })).toString("base64");
     let r;
     try { r = await deps.exec({ command: TOOLS_CMD + " " + b64, timeoutS: Math.min(TIMER_MAX_S, execS > 0 ? execS : Math.ceil(deadlineMs / 1000) + 30), tool: true, here: true }); }
     catch (e) { r = { code: -1, output: "error: the tool could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
@@ -7381,7 +7386,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     };
     // (A page fetch, Claude Code's WebFetch its own way: webFetchRun; the tools script's time: the fetch's deadline and a little
     // more; with no deadline, the job's time left.)
-    const fetchRun = (args) => webFetchRun(deps, { model, effort, args, chat: webCacheKey, settings: webFetch, ...(subagent && subagent.type === "web-fetch" ? { rawChars: WEB_FETCH_AGENT_CHARS } : {}), artifactVersion: (id) => artifactsSeen.get(id), execS: Math.min(TIMER_MAX_S, webFetch.deadlineMs > 0 ? Math.ceil(webFetch.deadlineMs / 1000) + 30 : Math.max(60, Math.ceil((maxMs - (now() - started)) / 1000))) });
+    const fetchRun = (args) => webFetchRun(deps, { model, effort, args, chat: webCacheKey, settings: webFetch, allowDomains: fetchAllowDomains(ownRules), ...(subagent && subagent.type === "web-fetch" ? { rawChars: WEB_FETCH_AGENT_CHARS } : {}), artifactVersion: (id) => artifactsSeen.get(id), execS: Math.min(TIMER_MAX_S, webFetch.deadlineMs > 0 ? Math.ceil(webFetch.deadlineMs / 1000) + 30 : Math.max(60, Math.ceil((maxMs - (now() - started)) / 1000))) });
     // A REPLY'S CALLS IN CLAUDE CODE'S GROUPS (coder-parallel.mjs; recheck 2's S3 and W3, the owner, 2026-11-14: "yes pls all
     // of that"): Coder's consecutive calls of Claude Code's concurrency-safe tools (read, grep, glob, lsp, web_fetch,
     // web_search, a command that only reads, a connector's read-only tool, and the others it marks so) go together, and any
