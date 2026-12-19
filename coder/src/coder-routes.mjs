@@ -170,6 +170,10 @@ export function prefsOf(saved) {
     // ("Largest connector answer before saving to a file", in tokens: the reference app's MAX_MCP_OUTPUT_TOKENS, default
     // 25,000; CODER_MAX_MCP_OUTPUT_TOKENS on the computer still wins. Owner, 2026-12-09.)
     mcpOutputTokens: Number.isInteger(Number(s.mcpOutputTokens)) && Number(s.mcpOutputTokens) >= 1000 ? Math.min(Number(s.mcpOutputTokens), 1000000) : 25000,
+    // ("Keep chats for", owner-approved 2026-12-19; Claude Code's cleanupPeriodDays, 30 days by default): 7, 30, 90 or 365
+    // days, or "forever". `keepChatsAsked`: the first-time notice was answered (src/coder-retention.mjs).
+    keepChats: keepChatsOf(s),
+    keepChatsAsked: keepChatsAskedOf(s),
   };
 }
 /** The loop brake's default and largest value (container/coder-chatmsg.mjs STREAK_MAX, SEND_MAX_MAX). */
@@ -222,7 +226,9 @@ export function prefsChange(saved, body) {
   if ("mcpOutputTokens" in b && !(Number.isInteger(b.mcpOutputTokens) && b.mcpOutputTokens >= 1000 && b.mcpOutputTokens <= 1000000)) return { error: "The largest connector answer is a whole number of tokens from 1,000 to 1,000,000." };
   if ("computer" in b && (!b.computer || typeof b.computer !== "object" || Array.isArray(b.computer) || !COMPUTER_MODES.includes(b.computer.mode) || ("apps" in b.computer && !Array.isArray(b.computer.apps)) || ("blocked" in b.computer && !Array.isArray(b.computer.blocked)))) return { error: "Computer control is none, limited or full, with lists of apps." };
   if ("instructionFiles" in b && !INSTRUCTION_FILE_VALUES.includes(b.instructionFiles)) return { error: "Project instructions is one of " + INSTRUCTION_FILE_VALUES.join(", ") + "." };
-  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, hookScriptCheck: "hookScriptCheck" in b ? b.hookScriptCheck : now.hookScriptCheck, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, useAutoModeDuringPlan: "useAutoModeDuringPlan" in b ? b.useAutoModeDuringPlan : now.useAutoModeDuringPlan, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens, computer: "computer" in b ? computerPref({ ...now.computer, ...b.computer }) : now.computer }, ...(warnings.length ? { warnings } : {}) };
+  if ("keepChats" in b && !KEEP_CHATS.includes(b.keepChats)) return { error: "Keep chats for is 7, 30, 90 or 365 days, or forever." };
+  if ("keepChatsAsked" in b && b.keepChatsAsked !== true) return { error: "The notice about old chats can only be answered." };
+  return { prefs: { keepChats: "keepChats" in b ? b.keepChats : now.keepChats, keepChatsAsked: "keepChatsAsked" in b ? true : now.keepChatsAsked,  instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, hookScriptCheck: "hookScriptCheck" in b ? b.hookScriptCheck : now.hookScriptCheck, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, useAutoModeDuringPlan: "useAutoModeDuringPlan" in b ? b.useAutoModeDuringPlan : now.useAutoModeDuringPlan, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens, computer: "computer" in b ? computerPref({ ...now.computer, ...b.computer }) : now.computer }, ...(warnings.length ? { warnings } : {}) };
 }
 /** What Coder's machine is given of them with each message. */
 /** The account's choices a local turn is given (local-setup; container/coder-local.mjs ACCOUNT_PREFS): no autoMemoryOff since 2026-12-16. */
@@ -268,6 +274,7 @@ import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
 import { localChatMeta, saveLocalTurn, localTurnMeta, LOCAL_REFUSED, livesOn } from "./coder-local.mjs";
+import { KEEP_CHATS, keepChatsOf, keepChatsAskedOf, sweepOldChats, chatPins, pinIds } from "./coder-retention.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
 import { handlePluginRoutes, sharedGuide, ownerSkills, ownerPluginParts, readCardStates, autoUpdatePlugins, feedbackOff } from "./coder-plugins.mjs";
@@ -948,6 +955,22 @@ export async function dropBranchRecords(bucket, uid, id, meta) {
     if (rec && rec.uid === uid && rec.id === id) { await bucket.delete(k); n++; }
   }
   return n;
+}
+
+/**
+ * ONE OLD CHAT'S RECORDS, DELETED BY "KEEP CHATS FOR" (2026-12-19, src/coder-retention.mjs): what the row's Delete removes for
+ * a local chat that is not working (no job to stop, no machine, nothing to push): its record, steps, conversation, queue and
+ * parked card, its live steps and pictures, its branch records and its shared link. Nothing outside the chat's own keys.
+ */
+export async function dropChatRecords(bucket, uid, id, meta) {
+  if (typeof bucket.delete !== "function") throw new Error("no delete");
+  for (const k of ["messages.json", "events.json", "queue.json", "parked.json", "hide.json"]) await bucket.delete(keyOf(uid, id, k)).catch(() => {});
+  await dropLive(bucket, uid, id).catch(() => {});
+  await dropPics(bucket, uid, id).catch(() => {});
+  await dropBranchRecords(bucket, uid, id, meta).catch(() => {});
+  if (meta && meta.visibility === "public") { const sh = await getJson(bucket, sharedKey(id), null).catch(() => null); if (sh && sh.uid === uid) await bucket.delete(sharedKey(id)).catch(() => {}); }
+  // (The record last: a delete cut off halfway leaves a chat that is still listed, and the next read finishes it.)
+  await bucket.delete(keyOf(uid, id, "meta.json"));
 }
 
 /** A CHAT IN THE LIST (2026-11-05, the owner: "each coder can have its own session"): each
@@ -2161,7 +2184,19 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts.length === 1) {
     let index = await listChats(bucket, uid);
     if (request.method === "GET") index = await sweepEmptyChats(bucket, uid, index, deps).catch(() => index);
-    if (request.method === "GET") return json({ ok: true, projects: index, ...(deps.cloudPaused === true ? { cloudPaused: true } : {}) });
+    // KEEP CHATS FOR (2026-12-19, src/coder-retention.mjs): chats quiet longer than the account's choice go as the list is
+    // read; until the first-time notice is answered, only how many would go is said. `pinned` and `dev`: this device's pins.
+    let retention = null;
+    if (request.method === "GET") {
+      try {
+        const saved = await getJson(bucket, settingsKey(uid), {});
+        const pinned = await chatPins(bucket, uid, { dev: String(url.searchParams.get("dev") || ""), ids: url.searchParams.has("pinned") ? pinIds(url.searchParams.get("pinned")) : null });
+        const r = await sweepOldChats(bucket, uid, index, { saved, pinned, readMeta: (id) => getJson(bucket, keyOf(uid, id, "meta.json"), null), drop: (id, meta) => dropChatRecords(bucket, uid, id, meta) });
+        index = r.list;
+        retention = { keep: r.keep, asked: r.asked, pending: r.pending, deleted: r.deleted };
+      } catch { retention = null; }
+    }
+    if (request.method === "GET") return json({ ok: true, projects: index, ...(retention ? { retention } : {}), ...(deps.cloudPaused === true ? { cloudPaused: true } : {}) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     // A LOCAL CHAT (2026-11-30, local mode phase 2; src/coder-local.mjs): it runs in a folder on the person's computer, in

@@ -283,7 +283,8 @@ test("CD87 (2026-11-15: a code we email, no password; the audit of 2026-11-06) t
   assert.match(v.proof, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(v.proof, await proofFor(env, sessionIdOf(v.session.access_token)));
   // THE PROOF OPENS CODER'S ROUTES, for that session.
-  assert.deepEqual(await coder(env, sb, "projects", v.session.access_token, v.proof), { status: 200, data: { ok: true, projects: [] } });
+  // (The list also says the account's Keep chats for setting since 2026-12-19: retention-1219.test.mjs.)
+  assert.deepEqual(await coder(env, sb, "projects", v.session.access_token, v.proof), { status: 200, data: { ok: true, projects: [], retention: { keep: 30, asked: false, pending: 0, deleted: [] } } });
   assert.equal((await coder(env, sb, "settings", v.session.access_token, v.proof)).status, 200);
   assert.deepEqual((await authUser(new Request("https://x/", { headers: { Authorization: "Bearer " + v.session.access_token, "x-coder-proof": v.proof } }), env, { fetchFn: sb.fetchFn })), { id: "u1", email: "me@example.com" });
   // NO PROOF KEY: no sign-in at all, and Supabase is not even asked (fail closed).

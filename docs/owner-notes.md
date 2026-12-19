@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Chats are deleted after a time you pick (Keep chats for)
+
+New in Settings, General, under Chats: **Keep chats for**, with 7 days, 30 days (the default), 90 days, 1 year and Forever.
+It is the same idea as Claude Code's cleanupPeriodDays (its chats on the computer are deleted after 30 days unless you change
+it). A chat with no activity for longer than your choice is deleted on your account and its own files on the computer (plans,
+rewind checkpoints, background output) go too. Never deleted: a chat that is working or waiting for your answer, a pinned chat,
+your settings, memory, rules, connectors, plugins, schedules and pages, and your files in a chat's folder. Forever never deletes.
+It runs when Coder opens (and when the chat list reloads); no timer was added back to the Worker.
+The first time it would delete anything, nothing happens on its own: a notice says how many chats are older than the limit,
+with "Delete them" or "Keep them (set to Forever)". Closing it deletes nothing and it comes back next time.
+Tests KC1-KC9 and CR1-CR3 (fake storage and a fake home folder; nothing real deleted). Screenshots: the setting, its menu,
+and the notice. Not yet tried live in the browser or the desktop app.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when

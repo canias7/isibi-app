@@ -77,6 +77,9 @@
       <a class="dc-sub" href="#style-pick">Choosing a style</a>
       <a class="dc-sub" href="#style-files">Your own styles</a>
       <a class="dc-sub" href="#btw-fork">Side questions with /btw</a>
+      <a href="#keep-chats">Keeping chats</a>
+      <a class="dc-sub" href="#keep-what">What is deleted, and what never is</a>
+      <a class="dc-sub" href="#keep-first">The first time</a>
       <a href="#scheduled">Scheduled tasks</a>
       <a class="dc-sub" href="#st-ask">Asking Coder</a>
       <a class="dc-sub" href="#st-options">A task's options</a>
@@ -470,6 +473,25 @@
         <ul>
           <li><b>Ctrl+O</b> switches between <b>Normal</b> and <b>Verbose</b>, which shows every step in full. Your choice stays for every chat, and after the app restarts.</li>
           <li><code>/debug</code> turns on a log for that chat, on this computer: <code>~/.coder/debug/&lt;chat&gt;.txt</code>. It has each turn's model requests, steps, errors and connector failures, never secrets or your messages. A long log continues in a new file, and only the 40 newest logs are kept. Delete the file to turn it off.</li>
+        </ul>
+      </section>
+
+      <section id="keep-chats">
+        <h2>Keeping chats</h2>
+        <p class="dc-lead">Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, General, <b>Keep chats for</b>: 7 days, 30 days (the default), 90 days, 1 year or Forever.</p>
+
+        <h3 id="keep-what">What is deleted, and what never is</h3>
+        <ul>
+          <li>A chat whose last message or step is older than your choice is deleted: its messages and steps on your Coder account, and its own files on your computer (its plans, its checkpoints for rewinding, its background output and helpers' records, in <code>~/.coder/projects/</code>). It is the same as deleting it from its menu.</li>
+          <li>The check runs each time Coder opens or your chat list is loaded again, and in the desktop app as it starts.</li>
+          <li>Never deleted: a chat that is working, or waiting for your answer or approval; a pinned chat (pinned on any of your devices); your settings, memory, rules, connectors, plugins, schedules and pages; and the files in a chat's folder, which are yours.</li>
+          <li><b>Forever</b> never deletes a chat. You can change the setting at any time; a shorter time applies from the next check.</li>
+        </ul>
+
+        <h3 id="keep-first">The first time</h3>
+        <ul>
+          <li>The first time the setting would delete chats, nothing is deleted on its own. Coder shows a notice saying how many chats are older than your choice, with two buttons: <b>Delete them</b>, or <b>Keep them (set to Forever)</b>.</li>
+          <li>Closing the notice without choosing deletes nothing; it comes back the next time Coder opens.</li>
         </ul>
       </section>
 

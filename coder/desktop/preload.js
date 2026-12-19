@@ -116,6 +116,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     archived: (o) => ipcRenderer.invoke("local:archived", { chat: String((o && o.chat) || ""), archived: !!(o && o.archived) }),
     call: (o) => ipcRenderer.invoke("local:call", { chat: String((o && o.chat) || ""), method: (o && o.method) === "POST" ? "POST" : "GET", path: String((o && o.path) || ""), body: o && o.body && typeof o.body === "object" ? JSON.parse(JSON.stringify(o.body)) : null, token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
     stop: (o) => ipcRenderer.invoke("local:stop", { chat: String((o && o.chat) || "") }),
+    // (Keep chats for, 2026-12-19: the account's setting and its chats, for this computer's own files of old chats; chat-retention.js.)
+    retention: (o) => { const ids = (k) => (Array.isArray(o && o[k]) ? o[k].slice(0, 20000).map((x) => String(x)) : undefined); return ipcRenderer.invoke("local:retention", { keep: o && (o.keep === "forever" ? "forever" : Number(o.keep)), asked: !!(o && o.asked === true), known: ids("known"), deleted: ids("deleted"), pinned: ids("pinned") }); },
     // (A chat's runner has news for an idle chat, a background command or helper that ended: the page starts the turn that
     // tells Coder. 2026-12-03.)
     onWake: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ chat: String((m && m.chat) || "") }); ipcRenderer.on("local:wake", h); return () => ipcRenderer.removeListener("local:wake", h); },

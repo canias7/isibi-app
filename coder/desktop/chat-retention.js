@@ -1,0 +1,113 @@
+// KEEP CHATS FOR, ON THIS COMPUTER (owner-approved, 2026-12-19; the Worker's side is src/coder-retention.mjs). Claude Code's
+// cleanupPeriodDays sweep deletes a session's files on the computer "once they're older than cleanupPeriodDays" (30 days by
+// default) and "doesn't delete the memory files". A local chat keeps these files of its own, in the project's lasting folder
+// ~/.coder/projects/<project>/ (container/coder-local.mjs localDataRoots):
+//   <chat>.earlier.json, <chat>.agents/, <chat>.out/, <chat>.seen/, <chat>.plans/, <chat>.plan.json,
+//   checkpoints/<chat>/, background/<chat>/, git/<chat>.<anything>
+// and /tmp/coder-scratch/<chat>/ (Mac and Linux). Those are what go, and nothing else: never memory/, project.json,
+// worktree-chats.json, ~/.coder/settings.json, CODER.md, rules, plugins, skills, the chat's own folder or a worktree with work in it.
+//
+// The page gives this the account's setting (`keep`, `asked`) and the account's chats as the list said (`known`, every id the
+// server still has), the chats the server just deleted (`deleted`) and this device's pins. A chat's files go:
+//   - at once, when the server says it deleted the chat;
+//   - else when the chat is no longer on the account, its files were last changed before the cutoff, and the person has
+//     answered the first-time notice.
+// Never for a chat with a runner open on this computer (working, or waiting on a question or an approval), or a pinned one.
+// Forever deletes nothing. Kept in userData/chat-retention.json, so the app sweeps again when it starts.
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+
+const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
+const KEEP = [7, 30, 90, 365, "forever"];
+const DAY_MS = 86_400_000;
+/** A chat's own entries in a project's lasting folder: [folder under the project ("" for the project itself), name test]. */
+const OWN = (chat) => [
+  ["", (n) => n === chat + ".earlier.json" || n === chat + ".agents" || n === chat + ".out" || n === chat + ".seen" || n === chat + ".plans" || n === chat + ".plan.json"],
+  ["checkpoints", (n) => n === chat],
+  ["background", (n) => n === chat],
+  ["git", (n) => n === chat || n.startsWith(chat + ".")],
+];
+/** Every chat id that has files in a project's lasting folder. */
+function chatsIn(dir, fsx = fs) {
+  const ids = new Set();
+  const names = (d) => { try { return fsx.readdirSync(d); } catch { return []; } };
+  for (const n of names(dir)) { const m = /^([a-z0-9][a-z0-9-]{2,40})\.(earlier\.json|agents|out|seen|plans|plan\.json)$/.exec(n); if (m) ids.add(m[1]); }
+  for (const n of names(path.join(dir, "checkpoints"))) if (CHAT_ID.test(n)) ids.add(n);
+  for (const n of names(path.join(dir, "background"))) if (CHAT_ID.test(n)) ids.add(n);
+  for (const n of names(path.join(dir, "git"))) { const id = n.split(".")[0]; if (CHAT_ID.test(id)) ids.add(id); }
+  return ids;
+}
+
+function makeChatRetention({ file, home, running = () => [], scratchRoot = process.platform === "win32" ? "" : "/tmp/coder-scratch", now = () => Date.now(), fsx = fs } = {}) {
+  const projects = home ? path.join(home, ".coder", "projects") : "";
+  const read = () => { try { const v = JSON.parse(fsx.readFileSync(file, "utf8")); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
+  const write = (v) => { try { fsx.mkdirSync(path.dirname(file), { recursive: true }); fsx.writeFileSync(file, JSON.stringify(v)); } catch { /* next time */ } };
+  const lst = (p) => { try { return fsx.lstatSync(p); } catch { return null; } };
+  /** The newest change time of an entry and what is directly in it (0 when it is not there). */
+  const lastOf = (p) => {
+    const st = lst(p); if (!st) return 0;
+    let t = st.mtimeMs;
+    if (st.isDirectory()) { let names = []; try { names = fsx.readdirSync(p); } catch { names = []; } for (const n of names) { const s = lst(path.join(p, n)); if (s) t = Math.max(t, s.mtimeMs); } }
+    return t;
+  };
+  /** Each project folder and the paths of one chat's own entries in it. */
+  const projectDirs = () => { if (!projects) return []; let names = []; try { names = fsx.readdirSync(projects); } catch { names = []; } return names.map((n) => path.join(projects, n)).filter((d) => { const s = lst(d); return s && s.isDirectory() && !s.isSymbolicLink(); }); };
+  const entriesOf = (dir, chat) => {
+    const out = [];
+    for (const [sub, test] of OWN(chat)) {
+      const d = sub ? path.join(dir, sub) : dir;
+      let names = []; try { names = fsx.readdirSync(d); } catch { names = []; }
+      for (const n of names) if (test(n)) out.push(path.join(d, n));
+    }
+    return out;
+  };
+  /** Removes one chat's own files everywhere on this computer → how many entries went. */
+  function forgetOne(chat) {
+    if (!CHAT_ID.test(String(chat || ""))) return 0;
+    let n = 0;
+    const rm = (p) => { try { fsx.rmSync(p, { recursive: true, force: true }); n++; } catch { /* left for the next sweep */ } };
+    for (const dir of projectDirs()) for (const p of entriesOf(dir, chat)) rm(p);
+    if (scratchRoot) { const s = path.join(scratchRoot, chat); if (lst(s)) rm(s); }
+    return n;
+  }
+  const busy = () => new Set((typeof running === "function" ? running() : []) || []);
+
+  /**
+   * The page's word: { keep, asked, known: [ids], deleted: [ids], pinned: [ids] }. Saves the setting, then sweeps.
+   * → { keep, asked, forgot: [ids] }.
+   */
+  function apply(o = {}) {
+    const keep = KEEP.includes(o.keep) ? o.keep : 30;
+    const asked = o.asked === true;
+    const ids = (a) => (Array.isArray(a) ? a.map(String).filter((x) => CHAT_ID.test(x)) : []);
+    const s = { keep, asked, pinned: ids(o.pinned).slice(0, 500), at: now() };
+    // (The account's list is kept only when it came: a call without it sweeps nothing by age.)
+    if (Array.isArray(o.known)) s.known = ids(o.known).slice(0, 20000);
+    else if (Array.isArray(read().known)) s.known = read().known;
+    write(s);
+    const forgot = [];
+    const open = busy(), pins = new Set(s.pinned);
+    for (const id of ids(o.deleted)) if (!open.has(id) && !pins.has(id) && forgetOne(id) > 0) forgot.push(id);
+    forgot.push(...sweep().forgot);
+    return { keep, asked, forgot };
+  }
+  /** The age sweep, with the last setting the page gave (also as the app starts). → { forgot: [ids] }. */
+  function sweep() {
+    const s = read(), forgot = [];
+    if (!KEEP.includes(s.keep) || s.keep === "forever" || s.asked !== true || !Array.isArray(s.known)) return { forgot };
+    const cutoff = now() - s.keep * DAY_MS, known = new Set(s.known), pins = new Set(Array.isArray(s.pinned) ? s.pinned : []), open = busy();
+    const all = new Map();
+    for (const dir of projectDirs()) for (const id of chatsIn(dir, fsx)) { const t = Math.max(...entriesOf(dir, id).map(lastOf), 0); all.set(id, Math.max(all.get(id) || 0, t)); }
+    for (const [id, last] of all) {
+      if (known.has(id) || pins.has(id) || open.has(id)) continue;
+      if (!last || last >= cutoff) continue;
+      if (forgetOne(id) > 0) forgot.push(id);
+    }
+    return { forgot };
+  }
+  return { apply, sweep, forgetOne, get: () => { const s = read(); return { keep: KEEP.includes(s.keep) ? s.keep : 30, asked: s.asked === true }; } };
+}
+
+module.exports = { makeChatRetention, chatsIn, KEEP, DAY_MS };

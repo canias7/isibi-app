@@ -103,6 +103,7 @@
       "vendor/**",
       "term-preload.js",
       "envs.js",
+      "chat-retention.js",
       "scheduled.js",
       "awake.js",
       "offline.html",

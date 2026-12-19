@@ -95,6 +95,36 @@ What moved out, and where the old addresses lead (`OLD` in `public/coder.js`):
 The sidebar: New chat, the chats, Pages, Schedule, Plugins (one item; its page has two tabs, Skills and Connectors,
 `HUB_TABS` in `public/coder-plugins.js`) and Memory. Tests: `test/settings-screen-1211.test.mjs`.
 
+## Keep chats for: chats deleted after a time (2026-12-19)
+
+Like Claude Code's `cleanupPeriodDays` (transcripts deleted after 30 days by default, memory never). Settings, General,
+**Keep chats for**: 7, 30 (default), 90 or 365 days, or Forever, saved on the account as `keepChats` in
+`coder/<uid>/settings.json` (`prefsOf`, `prefsChange`).
+
+- **Where it runs.** On the Worker, each time the chat list is read (`GET /api/coder/projects`, `src/coder-retention.mjs`
+  `sweepOldChats`): every start of the page or the desktop app, and the list's refreshes. No cron: the Worker's timer was
+  taken off on purpose (`wrangler.jsonc`, `"crons": []`), and the list is read at every start anyway, as Claude Code sweeps
+  at startup.
+- **What goes.** A local chat whose record's `at` (its last activity) is older than the cutoff: its record, steps,
+  conversation, queue, parked card, live steps, pictures, branch records and shared link (`dropChatRecords`). Each candidate's
+  record is read again and checked again first.
+- **What never goes.** A chat that is running or starting, waiting on a question or an approval (`waiting`, `turnOpen`,
+  `pending`, a parked card), a pinned chat, Gloopy, the paused cloud chats (they have their own button), and nothing outside a
+  chat's own keys: settings, memory, rules, connectors, plugins, schedules, pages.
+- **Pins.** The page keeps pins per browser (`gf_pinned`); it sends them with the list (`?dev=<random id>&pinned=<ids>`), and
+  the Worker keeps each device's last list in `coder/<uid>/chat-pins.json`. A chat pinned on any device is kept.
+- **The first time.** Until the person answers once (`keepChatsAsked`), nothing is deleted: the list's `retention.pending`
+  says how many chats would go and the page shows "Delete old chats?" with **Delete them** or **Keep them (set to
+  Forever)**. Closing it answers nothing.
+- **On the computer.** The page gives the desktop app the setting and the account's list after each list
+  (`local:retention`, `desktop/chat-retention.js`). The app removes a deleted chat's own files in `~/.coder/projects/<project>/`
+  (`<chat>.earlier.json`, `.agents/`, `.out/`, `.seen/`, `.plans/`, `.plan.json`, `checkpoints/<chat>/`, `background/<chat>/`,
+  `git/<chat>.*`) and `/tmp/coder-scratch/<chat>/`, at once for the chats the Worker just deleted, and at each start for chats
+  no longer on the account whose files are older than the cutoff. Never a chat with a runner open, a pinned one, memory,
+  `project.json`, settings, rules, plugins, the chat's folder or a worktree.
+- Tests: `test/retention-1219.test.mjs` (`RETENTION_SHOTS=<folder>` saves the screenshots),
+  `desktop/test/chat-retention-1219.test.mjs`.
+
 ## How it works
 
 Now (local only, since 2026-12-03):

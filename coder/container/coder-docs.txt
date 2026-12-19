@@ -431,6 +431,26 @@ An output style changes how Coder talks to you. Default is Coder as it always is
 
 - /debug turns on a log for that chat, on this computer: ~/.coder/debug/<chat>.txt. It has each turn's model requests, steps, errors and connector failures, never secrets or your messages. A long log continues in a new file, and only the 40 newest logs are kept. Delete the file to turn it off.
 
+## Keeping chats
+
+Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, General, Keep chats for: 7 days, 30 days (the default), 90 days, 1 year or Forever.
+
+### What is deleted, and what never is
+
+- A chat whose last message or step is older than your choice is deleted: its messages and steps on your Coder account, and its own files on your computer (its plans, its checkpoints for rewinding, its background output and helpers' records, in ~/.coder/projects/). It is the same as deleting it from its menu.
+
+- The check runs each time Coder opens or your chat list is loaded again, and in the desktop app as it starts.
+
+- Never deleted: a chat that is working, or waiting for your answer or approval; a pinned chat (pinned on any of your devices); your settings, memory, rules, connectors, plugins, schedules and pages; and the files in a chat's folder, which are yours.
+
+- Forever never deletes a chat. You can change the setting at any time; a shorter time applies from the next check.
+
+### The first time
+
+- The first time the setting would delete chats, nothing is deleted on its own. Coder shows a notice saying how many chats are older than your choice, with two buttons: Delete them, or Keep them (set to Forever).
+
+- Closing the notice without choosing deletes nothing; it comes back the next time Coder opens.
+
 ## Scheduled tasks
 
 The Schedule page's tasks start a new chat in a folder on this computer, on a schedule, once at a set time, or when you click Run now. They run only while the desktop app is open and the computer is awake.

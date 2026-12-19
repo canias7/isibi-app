@@ -279,6 +279,12 @@ ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o &&
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
 ipcMain.handle("local:stop", allowed((o) => loc().stop(o || {})));
+// KEEP CHATS FOR, ON THIS COMPUTER (2026-12-19; chat-retention.js): the page gives the account's setting and its list of chats
+// after each list it reads; old chats' own files in ~/.coder/projects go, never one with a runner open. Swept again at each start.
+let retainCtl = null;
+const retain = () => retainCtl || (retainCtl = require("./chat-retention.js").makeChatRetention({ file: path.join(app.getPath("userData"), "chat-retention.json"), home: os.homedir(), running: () => (localRun ? localRun.running() : []) }));
+ipcMain.handle("local:retention", allowed((o) => retain().apply(o && typeof o === "object" ? o : {})));
+app.whenReady().then(() => { try { retain().sweep(); } catch { /* next start */ } });
 // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03; desk.js, browser-pane.js): "Open in" (Terminal,
 // Finder / Explorer, an editor found here), the terminal pane (node-pty, a tab per terminal, each can pop out into its own
 // window and dock back), and the Browser pane (a web view inside this window, where the page draws it: .claude/launch.json's

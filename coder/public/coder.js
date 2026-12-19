@@ -491,7 +491,7 @@
     if (!S.projectsFailed || S.projectsRetrying) return false;
     S.projectsRetrying = true; drawSide();
     let p = null;
-    try { [p] = await Promise.all([call('/projects'), hereEnsure()]); } catch (er) { p = null; } finally { S.projectsRetrying = false; }
+    try { [p] = await Promise.all([call(projectsPath()), hereEnsure()]); } catch (er) { p = null; } finally { S.projectsRetrying = false; }
     if (!(p && p.status === 200 && p.data && Array.isArray(p.data.projects))) { drawSide(); projectsRetrySoon(typeof n === 'number' ? n : PROJECTS_RETRY_MS.length); return false; }
     clearTimeout(S.projectsRetryTimer);
     S.projectsFailed = false;
@@ -500,15 +500,82 @@
     S.projects = [...(S.projects || []).filter((x) => !got.has(x.id) && !notHere(x)), ...mine];
     S.cloudPaused = !!p.data.cloudPaused;
     drawSide();
+    retentionAfter(p.data);
     if (DESKTOP_LOCAL && !PANE) ltReattachAll().catch(() => {});
     return true;
+  }
+  // KEEP CHATS FOR (owner-approved, 2026-12-19; src/coder-retention.mjs, desktop/chat-retention.js). The chat list is asked
+  // with this device's pins (a pinned chat is never deleted) and a random id for this browser, so the server keeps each
+  // device's pins apart. Its answer's `retention`: the account's setting, the chats it just deleted, and before the first
+  // answer how many would be deleted (`pending`), which opens the one notice. In the desktop app the setting and the list go
+  // to the app too, which removes the old chats' own files on this computer.
+  function retentionDev() {
+    let d = devGet('gf_dev');
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(d)) { try { d = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } devSet('gf_dev', d); if (devGet('gf_dev') !== d) return ''; }
+    return d;
+  }
+  function projectsPath() {
+    const dev = retentionDev();
+    return dev ? '/projects?dev=' + encodeURIComponent(dev) + '&pinned=' + encodeURIComponent(pinnedIds().join(',')) : '/projects';
+  }
+  const KEEP_CHATS_WORDS = { 7: '7 days', 30: '30 days', 90: '90 days', 365: '1 year', forever: 'Forever' };
+  function retentionDesktop(ret, all) {
+    if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.retention !== 'function' || !ret) return;
+    Promise.resolve().then(() => DESKTOP_LOCAL.retention({ keep: ret.keep, asked: ret.asked === true, known: Array.isArray(all) ? all.map((x) => x && x.id).filter(Boolean) : undefined, deleted: Array.isArray(ret.deleted) ? ret.deleted : [], pinned: pinnedIds() })).catch(() => null);
+  }
+  function retentionAfter(data) {
+    const ret = data && data.retention;
+    if (!ret || GLOOPY) return;
+    S.keepChats = ret.keep;
+    retentionDesktop(ret, data.projects);
+    const gone = Array.isArray(ret.deleted) ? ret.deleted : [];
+    if (gone.length) {
+      S.projects = (S.projects || []).filter((x) => !gone.includes(x.id));
+      if (S.project && gone.includes(S.project.id) && !S.running) { stopPoll(); S.project = null; showPicker('new'); }
+    }
+    if (Number(ret.pending) > 0 && !ret.asked && !S.retentionAsking && !S.retentionLater && !PANE) retentionAsk(ret);
+  }
+  /** The first-time notice: how many chats would go. Nothing is deleted until one of its buttons is clicked. */
+  async function retentionAsk(ret) {
+    S.retentionAsking = true;
+    const n = Number(ret.pending) || 0, span = KEEP_CHATS_WORDS[ret.keep] || (ret.keep + ' days');
+    const pick = await askChoice('Delete old chats?', 'Coder now deletes chats with no activity for ' + span.toLowerCase() + ' (you can change this in Settings, General, Keep chats for). ' + n + ' chat' + (n === 1 ? ' is' : 's are') + ' older than that and would be deleted, here and on this computer. Nothing is deleted until you choose.', 'Delete them', 'Keep them (set to Forever)');
+    S.retentionAsking = false;
+    // (Closed without a choice: asked again the next time Coder opens, never deleted meanwhile.)
+    if (pick === null) { S.retentionLater = true; return; }
+    const prefs = pick ? { keepChatsAsked: true } : { keepChats: 'forever', keepChatsAsked: true };
+    const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs }) }).catch(() => null);
+    if (!x || x.status !== 200) { S.retentionLater = true; return tellRemoveFailed((x && x.data && x.data.error) || 'Your choice could not be saved. Coder will ask again.'); }
+    refreshProjects();
+  }
+  /** A window with two choices: true (the first, `yes`), false (`no`), or null when it is closed without one. */
+  // (Not one of the windows a navigation closes (SURE_OPEN): it comes as the app starts, while the last chat opens, and stays
+  // until it is answered or closed.)
+  function askChoice(title, text, yes, no) {
+    return new Promise((done) => {
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask cd-keep-ask';
+      const box = document.createElement('div'); box.className = 'cd-sure-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
+      const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
+      const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
+      const row = document.createElement('div'); row.className = 'cd-sure-row';
+      const b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'cd-sure-no'; b2.textContent = no; b2.dataset.keepAsk = 'keep';
+      const b1 = document.createElement('button'); b1.type = 'button'; b1.className = 'cd-sure-yes'; b1.textContent = yes; b1.dataset.keepAsk = 'delete';
+      row.append(b2, b1); box.append(h, p, row); wrap.append(box); document.body.append(wrap);
+      let over = false;
+      const end = (v) => { if (over) return; over = true; document.removeEventListener('keydown', key); wrap.remove(); done(v); };
+      const key = (e) => { if (e.key === 'Escape') end(null); };
+      b2.onclick = () => end(false); b1.onclick = () => end(true);
+      wrap.onclick = (e) => { if (e.target === wrap) end(null); };
+      document.addEventListener('keydown', key); b2.focus();
+    });
   }
   async function refreshProjects() {
     if (GLOOPY || S.refreshingProjects) return;
     S.refreshingProjects = true;
     let r;
-    try { [r] = await Promise.all([call('/projects'), hereEnsure()]); } finally { S.refreshingProjects = false; }
+    try { [r] = await Promise.all([call(projectsPath()), hereEnsure()]); } finally { S.refreshingProjects = false; }
     if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.projects)) return;
+    retentionAfter(r.data);
     const mine = onlyHere(r.data.projects), fresh = new Map(mine.map((x) => [x.id, x]));
     S.projects = S.projects.filter((x) => fresh.has(x.id) || x.removing).map((x) => {
       const f = fresh.get(x.id);
@@ -586,12 +653,14 @@
     if (g.status !== 200) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Coder could not be reached.'; return draw(); }
     S.github = g.data; S.ghAt = Date.now(); S.ghFail = false;
     // NO GITHUB WALL (owner, 2026-12-03, with cloud gone): local chats work from a folder, so GitHub is optional (pull requests).
-    const [p] = await Promise.all([call('/projects'), hereEnsure()]);
+    const [p] = await Promise.all([call(projectsPath()), hereEnsure()]);
     S.projects = onlyHere(p.data && p.data.projects);
     // CLOUD CHATS PAUSED (2026-12-03): the start screen says so, and points to Local mode in the desktop app.
     S.cloudPaused = !!(p.data && p.data.cloudPaused);
     if (S.projects.some((x) => x.status === 'running')) { if (S.projectsTimer) clearTimeout(S.projectsTimer); S.projectsTimer = setTimeout(refreshProjects, 20000); }
     if (DESKTOP_APP) startDesktopWatch();
+    // (Keep chats for, 2026-12-19: the chats it just deleted leave the list; the first-time notice; the desktop app told.)
+    retentionAfter(p.data);
     // (A LIST THAT COULD NOT BE LOADED SAYS SO, the reliability audit 2026-12-13: one failed answer at the start and the
     // sidebar said "No chats yet. Start one with New chat." for good. Now: "Your chats could not be loaded", Try again, and
     // it is asked again by itself after 3, 8 and 20 seconds.)
@@ -1829,6 +1898,8 @@
   // (How often Coder is reminded of its helpers still running, in minutes: on, 10 by default, no off. The owner, 2026-12-07.)
   const CHECKIN_MIN = [[5, '5 min'], [10, '10 min (default)'], [30, '30 min'], [60, '1 hour']];
   // (How long a page watch may stay quiet before it stops: pages A 2026-12-07, src/coder-page-watch.mjs WATCH_IDLE_HOURS.)
+  // (Keep chats for, 2026-12-19: the account's choices; 30 days is the default.)
+  const KEEP_CHATS_OPTS = [[7, '7 days'], [30, '30 days (default)'], [90, '90 days'], [365, '1 year'], ['forever', 'Forever']];
   const PAGE_WATCH_HOURS = [[1, '1 hour'], [3.5, '3.5 hours (default)'], [8, '8 hours'], [24, '1 day']];
   // (The Project instructions values by their short names, as the Worker takes them: or, and, only.)
   const insShort = (v) => (/-and-/.test(v || '') ? 'and' : !v || /-or-/.test(v) ? 'or' : 'only');
@@ -1926,6 +1997,11 @@
         '<div class="cd-set-genpart">' +
         // (FILES OUTSIDE YOUR FOLDERS moved to the Permissions page, Special permissions, 2026-12-15.)
         (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
+        // KEEP CHATS FOR (owner-approved, 2026-12-19): chats with no activity for this long are deleted, on the server and on
+        // this computer; 30 days by default. src/coder-retention.mjs.
+        '<div class="cd-set-head">Chats</div>' +
+        '<label class="cd-set-row" id="cdSetKeepRow"><span><b>Keep chats for</b><br>A chat with no activity for this long is deleted, with its files on your computer. Pinned chats, and chats that are working or waiting for you, are kept. Your settings, memory and plugins are never deleted.</span>' +
+          '<select id="cdSetKeep" aria-label="Keep chats for">' + KEEP_CHATS_OPTS.map(([v, l]) => opt(v, l, String(prefs.keepChats || 30) === String(v))).join('') + '</select></label>' +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
         // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
@@ -2041,6 +2117,7 @@
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
+      $('cdSetKeep').onchange = async (e) => { const v = e.currentTarget.value; await save('keepChats', v === 'forever' ? 'forever' : Number(v)); S.keepChats = prefs.keepChats; refreshProjects(); };
       $('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
       $('cdSetChatSend').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); const v = n >= 1 ? Math.min(n, 100000) : 100; e.currentTarget.value = String(v); save('chatSendMax', v); };
@@ -3516,7 +3593,7 @@
     let seen = S.projects.slice();
     S.deskWatch = setInterval(async () => {
       if (!seen.some((c) => c.status === 'running')) { seen = S.projects.slice(); if (!seen.some((c) => c.status === 'running')) return; }
-      const r = await call('/projects');
+      const r = await call(projectsPath());
       if (r.status !== 200) return;
       const now = onlyHere(r.data.projects).map(entryOf);
       const info = S.pushInfo || { decides: true, actions: true };
