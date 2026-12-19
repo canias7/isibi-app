@@ -9,6 +9,7 @@
  * A command PowerShell cannot parse is never run unasked (Claude Code: "Could not parse command for security analysis").
  * No node imports: Coder's machine (coder-tools.mjs runs pwsh) and its loop (coder-perms.mjs decides) both use it.
  */
+import { winPathKind } from "./coder-winpath.mjs";
 
 /**
  * Claude Code's parse script, word for word: 2.1.325's (from its raw program), which starts with a line break and also says
@@ -372,7 +373,11 @@ export function psProviderWhy(p) {
     if (m.length > 0 && (m[0] === "-" || DASHES.has(m[0]))) { const w = m.indexOf(":", 1); if (w > 0 && (m[0] !== "/" || /^\/[A-Za-z]{1,2}:/.test(m))) m = m.substring(w + 1); }
     m = unescape(m.replace(/`[\r\n]+\s*/g, ""));
     if (PROVIDER.test(m)) return `Command argument '${a}' uses a non-filesystem provider path and requires approval`;
-    if (/^(\\\\|\/\/)[^\\/]/.test(m)) return `Command argument '${a}' contains a UNC path that could trigger network requests`;
+    // (Windows' other spellings, owner 2026-12-19, as Claude Code 2.1.233 and 2.1.234: \\?\UNC\, \\.\UNC\, \??\UNC\, //?/UNC/
+    // and WebDAV's host@SSL forms are UNC paths; any other device path, a drive path behind \\?\ or \??\ among them, asks.)
+    const k = winPathKind(m.replace(/^["']/, "")).kind;
+    if (k === "network") return `Command argument '${a}' contains a UNC path that could trigger network requests`;
+    if (k === "drive" || k === "device") return `Command argument '${a}' uses a Windows device path and requires approval`;
     return "";
   };
   for (const s of (p && p.statements) || []) {

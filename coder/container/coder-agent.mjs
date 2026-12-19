@@ -29,6 +29,7 @@ import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAu
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
+import { winNetworkOrDevice, plainWinPath } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
@@ -279,7 +280,8 @@ export function projectPath(deps, p) {
  */
 export function toolFullPath(deps, p) {
   if (typeof p !== "string") return p;
-  const n = p.trim();
+  // (A device-prefixed drive path is read as the plain drive path, as the tools open it: coder-winpath.mjs, 2026-12-19.)
+  const n = plainWinPath(p.trim());
   const home = deps && typeof deps.home === "string" && deps.home.startsWith("/") ? deps.home.replace(/\/+$/, "") || "/" : "";
   const q = home && (n === "~" || n.startsWith("~/")) ? (n === "~" ? home : home.replace(/\/$/, "") + n.slice(1)) : n || ".";
   return deps && typeof deps.where === "function" ? deps.where(q) : q;
@@ -519,7 +521,8 @@ export function gitFolderPath(p, roots = []) {
   return roots.some((r) => typeof r === "string" && r.startsWith("/") && (p === r.replace(/\/+$/, "") + "/.git" || p.startsWith(r.replace(/\/+$/, "") + "/.git/")));
 }
 export function protectedFile(path) {
-  let parts = String(path || "").replace(/\\/g, "/").split("/").filter((x) => x && x !== ".").map((x) => x.toLowerCase());
+  // (A device-prefixed drive path, \\?\C:\x or \??\C:\x, is the plain drive path: coder-winpath.mjs, 2026-12-19.)
+  let parts = String(plainWinPath(String(path || "")) || "").replace(/\\/g, "/").split("/").filter((x) => x && x !== ".").map((x) => x.toLowerCase());
   // (A WORKTREE'S OWN FILES are not .claude's: the reference's protected paths except ".claude, with a few exceptions, such as:
   // Claude's own git worktrees under .claude/worktrees/". Inside one, its path from its own top is checked as any checkout's:
   // its own .git, .claude or .husky stay protected. Live test 2026-12-02.)
@@ -1011,7 +1014,9 @@ export const outsideTold = (tool, path) => "Coder requested permissions to " + (
  * on macOS and Linux a /net automount path): \\server\share, //server/share or /net/host/... Looking one up can contact the
  * computer it names, so Read, Grep and Glob always ask first.
  */
-export const networkPath = (p) => { const s = String(p ?? "").trim(); return /^[\\/]{2}[^\\/?.][^\\/]*(?:[\\/]|$)/.test(s) || /^\/net\/[^/]+/.test(s); };
+// (Windows' other spellings too, owner 2026-12-19, as Claude Code 2.1.233/2.1.234: the device prefixes \\?\UNC\, \\.\UNC\,
+// \??\UNC\ and //?/UNC/, WebDAV's host@SSL forms, and any device path that is not a drive path; coder-winpath.mjs.)
+export const networkPath = (p) => { const s = String(p ?? "").trim(); return winNetworkOrDevice(s) || /^\/net\/[^/]+/.test(s); };
 /** The value of a read, grep or glob call that names a network path (its path, file path, or a glob's pattern), or "". */
 export const networkPathOf = (tool, args) => { if (!args || typeof args !== "object" || !(tool === "read" || tool === "grep" || tool === "glob")) return ""; for (const v of [args.path, args.file_path, tool === "glob" ? args.pattern : undefined]) if (typeof v === "string" && networkPath(v)) return v.trim(); return ""; };
 /** The card's line for a network path (the outside card, its own words). */

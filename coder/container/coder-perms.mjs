@@ -14,6 +14,7 @@
 // arguments, commands with a list of safe options each (git log, grep, sed …), and a few exact ones; an unquoted glob is
 // allowed only for the commands whose every option only reads.
 import { psRuleMatches, psExactRule, psAllParts } from "./coder-ps.mjs";
+import { winPathKind, deviceDriveMsys } from "./coder-winpath.mjs";
 import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psWriteTargets, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
 import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers } from "./coder-shell.mjs";
 import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
@@ -2119,11 +2120,20 @@ export const LONG_COMMAND_WHY = "Command is longer than 10,000 characters, more 
  * slashes of either kind, then a host name. Each word and redirection target, as written and as read.
  */
 export const BASH_UNC_WHY = "This command names a network path, which can send your Windows credentials to the host it names.";
+// (Windows' other spellings, owner 2026-12-19, as Claude Code 2.1.233 and 2.1.234; coder-winpath.mjs: \\?\UNC\, \\.\UNC\,
+// \??\UNC\ and //?/UNC/ and WebDAV's host@SSL forms are network paths; any other path behind a device prefix, a drive
+// path among them (\\?\C:\x, \??\C:\x), asks too, as one the check can't read as a plain path.)
+export const BASH_DEVICE_WHY = "This command names a Windows device path (one that starts with \\\\?\\, \\\\.\\ or \\??\\), which the permission check can't read as a plain path.";
 export function bashUncWhy(cmds, platform = process.platform) {
   if (platform !== "win32") return "";
-  const unc = (t) => typeof t === "string" && /^["'$]*(\\\\|\/\/)[^\\/\s]/.test(t);
-  for (const c of cmds || []) for (const w of [...(c.words || []), ...(c.redirects || []).map((r) => r.target).filter(Boolean)]) if (unc(w.text) || unc(w.raw)) return BASH_UNC_WHY;
-  return "";
+  const kind = (t) => (typeof t === "string" ? winPathKind(t.replace(/^["'$]*/, "")).kind : "");
+  let device = false;
+  for (const c of cmds || []) for (const w of [...(c.words || []), ...(c.redirects || []).map((r) => r.target).filter(Boolean)]) {
+    const k = [kind(w.text), kind(w.raw)];
+    if (k.includes("network")) return BASH_UNC_WHY;
+    if (k.includes("drive") || k.includes("device")) device = true;
+  }
+  return device ? BASH_DEVICE_WHY : "";
 }
 export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf, platform = process.platform, expand = null } = {}) {
   // (Bash on Always allow with Plan off: its commands run, those that change files inside the working folders too, with no
@@ -3534,10 +3544,10 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
   const exact = psExactRule(cmd);
   // THE COMMAND'S OWN RULE (Claude Code 2.1.322): an allow rule that is exactly this command (no wildcard; case aside)
   // allows it once the checks below have nothing to ask; for a command PowerShell could not read, at once, unless its
-  // first word is a program by path or with a dot, or it names a network (UNC) path.
+  // first word is a program by path or with a dot, or it names a network (UNC) path or a device path (\\??\\ too, 2026-12-19).
   const allow = rulesFor(rules.allow, "PowerShell").filter((x) => !onSetting(x));
   const ownRule = allow.some((r) => typeof r.spec === "string" && !r.spec.includes("*") && r.spec.trim().toLowerCase() === cmd.toLowerCase());
-  if (ownRule && !p.valid && psNameType(cmd.split(/\s+/)[0] || "") !== "application" && !/(\\\\|\/\/)[^\\/\s]/.test(cmd)) return { verdict: "allow", why: "", suggest: null, readOnly: false, covered: true };
+  if (ownRule && !p.valid && psNameType(cmd.split(/\s+/)[0] || "") !== "application" && !/(\\\\|\/\/)[^\\/\s]|\\\?\?[\\/]/.test(cmd)) return { verdict: "allow", why: "", suggest: null, readOnly: false, covered: true };
   // (Only a rule short enough to be kept, as Bash's cards: RULE_MAX.)
   const asks = (why, suggest = []) => { const keep = suggest.filter((r) => r.length <= RULE_MAX + 10); return auto ? { verdict: "allow", why, suggest: null, readOnly: false, covered: false } : { verdict: "ask", why, suggest: keep.length ? keep : null }; };
   // (A command PowerShell could not read asks in every mode, Auto too: Claude Code "doesn't auto-approve PowerShell commands
@@ -3669,7 +3679,8 @@ export function psRemovals(p, pieces = [], { pathAbs = () => null, cwd = "", hom
     : pieces.map((t) => { const w = t.split(/\s+/).filter(Boolean); return { name: w[0] || "", args: w.slice(1), elementType: "CommandAst" }; }).filter((c) => psCmdlet(c.name) === "remove-item");
   for (const c of removals) {
     for (const t0 of psPathArgs(c)) {
-      const t = String(t0).replace(/^['"]|['"]$/g, ""), b = bare(t).replace(/\\/g, "/");
+      // (A device-prefixed drive path, \\?\C:\x or \??\C:\x, is that drive's path, /c/x: coder-winpath.mjs, 2026-12-19.)
+      const t1 = String(t0).replace(/^['"]|['"]$/g, ""), t = deviceDriveMsys(t1) || t1, b = bare(t).replace(/\\/g, "/");
       if (b === "*" || /\/\*$/.test(b)) { out.deny = psRemovalDenied(t0); return out; }
       for (const v of new Set([known(t).replace(/\\/g, "/"), b])) { if (v && system(pathAbs(v))) { out.deny = psRemovalDenied(t0); return out; } }
       if (!out.ask && psRecurse(c) && cwd) { const abs = pathAbs(b || "."); if (abs && (abs === cwd || cwd.startsWith(abs.endsWith("/") ? abs : abs + "/"))) out.ask = psRemovalWorkdir(t0); }
