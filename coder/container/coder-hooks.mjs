@@ -660,6 +660,18 @@ export function answeredText(questions, answers, annotations, { response = "" } 
  */
 export const hookName = (h) => "[" + hookKind(h) + "]";
 /**
+ * WHICH PLUGIN A BLOCK CAME FROM (Claude Code's plugins troubleshooting, "A plugin hook blocks a tool call or prompt": "When a
+ * plugin's hook blocks this way [exit 2] and its stderr is the blocking message, the error ends with `This hook comes from the
+ * <plugin> plugin.`"; owner-approved 2026-12-19). Tried in Claude Code 2.1.353: the plugin is named by its id ("guard-plug@inline"),
+ * after the hook's stderr as it printed it and a new line (so a blank line when stderr ended with one), and after "No stderr
+ * output" and one new line; a JSON block's reason and a settings hook's block name no plugin. → "" for a hook of no plugin.
+ */
+export function pluginNote(hook, result) {
+  const name = hook && typeof hook.pluginId === "string" && hook.pluginId ? hook.pluginId : hook && typeof hook.plugin === "string" ? hook.plugin : "";
+  if (!name) return "";
+  return (result && result.stderrNl && result.reason ? "\n\n" : "\n") + "This hook comes from the " + name.slice(0, 130) + " plugin.";
+}
+/**
  * (Claude Code's cloud names a hook by its kind, "command hook", "http hook", …, never by its command or address: a hook
  * that exited 2 gave "PreToolUse:Bash hook error: [command hook]: …" in its command-line version, 2026-11-11, with the
  * cloud's settings; the owner: "yes copy all of them".)
@@ -866,7 +878,7 @@ export function hookResult(event, run, hook = {}) {
   // (Stop and TaskCompleted: exit 2, nothing on stdout and a missing file in stderr (`No such file` or `can't open`,
   // in any case, the reference's two words: sh says "can't open" for a script it can't open) is a hook that never ran: non-blocking.)
   if (code === 2 && (event === "Stop" || event === "SubagentStop" || event === "TaskCompleted") && !stdout.trim() && /No such file|can't open/i.test(stderr)) return { kind: "error", json: null, text: "", reason: "", notice: "Failed with non-blocking status code: " + firstErr };
-  if (code === 2) return { kind: "block", json: badShape(event, json) ? null : json, text: "", reason: cap(stderr.trim()), notice: "" };
+  if (code === 2) return { kind: "block", json: badShape(event, json) ? null : json, text: "", reason: cap(stderr.trim()), notice: "", ...(/\n$/.test(stderr) ? { stderrNl: true } : {}) };
   if (bad) return fail("failed", notJson(bad)) || { kind: "error", json: null, text: "", reason: "", notice: notJson(bad) };
   // (An answer naming another event is no answer: Claude Code's hookEventName check.)
   const wrong = wrongEvent(event, json);
@@ -1004,7 +1016,7 @@ export function hooksOutcome(event, runs, { tool = "", rewrite = null } = {}) {
     // (An mcp_tool hook that could not run on PreToolUse, `bare`: its words alone, as Claude Code gives them.)
     const blockBy = (why, byJson = false) => {
       const byExit = result.kind === "block" && result.bare !== true && !byJson;
-      const text = byExit ? hookName(hook) + ": " + (why || "No stderr output") : why || "Blocked by hook";
+      const text = byExit ? hookName(hook) + ": " + (why || "No stderr output") + pluginNote(hook, result) : why || "Blocked by hook";
       const fromCommand = label + " hook blocking error from command: \"" + hookKind(hook) + "\": " + text;
       // (TaskCreated and TaskCompleted: "TaskCreated hook feedback:" and a new line, then the same words. 2026-11-14.)
       out.blocks.push(event === "PreToolUse" ? label + " hook error: " + text : event === "Stop" || event === "SubagentStop" ? event + " hook feedback:\n" + text + (byExit ? "" : "\n\n" + fromCommand) : TASK_EVENTS.has(event) ? event + " hook feedback:\n" + text : fromCommand);
@@ -1070,7 +1082,8 @@ export function hooksOutcome(event, runs, { tool = "", rewrite = null } = {}) {
       if (event === "Notification") continue;
       out.decision = "block";
       blockBy(why, !!jsonWhy);
-      out.reason = out.reason || why;
+      const pn = result.kind === "block" && result.bare !== true && !jsonWhy ? pluginNote(hook, result) : "";
+      out.reason = out.reason || (pn ? (why || "No stderr output") + pn : why);
     }
   }
   // THE LAST REWRITE, CHECKED (Claude Code: "The value must match the tool's output shape … a value that doesn't match the

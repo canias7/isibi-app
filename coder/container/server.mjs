@@ -1717,7 +1717,7 @@ export function hooksForTurn(root, account, { github = false, several = false, t
     const where = pluginPathOk(p.root) && pluginPathOk(p.data) ? { pluginRoot: p.root, pluginData: p.data, ...(p.options && typeof p.options === "object" && !Array.isArray(p.options) ? { pluginOptions: p.options } : {}) } : {};
     const pr = hooksFrom({ hooks: p.hooks }, "plugin");
     for (const t of pr.matcherProblems) said.push("the plugin " + p.plugin.slice(0, 64) + "'s hooks: " + t);
-    for (const h of pr.list) mine.list.push({ ...h, plugin: p.plugin.slice(0, 64), ...where });
+    for (const h of pr.list) mine.list.push({ ...h, plugin: p.plugin.slice(0, 64), ...(typeof p.id === "string" && p.id ? { pluginId: p.id.slice(0, 130) } : {}), ...where });
   }
   const repo = { list: [], disabled: false, httpUrls: null, httpEnvVars: null };
   const offIn = {}; // each file's own disableAllHooks, when it sets one

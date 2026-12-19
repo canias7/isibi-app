@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: A plugin's hook that blocks now says which plugin it is
+
+When a hook that comes from a plugin stops something (a command, a message, the end of a turn) by exiting with code 2, the
+message now ends with "This hook comes from the <plugin> plugin.", so you know which plugin to turn off or fix. Coder is told
+the same words, and the chat shows them. Copied from Claude Code: its plugins troubleshooting page, and tried in Claude Code
+itself with a plugin hook that blocks a message (no AI call): the plugin is named by its full id (name@marketplace), on a new
+line after the hook's message. Your own hooks (Settings and the repository's settings) keep their wording, and a plugin hook
+that blocks with a JSON reason doesn't name the plugin, the same as Claude Code. Tests in
+`coder/test/hook-plugin-attribution.test.mjs` (one plugin named, a settings hook names none, two plugins each named right).
+Not tried live in the app yet.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when
