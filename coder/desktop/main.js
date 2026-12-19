@@ -150,6 +150,8 @@ ipcMain.handle("local:scratch", allowed(() => fold().scratch()));
 // the GitHub token for the clone is asked for here, in this process, and never goes back to the page. local.js gitToken.)
 ipcMain.handle("local:clone", allowed((r, br, a) => fold().clone(String(r || ""), String(br || ""), { auth: (repo) => loc().gitToken({ token: String((a && a.token) || ""), proof: String((a && a.proof) || ""), repo }) })));
 ipcMain.handle("local:trust", allowed((p) => fold().trust(String(p || ""))));
+// (READ ONLY, 2026-12-19: the third answer to "Trust this folder?"; folders.js readOnly.)
+ipcMain.handle("local:readOnly", allowed((p) => fold().readOnly(String(p || ""))));
 ipcMain.handle("local:forget", allowed((p) => fold().forget(String(p || ""))));
 // A FOLDER'S MEMORIES, FOR THE MEMORY PAGE (2026-12-04; memory.js): what Coder remembers about a trusted folder, read and
 // saved on this computer (~/.coder/projects/<project>/memory/), with no chat open.

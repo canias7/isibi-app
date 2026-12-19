@@ -51,6 +51,7 @@ import { webFetchSettings } from "./coder-webfetch.mjs";
 import { scrubVars, scriptCapsIn } from "./coder-scrub.mjs";
 import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-config.mjs";
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
+import { readOnlyChat } from "./coder-readonly.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE } from "./gloopy-browser.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
@@ -1703,7 +1704,9 @@ export function readMonitor(j, { flood = MONITOR_FLOOD, now = Date.now() } = {})
  * repository's disableAllHooks no longer turns the owner's hooks off, nor its false back on; it still turns off the
  * repository's own hooks, as before. The owner's own disableAllHooks: true turns every hook off, as before.
  */
-export function hooksForTurn(root, account, { github = false, several = false, trust = false, plugins = null } = {}) {
+export function hooksForTurn(root, account, { github = false, several = false, trust = false, plugins = null, readOnly = readOnlyChat() } = {}) {
+  // (READ ONLY, 2026-12-19, coder-readonly.mjs: no hook runs in a read-only chat, the folder's, the plugins' or the person's.)
+  if (readOnly === true) return withProblems([], []);
   const mine = hooksFrom(account && typeof account === "object" ? account : null, "settings");
   // (MATCHERS THAT ARE WRONG, said in the chat once, with where they are: safety item 5 of 2026-12-15, Claude Code's "lists the
   // entry as an invalid setting when you start an interactive session". `problems` on the list returned.)
@@ -7896,7 +7899,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // THE CHAT'S PLUGIN MONITORS (coder-pluginmonitors.mjs, 2026-12-09): `when: always` ones start before the first answer (and
       // a plugin's turned on since, at its next message); `on-skill-invoke:<skill>` ones the first time that skill runs. Never
       // in a job from GitHub (Claude Code's -p) or Gloopy's. Outside the sandbox: execIn without the sandbox's wrap.
-      const pluginMons = LOCAL && pluginMonitorsAllowed({ github: body.github === true, gloopy }) && Array.isArray(body.pluginMonitors) ? body.pluginMonitors.filter((p) => p && typeof p === "object" && pluginPathOk(String(p.root || ""))).slice(0, 30) : [];
+      const pluginMons = LOCAL && !readOnlyChat() && pluginMonitorsAllowed({ github: body.github === true, gloopy }) && Array.isArray(body.pluginMonitors) ? body.pluginMonitors.filter((p) => p && typeof p === "object" && pluginPathOk(String(p.root || ""))).slice(0, 30) : [];
       const monStart = (trigger) => (!pluginMons.length ? Promise.resolve([]) : startPluginMonitors(project, pluginMons, trigger, { run: (command, env) => execIn(dir, command, 1, { bgDir, kill: false, home, room: t.room, box: t.box, prefix: "", extraEnv: env, ...(t.cwd && t.cwd !== home0 ? { start: t.cwd } : {}) }), cwd: t.cwd, home, bgDir, noReap: t.noReap === true, note: (text) => t.events.push({ at: Date.now(), type: "note", text, warn: true }) }).catch(() => []));
       void monStart("always");
       // THE CHAT'S DEBUG LOG (coder-debuglog.mjs, 2026-12-15, the reference's /debug): a local chat's /debug turns it on, and every

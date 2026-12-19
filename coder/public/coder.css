@@ -2239,12 +2239,24 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-trust-g ul { margin: 4px 0 0; padding-left: 18px; }
 #gfApp .cd-trust-g code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 #gfApp .cd-trust-problem { margin: 8px 0 4px; }
+/* READ ONLY (owner, 2026-12-19): the trust dialog's third answer, its one line; and the chat's grey "Read only" label by the
+   name, the environment pill's look, whose card (a window over the page) explains it and offers "Trust this folder". */
+#gfApp .cd-trust-ro-note { font: 13px Inter, system-ui, sans-serif; color: #6b665e; margin: 10px 0 2px; }
+#gfApp .cd-trust-ro-note b { color: #3d3a35; font-weight: 600; }
+#gfApp .cd-ro-wrap { position: relative; flex: 0 0 auto; display: inline-flex; margin-left: 6px; }
+#gfApp .cd-ropill { max-width: none; padding: 2px 9px; font-size: 12.5px; }
+#gfApp .cd-ro-wrap .cd-envc { left: 0; right: auto; width: 320px; }
+#gfApp .cd-roc .cd-envc-desc { margin-top: 6px; color: #4a463f; line-height: 1.45; }
+#gfApp .cd-roc code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 @media (--gf-dark) {
   #gfApp .cd-trust { background: #262624; }
   #gfApp .cd-trust .cd-sure-title { color: #eeece6; }
   #gfApp .cd-sure-row .cd-trust-yes { background: #eeece6; border-color: #eeece6; color: #1f1e1d; }
   #gfApp .cd-trust-path { background: #2f2e2b; color: #eeece6; }
   #gfApp .cd-trust-note, #gfApp .cd-trust-g { color: #a8a49c; }
+  #gfApp .cd-trust-ro-note { color: #a8a49c; }
+  #gfApp .cd-trust-ro-note b { color: #eeece6; }
+  #gfApp .cd-roc .cd-envc-desc { color: #c9c5bc; }
   #gfApp .cd-local-conn { color: #a8a49c; }
 }
 /* HELPERS AND WORKFLOWS IN THE CHAT, ONE LINE EACH (2026-11-30, docs/screens/helper-opt-A.png). */

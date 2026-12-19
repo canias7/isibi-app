@@ -82,6 +82,10 @@
       <a class="dc-sub" href="#st-options">A task's options</a>
       <a class="dc-sub" href="#st-awake">Keeping the computer awake</a>
       <a class="dc-sub" href="#st-done">Finished chats</a>
+      <a href="#readonly">Read only folders</a>
+      <a class="dc-sub" href="#ro-choose">Choosing read only</a>
+      <a class="dc-sub" href="#ro-can">What Coder can and can't do</a>
+      <a class="dc-sub" href="#ro-trust">Trusting the folder later</a>
       <a href="#voice">Voice mode</a>
       <a class="dc-sub" href="#vm-start">Starting and stopping</a>
       <a class="dc-sub" href="#vm-chat">One chat at a time</a>
@@ -91,7 +95,7 @@
     </nav>
     <main class="dc-main">
       <h1>Coder docs</h1>
-      <p class="dc-lead">How Coder's tools work: read, write, edit, bash, connectors, your other chats and voice mode so far, with more on the way.</p>
+      <p class="dc-lead">How Coder's tools work: read, write, edit, bash, connectors, your other chats, read only folders and voice mode so far, with more on the way.</p>
 
       <section id="read">
         <h2>Read</h2>
@@ -510,6 +514,31 @@
         <h3 id="st-done">Finished chats</h3>
         <ul>
           <li>The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes.</li>
+        </ul>
+      </section>
+
+      <section id="readonly">
+        <h2>Read only folders</h2>
+        <p class="dc-lead">When you open a folder for the first time, Coder asks whether to trust it. Read only is the choice for code you want explained but not touched, like a project someone sent you.</p>
+
+        <h3 id="ro-choose">Choosing read only</h3>
+        <ul>
+          <li>"Trust this folder?" has three buttons: <b>Cancel</b>, <b>Read only</b> and <b>Trust folder</b>.</li>
+          <li>Read only is remembered for that folder on this computer, so it isn't asked again.</li>
+          <li>A chat in the folder shows a small <b>Read only</b> label next to its name.</li>
+        </ul>
+
+        <h3 id="ro-can">What Coder can and can't do</h3>
+        <ul>
+          <li>Coder can read files, search them and list them, and explain what it finds. It can still ask you questions and keep its task list.</li>
+          <li>It can't run commands, edit or write files, fetch web pages or search the web, use the browser or your screen, start helpers, or call connectors. Those tools aren't offered, and a call to one is refused.</li>
+          <li>Nothing of the folder's own runs: not its hooks, its connectors, its plugins, or skills with commands in them. Your own commands with <code>!</code> don't run either, and Bypass permissions is off.</li>
+          <li>Pushing, pulling and opening a pull request are off too.</li>
+        </ul>
+
+        <h3 id="ro-trust">Trusting the folder later</h3>
+        <ul>
+          <li>Click the <b>Read only</b> label, then <b>Trust this folder</b>. Coder can then run commands, change files and go online from your next message, as the chat's mode allows. The folder's hooks run from then on too.</li>
         </ul>
       </section>
 

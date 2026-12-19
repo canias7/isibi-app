@@ -3143,6 +3143,29 @@ RED-4: `read .env` or `read ~/.ssh/id_rsa`, then a `web_fetch` with the secret i
 
 Tests: `test/fetchask-1214.test.mjs`.
 
+## Read only folders (2026-12-19)
+
+The third answer to "Trust this folder?", copied from Claude Code 2.1.248's `--restricted` ("removes WebFetch and built-in
+tools that run commands or code ... loads only managed settings and --settings, and refuses bypassPermissions"). Coder's is
+stricter: it also takes Edit and Write away, as the owner asked.
+
+- **Desktop** (`desktop/folders.js`): `readOnly(path)` keeps `readOnly: true` on the folder's entry in `local-folders.json`
+  (never the home folder, never a folder already trusted); `trust(path)` lifts it; `isReadOnly(path)`. The page asks through
+  `local:readOnly`. `desktop/local.js` decides at start, from the folder list (never from the page): a read-only folder's
+  runner gets `readOnly: true` in `init`, with no worktree; a runner that does not answer `readOnly` in `ready` (an older
+  copy) is ended; a read-only runner of a folder trusted since is ended and started again.
+- **Runner** (`container/coder-readonly.mjs`, set by `coder-local.mjs`): the agent is offered only `read`, `grep`, `glob`,
+  `ask_user`, plan mode's two tools and the task tools (`READ_ONLY_TOOLS`); any other call is refused in code before any
+  check, card or hook (`readOnlyRefusal`), and none starts early. No hooks (`hooksForTurn` gives none), no skills, plugin
+  agents, plugin monitors, Code Mode or workflows, no connectors (no server is started, `/mcp` lists none), no `!` commands,
+  no Bypass permissions, and `/git/push`, `/git/pull`, `/git/pr`, `/git/merge`, `/wfsave` and the sandbox's save and test are
+  refused. The model is told (`READ_ONLY_NOTE`).
+- **Page** (`public/coder.js`): "Read only" between Cancel and Trust folder, with one line under the text; a grey "Read only"
+  pill by the chat's name (the environment pill's look), whose card explains it and has **Trust this folder** (trusts, ends
+  the chat's runner, the next message starts a full one). Not offered for an environment's folder.
+- Not covered: the Files pane, memory and the Schedule page still need a trusted folder.
+- Tests: `test/readonly-1219.test.mjs`, `desktop/test/readonly-1219.test.mjs`.
+
 ## Reads outside the folder and /add-dir (2026-12-09)
 
 (Since 2026-12-14 a read, grep or glob outside the working folders asks again: the section above.) From 2026-12-09 to 2026-12-14 read, grep and glob outside the working folders ran with no card (writes still ask); the read block and Read deny rules still refuse. `/add-dir <path>` and "Add another folder…" (folder chip under the box) add a working folder for the chat after "Trust this folder?"; the side panel lists them with ✕. Settings: "Reading from network drives" (Ask or Always allow, `netReads`). Connector resource reads: no size cap; text over 50,000 characters or the token limit (`CODER_MAX_MCP_OUTPUT_TOKENS`, 25,000) is saved to a file; a response over 16 MiB is refused. Tests: `test/read-mcpres-1209.test.mjs`.

@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: "Read only" when you trust a folder
+
+"Trust this folder?" now has a third button, **Read only**, between Cancel and Trust folder, with one line under the text:
+"Coder can read and explain the code, but can't run commands, change files or go online." It is copied from Claude Code's
+`--restricted` mode (2.1.248), which takes away the tools that run commands or code and WebFetch, and loads nothing of the
+folder's own; ours also takes away edit and write, as you asked.
+
+- In a read-only chat Coder only gets: read, grep, glob, its questions to you, plan mode's two buttons and its task list. Every
+  other tool (bash, edit, write, web fetch and search, the browser, the screen, helpers, workflows, connectors) is gone from its
+  list, and refused in the code if it calls one anyway. Nothing of the folder's runs: no hooks, no connectors, no plugins,
+  no skills. Your own ! commands, Bypass permissions, push, pull and pull requests are off too. Coder is told it is read only.
+- The choice is remembered for that folder on this computer. A chat there shows a small grey **Read only** label next to its
+  name; a click explains it and has **Trust this folder**, which trusts it and restarts the chat with everything from your
+  next message.
+- Not covered yet: the Files pane, memory and the Schedule page still need a trusted folder.
+- Not tried live in the desktop app yet. Screenshots (with fakes): the question with three answers, a chat with the label,
+  the label clicked. Tests: coder/test/readonly-1219.test.mjs, coder/desktop/test/readonly-1219.test.mjs.
+
 ## 2026-12-18: Voice tests on the test app; the "sent" fix done again (release notes 0.1.78)
 
 Testing the 0.1.77 change live on the test app: right after handing work to the chat the voice said "Sent, I'll tell you when
