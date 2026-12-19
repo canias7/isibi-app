@@ -16,6 +16,7 @@ const TAP_GAP_MS = 350;
 const TAP_HOLD_MS = 300;
 const SHIFT_CODES = new Set([42, 54]); // uiohook: Shift, ShiftRight
 const ESC_CODE = 1;
+const ESC_TWICE_MS = 800; // (the second Esc within this long; computer control's own Esc twice uses the same gap)
 const KEY_CHOICES = ["doubleShift", "combo", "custom"];
 const comboFor = (platform = process.platform) => (platform === "darwin" ? "Alt+Space" : "Control+Space");
 const comboLabel = (platform = process.platform) => (platform === "darwin" ? "Option+Space" : "Ctrl+Space");
@@ -68,7 +69,15 @@ function validAccelerator(s) {
 function makeVoiceKey({ loadHook, globalShortcut, platform = process.platform, trusted = () => true, onToggle, onEscape = () => {}, onFallback = () => {}, now = () => Date.now() }) {
   let hook = null, hookOn = false, shortcut = "", using = "", escWanted = false;
   const tap = makeDoubleTap();
-  function onDown(e) { if (e && e.keycode === ESC_CODE && escWanted) { try { onEscape(); } catch { /* the bubble */ } } tap.down(e && e.keycode, now()); }
+  // (ESC TWICE, as the guide says; live test 2026-12-18: one Esc anywhere, in vim or a dialog, closed the voice.)
+  let lastEsc = -Infinity;
+  function onDown(e) {
+    if (e && e.keycode === ESC_CODE && escWanted) {
+      const t = now();
+      if (t - lastEsc <= ESC_TWICE_MS) { lastEsc = -Infinity; try { onEscape(); } catch { /* the bubble */ } } else lastEsc = t;
+    }
+    tap.down(e && e.keycode, now());
+  }
   function onUp(e) { if (tap.up(e && e.keycode, now()) && using === "doubleShift") { try { onToggle(); } catch { /* the bubble */ } } }
   function stopHook() { if (hook && hookOn) { try { hook.removeListener("keydown", onDown); hook.removeListener("keyup", onUp); hook.stop(); } catch { /* gone */ } } hookOn = false; }
   function startHook() {
@@ -115,4 +124,4 @@ function makeVoiceKey({ loadHook, globalShortcut, platform = process.platform, t
   function startEscOnly() { if (platform === "darwin" && !trusted()) return; startHook(); }
 }
 
-module.exports = { makeDoubleTap, makeVoiceKey, validAccelerator, TAP_GAP_MS, TAP_HOLD_MS, KEY_CHOICES, comboFor, comboLabel, SHIFT_CODES, ESC_CODE };
+module.exports = { makeDoubleTap, makeVoiceKey, validAccelerator, TAP_GAP_MS, TAP_HOLD_MS, KEY_CHOICES, comboFor, comboLabel, SHIFT_CODES, ESC_CODE, ESC_TWICE_MS };

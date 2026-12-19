@@ -14430,7 +14430,17 @@
     if (!c) return { error: 'That question was already answered. A new one is waiting: tell the person what it wants and ask again.' };
     // (VOICE'S YES, owner 2026-12-17: "yes and no and tell coder what to do different". Yes is the card's own one-time allow:
     // 'yes', or the card's only allow when it has no 'yes'. Never a "don't ask again": that stays on the Permissions page.)
-    if (choice === 'yes' && !wantPlan) { const ch = (c.options || []).map((o) => o[0]); choice = ch.includes('yes') || !ch.length ? 'yes' : ch.find((x) => x !== 'no' && x !== 'claudeDir') || 'yes'; }
+    // (Never "always" or "forever" by voice, live test 2026-12-18: the browser-access card's only Allow is a remembered one, and a
+    // spoken yes saved example.com for good. There the voice's yes is "yes", which Coder takes as once (coder-chrome askSite); a
+    // browser plan's only allow is its approval; anything else with no one-time allow is answered on the card.)
+    if (choice === 'yes' && !wantPlan) {
+      const ch = (c.options || []).map((o) => o[0]);
+      const once = ch.find((x) => x !== 'no' && x !== 'claudeDir' && x !== 'always' && x !== 'forever');
+      if (ch.includes('yes') || !ch.length || c.tool === 'browser_access') choice = 'yes';
+      else if (once) choice = once;
+      else if (c.tool === 'browser_plan') choice = 'always';
+      else return { error: 'This question has no one-time yes. Ask the person to answer it on the card in the app.' };
+    }
     // (On the open chat: the chat card's own answer, with the words as its "No, and tell Coder what to do differently".)
     if (open) { S.permNotes = { ...(S.permNotes || {}), [c.pid]: comment || '' }; await answerPerm(c.pid, choice); return { ok: true, answered: c.kind }; }
     const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
