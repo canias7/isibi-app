@@ -177,7 +177,7 @@ export function backgroundTasks(jobs, bg) {
 }
 
 /** UserPromptExpansion's input for an owner's command that became a prompt (Claude Code's expansion_type "slash_command"). */
-export const BUILTIN_PROMPT_COMMANDS = Object.freeze(["init", "review", "code-review", "security-review", "team-onboarding", "loop", "doctor"]);
+export const BUILTIN_PROMPT_COMMANDS = Object.freeze(["init", "review", "code-review", "security-review", "security-scan", "team-onboarding", "loop", "doctor"]);
 export function expansionOf(typed, skill = null) {
   const m = /^\/([A-Za-z0-9][\w-]{0,63}(?::[A-Za-z0-9][\w-]{0,63})?)(?:\s+([\s\S]*))?$/.exec(String(typed || "").trim());
   if (!m) return null;
@@ -185,4 +185,51 @@ export function expansionOf(typed, skill = null) {
   const builtin = BUILTIN_PROMPT_COMMANDS.includes(name.toLowerCase());
   if (!builtin && !skill) return null;
   return { expansion_type: "slash_command", command_name: skill ? String(skill.name) : name.toLowerCase(), command_args: String(m[2] || "").trim(), command_source: builtin && !skill ? "builtin" : skill && skill.plugin ? "plugin" : skill && skill.owner ? "userSettings" : "projectSettings", prompt: String(typed).trim() };
+}
+
+// CLAUDE CODE'S INTERRUPT AND MESSAGEDISPLAY HOOK EVENTS IN CODER (2026-12-19; code.claude.com/docs/en/hooks, "Interrupt" and
+// "MessageDisplay"). Coder's loop (coder-agent.mjs) runs the hooks; these are the parts with no machine in them.
+
+/** Interrupt's `source` values, its matcher's ("To filter, set matcher to a source value"). */
+export const INTERRUPT_SOURCES = ["user", "session", "system"];
+/** Interrupt's `reason` values. */
+export const INTERRUPT_REASONS = ["stop", "permission_denied", "rewind", "other"];
+/**
+ * AN INTERRUPT HOOK'S OWN FIELDS (Claude Code: "Interrupt hooks receive source, reason, and optional via"): `source` user (a
+ * person stops the turn, or the request doesn't say who sent it), session (another chat stops it: stop_chat) or system (a
+ * hook, a permission check or Coder's app stops it); `reason` stop (the Stop button, Esc, the voice's or the phone's stop),
+ * permission_denied (a No, or the checker's denial, ends the turn), rewind or other; `via` terminal (the chat's own window)
+ * or client (a request from an app: the phone, the voice, another chat), left out when not known. Anything else is read as
+ * Claude Code's default for a request that says nothing: a person's stop.
+ */
+export function interruptFields(info) {
+  const o = info && typeof info === "object" ? info : {};
+  const source = INTERRUPT_SOURCES.includes(o.source) ? o.source : "user";
+  const reason = INTERRUPT_REASONS.includes(o.reason) ? o.reason : "stop";
+  return { source, reason, ...(o.via === "terminal" || o.via === "client" ? { via: o.via } : {}) };
+}
+/**
+ * WHO STOPPED A TURN, as the page or another chat said it when it asked Coder's machine to stop (/stop's `by`, `reason` and
+ * `via`; /peerstop is another chat's). Only the words Interrupt knows are kept; nothing said reads as a person's Stop.
+ */
+export function stopInfoOf(body, { peer = false } = {}) {
+  if (peer) return { source: "session", reason: "stop", via: "client" };
+  const b = body && typeof body === "object" ? body : {};
+  return interruptFields({ source: b.by, reason: b.reason, via: b.via });
+}
+/**
+ * WHAT A MESSAGEDISPLAY HOOK SHOWS IN PLACE OF THE TEXT (Claude Code: "displayContent: Text displayed in place of the delta.
+ * Omit it to display the original"; "If the hook fails or times out, Claude Code displays the original text"): of the runs
+ * `[{ hook, result }]` (hookResult's), the last one that answered with a string displayContent, in the hooks' order; null
+ * when none did. An empty string hides the text ("transform or hide assistant message text").
+ */
+export function displayContentOf(runs) {
+  let out = null;
+  for (const r of Array.isArray(runs) ? runs : []) {
+    const res = r && r.result;
+    if (!res || res.kind !== "ok" || !res.json) continue;
+    const sp = res.json.hookSpecificOutput;
+    if (sp && typeof sp === "object" && typeof sp.displayContent === "string") out = sp.displayContent;
+  }
+  return out;
 }

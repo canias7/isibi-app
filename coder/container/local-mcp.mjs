@@ -34,6 +34,7 @@ import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN, imp
 import { authStore as makeAuthStore, startSignIn, tokenFor, revokeAndClear, insufficientScopeOf } from "./local-mcp-oauth.mjs";
 import { helperCommandProblem, helperHeaders, HELPER_TIMEOUT_S, HELPER_REUSE_MS } from "./coder-mcphelper.mjs";
 import { chooseTools, connectorEnv, missingCommand, missingMessage, notFound } from "./local-tools.mjs";
+import { connectorProcessEnv, helperProcessEnv, hideSecretsOn } from "./connector-secret-env.mjs";
 
 /** Built-in servers' names, which a configuration may not use ("Claude Code skips it at load time"). */
 export const RESERVED_NAMES = Object.freeze(["workspace", "claude-in-chrome", "computer-use", "Claude Preview", "Claude Browser"]);
@@ -290,10 +291,11 @@ export function runHelperDefault({ command, env, cwd, timeoutMs }) {
     p.on("close", (code) => { if (done) return; done = true; clearTimeout(t); ok({ code: Number.isInteger(code) ? code : -1, output: out }); });
   });
 }
+// (SECRETS KEPT OUT, 2026-12-19, connector-secret-env.mjs: a project's, a plugin's or a helper agent's headersHelper runs with every
+// secret-looking name removed (TOKEN, SECRET, PASSWORD, KEY, AUTH), its server's own `env` added back; the person's own scopes
+// with CREDENTIAL_VARS removed, as before.)
 export function helperEnv(env, row) {
-  const e = { ...env };
-  for (const n of CREDENTIAL_VARS) delete e[n];
-  return { ...e, CODER_MCP_SERVER_NAME: row.name, CODER_MCP_SERVER_URL: String(row.config.url || ""), CLAUDE_CODE_MCP_SERVER_NAME: row.name, CLAUDE_CODE_MCP_SERVER_URL: String(row.config.url || "") };
+  return helperProcessEnv(env, row, { fixed: CREDENTIAL_VARS });
 }
 
 export const PLUGIN_FAIL_SKIP_MS = 15 * 60 * 1000;
@@ -327,7 +329,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // added at the END of the connector's PATH; looked at afresh for each start. `bundled`: the desktop app's folders.)
   const toolOpts = { platform, home, bundled, ...(exists ? { exists } : {}) };
   const connectorEnvNow = () => connectorEnv(env, chooseTools({ env, ...toolOpts }), platform);
-  const spawnFn = ({ config, env: extra }) => spawn(String(config.command), strs(config.args), { cwd: folder, env: { ...connectorEnvNow(), ...(extra || {}), CLAUDE_PROJECT_DIR: folder }, detached: false, shell: platform === "win32", windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  // (HIDE MY SECRET KEYS FROM CONNECTORS, 2026-12-19, connector-secret-env.mjs; on unless ~/.coder/settings.json says
+  // hideSecretsFromConnectors: false, read at each start: a safe baseline (PATH with the connectors' tools, HOME, temp folders,
+  // the Windows folders…) plus the connector's own `env`, instead of the person's whole environment.)
+  const spawnFn = ({ config, env: extra }) => spawn(String(config.command), strs(config.args), { cwd: folder, env: { ...connectorProcessEnv(connectorEnvNow(), { hide: hideSecretsOn(home), configured: extra || {}, platform }), CLAUDE_PROJECT_DIR: folder }, detached: false, shell: platform === "win32", windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
   const choices = () => readChoices(choicesFile);
   let trust = trusted === true;
   const helperKept = new Map(); // server key -> { at, cmd, headers }

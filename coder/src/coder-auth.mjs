@@ -24,6 +24,8 @@
 // per 15 minutes, 20 per internet address an hour, 100 in all an hour) and code
 // checks (5 per email per 15 minutes).
 
+import { accountDeleted } from "./coder-account-scope.mjs";
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 /** How long the ticket of a sent code lasts. */
@@ -251,5 +253,7 @@ export async function authUser(request, env, { fetchFn = fetch } = {}) {
   if (!u || typeof u.id !== "string") return null;
   // THE WORKER'S PROOF for this very session (the audit, 2026-11-06).
   if (!(await proofOk(env, sessionIdOf(token), request.headers.get(PROOF_HEADER) || ""))) return { signin: true };
+  // A DELETED ACCOUNT (2026-12-19, coder-account-delete.mjs): its token may live on for up to an hour; it is refused at once.
+  if (await accountDeleted(env, u.id)) return { signin: true, deleted: true };
   return { id: u.id, email: typeof u.email === "string" ? u.email : "" };
 }

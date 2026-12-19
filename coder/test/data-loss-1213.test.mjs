@@ -306,7 +306,8 @@ const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 test("DL12 the page's code: localCall takes the chat; a send and a stop name their own chat; the last save goes through localSave", () => {
   assert.match(JS, /async function localCall\(method, path, body, id\) \{\n    const chat = typeof id === 'string' && id \? id : S\.project\.id, a = await authPair\(\);/);
   assert.match(JS, /let r = await localCall\('POST', '\/turn', body, p\.id\);/);
-  assert.match(JS, /await localCall\('POST', '\/stop', \{\}, p\.id\)\.catch\(\(\) => null\);/);
+  // (Since 2026-12-19 the stop says who made it, for the turn's Interrupt hooks: STOP_HERE unless the caller says otherwise.)
+  assert.match(JS, /await localCall\('POST', '\/stop', how && typeof how === 'object' \? how : STOP_HERE, p\.id\)\.catch\(\(\) => null\);/);
   assert.match(JS, /messages: part \|\| convo0, cpUsers/);
   assert.match(JS, /const r = await localSave\(run\.id, \{ events: localEvsKept\(evs\)/);
   for (const t of ["The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.", "Save now", "Saving the last answer…"]) { assert.ok(JS.includes(t), t); assert.doesNotMatch(t, /Claude|Anthropic/); }

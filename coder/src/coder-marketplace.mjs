@@ -17,6 +17,8 @@
  *     more than 50 times the zip's size (read from the zip's own directory, before anything is unpacked).
  * Coder runs on Cloudflare, which cannot run git: another Git host than GitHub is refused, with the reason.
  */
+import { gitUrlError } from "../container/plugin-git-safety.mjs";
+
 export const MARKETPLACE_JSON_MAX = 5 * 1024 * 1024, MARKETPLACE_JSON_MS = 10_000;
 export const ARCHIVE_MAX = 256 * 1024 * 1024, ARCHIVE_MS = 120_000, ARCHIVE_REDIRECTS = 5;
 export const ZIP_ENTRIES_MAX = 100_000, ZIP_FILE_MAX = 512 * 1024 * 1024, ZIP_TOTAL_MAX = 1024 * 1024 * 1024, ZIP_RATIO_MAX = 50;
@@ -440,6 +442,10 @@ export async function fetchMarketplace(raw, { fetchFn = fetch } = {}) {
 export function ghRepoOf(url, { shorthand = false } = {}) {
   const u = String(url || "").trim();
   if (shorthand && /^[\w-]{1,39}\/[\w.-]{1,100}$/.test(u)) return { repo: u.replace(/\.git$/, "") };
+  // (The same address check as the desktop app's git runs, container/plugin-git-safety.mjs, 2026-12-19: ext::, fd::, a leading
+  // "-", blanks and control characters, a backslash or bracket in the server part and the other forms are refused by name.)
+  const bad = gitUrlError(u);
+  if (bad && !/could not be read as a URL/.test(bad)) return { error: "its git URL (" + clip(u, 80) + ") can't be used: " + bad };
   const m = /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/git@|git@)github\.com[/:]([\w-]{1,39})\/([\w.-]{1,100}?)(?:\.git)?\/?$/i.exec(u);
   if (m) return { repo: m[1] + "/" + m[2] };
   const host = (/^(?:[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?|[^@/:]+@)([^/:]+)/i.exec(u) || [])[1] || "";

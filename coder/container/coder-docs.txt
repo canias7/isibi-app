@@ -5,7 +5,7 @@ Open Coder
 
 # Coder docs
 
-How Coder's tools work: read, write, edit, bash, connectors, your other chats and voice mode so far, with more on the way.
+How Coder's tools work: read, write, edit, bash, connectors, your other chats, read only folders and voice mode so far, with more on the way.
 
 ## Read
 
@@ -153,6 +153,20 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 - A script stays runnable, and a read-only file stays read-only.
 
+### Security review after each turn
+
+- Every file Coder writes or edits is checked for risky patterns, such as eval(, innerHTML = or a query built from text. A match is a warning to Coder, which fixes it or says why it is safe. This costs nothing.
+
+- For a closer look, turn on Security review after each turn in Settings, General. It is off by default. After a turn that changed code, one extra Grok call reads only that turn's changes (up to 30 code files, cut short when very long) with a security checklist, and nothing else of the chat.
+
+- When it finds something, a short note shows under Coder's answer, such as: Possible security issue: login.js:40, the password is compared in plain text. Want me to fix it? Nothing is changed until you answer; Coder knows what the note said.
+
+- When it finds nothing, nothing is shown. A turn that only changed documents or settings files (.md, .json, .yaml) is not reviewed, and neither is a folder that is not a git repository.
+
+- The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it.
+
+- Add your own checks in .coder/coder-security-guidance.md in the project (or ~/.coder/coder-security-guidance.md for every project), in plain words. They add to the checklist; they can't switch any of it off.
+
 ## Bash
 
 Bash runs a command on your chat's own computer, in your project's folder: installs, tests, builds, scripts and git. It's how Coder does what the file tools can't.
@@ -229,9 +243,13 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - A web page: Coder asks the first time it wants to open a site, once for each new site, and the card shows the whole address. Allow opens it that once; Always remembers the site for this folder (it becomes a rule like WebFetch(domain:docs.example.com)). Well-known documentation sites, and sites a rule of yours allows, open without asking; a site a rule denies is never opened; Deny on the card stops that step. On the Permissions page, the WebFetch row can be set to Always allow (any site, no question) or Never.
 
+- Blocked sites: Coder never fetches a site on its blocked list (adult and pirated content, the same list as its browser's), even when a page redirects there. To let one through, add your own rule naming it, such as WebFetch(domain:example.com), to Allow; a rule for every site doesn't count. Addresses on your private network are never fetched.
+
 - A web search: Coder asks before it searches. Allow searches that once; Always in this folder stops the question in this folder (it becomes a WebSearch rule in your Permission rules); Deny stops that step. On the Permissions page, the WebSearch row can be set to Always allow (no question) or Never.
 
 - Reading a file outside your folders follows Folders, "Reading files outside this chat's folders": reading, searching or listing anywhere outside the chat's folder and the folders you added. In Manual it starts on Ask (Always allow and Never too); in Auto on Always allow (or Never). The password and key folders, such as ~/.ssh, also follow their own special permission. Files inside the folder are read without asking, a .env too; to keep one from Coder, add a rule like Read(.env) set to Deny.
+
+- Network paths on Windows: reading, searching or listing a network share (\\server\share, //server/share, the same behind \\?\UNC\, \\.\UNC\ or \??\UNC\, and WebDAV addresses such as \\host@SSL\DavWWWRoot) asks first in every mode, Auto too, because looking one up can send your Windows sign-in to that computer. A bash command that names one asks first too; a PowerShell command asks in Manual and goes to the safety checker in Auto. A path such as \\?\C:\work\a.txt is read as C:\work\a.txt, so the usual checks apply to it; a command that names a \\?\ or \??\ path is treated the same way as one that names a share. To use a share without the question, map it to a drive letter and add that folder with /add-dir. Keeping Windows' WebDAV service (WebClient) turned off is safest.
 
 - In every mode, Coder asks before a command writes to a protected file (such as one in .git or .husky), and before a very long command. A dangerous delete follows "Deleting important folders": Ask, or Never (refused at once; the Auto list starts there).
 
@@ -249,9 +267,23 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Hooks are your own commands that run around Coder's steps (before a tool, after it, when a job starts or ends), written in settings format. One can stop a step, change it, or tell Coder something.
 
+- When you stop Coder (Interrupt): runs when a turn is stopped, by the Stop button, Esc, the voice or the phone, by another chat, by your No, or by the safety checker. It gets source (user, session for another chat, system for a check or the app), reason (stop, permission_denied, other) and, when known, via (terminal for this window, client for the voice, the phone or another chat). Set matcher to a source to pick which ones. It's for logging or tidying up: what it prints is not used, and the stop never waits on it. It may run for 30 seconds unless you give it a timeout.
+
+- When Coder's answer is shown (MessageDisplay): runs for each answer, with turn_id, message_id, index (0), final (true) and the whole answer in delta. Answer with {"hookSpecificOutput": {"hookEventName": "MessageDisplay", "displayContent": "…"}} to show other text in its place (an empty one hides it), for example to strip formatting. Only what you see changes: Coder keeps its own words. If the hook fails or takes longer than 10 seconds, the answer is shown as it was. No matcher.
+
 - Safety hook scripts. When one of your hooks that runs before a tool (PreToolUse) or before a question (PermissionRequest) runs a script, such as scripts/guard.sh, any change to that script follows Permissions (in the sidebar, under More), Special permissions, "Editing safety hook scripts": a Write, an Edit, or a command that writes it (in bash or PowerShell). Ask (the start, in every mode): a card "Coder wants to change your hook script …. Allow?", even when the rest of the page would let the edit run. Never: refused. Only your own setting counts: a project's files can't change it.
 
 - A hook whose pattern (its matcher) is not valid blocks the steps it would check, and the chat says which setting is wrong. Settings won't save one.
+
+### Activity: what Coder did
+
+- Settings, Activity lists what Coder did in your chats on this computer, newest first: each command, file edit, read of a file outside the chat's folder, web fetch or search, connector call, hook run and mode change, with when, which chat, the result and who decided.
+
+- The result is a coloured word: Allowed, Asked (with your answer, yes or no) or Blocked. Who decided: You (your answer on a card, or a mode you picked), Your rules (your permission rules, your settings or the chat's mode, with nothing to ask), the Auto checker, A hook, or a Safety rule built into Coder.
+
+- Pick All, Blocked or Asked, or search. Click a line to open its chat.
+
+- It is kept only on your computer, in ~/.coder/activity.jsonl, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than how long you keep chats (30 days unless you set it) are removed, and the file stays under about 10 MB.
 
 ### Where commands run
 
@@ -279,6 +311,10 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - A local web connector signs in on this computer, and its sign-in stays there (~/.coder/mcp-auth.json); it is refreshed by itself. Where the server reads app documents, Go Farther signs in with its own (nothing to register); elsewhere it registers itself with the server. For a server that only lets approved apps sign in (Slack, for example), put your own app's Client ID and secret under Advanced, or type /mcp add --client-id <id> --client-secret <name> <address>; the secret is asked for in a box and kept on this computer, not in the settings file. Sign-in port sets the port of the redirect URL, http://localhost:PORT/callback, for a server that accepts only one. Scopes (in both Add pop-ups) limits the permissions asked for when you sign in to the ones you list, separated by spaces.
 
+- Hide my secret keys from connectors (on the Connectors tab, in the desktop app; on by default, for this computer only): a connector that runs on this computer starts without the keys, tokens and passwords in your environment (any variable whose name has TOKEN, SECRET, PASSWORD, KEY or AUTH in it, and everything else it doesn't need). It still gets what it needs to run (PATH, your home folder, temp folders, proxy settings and, on Windows, folders like AppData) and every variable its own settings set, so to give one connector a key, add it to that connector's settings (Advanced, or env in its MCP settings). Turned off, connectors get your whole environment. A connector already running keeps what it started with until it starts again.
+
+- A connector's headersHelper that comes from a folder's .mcp.json or a plugin always runs without those secret variables, whatever the switch says; only the variables its own settings set are added. One you set up yourself keeps your environment.
+
 - If the browser shows a connection error after you sign in, copy the whole address from its address bar into the box of the sign-in pop-up. A server that needs more permissions says which, and asks you to sign in again.
 
 ### What each tool may do
@@ -286,6 +322,20 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 - A connector's page lists its tools, each set to Always allow, Needs approval or Blocked. Tools that only read start as Always allow, the rest as Needs approval.
 
 - A Blocked tool is never offered. A tool whose service asks for your OK every time always asks, whatever it's set to.
+
+### Sending a file from your computer
+
+- The first time a chat would send a file from your computer to a connector, Coder asks: Send `q3.pdf` to Linear?, with Send and Don't send. It asks in every mode, Auto too.
+
+- A file counts when the tool's input names a file on your computer: its path (from the chat's folder, from ~/ or in full) or a file:// address. Web addresses, folders and files that don't exist don't count.
+
+- After Send, that connector doesn't ask again on this computer, in any chat. Don't send stops that one call, and Coder is told you chose not to send it. Google Drive, Gmail and Microsoft 365 never ask.
+
+- Where no one can answer, such as a scheduled task's run, the file isn't sent and Coder is told why.
+
+- To turn the asking off, use the switch Ask before sending a file to a connector on the Permissions page, under Connectors. It's on by default. Off, nothing asks about files; each tool's own setting still applies.
+
+- The connectors you said Send to are kept in ~/.coder/connector-files.json. Delete the file to be asked again.
 
 ### In Coder's chats
 
@@ -312,6 +362,22 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 - A local connector that runs a tool as an MCP task lets Coder answer you at once. When the task ends, the chat says so and Coder picks up the result, even if the chat was idle. Stop on its row in the background list stops following it.
 
 - Coder loads a connector's tools only when it needs them: see Tool search.
+
+## Browser
+
+In the desktop app, Coder can open websites in the Browser pane, read them and act on them: click, type and fill in forms.
+
+### The safety check on websites
+
+- In every mode, Manual, Plan and Auto, Coder's safety check also looks at each click, typing, key press and form entry on a website before it happens, and the same for running a script in the page or putting a file or picture into it. It sees your messages, your project's instructions and Coder's steps, never what the page says.
+
+- Reading a page, taking a screenshot, scrolling and opening a page are not checked. Neither are your local dev servers (localhost) and your project's own files.
+
+- If the check thinks a step is risky, the step doesn't happen and Coder is told why, as in Auto. After 3 blocked steps in a row, or 20 in a chat, you are asked instead: Allow once or Deny. If the check can't be reached, the step doesn't happen and Coder is told to try again later.
+
+- Each checked step is one small extra Grok call. With Auto mode turned off in Settings, or in Bypass permissions, there is no check.
+
+- This comes on top of the questions you already get: the card for a site you haven't allowed yet, and the card before a high-risk step (a download, a password, a deletion).
 
 ## Tool search
 
@@ -433,6 +499,24 @@ An output style changes how Coder talks to you. Default is Coder as it always is
 
 - /debug turns on a log for that chat, on this computer: ~/.coder/debug/<chat>.txt. It has each turn's model requests, steps, errors and connector failures, never secrets or your messages. A long log continues in a new file, and only the 40 newest logs are kept. Delete the file to turn it off.
 
+## Security scan
+
+Type /security-scan in a chat to check the whole folder for security risks. It only reads: nothing is changed until you say what to fix.
+
+- Coder first maps the folder and picks the risky parts: sign-in and permissions, input handling, file and command execution, secrets and config, network calls and dependencies. Then it reads them and follows the data from where it comes in to where it is used.
+
+- It reports only risks it is confident are real, and leaves out ones that are only theoretical, such as missing rate limits or denial of service.
+
+- The report is Coder's answer in the chat: a one-line summary, then the findings, most severe first (high, medium, low), each with its file and line, what is wrong, why it matters and the fix. A Coverage part says what was looked at and what was skipped. It ends with "Which should I fix?": answer with the ones you want, and Coder fixes those.
+
+- During the scan Coder can only read and search files. Edits, commands, the web, connectors and helpers are refused.
+
+- To keep it quick on a big folder, it skips node_modules, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named in the report. To look at one part closely, add it after the command, for example /security-scan the payments API.
+
+- It uses the chat's own model. Press Stop at any time; nothing has been changed.
+
+- To check only your latest changes, use /security-review instead.
+
 ## Scheduled tasks
 
 The Schedule page's tasks start a new chat in a folder on this computer, on a schedule, once at a set time, or when you click Run now. They run only while the desktop app is open and the computer is awake.
@@ -454,6 +538,8 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 ### A task's options
 
 - Worktree, in the new task's form and in a task's Edit form (off to start): each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
+
+- When it needs my OK, in the new task's form and in a task's Edit form. Stop and wait for me (the default, and what every older task does): a run that needs your OK waits; not answered in 5 minutes, it stops and History says "Needs your answer". Skip that step and keep going: a step that needs your OK is not run. Coder is told it was skipped and carries on with the rest of the task. Nothing that needs your OK runs, and steps your Permissions page blocks stay blocked. When the run ends, its History entry and its chat list them under "Skipped because they needed your OK:".
 
 - Always allowed in the task's folder, on a task's page: what you approved with Always allow during a run of any task in that folder. It is kept for the folder, so every scheduled task working there shares it: later runs don't ask again; Remove takes one back for all of them. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.
 
@@ -477,19 +563,61 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes.
 
+## Read only folders
+
+When you open a folder for the first time, Coder asks whether to trust it. Read only is the choice for code you want explained but not touched, like a project someone sent you.
+
+### Choosing read only
+
+- "Trust this folder?" has three buttons: Cancel, Read only and Trust folder.
+
+- Read only is remembered for that folder on this computer, so it isn't asked again.
+
+- A chat in the folder shows a small Read only label next to its name.
+
+### What Coder can and can't do
+
+- Coder can read files, search them and list them, and explain what it finds. It can still ask you questions and keep its task list.
+
+- It can't run commands, edit or write files, fetch web pages or search the web, use the browser or your screen, start helpers, or call connectors. Those tools aren't offered, and a call to one is refused.
+
+- Nothing of the folder's own runs: not its hooks, its connectors, its plugins, or skills with commands in them. Your own commands with ! don't run either, and Bypass permissions is off.
+
+- Pushing, pulling and opening a pull request are off too.
+
+### Trusting the folder later
+
+- Click the Read only label, then Trust this folder. Coder can then run commands, change files and go online from your next message, as the chat's mode allows. The folder's hooks run from then on too.
+
 ## Voice mode
 
-In the desktop app you can talk to Coder from anywhere on your computer. A sound wave floats at the bottom of the screen, you talk, and Coder works in your chat and answers out loud. The voice is Grok Voice.
+The desktop app opens into voice mode: a sound wave floats at the bottom of your screen, you talk, and Coder works in your chat and answers out loud. The voice is Grok Voice.
 
 ### Starting and stopping
 
-- Tap Shift twice to start it, and again to stop it; Esc twice stops it too. It's on by default: turn it off, change its key or record your own in Settings, General, Voice mode.
+- Voice mode is the app: it's there as soon as Go Farther opens, and stays up. The ✕ at the top right of the screen quits Go Farther (the voice and Coder) at once.
 
-- On a Mac, the first time you tap Shift twice the wave asks for the Mac's Accessibility permission, and says why first: it only lets Go Farther notice two taps of Shift; nothing you type is kept. Not now leaves it off for now.
+- You sign in to Go Farther here, once, for the voice and Coder both. Signed out, a card shows in the middle of the screen: Continue with Google or Continue with GitHub (your browser opens; the card waits until you're done, or press Cancel), or type your email, press Continue with email, and type the 6-digit code we email you (pasting it works too). Send a new code sends another; Use another email goes back. Once you're in, the voice says hello and Coder opens, already signed in. Coder's page in the app has no sign-in of its own any more.
+
+- Signing out (Profile, Sign out in the menu on the left) signs you out everywhere: Coder closes and the sign-in card comes back. Go Farther keeps you signed in between starts, sealed with your computer's own keychain.
+
+- Coder is a small window in it, at the bottom right. Drag its bar to move it, pull an edge or a corner to resize it, and use –, □ and ✕ at its top right. – hides it while Coder keeps working: its logo stays, with a soft green glow. ✕ closes Coder and stops its work: the logo stays, with a soft red glow. Click the logo to open Coder again, or drag the logo anywhere first: Coder opens where you left it.
+
+- If you ask the voice for something that needs Coder while it's closed, it asks whether to open it.
+
+- When there's a new version of Go Farther, an update icon shows in the menu on the left: point at it to download it, and then to restart into it.
 
 ### One chat at a time
 
-- The voice talks in one chat: the one open in the window when you start it, or a new chat. The line above the wave says which: Talking in and the chat's name.
+- The menu on the left of the screen holds, from the top, the eye, Voice (the wave icon), Screen control, the update icon when there is one, and Profile (your picture, or your first letter). Each opens little floating tabs beside it: point at an icon to see them, click it to keep them, and Esc closes them; a tab with › opens its own tabs or box beside it the same way. Voice has Voice, Speed and Volume, each with its setting: Grok Voice and which voice (with ▶ to hear each), the speaking speed, or the volume.
+
+- Screen control has: the Screen control switch (on, the voice uses the screen itself instead of handing the job to the chat); Model, the screen helper's model and effort (Grok 4.7: Low, Medium, High or Extra high); App access, three switches, only one on: None, Limited (the default: only the apps on its list; others are asked about first) or Full (any app except the never-these ones). Point at Limited or Full to see that list as a row of app icons: scroll it with the mouse wheel, point at an icon to see its name and a ✕ to remove it, and press + to add one of the apps on your computer (search them, the open ones first) or Choose from the Applications folder… (on Windows, Choose a program…). Permissions shows what your Mac lets Go Farther use (Screen Recording, Accessibility, Microphone), each with Open System Settings; on Windows, the microphone. Every change is saved at once.
+
+- Profile shows your picture, name and email, with Name (type a new one and press Save), Photo (Change photo or Remove photo), your Plan, Sign out and Delete account. Delete account asks first: type DELETE and press the red Delete. It removes your chats, settings, memory, connectors and plugins from Go Farther, signs you out everywhere, and the account can't be signed in to again. Files and chat folders on your computer aren't touched. In the desktop app, Coder's Settings has no Profile any more: it opens on General.
+
+- The microphone and Transcript are the round buttons at the bottom, just left of the wave. Grab the menu by any icon or its bar to drag it anywhere on the screen. The eye hides everything but itself, the wave and the shading too, while you keep talking: drag the eye anywhere on the screen, and click it to bring everything back. The menu then opens where you left the eye, its panels opening to whichever side has room. The chat's own model, effort and mode stay at the bottom right.
+
+- The voice talks in one chat: the one open in the window when you start it, or a new chat. The line at the bottom right, above that chat's model, effort and mode, says which: Talking in and the chat's name.
 
 - Click it to pick another: New chat (⌘N, Ctrl+N on Windows) or one of your five most recent chats (⌘1 to ⌘5). Each shows if it's working or needs you. You can also say it: "switch to the login fix". When you switch, the voice reads that chat's recent messages so it knows where things are.
 
@@ -498,6 +626,16 @@ In the desktop app you can talk to Coder from anywhere on your computer. A sound
 - The voice talks like a person, not a screen reader: when the chat finishes, it tells you what happened in a sentence or two, the result first, without reading out code, file paths or lists. It leads with the result, the way a coworker would ("Done." or "Got it,"), and says file names as plain words, with no code marks in what it says or in the Transcript. It offers the details when they matter, and "read it exactly" gets you the answer word for word. It answers in the language you speak.
 
 - The model, effort and mode on the right are that chat's own; for New chat, what the new chat will use. Changing them doesn't change your message box or your other chats.
+
+### The screen helper
+
+- The voice itself can't see your screen. When you ask it to do something on the screen (open an app, click through a few buttons, fill something in), it hands the task to the screen helper: a model that can see the screen (Grok 4.7) and works in your apps one small step at a time, looking after each step.
+
+- The voice tells you briefly how it's going ("Opening Figma now") and what came of it. Say "stop" and the voice stops the task. It stops by itself after 40 steps or 10 minutes and tells you.
+
+- It follows every rule of computer control: only the apps App access allows, never the blocked ones, the question before it uses a new app (the voice asks you out loud; your spoken answer counts), the 3-second countdown before anything that sends or deletes, your mouse pausing it, and Esc twice stopping it. It never types passwords or card numbers; it asks you to. When it isn't sure, it stops and the voice asks you.
+
+- It runs on Grok 4.7 at Medium effort unless you choose another effort (Low, Medium, High or Extra high). This is separate from the chat's own model and effort.
 
 ### When another chat needs you
 
@@ -513,6 +651,74 @@ In the desktop app you can talk to Coder from anywhere on your computer. A sound
 
 - While the wave is open, the chat in the sidebar says Voice chat in progress.
 
-- Your talk with the voice stays in voice mode: open Transcript on the wave to read it. Nothing of your talk is added to the chat. The chat holds only the voice's messages to Coder and Coder's answers.
+- Your talk with the voice stays in voice mode: press Transcript at the bottom, left of the wave, to read it. Nothing of your talk is added to the chat. The chat holds only the voice's messages to Coder and Coder's answers.
 
 - If you start again within 30 minutes, the voice picks up where it left off.
+
+## Computer control
+
+In the desktop app, only the voice can see your screen and use the mouse and keyboard in your apps. Coder's chats never use the screen: the voice can give them work, and they do it with files, commands, connectors and the Browser pane. While the voice uses the computer, a glowing border and a tag show it.
+
+### Which apps
+
+- App access is exactly one of None (off), Limited (the default: the apps you list; any other asks first) or Full (any app but the blocked ones).
+
+- The blocked list (password managers, banking, payment, investing and crypto apps such as Robinhood, Coinbase and MetaMask, and Keychain Access) is never used, on Limited or Full. Remove one to allow it; one you removed isn't added back.
+
+- Go Farther's own window is never used.
+
+- open_app opens an installed app by its name only, never a file, a script or a web address.
+
+### When you are asked
+
+- "Coder wants to use Excel. Allow?", asked out loud: once is for this time; always lasts until voice mode closes. Neither changes your Limited list.
+
+- Terminals and script runners (Terminal, PowerShell, Windows Terminal, WSL, Shortcuts and the like) ask before every typed text and key press, even on Full, and show what would be typed. So do Windows Explorer's Run box and address bar, and Windows Search. Allowing the voice to open or click in a terminal never lets it type there without asking.
+
+- On a Mac, the menu bar, the Dock and the menu bar icons ask first, even on Full.
+
+- The Windows key isn't pressed, nor ⌘Space on a Mac.
+
+- You answer out loud; the voice's yes counts only after you spoke.
+
+### Taking over and stopping
+
+- Move the mouse and you take over at once: the voice pauses until you say to go on, out loud or with Resume on the tag.
+
+- Before a step that sends a message or deletes for good, including pressing Return in an app that isn't a terminal, a 3-second countdown with a Stop shows. If another app comes to the front meanwhile, nothing is sent.
+
+- Press Esc twice (within 0.8 seconds) or Stop on the tag to stop it. After a stop the voice doesn't use the computer until you say to go on: press Resume, or speak to the voice.
+
+### Limits
+
+- When the voice does nothing on the computer for 2 minutes it lets go of it; a step waits its turn at most 10 minutes.
+
+- Typing is at most 4,000 characters at once. Looking waits at most 30 seconds for the screen to change. The buttons list holds at most 300 items. Each step has 15 seconds.
+
+- If the list of windows can't be read, no picture of the screen is taken, so blocked apps never show.
+
+## Your data on this computer
+
+In the desktop app, Settings, General ends with Delete all Go Farther data on this computer. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.
+
+### What is deleted
+
+- Type DELETE in the box to turn on Delete. Go Farther then restarts and deletes before anything else starts, so no chat or task is running while it does.
+
+- Coder's chats on this computer: each project's memory, undo snapshots, plans, task lists and background output (in ~/.coder/projects), and the chats' debug logs (~/.coder/debug).
+
+- The app's saved settings: the folders and repositories you trusted, saved environments, scheduled tasks (and their prompts in ~/.coder/scheduled-tasks), Keep computer awake, computer control and screen-control settings, the files chats sent, the window's place, the activity log and the app's logs.
+
+- The voice's settings, its talk and past talks, and the words it learned to hear.
+
+- After the restart the app says what it deleted. Anything it couldn't delete, such as a folder that is a link to somewhere else, is listed with where it is, so you can delete it yourself. It never deletes through a link.
+
+### What stays
+
+- Your project files, always: your folders, a project's own .coder folder and CODER.md, the folders chats with no folder made (~/.coder/chats), the copies of your GitHub repositories (~/.coder/repos) and the chats' worktrees (~/.coder/worktrees).
+
+- Your account and everything on it, and your sign-in on this computer: you stay signed in.
+
+- Your own instructions and settings in ~/.coder: CODER.md, settings.json, rules, skills, commands, helpers, workflows, output styles, plugins, connector sign-ins and helpers' memory.
+
+- Remote Control's settings and the helper that lets your phone open the app (turn those off in Settings, General, Remote Control).

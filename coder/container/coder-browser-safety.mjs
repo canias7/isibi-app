@@ -134,3 +134,21 @@ export const REFUSED_NOTE = Object.freeze({
   card: "Coder's browser doesn't handle credit card or ID details",
 });
 export const refusedText = (r) => REFUSED_NOTE[r.kind] + " (" + r.what + "). Don't try another way: tell the owner, who can do this step themselves (Take over in the browser window).";
+
+// ── THE SAFETY CHECKER ON WRITE ACTIONS, IN EVERY MODE (2026-12-19, review P4-18) ────────────────────────────────────────
+// The reference app's desktop docs, "Browse external sites": "its safety classifiers review Claude's write actions on external
+// pages, such as typing. The review applies in every permission mode, though [it] can skip it in Bypass permissions mode. A
+// flagged action is blocked, or needs your approval after repeated blocks." The checker sees what it sees for any action: the
+// owner's messages, the project's instructions and Coder's tool calls, never a page's content. Local addresses and project
+// files are not external pages ("Your local dev servers and project files don't need approval"), so they are not reviewed.
+/** The computer actions that write: clicks, typing, key presses and drags. Screenshots, zoom, scrolling, hover and wait only look. */
+export const REVIEWED_COMPUTER = Object.freeze(["left_click", "right_click", "double_click", "triple_click", "type", "key", "left_click_drag"]);
+/** The other tools that write on the page: a form field's value, JavaScript run in it, a file or picture put into it. */
+export const REVIEWED_TOOLS = Object.freeze(["form_input", "javascript_tool", "file_upload", "upload_image"]);
+/** Whether a browser step is a write action the checker reviews (a GIF dropped on the page counts; navigate has the site card). */
+export function reviewedStep(name, args) {
+  const a = args && typeof args === "object" ? args : {};
+  if (name === "computer") return REVIEWED_COMPUTER.includes(String(a.action || ""));
+  if (name === "gif_creator") return a.action === "export" && Array.isArray(a.coordinate);
+  return REVIEWED_TOOLS.includes(name);
+}
