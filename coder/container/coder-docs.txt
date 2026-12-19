@@ -305,6 +305,10 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - A local web connector signs in on this computer, and its sign-in stays there (~/.coder/mcp-auth.json); it is refreshed by itself. Where the server reads app documents, Go Farther signs in with its own (nothing to register); elsewhere it registers itself with the server. For a server that only lets approved apps sign in (Slack, for example), put your own app's Client ID and secret under Advanced, or type /mcp add --client-id <id> --client-secret <name> <address>; the secret is asked for in a box and kept on this computer, not in the settings file. Sign-in port sets the port of the redirect URL, http://localhost:PORT/callback, for a server that accepts only one. Scopes (in both Add pop-ups) limits the permissions asked for when you sign in to the ones you list, separated by spaces.
 
+- Hide my secret keys from connectors (on the Connectors tab, in the desktop app; on by default, for this computer only): a connector that runs on this computer starts without the keys, tokens and passwords in your environment (any variable whose name has TOKEN, SECRET, PASSWORD, KEY or AUTH in it, and everything else it doesn't need). It still gets what it needs to run (PATH, your home folder, temp folders, proxy settings and, on Windows, folders like AppData) and every variable its own settings set, so to give one connector a key, add it to that connector's settings (Advanced, or env in its MCP settings). Turned off, connectors get your whole environment. A connector already running keeps what it started with until it starts again.
+
+- A connector's headersHelper that comes from a folder's .mcp.json or a plugin always runs without those secret variables, whatever the switch says; only the variables its own settings set are added. One you set up yourself keeps your environment.
+
 - If the browser shows a connection error after you sign in, copy the whole address from its address bar into the box of the sign-in pop-up. A server that needs more permissions says which, and asks you to sign in again.
 
 ### What each tool may do
@@ -458,6 +462,24 @@ An output style changes how Coder talks to you. Default is Coder as it always is
 - Ctrl+O switches between Normal and Verbose, which shows every step in full. Your choice stays for every chat, and after the app restarts.
 
 - /debug turns on a log for that chat, on this computer: ~/.coder/debug/<chat>.txt. It has each turn's model requests, steps, errors and connector failures, never secrets or your messages. A long log continues in a new file, and only the 40 newest logs are kept. Delete the file to turn it off.
+
+## Security scan
+
+Type /security-scan in a chat to check the whole folder for security risks. It only reads: nothing is changed until you say what to fix.
+
+- Coder first maps the folder and picks the risky parts: sign-in and permissions, input handling, file and command execution, secrets and config, network calls and dependencies. Then it reads them and follows the data from where it comes in to where it is used.
+
+- It reports only risks it is confident are real, and leaves out ones that are only theoretical, such as missing rate limits or denial of service.
+
+- The report is Coder's answer in the chat: a one-line summary, then the findings, most severe first (high, medium, low), each with its file and line, what is wrong, why it matters and the fix. A Coverage part says what was looked at and what was skipped. It ends with "Which should I fix?": answer with the ones you want, and Coder fixes those.
+
+- During the scan Coder can only read and search files. Edits, commands, the web, connectors and helpers are refused.
+
+- To keep it quick on a big folder, it skips node_modules, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named in the report. To look at one part closely, add it after the command, for example /security-scan the payments API.
+
+- It uses the chat's own model. Press Stop at any time; nothing has been changed.
+
+- To check only your latest changes, use /security-review instead.
 
 ## Scheduled tasks
 
@@ -638,3 +660,29 @@ In the desktop app, only the voice can see your screen and use the mouse and key
 - Typing is at most 4,000 characters at once. Looking waits at most 30 seconds for the screen to change. The buttons list holds at most 300 items. Each step has 15 seconds.
 
 - If the list of windows can't be read, no picture of the screen is taken, so blocked apps never show.
+
+## Your data on this computer
+
+In the desktop app, Settings, General ends with Delete all Go Farther data on this computer. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.
+
+### What is deleted
+
+- Type DELETE in the box to turn on Delete. Go Farther then restarts and deletes before anything else starts, so no chat or task is running while it does.
+
+- Coder's chats on this computer: each project's memory, undo snapshots, plans, task lists and background output (in ~/.coder/projects), and the chats' debug logs (~/.coder/debug).
+
+- The app's saved settings: the folders and repositories you trusted, saved environments, scheduled tasks (and their prompts in ~/.coder/scheduled-tasks), Keep computer awake, computer control and screen-control settings, the files chats sent, the window's place, the activity log and the app's logs.
+
+- The voice's settings, its talk and past talks, and the words it learned to hear.
+
+- After the restart the app says what it deleted. Anything it couldn't delete, such as a folder that is a link to somewhere else, is listed with where it is, so you can delete it yourself. It never deletes through a link.
+
+### What stays
+
+- Your project files, always: your folders, a project's own .coder folder and CODER.md, the folders chats with no folder made (~/.coder/chats), the copies of your GitHub repositories (~/.coder/repos) and the chats' worktrees (~/.coder/worktrees).
+
+- Your account and everything on it, and your sign-in on this computer: you stay signed in.
+
+- Your own instructions and settings in ~/.coder: CODER.md, settings.json, rules, skills, commands, helpers, workflows, output styles, plugins, connector sign-ins and helpers' memory.
+
+- Remote Control's settings and the helper that lets your phone open the app (turn those off in Settings, General, Remote Control).

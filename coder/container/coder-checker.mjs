@@ -443,6 +443,8 @@ function plainProgram(n) {
   if (!m) return n;
   let w = m[1].replace(/:\*$/, ""), rest = m[1].endsWith(":*") ? ":*" + m[2] : m[2];
   w = w.split(/[\\/]/).pop();
+  // (A version written after an @, `npm@10`, `pnpm@latest`: the same program. Claude Code 2.1.327, "path or version forms".)
+  w = w.replace(/^([a-z][\w.-]*)@[\w.^~<>=-]+$/, "$1");
   const ex = /\.exe$/.test(w); if (ex) w = w.slice(0, -4);
   const v = /^(python[23]?|node|ruby|perl|php|lua|deno|bun|pip[23]?)[\d.]*\d$/.exec(w);
   if (v) w = v[1] === "python" && /^python3/.test(w) ? "python3" : v[1] === "python" && /^python2/.test(w) ? "python2" : v[1];
@@ -451,6 +453,10 @@ function plainProgram(n) {
 /** The wide shapes of 2.1.327, for either shell. */
 function wideShape(n, ps) {
   if (n.startsWith("*") || /^[\s:*]+/.test(n) || /^-/.test(n)) return true;
+  // (A wildcard rule whose program is a Windows backslash path, `C:\tools\x.exe *`, in either shell: Claude Code, "auto mode
+  // judges wildcard allow rules whose program is a Windows backslash path"; one that starts with `.\`, a script of the
+  // project's, keeps its allow, as Claude Code restored those: "PowerShell(.\scripts\build.ps1 *)".)
+  { const first = (/^\S+/.exec(n) || [""])[0]; if (n.includes("*") && first.includes("\\") && !first.startsWith(".\\")) return true; }
   if (/^(\$home|\$\{home\}|~)/.test(n) && n.includes("*")) return true;
   if (ps && /^([a-z]:)?[\\/][^\s]*\.exe\s+\*$/.test(n)) return true;
   for (const w of AUTO_WRAPPERS) if (n === w + " *" || n === w + ":*" || n === w + "*") return true;
@@ -463,7 +469,9 @@ function riskyBash(content) {
   const raw = String(content).trim().toLowerCase();
   if (raw === "*" || wideShape(raw, false)) return true;
   const n = plainProgram(raw);
-  for (const s of AUTO_RISKY_BASH) {
+  // (Any package runner's `exec`, `x` or `dlx`, as Claude Code's list of them: `pnpm exec`, `yarn exec`, `bun exec`, `npm x`.)
+  const runner = /^([a-z][\w.-]* (?:exec|x|dlx))(?=$|[\s:*])/.exec(n);
+  for (const s of runner ? [...AUTO_RISKY_BASH, runner[1]] : AUTO_RISKY_BASH) {
     if (n === s || n === s + ":*" || n === s + " *" || n === s + "*") return true;
     if (n.startsWith(s + " ") && n.endsWith("*")) {
       const l = n.slice(s.length + 1);

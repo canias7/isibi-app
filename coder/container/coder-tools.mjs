@@ -1404,6 +1404,20 @@ export function invisibleChar(ch) {
   if (KEEP_INVISIBLE.has(c) || c === 9 || c === 10 || c === 13) return false;
   return INVISIBLE_RE.test(ch) || c < 32 || (c >= 127 && c <= 159);
 }
+/**
+ * WHAT THE OWNER TYPES, CLEANED (2026-12-19; Claude Code 2.1.277: "invisible Unicode formatting and tag characters in a prompt are
+ * removed", and 2.1.316: "plain prompts now send cleaned"): the invisible characters memorySafe removes (invisibleChar), only
+ * those that are formatting or default-ignorable ones (zero-width spaces, bidi controls, the tag characters U+E0000 to U+E007F,
+ * soft hyphens, …); the joiners U+200C and U+200D and the emoji variation selectors stay, as Claude Code keeps the joiner
+ * Persian and Arabic text needs (2.1.282). Private-use and newer characters, and tab, line feed and other control characters,
+ * are left as typed. The desktop app's message box does the same before it sends (public/coder.js promptClean).
+ */
+const PROMPT_HIDDEN_RE = /^[\p{Cf}\p{DI}]$/u;
+export function promptSafe(text) {
+  let out = "";
+  for (const ch of String(text ?? "")) if (!(PROMPT_HIDDEN_RE.test(ch) && invisibleChar(ch))) out += ch;
+  return out;
+}
 export const CODER_HEADINGS = Object.freeze(["THE OWNER'S PERSONAL INSTRUCTIONS", "THE OWNER'S PERSONAL RULE", "THE REPO'S OWN INSTRUCTIONS", "MORE OF THE REPO'S INSTRUCTIONS", "THE REPO'S INSTRUCTIONS FOR THIS FILE", "YOUR MEMORY FOR THIS REPO", "YOUR MEMORY FOR THIS PROJECT", "THE OWNER'S STYLE", "GIT STATUS", "CONNECTOR INSTRUCTIONS", "CONNECTORS NOT SIGNED IN YET"]);
 const HEADINGS_RE = new RegExp("(?:" + CODER_HEADINGS.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['\u2019]")).join("|") + ")", "g");
 export function memorySafe(text) {

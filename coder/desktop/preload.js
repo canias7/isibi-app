@@ -50,6 +50,11 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     shown: () => ipcRenderer.invoke("news:shown"),
     all: () => ipcRenderer.invoke("news:all"),
   },
+  // DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js): only with the word DELETE, checked again by the app,
+  // which then restarts.
+  wipe: {
+    run: (o) => ipcRenderer.invoke("wipe:run", { confirm: String((o && o.confirm) || "") }),
+  },
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
   // REMOTE CONTROL (2026-12-10; remote.js): connect a local chat, the settings, and the relay's one call (outbound only).
   remote: {
@@ -102,6 +107,9 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // THE ACCOUNT'S PLUGINS ON THIS COMPUTER (2026-12-09): { all, off: [names] }; set { all } or { name, on }.
     pluginSync: () => ipcRenderer.invoke("local:pluginSync"),
     setPluginSync: (o) => ipcRenderer.invoke("local:setPluginSync", { ...(o && typeof o.all === "boolean" ? { all: o.all } : {}), ...(o && typeof o.skills === "boolean" ? { skills: o.skills } : {}), ...(o && typeof o.name === "string" && typeof o.on === "boolean" ? { name: o.name, on: o.on } : {}) }),
+    // HIDE MY SECRET KEYS FROM CONNECTORS (2026-12-19): { hide }; set { hide }.
+    connectorSecrets: () => ipcRenderer.invoke("local:connectorSecrets"),
+    setConnectorSecrets: (o) => ipcRenderer.invoke("local:setConnectorSecrets", { hide: !!(o && o.hide) }),
     // PLUGINS INSTALLED ON THIS COMPUTER (2026-12-09): marketplaces and plugins, installed here with git and downloads.
     plugins: () => ipcRenderer.invoke("local:plugins"),
     pluginMarketAdd: (source) => ipcRenderer.invoke("local:pluginMarketAdd", { source: String(source || "") }),

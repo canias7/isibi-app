@@ -3069,6 +3069,29 @@ the tools we have done in the coder"); its numbers are checked against the code
 **While testing:** only the accounts in `CODER_USERS` may use it, and nothing is
 charged. `CODER_ON` `"off"` makes every `/api/coder/` address answer 404.
 
+## The security scan: `/security-scan` (2026-12-19)
+
+A whole-project security scan in a local chat, copied from the reference's security scan plugin and its security-review
+command (`container/coder-secscan.mjs`; tests in `test/secscan-1219.test.mjs`).
+
+- **The command.** The page lists it in the / menu and sends it as a turn command (`LOCAL_TURN_CMDS`); the server's
+  `slashTurn` (local-setup) turns it into its ask (`SECSCAN_TEXT`, plus what was typed after it) with `secScan: true`; the
+  page passes the flag on to the runner, which gives `runCoder` its `secScan`. A cloud chat (paused) has no such command.
+- **Steps, as the reference's:** scope (a project map made by the runner, `scanMap`), threat model and attack surface,
+  scanning by categories (input validation, auth, crypto and secrets, injection and code execution, data exposure, network,
+  dependencies), verifying each candidate again (confidence 0.8 or more), ranking HIGH / MEDIUM / LOW, a fix for each.
+  The reference's exclusions are kept (denial of service, rate limits, regex DoS, open redirects, tests and Markdown, …).
+- **Report:** the chat's answer: a summary line, `## Findings` (each `### n. SEVERITY: title`, `file:line`, What's wrong,
+  Why it matters, Fix, Confidence), `## Coverage`, and "Which should I fix?". Nothing is changed in the scan's turn.
+- **Read-only in code:** with `secScan`, `toolDenied` hides every tool but `read`, `grep` and `glob` (no connectors, skills,
+  helpers, web, shell or REPL), and `scanBudget` refuses any other call before it runs, in its turn and in the early
+  parallel runs.
+- **Caps (`SCAN_CAPS`):** the map walks at most 20,000 files, skips `SKIP_DIRS`, lock, minified, binary and doc files and
+  files over 256 KB, and picks at most 60 files / 800 KB, riskiest first; the run allows 80 different files read, 40
+  grep or glob calls and 30 rounds. What was left out is in the map's note, for the report's Coverage.
+- **Different from the reference, on purpose:** one chat on the chat's own model instead of several agents, no result
+  files or SARIF, no patch files (fixes are made in the chat once the person picks them).
+
 ## Output styles, /btw forks, helper names and new commands (2026-12-15)
 
 Built the way Claude Code does them, with Coder's names.
@@ -3297,6 +3320,22 @@ managed from the page, through the chat's runner (`POST /mcp` actions, so older 
   Use / Don't use once before a local chat's first message.
 - Files: `container/local-mcp-manage.mjs` (files, checks, `/mcp add` parsing), `container/local-mcp-oauth.mjs` (sign-in).
 - The page says "Web" or "This computer", never the transport names. Tests: `test/local-mcp-1209.test.mjs`.
+
+**Secrets kept out of connector processes (2026-12-19; Claude Code's `CLAUDE_CODE_MCP_ALLOWLIST_ENV` and its headersHelper
+scrub).** `container/connector-secret-env.mjs`:
+- *Connectors on this computer* (stdio servers): the Connectors page's switch **Hide my secret keys from connectors**, on by
+  default, kept per computer in `~/.coder/settings.json` (`hideSecretsFromConnectors: false` when off; written by
+  `desktop/connector-secrets.js`, bridge `connectorSecrets` / `setConnectorSecrets`; a folder's settings can't turn it off).
+  On: the connector starts with a safe baseline (`BASE_POSIX` / `BASE_WIN`: the MCP SDK's default names, then temp folders,
+  language, XDG folders, proxy and certificate settings, npm and pip index addresses with any login cut, and on Windows APPDATA,
+  LOCALAPPDATA, USERPROFILE, SystemRoot, ComSpec, PATHEXT and the program folders), PATH with the connectors' npx/uvx folders,
+  `CLAUDE_PROJECT_DIR`, and the variables its own `env` sets (whatever their names). Off: the whole environment, as before.
+  Read at each start: a running connector keeps what it started with.
+- *headersHelper* of a project's `.mcp.json`, a plugin or a helper agent's own server: every variable whose name has TOKEN,
+  SECRET, PASSWORD, KEY or AUTH in it (either case; Git's `GIT_CONFIG_*` kept), plus `ANTHROPIC_CUSTOM_HEADERS` and
+  `HTTPS_PROXY`, is removed; the server's own `env` is added back; a removed value inside the server's URL reads `REDACTED` in
+  `CODER_MCP_SERVER_URL`. The person's own scopes (user, local) still only lose `CREDENTIAL_VARS`, as in Claude Code.
+- Tests: `test/connector-secrets-1219.test.mjs` (CS6 starts a real node connector and reads the names it got).
 
 **Connector fixes (2026-12-15).** `container/coder-mcperr.mjs` (pure; the Worker imports it too) holds the error rules:
 the server's own words kept (`bodyWords`, `httpError`: "tools/list got HTTP 503: <words>"), credentials hidden (`redact`,
@@ -4269,6 +4308,32 @@ The voice (Grok Voice) doesn't see the screen. For a task on the screen it calls
   control's panel (not built yet).
 - Tests: `desktop/test/screen-agent-1219.test.mjs` (fakes for the model and the system helper; any real fetch fails),
   `test/voice-screen-1219.test.mjs` (the Worker's side).
+
+## Deleting all local data (desktop app, 2026-12-19)
+
+Settings, General ends with "Delete all Go Farther data on this computer" (desktop app only; `wipeSetHTML` / `wipeAsk` in
+`public/coder.js`). It copies the reference CLI's `purge --all`: that deletes, on this computer only, transcripts and auto
+memory (`projects/`), the per-session `tasks/`, `debug/` and `file-history/`, the prompt history and the projects' entries in
+its config (trust, history, MCP servers); it keeps the login, the user's settings file, instructions, skills, plugins,
+subagent memory and everything in the projects, and lists what it could not delete instead of reporting success.
+
+- The page: a box with the owner's words, a "Type DELETE to confirm" field and a red Delete that is on only when the field is
+  exactly `DELETE`. It calls `gofartherDesktop.wipe.run({ confirm })` (`desktop/preload.js`, only on the app's own addresses).
+- The app: `ipcMain.handle("wipe:run", allowed(...))` in `desktop/main.js` (the same guard as every app-only call) checks the
+  word again, writes `wipe-pending.json` in userData, then relaunches. At the next start, before any store, chat, task or
+  window exists (and only in the instance that holds the single-instance lock), `desktop/wipe.js` `runPending` deletes and
+  removes the note; once ready a dialog says what was deleted and lists what wasn't.
+- Deleted: in userData `local-folders.json`, `local-repos.json`, `local-worktrees.json`, `local-envs.json`,
+  `scheduled-tasks.json`, `keep-awake.json`, `computer.json`, `screen-helper.json`, `voice.json`, `voice-transcript.json`,
+  `voice-past.json`, `voice-picks.json`, `voice-terms.json`, `sent-files.json`, `coder-window.json`, the activity log
+  (`activity.json`, `activity.jsonl` or `activity/`) and `logs/` (and a Mac's `~/Library/Logs/Go Farther`); in `~/.coder`
+  `projects/` (memory, checkpoints, plans, tasks, background output, git data), `debug/` and `scheduled-tasks/`.
+- Kept: `account.bin`, `desktop-install.json` and the browser storage (the sign-in), `agent/`, `remote.json` and the launcher
+  files (Remote Control and the phone helper keep their own switches), `whats-new.json`; in `~/.coder` CODER.md, settings.json,
+  rules, skills, commands, agents, workflows, output-styles, plugins, mcp-auth.json, agent-memory, hook-worktrees, and the
+  project folders `chats/`, `repos/` and `worktrees/`; a project's own `.coder/` and CODER.md are never looked at.
+- Nothing is deleted through a link: a linked item (or a linked `~/.coder`) is left and listed to delete by hand.
+- Tests: `desktop/test/wipe-1219.test.mjs` (temp userData and home), `test/wipe-1219.test.mjs` (the page).
 
 ## Voice dictation (Workers AI)
 

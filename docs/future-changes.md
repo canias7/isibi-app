@@ -3,6 +3,15 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Fully remove a deleted account's sign-in (owner, 2026-12-19)
+
+**Status:** later, before the app opens to the public (owner agreed to leave it for now).
+
+- Delete account removes the account's data and blocks its sign-in, but the email stays in Supabase's sign-in list
+  (the Worker has no Supabase admin key, on purpose).
+- Plan: a daily GitHub job, which already has the admin key, removes the emails of accounts marked deleted
+  (`coder/deleted/<uid>.json`), so the live Worker never holds that key. Then the person can sign up again later.
+
 ## A "Stable" choice for Coder's updates (owner, 2026-12-19)
 
 **Status:** later (owner, 2026-12-19: "Ok next", after hearing the trade-offs).
