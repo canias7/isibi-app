@@ -14,6 +14,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, lstatSync, statSync, realpathSync, rmSync, copyFileSync, readlinkSync, renameSync, cpSync } from "node:fs";
 import { join, resolve, isAbsolute, relative, sep, dirname } from "node:path";
 import { execFile } from "node:child_process";
+import { gitUrlError, gitRefError, gitSafetyArgs, gitSafeEnv } from "./plugin-git-safety.mjs";
 
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 const readJson = (f) => { try { const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" ? j : null; } catch { return null; } };
@@ -59,6 +60,17 @@ export function marketplaceNameError(name, src = null) {
   if (brand && (words.includes("official") || stems.some((r) => sp.startsWith(r + "-") || sp.endsWith("-" + r)))) return "Marketplace name impersonates an official Anthropic/Claude marketplace";
   return null;
 }
+/**
+ * Whether a marketplace on this computer still loads: its name (above), then its recorded git address, checked again on every
+ * load like the reference app ("Marketplace <name> is added but ignored. Its git URL can't be used: <reason>"). → null or why.
+ */
+export function marketplaceLoadError(name, src = null) {
+  const ne = marketplaceNameError(name, src);
+  if (ne) return ne;
+  const s = obj(src);
+  const bad = s.source === "git" ? gitUrlError(String(s.url || "")) || gitRefError(s.ref) : s.source === "github" ? gitRefError(s.ref) : null;
+  return bad ? "Marketplace " + name + " is added but ignored. Its git URL can't be used: " + bad + ". Remove it and add it again from a supported address." : null;
+}
 /** The same marketplace name from a different source (troubleshooting.md wording). */
 export const sameNameError = (name, had, now) => "Marketplace '" + name + "' is already installed from a different source (" + sourceLabel(had) + "). Remove it first to add it from " + sourceLabel(now) + ".";
 export function sourceLabel(src) {
@@ -77,11 +89,21 @@ const sameSource = (a, b) => sourceLabel(a) === sourceLabel(b) && obj(a).source 
  * ref?, path? } | { source: "git", url, ref? } | { source: "url", url, headers?, headersHelper? } | { source: "file", path } |
  * { source: "directory", path } | { source: "settings", name, plugins } | { error }.
  */
-export function parseMarketplaceSource(raw, { cwd = process.cwd() } = {}) {
+export function parseMarketplaceSource(raw, opts = {}) {
+  const src = parseSource0(raw, opts);
+  // (A branch or tag after "#" is never an option or a path trick: "owner/repo#--upload-pack=..." is refused.)
+  const re = src && !src.error && (src.source === "github" || src.source === "git") ? gitRefError(src.ref) : null;
+  return re ? { error: re } : src;
+}
+function parseSource0(raw, { cwd = process.cwd() } = {}) {
   if (raw && typeof raw === "object") {
     const s = obj(raw), kind = String(s.source || "");
-    if (kind === "github" && /^[\w-]{1,39}\/[\w.-]{1,100}$/.test(String(s.repo || ""))) return { source: "github", repo: s.repo, ...(s.ref ? { ref: String(s.ref) } : {}), ...(s.path ? { path: String(s.path) } : {}) };
-    if (kind === "git" && /^(https:\/\/|http:\/\/|git@|ssh:\/\/|file:\/\/)\S+$/.test(String(s.url || ""))) return { source: "git", url: s.url, ...(s.ref ? { ref: String(s.ref) } : {}) };
+    if (kind === "github" && /^[\w-]{1,39}\/[\w.-]{1,100}$/.test(String(s.repo || ""))) return gitRefError(s.ref) ? { error: gitRefError(s.ref) } : { source: "github", repo: s.repo, ...(s.ref ? { ref: String(s.ref) } : {}), ...(s.path ? { path: String(s.path) } : {}) };
+    if (kind === "git") {
+      const ue = gitUrlError(String(s.url || "")) || gitRefError(s.ref);
+      if (ue) return { error: ue };
+      return { source: "git", url: s.url, ...(s.ref ? { ref: String(s.ref) } : {}) };
+    }
     if (kind === "url" && /^https?:\/\/\S+$/.test(String(s.url || ""))) {
       const helper = typeof s.headersHelper === "string" ? s.headersHelper : "";
       if (/\$\{user_config/.test(helper)) return { error: "headersHelper can't use ${user_config...}: a marketplace's helper runs before any plugin's options exist" };
@@ -97,7 +119,13 @@ export function parseMarketplaceSource(raw, { cwd = process.cwd() } = {}) {
   m = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\/([\w.-]{1,100}?)(?:\.git)?\/?(?:#([\w./-]{1,200}))?$/.exec(t);
   if (m) return { source: "github", repo: m[1] + "/" + m[2], ...(m[3] ? { ref: m[3] } : {}) };
   m = /^((?:https?:\/\/|ssh:\/\/|git@)\S+?)(?:#([\w./-]{1,200}))?$/.exec(t);
-  if (m && (/\.git$/.test(m[1]) || /^(git@|ssh:\/\/)/.test(m[1]))) return { source: "git", url: m[1], ...(m[2] ? { ref: m[2] } : {}) };
+  if (m && (/\.git$/.test(m[1]) || /^(git@|ssh:\/\/)/.test(m[1]))) {
+    const ue = gitUrlError(m[1]) || gitRefError(m[2]);
+    if (ue) return { error: ue };
+    return { source: "git", url: m[1], ...(m[2] ? { ref: m[2] } : {}) };
+  }
+  // (Any other address git could be pointed at, such as ext::, fd:: or one starting with "-", is refused with the reason.)
+  if (/^[A-Za-z][A-Za-z0-9+.-]*::/.test(t) || t.startsWith("-") || /^[^@/:\s]+@[^:/\s]+:/.test(t)) return { error: gitUrlError(t) || "Invalid git URL" };
   if (/^https?:\/\/\S+$/.test(t)) return { source: "url", url: t };
   if (t && (t.startsWith("/") || t.startsWith("./") || t.startsWith("../") || t.startsWith("~") || /^[A-Za-z]:[\\/]/.test(t) || existsSync(resolve(cwd, t)))) {
     const p = resolve(cwd, t.replace(/^~(?=$|[\\/])/, process.env.HOME || "~"));
@@ -211,9 +239,21 @@ export function copyPluginTree(src, dst) {
 
 // ── GIT ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const GIT_MS = 120_000;
-const defaultRun = (cmd, args, opts = {}) => new Promise((ok) => execFile(cmd, args, { timeout: GIT_MS, maxBuffer: 4 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" }, ...opts }, (err, stdout, stderr) => ok({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, stdout: String(stdout || ""), stderr: String(stderr || (err && err.message) || "") })));
+// (Every git run here gets the locked-down environment: GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", no askpass, ssh in
+// batch mode with strict host keys; plugin-git-safety.mjs. A command that isn't git, such as a headersHelper, keeps the app's.)
+const defaultRun = (cmd, args, opts = {}) => new Promise((ok) => execFile(cmd, args, { timeout: GIT_MS, maxBuffer: 4 << 20, env: cmd === "git" ? gitSafeEnv(process.env) : { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" }, ...opts }, (err, stdout, stderr) => ok({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, stdout: String(stdout || ""), stderr: String(stderr || (err && err.message) || "") })));
 const ghUrl = (repo) => "https://github.com/" + repo + ".git";
 const SHA_RE = /^[0-9a-f]{40}$/;
+/** git's failure in plain words: a host key not yet accepted or changed, a sign-in it couldn't ask for, a timeout. */
+export function gitCloneError(stderr) {
+  const e = String(stderr || "").trim(), tail = ": " + e.slice(0, 300);
+  if (/timed out|ETIMEDOUT|SIGTERM/.test(e)) return "Git clone timed out after 120s" + tail;
+  if (/REMOTE HOST IDENTIFICATION HAS CHANGED|Host key verification failed[\s\S]*(changed|Offending)|Offending .* key/i.test(e)) return "SSH host key has changed (server key rotation or possible man-in-the-middle). Remove the old entry with ssh-keygen -R <host>, check the new fingerprint, then try again" + tail;
+  if (/No (?:RSA|ECDSA|ED25519|[A-Z0-9]+ )?host key is known|Host key verification failed/i.test(e)) return "SSH host key is not in your known_hosts file. Connect once yourself (ssh -T git@<host>) to check and accept its fingerprint, or use the https:// address" + tail;
+  if (/terminal prompts disabled|could not read Username|could not read Password|Cannot prompt because user interactivity has been disabled|unable to get password from user/i.test(e)) return "HTTPS authentication failed. Coder runs this clone with git's prompts and askpass programs turned off, so git needs a credential it can get without asking, such as one your credential helper already holds" + tail;
+  if (/Permission denied \(publickey|Could not read from remote repository/i.test(e)) return "SSH authentication failed. Your SSH key must work without a passphrase prompt (ssh -T git@<host>), or use the https:// address" + tail;
+  return "git clone failed" + tail;
+}
 /** The submodules a plugin at `sub` (relative, "" for the root) needs: those it is inside, or that are inside it. */
 export function submodulesFor(gitmodules, sub) {
   const paths = [...String(gitmodules || "").matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)].map((m) => m[1].replace(/\/+$/, ""));
@@ -224,21 +264,25 @@ export function submodulesFor(gitmodules, sub) {
 /** Clones `url` at `ref` (or pins `sha`) into `dir`, with the submodules `sub` needs. → { ok, commit } or { error }. */
 export async function gitFetch(url, dir, { ref = "", sha = "", sub = "", run = defaultRun } = {}) {
   if (sha && !SHA_RE.test(sha)) return { error: "sha must be a full 40-character lowercase commit SHA" };
+  // (Checked before git runs, whatever asked for it: a marketplace, a plugin entry's url or git-subdir, an update.)
+  const bad = gitUrlError(String(url || "")) || gitRefError(ref);
+  if (bad) return { error: bad };
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const g = (args) => run("git", args, { cwd: dir });
+  const env = gitSafeEnv(process.env), safe = gitSafetyArgs(url);
+  const g = (args, cwd = dir) => run("git", [...safe, ...args], { cwd, env });
   let r;
   if (sha || (ref && SHA_RE.test(ref))) {
     const want = sha || ref;
-    for (const a of [["init", "-q"], ["remote", "add", "origin", url]]) { r = await g(a); if (r.code) return { error: "git: " + r.stderr.trim().slice(0, 300) }; }
-    r = await g(["fetch", "-q", "--depth", "1", "origin", want]);
-    if (r.code && ref && sha) r = await g(["fetch", "-q", "origin", ref]);
+    for (const a of [["init", "-q"], ["remote", "add", "--", "origin", url]]) { r = await g(a); if (r.code) return { error: "git: " + r.stderr.trim().slice(0, 300) }; }
+    r = await g(["fetch", "-q", "--depth", "1", "--", "origin", want]);
+    if (r.code && ref && sha) r = await g(["fetch", "-q", "--", "origin", ref]);
     if (r.code) return { error: "Could not fetch commit " + want + ": " + r.stderr.trim().slice(0, 300) };
     r = await g(["checkout", "-q", want]);
     if (r.code) return { error: "Could not check out commit " + want + ": " + r.stderr.trim().slice(0, 300) };
   } else {
-    r = await run("git", ["clone", "-q", "--depth", "1", ...(ref ? ["--branch", ref] : []), url, dir]);
-    if (r.code) return { error: (/timed out|ETIMEDOUT|SIGTERM/.test(r.stderr) ? "Git clone timed out after 120s" : "git clone failed") + ": " + r.stderr.trim().slice(0, 300) };
+    r = await g(["clone", "-q", "--depth", "1", "--no-local", ...(ref ? ["--branch", ref] : []), "--", url, dir]);
+    if (r.code) return { error: gitCloneError(r.stderr) };
   }
   let gm = null;
   try { gm = readFileSync(join(dir, ".gitmodules"), "utf8"); } catch { gm = null; }
@@ -343,17 +387,17 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
     /** Every marketplace on this computer, each with `error` when it no longer loads (checked again on every load). */
     listMarketplaces() {
       return Object.entries(known()).map(([name, rec]) => {
-        const nameErr = marketplaceNameError(name, rec.source);
+        const nameErr = marketplaceLoadError(name, rec.source);
         const cat = nameErr ? null : readCatalog(name, rec);
         return { name, source: rec.source, label: sourceLabel(rec.source), lastUpdated: rec.lastUpdated, ...(rec.declaredBy ? { declaredBy: rec.declaredBy } : {}), ...(nameErr ? { error: nameErr, stopped: true } : cat.error ? { error: cat.error } : { plugins: cat.plugins.filter((p) => p && PLUGIN_NAME_RE.test(String(p.name))).map((p) => ({ name: String(p.name), description: String(p.description || "").slice(0, 300), version: typeof p.version === "string" ? p.version : "", ...(enginesError(p, coderVersion) ? { engines: enginesError(p, coderVersion) } : {}) })) }) };
       });
     },
     /** Marketplaces whose names fail the checks now: their plugins don't load. */
-    stoppedMarketplaces() { return Object.entries(known()).map(([n, r]) => [n, marketplaceNameError(n, r.source)]).filter(([, e]) => e).map(([name, error]) => ({ name, error })); },
+    stoppedMarketplaces() { return Object.entries(known()).map(([n, r]) => [n, marketplaceLoadError(n, r.source)]).filter(([, e]) => e).map(([name, error]) => ({ name, error })); },
     async refreshMarketplace(name) {
       const rec = known()[name];
       if (!rec) return { error: "Marketplace \"" + name + "\" not found" };
-      const err = marketplaceNameError(name, rec.source);
+      const err = marketplaceLoadError(name, rec.source);
       if (err) return { error: err };
       return api.addMarketplace(rec.source, { declaredBy: rec.declaredBy || "" });
     },
@@ -399,7 +443,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       _seen.add(id);
       const rec = known()[mkName];
       if (!rec) return { error: "Marketplace \"" + mkName + "\" not found" };
-      const nameErr = marketplaceNameError(mkName, rec.source);
+      const nameErr = marketplaceLoadError(mkName, rec.source);
       if (nameErr) return { error: nameErr };
       const cat = readCatalog(mkName, rec);
       if (cat.error) return cat;

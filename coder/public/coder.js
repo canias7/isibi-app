@@ -1523,7 +1523,7 @@
         if (on) S.events = S.events.concat([said]); else lt.evs.push(said);
         await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
         lscChanged();
-        return on && ltOn(chat) ? localStop(true) : ltStopAway(chat);
+        return on && ltOn(chat) ? localStop(true, STOP_SYSTEM) : ltStopAway(chat);
       }
       setTimeout(look, 1000);
     };
@@ -4454,7 +4454,7 @@
   }
   async function stop() {
     if (!S.project || S.stopping) return;
-    if (!GLOOPY && S.project.where === 'local') { if (localHere(S.project) && S.running) return localStop(); return; }
+    if (!GLOOPY && S.project.where === 'local') { if (localHere(S.project) && S.running) return localStop(false, STOP_HERE); return; }
     S.rewindAfter = false;
     const id = S.project.id;
     // STOP WHILE THE MESSAGE IS STILL ON ITS WAY (the frontend audit of 2026-11-24): the Worker puts the chat back with the
@@ -10244,6 +10244,8 @@
     // screen, so no new card of this kind comes: kept only so older chats' cards still read right in their history.)
     if (e.tool === 'computer_app') return e.shell ? [['yes', 'Allow this step'], ['no', 'Deny']] : [['yes', 'Allow once'], ['always', 'Always in this chat'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
+    // (A FILE FROM THIS COMPUTER TO A CONNECTOR, the first to that connector, 2026-12-19: Send or Don't send.)
+    if (e.tool === 'connector_file') return [['yes', 'Send'], ['no', 'Don\u2019t send']];
     if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
     // (THE SANDBOX'S TWO CARDS, the owner, 2026-12-05: Allow and Deny only. A site: Allow is for this chat, the lasting list
     // is in /sandbox. A retry outside the sandbox: once.)
@@ -10408,6 +10410,9 @@
     // (The browser ask's three lines, mockup 44h: "Browser" and the site, grey "in Coder's own browser"; "Let Coder open <url>?".)
     if (e.tool === 'browser_site') return { icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: (e.onPage ? 'Let Coder use ' : 'Let Coder open ') + (e.url || ('https://' + (e.site || '') + '/')) + '?', detail: [] };
     if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
+    // (A FILE FROM THIS COMPUTER TO A CONNECTOR, 2026-12-19: the connector and the file, grey "from your computer"; then the
+    // question, "Send `report.pdf` to Linear?".)
+    if (e.tool === 'connector_file') { const fs0 = Array.isArray(e.files) ? e.files.filter((x) => typeof x === 'string') : []; return { icon: PL_ICON.plug, verb: e.app || 'Connector', obj: fs0.length === 1 ? fs0[0] : fs0.length + ' files', file: true, wf: true, br: true, count: 'from your computer', ask: e.what || '', detail: [] }; }
     if (e.tool === 'computer_app') return { icon: MONITOR_IC, verb: 'Computer control', obj: e.app || '', file: true, wf: true, br: true, count: 'on your screen', ask: (e.shell || e.manual) && e.what ? e.what : 'Coder wants to use ' + (e.app || 'this app') + '. Allow?', detail: (e.shell || e.manual) && e.why ? [e.why] : [] };
     if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: ['Asks even on an allowed site'] };
     if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: (Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s) };
@@ -10451,7 +10456,7 @@
       (commits.length ? '<div class="cd-wt-lost"><b>Commits not on another branch</b><ul>' + commits.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreCommits) + '</ul></div>' : '');
   }
   // The pills' short words; the whole of the reference app's option is each one's title.
-  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'exit_worktree', 'computer_app'];
+  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'exit_worktree', 'computer_app', 'connector_file'];
   const PL_WORDS = { yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
@@ -10463,6 +10468,8 @@
     if (ans.hook === true) return c === 'yes' ? '<span class="cd-perm-ok">Allowed</span> by your PermissionRequest hook' : c === 'stop' ? '<span class="cd-perm-no">Stopped</span>' : '<span class="cd-perm-no">Denied</span> by your PermissionRequest hook';
     if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
     if (c === 'yes' && e.tool === 'sandbox_host') return '<span class="cd-perm-ok">Allowed for this chat</span>' + said;
+    if (c === 'yes' && e.tool === 'connector_file') return '<span class="cd-perm-ok">Sent</span> · ' + esc(e.app || '') + ' won\u2019t ask again on this computer' + said;
+    if (c === 'no' && e.tool === 'connector_file') return '<span class="cd-perm-no cd-perm-rej">Not sent</span>' + said;
     if (c === 'yes' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed once</span> · ' + esc(e.app || '') + ' for this message';
     if (c === 'always' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed for this chat</span> · ' + esc(e.app || '');
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
@@ -11199,6 +11206,10 @@
         '<div class="cd-tl-row" data-pm-row="sbxOutside"><div class="cd-tl-t"><b>Running a command outside the sandbox' + wasHTML('Sandbox, Mode') + '</b><small>When a command fails inside the sandbox, Coder retries it outside. Never is strict sandbox mode.</small></div>' + pickHTML('data-sbx="outside"', 'Running a command outside the sandbox', ['ask', 'deny'], outside, off) + '</div>' +
         '<div class="cd-tl-row" data-pm-row="sbxSites"><div class="cd-tl-t"><b>Other sites from sandboxed commands</b><small>A sandboxed command wants a site that is not on your Allowed sites list: Coder asks you.</small></div><span class="cd-tl-pick cd-tl-locked is-ask" aria-label="Other sites from sandboxed commands: Ask, locked">' + LOCK + ' Ask</span></div>', ' id="cdPm-sbx"');
     };
+    // (ASK BEFORE SENDING A FILE TO A CONNECTOR, 2026-12-19, the owner: "Yes, add a setting for it. To ask or not ask"; on by
+    // default. The same in every mode, like the connectors' rows; the reference app's "Approve files sent to a connector".)
+    const connFileHTML = () => '<div class="cd-tl-row" data-pm-row="connFileAsk"><div class="cd-tl-t"><b>Ask before sending a file to a connector</b><small>On: the first time a chat would send a file from your computer to a connector, Coder asks you, in Auto too. After you say Send, that connector doesn\u2019t ask again on this computer. Google Drive, Gmail and Microsoft 365 never ask. Off: no asking; each connector\u2019s own choices below still apply.</small></div>' +
+      '<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmConnFile" aria-label="Ask before sending a file to a connector"' + (choices.connFileAsk !== 'off' ? ' checked' : '') + (busy === 'connFileAsk' ? ' disabled' : '') + '></label></div>';
     const specialHTML = () => {
       const guardOn = choices.guardAll !== 'off';
       const checker = specials.find((x) => x.id === 'special:checker'), rest = specials.filter((x) => x.id !== 'special:checker');
@@ -11215,7 +11226,7 @@
         files: groupsHTML('files') + foldersHTML(),
         commands: shells.map(shellHTML).join('') + groupsHTML('commands') + sbxHTML(),
         web: groupsHTML('web'), helpers: groupsHTML('helpers'), sched: groupsHTML('sched'), sharing: groupsHTML('sharing'), side: groupsHTML('side'),
-        skills: groupsHTML('skills') + '<h3 class="cd-pm-h3">Connectors</h3><div class="cd-pm-conns" id="cdPm-conn">' + connHTML() + '</div>',
+        skills: groupsHTML('skills') + '<h3 class="cd-pm-h3">Connectors</h3>' + connFileHTML() + '<div class="cd-pm-conns" id="cdPm-conn">' + connHTML() + '</div>',
         other: groupsHTML('other'),
         special: specialHTML(),
       };
@@ -11303,6 +11314,8 @@
       });
       const ga = box.querySelector('#cdPmGuardAll');
       if (ga) ga.onchange = () => saveChoice('guardAll', ga.checked ? 'on' : 'off', 'Check every Always allow command, ' + (ga.checked ? 'On' : 'Off'));
+      const cf = box.querySelector('#cdPmConnFile');
+      if (cf) cf.onchange = () => saveChoice('connFileAsk', cf.checked ? 'on' : 'off', 'Ask before sending a file to a connector, ' + (cf.checked ? 'On' : 'Off'));
       box.querySelectorAll('select[data-cpick]').forEach((sel) => {
         sel.onchange = async () => {
           const rw = sel.closest('.cd-pm-ctool'), cid = rw.dataset.conn, tool = rw.dataset.ctool, value = sel.value;
@@ -14724,7 +14737,7 @@
       if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text, voice: true }).catch(() => null); return { ok: true, queued: true }; }
       return (await ltBgTurn(id, { text, ...turn, voice: true }).catch(() => false)) ? { ok: true } : { error: 'The message could not be sent now. Try again in a moment.' };
     }
-    if (op === 'stop') { if (open) { if (S.running) await localStop(); return { ok: true }; } if (LT.has(id)) await ltCall(id, 'POST', '/stop', {}).catch(() => null); return { ok: true }; }
+    if (op === 'stop') { if (open) { if (S.running) await localStop(false, STOP_APP); return { ok: true }; } if (LT.has(id)) await ltCall(id, 'POST', '/stop', STOP_APP).catch(() => null); return { ok: true }; }
     if (op === 'rename') {
       const title = String(a.title || '').trim().slice(0, 120);
       if (!title) return { error: 'Say the new name.' };
@@ -15113,7 +15126,7 @@
       if (!(await ltBgTurn(id, { text, typed: true }).catch(() => false)) && text.trim()) { S.localQ = [...(S.localQ || []), { id, qid: '', text }]; setTimeout(() => { localQueueGo(id); }, 3000); }
       return;
     }
-    if (c.kind === 'stop') { if (open) return S.running ? localStop() : undefined; return LT.has(id) ? ltCall(id, 'POST', '/stop', {}).catch(() => null) : undefined; }
+    if (c.kind === 'stop') { if (open) return S.running ? localStop(false, STOP_APP) : undefined; return LT.has(id) ? ltCall(id, 'POST', '/stop', STOP_APP).catch(() => null) : undefined; }
     if (c.kind === 'answer') {
       const ev = (open ? S.events : RC.cache[id] || []).find((e) => e && e.pid === c.pid);
       // (FIRST ANSWER WINS: a card already answered here is left as it is.)
@@ -15381,13 +15394,34 @@
   async function ltStopAway(id) {
     const run = LT.get(id); if (!run) return;
     run.stopping = true;
-    await ltCall(id, 'POST', '/stop', {}).catch(() => null);
+    await ltCall(id, 'POST', '/stop', STOP_SYSTEM).catch(() => null);
+    await lstopHooksWait((path) => ltCall(id, 'GET', path + '&project=' + encodeURIComponent(id)));
     await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null);
     return ltEnd(run, null);
   }
   const skillBgPrompt = (name) => '/subtask Finish the /' + name + ' skill that was running in the conversation, from where it stopped, following its instructions. Then report what you did.';
   const LSTOP_TRIES = 20, LSTOP_WAIT_MS = 200;
-  async function localStop(quiet) {
+  // WHO STOPPED THE TURN, for its Interrupt hooks (2026-12-19; coder-hookevents.mjs stopInfoOf): the Stop button or Esc in
+  // the chat's own window; the voice or the phone (an app's request); a stop Coder's app makes itself (a scheduled run that
+  // waited too long for an answer); or another stop of the person's (a skill moved to the background).
+  const STOP_HERE = { by: 'user', reason: 'stop', via: 'terminal' }, STOP_APP = { by: 'user', reason: 'stop', via: 'client' };
+  const STOP_SYSTEM = { by: 'system', reason: 'other' }, STOP_OTHER = { by: 'user', reason: 'other', via: 'terminal' };
+  // THE TURN'S INTERRUPT HOOKS FINISH BEFORE ITS RUNNER IS ENDED (2026-12-19): ending the runner ends every program it started,
+  // so the stop waits while the runner says they still run (`interrupting`, the time they may still take), as long as that,
+  // and at most LSTOP_HOOKS_MAX_MS; a runner that says none run, answers nothing, or is gone is ended at once, as before. (The
+  // turn's end is waited for above, when Stop is pressed; a stop the app makes itself does not wait for it.)
+  const LSTOP_HOOKS_MAX_MS = 60_000;
+  async function lstopHooksWait(get) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < LSTOP_HOOKS_MAX_MS) {
+      const st = await Promise.resolve().then(() => get('/state?since=999999999')).catch(() => null);
+      const b = st && st.status === 200 ? st.body : null;
+      const left = b ? Number(b.interrupting) || 0 : 0;
+      if (!(left > 0)) return;
+      await new Promise((ok) => setTimeout(ok, Math.min(LSTOP_WAIT_MS, left)));
+    }
+  }
+  async function localStop(quiet, how) {
     const p = S.project; if (!p) return;
     // (A look in flight sees the stopped runner as "not running": it is not one that died, `stopping`. And the rules its
     // last cards added are read once more before it goes, so a stopped turn keeps its "Always allow".)
@@ -15424,7 +15458,7 @@
         S.events = S.events.concat(shown);
       }
     }
-    const stopped = await localCall('POST', '/stop', {}, p.id).catch(() => null);
+    const stopped = await localCall('POST', '/stop', how && typeof how === 'object' ? how : STOP_HERE, p.id).catch(() => null);
     // WHAT CODER DID BEFORE STOP IS REMEMBERED (the reliability audit, 2026-12-13, R4). Stop ended the runner at once and the
     // chat's saved conversation stayed as it was before the turn: "continue" then met a Coder that knew neither your message
     // nor what it had just done, with the steps still on screen. The runner hands back the conversation so far once its
@@ -15442,6 +15476,7 @@
         await new Promise((ok) => setTimeout(ok, LSTOP_WAIT_MS));
       }
     }
+    if (stopped && stopped.status === 200) await lstopHooksWait((path) => localCall('GET', path + '&project=' + encodeURIComponent(p.id), null, p.id));
     await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
     if (run && convo) run.stopMsgs = convo;
     const shownStill = ltOn(p.id);
@@ -17225,7 +17260,7 @@
       const b = e.currentTarget, name = b.dataset.skillBg, p = S.project;
       if (!p || !name) return;
       b.disabled = true; b.textContent = 'Moving…';
-      await localStop(true);
+      await localStop(true, STOP_OTHER);
       if (S.project && S.project.id === p.id) localSend(skillBgPrompt(name), { shown: 'Run /' + name + ' in the background' });
     });
     on('[data-bg-move]', 'click', async (e) => {

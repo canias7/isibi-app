@@ -18,6 +18,7 @@
 // (CODER_RUN_UID), with a bare environment. The token is never written into
 // the repository's settings.
 import { codeModeOn } from "./coder-codemode.mjs";
+import { stopInfoOf } from "./coder-hookevents.mjs";
 import { applyToolChoices } from "./coder-toolchoices.mjs";
 import http from "node:http";
 import { setMcpTokensPref, withLocalResources } from "./coder-resources.mjs";
@@ -1461,7 +1462,7 @@ export function chatStoppedBy(project, t, body) {
   if (Array.isArray(t.events)) t.events.push({ at: Date.now(), type: "note", text: stoppedByNote(body && body.fromName), byChat: String((body && body.from) || "") });
   // (Its AI is told on the next turn, once, that another chat stopped it, not the owner: stopNote below. 2026-12-14.)
   { const from = String((body && body.from) || ""); const m = CHAT_META.get(project) || {}; CHAT_META.set(project, { ...m, stoppedBy: { name: String((body && body.fromName) || "").slice(0, 120), ref: from ? chatRef(from) : "" } }); }
-  if (!t.stop) t.stopAt = Date.now();
+  if (!t.stop) { t.stopAt = Date.now(); t.stopInfo = stopInfoOf(body, { peer: true }); }
   t.stop = true; t.stopBy = "chat"; endForeground(t); if (t.release) t.release();
   return { ok: true, status: "stopped" };
 }
@@ -8393,6 +8394,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ...(gloopy ? {} : { helperCheckin: { clock: (t.checkin = t.checkin && typeof t.checkin === "object" ? t.checkin : { since: 0 }), everyMs: checkinMsOf(PREFS.checkinMin), running: () => [...HELPERS.values()].filter((r) => r.project === project && !r.end).map((r) => ({ id: r.id, desc: r.desc, at: r.at })) } }),
         // (When the owner pressed Stop: a call of the round whose result came before then keeps it, as Claude Code keeps it. Round 5.)
         stoppedAt: () => t.stopAt || 0,
+        // (INTERRUPT HOOKS, 2026-12-19: who stopped the turn; and the hooks still running after it ended, which the page waits
+        // for, up to their time, before it ends this chat's runner. coder-agent.mjs interruptNow.)
+        stopInfo: () => t.stopInfo || null,
+        interrupting: (p, ms) => { t.interrupting = { p, until: Date.now() + (Number(ms) > 0 ? Number(ms) : 30_000) }; Promise.resolve(p).finally(() => { if (t.interrupting && t.interrupting.p === p) t.interrupting = null; }).catch(() => {}); },
         // (THE AUTO MODE CHECK'S DENIAL THAT ENDS THE TURN, round 6: every command of this job still running in the foreground goes
         // on in the background, as Claude Code's Bash does at that abort; each one's answer says so. How many moved.)
         moveRunning: () => { let n = 0; for (const fn of [...(t.movers || [])]) { try { if (fn("turn")) n++; } catch { /* ended meanwhile */ } } return n; },
@@ -8962,7 +8967,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         }
         // (`asking`: the card a step waits on now, for Coder's Worker before it makes an environment card's change: A5.)
         // (`answered`: the answer's last steps are all sent; the turn is only being tidied up. 2026-11-16.)
-        return send(200, { running: t.running, started: t.started, ...phaseOf(t), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.suggesting ? { suggesting: true } : {}), ...(t.secReviewing ? { secReviewing: true } : {}), ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.drafting ? { drafting: t.drafting } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
+        // (`interrupting`: its Interrupt hooks still run, the milliseconds they may still take.)
+        const hooksLeft = t.interrupting ? Math.max(0, t.interrupting.until - Date.now()) : 0;
+        return send(200, { running: t.running, started: t.started, ...phaseOf(t), ...(hooksLeft > 0 ? { interrupting: hooksLeft } : {}), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.suggesting ? { suggesting: true } : {}), ...(t.secReviewing ? { secReviewing: true } : {}), ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.drafting ? { drafting: t.drafting } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
       }
       // THE CHAT'S BACKGROUND COMMANDS (tool 4): those still running, and how many ended that Coder is not told of yet
       // (Coder's Worker then starts a turn to tell it, as Claude Code "re-invokes you when it exits").
@@ -9313,7 +9320,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       }
       // THE OWNER'S STOP: the turn's own commands end, its background ones go on (like Claude Code's, which keep running when
       // you interrupt Claude; they end with the background list's Stop, /bgstop); the turn's end ends anything else of the AI's.
-      if (url.pathname === "/stop" && req.method === "POST") { if (t) { if (!t.stop) t.stopAt = Date.now(); t.stop = true; endForeground(t); if (t.release) t.release(); } return send(200, { ok: true, running: !!(t && t.running), finished: !!(t && t.result && !t.claimed) }); }
+      // (Who stopped it and how, for its Interrupt hooks: the page says `by`, `reason` and `via`; stopInfoOf. 2026-12-19.)
+      if (url.pathname === "/stop" && req.method === "POST") { if (t) { if (!t.stop) { t.stopAt = Date.now(); t.stopInfo = stopInfoOf(body); } t.stop = true; endForeground(t); if (t.release) t.release(); } return send(200, { ok: true, running: !!(t && t.running), finished: !!(t && t.result && !t.claimed) }); }
       // THE ENVIRONMENT'S COPY IS SAVED (or could not be): the job waiting for it goes on.
       if (url.pathname === "/go" && req.method === "POST") { const was = !!(t && t.release); if (was) t.release(typeof body.note === "string" ? body.note : ""); return send(200, { ok: true, went: was }); }
       // UNDO A JOB (owner, 2026-11-05, "add 2"): its commit is reverted (a new
