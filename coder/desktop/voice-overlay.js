@@ -291,7 +291,7 @@
       for (const x of S.force.splice(0)) sendForce(x);
       for (const c of A.pre.take()) W.send({ type: "input_audio_buffer.append", audio: c });
       // (CODER'S REPORT, RETOLD: the newest news as material for the voice to say in its own words, never read out.)
-      if (news.length && !A.vad.talking()) askRetell(news[news.length - 1]);
+      if (news.length && !A.vad.talking()) askRetell(newsOf(news));
       say("");
     };
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } onEvent(m); };
@@ -448,7 +448,7 @@
       if (u) { W.send(u); S.rearmOff = false; }
       else if (S.rearmOff && !askHeld() && !S.aiBusy) { S.rearmOff = false; if (!mayCheckIn()) W.send(L.idleUpdate(null)); }
       // (News that came while the voice was busy, said now that it is quiet.)
-      if (S.reports.length && !busy && !A.vad.talking() && !askHeld()) { const news = S.reports.splice(0); askRetell(news[news.length - 1]); }
+      if (S.reports.length && !busy && !A.vad.talking() && !askHeld()) { const news = S.reports.splice(0); askRetell(newsOf(news)); }
     }
     // (SPOKEN PROGRESS: due, and nobody is speaking: what Coder is doing now, in a short line.)
     if (S.open && P.due({ now: Date.now(), busy: A.vad.talking() || busy || S.force.length > 0 || S.reports.length > 0 })) progressUpdate();
@@ -491,6 +491,9 @@
     const h = S.heardCard && S.heardCard.chat === S.target.chat ? S.heardCard.pid : "";
     return JSON.stringify({ ...a, pid: h || "unheard" });
   }
+  /** Reports that waited together: every finished one told (L.mergeReports), never only the newest; a waiting step or a
+   *  problem, the newest, is what is said then (it waits on the person). Live test 2026-12-18. */
+  function newsOf(news) { const xs = news.filter((r) => r && r.kind === "answer"); return xs.length === news.length ? L.mergeReports(xs) : news[news.length - 1]; }
   function askRetell(r) {
     S.retellCard = r && r.kind === "needs" && r.card && r.card.pid ? { chat: String(r.chat || S.target.chat), pid: String(r.card.pid) } : null;
     W.ask({ type: "response.create", response: { instructions: L.retell(r) } });

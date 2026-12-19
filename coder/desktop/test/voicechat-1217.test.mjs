@@ -278,10 +278,10 @@ test("VC-11 Coder's report goes to the voice as marked material to retell (respo
   // chat's question and whole answer for it; finished and failed chats are no longer read out by text to speech.
   const ov = read("voice-overlay.js"), main = read("main.js");
   assert.match(ov, /W\.ask\(\{ type: "response\.create", response: \{ instructions: L\.retell\(r\) \} \}\)/);
-  assert.match(ov, /askRetell\(news\[news\.length - 1\]\)/);
+  assert.match(ov, /askRetell\(newsOf\(news\)\)/);
   assert.doesNotMatch(ov, /app\.tts\(r\.text\)/);
   assert.match(main, /voicePage\.ask\("read", \{ chat: line\.chat, whole: true, wait: true, \.\.\.\(voiceText \? \{ voiceText \} : \{\}\) \}\)/);
-  assert.match(main, /const out = VL\.ownReport\(line, r, voiceText\);/);
+  assert.match(main, /const o = VL\.ownReport\(line, await read\(t\), t\);/);
   assert.doesNotMatch(main, /Its answer: /);
   // The report lines carry the chat's name and the problem for it.
   const rep = V.makeReports();

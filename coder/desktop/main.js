@@ -466,8 +466,11 @@ let voicePastStore = null, voicePicksStore = null;
 const voicePast = () => voicePastStore || (voicePastStore = V.makePastTalks(path.join(app.getPath("userData"), "voice-past.json")));
 const voicePicks = () => voicePicksStore || (voicePicksStore = V.makePicks(path.join(app.getPath("userData"), "voice-picks.json")));
 const voiceReports = V.makeReports();
-/** The voice's last message to each chat (send_to_chat, start_chat), until its turn's answer is reported. */
+/** The voice's messages to each chat (send_to_chat, start_chat), oldest first, each until its turn's answer is reported.
+ *  (Every one, live test 2026-12-18: "apples" then "bananas" kept only bananas, and apples' result was never told.) */
 const voiceSent = new Map();
+const VOICE_SENT_MAX = 5;
+const voiceSentAdd = (chat, text) => { const l = (voiceSent.get(chat) || []).concat(String(text || "")).slice(-VOICE_SENT_MAX); voiceSent.set(chat, l); };
 const voicePage = V.makePageBridge({ post: (m) => { if (!win || win.isDestroyed() || !isAppRoute(win.webContents.getURL())) return false; win.webContents.send("voice:cmd", m); return true; } });
 const trustedFolders = () => { try { return fold().recent().filter((x) => x.trusted).map((x) => x.path); } catch { return []; } };
 const lastFolder = () => trustedFolders()[0] || "";
@@ -521,8 +524,8 @@ async function voicePageTool(op, a) {
   if (op === "start" || op === "send" || op === "answer" || op === "plan") a = { ...a, pick: await voicePickFor(op === "start" ? "" : voiceTarget.chat) };
   const r = await voicePage.ask(op, a);
   // (THE VOICE'S OWN MESSAGE, remembered per chat, so the report of its turn is that turn's answer: voiceOwn.)
-  if (op === "send" && r && r.ok && a && a.chat) voiceSent.set(String(a.chat), String(a.text || ""));
-  if (op === "start" && r && r.ok && r.chat) voiceSent.set(String(r.chat), String((a && a.request) || ""));
+  if (op === "send" && r && r.ok && a && a.chat) voiceSentAdd(String(a.chat), a.text);
+  if (op === "start" && r && r.ok && r.chat) voiceSentAdd(String(r.chat), a && a.request);
   if (op === "read" && a && a.chat) voiceReports.seen(a.chat);
   if (op === "start" && r && r.ok && r.chat) { voicePicks().adopt(r.chat); await voiceRecent(); await voiceSetTarget(r.chat, { seed: false, started: true }); }
   if (op === "list" && r && Array.isArray(r.chats)) {
@@ -659,12 +662,19 @@ async function voiceOwn(line) {
   // voice as Coder's report to retell in a few words, VL.retell, never as text to read out.)
   // (THE TURN THE VOICE'S MESSAGE STARTED, live paid test 2026-12-17: the report had no answer and the voice guessed. The page
   // finds that turn by the voice's words and waits a moment for its final answer, VL.ownReport.)
-  const voiceText = voiceSent.get(line.chat) || "";
-  const r = await voicePage.ask("read", { chat: line.chat, whole: true, wait: true, ...(voiceText ? { voiceText } : {}) }).catch(() => null);
-  const out = VL.ownReport(line, r, voiceText);
-  // (Found or not, the voice's message is matched once: when an earlier turn ended first, the voice's message waits in the
-  // queue and the next turn's end is its own, the chat's last.)
-  if (voiceText) voiceSent.delete(line.chat);
+  const read = (voiceText) => voicePage.ask("read", { chat: line.chat, whole: true, wait: true, ...(voiceText ? { voiceText } : {}) }).catch(() => null);
+  const pend = voiceSent.get(line.chat) || [];
+  let out = null;
+  if (!pend.length) out = VL.ownReport(line, await read(""), "");
+  else {
+    // (Each message the voice sent, oldest first: the ones whose turn has ended are told together; one still waiting in the
+    //  queue stays for its own turn's end. When none is found, the last is matched once, as before.)
+    const found = [], left = [];
+    for (const t of pend) { const o = VL.ownReport(line, await read(t), t); if (o) found.push(o); else left.push(t); }
+    if (!found.length && left.length === pend.length) left.pop();
+    if (left.length) voiceSent.set(line.chat, left); else voiceSent.delete(line.chat);
+    out = VL.mergeReports(found);
+  }
   if (!out) return null;
   voiceReports.seen(line.chat);
   return out;
