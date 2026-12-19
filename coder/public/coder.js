@@ -57,7 +57,8 @@
     const SET_MENU = [
       // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
       ...(NO_PROFILE ? [] : [['Account', [['profile', 'Profile', 'profile']]]]),
-      ['App', [['settings', 'General', 'general']]],
+      // (ACTIVITY, 2026-12-19, owner-approved: what Coder did in local chats on this computer and who decided; showActivity.)
+      ['App', [['settings', 'General', 'general'], ['activity', 'Activity', 'activity']]],
       // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
       // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
       // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
@@ -1850,6 +1851,71 @@
   const insShort = (v) => (/-and-/.test(v || '') ? 'and' : !v || /-or-/.test(v) ? 'or' : 'only');
   // (`part`, 2026-12-11: the settings screen shows this page twice, as General and as GitHub; each shows its own rows, the
   // others stay in the page hidden, so every switch is wired as before.)
+  // SETTINGS, ACTIVITY (2026-12-19, the owner approved it; the reference's audit events: each tool decision with its source,
+  // mode changes, hook runs, connector calls and blocked actions). What Coder did in local chats on this computer and who
+  // decided, read through the desktop app from ~/.coder/activity.jsonl (container/coder-activity.mjs): a plain list, newest
+  // first, with All / Blocked / Asked and a search; a row opens its chat. Kept on the computer only: the website says so.
+  const ACT_KIND = { command: 'Command', edit: 'File edit', read: 'Read outside the folder', web: 'Web', connector: 'Connector', hook: 'Hook', mode: 'Mode change' };
+  const ACT_BY = { you: 'You', rule: 'Your rules', checker: 'Auto checker', hook: 'A hook', safety: 'Safety rule' };
+  const ACT_RES = { allowed: 'Allowed', asked: 'Asked', blocked: 'Blocked' };
+  const ACT_FILTERS = [['all', 'All'], ['blocked', 'Blocked'], ['asked', 'Asked']];
+  const ACT_WEB = 'Activity is kept on your computer. Open the desktop app to see it.';
+  /** When a line happened, short: the time today, else the day and the time. */
+  const actWhen = (iso, now = new Date()) => {
+    const d = new Date(iso); if (isNaN(d)) return '';
+    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + t;
+  };
+  /** The lines the filter and the search leave. */
+  const actPick = (items, filter, q) => {
+    const w = String(q || '').trim().toLowerCase();
+    return (items || []).filter((x) => (filter === 'all' || x.decision === filter) && (!w || [x.what, x.title, ACT_KIND[x.kind], ACT_BY[x.by], ACT_RES[x.decision], x.tool].some((v) => String(v || '').toLowerCase().includes(w))));
+  };
+  async function showActivity() {
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-activity'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Activity');
+    wrap.append(box); PAGE.mount(wrap, 'activity', () => close());
+    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const key = (e) => { if (e.key === 'Escape' && !(e.target && e.target.id === 'cdActQ' && e.target.value)) close(); };
+    document.addEventListener('keydown', key);
+    const st = { filter: 'all', q: '', items: null, days: 30, err: '' };
+    const can = !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.activity === 'function');
+    const titleOf = (x) => { const p = (S.projects || []).find((y) => y && y.id === x.chat); return (p && p.title) || x.title || 'Untitled chat'; };
+    const rowHTML = (x) => '<button type="button" class="cd-act-row" data-act-chat="' + esc(x.chat || '') + '"' + (x.chat ? '' : ' disabled') + '>' +
+      '<span class="cd-act-when">' + esc(actWhen(x.at)) + '</span>' +
+      '<span class="cd-act-chat">' + esc(titleOf(x)) + '</span>' +
+      '<span class="cd-act-what"><span class="cd-act-kind">' + esc(ACT_KIND[x.kind] || x.kind) + '</span><span class="cd-act-desc">' + esc(x.what || '') + '</span></span>' +
+      '<span class="cd-act-res is-' + esc(x.decision) + '">' + esc(ACT_RES[x.decision] || x.decision) + (x.decision === 'asked' ? '<span class="cd-act-ans"> · ' + (x.answer === 'yes' ? 'yes' : 'no') + '</span>' : '') + '</span>' +
+      '<span class="cd-act-by">' + esc(ACT_BY[x.by] || x.by || '') + '</span></button>';
+    const listHTML = () => {
+      if (!can) return '<p class="cd-set-fact cd-act-none" id="cdActWeb">' + esc(DESKTOP_LOCAL ? 'Update the desktop app to see Activity.' : ACT_WEB) + '</p>';
+      if (st.err) return '<p class="cd-secret-err">' + esc(st.err) + '</p>';
+      if (!st.items) return '<p class="cd-set-fact cd-act-none">Reading the activity on this computer…</p>';
+      const shown = actPick(st.items, st.filter, st.q);
+      if (!shown.length) return '<p class="cd-set-fact cd-act-none">' + (st.items.length ? 'Nothing matches.' : 'No activity yet. Commands, file edits, web fetches and connector calls in your chats on this computer show here.') + '</p>';
+      return '<div class="cd-act-list" role="list"><div class="cd-act-row cd-act-headrow" aria-hidden="true"><span>When</span><span>Chat</span><span>What</span><span>Result</span><span>Who decided</span></div>' + shown.map(rowHTML).join('') + '</div>';
+    };
+    const paintList = () => { const l = box.querySelector('.cd-act-body'); if (l) l.innerHTML = listHTML(); wireRows(); };
+    const wireRows = () => box.querySelectorAll('[data-act-chat]').forEach((b) => { b.onclick = () => { const id = b.dataset.actChat; if (!id) return; close(); PAGE.close(); openProject(id); }; });
+    const paint = () => {
+      box.innerHTML = '<div class="cd-sure-title">Activity</div>' +
+        '<p class="cd-set-fact cd-act-top">' + esc(can ? 'What Coder did in your chats on this computer, and who decided. Kept on this computer for ' + st.days + ' days.' : 'What Coder did in your chats on your computer, and who decided.') + '</p>' +
+        (can ? '<div class="cd-act-bar"><div class="cd-mem-tabs cd-act-tabs" role="tablist">' + ACT_FILTERS.map(([k, n]) => '<button type="button" role="tab" data-act-filter="' + k + '" aria-selected="' + (k === st.filter) + '">' + n + '</button>').join('') + '</div>' +
+          '<input class="cd-mem-search cd-act-search" id="cdActQ" type="search" placeholder="Search" aria-label="Search activity" value="' + esc(st.q) + '"></div>' : '') +
+        '<div class="cd-act-body">' + listHTML() + '</div>';
+      box.querySelectorAll('[data-act-filter]').forEach((b) => { b.onclick = () => { st.filter = b.dataset.actFilter; box.querySelectorAll('[data-act-filter]').forEach((y) => y.setAttribute('aria-selected', String(y === b))); paintList(); }; });
+      const q = box.querySelector('#cdActQ'); if (q) q.oninput = () => { st.q = q.value; paintList(); };
+      wireRows();
+    };
+    paint();
+    if (!can) return;
+    try {
+      const r = await DESKTOP_LOCAL.activity({});
+      if (r && r.ok) { st.items = Array.isArray(r.items) ? r.items : []; if (Number(r.days) >= 1) st.days = Number(r.days); }
+      else st.err = 'The activity could not be read on this computer.' + (r && r.error ? ' ' + r.error : '');
+    } catch (e) { st.err = 'The activity could not be read: the desktop app did not answer.'; }
+    if (wrap.isConnected) paint();
+  }
   async function showSettings(part) {
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
@@ -1991,6 +2057,10 @@
         // the computer decides over this switch: 0 keeps it off, 1 on.)
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Permissions page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b><br>On, the files a command changed show under its step, in Auto and in Plan. Off, they are not shown.</span></label>' +
+        // (SECURITY REVIEW AFTER EACH TURN, the owner, 2026-12-19: the reference's security-guidance end-of-turn review, off by
+        // default. After a turn that changed code, one extra call reviews that turn's diff; findings show as a note under the
+        // answer, nothing is changed. container/coder-secreview.mjs.)
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSecReview"' + (prefs.secReview ? ' checked' : '') + '><span><b>Security review after each turn</b><br>One extra Grok call after a turn that changed code.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
@@ -2017,7 +2087,7 @@
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
-        deskAppSetHTML() + vmodeSetHTML() + compSetHTML(prefs) + rcSettingsHTML() + '</div>' +
+        deskAppSetHTML() + vmodeSetHTML() + compSetHTML(prefs) + rcSettingsHTML() + wipeSetHTML() + '</div>' +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
@@ -2032,6 +2102,7 @@
       vmodeSetWire(box, paint);
       compSetWire(box, paint, prefs, save);
       rcSettingsWire(box, paint);
+      wipeSetWire(box);
       $('cdSetFbDraft').onchange = async (e) => {
         const want = !e.currentTarget.checked;
         const x = await call('/feedback/settings', { method: 'POST', body: JSON.stringify({ off: want }) });
@@ -2054,6 +2125,7 @@
       $('cdSetCodeMode').onchange = (e) => save('codeMode', e.currentTarget.checked);
       $('cdSetPlanClear').onchange = (e) => save('showClearContextOnPlanAccept', e.currentTarget.checked);
       $('cdSetPlanChecks').onchange = (e) => save('useAutoModeDuringPlan', e.currentTarget.checked);
+      $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
@@ -2556,6 +2628,10 @@
     // THIS COMPUTER'S CONNECTORS (2026-12-09): in the desktop app, the MCP servers a chat on this computer runs, for the folder
     // of the open chat (or the latest chat here), read from its runner: local-mcp.mjs.
     st.lm = { p: DESKTOP_LOCAL ? mcpTarget() : null, servers: null, err: '' };
+    // HIDE MY SECRET KEYS FROM CONNECTORS (2026-12-19): this computer's switch, in the desktop app only (~/.coder/settings.json,
+    // desktop/connector-secrets.js); on by default. Connectors on this computer then start with a safe baseline environment
+    // plus their own settings' variables (container/connector-secret-env.mjs).
+    st.sec = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.connectorSecrets === 'function' ? await Promise.resolve(DESKTOP_LOCAL.connectorSecrets()).catch(() => null) : null;
     // (The GitHub connector's tools and the owner's choices for them. Its row is always there, owner 2026-12-11: Connect while
     // GitHub isn't connected; this page is the only place GitHub is connected or disconnected.)
     const gh = { rows: [], choices: {}, busy: '' };
@@ -2657,6 +2733,7 @@
         '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins are kept encrypted on our server.</div>') +
         // EVERY CONNECTOR OFF AT ONCE (the reference app's deny rule "mcp__*").
         (list.length ? '<label class="cx-alloff"><input type="checkbox" class="cd-switch" role="switch" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b> · Coder uses none of them in any chat until you turn this off.</span></label>' : '') +
+        (st.sec ? '<label class="cx-alloff cx-hidesec"><input type="checkbox" class="cd-switch" role="switch" id="cxHideSecrets"' + (st.sec.hide !== false ? ' checked' : '') + '><span><b>Hide my secret keys from connectors</b> · Connectors on this computer start without the keys, tokens and passwords in your environment, with only what they need to run and the variables their own settings give them. For this computer only.</span></label>' + (st.sec.error ? '<div class="cx-note cpx-err">' + esc(st.sec.error) + '</div>' : '') : '') +
         '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
         '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
         '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-act="add" aria-haspopup="menu" aria-expanded="' + (st.menu ? 'true' : 'false') + '">+ Add</button>' + (st.menu ? addMenu() : '') + '</span></div>' +
@@ -2838,6 +2915,12 @@
         if (e.key === 'Tab') return menuShut(false);
         const to = e.key === 'ArrowDown' ? (at + 1) % items.length : e.key === 'ArrowUp' ? (at - 1 + items.length) % items.length : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
         if (to >= 0 && items.length) { e.preventDefault(); items[to].focus(); }
+      };
+      const hs = page.querySelector('#cxHideSecrets');
+      if (hs) hs.onchange = async () => {
+        try { st.sec = await DESKTOP_LOCAL.setConnectorSecrets({ hide: hs.checked }); st.note = (hs.checked ? 'Secret keys are hidden from connectors on this computer.' : 'Connectors on this computer get your whole environment again.') + ' Saved. A connector already running uses it the next time it starts.'; }
+        catch (e) { st.note = String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') || 'Not saved. Try again.'; }
+        paint();
       };
       const ao = page.querySelector('#cxAllOff');
       if (ao) ao.onchange = async () => { const x = await call('/connectors/settings', { method: 'POST', body: JSON.stringify({ allOff: ao.checked }) }); if (x.status === 200) { st.allOff = ao.checked; st.note = ao.checked ? 'All connectors are off.' : 'Connectors are back on.'; } else st.note = (x.data && x.data.error) || 'Not saved.'; paint(); };
@@ -7515,6 +7598,27 @@
     for (let go = true; go;) { go = false; for (const p of PASTE_SENT.keys()) if (t.length > p.length && t.endsWith(p) && (t.endsWith('\n\n' + p) || t === p)) { pastes.unshift(p); t = t.slice(0, t.length - p.length).replace(/\n\n$/, ''); go = true; break; } else if (t === p) { pastes.unshift(p); t = ''; break; } }
     return { text: t, pastes };
   }
+  // HIDDEN CHARACTERS IN WHAT THE PERSON TYPES (2026-12-19; the reference app, 2.1.277 and 2.1.316: "invisible Unicode formatting and
+  // tag characters in a prompt are removed", "plain prompts now send cleaned on the first Enter, and commands still wait for
+  // review"): the box's text loses its zero-width, bidi, tag and other formatting characters before it is sent; the joiners
+  // U+200C and U+200D and the emoji variation selectors stay. A / command that had some is put back cleaned, to be checked and
+  // sent with Enter again. (The same rule as the agent's promptSafe in container/coder-tools.mjs, which cleans it again.)
+  const PROMPT_HIDDEN = /[\p{Cf}\p{DI}]/u, PROMPT_KEEP = new Set([0x200c, 0x200d, 0xfe0e, 0xfe0f]);
+  function promptClean(v) {
+    let out = '';
+    for (const ch of String(v == null ? '' : v)) if (PROMPT_KEEP.has(ch.codePointAt(0)) || !PROMPT_HIDDEN.test(ch)) out += ch;
+    return out;
+  }
+  function sendTyped(input, opts) {
+    const t = boxText(input && input.value), clean = promptClean(t);
+    if (clean !== t && /^\s*\//.test(clean)) {
+      if (input) { input.value = promptClean(input.value); S.draft = input.value; }
+      (S.pastes || []).forEach((x) => { x.text = promptClean(x.text); });
+      S.error = 'Hidden characters were taken out of this command. Check it, then press Enter again to send it.';
+      return draw();
+    }
+    return send(clean, opts);
+  }
   function boxText(v) {
     const t = String(v || ''), ps = (S.pastes || []).map((x) => x.text);
     ps.forEach((x) => { if (!PASTE_SENT.has(x)) PASTE_SENT.set(x, PASTE_SENT.size); });
@@ -7785,12 +7889,12 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity (add an area to focus on)'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // (/changelog, alias /release-notes, the reference app's "View release notes": in the desktop app only, which carries them. 2026-12-15.)
   if (typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.whatsNew) SLASH.splice(SLASH.findIndex(([c]) => c === '/clear'), 0, ['/changelog', 'See what changed in each update of the app', ['release-notes']]);
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
-  const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
+  const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/security-scan': 'Scan this whole folder for security risks, read-only, and report them by severity (add an area to focus on)', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
   const slashLocal = (row) => (((S.project && S.project.where === 'local') || (S.phase === 'pick' && DESKTOP_LOCAL)) && SLASH_LOCAL[row[0]] ? [row[0], SLASH_LOCAL[row[0]], row[2]] : row);
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
@@ -7897,7 +8001,7 @@
     return slashPool().filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit)).map(slashLocal);
   }
   // The commands Coder knows by name: its / list and their other names, the repository's skills, and those its server reads.
-  const SLASH_MORE = ['/compact', '/init', '/doctor', '/checkup', '/review', '/code-review', '/security-review', '/skill-doctor', '/team-onboarding', '/loop', '/proactive', '/rename', '/signins', '/signout', '/pause', '/resume', '/schedules'];
+  const SLASH_MORE = ['/compact', '/init', '/doctor', '/checkup', '/review', '/code-review', '/security-review', '/security-scan', '/skill-doctor', '/team-onboarding', '/loop', '/proactive', '/rename', '/signins', '/signout', '/pause', '/resume', '/schedules'];
   /** The note before a message whose /name matched no command or skill (the reference's "a note that the command didn't run"). */
   function unknownCmdNote(name) {
     return '(Note from Coder’s app, not the owner: /' + name + ' is not a command or skill in this chat, so nothing ran for it. The owner’s message follows as they typed it; answer it as an ordinary message.)\n\n';
@@ -12497,7 +12601,7 @@
   // as typed (the runner reads the folder's skills); the ones only a Coder machine has say so; an unknown one says so.
   const PLAN_NONE_TEXT = 'No plan written yet in this chat. Ask Coder to plan a task in Plan, then type /plan to see it.';
   const LOCAL_PAGE_CMDS = /^\/(permissions|allowed-tools|rename|export|model|agents)(?:\s|$)|^\/effort(?:\s|$)/i;
-  const LOCAL_TURN_CMDS = /^\/(init|review|code-review|security-review|team-onboarding|doctor|checkup)(?:\s|$)/i;
+  const LOCAL_TURN_CMDS = /^\/(init|review|code-review|security-review|security-scan|team-onboarding|doctor|checkup)(?:\s|$)/i;
   // (2026-12-02: /clear, /compact, /context, /rewind, /tasks, /workflows and /status now work in a local chat, below; these
   // still need a Coder machine or Coder's server side: their reasons are in docs/owner-notes.md.)
   // (2026-12-03: /btw, /memory, /goal, /add-dir and /loop now too.)
@@ -13404,7 +13508,7 @@
       await mcpApproveOnce(p).catch(() => null);
       if (me.stop) return localSendStopped(me);
       // (The level the review runs at, for its findings card: the one typed after /code-review, else the chat's effort.)
-      const body = ltBody(p, st, { ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.voice === true ? { voice: true } : {}) });
+      const body = ltBody(p, st, { ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.voice === true ? { voice: true } : {}) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body, p.id);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
@@ -13582,7 +13686,8 @@
   const lsPending = (id) => lsMap().has(id) || LS_CHAIN.has(id);
   async function localSave0(id, body) {
     const old = lsMap().get(id);
-    if (old) { lsMap().delete(id); body = { ...old.body, ...body, events: [...(old.body.events || []), ...(body.events || [])] }; delete body.saveId; }
+    // (A step saved after its turn, `after`, joined to a waiting save of a whole turn: that save's kind wins. 2026-12-19.)
+    if (old) { lsMap().delete(id); const after = body.after === true && old.body.after === true; body = { ...old.body, ...body, events: [...(old.body.events || []), ...(body.events || [])] }; delete body.saveId; if (!after) delete body.after; }
     body = { ...body, saveId: lsNewId() };
     // (The line stays while what was not saved yet goes again with this save.)
     if (old) (S.lsTrying = S.lsTrying || new Set()).add(id);
@@ -14004,6 +14109,7 @@
     // (Started once ltEnd0 has shown the chat idle, which it does before anything it waits for.)
     if (result && run.suggesting) ltSuggestWatch(run.id, run.next);
     LT_ENDING.set(run.id, done);
+    if (result && result.secReviewing === true) ltSecWatch(run.id, run.next);
     return done;
   }
   // THE NEXT-MESSAGE SUGGESTION, AFTER THE TURN (2026-12-14; the reference app's "a short background request" after it
@@ -14021,6 +14127,29 @@
       const e = st.events.find((x) => x && x.type === 'suggest' && typeof x.text === 'string' && x.text.trim());
       if (e) { if (ltSuggestWanted(id)) { S.events = S.events.concat([{ ...e, local: true }]); draw(); } return; }
       if (!st.suggesting) return;
+      since = Math.max(since, Number(st.next) || since);
+    }
+  }
+  // THE SECURITY REVIEW'S NOTE, AFTER THE TURN (Settings, "Security review after each turn", 2026-12-19; the reference's
+  // security-guidance review "runs in the background", so the reply is not delayed): the runner ends the turn without
+  // waiting for it. Its note (a plain warning line under the answer; a clean review shows nothing) is looked for here, shown
+  // when this chat is on screen, and added to the saved chat (`after`), on screen or not. A new turn started meanwhile shows
+  // it in its own steps instead (the runner puts it there).
+  const LT_SECREVIEW_MS = 180_000;
+  async function ltSecWatch(id, since) {
+    const until = Date.now() + LT_SECREVIEW_MS;
+    if (LT_ENDING.has(id)) await LT_ENDING.get(id).catch(() => {});
+    while (Date.now() < until && !LT.has(id)) {
+      const r = await ltCall(id, 'GET', '/state?project=' + encodeURIComponent(id) + '&since=' + since + '&wait=4000').catch(() => null);
+      const st = r && r.status === 200 ? r.body : null;
+      if (!st || !Array.isArray(st.events) || st.running || LT.has(id)) return;
+      const e = st.events.find((x) => x && x.type === 'note' && Array.isArray(x.secReview) && typeof x.text === 'string');
+      if (e) {
+        if (ltOn(id) && !LT.has(id)) { S.events = S.events.concat([e]); draw(); }
+        localSave(id, { events: [e], after: true }).catch(() => {});
+        return;
+      }
+      if (!st.secReviewing) return;
       since = Math.max(since, Number(st.next) || since);
     }
   }
@@ -14327,6 +14456,54 @@
       rcSoon(0);
       if (box.isConnected) paint();
     };
+  }
+  // DELETE ALL GO FARTHER DATA ON THIS COMPUTER (owner, 2026-12-19; the reference app's purge, desktop/wipe.js): the last item
+  // of General, in the desktop app only (the website has no data on the computer to delete, so it isn't shown there). It opens a
+  // box that says what goes and what stays; Delete is on only once DELETE is typed. The app then restarts and deletes.
+  const DESKTOP_WIPE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.wipe ? window.gofartherDesktop.wipe : null;
+  const WIPE_WORD = 'DELETE';
+  const WIPE_TEXT = 'This deletes Coder’s chats, undo snapshots, memory, activity, saved settings and logs on this computer, and the voice’s saved words and screen-control settings. Your project files and your account are not touched. This can’t be undone.';
+  function wipeSetHTML() {
+    if (GLOOPY || !DESKTOP_WIPE) return '';
+    return '<div class="cd-set-head" id="cdSetWipeHead">Data on this computer</div>' +
+      '<button type="button" class="cd-set-row cd-set-wipe" id="cdSetWipe">Delete all Go Farther data on this computer</button>';
+  }
+  function wipeSetWire(box) {
+    const el = box.querySelector('#cdSetWipe');
+    if (el) el.onclick = () => wipeAsk();
+  }
+  function wipeAsk() {
+    if (!DESKTOP_WIPE) return;
+    sureCloseAll();
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-wipe'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'cdWipeTitle');
+    box.innerHTML = '<div class="cd-sure-title" id="cdWipeTitle">Delete all Go Farther data on this computer?</div>' +
+      '<div class="cd-sure-text">' + esc(WIPE_TEXT) + '</div>' +
+      '<label class="cd-wipe-label" for="cdWipeWord">Type ' + WIPE_WORD + ' to confirm</label>' +
+      '<input type="text" class="cd-wipe-word" id="cdWipeWord" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Type ' + WIPE_WORD + ' to confirm">' +
+      '<p class="cd-set-err" id="cdWipeErr" role="alert" hidden></p>' +
+      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdWipeNo">Cancel</button><button type="button" class="cd-sure-yes cd-wipe-go" id="cdWipeGo" disabled>Delete</button></div>';
+    wrap.append(box); document.body.append(wrap);
+    const $ = (id) => box.querySelector('#' + id);
+    const word = $('cdWipeWord'), go = $('cdWipeGo'), errEl = $('cdWipeErr');
+    let busy = false;
+    const end = (v) => { if (!SURE_OPEN.has(end) || busy) return; SURE_OPEN.delete(end); document.removeEventListener('keydown', key); wrap.remove(); };
+    SURE_OPEN.add(end);
+    const ready = () => word.value === WIPE_WORD;
+    word.oninput = () => { go.disabled = busy || !ready(); errEl.hidden = true; };
+    const run = async () => {
+      if (busy || !ready()) return;
+      busy = true; go.disabled = true; word.disabled = true; $('cdWipeNo').disabled = true; go.textContent = 'Deleting…';
+      let r = null;
+      try { r = await DESKTOP_WIPE.run({ confirm: word.value }); } catch (e) { r = null; }
+      if (r && r.ok) { box.querySelector('.cd-sure-text').textContent = 'Go Farther is restarting to delete its data on this computer.'; return; }
+      busy = false; word.disabled = false; $('cdWipeNo').disabled = false; go.textContent = 'Delete'; go.disabled = !ready();
+      errEl.textContent = (r && r.error) || 'It couldn’t be started. Try again.'; errEl.hidden = false;
+    };
+    const key = (e) => { if (e.key === 'Escape') end(false); if (e.key === 'Enter' && e.target === word) run(); };
+    $('cdWipeNo').onclick = () => end(false); go.onclick = run;
+    wrap.onclick = (e) => { if (e.target === wrap) end(false); };
+    document.addEventListener('keydown', key); word.focus();
   }
   // ── VOICE MODE (owner, 2026-12-17; desktop/voice.js): the desktop app's voice. ONE CHAT AT A TIME (owner, 2026-12-17): it
   // talks in the chat picked above the wave, or New chat. The page holds the chats, so the voice's tools come here
@@ -17826,10 +18003,10 @@
         }
         // (Enter while Coder works queues the message; Ctrl+Enter, or ⌘+Enter, sends what is queued right away, as the reference app
         // Code's docs; with nothing running both send.)
-        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(boxText(input.value), e.ctrlKey || e.metaKey ? { now: true } : undefined); }
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTyped(input, e.ctrlKey || e.metaKey ? { now: true } : undefined); }
       });
     }
-    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); send(boxText(input && input.value)); });
+    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); sendTyped(input); });
   }
 
   // (Each page by its address: the sidebar's pages, opened again on reload and on back or forward.)
@@ -17838,7 +18015,7 @@
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
       profile: () => (DESKTOP_VOICE ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
-      pages: showPagesList, schedule: showSchedule,
+      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'plugins'); },
       pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },

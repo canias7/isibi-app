@@ -1,9 +1,12 @@
 // CLAUDE CODE'S CHECKS ON A COMMAND, BEFORE AND AFTER IT RUNS (tool 4, bash; the owner, 2026-11-09: "do all of those and
 // double check again against the claude code docs pls"). Each is read from Claude Code's docs and from Claude Code 2.1.319
 // itself (its words, tried for real on 2026-11-09), on the command as coder-shell.mjs reads it.
+import { deviceDriveMsys, driveMsys, sameWinName, winCriticalMsys } from "./coder-winpath.mjs";
 import { posix } from "node:path";
 import { lstatSync, readlinkSync, statSync, readdirSync } from "node:fs";
 import { parseShell, unwrapped, leadWords, topTexts, basename } from "./coder-shell.mjs";
+import { MAC_KERNEL_DIRS } from "./coder-cmdsafety.mjs";
+export { MAC_KERNEL_DIRS, macKernelPath, FIND_PRUNE_DELETE, findPruneDelete } from "./coder-cmdsafety.mjs";
 
 // ── WHAT AN EXIT CODE MEANS ──────────────────────────────────────────────────
 // Claude Code's tools reference: "A command that exits 1 counts as a valid result for the Bash tool only when Claude Code
@@ -180,6 +183,10 @@ function globSegmentRe(seg) {
   try { return new RegExp("^" + out + "$"); } catch { return null; }
 }
 /** Whether something is at a full path on this machine, its links followed (the read block checks only words that name one). */
+/** Whether a path is a folder on this machine: true, false for anything else that is there, null when nothing is or it can't be read. */
+export function isFolder(p) {
+  try { return statSync(p).isDirectory(); } catch { return null; }
+}
 export function pathExists(p) {
   if (typeof p !== "string" || !p.startsWith("/")) return false;
   try { statSync(p); return true; } catch { return false; }
@@ -191,6 +198,9 @@ export function realPath(p, { lstat = lstatSync, readlink = readlinkSync, max = 
   while (todo.length) {
     const seg = todo.shift();
     if (seg === "..") { cur = cur.slice(0, cur.lastIndexOf("/")); continue; }
+    // (Never into macOS's /.vol, /.nofollow or /.resolve, by its own path or through a link: it can reach a network mount,
+    // and where it leads can't be known before it is approved. "", as for a link that can't be followed. 2026-12-19.)
+    if (!cur && MAC_KERNEL_DIRS.includes(seg)) return "";
     const next = cur + "/" + seg;
     let st = null;
     try { st = lstat(next); } catch { st = null; }
@@ -381,6 +391,27 @@ function variableRmWhy({ prog, words, at, inSubst = false, reparsed = false, der
   return head + "The target '" + s + "' is a shell variable expansion: when " + vars + " is unset or empty it becomes `/`, `/*` or a top-level path." + NEEDS + "\n\nThis check does not fire on a target that cannot expand to the filesystem root: " + hint + ".";
 }
 
+// ── WINDOWS SPELLINGS OF A PATH (Claude Code 2.1.84, 2.1.292 and 2.1.296: "dangerous removals of Windows drive roots (`C:\`,
+// `C:\Windows`, etc.)", "`rm -rf` on the 8.3 short name or another alternate Windows spelling of the home folder or a drive",
+// "`rm -rf /c/Users/<name>` in Git Bash") ──────────────────────────────────────────────────────────────────────────────
+/**
+ * A drive path in Git Bash's form, `/c/Users/dev`, from `C:\Users\dev`, `C:/Users/dev`, `C:`, `/C/Users/dev` or
+ * `/cygdrive/c/…` (the drive letter made small); "" for any other path.
+ */
+export function drivePath(p) {
+  const s = String(p ?? "");
+  const d = driveMsys(s);
+  if (d) return d;
+  const m = /^\/(?:cygdrive\/)?([A-Za-z])(?:\/(.*))?$/s.exec(s);
+  if (m) return posix.normalize("/" + m[1].toLowerCase() + "/" + String(m[2] || "")).replace(/(.)\/$/, "$1");
+  return "";
+}
+/** Whether drive path `inner` is `outer` or inside it, by Windows' way of naming (sameWinName for each level). */
+function winWithin(inner, outer) {
+  const i = inner.split("/").filter(Boolean), o = outer.split("/").filter(Boolean);
+  return o.length <= i.length && o.every((x, k) => sameWinName(x, i[k]));
+}
+
 /**
  * Why this command is a dangerous removal ("" when it is not). `cwd`: where the command starts. `home`: the AI's home.
  * `workdirs`: the project's folder first, then the chat's other repositories (Claude Code's additional working
@@ -397,7 +428,8 @@ export function dangerousRm(command, { cwd = "/", home = "/home/dev", workdirs =
   // (Any command the shell may read differently, rm in it or not: Claude Code's docs, "a removal could sit in an unchecked
   // part, even with no rm present". Bash docs pass 9: Coder said so only when the text named rm.)
   if (!r.ok) return /(^|[^A-Za-z0-9_-])rm(dir)?([^A-Za-z0-9_-]|$)/.test(src) ? RM_UNCHECKED : RM_UNCHECKED_NO_RM;
-  const work = workdirs.filter((d) => typeof d === "string" && d.startsWith("/")).map((d) => posix.normalize(d).replace(/\/$/, "") || "/");
+  // (A Windows folder, `C:\Users\dev\proj`, in Git Bash's spelling, `/c/Users/dev/proj`, as its commands name it.)
+  const work = workdirs.filter((d) => typeof d === "string").map((d) => drivePath(d) || d).filter((d) => d.startsWith("/")).map((d) => posix.normalize(d).replace(/\/$/, "") || "/");
   const primary = work[0] || "";
   // Variables the command itself sets: to a folder-printing substitution (never safe), or to something else.
   // (Each with what it was set from and what that is, in Claude Code 2.1.325's words: folderValue.)
@@ -405,10 +437,10 @@ export function dangerousRm(command, { cwd = "/", home = "/home/dev", workdirs =
   // Where the command's own `cd`s take it: a literal folder, or unknown.
   // (Per bracket group too: a cd inside ( ), { }, $( ) or a bash -c script moves only the commands of that group, as the
   // shell does; each group starts from where its enclosing part was. M-r2-03, L-machine-27.)
-  const topAt = { here: posix.normalize(cwd || "/"), known: true, cdSeen: false };
+  const topAt = { here: posix.normalize(drivePath(cwd) || cwd || "/"), known: true, cdSeen: false };
   const groupAt = new Map();
   const atFor = (c) => { let at = topAt; for (const g of c.groups || []) { if (!groupAt.has(g)) groupAt.set(g, { ...at }); at = groupAt.get(g); } return at; };
-  const homeDir = posix.normalize(home || "/home/dev");
+  const homeDir = posix.normalize(drivePath(home) || home || "/home/dev");
   // (Bash docs pass 9, Claude Code 2.1.281: "a variable derived from the working directory" too: one set from $PWD, after
   // export, local, declare, typeset or readonly, or a copy of one: `D=$PWD; rm -rf "$D"` was not caught.)
   // (A copy of one is what its source was set from, as in Claude Code.)
@@ -497,17 +529,29 @@ function targetDanger(a, { c, prog = "rm", words = [a], recursive, here, hereKno
   // the filesystem root when the variable is empty"); positional parameters the same, when nothing gives them a value.
   const under = /^\$\{?([A-Za-z_][A-Za-z0-9_]*|[0-9@*])(:\?[^}]*)?\}?\/(\*\/?|\.\*|)$/s.exec(text);
   if (under && !under[2] && !(positionalGiven && !c.inScript && /^[0-9@*]$/.test(under[1]))) return varWhy();
+  // A POSITIONAL PARAMETER ON ITS OWN (Claude Code 2.1.261: "also catch `rm -rf` on positional parameters"): `rm -rf $1`,
+  // "$1", "$@", ${1}, when nothing in the command gives it a value.
+  if (recursive && /^\$(?:[1-9@*]|\{(?:[1-9][0-9]*|[@*])\})$/.test(text) && !positionalGiven) return varWhy();
+  // THE WORKING FOLDER BY ITS VARIABLE (Claude Code 2.1.281 and 2.1.330: "a variable derived from the working directory", "more
+  // `rm` commands aimed at … the working folder"): $PWD, "$PWD", ${PWD} and $OLDPWD, alone or with a trailing / or /*; a
+  // ${PWD:?} guard does not help, as the shell always sets it.
+  const cwdVar = /^\$\{?(PWD|OLDPWD)(?::\?[^}]*)?\}?(\/|\/\*|\/\.\*)?$/.exec(text);
+  if (cwdVar) return say(raw, "The target is $" + cwdVar[1] + ", which the shell sets to " + (cwdVar[1] === "PWD" ? "the current directory" : "the directory it was in before the last cd") + ", so this " + prog + " would remove a working directory. A `${" + cwdVar[1] + ":?}` guard does not help, because $" + cwdVar[1] + " is not empty.", prog, LITERAL_THEN);
   // A VARIABLE FOLLOWED BY A TOP-LEVEL FOLDER'S NAME ("rm -rf "$TMPDIR/mnt"": when it is empty, /mnt goes).
   const top = /^\$\{?([A-Za-z_][A-Za-z0-9_]*|[0-9@*])(:\?[^}]*)?\}?\/([^/]+)\/?$/s.exec(text);
   if (top && !top[2] && TOP_NAMES.has(top[3]) && top[1] !== "HOME") return say(raw, "The target starts with a shell expansion this check cannot read and ends in a top-level directory name: if the expansion is empty, this removes '/" + top[3] + "'.", prog, LITERAL_THEN);
   // WHERE IT IS: ~ and $HOME are the home folder; a trailing substitution counts as empty ("rm -rf ~/$(cmd)": the home
   // folder); a relative target counts from where the command is.
-  let path = text.replace(/^\$\{?HOME\}?(?=\/|$)/, homeDir);
+  // (A device-prefixed drive path, \\?\C:\x or \??\C:\x, is that drive's path, in Git Bash's spelling /c/x, so a drive's
+  // root or a folder at its top is seen for what it is: coder-winpath.mjs, 2026-12-19.)
+  let path = (deviceDriveMsys(text) || text).replace(/^\$\{?HOME\}?(?=\/|$)/, homeDir);
   if (a.tilde) path = path.replace(/^~(?=\/|$)/, homeDir);
   // (Only a TRAILING one: a target that starts with a substitution and goes on, "$(pwd)/dist", is an expansion this check
   // cannot read, not flagged, as Claude Code's list has it. L-machine-27.)
   if (/\$\(|`/.test(path)) { path = path.replace(/(\$\([^]*\)|`[^`]*`)$/, ""); if (/\$\(|`/.test(path)) return ""; }
   if (/\$/.test(path)) return ""; // another variable: not known before it runs, and none of the cases above
+  // (A Windows spelling, `C:/Windows`, `C:\`, `/C/Users/Dev`: Git Bash's own, `/c/…`. drivePath.)
+  if (drivePath(path)) path = drivePath(path) + (/[\\/]$/.test(path) && drivePath(path) !== "/" ? "/" : "");
   const relative = !path.startsWith("/");
   // A RELATIVE GLOB AFTER A cd IN THE SAME COMMAND (Claude Code's example: "cd logs && rm -rf a/*").
   // (Only one that ends in /* or /*/, or a bare *: "cd sub && rm -f *.o" is not. L-machine-27.)
@@ -535,10 +579,17 @@ function targetDanger(a, { c, prog = "rm", words = [a], recursive, here, hereKno
   }
   // THE ROOT, A TOP-LEVEL FOLDER, THE HOME FOLDER (and the folders above it).
   if (target === "/" || /^\/[^/]+$/.test(target)) return say(raw, SYSTEM_WHY, prog);
-  if (target === homeDir || homeDir.startsWith(target + "/")) return say(raw, SYSTEM_WHY, prog);
+  // (On a Windows drive, `/c/…`: letters in any case and 8.3 short names name the same folder, and the drive's own system
+  // folders are critical: Windows, Program Files, ProgramData, Users.)
+  const onDrive = /^\/[a-z](\/|$)/.test(target);
+  const holds = (outer) => (onDrive && /^\/[a-z](\/|$)/.test(outer) ? winWithin(outer, target) : outer === target || outer.startsWith(target + "/"));
+  if (onDrive && winCriticalMsys(target)) return say(raw, SYSTEM_WHY, prog);
+  // (macOS's /private/etc, /private/var, /private/tmp and /private/home: /etc, /var, /tmp and /home there. Claude Code 2.1.113.)
+  if (/^\/private\/(etc|var|tmp|home)$/.test(target)) return say(raw, SYSTEM_WHY, prog);
+  if (holds(homeDir)) return say(raw, SYSTEM_WHY, prog);
   // THE WORKING DIRECTORY AND ITS PARENTS; another working directory and its parents only for a glob under them.
-  if (primary && (target === primary || primary.startsWith(target + "/"))) return say(raw, WORKSPACE_WHY, prog);
-  if (whole) for (const d of work.slice(1)) if (target === d || d.startsWith(target + "/")) return say(raw, WORKSPACE_WHY, prog);
+  if (primary && holds(primary)) return say(raw, WORKSPACE_WHY, prog);
+  if (whole) for (const d of work.slice(1)) if (holds(d)) return say(raw, WORKSPACE_WHY, prog);
   // MOUNTED DRIVES (a recursive removal, or a /* under one).
   // (Claude Code 2.1.325: "Dangerous rm operation detected: '<the path, as resolved>'", then its advice; "on mounted drive
   // path: …" is only its reason's line.)

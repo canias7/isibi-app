@@ -44,9 +44,20 @@ const { VOICE_COMPUTER_DEFS, makeVoiceComputer } = require("./computer-tools");
 const { makeAppList, pickAppOptions, appNameOfPath } = require("./computer-apps");
 const SA = require("./screen-agent");
 const { makeHookHub } = require("./hook-hub");
+const W = require("./wipe");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
+
+// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js): asked for in Settings, General, which left a note and
+// restarted the app. Done here, before any store, chat, task or window exists, so nothing writes its file back. Only by the
+// one instance that holds the lock. What it did is said once the app is ready.
+let wipeDone = null;
+if (app.hasSingleInstanceLock()) {
+  let logs = "";
+  try { logs = app.getPath("logs"); } catch { /* none */ }
+  try { wipeDone = W.runPending({ userData: app.getPath("userData"), home: os.homedir(), logs, appName: app.getName() }); } catch { wipeDone = null; }
+}
 
 // CODER IS A WINDOW INSIDE THE VOICE VIEW (owner, 2026-12-19: "the desktop app becomes voice first"; coder-window.js). `win` is
 // Coder's window: frameless, with the app's own thin bar on top (coder-bar.html: "Coder", – □ ✕), then gofarther.dev under it.
@@ -267,6 +278,19 @@ const whatsNew = () => whatsNewCtl || (whatsNewCtl = makeWhatsNew({ file: path.j
 ipcMain.handle("news:pending", allowed(() => whatsNew().pending()));
 ipcMain.handle("news:shown", allowed(() => whatsNew().shown()));
 ipcMain.handle("news:all", allowed(() => whatsNew().all()));
+// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js), from Settings, General: only with DELETE typed (checked here
+// too), only from gofarther.dev's own page in Coder's window (allowed). It leaves the note and restarts the app; the next start
+// deletes, before anything else runs. The answer goes back before the app quits.
+ipcMain.handle("wipe:run", allowed((o) => {
+  if (!W.confirmed(o)) return { ok: false, error: "Type DELETE to confirm." };
+  try { W.markPending(app.getPath("userData")); } catch { return { ok: false, error: "It couldn't be started. Try again." }; }
+  setTimeout(() => { quitting = true; app.relaunch(); app.quit(); }, 300);
+  return { ok: true };
+}));
+app.whenReady().then(() => {
+  const w = W.resultWords(wipeDone);
+  if (w) dialog.showMessageBox({ type: w.failed ? "warning" : "info", message: w.message, detail: w.detail, buttons: ["OK"] }).catch(() => null);
+});
 // LOCAL MODE, PHASE 1 (2026-11-30; folders.js, docs/local-mode-plan.md): the page learns it is in the app and on which
 // computer, lists the folders you chose here, opens the system's folder dialog, and marks a chosen folder trusted. Nothing
 // runs in a folder yet (phase 2).
@@ -385,6 +409,10 @@ ipcMain.handle("local:setSettings", allowed((o) => envList().setSettings(o || {}
 const plugSync = () => require("./plugin-sync.js").makePluginSync({ home: os.homedir() });
 ipcMain.handle("local:pluginSync", allowed(() => plugSync().get()));
 ipcMain.handle("local:setPluginSync", allowed((o) => plugSync().set(o || {})));
+// (Connectors page: "Hide my secret keys from connectors" for connectors on this computer; ~/.coder/settings.json. 2026-12-19.)
+const connSecrets = () => require("./connector-secrets.js").makeConnectorSecrets({ home: os.homedir() });
+ipcMain.handle("local:connectorSecrets", allowed(() => connSecrets().get()));
+ipcMain.handle("local:setConnectorSecrets", allowed((o) => connSecrets().set(o || {})));
 // (Plugins installed on this computer, as the reference app does: marketplaces added and plugins installed, updated and removed
 // with git and downloads from here, not through the Worker; container/local-plugin-install.mjs. 2026-12-09.)
 let plugStore = null;
@@ -401,6 +429,12 @@ ipcMain.handle("local:pluginRemove", plugCall((p, o) => p.removePlugin(String(o.
 ipcMain.handle("local:pluginEnable", plugCall((p, o) => p.setPluginEnabled(String(o.id || ""), !!o.on)));
 ipcMain.handle("local:pluginPrune", plugCall((p) => p.prune()));
 ipcMain.handle("local:pluginValidate", plugCall(async (p, o) => (await import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "local-plugin-install.mjs")).href)).validateFolder(String(o.folder || ""))));
+// SETTINGS, ACTIVITY (2026-12-19; container/coder-activity.mjs): what Coder did in local chats on this computer and who decided,
+// read from ~/.coder/activity.jsonl, newest first. Read only; lines older than the "Keep chats for" time (cleanupPeriodDays in
+// ~/.coder/settings.json, or the page's `days`; 30 days when neither is set) are dropped as it is read.
+const actMod = () => import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "coder-activity.mjs")).href);
+const actDays = (o, m) => { const n = Number(o && o.days); return Number.isInteger(n) && n >= 1 && n <= 3650 ? n : m.activityDays(os.homedir()); };
+ipcMain.handle("local:activity", allowed(async (o) => { try { const m = await actMod(); return m.readActivity(m.activityPath(os.homedir()), { days: actDays(o, m), limit: 2000 }); } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; } }));
 ipcMain.handle("local:archived", allowed((o) => envList().archived(String((o && o.chat) || ""), !!(o && o.archived))));
 // (The worktree a chat is in, if any: the page's remove window says it stays on disk. Read only. 2026-12-05.)
 ipcMain.handle("local:chatWorktree", allowed((chat) => envList().worktreeOf(String(chat || ""))));

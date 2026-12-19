@@ -19,6 +19,7 @@ import zlib from "node:zlib";
 import { isIP } from "node:net";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { execFile } from "node:child_process";
 import { docSitePath, domainRuleMatches } from "./coder-webfetch-sites.mjs";
 import { siteCategory } from "./coder-browser-safety.mjs";
 import { issuesText, typeIssue, keysIssue } from "./coder-issues.mjs";
@@ -1074,6 +1075,19 @@ export function requestOnce(url, { signal = null, proxy = "", lookup = undefined
   });
 }
 /**
+ * A DOWNLOAD IS MARKED AS ONE ON macOS (Claude Code 2.1.347: "Changed files that Claude saves from connectors and the web …:
+ * only you can read them on macOS and Linux, and macOS and Windows mark them as downloaded"; 2026-12-19). The file gets the
+ * com.apple.quarantine attribute, as a browser's download does, so Gatekeeper checks it before it opens or runs. Mac only;
+ * best effort (a file that can't be marked is still saved). `mark(file, value)` sets it: `xattr -w` by default.
+ */
+export const QUARANTINE_ATTR = "com.apple.quarantine";
+export const quarantineValue = (nowMs = Date.now()) => "0081;" + Math.floor(nowMs / 1000).toString(16) + ";Coder;";
+const xattrMark = (file, value) => new Promise((done) => { try { execFile("/usr/bin/xattr", ["-w", QUARANTINE_ATTR, value, file], { timeout: 5000 }, () => done()); } catch { done(); } });
+export async function markDownloaded(file, { platform = process.platform, mark = xattrMark, now = Date.now } = {}) {
+  if (platform !== "darwin" || typeof file !== "string" || !file) return false;
+  try { await mark(file, quarantineValue(now())); return true; } catch { return false; }
+}
+/**
  * THE FETCH, as Claude Code's: its URL checks, http upgraded to https, Coder's private-network refusal, its redirects (the
  * same host followed, at most 10; another host given back), a status other than 2xx given back with its Retry-After, a
  * blocked host in Claude Code's words, its 300-second deadline (`deadlineMs`, 0 for none), and the page: HTML as Markdown,
@@ -1081,7 +1095,7 @@ export function requestOnce(url, { signal = null, proxy = "", lookup = undefined
  * facts.kind "page" ({ bytes, code, codeText, contentType, cacheBytes, persistedPath?, persistedSize?, binary }),
  * "redirect" ({ originalUrl, redirectUrl, statusCode }) or "http_error" ({ statusCode, retryAfter? }); a failure throws.
  */
-export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLINE_MS, silence_ms: silenceMs = WEBFETCH_SILENCE_MS } = {}, { request = requestOnce, isPrivate = () => false, lookup = undefined, proxy = "", scratch = "/tmp/coder-scratch", now = Date.now, allowDomains = [] } = {}) {
+export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLINE_MS, silence_ms: silenceMs = WEBFETCH_SILENCE_MS } = {}, { request = requestOnce, isPrivate = () => false, lookup = undefined, proxy = "", scratch = "/tmp/coder-scratch", now = Date.now, allowDomains = [], platform = process.platform, mark = undefined } = {}) {
   const asked = String(url ?? "");
   const problem = urlProblem(asked);
   if (problem) throw requestError(problem);
@@ -1123,6 +1137,7 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
           const ext = EXTENSIONS[String(contentType).split(";")[0].trim().toLowerCase()] || "bin";
           const file = join(scratch, "webfetch-" + now() + "-" + Math.random().toString(36).slice(2, 8) + "." + ext);
           try { await mkdir(scratch, { recursive: true, mode: 0o700 }); await writeFile(file, body, { flag: "wx", mode: 0o600 }); persistedPath = file; persistedSize = body.length; } catch { /* not saved */ }
+          if (persistedPath) await markDownloaded(persistedPath, { platform, ...(mark ? { mark } : {}), now });
         }
         const raw = body.toString("utf-8");
         let text = contentType.includes("text/html") ? htmlToMarkdown(raw) : raw;

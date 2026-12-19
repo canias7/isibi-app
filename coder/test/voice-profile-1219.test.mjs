@@ -59,7 +59,7 @@ test("VP1 the website keeps Settings > Profile: Settings lists Profile and Gener
     const { page, errors } = await open(browser);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:settings")));
     await page.waitForSelector(".cd-set-page");
-    assert.deepEqual(await items(page), ["Profile", "General"]);
+    assert.deepEqual(await items(page), ["Profile", "General", "Activity"]); // (Activity 2026-12-19)
     assert.equal(new URL(page.url()).pathname, "/settings/profile");
     assert.equal(await page.locator(".cd-set-profile").count(), 1);
     assert.deepEqual(errors, []);
@@ -72,13 +72,13 @@ test("VP2 the desktop app: Settings has no Profile and opens on General; /settin
     const { page, errors } = await open(browser, { desktop: true });
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:settings")));
     await page.waitForSelector(".cd-set-page");
-    assert.deepEqual(await items(page), ["General"]);
+    assert.deepEqual(await items(page), ["General", "Activity"]);
     assert.equal(new URL(page.url()).pathname, "/settings/general");
     assert.equal(await page.locator(".cd-set-profile").count(), 0, "no Profile section");
     for (const at of ["/settings/profile", "/settings"]) {
       const o = await open(browser, { desktop: true, at });
       await o.page.waitForSelector(".cd-set-page", { timeout: 15000 });
-      assert.deepEqual(await items(o.page), ["General"], at);
+      assert.deepEqual(await items(o.page), ["General", "Activity"], at);
       assert.equal(await o.page.locator(".cd-set-profile").count(), 0, at);
       assert.deepEqual(o.errors, [], at);
     }

@@ -3197,6 +3197,35 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-rows > .cd-set-row { padding: 13px 18px; margin: 0; }
 #gfApp .cd-set-out { border: 1px solid #dcd8d0; background: #fff; color: #1f1e1d; font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 9px; cursor: pointer; }
 #gfApp .cd-set-out:hover:not(:disabled) { background: #f3f1ed; }
+/* SETTINGS, ACTIVITY (2026-12-19): a plain list, newest first, in the settings' white card; the result a coloured word. */
+#gfApp .cd-set-page[data-page="activity"] .cd-set-body, #gfApp .cd-set-page[data-page="activity"] .cd-set-title { max-width: 980px; }
+#gfApp .cd-act-top { margin: 0 0 14px; color: #6b665e; font-size: 13.5px; }
+#gfApp .cd-act-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+#gfApp .cd-act-tabs { flex: none; width: 280px; margin: 0; }
+#gfApp .cd-act-search { flex: 1 1 auto; width: auto; min-width: 0; }
+#gfApp .cd-act-list { background: #fff; border: 1px solid #e8e5df; border-radius: 12px; overflow: hidden; }
+#gfApp .cd-act-row { display: grid; grid-template-columns: 116px minmax(0, 1.1fr) minmax(0, 2.6fr) 96px 112px; gap: 14px; align-items: baseline; width: 100%; box-sizing: border-box; padding: 10px 16px; border: 0; background: none; text-align: left; font: inherit; font-size: 13.5px; color: #1f1e1d; cursor: pointer; }
+#gfApp .cd-act-row + .cd-act-row { border-top: 1px solid #efece6; }
+#gfApp button.cd-act-row:hover:not(:disabled) { background: #f7f5f1; }
+#gfApp .cd-act-row:disabled { cursor: default; }
+#gfApp .cd-act-headrow { cursor: default; font-size: 12px; font-weight: 500; color: #8a857c; padding-top: 9px; padding-bottom: 9px; }
+#gfApp .cd-act-when { color: #6b665e; white-space: nowrap; }
+#gfApp .cd-act-chat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3a3833; }
+#gfApp .cd-act-what { display: flex; flex-direction: column; min-width: 0; }
+#gfApp .cd-act-kind { font-size: 12px; color: #8a857c; }
+#gfApp .cd-act-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+#gfApp .cd-act-res { font-weight: 600; white-space: nowrap; }
+#gfApp .cd-act-res.is-allowed { color: #2f7d4f; }
+#gfApp .cd-act-res.is-asked { color: #a3620a; }
+#gfApp .cd-act-res.is-blocked { color: #b3261e; }
+#gfApp .cd-act-ans { font-weight: 400; color: #6b665e; }
+#gfApp .cd-act-by { color: #4a4741; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#gfApp .cd-act-none { margin: 8px 0; color: #6b665e; }
+@media (max-width: 900px) {
+  #gfApp .cd-act-row { grid-template-columns: 92px minmax(0, 1fr) 84px; }
+  #gfApp .cd-act-chat, #gfApp .cd-act-by { display: none; }
+  #gfApp .cd-act-headrow > :nth-child(2), #gfApp .cd-act-headrow > :nth-child(5) { display: none; }
+}
 @media (max-width: 760px) {
   #gfApp .cd-page.cd-set-page { flex-direction: column; overflow-y: auto; }
   #gfApp .cd-set-nav { width: auto; border-right: 0; border-bottom: 1px solid #e8e5df; }
@@ -3791,3 +3820,11 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 /* VOICE MODE, ONE CHAT AT A TIME (owner, 2026-12-17): the picked chat's sidebar line while the voice talks in it. The talk
    itself is not added to the chat (owner, 2026-12-17). */
 #gfApp .gf-item-voice { display: inline-block; margin-left: 8px; font-size: 11px; color: #8a8884; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+/* DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19): General's last item, in soft red, and its confirm box (on body). */
+:is(#gfApp, body) .cd-set-wipe { display: block; width: 100%; text-align: left; font: inherit; font-size: 14px; font-weight: 500; color: #c4453c; background: none; border: 0; cursor: pointer; }
+:is(#gfApp, body) .cd-set-wipe:hover { background: #fdf3f2; }
+:is(#gfApp, body) .cd-sure-box.cd-wipe { max-width: 440px; }
+:is(#gfApp, body) .cd-wipe-label { display: block; margin: 16px 0 6px; font-size: 13px; font-weight: 500; color: #1f1e1d; }
+:is(#gfApp, body) .cd-wipe-word { box-sizing: border-box; width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #e5e3dd; border-radius: 10px; background: #fff; color: #1f1e1d; }
+:is(#gfApp, body) .cd-wipe-word:focus { outline: none; border-color: #c4453c; }
+:is(#gfApp, body) .cd-sure-row .cd-wipe-go:disabled { opacity: .45; cursor: not-allowed; filter: none; }
