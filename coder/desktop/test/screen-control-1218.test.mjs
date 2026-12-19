@@ -39,36 +39,27 @@ const fakes = () => {
   window.WebSocket = class { send() {} close() {} };
 };
 
-test("SC3 the button: only with computer control on; words when they fit, the icon alone when not; a press turns it on and off", { skip: !pw && "playwright not installed" }, async () => {
+test("SC3 the button, in the menu on the left (since 2026-12-19): only with computer control on; a press turns it on (white) and off", { skip: !pw && "playwright not installed" }, async () => {
   const { chromium } = require(pw);
   let b;
   try { b = await chromium.launch(); } catch { return; }
   try {
-    const p = await b.newPage({ viewport: { width: 1800, height: 900 } });
+    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
     await p.addInitScript(fakes);
     await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
     await p.waitForFunction(() => !!window.VoiceOverlay);
     const pick = { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium", "high"] }] };
     await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "send_to_chat" }], pick }), pick);
-    assert.equal(await p.locator("[data-screen]").count(), 0, "computer control off: no button");
+    assert.equal(await p.locator("[data-rail=screen]").count(), 0, "computer control off: no button");
     await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "send_to_chat" }, { name: "type2" }], pick, screen: false }), pick);
-    const btn = p.locator("[data-screen]");
+    const btn = p.locator("[data-rail=screen]");
     assert.equal(await btn.count(), 1);
     assert.equal(await btn.getAttribute("title"), "Screen control");
-    assert.equal(await p.evaluate(() => document.getElementById("right").classList.contains("narrow")), false, "wide screen: the words");
-    assert.equal(await p.locator("[data-screen] .lbl").isVisible(), true);
     assert.equal(await btn.getAttribute("aria-pressed"), "false");
     await btn.click();
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.screen), true);
-    assert.match(await p.locator("[data-screen]").getAttribute("class"), /is-white/, "on: white, like Transcript");
-    await p.locator("[data-screen]").click();
+    assert.match(await p.locator("[data-rail=screen]").getAttribute("class"), /\bon\b/, "on: white");
+    await p.locator("[data-rail=screen]").click();
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.screen), false);
-    // A 1280-wide screen: the words don't fit, the icon alone; Transcript stays on the screen.
-    await p.setViewportSize({ width: 1280, height: 800 });
-    await p.evaluate(() => window.dispatchEvent(new Event("resize")));
-    assert.equal(await p.evaluate(() => document.getElementById("right").classList.contains("narrow")), true);
-    assert.equal(await p.locator("[data-screen] .lbl").isVisible(), false);
-    const tr = await p.locator("[data-transcript]").boundingBox();
-    assert.ok(tr.x + tr.width <= 1280, "Transcript stays on the screen: " + (tr.x + tr.width));
   } finally { await b.close(); }
 });

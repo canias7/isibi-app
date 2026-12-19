@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Voice mode's menu on the left (your design A)
+
+Voice mode's own controls moved into a menu at the left edge of the screen: a column of icons (the voice, speed, volume,
+Screen control, Transcript, the microphone, and an eye). Pointing at an icon shows its panel (the voice panel has the voice
+model and the list of voices with ▶ samples; speed and volume have their sliders); moving away hides it; a click keeps it open
+until another click or Esc. The eye hides every control but itself while you keep talking, and brings them back. The chat's
+own model, effort and mode stay at the bottom right, with "Talking in <chat>" now just above them (lined up on the right)
+instead of in the middle. The guide and the voice's own instructions say "the menu on the left" now. Tried on the test app
+(screenshots sent); tests VM1, SC3 and the voice tests that clicked the old buttons.
+
 ## 2026-12-19: Computer control: stricter safety rules, tried on GitHub's real Mac and Windows
 
 Computer control (chats and the voice using the mouse and keyboard) now follows these rules. Each was tried on GitHub's real Mac

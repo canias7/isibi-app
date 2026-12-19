@@ -88,7 +88,7 @@ test("V-ov1 the overlay connects only when the person talks, sends the session f
     assert.equal(after.sent[out].item.call_id, "call_1");
     assert.equal(after.sent.filter((m) => m.type === "response.create").length, 1, "one response.create for one round of calls");
     // The transcript: shown when asked, the person on the right, the AI with its voice's name.
-    await p.click("[data-transcript]");
+    await p.click("[data-rail=transcript]"); // (the menu on the left since 2026-12-19)
     const tx = await p.evaluate(() => ({ white: document.body.classList.contains("tr"), text: document.getElementById("tx").innerText }));
     assert.ok(tx.white, "the wave turns white over the darkness");
     assert.match(tx.text, /What's waiting\?/);

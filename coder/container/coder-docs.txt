@@ -487,7 +487,9 @@ In the desktop app you can talk to Coder from anywhere on your computer. A sound
 
 ### One chat at a time
 
-- The voice talks in one chat: the one open in the window when you start it, or a new chat. The line above the wave says which: Talking in and the chat's name.
+- The menu on the left of the screen holds voice mode's own settings: the voice (Grok Voice and which voice), its speed and volume, Screen control, Transcript, the microphone and the eye. Point at an icon to see its panel; click it to keep the panel open. The eye hides every control but itself while you keep talking; click it again to bring them back. The chat's own model, effort and mode stay at the bottom right.
+
+- The voice talks in one chat: the one open in the window when you start it, or a new chat. The line at the bottom right, above that chat's model, effort and mode, says which: Talking in and the chat's name.
 
 - Click it to pick another: New chat (⌘N, Ctrl+N on Windows) or one of your five most recent chats (⌘1 to ⌘5). Each shows if it's working or needs you. You can also say it: "switch to the login fix". When you switch, the voice reads that chat's recent messages so it knows where things are.
 
@@ -511,7 +513,7 @@ In the desktop app you can talk to Coder from anywhere on your computer. A sound
 
 - While the wave is open, the chat in the sidebar says Voice chat in progress.
 
-- Your talk with the voice stays in voice mode: open Transcript on the wave to read it. Nothing of your talk is added to the chat. The chat holds only the voice's messages to Coder and Coder's answers.
+- Your talk with the voice stays in voice mode: open Transcript in the menu on the left to read it. Nothing of your talk is added to the chat. The chat holds only the voice's messages to Coder and Coder's answers.
 
 - If you start again within 30 minutes, the voice picks up where it left off.
 

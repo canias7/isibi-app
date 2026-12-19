@@ -52,11 +52,11 @@ body.on .stage{opacity:1;transform:none}
 .slider input{width:100%;margin-top:10px;accent-color:#f2f2f2}
 /* ONE CHAT AT A TIME (owner-approved mockup, 2026-12-17: scratchpad voice/pick.html, ?v=plain, chats, alert, newchat): the
    picker pill "Talking in <chat>" just above the wave, its menu above it, and another chat's "needs you" line above that. */
-.top{position:fixed;left:0;right:0;bottom:0;height:0;opacity:0;transform:translateY(16px);transition:opacity .35s ease,transform .35s ease}
+.top{position:fixed;left:0;right:0;bottom:0;height:0;z-index:3;opacity:0;transform:translateY(16px);transition:opacity .35s ease,transform .35s ease}
 body.on .top{opacity:1;transform:none}
-.cp{position:fixed;left:50%;bottom:196px;transform:translateX(-50%)}
+.cp{position:fixed;right:60px;bottom:168px}
 .cp .pill{font-size:14px;gap:5px}.cp .pill .dim{color:rgba(255,255,255,.5)}
-.cm{position:fixed;left:50%;bottom:236px;transform:translateX(-50%);background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px;width:308px;box-sizing:border-box;color:#eee;font:500 14px/1.2 inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.cm{position:fixed;right:60px;bottom:208px;background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px;width:308px;box-sizing:border-box;color:#eee;font:500 14px/1.2 inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 .cm[hidden],.al[hidden],.ask[hidden]{display:none}
 .cm .row{display:flex;align-items:center;padding:7px 10px;border-radius:8px;cursor:pointer}
 .cm .row:hover{background:rgba(255,255,255,.08)}.cm .row.on{background:rgba(255,255,255,.12)}
@@ -65,13 +65,36 @@ body.on .top{opacity:1;transform:none}
 .cm .k{color:rgba(255,255,255,.4);font-size:11px;margin-left:auto;padding-left:10px;white-space:nowrap}
 .cm .hd{color:rgba(255,255,255,.45);font-size:11px;padding:6px 10px 3px}
 .cm hr{border:0;border-top:1px solid rgba(255,255,255,.12);margin:4px 6px}
-.al{position:fixed;left:50%;bottom:238px;transform:translateX(-50%);display:flex;align-items:center;gap:7px;height:32px;box-sizing:border-box;padding:0 13px;border-radius:999px;background:rgba(10,10,10,.8);color:#f2f2f2;font:500 14px/1 inherit;border:1px solid rgba(255,190,90,.45);box-shadow:0 0 16px rgba(0,0,0,.6);white-space:nowrap}
+.al{position:fixed;right:60px;bottom:210px;display:flex;align-items:center;gap:7px;height:32px;box-sizing:border-box;padding:0 13px;border-radius:999px;background:rgba(10,10,10,.8);color:#f2f2f2;font:500 14px/1 inherit;border:1px solid rgba(255,190,90,.45);box-shadow:0 0 16px rgba(0,0,0,.6);white-space:nowrap}
 .al i{width:7px;height:7px;border-radius:50%;background:#f5b040;display:block}
 .al .go{border:0;background:transparent;color:rgba(255,255,255,.55);font:500 12px/1 inherit;margin-left:4px;padding:0;cursor:pointer}
 .al .go:hover{color:#fff}
 body.picking .al{display:none}
 .ask{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:760px;color:rgba(255,255,255,.8);font:500 13px/1.35 inherit;text-shadow:0 1px 3px #000}
 .ask .pill{height:28px;font-size:13px}
+/* THE MENU ON THE LEFT (owner-approved mockup A, 2026-12-19): icons in a column; an icon's panel on hover, kept by a click. */
+.rail{position:fixed;left:24px;top:50%;transform:translate(-8px,-50%);opacity:0;transition:opacity .35s ease,transform .35s ease;font:500 14px/1.3 inherit;color:#f2f2f2}
+body.on .rail{opacity:1;transform:translate(0,-50%)}
+.rail .rc{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:16px;background:rgba(10,10,10,.78);border:1px solid rgba(255,255,255,.14);box-shadow:0 0 18px rgba(0,0,0,.6)}
+.rb{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#ddd;background:transparent;border:0;cursor:pointer;padding:0}
+.rb svg{width:18px;height:18px}
+.rb:hover,.rb.pin{background:rgba(255,255,255,.1)}
+.rb.on{background:rgba(255,255,255,.9);color:#111}
+.rb.off{background:rgba(120,20,20,.85);color:#fff}
+.rail .sep{height:1px;background:rgba(255,255,255,.12);margin:2px 6px}
+.rp{position:absolute;left:66px;top:0;min-width:250px;box-sizing:border-box;background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:10px;color:#eee;font:500 14px/1.2 inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.rp .hd{color:rgba(255,255,255,.45);font-size:12px;padding:6px 10px}
+.rp .it{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 10px;border-radius:10px;cursor:pointer}
+.rp .it:hover{background:rgba(255,255,255,.08)}.rp .it.is-on{background:rgba(255,255,255,.14)}
+.rp .vl{max-height:300px;overflow-y:auto}
+.rp .vl::-webkit-scrollbar{width:6px}.rp .vl::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:3px}
+.rp.slider{width:240px;padding:14px 16px;bottom:auto}
+.rp.slider .row{display:flex;justify-content:space-between;color:rgba(255,255,255,.5);font-size:11px;margin-top:8px}
+.rp.slider input{width:100%;margin-top:10px;accent-color:#f2f2f2}
+/* The eye: every control hidden but the eye itself; the talk goes on. */
+body.hid .rail .rb:not(.eye),body.hid .rail .sep,body.hid #right,body.hid #cp,body.hid #cm,body.hid #al{visibility:hidden}
+body.hid .rail .rc{background:transparent;border-color:transparent;box-shadow:none}
+body.hid .rail .rb.eye{background:rgba(10,10,10,.78);border:1px solid rgba(255,255,255,.14)}
 .note{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);color:rgba(255,255,255,.55);font:500 12px inherit;white-space:nowrap}
 </style></head>
 <body>
@@ -84,6 +107,7 @@ body.picking .al{display:none}
   <div class="cp" id="cp" data-hit></div>
   <div class="ask" id="ask" data-hit hidden></div>
 </div>
+<div class="rail" id="rail" data-hit></div>
 <div class="stage" id="stage">
   <div class="side l" id="left" data-hit></div>
   <div class="wave" id="wave" aria-hidden="true"></div>

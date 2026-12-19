@@ -159,7 +159,7 @@ test("VC-8 main.js: the picked chat at open, switches, the sidebar, no Voice cha
 test("VC-9 voice.html: the picker pill, its menu and the needs-you line match the approved mockup's look", () => {
   const html = read("voice.html");
   assert.match(html, /<div class="cp" id="cp" data-hit><\/div>/);
-  assert.match(html, /\.cp\{position:fixed;left:50%;bottom:196px;/);
+  assert.match(html, /\.cp\{position:fixed;right:60px;bottom:168px\}/); // (above the chat's own controls, bottom right, since 2026-12-19)
   assert.match(html, /\.cm\{[^}]*width:308px/);
   assert.match(html, /\.al i\{width:7px;height:7px;border-radius:50%;background:#f5b040/);
   assert.match(html, /border:1px solid rgba\(255,190,90,\.45\)/);
@@ -300,7 +300,7 @@ test("VC-12 the talk stays in the bubble (owner, 2026-12-17): the Transcript is 
   assert.match(close, /voicePage\.ask\("target", \{ chat: "" \}\)/, "the sidebar's line ends");
   assert.doesNotMatch(close, /voicePage\.ask\("(card|send)"/, "nothing of the talk goes to the page");
   // The Transcript pill and its view are as they were.
-  assert.match(ov, /data-transcript aria-pressed=/);
+  assert.match(ov, /railBtn\("transcript", TX_IC, "Transcript", S\.transcript\)/);
   assert.match(ov, /L\.transcriptLines\(S\.history, S\.settings\.voice\)/);
   const dir = mkdtempSync(join(tmpdir(), "vtx-"));
   const s = V.makeTranscriptStore(join(dir, "t.json"));

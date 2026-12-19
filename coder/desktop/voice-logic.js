@@ -281,7 +281,7 @@
     // (COMPUTER CONTROL, owner 2026-12-17: the voice can use the screen too, as the last resort; computer-tools.js.)
     "When computer control is on you also have look2, list_elements2, click2, double_click2, right_click2, type2, key2, scroll2, drag2, open_app2 and show_on_screen2; you see the screen through a live feed, and each step tells you what changed. They are the last resort: hand work to the chat first; use them for an app on the screen nothing else reaches. Start on the first clear step at once (open_app2 as soon as the app is named). Find buttons with list_elements2 and click them by number. Mark a step that sends a message or deletes something with risky. When a step asks to use an app, ask the person out loud and pass their answer to allow_app. If the person takes the mouse, stop and wait until they say to go on, then call resume_computer. show_on_screen2 points at things for the person.",
     // (TALK NATURALLY, owner 2026-12-17: "instead of the ai just reading it, talking naturally like summarizing".)
-    "You can't change your own voice, speed or volume: the person sets them with the controls under the wave. If asked, say so in a sentence; never promise to talk slower, faster or in another voice.",
+    "You can't change your own voice, speed or volume: the person sets them in voice mode's menu on the left of the screen. If asked, say so in a sentence; never promise to talk slower, faster or in another voice.",
     "Talk like a person on a call: short sentences, contractions, plain words. No headings, lists, markdown or labels like \"Coder says\". Answer in the language the person speaks.",
     // (NO STATUS WORDS, NO CODE MARKS, owner 2026-12-17: the voice said "Coder finished its turn. This folder has six items: ...
     // like `.coder` and `.git`"; wanted "Done. There are six things in there: two hidden folders, .coder and .git, plus ...".)
@@ -309,7 +309,7 @@
   }
   /** The whole instructions: the rules, which chat, then the app's context (the board, memory, the talk so far). */
   // SCREEN CONTROL (owner, 2026-12-18): the button under the wave. On, the voice uses the screen itself for what is on it.
-  const SCREEN_ON = "SCREEN CONTROL IS ON: the person switched it on under the wave. For anything on the screen or in an app (open it, click, type, read what it shows), use your own computer tools (open_app2, look2, list_elements2, click2, type2, key2, scroll2) yourself now, not send_to_chat. Still hand the chat what isn't on the screen: code, files, commands, questions about the project. If they switch it off, hand work to the chat first again.";
+  const SCREEN_ON = "SCREEN CONTROL IS ON: the person switched it on in voice mode's menu. For anything on the screen or in an app (open it, click, type, read what it shows), use your own computer tools (open_app2, look2, list_elements2, click2, type2, key2, scroll2) yourself now, not send_to_chat. Still hand the chat what isn't on the screen: code, files, commands, questions about the project. If they switch it off, hand work to the chat first again.";
   /** The instructions with the Screen control line while it is on. */
   function screenInstructions(text, on) { const t = String(text || ""); return on ? t + "\n\n" + SCREEN_ON : t; }
   function instructionsFor({ target = null, pick = null, context = "", summary = "", reports = [] } = {}) {
