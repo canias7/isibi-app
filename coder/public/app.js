@@ -224,7 +224,20 @@
       if (done === false) { try { sessionStorage.setItem('gf_out_note', '1'); } catch (e) {} }
       location.href = '/';
     };
+    // (The desktop app's session first, stage 2: in the app the page waits for it, then shows Coder or waits for the app.)
+    if (window.Auth.inApp) Promise.resolve(window.Auth.ready).then(start, start); else start();
+  });
+  // IN THE DESKTOP APP, SIGNED OUT (stage 2, 2026-12-19: sign-in happens in Go Farther's voice view, not here): no sign-in card,
+  // only a short line; the page reloads by itself once the app is signed in (auth.js).
+  function showAppWait() {
+    $('gfShell').hidden = true;
+    $('gfGate').hidden = false;
+    $('gfGate').classList.add('gf-appwait');
+    $('gfAppWait').hidden = false;
+  }
+  function start() {
     if (window.Auth.isSignedIn()) showApp();
+    else if (window.Auth.inApp) showAppWait();
     else {
       showGate();
       // THE SESSION ENDED (the audit, 2026-11-06): straight to the sign-in card.
@@ -237,5 +250,5 @@
       // (The desktop app brings a finished sign-in back by changing the address's #.)
       addEventListener('hashchange', () => { if (!window.Auth.isSignedIn()) oauthReturn(); });
     }
-  });
+  }
 })();

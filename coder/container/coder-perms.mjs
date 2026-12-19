@@ -14,9 +14,10 @@
 // arguments, commands with a list of safe options each (git log, grep, sed …), and a few exact ones; an unquoted glob is
 // allowed only for the commands whose every option only reads.
 import { psRuleMatches, psExactRule, psAllParts } from "./coder-ps.mjs";
+import { winPathKind, deviceDriveMsys } from "./coder-winpath.mjs";
 import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psWriteTargets, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
 import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers } from "./coder-shell.mjs";
-import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
+import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, anchorOf, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
 import { docSite, pickDomainRule, webFetchRuleProblem } from "./coder-webfetch-sites.mjs";
 import { REMOTE_TOOL_NAMES, remoteAliases } from "./coder-servercall.mjs";
 export { fileRuleHit, readRuleFor } from "./coder-filerules.mjs";
@@ -760,7 +761,7 @@ export function partsAllowedOrReadOnly(command, rules, ctx = null) {
   // as in Claude Code's "default", as its path check lets one through only in acceptEdits (`n.mode==="acceptEdits"`), so
   // `ls > out.txt` still needs the checker in Auto.)
   if (ctx) return bashDecision(command, { ...ctx, mode: "acceptEdits", byCommand: false, rules: { allow: (rules && rules.allow) || [], ask: [], deny: [] } }).verdict === "allow";
-  const byRule = (c) => allowRuleCovers(c, rules);
+  const byRule = (c) => allowRuleCovers(c, rules, r.cmds);
   if (r.writes.length) return r.cmds.every(byRule);
   return r.cmds.every((c) => byRule(c) || (commandReadOnly(c) && !gitAfterCd(r, c)));
 }
@@ -778,7 +779,7 @@ export function partsAllowedByRules(command, rules, ctx = null) {
   if (!r.ok || !r.cmds.length || r.complex.length || r.background) return false;
   const whole = String(command ?? "").trim().replace(/[ \t]+/g, " ");
   const exact = rulesFor(rules && rules.allow, "Bash").some((x) => typeof x.spec === "string" && !x.spec.includes("*") && x.spec.replace(/[ \t]+/g, " ").trim() === whole);
-  if (!exact && !r.cmds.every((c) => allowRuleCovers(c, rules))) return false;
+  if (!exact && !r.cmds.every((c) => allowRuleCovers(c, rules, r.cmds))) return false;
   return partsAllowedOrReadOnly(command, rules, ctx);
 }
 /**
@@ -1767,6 +1768,26 @@ function allowTexts(cmd) {
 }
 
 /**
+ * WHETHER A PART RUNS ITS PROGRAM THROUGH xargs (Claude Code 2.1.347): one read out of an `xargs [options] PROG` (`ranBy`), or
+ * one whose wrappers include a plain `xargs PROG`, which readWords looks past.
+ */
+function viaXargs(c) {
+  if (c.ranBy === "xargs") return true;
+  const words = c.words || [];
+  const w = readWords(words, { wrappers: true }) || [];
+  const lead = words.length - w.length;
+  return words.slice(0, Math.max(0, lead)).some((x) => !x.quoted && basename(String(x.text)) === "xargs");
+}
+/**
+ * THE TEXTS AN ALLOW RULE MAY APPROVE A PART THAT xargs RUNS BY: only those that name xargs itself (the part as written from
+ * its xargs on, `xargs rm`, never `rm` alone). One read out of `xargs -n1 rm` is approved as its whole xargs command is.
+ */
+function xargsTexts(c, cmds = []) {
+  const from = (words) => { const k = words.findIndex((x) => !x.quoted && basename(String(x.text)) === "xargs"); return k < 0 ? [] : textsOf(words.slice(k)); };
+  if (c.ranBy === "xargs") { const p = cmds.find((o) => o !== c && c.words && c.words[0] && (o.words || []).includes(c.words[0])); return p ? from(p.words) : []; }
+  return from(c.words || []);
+}
+/**
  * Whether an allow rule approves one part of a command, as text `t`: an exec wrapper (watch, setsid, flock …) or a find that
  * runs, deletes or writes only by an exact rule, one with no * (Claude Code: "A prefix rule like Bash(watch *) or
  * Bash(find *) can't auto-approve" them).
@@ -1776,9 +1797,9 @@ function exactOnly(c) { return !!semanticWhy(c); }
 // kind of word: starStretchesProgram, Claude Code 2.1.323.)
 function ruleApproves(c, x, t) { return (x.spec === null || !x.spec.includes("*") || !exactOnly(c)) && !(wildcardSpec(x.spec) && starStretchesProgram(x.spec, t)) && bashSpecMatches(x.spec, t); }
 /** Whether one of the owner's allow rules approves this one part of a command (a simple command, coder-shell.mjs's). */
-export function allowRuleCovers(cmd, rules) {
+export function allowRuleCovers(cmd, rules, cmds = []) {
   const allow = rulesFor(rules && rules.allow, "Bash");
-  return allowTexts(cmd).some((t) => allow.some((x) => ruleApproves(cmd, x, t)));
+  return (viaXargs(cmd) ? xargsTexts(cmd, cmds) : allowTexts(cmd)).some((t) => allow.some((x) => ruleApproves(cmd, x, t)));
 }
 
 // ── THE SANDBOX'S EXCLUDED COMMANDS ──────────────────────────────────────────
@@ -2119,13 +2140,22 @@ export const LONG_COMMAND_WHY = "Command is longer than 10,000 characters, more 
  * slashes of either kind, then a host name. Each word and redirection target, as written and as read.
  */
 export const BASH_UNC_WHY = "This command names a network path, which can send your Windows credentials to the host it names.";
+// (Windows' other spellings, owner 2026-12-19, as Claude Code 2.1.233 and 2.1.234; coder-winpath.mjs: \\?\UNC\, \\.\UNC\,
+// \??\UNC\ and //?/UNC/ and WebDAV's host@SSL forms are network paths; any other path behind a device prefix, a drive
+// path among them (\\?\C:\x, \??\C:\x), asks too, as one the check can't read as a plain path.)
+export const BASH_DEVICE_WHY = "This command names a Windows device path (one that starts with \\\\?\\, \\\\.\\ or \\??\\), which the permission check can't read as a plain path.";
 export function bashUncWhy(cmds, platform = process.platform) {
   if (platform !== "win32") return "";
-  const unc = (t) => typeof t === "string" && /^["'$]*(\\\\|\/\/)[^\\/\s]/.test(t);
-  for (const c of cmds || []) for (const w of [...(c.words || []), ...(c.redirects || []).map((r) => r.target).filter(Boolean)]) if (unc(w.text) || unc(w.raw)) return BASH_UNC_WHY;
-  return "";
+  const kind = (t) => (typeof t === "string" ? winPathKind(t.replace(/^["'$]*/, "")).kind : "");
+  let device = false;
+  for (const c of cmds || []) for (const w of [...(c.words || []), ...(c.redirects || []).map((r) => r.target).filter(Boolean)]) {
+    const k = [kind(w.text), kind(w.raw)];
+    if (k.includes("network")) return BASH_UNC_WHY;
+    if (k.includes("drive") || k.includes("device")) device = true;
+  }
+  return device ? BASH_DEVICE_WHY : "";
 }
-export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf, platform = process.platform, expand = null } = {}) {
+export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf, platform = process.platform, expand = null, isDir = null } = {}) {
   // (Bash on Always allow with Plan off: its commands run, those that change files inside the working folders too, with no
   // card; the hard checks still ask: protected paths, writes outside the working folders, dangerous removals. 2026-11-28.)
   const manual = normMode(mode) === "default";
@@ -2206,6 +2236,17 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   if (fa) return { verdict: "ask", rule: fa.rule, why: ruleAskWhy(fa.rule, normMode(mode)), told: askedWhy("Bash"), suggest: null, byRule: true };
   if (globUnsure) return { verdict: "ask", why: GLOB_RULES_WHY(globUnsure.raw || globUnsure.path, globUnsure.tool), told: askedWhy("Bash"), suggest: null, byRule: true };
   if (listUnsure) return { verdict: "ask", why: FILES0_RULES_WHY, told: askedWhy("Bash"), suggest: null, byRule: true };
+  // A SEARCH THROUGH A WHOLE FOLDER THAT MAY HOLD A FILE A READ DENY RULE COVERS (Claude Code 2.1.259: "`grep -r`/`cp -r` over a
+  // directory holding a denied file now asks"): grep -r, rg, git grep and cp -r read every file below the folders they are
+  // given, so a deny rule on `.env` can't be held to them file by file; when one of the owner's Read deny rules can reach a
+  // file inside such a folder, the command asks.
+  if (toolRules("deny", "Read")) {
+    // (`isDir`, Coder's machine: a path that is there and is no folder is a file, held to the rules above as one.)
+    const aFile = (p) => { if (typeof isDir !== "function") return false; try { return isDir(p) === false; } catch { return false; } };
+    const reaches = (x) => !x.full || (!aFile(x.full) && denyReachesInto(rules.deny, x.full, fctx));
+    const unsure = [...ruleCmds(read.cmds), ...ruleCmds(shadow.cmds)].map((c) => searchedFolders(c, { cwd, home })).find((x) => x && x.some(reaches));
+    if (unsure) { const d = unsure.find(reaches); return { verdict: "ask", why: SEARCH_RULES_WHY(d.p), told: askedWhy("Bash"), suggest: null, byRule: true }; }
+  }
   // (A network path asks in every mode, after the deny rules: bashUncWhy. 2026-12-07.)
   { const why = bashUncWhy([...read.cmds, ...shadow.cmds], platform); if (why) return { verdict: "ask", why, suggest: null, network: true }; }
   if (normMode(mode) === "auto") return { verdict: "allow", why: "", suggest: null };
@@ -2534,7 +2575,12 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // (A file a command writes, in Accept edits as Claude Code's cloud "default": asked unless a rule covers the command.)
   for (const c of cloudWrites) if (!parts.includes(c)) parts.push(c);
   // THE PARTS LEFT: each allowed by one of the owner's rules (allowRuleCovers), or the command is asked about.
-  const left = parts.filter((c) => !allowTexts(c).some((t) => allow.some((x) => !(pageBash && x.spec === null && mvParts.has(c)) && ruleApproves(c, x, t))));
+  // (A PROGRAM THAT xargs RUNS, Claude Code 2.1.347: "Bash allow rules such as `Bash(rm *)` and `Bash(sed *)` … no longer cover
+  // those commands when `xargs` runs them: they now ask". xargs hands it words no one has seen, `echo /etc/passwd | xargs rm`,
+  // so a rule for the program alone approves no such part; a rule written for xargs itself, `Bash(xargs rm *)`, still can,
+  // and the program xargs runs is then approved with its xargs. xargsTexts.)
+  const covered = (c) => (viaXargs(c) ? xargsTexts(c, read.cmds) : allowTexts(c)).some((t) => allow.some((x) => !(pageBash && x.spec === null && mvParts.has(c)) && ruleApproves(c, x, t)));
+  const left = parts.filter((c) => !covered(c));
   // (A wrapper or a find action that a prefix rule matched but can't approve: Claude Code's own reason.)
   for (const c of left) if (!partWhy.has(c) && exactOnly(c) && allowTexts(c).some((t) => allow.some((x) => x.spec !== null && x.spec.includes("*") && bashSpecMatches(x.spec, t)))) partWhy.set(c, exactWhy(c));
   // (A part asked about only because a word is a variable: Claude Code's "A variable in this command can't be checked before it runs".)
@@ -2746,6 +2792,75 @@ function fileToolDecisionOf(tool, path, { rules = {}, root = "/", cwd = "", home
 }
 /** Why a wildcard asks while Read or Edit rules are set and the files it names can't be worked out (2026-12-18). */
 export const GLOB_RULES_WHY = (raw, tool) => "The files '" + String(raw) + "' names depend on wildcard expansion, and your " + (tool === "Edit" ? "Edit" : "Read") + " rules can't be checked against them before it runs.";
+export const SEARCH_RULES_WHY = (p) => "This command reads every file under '" + String(p) + "', which may hold a file your Read deny rules cover, and those rules can't be checked against each file before it runs.";
+/**
+ * THE FOLDERS A COMMAND READS THROUGH, every file below them (Claude Code 2.1.259): grep, egrep and fgrep with -r, -R,
+ * --recursive or -d recurse; rg (it searches folders unless given files); git grep (the folder it starts in when given no
+ * path); cp with -r, -R, -a, --recursive or --archive (its sources). Each placed as pathArgs places it: `{ p, full }`, `full` ""
+ * when it can't be known before the command runs. null when the command reads no folder this way.
+ */
+function searchedFolders(c, { cwd = "/", home = "" } = {}) {
+  const words = unwrapped(c.words || []);
+  if (!words.length) return null;
+  const prog = basename(words[0].text), args = words.slice(1), e = args.map((x) => x.text);
+  const shortHas = (re) => e.some((x) => /^-[A-Za-z]+$/.test(x) && re.test(x.slice(1)));
+  let listed = null;
+  if (["grep", "egrep", "fgrep"].includes(prog)) {
+    const rec = shortHas(/[rR]/) || e.some((x, k) => ["--recursive", "--dereference-recursive", "--directories=recurse", "--recurse"].includes(x) || ((x === "-d" || x === "--directories") && e[k + 1] === "recurse") || x === "-drecurse");
+    if (!rec) return null;
+    const fromOpts = new Set(longOptValues(e, ["--exclude-from"]));
+    listed = patternPaths(e, GREP_VALUED).filter((x) => !fromOpts.has(x));
+    if (!listed.length) listed = ["."];
+  } else if (prog === "rg") {
+    if (e.some((x) => ["--files", "--type-list", "--help", "--version", "-h"].includes(x) && x !== "-h")) return null;
+    listed = patternPaths(e, new Set(["-e", "--regexp", "-f", "--file", "-t", "--type", "-T", "--type-not", "-g", "--glob", "-m", "--max-count", "--max-depth", "-r", "--replace", "-A", "--after-context", "-B", "--before-context", "-C", "--context", "--ignore-file"]), ["."]);
+    const files = new Set([...e.flatMap((x, k) => (["-f", "--file", "--ignore-file"].includes(x) ? [e[k + 1]] : [])), ...e.filter((x) => /^(--file|--ignore-file)=/.test(x)).map((x) => x.slice(x.indexOf("=") + 1))]);
+    listed = listed.filter((x) => !files.has(x));
+    if (!listed.length) listed = ["."];
+  } else if (prog === "git") {
+    let k = 0, base = "";
+    while (k < e.length && e[k].startsWith("-")) { if (["-C", "--work-tree", "--git-dir", "-c", "--namespace"].includes(e[k])) { if (e[k] === "-C" || e[k] === "--work-tree") base = e[k + 1] || ""; k += 2; continue; } if (e[k].startsWith("--work-tree=")) base = e[k].slice(12); k++; }
+    if (e[k] !== "grep") return null;
+    const rest = e.slice(k + 1);
+    const pats = patternPaths(rest, new Set(["-e", "--regexp", "-f", "--file", "-A", "--after-context", "-B", "--before-context", "-C", "--context", "-m", "--max-count", "--max-depth", "--threads"]));
+    const pf = new Set(rest.flatMap((x, j) => (["-f", "--file"].includes(x) ? [rest[j + 1]] : [])));
+    const found = pats.filter((x) => !pf.has(x) && !/^[^/]*:/.test(x));
+    const at = (x) => (base === "" || x.startsWith("/") || x.startsWith("~") ? x : base.replace(/\/+$/, "") + "/" + x);
+    listed = found.length ? found.map(at) : [base || "."];
+  } else if (prog === "cp") {
+    if (!(shortHas(/[rRa]/) || e.some((x) => x === "--recursive" || x === "--archive"))) return null;
+    const pos = posArgs(e.filter((x, k) => !(k > 0 && ["-t", "--target-directory", "-S", "--suffix"].includes(e[k - 1])) && !["-t", "--target-directory", "-S", "--suffix"].includes(x)));
+    const toGiven = e.some((x) => x === "-t" || x === "--target-directory" || x.startsWith("--target-directory=") || /^-t./.test(x));
+    listed = toGiven ? pos : pos.slice(0, -1);
+  } else return null;
+  return listed.length ? placeArgs(listed, args, c.dir === undefined ? cwd : c.dir, home).map((a) => ({ p: a.p, full: a.full && !a.glob ? a.full : a.glob && a.full ? a.full : "" })) : null;
+}
+/** A rule's pattern made into one path it matches: `**` as a folder `a`, `*` and `?` as `x`, a [set] as its first character. */
+const literalOf = (pat) => String(pat).replace(/\*\*/g, "a").replace(/\[!?\^]?([^\]])[^\]]*\]/g, "$1").replace(/[*?]/g, "x").replace(/\\(.)/g, "$1");
+/**
+ * WHETHER ONE OF THESE READ DENY RULES CAN COVER A FILE INSIDE FOLDER `dir` (or the folder itself): each rule's pattern made
+ * into paths it matches, at the places it counts from and inside `dir` itself, and each one inside `dir` tried against the
+ * rules as a file would be.
+ */
+function denyReachesInto(deny, dir, fctx) {
+  const d = normalPath(dir).replace(/\/+$/, "") || "/";
+  const inside = (x) => d === "/" || x === d || x.startsWith(d + "/");
+  const bases = [fctx.cwd, fctx.root, ...(fctx.roots || [])].filter((x) => typeof x === "string" && x.startsWith("/"));
+  const tries = new Set([d + "/coder-any-file"]);
+  for (const t of Array.isArray(deny) ? deny : []) {
+    const m = /^Read\(([\s\S]+)\)$/.exec(String(t).trim());
+    if (!m || m[1].trim().startsWith("!")) continue;
+    const a = anchorOf(m[1].trim(), "deny", { root: fctx.root || "/", home: fctx.home || "" });
+    if (!a) continue;
+    const lit = literalOf(a.pattern).replace(/^\/+/, "");
+    const last = lit.split("/").filter(Boolean).pop() || "";
+    for (const b of a.root ? [a.root] : bases) tries.add(normalPath(b + "/" + lit));
+    tries.add(normalPath(d + "/" + lit));
+    if (last) { tries.add(normalPath(d + "/" + last)); tries.add(normalPath(d + "/a/" + last)); }
+  }
+  for (const x of tries) if (inside(x) && fileRuleHit(deny, "Read", x, "deny", fctx)) return true;
+  return false;
+}
 export const FILES0_RULES_WHY = "This command reads the files listed in another file (--files0-from), and your Read rules can't be checked against them before it runs.";
 /** A path as Claude Code writes it in these words (its Hc): each control character as a character reference, "&#10;". */
 export const ccPath = (p) => String(p).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -3250,6 +3365,9 @@ const READ_PATHS = {
       for (let i = 0; i < rest.length; i++) {
         const x = rest[i];
         if (!dd && x === "--") { dd = true; continue; }
+        // (A file given as an option's value, Claude Code 2.1.259: "`--ignore-revs-file=.env`"; blame's --contents and -S read
+        // a file too. The value is a path the Read rules are held to.)
+        if (!dd && /^(--ignore-revs-file|--contents|-S)(=|$)/.test(x)) { const q = x.indexOf("="); const v = q > 0 ? x.slice(q + 1) : rest[i + 1]; if (q < 0) i++; if (v) { const y = at(v); if (!NOT_FILES.has(y)) out.push(y); } continue; }
         if (!dd && x.startsWith("-") && x !== "-") { const q = x.indexOf("="); const t = flags[q > 0 ? x.slice(0, q) : x]; if (q < 0 && (t === "string" || t === "number")) i++; continue; }
         const p = dd ? x : gitRevPath(x, sub !== "cat-file");
         if (p) { const y = at(p); if (!NOT_FILES.has(y)) out.push(y); }
@@ -3473,6 +3591,16 @@ export function fetchDecision(url, { mode = "auto", rules = {}, input = null } =
 }
 
 /**
+ * THE DOMAINS THE PERSON'S OWN WebFetch ALLOW RULES NAME (2026-12-19): their specs ("domain:example.com"), which let a site on
+ * the blocked list through (coder-webfetch.mjs blockedFetchHost), as Browser(domain:…) does for the browser. A rule on the
+ * whole tool (WebFetch) names no site, so it does not.
+ */
+export function fetchAllowDomains(rules = {}) {
+  const r = rules && typeof rules === "object" ? rules : {};
+  return rulesFor(r.allow, "WebFetch", false).map((x) => x.spec).filter((s) => typeof s === "string" && /^domain:/.test(s));
+}
+
+/**
  * WHERE CODER'S BROWSER MAY GO (2026-11-30; Claude in Chrome's per-site permission): a host by the owner's Browser rules,
  * deny first, then ask, then allow -> { verdict: "deny" | "ask" | "allow" | "", rule }. "" is no rule: the chat decides (a
  * card the first time, none in Auto).
@@ -3534,10 +3662,10 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
   const exact = psExactRule(cmd);
   // THE COMMAND'S OWN RULE (Claude Code 2.1.322): an allow rule that is exactly this command (no wildcard; case aside)
   // allows it once the checks below have nothing to ask; for a command PowerShell could not read, at once, unless its
-  // first word is a program by path or with a dot, or it names a network (UNC) path.
+  // first word is a program by path or with a dot, or it names a network (UNC) path or a device path (\\??\\ too, 2026-12-19).
   const allow = rulesFor(rules.allow, "PowerShell").filter((x) => !onSetting(x));
   const ownRule = allow.some((r) => typeof r.spec === "string" && !r.spec.includes("*") && r.spec.trim().toLowerCase() === cmd.toLowerCase());
-  if (ownRule && !p.valid && psNameType(cmd.split(/\s+/)[0] || "") !== "application" && !/(\\\\|\/\/)[^\\/\s]/.test(cmd)) return { verdict: "allow", why: "", suggest: null, readOnly: false, covered: true };
+  if (ownRule && !p.valid && psNameType(cmd.split(/\s+/)[0] || "") !== "application" && !/(\\\\|\/\/)[^\\/\s]|\\\?\?[\\/]/.test(cmd)) return { verdict: "allow", why: "", suggest: null, readOnly: false, covered: true };
   // (Only a rule short enough to be kept, as Bash's cards: RULE_MAX.)
   const asks = (why, suggest = []) => { const keep = suggest.filter((r) => r.length <= RULE_MAX + 10); return auto ? { verdict: "allow", why, suggest: null, readOnly: false, covered: false } : { verdict: "ask", why, suggest: keep.length ? keep : null }; };
   // (A command PowerShell could not read asks in every mode, Auto too: Claude Code "doesn't auto-approve PowerShell commands
@@ -3669,7 +3797,8 @@ export function psRemovals(p, pieces = [], { pathAbs = () => null, cwd = "", hom
     : pieces.map((t) => { const w = t.split(/\s+/).filter(Boolean); return { name: w[0] || "", args: w.slice(1), elementType: "CommandAst" }; }).filter((c) => psCmdlet(c.name) === "remove-item");
   for (const c of removals) {
     for (const t0 of psPathArgs(c)) {
-      const t = String(t0).replace(/^['"]|['"]$/g, ""), b = bare(t).replace(/\\/g, "/");
+      // (A device-prefixed drive path, \\?\C:\x or \??\C:\x, is that drive's path, /c/x: coder-winpath.mjs, 2026-12-19.)
+      const t1 = String(t0).replace(/^['"]|['"]$/g, ""), t = deviceDriveMsys(t1) || t1, b = bare(t).replace(/\\/g, "/");
       if (b === "*" || /\/\*$/.test(b)) { out.deny = psRemovalDenied(t0); return out; }
       for (const v of new Set([known(t).replace(/\\/g, "/"), b])) { if (v && system(pathAbs(v))) { out.deny = psRemovalDenied(t0); return out; } }
       if (!out.ask && psRecurse(c) && cwd) { const abs = pathAbs(b || "."); if (abs && (abs === cwd || cwd.startsWith(abs.endsWith("/") ? abs : abs + "/"))) out.ask = psRemovalWorkdir(t0); }

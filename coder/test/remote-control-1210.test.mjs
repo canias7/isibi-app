@@ -176,7 +176,9 @@ test("RC9 desktop: Keep running when window is closed, Open at login (hidden) an
   assert.equal(startMode(true, "auto"), "default"); assert.equal(startMode(true, "plan"), "default"); assert.equal(startMode(false, "plan"), "plan");
   const main = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8");
   for (const k of ["list", "connect", "disconnect", "settings", "setSettings", "sync"]) assert.match(main, new RegExp('ipcMain\\.handle\\("remote:' + k + '", allowed\\('), k);
-  assert.match(main, /hideOnClose\(\{ keepRunning: rc\(\)\.settings\(\)\.keepRunning, connected: rc\(\)\.connectedCount\(\), quitting \}\)/);
+  // (changed 2026-12-19: the voice view is the app) Go Farther never closes with Coder's window any more, so closing no longer
+  // hides it to the tray (hideOnClose is kept for its rules above); Coder's ✕ always stops Coder (desktop voicefirst-1219).
+  assert.doesNotMatch(main, /hideOnClose\(/);
   assert.match(main, /app\.setLoginItemSettings\(loginItem\(o\.openAtLogin\)\)/);
   assert.match(main, /label: "Quit", accelerator: "CmdOrCtrl\+Q", click: \(\) => \{ quitting = true; app\.quit\(\); \}/);
   assert.ok(JSON.parse(readFileSync(new URL("../desktop/package.json", import.meta.url), "utf8")).build.files.includes("remote.js"));

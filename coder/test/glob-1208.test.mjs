@@ -51,7 +51,9 @@ test("G2 the search time limit: 60 s on WSL (/proc/version or WSL_DISTRO_NAME), 
 
 test("G3 network paths (\\\\server\\share, //server/share, /net/host) are spotted in a read, grep or glob call; ordinary paths are not", () => {
   for (const p of ["\\\\srv\\share\\notes.txt", "//srv/share", "//srv/share/**/*.md", "/net/fileserver/notes.txt", "\\\\srv"]) assert.equal(A.networkPath(p), true, p);
-  for (const p of ["/home/me/x", "src/a.js", "**/*.js", "/", "//", "C:\\x", "\\\\?\\C:\\x", "\\\\.\\pipe\\x", "/netx/a"]) assert.equal(A.networkPath(p), false, p);
+  for (const p of ["/home/me/x", "src/a.js", "**/*.js", "/", "//", "C:\\x", "\\\\?\\C:\\x", "/netx/a"]) assert.equal(A.networkPath(p), false, p);
+  // (A device path that is not a drive path, \\.\pipe\x, is asked first since 2026-12-19: test/winpath-1219.test.mjs.)
+  assert.equal(A.networkPath("\\\\.\\pipe\\x"), true);
   assert.equal(A.networkPathOf("glob", { pattern: "//srv/share/*.md" }), "//srv/share/*.md");
   assert.equal(A.networkPathOf("grep", { pattern: "//srv", path: "\\\\srv\\s" }), "\\\\srv\\s", "grep's pattern is text, its path is checked");
   assert.equal(A.networkPathOf("grep", { pattern: "//srv/share" }), "", "a grep pattern is not a path");

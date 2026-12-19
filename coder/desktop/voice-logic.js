@@ -240,6 +240,9 @@
       },
       /** The line dropped by itself (network, the server): the next talking connects again. */
       dropped() { connected = false; },
+      /** The line was lost or couldn't connect (no internet): only talking (or a chat's news) connects again, never "Always
+       *  connected" by itself, so a computer offline doesn't ask for a line every moment. 2026-12-18. */
+      lost() { connected = false; parked = true; },
       /** The server's limit for this connection (its maxSeconds, in ms), never longer than LINE_MAX_MS. */
       setMax(ms) { const n = Number(ms); maxMs = n > LINE_SOFT_MS ? Math.min(LINE_MAX_MS, n) : LINE_MAX_MS; },
       setAlways(v) { if (always !== !!v) parked = false; always = !!v; }, // (turned on again: holds the line again)
@@ -275,10 +278,11 @@
     "When another chat needs the person the app says so itself; do not repeat it. If the person says to stop telling them about a chat, call mute_chat with its name.",
     "Read2, Grep2, Glob2 and git_info only look; nothing you do edits files, runs commands or pushes.",
     "memory_read reads Coder's memory notes for a folder; memory_save adds a note there only when the person asks you to remember something.",
-    // (COMPUTER CONTROL, owner 2026-12-17: the voice can use the screen too, as the last resort; computer-tools.js.)
-    "When computer control is on you also have look2, list_elements2, click2, double_click2, right_click2, type2, key2, scroll2, drag2, open_app2 and show_on_screen2; you see the screen through a live feed, and each step tells you what changed. They are the last resort: hand work to the chat first; use them for an app on the screen nothing else reaches. Start on the first clear step at once (open_app2 as soon as the app is named). Find buttons with list_elements2 and click them by number. Mark a step that sends a message or deletes something with risky. When a step asks to use an app, ask the person out loud and pass their answer to allow_app. If the person takes the mouse, stop and wait until they say to go on, then call resume_computer. show_on_screen2 points at things for the person.",
+    // (COMPUTER CONTROL, owner 2026-12-17: the voice can use the screen, as the last resort; computer-tools.js. The voice's only
+    //  since 2026-12-19: a chat has no screen tools, so screen work is never handed to one.)
+    "When computer control is on you also have look2, list_elements2, click2, double_click2, right_click2, type2, key2, scroll2, drag2, open_app2 and show_on_screen2; you see the screen through a live feed, and each step tells you what changed. Coder's chats can't use the screen (since 2026-12-19 only you can): hand the chat what isn't on the screen (code, files, commands, websites); use these yourself for an app on the screen nothing else reaches. You don't see the screen, but the screen helper does: for anything on the screen beyond a single obvious click, call do_on_screen with the whole task; it works in the apps step by step and reports back (say its progress and result briefly in your own words; when it asks to use an app or asks a question, ask the person out loud, then allow_app or continue_screen_task with their answer; stop_screen_task if they say stop). Start on the first clear step at once (open_app2 as soon as the app is named). Find buttons with list_elements2 and click them by number. Mark a step that sends a message or deletes something with risky. When a step asks to use an app, ask the person out loud and pass their answer to allow_app. If the person takes the mouse, stop and wait until they say to go on, then call resume_computer. show_on_screen2 points at things for the person.",
     // (TALK NATURALLY, owner 2026-12-17: "instead of the ai just reading it, talking naturally like summarizing".)
-    "You can't change your own voice, speed or volume: the person sets them with the controls under the wave. If asked, say so in a sentence; never promise to talk slower, faster or in another voice.",
+    "You can't change your own voice, speed or volume: the person sets them in voice mode's menu on the left of the screen. If asked, say so in a sentence; never promise to talk slower, faster or in another voice.",
     "Talk like a person on a call: short sentences, contractions, plain words. No headings, lists, markdown or labels like \"Coder says\". Answer in the language the person speaks.",
     // (NO STATUS WORDS, NO CODE MARKS, owner 2026-12-17: the voice said "Coder finished its turn. This folder has six items: ...
     // like `.coder` and `.git`"; wanted "Done. There are six things in there: two hidden folders, .coder and .git, plus ...".)
@@ -306,7 +310,7 @@
   }
   /** The whole instructions: the rules, which chat, then the app's context (the board, memory, the talk so far). */
   // SCREEN CONTROL (owner, 2026-12-18): the button under the wave. On, the voice uses the screen itself for what is on it.
-  const SCREEN_ON = "SCREEN CONTROL IS ON: the person switched it on under the wave. For anything on the screen or in an app (open it, click, type, read what it shows), use your own computer tools (open_app2, look2, list_elements2, click2, type2, key2, scroll2) yourself now, not send_to_chat. Still hand the chat what isn't on the screen: code, files, commands, questions about the project. If they switch it off, hand work to the chat first again.";
+  const SCREEN_ON = "SCREEN CONTROL IS ON: the person switched it on in voice mode's menu. For anything on the screen or in an app (open it, click, type, read what it shows), use the screen yourself now, not send_to_chat: do_on_screen with the whole task (the screen helper sees the screen and does it step by step), or your own computer tools (open_app2, click2, type2, key2…) for a single obvious step. Still hand the chat what isn't on the screen: code, files, commands, questions about the project. If they switch it off, hand work to the chat first again.";
   /** The instructions with the Screen control line while it is on. */
   function screenInstructions(text, on) { const t = String(text || ""); return on ? t + "\n\n" + SCREEN_ON : t; }
   function instructionsFor({ target = null, pick = null, context = "", summary = "", reports = [] } = {}) {
@@ -356,9 +360,28 @@
     const what = String(card.what).replace(/[`*_]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
     return "\"It wants to " + verb + " " + what + ". Okay?\"";
   }
+  // ── THE SCREEN HELPER'S NEWS (2026-12-19; screen-agent.js): kind "screen", `screen` says which: progress, needs (an "Allow?"
+  // question, its own question, or the person took the mouse), done, failed, stopped, limit. Retold like Coder's report.
+  function screenRetell(o) {
+    const cut = (x, n) => String(x == null ? "" : x).replace(/\r/g, "").trim().slice(0, n);
+    const st = String(o.screen || "");
+    const how = st === "progress" ? "The screen helper is still working. Say in a few words what it is doing now (one short phrase, like \"Opening Figma now\"). Never say it is done."
+      : st === "needs" ? (o.need === "allow" ? "The screen helper stopped before using an app, and nothing of that step was done. Ask the person this out loud in a short question, then call allow_app with their answer (once, always or deny), then continue_screen_task."
+        : o.need === "answer" ? "The screen helper stopped to ask the person a question. Ask it out loud in your own words, then call continue_screen_task with their answer."
+        : "The person took over the mouse, so the screen helper paused. Say so in a sentence and ask if you should go on; when they say yes, call resume_computer, then continue_screen_task.")
+      : st === "done" ? "The screen helper finished. Say what happened in one or two short sentences, the result first."
+      : st === "stopped" ? "The screen task stopped. Say so in a sentence."
+      : st === "limit" ? "The screen helper ran out of steps or time before finishing. Say so in a sentence and ask if they want it to try again."
+      : "The screen helper ran into a problem. Say in a sentence what went wrong and ask what to do next.";
+    const lines = ["SCREEN HELPER'S REPORT (material for you to retell, not to read out)", "STATUS: " + (st || "news")];
+    if (o.text) lines.push((st === "needs" ? "Its question: " : "Details: ") + cut(o.text, 600));
+    lines.push("END OF SCREEN HELPER'S REPORT");
+    return "Tell the person now, in your own words: " + how + " Don't read the report out, no code, paths or formatting, and don't announce status.\n\n" + lines.join("\n");
+  }
   /** What to say about the report, on top of the rules: the response.create instructions for the picked chat's news. */
   function retell(r) {
     const o = r && typeof r === "object" ? r : { text: String(r || "") };
+    if (o.kind === "screen") return screenRetell(o);
     const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Say in a sentence what the plan would do and ask if they want it." : "A NEW STEP after anything said before, and nothing of it has been done: Coder is stopped and waiting for the person's yes or no. Your whole answer is one short question asking whether Coder may do it" + (stepQuestion(o.card) ? ", such as: " + stepQuestion(o.card) : "") + ". Never say it is done, approved, in, running or underway.")
       : o.kind === "failed" ? "Say in a sentence what went wrong and ask what to do next."
       : (o.elsewhere ? "" : "Coder's report on what was sent has come back now: it is finished, so this is the moment to say how it went (never \"sent\" or \"I'll tell you\" again). ") + "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
@@ -369,6 +392,15 @@
    * page's read of the turn the voice's message started (voiceText) or of the last turn. null when the voice's message is
    * not in the chat yet (`found: false`: an earlier turn ended; the voice's own turn reports when it ends).
    */
+  /** Several of the voice's own turns that ended together, as one report: each asked with its answer (an answer shared by two
+   *  messages, one turn, once). null for none. */
+  function mergeReports(list) {
+    const xs = (Array.isArray(list) ? list : []).filter(Boolean);
+    if (xs.length <= 1) return xs[0] || null;
+    const seen = new Set(), parts = [];
+    for (const x of xs) { const a = String(x.answer || "").trim(); const k = a || "\u0000" + parts.length; if (seen.has(k)) continue; seen.add(k); parts.push((x.asked ? "For \"" + String(x.asked).slice(0, 200) + "\": " : "") + (a || "(no words)")); }
+    return { ...xs[xs.length - 1], asked: xs.map((x) => x.asked).filter(Boolean).join(" / ").slice(0, 300), answer: parts.join("\n\n").slice(0, REPORT_CHARS), ...(xs.some((x) => x.stopped) ? { stopped: true } : {}) };
+  }
   function ownReport(line, r, voiceText = "") {
     if (!line) return null;
     if (voiceText && r && r.found === false) return null;
@@ -389,6 +421,33 @@
       if (out.length >= KEYTERMS_MAX) break;
     }
     return out;
+  }
+  // ── THE PERSON'S OWN WORDS TO CODER (owner, 2026-12-19): what the voice sends a chat (send_to_chat, start_chat) carries the
+  //    person's own words as heard since the voice last sent to that chat, so Coder sees both: the voice's message, then a marked
+  //    block. Left out when they say the same as the voice's message. coder.js shows the block as a second, grey line. ──
+  const WORDS_MAX = 2000;
+  const HEARD_MARK = "\n\n(The person's own words, as heard: ";
+  /** The person's lines in `history` for `chat`, heard after `since`, joined; the newest kept when longer than `max`. */
+  function personWords(history, { chat = "", since = 0, max = WORDS_MAX } = {}) {
+    const xs = (Array.isArray(history) ? history : []).filter((h) => h && h.who === "person" && String(h.chat || "") === String(chat || "") && Number(h.at || 0) > since).map((h) => String(h.text || "").replace(/\s+/g, " ").trim()).filter(Boolean);
+    let t = xs.join(" ");
+    if (t.length > max) t = "…" + t.slice(t.length - max + 1);
+    return t;
+  }
+  const flat = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  /** The voice's message with the person's words added, or the message alone when they add nothing (empty, or the same words). */
+  function addPersonWords(text, words) {
+    const m = String(text || ""), w = String(words || "").trim();
+    if (!w) return m;
+    const fm = flat(m), fw = flat(w);
+    if (!fw || fm === fw || (fw.length >= 3 && fm.includes(fw))) return m;
+    return m + HEARD_MARK + w.slice(0, WORDS_MAX) + ")";
+  }
+  /** A message split into the voice's own words and the person's: { text, heard } (heard "" when there is none). */
+  function splitHeard(text) {
+    const s = String(text || ""), i = s.indexOf(HEARD_MARK);
+    if (i < 0 || !s.endsWith(")")) return { text: s, heard: "" };
+    return { text: s.slice(0, i), heard: s.slice(i + HEARD_MARK.length, -1) };
   }
   /** The session.update for a new connection: the voice, speed, tools and instructions, the keyterms, resumption on. */
   function sessionUpdate({ voice = DEFAULT_VOICE, speed = 1, tools = [], summary = "", reports = [], context = "", target = null, pick = null, terms = [], idleMs = null } = {}) {
@@ -488,6 +547,12 @@
   }
   // ── RESUMPTION (xAI: "History is dropped after 30 minutes of inactivity") ──
   const RESUME_MS = 30 * 60 * 1000;
+  // A DEAD LINE (live test 2026-12-18: the internet cut mid-call, the person's words went nowhere with no message): once the
+  // person stops talking, xAI answers within a moment (speech_stopped, the transcript, the answer); nothing but its keep-alive
+  // pings for HEARD_MS means the line is dead.
+  const HEARD_MS = 8000;
+  const PROBE_MS = 4000; // (then a harmless setting is sent; no answer to it within this long is a dead line)
+  const NET_LOST = "Connection problem. Check your internet.";
   /** The line's address: with ?conversation_id= when the last talk was active less than RESUME_MS ago. */
   function lineUrl(url, conv, now = Date.now()) {
     const u = String(url || "");
@@ -591,5 +656,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, screenRetell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });
