@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: A deleted account stays blocked for now
+
+Delete account removes everything stored for the account and blocks its email from signing in again. The email itself
+stays in the sign-in service's list for now, because removing it needs a powerful admin key we keep off the live
+server. Before the app opens to the public, a daily GitHub job will remove those emails. Kept in
+`docs/future-changes.md`. Nothing in the app changed.
+
 ## 2026-12-19: Your secret keys are hidden from connectors
 
 Connectors that run on your computer used to get every variable in your environment, secret keys included (GitHub
