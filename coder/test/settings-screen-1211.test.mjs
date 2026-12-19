@@ -168,7 +168,7 @@ test("settings: General holds Notifications then Appearance, as cards of rows wi
     const heads = await page.$$eval(".cd-set-genpart > .cd-set-head", (x) => x.map((y) => y.textContent));
     // (2026-12-14 to 12-15 General started with "Files outside your folders"; since 2026-12-15 that is a row on the
     // Permissions page, Folders, so General starts with Notifications again.)
-    assert.deepEqual(heads.slice(0, 3), ["Notifications", "Appearance", "Commands"]);
+    assert.deepEqual(heads.slice(0, 4), ["Notifications", "Appearance", "Chats", "Commands"]); // (Chats: Keep chats for, 2026-12-19)
     const head = await page.$eval("#cdSetNotifyHead", (h) => { const c = getComputedStyle(h); return [c.textTransform, c.fontSize, c.letterSpacing]; });
     assert.deepEqual(head, ["uppercase", "12px", "0.6px"]);
     const rows = await page.$$eval("#cdSetNotifyHead + .cd-set-gcard > *", (x) => x.map((y) => y.querySelector("b").textContent));

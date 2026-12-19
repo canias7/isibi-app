@@ -2185,12 +2185,13 @@ export async function handleCoder(request, env, ctx, deps) {
     let index = await listChats(bucket, uid);
     if (request.method === "GET") index = await sweepEmptyChats(bucket, uid, index, deps).catch(() => index);
     // KEEP CHATS FOR (2026-12-19, src/coder-retention.mjs): chats quiet longer than the account's choice go as the list is
-    // read; until the first-time notice is answered, only how many would go is said. `pinned` and `dev`: this device's pins.
+    // read; until the first-time notice is answered, only how many would go is said. X-Coder-Dev and X-Coder-Pinned: this device's pins.
     let retention = null;
     if (request.method === "GET") {
       try {
         const saved = await getJson(bucket, settingsKey(uid), {});
-        const pinned = await chatPins(bucket, uid, { dev: String(url.searchParams.get("dev") || ""), ids: url.searchParams.has("pinned") ? pinIds(url.searchParams.get("pinned")) : null });
+        const dev = request.headers.get("x-coder-dev"), pins = request.headers.get("x-coder-pinned");
+        const pinned = await chatPins(bucket, uid, { dev: String(dev || ""), ids: pins !== null ? pinIds(pins) : null });
         const r = await sweepOldChats(bucket, uid, index, { saved, pinned, readMeta: (id) => getJson(bucket, keyOf(uid, id, "meta.json"), null), drop: (id, meta) => dropChatRecords(bucket, uid, id, meta) });
         index = r.list;
         retention = { keep: r.keep, asked: r.asked, pending: r.pending, deleted: r.deleted };

@@ -433,7 +433,7 @@
       const raw = init && init.raw ? init.raw : null;
       // (`limit`: a look that gets no answer in time ends as an error, so the page asks again: 2026-11-17.)
       const lim = init && init.limit && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(init.limit) } : {};
-      r = await fetch(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
+      r = await fetch(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
     } catch (e) { return { status: 0, data: { error: (GLOOPY ? 'Gloopy' : 'Coder') + ' could not be reached. Check your connection.' } }; }
     // THE LIVE STREAM (2026-11-17): the open response itself, read by streamOnce.
     if (init && init.stream && r.ok) return { status: r.status, data: {}, res: r };
@@ -491,7 +491,7 @@
     if (!S.projectsFailed || S.projectsRetrying) return false;
     S.projectsRetrying = true; drawSide();
     let p = null;
-    try { [p] = await Promise.all([call(projectsPath()), hereEnsure()]); } catch (er) { p = null; } finally { S.projectsRetrying = false; }
+    try { [p] = await Promise.all([call('/projects', projectsInit()), hereEnsure()]); } catch (er) { p = null; } finally { S.projectsRetrying = false; }
     if (!(p && p.status === 200 && p.data && Array.isArray(p.data.projects))) { drawSide(); projectsRetrySoon(typeof n === 'number' ? n : PROJECTS_RETRY_MS.length); return false; }
     clearTimeout(S.projectsRetryTimer);
     S.projectsFailed = false;
@@ -514,9 +514,10 @@
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(d)) { try { d = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } devSet('gf_dev', d); if (devGet('gf_dev') !== d) return ''; }
     return d;
   }
-  function projectsPath() {
+  // (In two headers, so the list's address stays /projects.)
+  function projectsInit() {
     const dev = retentionDev();
-    return dev ? '/projects?dev=' + encodeURIComponent(dev) + '&pinned=' + encodeURIComponent(pinnedIds().join(',')) : '/projects';
+    return dev ? { headers: { 'x-coder-dev': dev, 'x-coder-pinned': pinnedIds().join(',').slice(0, 20000) } } : {};
   }
   const KEEP_CHATS_WORDS = { 7: '7 days', 30: '30 days', 90: '90 days', 365: '1 year', forever: 'Forever' };
   function retentionDesktop(ret, all) {
@@ -573,7 +574,7 @@
     if (GLOOPY || S.refreshingProjects) return;
     S.refreshingProjects = true;
     let r;
-    try { [r] = await Promise.all([call(projectsPath()), hereEnsure()]); } finally { S.refreshingProjects = false; }
+    try { [r] = await Promise.all([call('/projects', projectsInit()), hereEnsure()]); } finally { S.refreshingProjects = false; }
     if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.projects)) return;
     retentionAfter(r.data);
     const mine = onlyHere(r.data.projects), fresh = new Map(mine.map((x) => [x.id, x]));
@@ -653,7 +654,7 @@
     if (g.status !== 200) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Coder could not be reached.'; return draw(); }
     S.github = g.data; S.ghAt = Date.now(); S.ghFail = false;
     // NO GITHUB WALL (owner, 2026-12-03, with cloud gone): local chats work from a folder, so GitHub is optional (pull requests).
-    const [p] = await Promise.all([call(projectsPath()), hereEnsure()]);
+    const [p] = await Promise.all([call('/projects', projectsInit()), hereEnsure()]);
     S.projects = onlyHere(p.data && p.data.projects);
     // CLOUD CHATS PAUSED (2026-12-03): the start screen says so, and points to Local mode in the desktop app.
     S.cloudPaused = !!(p.data && p.data.cloudPaused);
@@ -3593,7 +3594,7 @@
     let seen = S.projects.slice();
     S.deskWatch = setInterval(async () => {
       if (!seen.some((c) => c.status === 'running')) { seen = S.projects.slice(); if (!seen.some((c) => c.status === 'running')) return; }
-      const r = await call(projectsPath());
+      const r = await call('/projects', projectsInit());
       if (r.status !== 200) return;
       const now = onlyHere(r.data.projects).map(entryOf);
       const info = S.pushInfo || { decides: true, actions: true };

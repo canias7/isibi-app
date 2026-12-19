@@ -24,7 +24,9 @@ const uid = "user-1234567890abcdef";
 const me = { id: uid, email: "ana@test.dev" };
 const mkBucket = () => { const m = new Map(); return { m, async get(k) { return m.has(k) ? { text: async () => m.get(k), httpEtag: '"' + m.get(k).length + '"' } : null; }, async put(k, v) { m.set(k, typeof v === "string" ? v : String(v)); return {}; }, async delete(k) { m.delete(k); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } }; };
 const env = (bucket) => ({ CODER_ON: "on", CODER_USERS: "ana@test.dev", CODER_BUCKET: bucket });
-const go = (bucket, path, init = {}) => R.handleCoder(new Request("https://gofarther.dev/api/coder/" + path, { ...init, headers: { "content-type": "application/json" } }), env(bucket), {}, { authUser: async () => me, cloudPaused: true });
+const go = (bucket, path, init = {}) => R.handleCoder(new Request("https://gofarther.dev/api/coder/" + path, { ...init, headers: { "content-type": "application/json", ...(init.headers || {}) } }), env(bucket), {}, { authUser: async () => me, cloudPaused: true });
+/** The list, as a device asks for it: its id and its pins in two headers. */
+const list = async (bucket, dev, pinned) => (await go(bucket, "projects", dev ? { headers: { "x-coder-dev": dev, "x-coder-pinned": pinned } } : {})).json();
 const CID = "c".repeat(32);
 const local = (id, at, more = {}) => ({ id, name: "shop", repo: "", title: "Chat " + id, where: "local", computer: "Mac", computerId: CID, folder: "/Users/ana/shop", turn: 3, status: "idle", at, ...more });
 const put = (b, k, v) => b.m.set(k, JSON.stringify(v));
@@ -97,14 +99,14 @@ const notChats = (b) => [...b.m.entries()].filter(([key]) => !/^coder\/[^/]+\/(l
 test("KC3 the server: the first list only counts; after the answer the old chats go and nothing else changes", async () => {
   const b = account();
   const before = notChats(b);
-  const r1 = await (await go(b, "projects?dev=devA12345&pinned=local-pin1")).json();
+  const r1 = await list(b, "devA12345", "local-pin1");
   assert.deepEqual(r1.retention, { keep: 30, asked: false, pending: 2, deleted: [] }, "two old chats would go; the running, waiting and pinned ones are not counted");
   assert.equal(r1.projects.length, 7);
   assert.equal(chatKeys(b, "local-old1").length, 3, "nothing deleted before the answer");
   // "Delete them".
   const s = await go(b, "settings", { method: "POST", body: JSON.stringify({ prefs: { keepChatsAsked: true } }) });
   assert.equal(s.status, 200);
-  const r2 = await (await go(b, "projects?dev=devA12345&pinned=local-pin1")).json();
+  const r2 = await list(b, "devA12345", "local-pin1");
   assert.deepEqual(r2.retention.deleted.sort(), ["local-old1", "local-old2"]);
   assert.deepEqual(r2.projects.map((x) => x.id).sort(), ["cloud-old1", "local-ask1", "local-new1", "local-pin1", "local-run1"]);
   for (const id of ["local-old1", "local-old2"]) assert.deepEqual(chatKeys(b, id), [], id + " gone whole");
@@ -116,7 +118,7 @@ test("KC3 the server: the first list only counts; after the answer the old chats
   const set = JSON.parse(b.m.get("coder/" + uid + "/settings.json"));
   assert.equal(set.model, "grok-4.7"); assert.equal(set.keepChatsAsked, true);
   // The next list deletes nothing more.
-  assert.deepEqual((await (await go(b, "projects?dev=devA12345&pinned=local-pin1")).json()).retention.deleted, []);
+  assert.deepEqual((await list(b, "devA12345", "local-pin1")).retention.deleted, []);
 });
 
 test("KC4 Forever never deletes; \"Keep them (set to Forever)\" deletes nothing and stops the notice", async () => {
@@ -138,13 +140,13 @@ test("KC4 Forever never deletes; \"Keep them (set to Forever)\" deletes nothing 
 test("KC5 pins of each device: a chat pinned on any device stays; once unpinned everywhere, it goes", async () => {
   const b = account({ keepChatsAsked: true });
   // Device A pins local-old1; device B has no pins.
-  await go(b, "projects?dev=devA12345&pinned=local-old1,local-pin1");
-  const rB = await (await go(b, "projects?dev=devB12345&pinned=")).json();
+  await list(b, "devA12345", "local-old1,local-pin1");
+  const rB = await list(b, "devB12345", "");
   assert.ok(rB.projects.some((x) => x.id === "local-old1"), "pinned on device A");
   assert.ok(!rB.projects.some((x) => x.id === "local-old2"));
   assert.ok(rB.projects.some((x) => x.id === "local-pin1"));
   // Device A unpins it.
-  const rA = await (await go(b, "projects?dev=devA12345&pinned=local-pin1")).json();
+  const rA = await list(b, "devA12345", "local-pin1");
   assert.deepEqual(rA.retention.deleted, ["local-old1"]);
   // A bad device id or bad chat ids change nothing.
   assert.deepEqual(K.pinIds("local-a1,../x,,LOCAL,local-a1"), ["local-a1"]);
@@ -179,8 +181,9 @@ async function site(browser, bucket) {
       // The real Worker for the list and the settings, on the fake bucket.
       if (u.pathname.startsWith("/api/coder/projects") || u.pathname === "/api/coder/settings") {
         if (m === "POST") posts.push(JSON.parse(req.postData() || "{}").prefs);
-        if (m === "GET" && u.pathname === "/api/coder/projects") lists.push(u.search);
-        const r = await go(bucket, u.pathname.slice("/api/coder/".length) + u.search, m === "POST" ? { method: "POST", body: req.postData() } : {});
+        const h = req.headers();
+        if (m === "GET" && u.pathname === "/api/coder/projects") lists.push({ dev: h["x-coder-dev"], pinned: h["x-coder-pinned"] });
+        const r = await go(bucket, u.pathname.slice("/api/coder/".length) + u.search, m === "POST" ? { method: "POST", body: req.postData() } : { headers: Object.fromEntries(["x-coder-dev", "x-coder-pinned"].filter((k) => k in h).map((k) => [k, h[k]])) });
         return route.fulfill({ status: r.status, contentType: "application/json", body: await r.text() });
       }
       const API = { "GET /api/coder/github": { connected: false }, "GET /api/coder/connectors": { connectors: [] } };
@@ -244,7 +247,7 @@ test("KC7 the first-time notice: nothing deleted until a button; Escape answers 
     const text = await p.textContent(".cd-keep-ask");
     assert.match(text, /Delete old chats\?[\s\S]*no activity for 30 days[\s\S]*2 chats are older than that[\s\S]*Nothing is deleted until you choose/);
     assert.deepEqual(await p.$$eval(".cd-keep-ask button", (bs) => bs.map((x) => x.textContent)), ["Keep them (set to Forever)", "Delete them"]);
-    assert.match(lists[0], /dev=[0-9a-f]{24}&pinned=local-pin1/, "this device's pins go with the list");
+    assert.match(lists[0].dev, /^[0-9a-f]{24}$/); assert.equal(lists[0].pinned, "local-pin1", "this device's pins go with the list");
     await shot(p, "3-first-time-notice.png");
     assert.equal(chatKeys(b, "local-old1").length, 3, "still there while the notice waits");
     assert.deepEqual(posts, []);
