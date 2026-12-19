@@ -4275,6 +4275,32 @@ The voice (Grok Voice) doesn't see the screen. For a task on the screen it calls
 - Tests: `desktop/test/screen-agent-1219.test.mjs` (fakes for the model and the system helper; any real fetch fails),
   `test/voice-screen-1219.test.mjs` (the Worker's side).
 
+## Deleting all local data (desktop app, 2026-12-19)
+
+Settings, General ends with "Delete all Go Farther data on this computer" (desktop app only; `wipeSetHTML` / `wipeAsk` in
+`public/coder.js`). It copies the reference CLI's `purge --all`: that deletes, on this computer only, transcripts and auto
+memory (`projects/`), the per-session `tasks/`, `debug/` and `file-history/`, the prompt history and the projects' entries in
+its config (trust, history, MCP servers); it keeps the login, the user's settings file, instructions, skills, plugins,
+subagent memory and everything in the projects, and lists what it could not delete instead of reporting success.
+
+- The page: a box with the owner's words, a "Type DELETE to confirm" field and a red Delete that is on only when the field is
+  exactly `DELETE`. It calls `gofartherDesktop.wipe.run({ confirm })` (`desktop/preload.js`, only on the app's own addresses).
+- The app: `ipcMain.handle("wipe:run", allowed(...))` in `desktop/main.js` (the same guard as every app-only call) checks the
+  word again, writes `wipe-pending.json` in userData, then relaunches. At the next start, before any store, chat, task or
+  window exists (and only in the instance that holds the single-instance lock), `desktop/wipe.js` `runPending` deletes and
+  removes the note; once ready a dialog says what was deleted and lists what wasn't.
+- Deleted: in userData `local-folders.json`, `local-repos.json`, `local-worktrees.json`, `local-envs.json`,
+  `scheduled-tasks.json`, `keep-awake.json`, `computer.json`, `screen-helper.json`, `voice.json`, `voice-transcript.json`,
+  `voice-past.json`, `voice-picks.json`, `voice-terms.json`, `sent-files.json`, `coder-window.json`, the activity log
+  (`activity.json`, `activity.jsonl` or `activity/`) and `logs/` (and a Mac's `~/Library/Logs/Go Farther`); in `~/.coder`
+  `projects/` (memory, checkpoints, plans, tasks, background output, git data), `debug/` and `scheduled-tasks/`.
+- Kept: `account.bin`, `desktop-install.json` and the browser storage (the sign-in), `agent/`, `remote.json` and the launcher
+  files (Remote Control and the phone helper keep their own switches), `whats-new.json`; in `~/.coder` CODER.md, settings.json,
+  rules, skills, commands, agents, workflows, output-styles, plugins, mcp-auth.json, agent-memory, hook-worktrees, and the
+  project folders `chats/`, `repos/` and `worktrees/`; a project's own `.coder/` and CODER.md are never looked at.
+- Nothing is deleted through a link: a linked item (or a linked `~/.coder`) is left and listed to delete by hand.
+- Tests: `desktop/test/wipe-1219.test.mjs` (temp userData and home), `test/wipe-1219.test.mjs` (the page).
+
 ## Voice dictation (Workers AI)
 
 Claude Code's `/voice`, on the page, in Coder's tab and Gloopy's (2026-12-01; the owner approved the cost). The mic button in

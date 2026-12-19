@@ -27,6 +27,33 @@ Different from Claude Code, on purpose: one chat on Grok instead of several help
 instead of files in a folder, and fixes are made in the chat when you pick them instead of patch files. Tested with a fake
 model only (no paid calls); not yet tried live in the desktop app.
 
+## 2026-12-19: "Delete all Go Farther data on this computer" in Settings, General (desktop app)
+
+Your approved copy of Claude Code's `claude purge`, with our names. At the bottom of Settings, General, in soft red; it opens a
+box with your words, a "Type DELETE to confirm" field, and a red Delete that only turns on when DELETE is typed exactly. Only in
+the desktop app (the website doesn't show it). The app checks the word again, restarts, and deletes before anything else
+starts, then says what it deleted and lists anything it couldn't (it never deletes through a link).
+Deleted on this computer: each project's memory, undo snapshots, plans, task lists and background output and the chats' debug
+logs (in ~/.coder), the trusted folders and repositories, saved environments, scheduled tasks, Keep computer awake, computer
+control and screen-control settings, the files chats sent, the window's place, the activity log, the app's logs, and the
+voice's settings, talks and saved words.
+Kept, as `claude purge` keeps them: your sign-in (you stay signed in; purge doesn't sign out either), your account, every
+project file (your folders, a project's own .coder and CODER.md, the no-folder chats' folders, GitHub copies and worktrees),
+and your own CODER.md, settings, rules, skills, plugins and connector sign-ins in ~/.coder. Also kept: Remote Control's settings
+and the phone helper (they have their own switches). Tested in temp folders only (tests WP1-WP8, WU1-WU3); not yet tried in the
+real app on your Mac.
+
+## 2026-12-19: A plugin's hook that blocks now says which plugin it is
+
+When a hook that comes from a plugin stops something (a command, a message, the end of a turn) by exiting with code 2, the
+message now ends with "This hook comes from the <plugin> plugin.", so you know which plugin to turn off or fix. Coder is told
+the same words, and the chat shows them. Copied from Claude Code: its plugins troubleshooting page, and tried in Claude Code
+itself with a plugin hook that blocks a message (no AI call): the plugin is named by its full id (name@marketplace), on a new
+line after the hook's message. Your own hooks (Settings and the repository's settings) keep their wording, and a plugin hook
+that blocks with a JSON reason doesn't name the plugin, the same as Claude Code. Tests in
+`coder/test/hook-plugin-attribution.test.mjs` (one plugin named, a settings hook names none, two plugins each named right).
+Not tried live in the app yet.
+
 ## 2026-12-19: Coder checks everything it reads for prompt injection, not only web pages
 
 Claude Code checks every tool result for text that tries to give the AI orders before the AI reads it. Coder did this only

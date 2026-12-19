@@ -2021,7 +2021,7 @@
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
-        deskAppSetHTML() + vmodeSetHTML() + compSetHTML(prefs) + rcSettingsHTML() + '</div>' +
+        deskAppSetHTML() + vmodeSetHTML() + compSetHTML(prefs) + rcSettingsHTML() + wipeSetHTML() + '</div>' +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
@@ -2036,6 +2036,7 @@
       vmodeSetWire(box, paint);
       compSetWire(box, paint, prefs, save);
       rcSettingsWire(box, paint);
+      wipeSetWire(box);
       $('cdSetFbDraft').onchange = async (e) => {
         const want = !e.currentTarget.checked;
         const x = await call('/feedback/settings', { method: 'POST', body: JSON.stringify({ off: want }) });
@@ -14357,6 +14358,54 @@
       rcSoon(0);
       if (box.isConnected) paint();
     };
+  }
+  // DELETE ALL GO FARTHER DATA ON THIS COMPUTER (owner, 2026-12-19; the reference app's purge, desktop/wipe.js): the last item
+  // of General, in the desktop app only (the website has no data on the computer to delete, so it isn't shown there). It opens a
+  // box that says what goes and what stays; Delete is on only once DELETE is typed. The app then restarts and deletes.
+  const DESKTOP_WIPE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.wipe ? window.gofartherDesktop.wipe : null;
+  const WIPE_WORD = 'DELETE';
+  const WIPE_TEXT = 'This deletes Coder’s chats, undo snapshots, memory, activity, saved settings and logs on this computer, and the voice’s saved words and screen-control settings. Your project files and your account are not touched. This can’t be undone.';
+  function wipeSetHTML() {
+    if (GLOOPY || !DESKTOP_WIPE) return '';
+    return '<div class="cd-set-head" id="cdSetWipeHead">Data on this computer</div>' +
+      '<button type="button" class="cd-set-row cd-set-wipe" id="cdSetWipe">Delete all Go Farther data on this computer</button>';
+  }
+  function wipeSetWire(box) {
+    const el = box.querySelector('#cdSetWipe');
+    if (el) el.onclick = () => wipeAsk();
+  }
+  function wipeAsk() {
+    if (!DESKTOP_WIPE) return;
+    sureCloseAll();
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-wipe'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'cdWipeTitle');
+    box.innerHTML = '<div class="cd-sure-title" id="cdWipeTitle">Delete all Go Farther data on this computer?</div>' +
+      '<div class="cd-sure-text">' + esc(WIPE_TEXT) + '</div>' +
+      '<label class="cd-wipe-label" for="cdWipeWord">Type ' + WIPE_WORD + ' to confirm</label>' +
+      '<input type="text" class="cd-wipe-word" id="cdWipeWord" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Type ' + WIPE_WORD + ' to confirm">' +
+      '<p class="cd-set-err" id="cdWipeErr" role="alert" hidden></p>' +
+      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdWipeNo">Cancel</button><button type="button" class="cd-sure-yes cd-wipe-go" id="cdWipeGo" disabled>Delete</button></div>';
+    wrap.append(box); document.body.append(wrap);
+    const $ = (id) => box.querySelector('#' + id);
+    const word = $('cdWipeWord'), go = $('cdWipeGo'), errEl = $('cdWipeErr');
+    let busy = false;
+    const end = (v) => { if (!SURE_OPEN.has(end) || busy) return; SURE_OPEN.delete(end); document.removeEventListener('keydown', key); wrap.remove(); };
+    SURE_OPEN.add(end);
+    const ready = () => word.value === WIPE_WORD;
+    word.oninput = () => { go.disabled = busy || !ready(); errEl.hidden = true; };
+    const run = async () => {
+      if (busy || !ready()) return;
+      busy = true; go.disabled = true; word.disabled = true; $('cdWipeNo').disabled = true; go.textContent = 'Deleting…';
+      let r = null;
+      try { r = await DESKTOP_WIPE.run({ confirm: word.value }); } catch (e) { r = null; }
+      if (r && r.ok) { box.querySelector('.cd-sure-text').textContent = 'Go Farther is restarting to delete its data on this computer.'; return; }
+      busy = false; word.disabled = false; $('cdWipeNo').disabled = false; go.textContent = 'Delete'; go.disabled = !ready();
+      errEl.textContent = (r && r.error) || 'It couldn’t be started. Try again.'; errEl.hidden = false;
+    };
+    const key = (e) => { if (e.key === 'Escape') end(false); if (e.key === 'Enter' && e.target === word) run(); };
+    $('cdWipeNo').onclick = () => end(false); go.onclick = run;
+    wrap.onclick = (e) => { if (e.target === wrap) end(false); };
+    document.addEventListener('keydown', key); word.focus();
   }
   // ── VOICE MODE (owner, 2026-12-17; desktop/voice.js): the desktop app's voice. ONE CHAT AT A TIME (owner, 2026-12-17): it
   // talks in the chat picked above the wave, or New chat. The page holds the chats, so the voice's tools come here
