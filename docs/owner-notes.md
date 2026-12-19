@@ -9,6 +9,37 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Voice first, stage 3 built: the voice view's panels as little floating tabs (release notes 0.1.80)
+
+Your rule, built: every option in the voice view is an icon in the left menu, and its panel opens beside it as separate
+rounded tabs. Pointing shows them, a click keeps them, leaving closes them, Esc closes them; a tab with › opens its own tabs or
+box beside it the same way. Near the right edge they open to the left; near the bottom they move up.
+- The menu: the eye, a line, Voice, Screen control, the update icon (only when there is an update), a line, Profile (your
+  photo, or your first letter on a light circle).
+- Screen control (always in the menu now): "Screen control" (the green switch: the voice uses the screen itself, as the old
+  button did; dimmed while App access is None), "Model  Grok 4.7 · Medium ›" (Grok 4.7 ✓ › then Low, Medium, High, Extra high,
+  each with its line, as in your mock-up), "App access  Limited ›" (None, Limited, Full as three switches, one on; the one you
+  click turns on and is saved at once, clicking the one on does nothing) and "Permissions ›" (Screen Recording, Accessibility
+  and Microphone with Allowed / Not allowed and "Open System Settings"; on Windows the microphone only).
+- Pointing at Limited: "Limited: the apps it may use · N" with one row of the apps' real icons; the mouse wheel scrolls it
+  sideways, the edges fade; pointing at an icon shows its name above and a plain ✕ at its corner to remove it. The round + at
+  the top right opens "Add an app: the apps on this computer": a search, each app with its icon and + (a green ✓ when it's
+  already there), the open ones first, and "Choose from the Applications folder…" (the Mac's own picker; "Choose a program…"
+  on Windows). Full is the same with "Full: any app, but never these · N". Every change is saved at once.
+- Profile: your photo, name and email at the top; Name (a box "Your name" with Save; Enter works too), Photo (Change photo,
+  Remove photo), Plan ("Free while testing"), Sign out (soft red; it is stage 2's sign-out, so the sign-in card comes back).
+  No GitHub. It uses the app's own sign-in, so it works while Coder is closed; after a change Coder's sidebar shows it too.
+- Coder's Settings has no Profile in the desktop app any more: it opens on General. The website keeps Profile.
+- The Voice panel's rows (Voice, Speed, Volume) and their panels are floating tabs too, working as before. The update panel too.
+Screenshots: the menu, Screen control's tabs, Model → efforts, App access → Limited's row, the + list, Full's row,
+Permissions, Profile with the name box, the Voice panel (sent in the chat).
+Not done: not tried in the real app on a Mac or Windows yet (needs a desktop build): the system picker, the settings panes and
+the real icons are tried with stand-ins here. Changing App access while the voice is talking takes effect on its next
+connection (the voice's tools are read again at once, but an open line keeps the ones it started with).
+Tests: desktop/test/voicepanels-1219.test.mjs (15, new), test/voice-profile-1219.test.mjs (3, new); older tests changed for
+the new menu (voicemenu VM1, VM3, VM7; screen-control SC3; voicefirst VF1-5, VF1-8a; settings, gloopy-merged, side-memory),
+each marked "(changed 2026-12-19)".
+
 ## 2026-12-19: Voice first, stage 2 built: you sign in in the voice view, once, for everything (release notes 0.1.80)
 
 What you'll see:

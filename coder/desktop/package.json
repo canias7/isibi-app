@@ -129,6 +129,7 @@
       "voice-overlay.js",
       "voice-panels.js",
       "voice-panels.css",
+      "voice-profile.js",
       "voice-worklet.js",
       "computer.js",
       "computer-run.js",

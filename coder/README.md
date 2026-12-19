@@ -91,6 +91,9 @@ What moved out, and where the old addresses lead (`OLD` in `public/coder.js`):
 - GitHub left Settings (2026-12-13): Code review and Auto-fix are on Plugins, Connectors, GitHub; `/settings/github`
   opens Connectors.
 - `/tools`, `/permissions`, `/permission-rules` and `/settings/tools` open Permissions; `/settings` opens Profile.
+- In the desktop app (2026-12-19, voice first stage 3) there is no Profile section (`NO_PROFILE`, when the page has the
+  desktop's voice bridge): Settings opens on General, and `/settings` and `/settings/profile` open General. Profile is the
+  voice view's Profile panel. The website keeps it.
 
 The sidebar: New chat, the chats, Pages, Schedule, Plugins (one item; its page has two tabs, Skills and Connectors,
 `HUB_TABS` in `public/coder-plugins.js`) and Memory. Tests: `test/settings-screen-1211.test.mjs`.
@@ -3978,6 +3981,23 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   the bridge still signs in on the page). Signing out anywhere signs out everywhere: Coder's window and work go, the card comes
   back. After signing in the voice greets once ("Hi Chris, you're in. What are we working on today?"; the profile's name or the
   provider's, which the Worker's session now carries as `user.name`) with one short spoken line (`/voice/tts`).
+- **The panels are little floating tabs** (stage 3, 2026-12-19; `desktop/voice-panels.js`, `voice-panels.css`; the owner's
+  rule: every option in the voice view is an icon in the left menu whose panel opens beside it as separate rounded tabs,
+  never a big window). The menu: the eye, Voice, Screen control, the update icon when there is one, then Profile. Pointing
+  shows a panel, a click keeps it, leaving closes it after a short grace, Esc closes it; a tab with › opens its own column or
+  box beside it (`S.sub`, then `S.sub2`, then the + list, `S.picker`), each placed by `fitPanel` beside the one before, level
+  with its open tab (`data-anchor`, moved by `data-dy`), flipped left or moved up to stay on the screen. Screen control's
+  panel: the Screen control switch (`data-screen`: the voice uses the screen; off and dimmed with App access None); Model (the
+  screen helper's, `voice:screenHelper` / `voice:setScreenHelper`: Grok 4.7, then Low, Medium, High, Extra high); App access
+  (None, Limited, Full as switches, one on; a change saved at once with `voice:computerSave`, then the voice's tools read
+  again; Limited's apps and Full's never-these apps as one row of real icons (`voice:computerIcon`), scrolled by the wheel,
+  ✕ to remove, + for the computer's apps (`voice:computerApps`, the open ones first, a search) or the system's picker
+  (`voice:computerPickApp`, `computer-apps.js` `pickAppOptions` / `appNameOfPath`)); Permissions (the Mac's Screen
+  Recording and Accessibility from `voice:computerSettings`, the microphone from the overlay's own; `voice:computerOpenSettings`
+  opens the system's pane). Profile's panel (`desktop/voice-profile.js`, with the app's own sign-in, so it works while Coder
+  is closed): the picture, name and email; Name (`voice:profileSetName`), Photo (`voice:profileSetPhoto`, made 256×256 JPEG
+  under 60 KB with `nativeImage` as the page's profile.js does; `voice:profileRemovePhoto`), Plan, Sign out (stage 2's
+  `account:signOut`). After a change Coder's page reads its profile again (the bridge's `profileReload`).
 - **Updates** (2026-12-19) are Go Farther's: an update icon in the voice view's menu, only while one is available,
   downloading or ready; its panel has Download (Download from the website on an unsigned Mac), the percent, then Restart to
   update (`voice:updateInstall`, `updater.js`). The page no longer gets an update bridge, so its update item stays hidden.
