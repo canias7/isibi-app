@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: The test suite passes again after today's merges
+
+The deploy's test step (run 50469434400) failed on 22 tests after about 15 features were merged in one day. Most were
+tests that read the source and hadn't caught up with a new feature: the hidden-character cleaning of what you type,
+the activity log, the security review, read-only chats, /security-scan, skipped asks for scheduled tasks, Activity in
+Settings, and the MessageDisplay hook. Those tests now expect the new code, and still check what they checked before.
+
+Three were real slips in the code, now fixed:
+- **Machine image:** the security scan's two new files had been put in the middle of the sandbox's files in the image's
+  copy list; they now sit after them (the sandbox tests check that group).
+- **Activity page:** a step's text used a plain monospace font; it now uses Geist Mono like everywhere else.
+- **Security review:** a comment named the old default plugin marketplace's address; it no longer does.
+
+One test (a hook running after the commands' folder was removed) used `rmdir "$PWD"`, which the new safety rule now
+refuses, so the test removes the folder by its full path instead. The desktop app's list of what the page may ask
+the app now includes the two connector-secret calls (both only from the app's own page).
+
 ## 2026-12-19: The safety check looks at the browser's clicks and typing in every mode
 
 Claude Code's desktop docs (the Browser pane's "Browse external sites") say its safety check reviews Claude's write actions
