@@ -12,12 +12,17 @@ const SESSION_KEY = 'gf_session_v1';
 const AGAIN_KEY = 'gf_signin_again';
 
 const Auth = (() => {
+  // IN THE DESKTOP APP, ONE SIGN-IN FOR THE WHOLE APP (stage 2, 2026-12-19: "the sign in will be through the voice, not through
+  // Coder"): the app signs in from its voice view and hands this page the same session (desktop/preload.js `account`). Here
+  // the page keeps it in memory only, never in this browser's storage, asks the app for a renewal (only the app renews), and
+  // signs out through the app, which signs out everywhere. An older app without it: the page signs in itself, as before.
+  const DESK = (typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.account) || null;
   let session = null; // { access_token, refresh_token, expires_at (ms), user: { id, email }, proof }
   let ticket = '';    // from the code being sent, for the code step (15 minutes)
 
   const usable = (s) => (s && typeof s.access_token === 'string' && s.access_token && typeof s.proof === 'string' && s.proof ? s : null);
-  function load() { try { session = usable(JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')); } catch (e) { session = null; } return session; }
-  function save(s) { session = usable(s); try { if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session)); else localStorage.removeItem(SESSION_KEY); } catch (e) {} }
+  function load() { if (DESK) return session; try { session = usable(JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')); } catch (e) { session = null; } return session; }
+  function save(s) { session = usable(s); if (DESK) return; try { if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session)); else localStorage.removeItem(SESSION_KEY); } catch (e) {} }
 
   async function post(action, body, token, proof) {
     let r;
@@ -68,6 +73,8 @@ const Auth = (() => {
   // tab already did.
   let refreshing = null;
   function refresh(refused) {
+    // (In the desktop app: the app renews, once for everyone; what it hands back is kept.)
+    if (DESK) return Promise.resolve().then(() => DESK.refresh(refused || '')).then((s) => { const had = !!session; session = usable(s); if (had && !session) location.reload(); return session; }, () => session);
     if (!session || !session.refresh_token) return Promise.resolve(null);
     if (refreshing) return refreshing;
     const run = async () => {
@@ -95,6 +102,8 @@ const Auth = (() => {
   // (L-server-16: an old token is renewed first, so the logout really ends the session; the answer is read and tried
   // again once. Answers false when the server did not confirm, so the page can say so.)
   async function signOut() {
+    // (In the desktop app: signed out everywhere, by the app; its voice view shows its sign-in card again.)
+    if (DESK) { let r = true; try { r = await DESK.signOut(); } catch (e) { r = false; } session = null; return r !== false; }
     let token = null;
     try { token = await accessToken(); } catch (e) { token = session && session.access_token; }
     const proof = session && session.proof;
@@ -113,6 +122,8 @@ const Auth = (() => {
   let ending = false;
   function end() {
     if (ending) return;
+    // (In the desktop app: the app checks with Coder's server; it signs out everywhere only when the session really ended.)
+    if (DESK) { ending = true; refresh(session && session.access_token).finally(() => { ending = false; }); return; }
     ending = true;
     save(null);
     const kept = load();
@@ -131,13 +142,20 @@ const Auth = (() => {
 
   // Another tab signed in or out: follow it.
   window.addEventListener('storage', (e) => {
-    if (e.key !== SESSION_KEY) return;
+    if (DESK || e.key !== SESSION_KEY) return;
     const had = !!session;
     try { session = usable(e.newValue ? JSON.parse(e.newValue) : null); } catch (err) { session = null; }
     if (had !== !!session) location.reload();
   });
 
   load();
+  // (The desktop app's session, asked for once at the start; app.js waits for it. Then every change: a renewed token is kept;
+  //  signed in or out reloads the page, as a sign-in in another tab does on the web.)
+  const ready = DESK ? Promise.resolve().then(() => DESK.get()).then((s) => { session = usable(s); }, () => { session = null; }) : Promise.resolve();
+  if (DESK) {
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {} // (the page's own sign-in from before: the app's is used now)
+    DESK.onChange((s) => { const had = !!session; session = usable(s); if (had !== !!session) location.reload(); });
+  }
   const startedIn = !!session; // (signed in when this page opened: see end())
   // A STORED SESSION THIS PAGE CANNOT USE (no proof: from before 2026-11-06) is
   // removed, not just ignored. A tab still open on the old page then reloads into
@@ -145,13 +163,14 @@ const Auth = (() => {
   // signing this tab out (the audit, 2026-11-06, after review).
   try { if (!session && localStorage.getItem(SESSION_KEY)) localStorage.removeItem(SESSION_KEY); } catch (e) {}
   return {
+    ready, inApp: !!DESK,
     sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded,
     isSignedIn: () => !!session,
     proof: () => (session && session.proof) || '',
     email: () => (session && session.user && session.user.email) || '',
     userId: () => (session && session.user && session.user.id) || '',
     // (For the settings screen's Profile, 2026-12-11: the name the account gave, and how it signed in, when known.)
-    name: () => { const m = (session && session.user && session.user.user_metadata) || {}; return String(m.full_name || m.name || m.user_name || '').trim(); },
+    name: () => { const u = (session && session.user) || {}; const m = u.user_metadata || {}; return String(m.full_name || m.name || m.user_name || u.name || '').trim(); },
     provider: () => { const m = (session && session.user && session.user.app_metadata) || {}; return String(m.provider || '').toLowerCase(); },
   };
 })();

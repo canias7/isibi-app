@@ -2,11 +2,12 @@
 // the deny rules never see keystrokes. So a terminal or script runner is asked about for every typed text and key press, even on
 // Full and on the Limited list, with the text shown; looking and clicking there need this turn's answer; never "always".
 // Desktop side held here too (it has no browser or Mac needed). No model calls.
+// (Changed 2026-12-19: only the voice uses the screen. The chat's card and call (container/coder-computer.mjs) are gone; CS5
+//  now checks the voice's side: its "always" for a terminal is still one step only.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import * as CC from "../container/coder-computer.mjs";
 const require = createRequire(import.meta.url);
 const C = require("../desktop/computer.js");
 const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
@@ -47,25 +48,27 @@ test("CS3 an answer covers looking and clicking for the turn and ONE typed step;
 
 test("CS4 the desktop's grant for a terminal is 'this turn' plus one step, never longer; the step name goes to the decision; the ask says it is a terminal", () => {
   const run = read("../desktop/computer-run.js");
-  assert.match(run, /if \(C\.isShell\(app\)\) \{ grantsOf\(who\)\.give\(app, "once"\); return grantsOf\(who\)\.give\(app, "step"\); \}/);
+  // (Changed 2026-12-19: one step only when the question was about typing or a key in the terminal; an Allow asked for opening
+  //  or clicking in it never lets the next typed text through.)
+  assert.match(run, /if \(C\.isShell\(app\)\) \{ const ok = grantsOf\(who\)\.give\(app, "once"\); return typing \? grantsOf\(who\)\.give\(app, "step"\) : ok; \}/);
   assert.match(run, /C\.decide\(\{ settings: s, app, grants: grantsOf\(who\), self: !!isSelf\(app\), step: name \}\)/);
-  assert.match(run, /ask: \{ app: d\.app, question: d\.why, \.\.\.\(d\.shell \? \{ shell: true \} : \{\}\) \}/);
+  assert.match(run, /ask: \{ app: d\.app, question: d\.why, step: name, \.\.\.\(d\.shell \? \{ shell: true \} : \{\}\) \}/, "the ask names its step (2026-12-19)");
 });
 
-test("CS5 the card shows what would be typed, offers only 'Allow this step' or Deny, and the grant given is once even if 'always' was said", async () => {
-  const card = CC.computerCard("c1", "Terminal", { shell: true, step: "type", args: { text: "rm -rf ~/old" } });
-  assert.equal(card.shell, true); assert.match(card.what, /type \u201crm -rf ~\/old\u201d in Terminal\. Allow\?/); assert.match(card.why, /nothing can check/);
-  assert.match(CC.computerCard("c2", "iTerm2", { shell: true, step: "key", args: { key: "cmd+q" } }).what, /press cmd\+q in iTerm2/);
-  assert.equal(CC.computerCard("c3", "Excel").what, "Coder wants to use Excel. Allow?", "an ordinary app's card is as before");
+test("CS5 the voice's answer for a terminal: \"always\" still allows one typed step only; the page still reads an older chat's card", async () => {
+  const R = require("../desktop/computer-run.js"), TT = require("../desktop/computer-tools.js");
+  const native = { supported: true, frontApp: async () => ({ name: "Terminal", pid: 7 }), appAt: async () => ({ name: "Terminal", pid: 7 }), windows: async () => [{ name: "Terminal", pid: 7, x: 0, y: 0, width: 800, height: 600 }],
+    type: async () => ({ method: "paste", field: null }), key: async () => {}, click: async () => {}, scroll: async () => {}, drag: async () => {}, openApp: async () => {}, activate: async () => {}, hideApp: async () => {}, elements: async () => ({ elements: [] }), stop() {} };
+  const frame = { type: "jpeg", data: "AA==", width: 100, height: 60, seq: 1 };
+  const comp = R.makeComputer({ settings: () => full, native, capture: async () => frame, probe: async () => null, overlay: { show() {}, hide() {}, countdown: async () => true, cancelCountdown() {}, draw() {} }, isSelf: () => false, selfRects: () => [], screen: () => ({ bounds: { x: 0, y: 0, width: 800, height: 600 } }) });
+  let t = 0;
+  const v0 = TT.makeVoiceComputer(comp);
+  const v = async (n, a) => { t = Date.now() + 5; await new Promise((r) => setTimeout(r, 10)); return JSON.parse(await v0(n, a, { personSpokeAt: t })); };
+  const a = await v("type2", { text: "ls" });
+  assert.match(String(a.ask || ""), /Terminal/, "asked first");
+  assert.equal((await v("allow_app", { app: "Terminal", answer: "always" })).ok, true);
+  const one = await v("type2", { text: "ls" });
+  assert.equal(one.ok, true, JSON.stringify(one));
+  assert.ok((await v("type2", { text: "rm -rf ~" })).ask, "the next typed text asks again: 'always' is one step in a terminal");
   assert.match(read("../public/coder.js"), /e\.shell \? \[\['yes', 'Allow this step'\], \['no', 'Deny'\]\] : \[\['yes', 'Allow once'\], \['always', 'Always in this chat'\], \['no', 'Deny'\]\]/);
-  const grants = [], asked = [];
-  let n = 0;
-  const hub = { act: async () => (++n === 1 ? { ok: false, ask: { app: "Terminal", question: "q", shell: true } } : { ok: true, text: "typed" }), grant: async (app, scope) => { grants.push([app, scope]); } };
-  const r = await CC.computerCall("type", { text: "ls" }, { hub, ask: async (app, more) => { asked.push(more); return { choice: "always" }; } });
-  assert.equal(r.failed, false); assert.deepEqual(grants, [["Terminal", "once"]], "'always' is not passed on for a terminal");
-  assert.deepEqual(asked[0], { shell: true, step: "type", args: { text: "ls" } });
-  grants.length = 0; n = 0;
-  const hub2 = { ...hub, act: async () => (++n === 1 ? { ok: false, ask: { app: "Excel", question: "q" } } : { ok: true, text: "ok" }) };
-  await CC.computerCall("click", {}, { hub: hub2, ask: async () => ({ choice: "always" }) });
-  assert.deepEqual(grants, [["Excel", "chat"]], "an ordinary app's 'always' is as before");
 });

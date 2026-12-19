@@ -48,7 +48,7 @@ test("OTA1 the bundle: every file but the ones the app leaves out, its hash and 
 test("OTA2 a new version is downloaded, checked, unpacked and run; the same version is not fetched again", async () => {
   const b = { v1: makeBundle(src("one"), "v1"), v2: makeBundle(src("two"), "v2") };
   const s = site(b); const { dir, bundled } = setup();
-  const o = makeAgentOta({ dir, bundled, server: "https://x.dev/", fetchFn: s.fetchFn });
+  const o = makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev/", fetchFn: s.fetchFn });
   assert.deepEqual(o.script(), { script: bundled, version: "bundled", from: "bundled" }, "the packed copy before any download");
   s.use("v1");
   assert.deepEqual(await o.check(), { updated: true, version: "v1" });
@@ -67,28 +67,28 @@ test("OTA3 anything off keeps what is here: offline, a wrong hash, a wrong size,
   const good = makeBundle(src("ok"), "v1");
   const { dir, bundled } = setup();
   // Offline.
-  let o = makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: async () => { throw new Error("offline"); } });
+  let o = makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: async () => { throw new Error("offline"); } });
   let r = await o.check(); assert.equal(r.updated, false); assert.match(r.error, /offline/); assert.equal(o.script().from, "bundled");
   // A wrong hash.
   const bad = { ...good, manifest: { ...good.manifest, sha256: "0".repeat(64) } };
   let s = site({ v1: bad }); s.use("v1");
-  o = makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
+  o = makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
   r = await o.check(); assert.match(r.error, /hash differs/); assert.equal(o.script().from, "bundled");
   // A wrong size.
   s = site({ v1: { ...good, manifest: { ...good.manifest, size: good.manifest.size + 1 } } }); s.use("v1");
-  r = await makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn }).check(); assert.match(r.error, /size differs/);
+  r = await makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn }).check(); assert.match(r.error, /size differs/);
   // A bad manifest (a version that is a path).
   s = site({ v1: { ...good, manifest: { ...good.manifest, version: "../../etc" } } }); s.use("v1");
-  r = await makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn }).check(); assert.match(r.error, /bad manifest/);
+  r = await makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn }).check(); assert.match(r.error, /bad manifest/);
   // A file whose path leaves the folder (with a right hash).
   const evil = gzipSync(Buffer.from(JSON.stringify({ version: "v9", files: { "coder-local.mjs": "eA==", "../../escape.txt": "eA==" } })));
   s = site({ v9: { gz: evil, manifest: { version: "v9", file: "agent-v9.json.gz", sha256: createHash("sha256").update(evil).digest("hex"), size: evil.length } } }); s.use("v9");
-  r = await makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn }).check(); assert.match(r.error, /bad path/);
+  r = await makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn }).check(); assert.match(r.error, /bad path/);
   assert.equal(existsSync(join(dir, "..", "escape.txt")), false);
   assert.equal(readdirSync(dir).filter((n) => n.startsWith(".")).length, 0, "no half-made folder left");
   // And a good one after all that still installs.
   s = site({ v1: good }); s.use("v1");
-  o = makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
+  o = makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
   assert.equal((await o.check()).updated, true); assert.equal(o.script().version, "v1");
 });
 
@@ -96,13 +96,13 @@ test("OTA4 a version folder that went missing falls back to the packed copy; wit
   const { dir, bundled } = setup();
   const b = {}; for (const v of ["v1", "v2", "v3"]) b[v] = makeBundle(src(v), v);
   const s = site(b);
-  const o = makeAgentOta({ dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
+  const o = makeAgentOta({ publicKey: "", dir, bundled, server: "https://x.dev", fetchFn: s.fetchFn });
   for (const v of ["v1", "v2", "v3"]) { s.use(v); await o.check(); await new Promise((r) => setTimeout(r, 15)); }
   assert.equal(existsSync(join(dir, "v1")), false, "the oldest removed");
   assert.ok(existsSync(join(dir, "v2")) && existsSync(join(dir, "v3")));
   // (The same three deploys with a chat started from the first: it is kept, whole. This test only checked the removal,
   // which is what broke a running chat's file tools: the audit, 2026-12-04.)
-  const two = setup(), o2 = makeAgentOta({ dir: two.dir, bundled: two.bundled, server: "https://x.dev", fetchFn: s.fetchFn });
+  const two = setup(), o2 = makeAgentOta({ publicKey: "", dir: two.dir, bundled: two.bundled, server: "https://x.dev", fetchFn: s.fetchFn });
   s.use("v1"); await o2.check();
   const release = o2.hold(o2.script().script);
   for (const v of ["v2", "v3"]) { s.use(v); await o2.check(); await new Promise((r) => setTimeout(r, 15)); }

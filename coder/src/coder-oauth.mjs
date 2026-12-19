@@ -15,6 +15,7 @@
 //   its sender nothing, and nobody can be signed in to someone else's account.
 // Who may use Coder (CODER_USERS) is checked on every Coder call, as for the email code.
 import { proofFor, sessionIdOf } from "./coder-auth.mjs";
+import { accountDeleted, DELETED_WORDS } from "./coder-account-scope.mjs";
 import { sessionOf } from "./coder-signin.mjs";
 
 export const PROVIDERS = ["apple", "google", "github"];
@@ -93,6 +94,8 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
       const r = await fetchFn(env.SUPABASE_URL + "/auth/v1/token?grant_type=pkce", { method: "POST", headers: { "content-type": "application/json", apikey: env.SUPABASE_ANON_KEY }, body: JSON.stringify({ auth_code: code, code_verifier: flow.verifier }), signal: AbortSignal.timeout(15000) });
       s = r.ok ? sessionOf(await r.json()) : null;
     } catch { s = null; }
+    // (An account deleted from the app can't sign in again, with Google or GitHub either. 2026-12-19.)
+    if (s && (await accountDeleted(env, s.user.id))) return flow.desktop ? notePage(DELETED_WORDS, "It can't be signed in to again.") : go("/#gf_oauth_error=1");
     const proof = s ? await proofFor(env, sessionIdOf(s.access_token)) : "";
     if (!s || !proof) return fail(flow.desktop);
     const id = randomId();
