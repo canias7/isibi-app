@@ -121,16 +121,17 @@
   function placeEye() {
     const r = $("rail"); if (!r) return;
     document.body.classList.remove("rail-l", "rail-r");
-    if (!eyePos) { r.style.left = ""; r.style.top = ""; r.style.transform = ""; document.body.classList.add("rail-l"); fitPanel(); return; }
+    if (!eyePos) { r.style.left = ""; r.style.top = ""; r.style.transform = ""; r.style.transition = ""; document.body.classList.add("rail-l"); fitPanel(); return; }
     const c = clampEye(eyePos.x, eyePos.y);
     let x = c.x, y = c.y;
     if (!S.hide) {
-      // The eye keeps its place: the column is set so its eye lands where the eye was, then kept on the screen.
-      r.style.left = "0px"; r.style.top = "0px"; r.style.transform = "none";
-      const rr = r.querySelector(".rc").getBoundingClientRect(), er = r.querySelector('[data-rail="eye"]').getBoundingClientRect();
-      x = Math.max(4, Math.min(window.innerWidth - rr.width - 4, c.x - (er.left - rr.left)));
-      y = Math.max(4, Math.min(window.innerHeight - rr.height - 4, c.y - (er.top - rr.top)));
+      // The eye keeps its place: the column is set so its eye lands where the eye was, then kept on the screen. (Layout
+      // offsets, which the slide-in animation doesn't change.)
+      const rc = r.querySelector(".rc"), eye = r.querySelector('[data-rail="eye"]');
+      x = Math.max(4, Math.min(window.innerWidth - rc.offsetWidth - 4, c.x - eye.offsetLeft));
+      y = Math.max(4, Math.min(window.innerHeight - rc.offsetHeight - 4, c.y - eye.offsetTop));
     }
+    r.style.transition = "opacity .35s ease"; // (placed by hand: no slide)
     r.style.left = Math.round(x) + "px"; r.style.top = Math.round(y) + "px"; r.style.transform = "none";
     const mid = x + 24;
     if (mid < window.innerWidth * 0.25) document.body.classList.add("rail-l");
@@ -148,19 +149,23 @@
   }
   window.addEventListener("resize", () => placeEye());
   let eyeDrag = null, eyeMoved = false;
+  // (The whole menu too, owner 2026-12-19: grab it by any icon or its bar and drag it anywhere, shown or hidden; the same
+  //  rules at the edges. A press that doesn't move is a click. Only the chat's controls at the bottom stay put.)
   document.addEventListener("pointerdown", (e) => {
-    const b = e.target && e.target.closest && e.target.closest('[data-rail="eye"]');
-    if (!b || !S.hide || e.button !== 0) return;
-    const rr = $("rail").getBoundingClientRect();
-    eyeDrag = { dx: e.clientX - rr.left, dy: e.clientY - rr.top, sx: e.clientX, sy: e.clientY, id: e.pointerId };
+    const b = e.target && e.target.closest && e.target.closest("#rail .rc");
+    if (!b || e.button !== 0) return;
+    const rr = $("rail").getBoundingClientRect(), eye = $("rail").querySelector('[data-rail="eye"]');
+    eyeDrag = { dx: e.clientX - rr.left, dy: e.clientY - rr.top, ex: eye.offsetLeft, ey: eye.offsetTop, sx: e.clientX, sy: e.clientY, id: e.pointerId };
     eyeMoved = false;
-    try { b.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
   });
   document.addEventListener("pointermove", (e) => {
     if (!eyeDrag || e.pointerId !== eyeDrag.id) return;
     if (!eyeMoved && Math.hypot(e.clientX - eyeDrag.sx, e.clientY - eyeDrag.sy) < 4) return;
+    if (!eyeMoved) { try { $("rail").querySelector(".rc").setPointerCapture(e.pointerId); } catch (er) { /* fine */ } if (S.hov) { S.hov = ""; drawRail(); } }
     eyeMoved = true; document.body.classList.add("dragging");
-    eyePos = clampEye(e.clientX - eyeDrag.dx, e.clientY - eyeDrag.dy); placeEye();
+    const rc = $("rail").querySelector(".rc");
+    const x = Math.max(4, Math.min(window.innerWidth - rc.offsetWidth - 4, e.clientX - eyeDrag.dx)), y = Math.max(4, Math.min(window.innerHeight - rc.offsetHeight - 4, e.clientY - eyeDrag.dy));
+    eyePos = { x: Math.round(x + eyeDrag.ex), y: Math.round(y + eyeDrag.ey) }; placeEye();
   });
   const eyeUp = (e) => {
     if (!eyeDrag || (e && e.pointerId !== eyeDrag.id)) return;
@@ -182,6 +187,7 @@
     const b = e.target && e.target.closest && e.target.closest("[data-rail]");
     const inRail = e.target && e.target.closest && e.target.closest("#rail");
     if (inRail) { clearTimeout(railLeave); railLeave = null; }
+    if (eyeDrag && eyeMoved) return; // (no panels while the menu is being moved)
     if (b && RAIL_PANELS.has(b.dataset.rail) && S.hov !== b.dataset.rail && !S.pin) { S.hov = b.dataset.rail; drawRail(); }
     else if (b && !RAIL_PANELS.has(b.dataset.rail) && S.hov && !S.pin) { S.hov = ""; drawRail(); }
     if (!inRail && S.hov && !railLeave) railLeave = setTimeout(() => { railLeave = null; if (S.hov) { S.hov = ""; drawRail(); } }, 250);
@@ -697,7 +703,7 @@
       if (RAIL_PANELS.has(id)) { S.pin = S.pin === id ? "" : id; S.hov = S.pin ? "" : id; S.menu = ""; drawControls(); return; }
       if (id === "transcript") { S.transcript = !S.transcript; S.menu = ""; drawControls(); drawTranscript(); return; }
       if (id === "mute") { setMuted(!S.muted); drawControls(); return; }
-      if (id === "eye" && eyeMoved) { eyeMoved = false; return; } // (that was a drag, not a click)
+      if (eyeMoved) { eyeMoved = false; return; } // (that was a drag, not a click)
       if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.menu = ""; drawControls(); return; }
       if (id === "screen") { S.screen = !S.screen; S.menu = ""; drawControls(); if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, S.screen) } }); return; }
     }

@@ -85,6 +85,7 @@ body.on .rail{opacity:1;transform:translate(0,-50%)}
 .rb:hover,.rb.pin{background:rgba(255,255,255,.1)}
 .rb.on{background:rgba(255,255,255,.9);color:#111}
 .rb.off{background:rgba(120,20,20,.85);color:#fff}
+.rail .rc{cursor:grab}body.dragging .rail .rc,body.dragging .rail .rb{cursor:grabbing}
 .rail .sep{height:1px;background:rgba(255,255,255,.12);margin:2px 6px}
 .rp{position:absolute;left:66px;top:0;min-width:250px;box-sizing:border-box;background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:10px;color:#eee;font:500 14px/1.2 inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 .rp .hd{color:rgba(255,255,255,.45);font-size:12px;padding:6px 10px}
@@ -102,7 +103,6 @@ body.hid .rail .rb:not(.eye),body.hid .rail .sep{display:none}
 body.hid #right,body.hid #cp,body.hid #cm,body.hid #al,body.hid .stage,body.hid .tx,body.hid .dark,body.hid .dark2,body.hid .darkl,body.hid .darkr{visibility:hidden;opacity:0}
 body.hid .rail .rc{background:transparent;border-color:transparent;box-shadow:none;padding:0}
 body.hid .rail .rb.eye{background:rgba(10,10,10,.85);border:1px solid rgba(255,255,255,.18);box-shadow:0 0 14px rgba(0,0,0,.6);cursor:grab}
-body.hid.dragging .rail .rb.eye{cursor:grabbing}
 body.hid .rail{transition:opacity .35s ease}
 .note{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);color:rgba(255,255,255,.55);font:500 12px inherit;white-space:nowrap}
 </style></head>

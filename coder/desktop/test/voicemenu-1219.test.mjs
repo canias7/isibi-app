@@ -164,3 +164,40 @@ test("VM4 shown again, the menu opens where the eye was left, kept on the screen
     assert.equal(await p.evaluate(() => document.body.classList.contains("rail-l") || document.body.classList.contains("rail-r")), false);
   } finally { await b.close(); }
 });
+
+test("VM5 the menu shown can be dragged too (by an icon or its bar), kept on the screen; a drag isn't a click; the bottom controls stay put (owner, 2026-12-19)", { skip: !pw && "playwright not installed" }, async () => {
+  const { chromium } = require(pw);
+  let b;
+  try { b = await chromium.launch(); } catch { return; }
+  try {
+    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    await p.addInitScript(fakes);
+    await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
+    await p.waitForFunction(() => !!window.VoiceOverlay);
+    const pick = { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium", "high"] }] };
+    await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Tabs test" } }), pick);
+    await p.waitForTimeout(600); // (the slide-in is over)
+    const right0 = await p.locator("#right").boundingBox();
+    // Grab the Transcript icon and drag: the menu moves, Transcript isn't switched on.
+    const t = await p.locator("[data-rail=transcript]").boundingBox();
+    await p.mouse.move(t.x + 20, t.y + 20); await p.mouse.down(); await p.mouse.move(700, 400, { steps: 10 }); await p.mouse.up();
+    const t2 = await p.locator("[data-rail=transcript]").boundingBox();
+    assert.ok(Math.abs(t2.x + 20 - 700) <= 4 && Math.abs(t2.y + 20 - 400) <= 4, "moved under the pointer: " + JSON.stringify(t2));
+    assert.equal(await p.evaluate(() => window.VoiceOverlay.S.transcript), false, "a drag isn't a click");
+    assert.equal(await p.evaluate(() => document.body.classList.contains("hid")), false);
+    // Dragged past the right edge and the bottom: kept on the screen.
+    await p.mouse.move(t2.x + 20, t2.y + 20); await p.mouse.down(); await p.mouse.move(1279, 799, { steps: 10 }); await p.mouse.up();
+    const rc = await p.locator("#rail .rc").boundingBox();
+    assert.ok(rc.x + rc.width <= 1280 && rc.y + rc.height <= 800 && rc.x >= 0 && rc.y >= 0, "on the screen: " + JSON.stringify(rc));
+    assert.equal(await p.evaluate(() => document.body.classList.contains("rail-r")), true);
+    await p.hover("[data-rail=speed]");
+    const panel = await p.locator(".rp").boundingBox();
+    assert.ok(panel.x + panel.width <= rc.x && panel.y + panel.height <= 800, "its panel opens to the left and fits");
+    // A plain click still works.
+    await p.mouse.move(640, 200); await p.waitForTimeout(300);
+    await p.click("[data-rail=transcript]");
+    assert.equal(await p.evaluate(() => window.VoiceOverlay.S.transcript), true);
+    // The bottom controls didn't move.
+    assert.deepEqual(await p.locator("#right").boundingBox(), right0);
+  } finally { await b.close(); }
+});
