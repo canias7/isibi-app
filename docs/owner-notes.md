@@ -37,6 +37,9 @@ Decided today, not built yet:
   password managers, banking, payment, investing and crypto apps, each removable), Permissions (the Mac's). Apps reach
   Limited's list mainly by "Always" on the question asked when the voice first needs one (as Claude and ChatGPT do).
   "Look only" for browsers: not now.
+- App updates belong to Go Farther, not Coder: in the voice view, an update icon shows in the left menu only when an update is
+  available; pointing at it gives floating tabs (the new version, Download, the progress, Restart to update). Coder's own update
+  item goes in the desktop app.
 
 ## 2026-12-19: Voice mode's menu rearranged (your new layout)
 
