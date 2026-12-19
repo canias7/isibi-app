@@ -47,9 +47,11 @@ test("CS3 an answer covers looking and clicking for the turn and ONE typed step;
 
 test("CS4 the desktop's grant for a terminal is 'this turn' plus one step, never longer; the step name goes to the decision; the ask says it is a terminal", () => {
   const run = read("../desktop/computer-run.js");
-  assert.match(run, /if \(C\.isShell\(app\)\) \{ grantsOf\(who\)\.give\(app, "once"\); return grantsOf\(who\)\.give\(app, "step"\); \}/);
+  // (Changed 2026-12-19: one step only when the question was about typing or a key in the terminal; an Allow asked for opening
+  //  or clicking in it never lets the next typed text through.)
+  assert.match(run, /if \(C\.isShell\(app\)\) \{ const ok = grantsOf\(who\)\.give\(app, "once"\); return typing \? grantsOf\(who\)\.give\(app, "step"\) : ok; \}/);
   assert.match(run, /C\.decide\(\{ settings: s, app, grants: grantsOf\(who\), self: !!isSelf\(app\), step: name \}\)/);
-  assert.match(run, /ask: \{ app: d\.app, question: d\.why, \.\.\.\(d\.shell \? \{ shell: true \} : \{\}\) \}/);
+  assert.match(run, /ask: \{ app: d\.app, question: d\.why, step: name, \.\.\.\(d\.shell \? \{ shell: true \} : \{\}\) \}/, "the ask names its step (2026-12-19)");
 });
 
 test("CS5 the card shows what would be typed, offers only 'Allow this step' or Deny, and the grant given is once even if 'always' was said", async () => {
