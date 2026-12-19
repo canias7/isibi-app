@@ -117,15 +117,12 @@ test("CCP-7 the Windows helper pastes: saves the clipboard's formats, ctrl+v, pu
   assert.ok(tt.indexOf("if ($q.clear)") < tt.indexOf("$saved = ClipSave"), "cleared before the clipboard is touched");
 });
 
-test("CCP-8 the tools say it is pasted and offer clear, for the chats and the voice", async () => {
-  const { COMPUTER_TOOLS } = await import("../../container/coder-computer.mjs");
-  const t = COMPUTER_TOOLS.find((x) => x.function.name === "type").function;
-  assert.match(t.description, /pasted, so it arrives exactly as given/);
-  assert.equal(t.parameters.properties.clear.type, "boolean");
-  assert.match(t.parameters.properties.text.description, /newline at the end presses Return/);
+// (Changed 2026-12-19: only the voice uses the screen; the chats' type tool is gone.)
+test("CCP-8 the tool says it is pasted and offers clear, for the voice", async () => {
   const v = TT.VOICE_COMPUTER_DEFS.find((x) => x.name === "type2");
-  assert.match(v.description, /pasted/); assert.equal(v.parameters.properties.clear.type, "boolean");
-  for (const s of [t.description, v.description]) assert.doesNotMatch(s, /Claude|Anthropic/);
+  assert.match(v.description, /pasted, so it arrives exactly as given/); assert.equal(v.parameters.properties.clear.type, "boolean");
+  assert.match(v.parameters.properties.text.description, /newline at the end presses Return/);
+  assert.doesNotMatch(v.description, /Claude|Anthropic/);
 });
 
 test("CCP-9 the Mac button keeps the text substitutions on; both live drivers check the paste, the clipboard and a code line", () => {

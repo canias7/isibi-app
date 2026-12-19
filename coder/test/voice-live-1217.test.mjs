@@ -82,11 +82,12 @@ test("VL6 the page: the voice's tools done as the phone's commands are; settings
   // stores them, voicechat-1217.test.mjs), and the voice never changes the message box (no 'setPick' any more, 2026-12-17).
   assert.match(js, /function vmPick\(\) \{[\s\S]{0,400}S\.pick[\s\S]{0,200}nlModeNow\(\)/);
   assert.ok(!js.includes("op === 'setPick'"));
-  const html = js.slice(js.indexOf("function vmodeSetHTML"), js.indexOf("function vmAccel"));
+  // (changed 2026-12-19: the voice view is the app) only Always connected is left: no on/off, no voice key.
+  const html = js.slice(js.indexOf("function vmodeSetHTML"), js.indexOf("function vmodeSetWire"));
   const boxes = html.match(/type="checkbox"[^>]*>/g) || [];
-  assert.equal(boxes.length, 2);
+  assert.equal(boxes.length, 1);
   for (const b of boxes) assert.match(b, /class="cd-switch" role="switch"/);
-  assert.match(html, /Double Shift/); assert.match(html, /Always connected/); assert.match(html, /Hold a key to talk \(later\)/);
+  assert.doesNotMatch(html, /Double Shift|Hold a key to talk/); assert.match(html, /Always connected/);
   assert.doesNotMatch(html, /Claude|Anthropic/);
   assert.match(js, /deskAppSetHTML\(\) \+ vmodeSetHTML\(\) \+ compSetHTML\(prefs\) \+ rcSettingsHTML\(\)/); // (Computer control between them, 2026-12-17: computer-1217.test.mjs)
   // What the voice model sends is its own wording, not typed by the person: a "!" in it never runs as a shell command.

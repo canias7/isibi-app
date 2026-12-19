@@ -152,6 +152,12 @@ async function takeCall(env, bucket, uid, now) {
   return ok;
 }
 
+/**
+ * THE VOICE'S SCREEN HELPER (2026-12-19; desktop/screen-agent.js): the desktop app's own process makes its calls on this route,
+ * as this pseudo chat (it has no chat record). The same checks otherwise: signed in, the desktop credential, no Origin, the
+ * model list and the day's count.
+ */
+export const VOICE_SCREEN_CHAT = "voice-screen";
 /** `POST /api/coder/model` from a local chat's runner (X-Coder-Desktop): one AI call, with the server's key added here. */
 export async function handleLocalModel(request, env, deps, { fetchFn = fetch, now = Date.now() } = {}) {
   if (request.method !== "POST") return err("method", 405);
@@ -169,8 +175,10 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   try {
     if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return err("local chats run only in the desktop app", 403);
     if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return err("not a local chat", 403);
-    const meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
-    if (!meta || meta.where !== "local") return err("not a local chat", 403);
+    if (chat !== VOICE_SCREEN_CHAT) {
+      const meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
+      if (!meta || meta.where !== "local") return err("not a local chat", 403);
+    }
   } catch (e) { return storageDown(e); }
   if (Number(request.headers.get("content-length")) > MODEL_BODY_MAX) return err("that AI call is too large", 413);
   // (THE CALL AS ITS BYTES, 2026-12-18, as Coder's machine's route has done since 2026-11-14 (coder-model-gate.mjs

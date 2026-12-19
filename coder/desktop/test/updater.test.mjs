@@ -60,10 +60,10 @@ test("U4 wiring: menu item, bridge only for the app's page, GitHub releases, fil
   const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
   const pre = readFileSync(new URL("../preload.js", import.meta.url), "utf8");
   assert.match(main, /label: "Check for Updates…"/);
-  assert.match(main, /ipcMain\.handle\("update:status", allowed\(/);
-  assert.match(main, /ipcMain\.handle\("update:install", allowed\(/);
-  assert.match(main, /isAppRoute\(win\.webContents\.getURL\(\)\)\) win\.webContents\.send\("update:status"/);
-  assert.match(pre, /update: \{\s*status: .*"update:status"/);
+  // (changed 2026-12-19: the voice view is the app) updates belong to Go Farther: the voice view's menu has them; the page gets no update bridge.
+  assert.match(main, /ipcMain\.handle\("voice:updateInstall", voiceOnly\(/);
+  assert.match(main, /const sendStatus = \(s\) => toVoice\("voice:update", s\);/);
+  assert.doesNotMatch(pre, /update: \{|"update:status"|"update:install"/);
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.deepEqual(pkg.build.publish, [{ provider: "github", owner: "canias7", repo: "isibi-app", releaseType: "release" }]);
   assert.ok(pkg.build.mac.target.some((t) => t.target === "zip"), "the Mac updater reads a zip");
