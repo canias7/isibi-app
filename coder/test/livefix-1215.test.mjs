@@ -132,7 +132,7 @@ test("LF5 /debug gets the chat's exact transcript file and is told not to search
   assert.doesNotMatch(text, /<this project's folder>/);
   assert.equal(SK.claudeVars("at ${CODER_TRANSCRIPT_PATH}", { transcriptPath: "/x/c.transcript/c.jsonl" }), "at /x/c.transcript/c.jsonl");
   assert.equal(SK.claudeVars("at ${CODER_TRANSCRIPT_PATH}", {}), "at ${CODER_TRANSCRIPT_PATH}", "not given: left as written");
-  assert.match(readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8"), /\.\.\.\(gloopy \? \{\} : \{ transcriptFile: transcriptFileFor\(memRoot, project\) \}\)/);
+  assert.match(readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8"), /\.\.\.\(gloopy(?: \|\| isPrivateChat\(project\))? \? \{\} : \{ transcriptFile: transcriptFileFor\(memRoot, project\) \}\)/);
   const d = realpathSync(mkdtempSync(path.join(tmpdir(), "lf5-")));
   try {
     const FILE = "/home/dev/.coder/projects/app-1a2b/chat-9.transcript/chat-9.jsonl";

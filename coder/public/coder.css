@@ -2229,6 +2229,12 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 @media (prefers-reduced-motion: reduce) { .cd-bgp { animation: none; } }
 
 #gfApp .cd-local-conn { margin: 0; font: 12.5px Inter, system-ui, sans-serif; color: #8a857c; }
+/* PRIVATE CHATS (2026-12-19): the new-chat screen's switch, no box around it; and the chat's "Private" chip by its name. */
+#gfApp .cd-nl-private { display: flex; align-items: flex-start; gap: 10px; max-width: 720px; width: 100%; box-sizing: border-box; margin: 0; padding: 0 10px; text-align: left; cursor: pointer; font: 13px/1.4 Inter, system-ui, sans-serif; color: #4b4740; }
+#gfApp .cd-nl-private > input.cd-switch[type="checkbox"] { margin-top: 1px; }
+#gfApp .cd-nl-private b { display: block; font-weight: 500; color: #1f1e1d; }
+#gfApp .cd-nl-private small { display: block; font-size: 12px; color: #8a857c; }
+#gfApp .cd-priv-chip { display: inline-flex; align-items: center; gap: 4px; flex: none; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: #efece6; color: #5e5a53; font: 500 11.5px/1.6 Inter, system-ui, sans-serif; }
 /* ("This chat lives on …" floats as plain grey text, no box or border: nothing in the chat is a card. Owner, 2026-12-17.) */
 #gfApp .cd-local-away { margin: 8px 0 14px; max-width: none; padding: 0 0 0 42px; border: 0; border-radius: 0; background: none; font: 13.5px Inter, system-ui, sans-serif; color: #8a857c; text-align: left; }
 @media (max-width: 640px) { #gfApp .cd-local-away { padding-left: 32px; } }

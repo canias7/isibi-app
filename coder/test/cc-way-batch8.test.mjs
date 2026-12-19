@@ -153,7 +153,7 @@ test("M-c-56 every hook gets transcript_path (Claude Code's common input field),
   assert.equal(last.message.content.find((b) => b.type === "tool_use").name, "Bash");
   assert.ok(seen.includes("list the files"));
   const src = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(src, /\.\.\.\(gloopy \? \{\} : \{ transcript: /, "Coder's chats only");
+  assert.match(src, /\.\.\.\(gloopy(?: \|\| isPrivateChat\(project\))? \? \{\} : \{ transcript: /, "Coder's chats only");
   await rm(mem, { recursive: true, force: true });
 });
 

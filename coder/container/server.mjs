@@ -103,6 +103,7 @@ import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secre
 import { secretsIn } from "./coder-secretscan.mjs";
 import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, runIn as gitRunIn } from "./local-git.mjs";
 import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
+import { isPrivateChat } from "./coder-private.mjs";
 import { chatRows } from "./coder-chatmsg.mjs";
 import { voiceNote, VOICE_NAME, makeChatInbox, makeStreak, chatRef, tooBig, resolveChat, peerNote, STREAK_REFUSAL, sendMaxOf, selfLine, chatMentionsOf, chatMentionNote, chatLogFrom, chatLogAdd, readChatText, stoppedByNote, stoppedByChatNote, CHAT_ASK_SID, CHAT_ASK_MS, chatAskValue, chatsWithPage } from "./coder-chatmsg.mjs";
 // (Open in split view's answers from the page, 2026-12-15.)
@@ -7923,7 +7924,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // line each in ~/.coder/activity.jsonl on this computer, for Settings, Activity. Lines older than the "Keep chats for"
       // time (cleanupPeriodDays; 30 days) go. Nothing here can cost the turn.
       let act = null;
-      if (LOCAL && !gloopy && LOCAL.home) {
+      // (A PRIVATE CHAT, 2026-12-19, coder-private.mjs: none of its steps are in the log, not even their names.)
+      if (LOCAL && !gloopy && LOCAL.home && !isPrivateChat(project)) {
         try {
           act = turnActivity({ home: LOCAL.home, chat: project, title: typeof body.chatTitle === "string" ? body.chatTitle : "", root: dir, mode: t.mode, days: activityDays(LOCAL.home), secrets: Object.entries(LOCAL_ENV || {}).filter(([k, v]) => typeof v === "string" && secretVar(k, v)).map(([, v]) => v) });
           if (act && ACTIVITY_MODES.has(project)) act.mode(ACTIVITY_MODES.get(project), t.mode, "you");
@@ -8018,8 +8020,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // THE CHAT'S TRANSCRIPT, for its hooks' transcript_path (batch 8): Coder's chats only.
         // (Its exact path too, for the built-in /debug skill's text: live fix 1215, where the skill named only the folder and Coder
         // walked all of ~/.coder/projects until its find timed out.)
-        ...(gloopy ? {} : { transcriptFile: transcriptFileFor(memRoot, project) }),
-        ...(gloopy ? {} : { transcript: (convo, o = {}) => (o && typeof o.agent === "string" && /^[\w-]{1,80}$/.test(o.agent) ? writeTranscript(join(memRoot, project + ".transcript", "subagents", "agent-" + o.agent + ".jsonl"), convo, (transcriptState.agents = transcriptState.agents || {})[o.agent] = transcriptState.agents[o.agent] || {}, { session: project, cwd: dir, model: String(o.model || ""), agent: o.agent }) : writeTranscript(transcriptFileFor(memRoot, project), convo, transcriptState, { session: project, cwd: dir, model: String((o && o.model) || "") })) }),
+        // (A PRIVATE CHAT, 2026-12-19 (coder-private.mjs; Claude Code's CLAUDE_CODE_SKIP_PROMPT_HISTORY, "skip writing prompt
+        // history and session transcripts to disk"): no transcript file at all; the conversation stays in the page's memory.)
+        ...(gloopy || isPrivateChat(project) ? {} : { transcriptFile: transcriptFileFor(memRoot, project) }),
+        ...(gloopy || isPrivateChat(project) ? {} : { transcript: (convo, o = {}) => (o && typeof o.agent === "string" && /^[\w-]{1,80}$/.test(o.agent) ? writeTranscript(join(memRoot, project + ".transcript", "subagents", "agent-" + o.agent + ".jsonl"), convo, (transcriptState.agents = transcriptState.agents || {})[o.agent] = transcriptState.agents[o.agent] || {}, { session: project, cwd: dir, model: String(o.model || ""), agent: o.agent }) : writeTranscript(transcriptFileFor(memRoot, project), convo, transcriptState, { session: project, cwd: dir, model: String((o && o.model) || "") })) }),
         hookWatch: { get: () => HOOK_WATCH.get(project) || null, set: (v) => { HOOK_WATCH.set(project, v); } },
         // (The skills' frontmatter hooks registered in this chat, kept between its messages; /clear empties them. And the skills
         // read again when a SessionStart hook says reloadSkills. 2026-11-27, coder-fmhooks.mjs.)

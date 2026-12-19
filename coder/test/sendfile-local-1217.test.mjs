@@ -365,7 +365,7 @@ test("SF8 the desktop app's list (desktop/sent-files.js): a path the chat did no
 test("SF wiring: the runner tells the desktop app over IPC, the app keeps it per chat, and the bridge has the four calls", () => {
   assert.match(src("container/coder-local.mjs"), /sent: \(chat, paths\) => \{ process\.send\(\{ type: "sent"/);
   assert.match(src("container/server.mjs"), /sentFiles: async \(paths\) => FILE_SENT\(project, paths\)/);
-  assert.match(src("desktop/local.js"), /m\.type === "sent" && typeof onSent === "function"\) \{ try \{ onSent\(\{ chat,/);
+  assert.match(src("desktop/local.js"), /m\.type === "sent" && typeof onSent === "function"(?: && !priv)?\) \{ try \{ onSent\(\{ chat,/);
   assert.match(src("desktop/main.js"), /onSent: \(o\) => sentFiles\(\)\.add\(o\.chat, o\.paths\)/);
   for (const ch of ["sent:read", "sent:open", "sent:show", "sent:check"]) {
     assert.match(src("desktop/main.js"), new RegExp('ipcMain\\.handle\\("' + ch + '", allowed\\('));

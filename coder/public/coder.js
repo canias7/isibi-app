@@ -374,7 +374,80 @@
       for (const id of ids.slice(0, 60)) ltCall(id, 'GET', '/state?reload=1&project=' + encodeURIComponent(id)).catch(() => null);
     }, 300);
   }
+  // ── PRIVATE CHATS (owner-approved, 2026-12-19; container/coder-private.mjs; the reference's CLAUDE_CODE_SKIP_PROMPT_HISTORY,
+  // "skip writing prompt history and session transcripts to disk") ──────────────────────────────────────────────────────
+  // Started with the new-chat screen's switch "Private: don't save this chat". It has no record on Coder's server: its record,
+  // steps and conversation are kept here, in this page's memory, and nowhere else. What the page would ask Coder's server for
+  // is answered from PRIV (privCall): its record, its saves, a rename, a delete; a close (archive or delete) forgets it and
+  // ends its runner, whose temporary folder goes with it. Only its turn's setup and its connectors' list go to the server,
+  // which keeps nothing of it. A page loaded again has none, so the desktop app ends any left (DESKTOP_LOCAL.dropPrivate).
+  const PRIVATE_CHAT = /^priv-[a-z0-9]{16}$/;
+  const isPrivateId = (id) => PRIVATE_CHAT.test(String(id || ''));
+  const isPrivate = (p) => !!(p && isPrivateId(p.id));
+  const PRIV = new Map();
+  const PRIVATE_NOTE = 'Not saved on this computer or on Go Farther’s servers. Messages still go to the AI to get answers.';
+  const PRIVATE_NOT_HERE = 'Not available in a private chat: nothing of it is kept.';
+  function newPrivateId() {
+    const a = new Uint8Array(16);
+    try { crypto.getRandomValues(a); } catch (er) { for (let i = 0; i < 16; i++) a[i] = Math.floor(Math.random() * 256); }
+    return 'priv-' + Array.from(a, (b) => (b % 36).toString(36)).join('');
+  }
+  /** A private chat's record, made on this page: as the server makes a local chat's (src/coder-local.mjs localChatMeta). */
+  function privateChatMeta(o) {
+    const folder = String(o.folder || ''), name = folder.split(/[\\/]/).filter(Boolean).pop() || folder;
+    return { id: newPrivateId(), name, repo: '', title: '', base: '', branch: '', turn: 0, saved: 0, status: 'idle', pr: null, at: Date.now(), noRepo: true, where: 'local', private: true, computer: String(o.computer || ''), computerId: String(o.computerId || ''), folder, mode: 'default', kind: o.kind === 'github' ? 'github' : 'folder', ...(o.env ? { envId: String(o.env) } : {}) };
+  }
+  /** A save of a private chat's turn, in memory: what the server's local-save does (src/coder-local.mjs saveLocalTurn, localTurnMeta). */
+  function privSave(c, b) {
+    const now = Date.now(), m = c.meta;
+    const evs = Array.isArray(b.events) ? b.events.filter((e) => e && typeof e === 'object' && typeof e.type === 'string') : [];
+    const firstT = typeof b.title === 'string' && b.title.trim() && !m.title ? b.title.trim().slice(0, 80) : m.title;
+    if (b.note === true && b.replace !== true) return m;
+    if (b.replace === true) c.events = evs.slice(-4000);
+    else if (!(b.again === true && b.saveId && c.saves.has(b.saveId))) c.events = c.events.concat(evs).slice(-4000);
+    if (b.partial === true && b.replace !== true) return (c.meta = { ...m, title: firstT, turnOpen: m.turnOpen || now, at: now });
+    if (b.saveId) { if (b.again === true && c.saves.has(b.saveId)) return m; c.saves.add(b.saveId); }
+    if (Array.isArray(b.messages)) c.messages = b.messages.filter((x) => x && typeof x === 'object').slice(-2000);
+    const clean = (t, n) => (typeof t === 'string' && t.trim() ? t.trim().replace(/\s+/g, ' ').slice(0, n) : '');
+    const hookT = clean(b.sessionTitle, 200), planT = hookT || m.titleCustom === true ? '' : clean(b.planTitle, 80);
+    const out = { ...m, title: firstT, ...(hookT ? { title: hookT, titleCustom: true } : planT ? { title: planT } : {}), turn: (Number(m.turn) || 0) + 1, status: 'idle', at: now };
+    if (b.context === null) out.context = null; else if (b.context && typeof b.context === 'object') out.context = b.context;
+    if (b.cleared === true) out.goal = null;
+    if (Number(b.turnAt) > 0) out.localTurnAt = Math.round(Number(b.turnAt));
+    if (b.cwd === null) delete out.cwd; else if (typeof b.cwd === 'string') out.cwd = b.cwd;
+    delete out.turnOpen;
+    return (c.meta = out);
+  }
+  /** A private chat closed (deleted or archived): forgotten here, its runner ended and its temporary folder deleted. */
+  function privForget(id) {
+    PRIV.delete(id);
+    if (DESKTOP_LOCAL) Promise.resolve().then(() => DESKTOP_LOCAL.stop({ chat: id })).catch(() => null);
+  }
+  /** What Coder's server would answer for a private chat, answered here; null for a call that is not one of a private chat's. */
+  function privCall(path, init) {
+    const m = /^\/projects\/([^/?]+)(?:\/([^/?]+))?(\?.*)?$/.exec(String(path || ''));
+    if (!m || !isPrivateId(decodeURIComponent(m[1]))) return null;
+    const id = decodeURIComponent(m[1]), act = m[2] || '', method = (init && init.method) || 'GET';
+    const c = PRIV.get(id);
+    // (Its turn's setup and its connectors' list are the account's: asked of the server, with the folder and computer its
+    // permission rules are kept for. The server keeps nothing of the chat.)
+    if (method === 'GET' && (act === 'local-setup' || act === 'connectors')) {
+      if (!c) return Promise.resolve({ status: 404, data: { error: 'This private chat is closed.' } });
+      return { pass: path + (m[3] ? '&' : '?') + 'pfolder=' + encodeURIComponent(c.meta.folder || '') + '&pcid=' + encodeURIComponent(c.meta.computerId || '') };
+    }
+    const ok = (data) => Promise.resolve({ status: 200, data: { ok: true, ...data } });
+    if (!c) return Promise.resolve({ status: 404, data: { error: 'This private chat is closed. Private chats are not kept.' } });
+    let b = {}; try { b = init && init.body ? JSON.parse(init.body) : {}; } catch (er) { b = {}; }
+    if (!act && method === 'GET') return ok({ project: c.meta, events: c.events, messages: c.messages, queue: [] });
+    if (!act && method === 'DELETE') { privForget(id); return ok({}); }
+    if (!act && method === 'POST' && typeof b.title === 'string') { c.meta = { ...c.meta, title: b.title.trim().slice(0, 80), titleCustom: true }; return ok({ project: c.meta }); }
+    if (act === 'local-save' && method === 'POST') return ok({ project: privSave(c, b) });
+    if (act === 'archive' && method === 'POST') { privForget(id); return ok({ project: { ...c.meta, archived: Date.now() } }); }
+    return Promise.resolve({ status: 409, data: { error: PRIVATE_NOT_HERE, local: true } });
+  }
   async function call(path, init, again, told) {
+    // (A PRIVATE CHAT's record, saves, rename and close are this page's: privCall.)
+    { const pv = privCall(path, init); if (pv && pv.pass) path = pv.pass; else if (pv) return pv; }
     // (A change saved to your plugins, connectors or skills: localAccountChanged, once it went through.)
     if (!told && init && init.method && init.method !== 'GET' && /^\/(plugins|owner-skills|connectors)(?:[/?]|$)/.test(String(path || ''))) {
       const r = await call(path, init, again, true);
@@ -514,7 +587,8 @@
     try { [r] = await Promise.all([call('/projects'), hereEnsure()]); } finally { S.refreshingProjects = false; }
     if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.projects)) return;
     const mine = onlyHere(r.data.projects), fresh = new Map(mine.map((x) => [x.id, x]));
-    S.projects = S.projects.filter((x) => fresh.has(x.id) || x.removing).map((x) => {
+    // (A private chat is never on the server's list: kept while this page holds it. PRIV.)
+    S.projects = S.projects.filter((x) => fresh.has(x.id) || x.removing || (isPrivateId(x.id) && PRIV.has(x.id))).map((x) => {
       const f = fresh.get(x.id);
       if (!f) return x;
       // (The open chat's own state is the page's, which follows it live.)
@@ -584,6 +658,9 @@
     // the sidebar, cancels the chat this load would open; the list is still drawn.)
     const nav0 = S.navSeq || 0;
     S.phase = 'loading'; draw();
+    // (PRIVATE CHATS LEFT FROM BEFORE, 2026-12-19: this page held them in memory, so after a reload they are gone; their
+    // runners are ended and their temporary folders deleted. Split view's second pane shares the first one's chats.)
+    if (DESKTOP_LOCAL && !PANE && typeof DESKTOP_LOCAL.dropPrivate === 'function') Promise.resolve().then(() => DESKTOP_LOCAL.dropPrivate()).catch(() => null);
     const g = await call('/github');
     if (g.status === 404) { S.phase = 'off'; return draw(); }
     if (g.status === 403) { S.phase = 'error'; S.error = 'Coder is not open to this account yet.'; return draw(); }
@@ -1711,7 +1788,7 @@
   }
 
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
-  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '', kind: m.kind || '', folder: m.folder || '' } : {}), empty: emptyOf(m) });
+  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.private ? { private: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '', kind: m.kind || '', folder: m.folder || '' } : {}), empty: emptyOf(m) });
   // A CHAT JOINS RECENTS AS ITS FIRST MESSAGE IS SENT (2026-12-11), titled from that message unless it already has a title.
   // A SHORT TITLE, NOT THE PROMPT CUT OFF (live test 2026-12-12: "Read the README, tell me in on…"). No model call: the
   // message's first clause, its pasted texts and polite openings left out, at most about 40 characters on a word's end.
@@ -7134,6 +7211,7 @@
       '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>Changes apply to new chats</span><button type="button" class="cd-btn-2" id="cdEnvCardEdit">Edit environment</button></div></div>' : '';
     return '<span class="cd-envp-wrap"><button type="button" class="cd-envpill" id="cdEnvPill" aria-haspopup="dialog" aria-expanded="' + !!S.envCard + '" title="Environment: ' + esc(e.name) + (e.description ? ' · ' + esc(e.description) : '') + '">' + MONITOR_IC + '<span class="cd-ell">' + esc(e.name) + '</span></button>' + card + '</span>';
   }
+  const LOCK_IC = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   // A LOCAL CHAT IN A FOLDER KEPT AS READ ONLY (owner, 2026-12-19; desktop/folders.js readOnly, container/coder-readonly.mjs).
   const chatReadOnly = (p) => !!(p && p.where === 'local' && localHere(p) && ((S.local && S.local.folders) || []).some((f) => f && f.path === p.folder && f.readOnly && !f.trusted));
   const RO_IC = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -7174,7 +7252,8 @@
         ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"><span class="cd-title-hint" aria-hidden="true">Enter to save · Esc to cancel</span></span>'
         : '<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" title="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>') +
         // SHARE, AN ICON BUTTON right after the chat's name (owner, 2026-12-11): opens the same Share chat window the menu's Share did.
-        (S.renaming ? '' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" title="Share">' + SHARE_IC + '</button>') +
+        // (A PRIVATE CHAT, 2026-12-19: a small "Private" chip where Share is; it can't be shared.)
+        (S.renaming ? '' : isPrivate(p) ? '<span class="cd-priv-chip" id="cdPrivChip" title="' + esc(PRIVATE_NOTE) + '">' + LOCK_IC + 'Private</span>' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" title="Share">' + SHARE_IC + '</button>') +
         // READ ONLY (owner, 2026-12-19): a small grey label by the name, the environment pill's look; a click explains it and
         // offers "Trust this folder".
         roPillHTML(p) +
@@ -7195,7 +7274,7 @@
       '<span class="cd-head-sp" aria-hidden="true"></span>' +
       envPillHTML(p) +
       // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
-      (p && DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<label class="cd-rc-sw-wrap" title="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
+      (p && DESKTOP_REMOTE && p.where === 'local' && localHere(p) && !isPrivate(p) ? '<label class="cd-rc-sw-wrap" title="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
     '</div>' +
@@ -7301,7 +7380,7 @@
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
         // (THE ROW'S ⋯ MENU, owner 2026-12-11: Rename, Pin or Unpin, a line, then Delete in red, which asks first. No Archive in it
         // and no × on the row: Delete lives only here. Chats archived before stay readable under "Archived (N)".)
-        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button><button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button><div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
+        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button>' + (isPrivateId(x.id) ? '' : '<button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button>') + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
       '</div>';
     // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
@@ -7428,6 +7507,8 @@
   // Archive or unarchive: only the chat's mark changes, on the server; nothing is deleted, and a failure leaves it as it was.
   async function archiveChat(id, archived) {
     S.rowMenu = '';
+    // (A PRIVATE CHAT IS NOT KEPT, 2026-12-19: archiving it closes it, as deleting does: gone from the list, its runner ended.)
+    if (isPrivateId(id) && archived) { privForget(id); ltDrop(id); S.projects = (S.projects || []).filter((p) => p.id !== id); drawSide(); if (S.project && S.project.id === id) return showPicker('new'); return draw(); }
     const r = await call('/projects/' + encodeURIComponent(id) + '/archive', { method: 'POST', body: JSON.stringify({ archived }) });
     if (r.status !== 200 || !r.data || r.data.ok !== true) { S.error = (r.data && r.data.error) || 'The chat could not be ' + (archived ? 'archived' : 'unarchived') + '.'; drawSide(); return draw(); }
     // (ARCHIVE SYNCS BOTH WAYS, Remote Control 2026-12-10: an archived chat leaves the phone's list at once, no dead entry.)
@@ -12333,6 +12414,8 @@
           localSwitchHTML('cdNlPlan', nlm, 'Manual', LOCAL_PLAN_TIP) +
         '</div>' +
       '</div>' +
+      // PRIVATE: DON'T SAVE THIS CHAT (owner-approved, 2026-12-19): a switch, off by default, for this new chat only.
+      '<label class="cd-nl-private"><input type="checkbox" class="cd-switch" role="switch" id="cdNlPrivate"' + (S.nlPrivate ? ' checked' : '') + '><span><b>Private: don’t save this chat</b><small>' + esc(PRIVATE_NOTE) + '</small></span></label>' +
       '<p class="cd-local-conn">' + (L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
       (L.error ? '<p class="cd-errline" role="alert" id="cdNlErr">' + esc(L.error) + '</p>' : '') +
     '</div>' + envDialogHTML();
@@ -12396,7 +12479,9 @@
     // (The box's pictures and files go with this first message: opening the new chat would file them as another box's.)
     const carry = { pics: S.pics || [], attach: S.attach || [] };
     const pick0 = { pick: S.local.pick, pickRepo: S.local.pickRepo, pickBranch: S.local.pickBranch }, draftOf0 = S.draftOf || null;
-    await startLocalChat({ env: env ? env.id : '' });
+    await startLocalChat({ env: env ? env.id : '', private: !!S.nlPrivate });
+    // (The Private switch is off again for the next new chat: it is chosen for each chat.)
+    if (S.project && S.project.where === 'local') S.nlPrivate = false;
     if (S.project && S.project.where === 'local') { S.pics = carry.pics; S.attach = carry.attach; }
     // (The message was typed on the new-chat screen: opening the new chat filed it as the draft of the chat that was open
     // before, where it then waited in the box. It is this new chat's first message, and nobody's draft.)
@@ -12579,7 +12664,10 @@
       const a = await authPair();
       const si = await DESKTOP_LOCAL.signin(a).catch(() => null);
       if (!si || !si.ok) { L.error = 'The desktop app could not be signed in for Local. Sign in again and retry.'; return; }
-      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: L.pickRepo ? 'github' : 'folder', ...(how && how.env ? { env: how.env } : {}) }) });
+      // (A PRIVATE CHAT, 2026-12-19: its record is made here and kept in this page's memory only; nothing is sent to the server.)
+      const priv = !!(how && how.private);
+      if (priv) { const meta = privateChatMeta({ folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: L.pickRepo ? 'github' : 'folder', env: how && how.env }); PRIV.set(meta.id, { meta, events: [], messages: [], saves: new Set() }); }
+      const r = priv ? { status: 200, data: { ok: true, project: [...PRIV.values()].pop().meta } } : await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: L.pickRepo ? 'github' : 'folder', ...(how && how.env ? { env: how.env } : {}) }) });
       if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
       L.info.computerId = L.info.computerId || si.computerId;
       S.local.pick = '';
@@ -12590,7 +12678,7 @@
       // (In the list now, as a cloud chat is once its repository is picked; shown in Recents from its first message. 2026-12-03:
       // it showed only after a reload, refreshProjects being for GitHub-connected pages.)
       S.projects = [entryOf(r.data.project), ...(S.projects || []).filter((x) => x.id !== r.data.project.id)];
-      refreshProjects().catch(() => {});
+      if (!priv) refreshProjects().catch(() => {});
       return openProject(r.data.project.id);
     } finally { S.localStarting = false; draw(); }
   }
@@ -14360,6 +14448,8 @@
   /** Turn a chat's Remote Control on (true) or off. The first time, the explainer card asks first; Esc counts as no. */
   async function rcToggle(id, want, name) {
     if (GLOOPY || !DESKTOP_REMOTE || !id) return false;
+    // (A private chat never goes to the phone: Remote Control would send its steps to Coder's server. 2026-12-19.)
+    if (want && isPrivateId(id)) { note('Remote Control is not available in a private chat: nothing of it leaves this computer except what goes to the AI.'); return false; }
     if (!RC.loaded) await rcLoad();
     if (!want) {
       await DESKTOP_REMOTE.disconnect({ chat: id }).catch(() => null);
@@ -14564,7 +14654,8 @@
     const p = (S.projects || []).find((x) => x.id === id) || (open ? S.project : {}) || {};
     return { chat: id, title: String(p.title || p.name || 'Untitled chat').slice(0, 120), status, open, folder: p.folder || '', card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
   }
-  const vmChats = () => (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived);
+  // (Never a private chat, 2026-12-19: the voice keeps chat titles and picks on this computer.)
+  const vmChats = () => (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived && !isPrivateId(x.id));
   /** Every 2 seconds: the chats' states that changed and the right side's settings, to the app (no cards on the voice's screen: it asks out loud). */
   function vmWatch() {
     if (!DESKTOP_VOICE || GLOOPY) return;
@@ -14731,14 +14822,14 @@
     if (op === 'profileReload') { if (window.gfProfile) await window.gfProfile.load(true).catch(() => null); return { ok: true }; }
     if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
     if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
-    if (op === 'list') return { chats: vmChats().map((x) => vmState(x.id)), open: S.project && S.project.where === 'local' ? S.project.id : '' };
+    if (op === 'list') return { chats: vmChats().map((x) => vmState(x.id)), open: S.project && S.project.where === 'local' && !isPrivate(S.project) ? S.project.id : '' };
     if (op === 'start') return vmStart(a);
     // (The sidebar's "Voice chat in progress" on the picked chat, or none.)
     if (op === 'target') { VM.voiceChat = String(a.chat || ''); drawSide(); return { ok: true }; }
     const id = String(a.chat || '');
     if (op === 'pickOf') return vmPickOf(id);
     if (op === 'history') return vmHistory(id);
-    if (!vmChats().some((x) => x.id === id) && !(S.project && S.project.id === id)) return { error: 'That chat isn’t on this computer.' };
+    if (isPrivateId(id) || (!vmChats().some((x) => x.id === id) && !(S.project && S.project.id === id))) return { error: 'That chat isn’t on this computer.' };
     const open = S.project && S.project.id === id && S.project.where === 'local';
     if (op === 'read') return vmRead(id, a.whole === true, { wait: a.wait === true, voiceText: typeof a.voiceText === 'string' ? a.voiceText : '' });
     if (op === 'send') {
@@ -17114,6 +17205,8 @@
     // (Three options since 2026-12-07: Manual, Plan (on or off, as before), Auto.)
     // (The mode dropdown, 2026-12-11: the button opens the menu; a row picks Plan or Auto.)
     on('#cdNlPlan', 'click', (e) => { e.stopPropagation(); S.mddOpen = S.mddOpen === 'cdNlPlan' ? '' : 'cdNlPlan'; draw(); });
+    // (THE PRIVATE SWITCH, 2026-12-19: on for the next chat started from this screen only.)
+    on('#cdNlPrivate', 'change', (e) => { S.nlPrivate = !!e.currentTarget.checked; draw(); const b = S.root && S.root.querySelector('#cdNlPrivate'); if (b) b.focus(); });
     on('[data-mdd="cdNlPlan"]', 'click', (e) => {
       e.stopPropagation(); const sw = e.currentTarget.dataset.sw; S.nlPlan = sw === 'plan'; S.nlMode = sw === 'plan' ? '' : sw; S.nlAuto = false; S.mddOpen = '';
       S.nlPicked = true; // (the owner's pick: it outranks the repository's defaultMode, 2026-12-08)

@@ -283,6 +283,7 @@ import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
 import { localChatMeta, saveLocalTurn, localTurnMeta, LOCAL_REFUSED, livesOn } from "./coder-local.mjs";
+import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
 import { handlePluginRoutes, sharedGuide, ownerSkills, ownerPluginParts, readCardStates, autoUpdatePlugins, feedbackOff } from "./coder-plugins.mjs";
@@ -2266,8 +2267,15 @@ export async function handleCoder(request, env, ctx, deps) {
   const id = parts[1];
   if (!PROJECT_ID.test(id)) return json({ error: "bad project" }, 400);
   const metaKey = keyOf(uid, id, "meta.json");
+  // A PRIVATE CHAT (2026-12-19, container/coder-private.mjs): no record here, ever. Only what it needs from the account is
+  // answered, from a record made for this request alone (the folder and computer the page names, for its permission rules):
+  // its turn's setup (local-setup) and its connectors' list. Anything else, a save included, is refused and writes nothing.
+  if (isPrivateChat(id)) {
+    const okPrivate = request.method === "GET" && (parts[2] === "local-setup" || parts[2] === "connectors") && parts.length === 3;
+    if (!okPrivate) return json({ error: PRIVATE_NOT_KEPT, private: true }, 409);
+  }
   // (`let`: a message's start reads the chat again as it goes, 2026-11-13; nothing else changes it.)
-  let meta = await getJson(bucket, metaKey, null);
+  let meta = isPrivateChat(id) ? privateMeta(id, { folder: url.searchParams.get("pfolder") || "", computerId: url.searchParams.get("pcid") || "" }) : await getJson(bucket, metaKey, null);
   if (!meta) return json({ error: "no such project" }, 404);
   // GLOOPY'S MACHINE (2026-11-12): its own size, suspended when idle so it is back in under a second (2026-11-12).
   const box = () => deps.container(uid + "-" + id, isGloopy(meta) ? { gloopy: true } : undefined);
