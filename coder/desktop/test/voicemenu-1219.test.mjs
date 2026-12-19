@@ -90,3 +90,39 @@ test("VM2 a soft shade from the left edge behind the menu, shown with the bubble
   assert.match(h, /body\.on \.darkl\{opacity:1\}/);
   assert.match(h, /<div class="darkl"><\/div>/);
 });
+
+test("VM3 the eye hides everything but itself (wave and shades too); dragged, it stays where it's left (kept for next time); a click without dragging brings everything back (owner, 2026-12-19)", { skip: !pw && "playwright not installed" }, async () => {
+  const { chromium } = require(pw);
+  let b;
+  try { b = await chromium.launch(); } catch { return; }
+  try {
+    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    await p.addInitScript(fakes);
+    await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
+    await p.waitForFunction(() => !!window.VoiceOverlay);
+    const pick = { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium", "high"] }] };
+    await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Tabs test" } }), pick);
+    await p.click("[data-rail=eye]");
+    const hidden = (sel) => p.evaluate((sel) => getComputedStyle(document.querySelector(sel)).visibility === "hidden", sel);
+    for (const sel of [".stage", ".dark", ".darkl", "#right", "#cp"]) assert.equal(await hidden(sel), true, sel + " hidden");
+    assert.equal(await p.locator("[data-rail=voice]").isVisible(), false);
+    assert.equal(await p.locator("[data-rail=eye]").isVisible(), true);
+    // Drag it.
+    const e = await p.locator("[data-rail=eye]").boundingBox();
+    await p.mouse.move(e.x + 20, e.y + 20); await p.mouse.down(); await p.mouse.move(600, 300, { steps: 8 }); await p.mouse.move(900, 200, { steps: 8 }); await p.mouse.up();
+    const at = await p.locator("[data-rail=eye]").boundingBox();
+    assert.ok(Math.abs(at.x + 20 - 900) <= 3 && Math.abs(at.y + 20 - 200) <= 3, "moved under the pointer: " + JSON.stringify(at));
+    assert.equal(await p.evaluate(() => document.body.classList.contains("hid")), true, "a drag isn't a click: still hidden");
+    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem("gf-voice-eye")));
+    assert.ok(kept && Math.abs(kept.x - at.x) <= 2 && Math.abs(kept.y - at.y) <= 2, "kept for next time: " + JSON.stringify(kept));
+    // A click brings everything back, the menu in its place.
+    await p.click("[data-rail=eye]");
+    assert.equal(await p.evaluate(() => document.body.classList.contains("hid")), false);
+    assert.equal(await p.locator("[data-rail=voice]").isVisible(), true);
+    assert.ok((await p.locator("#rail").boundingBox()).x < 40, "the menu back at the left");
+    // Hidden again: the eye where it was left.
+    await p.click("[data-rail=eye]");
+    const again = await p.locator("[data-rail=eye]").boundingBox();
+    assert.ok(Math.abs(again.x - at.x) <= 1 && Math.abs(again.y - at.y) <= 1, "where it was left");
+  } finally { await b.close(); }
+});

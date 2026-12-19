@@ -110,6 +110,38 @@
       railBtn("eye", S.hide ? EYE_OFF : EYE, S.hide ? "Show the controls" : "Hide the controls", false, " eye") +
       "</div>" + railPanel(vm);
   }
+  // THE EYE, MOVED (owner, 2026-12-19): while everything is hidden the eye can be dragged anywhere; where it was left is kept on
+  // this computer for next time. A press that doesn't move is a click (show everything again).
+  const EYE_KEY = "gf-voice-eye";
+  let eyePos = (() => { try { const v = JSON.parse(localStorage.getItem(EYE_KEY) || "null"); return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? v : null; } catch (e) { return null; } })();
+  const clampEye = (x, y) => ({ x: Math.max(4, Math.min(window.innerWidth - 48, Math.round(x))), y: Math.max(4, Math.min(window.innerHeight - 48, Math.round(y))) });
+  function placeEye() {
+    const r = $("rail"); if (!r) return;
+    if (S.hide && eyePos) { const c = clampEye(eyePos.x, eyePos.y); r.style.left = c.x + "px"; r.style.top = c.y + "px"; r.style.transform = "none"; }
+    else { r.style.left = ""; r.style.top = ""; r.style.transform = ""; }
+  }
+  let eyeDrag = null, eyeMoved = false;
+  document.addEventListener("pointerdown", (e) => {
+    const b = e.target && e.target.closest && e.target.closest('[data-rail="eye"]');
+    if (!b || !S.hide || e.button !== 0) return;
+    const rr = $("rail").getBoundingClientRect();
+    eyeDrag = { dx: e.clientX - rr.left, dy: e.clientY - rr.top, sx: e.clientX, sy: e.clientY, id: e.pointerId };
+    eyeMoved = false;
+    try { b.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!eyeDrag || e.pointerId !== eyeDrag.id) return;
+    if (!eyeMoved && Math.hypot(e.clientX - eyeDrag.sx, e.clientY - eyeDrag.sy) < 4) return;
+    eyeMoved = true; document.body.classList.add("dragging");
+    eyePos = clampEye(e.clientX - eyeDrag.dx, e.clientY - eyeDrag.dy); placeEye();
+  });
+  const eyeUp = (e) => {
+    if (!eyeDrag || (e && e.pointerId !== eyeDrag.id)) return;
+    eyeDrag = null; document.body.classList.remove("dragging");
+    if (eyeMoved && eyePos) { try { localStorage.setItem(EYE_KEY, JSON.stringify(eyePos)); } catch (er) { /* not kept */ } }
+  };
+  document.addEventListener("pointerup", eyeUp);
+  document.addEventListener("pointercancel", eyeUp);
   /** "Talking in", its menu and the needs-you line: above the chat's own controls, at the bottom right. */
   function placeTop() {
     const r = $("right") && $("right").getBoundingClientRect();
@@ -154,6 +186,7 @@
       wrap("mode", pill("mode", esc(MODE_NAME[S.pick.mode] || "Manual") + " " + CH));
     document.body.classList.toggle("tr", !!S.transcript);
     document.body.classList.toggle("hid", !!S.hide);
+    placeEye();
     $("note").textContent = S.note || "";
     drawPicker();
   }
@@ -594,7 +627,7 @@
   // ── CLICKS ──
   let hit = false;
   document.addEventListener("mousemove", (e) => {
-    const over = !!(e.target && e.target.closest && e.target.closest("[data-hit], .pop, .rp"));
+    const over = !!eyeDrag || !!(e.target && e.target.closest && e.target.closest("[data-hit], .pop, .rp"));
     if (over !== hit) { hit = over; if (app) app.interactive(over); }
   });
   document.addEventListener("keydown", (e) => {
@@ -637,6 +670,7 @@
       if (RAIL_PANELS.has(id)) { S.pin = S.pin === id ? "" : id; S.hov = S.pin ? "" : id; S.menu = ""; drawControls(); return; }
       if (id === "transcript") { S.transcript = !S.transcript; S.menu = ""; drawControls(); drawTranscript(); return; }
       if (id === "mute") { setMuted(!S.muted); drawControls(); return; }
+      if (id === "eye" && eyeMoved) { eyeMoved = false; return; } // (that was a drag, not a click)
       if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.menu = ""; drawControls(); return; }
       if (id === "screen") { S.screen = !S.screen; S.menu = ""; drawControls(); if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, S.screen) } }); return; }
     }
