@@ -1,7 +1,7 @@
 // CLAUDE CODE'S CHECKS ON A COMMAND, BEFORE AND AFTER IT RUNS (tool 4, bash; the owner, 2026-11-09: "do all of those and
 // double check again against the claude code docs pls"). Each is read from Claude Code's docs and from Claude Code 2.1.319
 // itself (its words, tried for real on 2026-11-09), on the command as coder-shell.mjs reads it.
-import { deviceDriveMsys } from "./coder-winpath.mjs";
+import { deviceDriveMsys, driveMsys, sameWinName, winCriticalMsys } from "./coder-winpath.mjs";
 import { posix } from "node:path";
 import { lstatSync, readlinkSync, statSync, readdirSync } from "node:fs";
 import { parseShell, unwrapped, leadWords, topTexts, basename } from "./coder-shell.mjs";
@@ -395,25 +395,17 @@ function variableRmWhy({ prog, words, at, inSubst = false, reparsed = false, der
  */
 export function drivePath(p) {
   const s = String(p ?? "");
-  let m = /^([A-Za-z]):(?:[\\/]+(.*))?$/s.exec(s);
-  if (m) return posix.normalize("/" + m[1].toLowerCase() + "/" + String(m[2] || "").replace(/\\/g, "/")).replace(/(.)\/$/, "$1");
-  m = /^\/(?:cygdrive\/)?([A-Za-z])(?:\/(.*))?$/s.exec(s);
+  const d = driveMsys(s);
+  if (d) return d;
+  const m = /^\/(?:cygdrive\/)?([A-Za-z])(?:\/(.*))?$/s.exec(s);
   if (m) return posix.normalize("/" + m[1].toLowerCase() + "/" + String(m[2] || "")).replace(/(.)\/$/, "$1");
   return "";
-}
-/** Whether two names of one folder level are the same on Windows: letters in any case, or an 8.3 short name (`PROGRA~1`, `DEV~1`) for the long one. */
-function sameWinName(a, b) {
-  if (a.toLowerCase() === b.toLowerCase()) return true;
-  const short = (x, long) => { const m = /^([^~.]{1,6})~[0-9]+(?:\.[^.]{0,3})?$/.exec(x); return !!m && long.replace(/[\s.]/g, "").toUpperCase().startsWith(m[1].toUpperCase()) && long.toUpperCase() !== x.toUpperCase(); };
-  return short(a, b) || short(b, a);
 }
 /** Whether drive path `inner` is `outer` or inside it, by Windows' way of naming (sameWinName for each level). */
 function winWithin(inner, outer) {
   const i = inner.split("/").filter(Boolean), o = outer.split("/").filter(Boolean);
   return o.length <= i.length && o.every((x, k) => sameWinName(x, i[k]));
 }
-/** The folders on a Windows drive whose removal is a critical one, as levels below the drive. */
-const WIN_CRITICAL = [["windows"], ["windows", "system32"], ["program files"], ["program files (x86)"], ["programdata"], ["users"], ["users", "public"]];
 
 /**
  * Why this command is a dangerous removal ("" when it is not). `cwd`: where the command starts. `home`: the AI's home.
@@ -586,7 +578,7 @@ function targetDanger(a, { c, prog = "rm", words = [a], recursive, here, hereKno
   // folders are critical: Windows, Program Files, ProgramData, Users.)
   const onDrive = /^\/[a-z](\/|$)/.test(target);
   const holds = (outer) => (onDrive && /^\/[a-z](\/|$)/.test(outer) ? winWithin(outer, target) : outer === target || outer.startsWith(target + "/"));
-  if (onDrive && WIN_CRITICAL.some((c) => { const t = target.split("/").filter(Boolean).slice(1); return t.length === c.length && c.every((x, k) => sameWinName(x, t[k])); })) return say(raw, SYSTEM_WHY, prog);
+  if (onDrive && winCriticalMsys(target)) return say(raw, SYSTEM_WHY, prog);
   // (macOS's /private/etc, /private/var, /private/tmp and /private/home: /etc, /var, /tmp and /home there. Claude Code 2.1.113.)
   if (/^\/private\/(etc|var|tmp|home)$/.test(target)) return say(raw, SYSTEM_WHY, prog);
   if (holds(homeDir)) return say(raw, SYSTEM_WHY, prog);

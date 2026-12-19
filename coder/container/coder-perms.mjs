@@ -14,7 +14,7 @@
 // arguments, commands with a list of safe options each (git log, grep, sed …), and a few exact ones; an unquoted glob is
 // allowed only for the commands whose every option only reads.
 import { psRuleMatches, psExactRule, psAllParts } from "./coder-ps.mjs";
-import { winPathKind, deviceDriveMsys } from "./coder-winpath.mjs";
+import { winPathKind, deviceDriveMsys, driveMsys, winCriticalMsys } from "./coder-winpath.mjs";
 import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psWriteTargets, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
 import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers } from "./coder-shell.mjs";
 import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, anchorOf, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
@@ -586,6 +586,10 @@ function fullPath(word, cwd) {
 }
 /** A full path with its `.` and `..` worked out and no trailing slash (a `..` at the top stays there, as for the shell). */
 function normalPath(p) {
+  // (An absolute Windows drive path, `C:\Windows\x` or `C:/Windows/x`, joined after the folder a command runs in, is that place
+  // on the drive in Git Bash's spelling, /c/Windows/x, never a name inside the working folder: Claude Code reads it so.
+  // coder-winpath.mjs driveMsys. 2026-12-19.)
+  { const m = /(?:^|\/)((?:[\\/]{2}[?.][\\/]|\\\?\?[\\/])?[A-Za-z]:(?:[\\/][^]*)?)$/.exec(String(p)); const d = m ? driveMsys(m[1]) : ""; if (d) p = d; }
   const out = [];
   for (const seg of String(p).split("/")) {
     if (!seg || seg === ".") continue;
@@ -3799,6 +3803,9 @@ export function psRemovals(p, pieces = [], { pathAbs = () => null, cwd = "", hom
     for (const t0 of psPathArgs(c)) {
       // (A device-prefixed drive path, \\?\C:\x or \??\C:\x, is that drive's path, /c/x: coder-winpath.mjs, 2026-12-19.)
       const t1 = String(t0).replace(/^['"]|['"]$/g, ""), t = deviceDriveMsys(t1) || t1, b = bare(t).replace(/\\/g, "/");
+      // (A drive's root or one of its system folders, `C:\`, `C:\Windows`, `C:\PROGRA~1`, in any spelling: Claude Code 2.1.84.
+      // coder-winpath.mjs winCriticalMsys. 2026-12-19.)
+      if (winCriticalMsys(driveMsys(t1) || (/^\/[a-z](\/|$)/i.test(b) ? b : ""))) { out.deny = psRemovalDenied(t0); return out; }
       if (b === "*" || /\/\*$/.test(b)) { out.deny = psRemovalDenied(t0); return out; }
       for (const v of new Set([known(t).replace(/\\/g, "/"), b])) { if (v && system(pathAbs(v))) { out.deny = psRemovalDenied(t0); return out; } }
       if (!out.ask && psRecurse(c) && cwd) { const abs = pathAbs(b || "."); if (abs && (abs === cwd || cwd.startsWith(abs.endsWith("/") ? abs : abs + "/"))) out.ask = psRemovalWorkdir(t0); }

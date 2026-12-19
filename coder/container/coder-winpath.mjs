@@ -46,3 +46,32 @@ export function deviceDriveMsys(p) {
   const rest = k.path.slice(2).replace(/\\/g, "/").replace(/^\/*/, "");
   return "/" + k.path[0].toLowerCase() + (rest ? "/" + rest : "");
 }
+/**
+ * A DRIVE PATH IN GIT BASH'S SPELLING (2026-12-19): `C:\Users\x`, `C:/Users/x`, `C:` and the device-prefixed forms
+ * (`\\?\C:\x`) as `/c/Users/x`, the drive letter made small; "" for any other path. Claude Code reads an absolute drive path
+ * as that place on the drive, never as a name inside the working folder.
+ */
+export function driveMsys(p) {
+  const s = plainWinPath(String(p ?? "").trim());
+  const m = /^([A-Za-z]):(?:[\\/]+(.*))?$/s.exec(s);
+  if (!m) return "";
+  const parts = [];
+  for (const seg of String(m[2] || "").split(/[\\/]+/)) { if (!seg || seg === ".") continue; if (seg === "..") parts.pop(); else parts.push(seg); }
+  return "/" + m[1].toLowerCase() + (parts.length ? "/" + parts.join("/") : "");
+}
+/** Whether two names of one folder level are the same on Windows: letters in any case, or an 8.3 short name (`PROGRA~1`, `DEV~1`) for the long one. */
+export function sameWinName(a, b) {
+  if (String(a).toLowerCase() === String(b).toLowerCase()) return true;
+  const short = (x, long) => { const m = /^([^~.]{1,6})~[0-9]+(?:\.[^.]{0,3})?$/.exec(x); return !!m && long.replace(/[\s.]/g, "").toUpperCase().startsWith(m[1].toUpperCase()) && long.toUpperCase() !== x.toUpperCase(); };
+  return short(String(a), String(b)) || short(String(b), String(a));
+}
+/** The folders on a Windows drive whose removal is a critical one, as levels below the drive (Claude Code 2.1.84: "`C:\`, `C:\Windows`, etc."). */
+export const WIN_CRITICAL = [["windows"], ["windows", "system32"], ["program files"], ["program files (x86)"], ["programdata"], ["users"], ["users", "public"]];
+/** Whether a Git Bash drive path (`/c/…`) is the drive itself or one of its system folders, in any spelling (case, 8.3 names). */
+export function winCriticalMsys(p) {
+  const s = String(p ?? "").replace(/\/+$/, "");
+  if (!/^\/[a-z](\/|$)/i.test(s)) return false;
+  const t = s.split("/").filter(Boolean).slice(1);
+  if (!t.length) return true;
+  return WIN_CRITICAL.some((c) => t.length === c.length && c.every((x, k) => sameWinName(x, t[k])));
+}

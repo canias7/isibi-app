@@ -48,7 +48,10 @@ Each was tried first by running Coder's real check, then fixed the way Claude Co
 6. **Windows spellings.** `/C/Users/Dev`, `/c/USERS/dev`, the short name `DEV~1`, `PROGRA~1`, `/c/Windows`, `C:/Windows`,
    `C:\Windows` and `C:/` were not caught; nor was the home folder when Windows gives it as `C:\Users\dev`. Now each is read
    the way Git Bash reads it, letters in any case and short names included, and Windows, Program Files, ProgramData and Users
-   count as system folders. (2.1.84, 2.1.292, 2.1.296.)
+   count as system folders. (2.1.84, 2.1.292, 2.1.296.) Also: in a command, `C:\Windows\x` was read as a file inside the
+   project, so `cat 'C:\Windows\x'` ran without asking in Manual and `echo > 'C:\Windows\x'` in Accept edits; now a drive path
+   is that place on the drive, outside the project, and asks. PowerShell's `Remove-Item C:\Windows` (or `C:\`, `C:\PROGRA~1`) is
+   now refused like `rm -rf /`.
 7. **Auto sets aside more broad allow rules:** `Bash(npm@10 run *)`, `pnpm exec`, `yarn exec`, `bun exec`, `npm x`, and
    wildcard rules on a Windows backslash path such as `Bash(C:\tools\x.exe *)`. Kept, as Claude Code keeps them:
    `PowerShell(.\scripts\build.ps1 *)` (Claude Code put these back), `uvx` and `pipx run` (not on its list). (2.1.327.)

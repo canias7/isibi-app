@@ -155,3 +155,29 @@ test("hidden formatting and tag characters are taken out of the person's prompt;
   assert.match(page, /sendTyped\(input, e\.ctrlKey \|\| e\.metaKey/);
   assert.match(page, /Hidden characters were taken out of this command/);
 });
+
+// ── 6b. an absolute drive path in Bash is that place on the drive; PowerShell's Remove-Item of a drive's system folder ──────
+test("Windows: an absolute drive path in a command is read as that place on the drive, outside the working folder", async () => {
+  const { driveMsys, winCriticalMsys } = await import("../container/coder-winpath.mjs");
+  assert.equal(driveMsys("C:\\Windows\\x"), "/c/Windows/x");
+  assert.equal(driveMsys("\\\\?\\C:\\Windows"), "/c/Windows");
+  assert.equal(driveMsys("C:"), "/c");
+  assert.equal(driveMsys("notes.txt"), "");
+  for (const p of ["/c", "/c/Windows", "/c/PROGRA~1", "/c/program files (x86)", "/d/ProgramData"]) assert.equal(winCriticalMsys(p), true, p);
+  for (const p of ["/c/Windows/Temp", "/c/Users/dev", "/home"]) assert.equal(winCriticalMsys(p), false, p);
+  const gb = { cwd: "/c/Users/dev/proj", workdirs: ["/c/Users/dev/proj"], home: "/c/Users/dev", platform: "win32", rules: {} };
+  for (const c of ["cat 'C:\\Windows\\x'", "cat C:/Windows/x"]) assert.equal(bashDecision(c, { ...gb, mode: "default" }).verdict, "ask", c);
+  for (const c of ["echo hi > 'C:\\Windows\\x'", "echo hi > C:/Windows/x"]) assert.equal(bashDecision(c, { ...gb, mode: "acceptEdits" }).verdict, "ask", c);
+  // A drive path inside the working folder, and short paths, as before.
+  assert.equal(bashDecision("cat 'C:\\Users\\dev\\proj\\x.txt'", { ...gb, mode: "default" }).verdict, "allow");
+  assert.equal(bashDecision("cat x.txt", { ...gb, mode: "default" }).verdict, "allow");
+  assert.equal(bashDecision("echo hi > out.txt", { ...gb, mode: "acceptEdits" }).verdict, "allow");
+});
+test("Windows: Remove-Item of a drive or its system folders, in any spelling, is refused as a critical removal", async () => {
+  const { psRemovals } = await import("../container/coder-perms.mjs");
+  const cwd = "/c/Users/dev/proj";
+  const pathAbs = (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); return t ? path.posix.resolve(cwd, t) : null; };
+  const rmv = (t) => psRemovals(null, [t], { pathAbs, cwd, home: "/c/Users/dev" });
+  for (const t of ["Remove-Item C:\\Windows -Recurse", "Remove-Item C:\\PROGRA~1 -Recurse", "Remove-Item C:\\ -Recurse", "Remove-Item \\\\?\\C:\\Windows -Recurse", "Remove-Item /c/ProgramData -Recurse"]) assert.ok(rmv(t).deny, t);
+  for (const t of ["Remove-Item C:\\Users\\dev\\proj\\build -Recurse", "Remove-Item C:\\Windows\\Temp\\x -Recurse"]) assert.equal(rmv(t).deny, "", t);
+});
