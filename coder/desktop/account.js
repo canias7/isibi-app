@@ -34,7 +34,7 @@ function fromWorker(d, name) {
  * makeAccount({ server, file, fs, safeStorage, fetchFn, now, onChange }):
  *   server   "https://gofarther.dev" (no trailing slash)
  *   file     where the encrypted session is kept (userData/account.bin)
- *   onChange called with "in", "out" or "renewed" when the session changes
+ *   onChange called with "in", "out", "renewed" or "deleted" (the account was deleted: signed out too) when the session changes
  */
 function makeAccount({ server, file, fs, safeStorage, fetchFn, now = () => Date.now(), random = (n) => crypto.randomBytes(n), onChange = () => {} }) {
   const base = String(server || "").replace(/\/+$/, "");
@@ -193,8 +193,24 @@ function makeAccount({ server, file, fs, safeStorage, fetchFn, now = () => Date.
     return false;
   }
 
+  /**
+   * DELETE THE ACCOUNT (owner, 2026-12-19; Profile → Delete account, with DELETE typed): Coder's Worker deletes everything it
+   * keeps for this account and ends all its sessions (coder/src/coder-account-delete.mjs). Then this computer forgets the
+   * session at once, as a sign-out does ("deleted": the card says so). Files and chat folders on this computer stay.
+   * → { ok } or { error }.
+   */
+  async function deleteAccount(confirm) {
+    if (!session) return { error: "Sign in first.", signin: true };
+    if (confirm !== "DELETE") return { error: "Type DELETE to confirm." };
+    const d = await call("/api/coder/account/delete", { confirm: "DELETE" });
+    if (!d || d.error || d.ok !== true) return { error: (d && d.error) || "The account could not be deleted. Try again." };
+    pending = null; oauth = null;
+    set(null, "deleted");
+    return { ok: true };
+  }
+
   return {
-    sendCode, resend, back, verify, oauthStart, oauthCancel, oauthWaiting, oauthClaim, refresh, accessToken, call, loadName, signOut,
+    sendCode, resend, back, verify, oauthStart, oauthCancel, oauthWaiting, oauthClaim, refresh, accessToken, call, loadName, signOut, deleteAccount,
     signedIn: () => !!session,
     pendingEmail: () => (pending ? pending.email : ""),
     /** For the voice view: who is signed in, never a token. */

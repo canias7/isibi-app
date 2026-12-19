@@ -9,6 +9,30 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Delete your own account, from Profile
+
+A person can now delete their own account in the app, the way Claude's account settings do. In the voice view's Profile
+there is a soft-red **Delete account** tab under Sign out. It opens a small box: "Delete your account? This removes your
+chats, settings, memory, connectors and plugins from Go Farther. Files on your computer aren't touched. This can't be
+undone." The red Delete button only works once DELETE is typed; Cancel closes it. Afterwards the app signs out everywhere,
+Coder's window closes, and the sign-in card comes back with "Your account was deleted." Screenshots were shown in the chat.
+
+What gets deleted: everything our server keeps for that one account, using the same list as the "delete accounts" button
+(now shared in one file, `coder/src/coder-account-scope.mjs`): its own folder (chats, settings, memory, connectors and
+their sign-ins, plugins, profile and photo, desktop sign-ins), its records in our shared folders, its shared-chat links and
+its feedback. A list several people share (a repository's list of followers) only loses that person's entry. Kept: our
+app-wide settings, the voice samples and everyone else's data; files on the person's computer are never touched. All the
+account's sessions end, and its desktop sign-ins stop working.
+
+The sign-in account itself (in Supabase) is not deleted yet, because our server doesn't have Supabase's admin key. Instead
+the account is marked deleted (a small mark with only its id), and that mark refuses its calls, a new email code, Google or
+GitHub sign-in and renewals. The "delete accounts" button keeps these marks. To have the sign-in account deleted too, the
+server needs Supabase's service-role key as a secret called SUPABASE_SERVICE_KEY (the code already uses it when it's there).
+
+Also: the Privacy page now says you can delete your account yourself from Profile, Delete account, or email us; its date
+is 2026-12-19. The users' guide says the same. Tests: `coder/test/account-delete-1219.test.mjs` (a fake bucket with two
+accounts: only the right one's data goes) and `coder/desktop/test/delacct-1219.test.mjs`. Nothing was deployed.
+
 ## 2026-12-19: A fuller Privacy page, kept for later (your words: "No rn, note it for the future")
 
 The Privacy page doesn't yet name xAI, mention the voice or screen control, or say how long things are kept and

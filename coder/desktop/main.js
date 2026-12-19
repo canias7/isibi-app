@@ -809,6 +809,9 @@ const account = () => accountCtl || (accountCtl = makeAccount({ server: HOME, fi
 function accountChanged(kind) {
   try { if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send("account:changed", account().pageSession()); } catch { /* gone */ }
   if (kind === "out") { coderSignedOut(); toVoice("voice:account", account().view()); }
+  // (THE ACCOUNT WAS DELETED, 2026-12-19: signed out everywhere, Coder's window goes, and the card says so. Files and chat
+  //  folders on this computer are left alone.)
+  if (kind === "deleted") { coderSignedOut(); toVoice("voice:account", { ...account().view(), deleted: true }); }
 }
 /** Signed in by the card: the voice view is told, with the one greeting (by first name when known), and Coder opens. */
 async function accountIn() {
@@ -831,6 +834,8 @@ ipcMain.handle("account:verify", accountOnly(signsIn((o) => account().verify(Str
 ipcMain.handle("account:oauth", accountOnly((o) => { const r = account().oauthStart(String(o.provider || "")); if (r.url) { shell.openExternal(r.url); return { ok: true, waiting: true, provider: r.provider }; } return r; }));
 ipcMain.handle("account:cancel", accountOnly(() => account().oauthCancel()));
 ipcMain.handle("account:signOut", accountOnly(() => account().signOut()));
+// (Profile → Delete account, with DELETE typed: account.js deleteAccount, then the same as signing out. 2026-12-19.)
+ipcMain.handle("account:delete", accountOnly((o) => account().deleteAccount(String(o.confirm || "").slice(0, 20))));
 // (The card's small print: the Terms and the Privacy Policy, in the computer's browser.)
 ipcMain.on("account:legal", (e, which) => { if (fromVoice(e) && (which === "terms" || which === "privacy")) shell.openExternal(HOME + which); });
 // (Typing in the card: the voice view takes the keyboard. It is shown without taking it, so the person's other apps keep it.)
