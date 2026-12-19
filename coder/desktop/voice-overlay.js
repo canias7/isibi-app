@@ -267,13 +267,14 @@
     const t = app ? await app.token(S.history, resume).catch(() => null) : null;
     W.connecting = false;
     if (!S.open) { W.line.dropped(); return; }
-    if (!t || !t.token) { W.line.dropped(); say((t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
+    if (!t || !t.token) { W.line.lost(); say(!navigator.onLine ? L.NET_LOST : (t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
     // (RESUMPTION: within 30 minutes of the last talk, xAI's own copy of it goes on; the app's summary isn't needed.)
     // (The server's limit for one connection, maxSeconds: the line closes within it. 2026-12-18.)
     W.line.setMax(Number(t.maxSeconds) > 0 ? Number(t.maxSeconds) * 1000 : 0);
     const ws = new WebSocket(L.lineUrl(t.url, resume ? S.conv : null), ["xai-client-secret." + t.token]);
     W.ws = ws;
     ws.onopen = () => {
+      W.heardBy = 0; W.wasTalking = false;
       const news = S.reports.splice(0);
       // (The context comes with the token: the status board, memory notes, past talks, the talk so far kept short.)
       if (Array.isArray(t.terms)) S.terms = t.terms;
@@ -290,7 +291,7 @@
       for (const x of S.force.splice(0)) sendForce(x);
       for (const c of A.pre.take()) W.send({ type: "input_audio_buffer.append", audio: c });
       // (CODER'S REPORT, RETOLD: the newest news as material for the voice to say in its own words, never read out.)
-      if (news.length && !A.vad.talking()) W.ask({ type: "response.create", response: { instructions: L.retell(news[news.length - 1]) } });
+      if (news.length && !A.vad.talking()) askRetell(news[news.length - 1]);
       say("");
     };
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } onEvent(m); };
@@ -300,6 +301,7 @@
   function hangUp() { const ws = W.ws; W.ws = null; W.ready = false; W.idle.disconnected(); S.aiBusy = false; try { if (ws) ws.close(); } catch (e) { /* closed */ } }
   async function onEvent(m) {
     const t = String((m && m.type) || "");
+    if (t && t !== "ping") W.heardBy = 0; // (the line is alive)
     if (S.conv) S.conv.at = Date.now();
     if (t === "conversation.created") { const id = String((m.conversation && m.conversation.id) || ""); if (id && (!S.conv || S.conv.id !== id)) S.conv = { id, at: Date.now(), seeded: W.seeded || "" }; return; }
     if (t === "response.output_audio.delta" || t === "response.audio.delta") {
@@ -314,6 +316,7 @@
       S.aiBusy = true; S.askAt = 0; S.callsInResponse = false; S.dropAnon = false;
       S.resp = String((m.response && m.response.id) || "");
       // (The response xAI makes for a force_message line we just sent: that line is said in full, never cut.)
+      if (S.retellCard !== undefined) { S.respCard = S.retellCard && S.resp ? { resp: S.resp, ...S.retellCard } : null; S.retellCard = undefined; }
       if (S.forceNext > 0) { S.forceNext--; if (S.resp) S.forcedResp.add(S.resp); }
       // (Right after xAI's idle timer fired while no check-in may come: this answer is that check-in, cancelled.)
       else if (S.cancelIdle > 0) { S.cancelIdle = 0; if (S.resp) { S.dropResp.add(S.resp); W.send({ type: "response.cancel", response_id: S.resp }); } }
@@ -357,7 +360,7 @@
     if (t === "response.function_call_arguments.done") {
       S.calls++; S.callsInResponse = true;
       // (stop_updates is the overlay's own: no more progress lines for this task.)
-      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, m.arguments || "{}").catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
+      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}")).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
       remember("tool", m.name + " " + String(out).slice(0, 160));
       // (Coder now works on what the voice sent it: no check-in until its report comes back, and the progress clock starts.)
       if (BUSY_TOOLS.has(m.name) && !/"error"\s*:/.test(String(out))) { S.coderBusy = true; S.progN = 0; P.start(Date.now()); }
@@ -367,6 +370,10 @@
       // ("When several calls occur, return all outputs before sending response.create.")
       if (!S.calls && !S.aiBusy) { S.callsInResponse = false; W.ask({ type: "response.create" }); }
       return;
+    }
+    if (t === "response.done") {
+      const rd = m.response || {};
+      if (S.respCard && rd.id === S.respCard.resp) { if (rd.status === "completed") S.heardCard = { chat: S.respCard.chat, pid: S.respCard.pid }; S.respCard = null; }
     }
     if (t === "response.done") { S.aiBusy = false; S.rearmOff = true; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; W.ask({ type: "response.create" }); } return; }
     // (Cancelling an answer xAI had already finished, or a cut it doesn't need, isn't a problem for the person.)
@@ -412,12 +419,24 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { if (app) app.saveHistory(S.history).catch(() => {}); }, 800);
   }
+  /** The line went dead: dropped, and the person told; talking connects again (and carries on the same talk). */
+  function lineLost() {
+    const ws = W.ws;
+    W.ws = null; W.ready = false; W.heardBy = 0; W.wasTalking = false; W.line.lost(); W.idle.disconnected(); S.aiBusy = false;
+    try { if (ws) ws.close(); } catch (e) { /* gone */ }
+    say(L.NET_LOST);
+  }
   function sendForce(text) { S.forceNext++; W.send(L.forceMessage(text)); }
 
   // Every 200 ms: connect when the person talks, hang up after the quiet time (longer while the voice may still check in,
   // AFTER_CHECKIN_MS once it did), and keep xAI's idle timer on only when a check-in may come.
   setInterval(() => {
     const busy = S.aiBusy || playing() || S.calls > 0 || W.connecting;
+    // (A DEAD LINE: the person stopped talking and xAI sent nothing back but pings within HEARD_MS.)
+    const talkNow = A.vad.talking() && !S.muted;
+    if (W.ready && W.wasTalking && !talkNow && !W.heardBy) W.heardBy = Date.now() + L.HEARD_MS;
+    W.wasTalking = W.ready && talkNow;
+    if (W.ready && W.heardBy && Date.now() > W.heardBy) lineLost();
     if (W.ready) {
       if (A.vad.talking() && !busy) W.idle.spoke();
       // (xAI re-arms its idle timer after every answer: while the voice may not check in, "off" is said again after each answer
@@ -426,7 +445,7 @@
       if (u) { W.send(u); S.rearmOff = false; }
       else if (S.rearmOff && !askHeld() && !S.aiBusy) { S.rearmOff = false; if (!mayCheckIn()) W.send(L.idleUpdate(null)); }
       // (News that came while the voice was busy, said now that it is quiet.)
-      if (S.reports.length && !busy && !A.vad.talking() && !askHeld()) { const news = S.reports.splice(0); W.ask({ type: "response.create", response: { instructions: L.retell(news[news.length - 1]) } }); }
+      if (S.reports.length && !busy && !A.vad.talking() && !askHeld()) { const news = S.reports.splice(0); askRetell(news[news.length - 1]); }
     }
     // (SPOKEN PROGRESS: due, and nobody is speaking: what Coder is doing now, in a short line.)
     if (S.open && P.due({ now: Date.now(), busy: A.vad.talking() || busy || S.force.length > 0 || S.reports.length > 0 })) progressUpdate();
@@ -456,8 +475,22 @@
     S.coderBusy = false; P.stop(); // (the picked chat answered, asks or failed: the person is the one awaited now)
     // (CODER'S REPORT, RETOLD, owner 2026-12-17: "talking naturally like summarizing". The report goes to the voice as
     // material in clear markers, L.retell; the voice says what happened in a sentence or three, the result first.)
-    if (W.ready && !S.aiBusy && !S.calls && !askHeld()) { W.ask({ type: "response.create", response: { instructions: L.retell(r) } }); return; }
+    if (W.ready && !S.aiBusy && !S.calls && !askHeld()) { askRetell(r); return; }
     S.reports.push(r); // (the line connects for it: an answer, approval or problem is retold, and the person can answer by voice)
+  }
+  // ONLY THE QUESTION THE PERSON HEARD (audit + live test 2026-12-18: the person answered alpha.txt on the card, Coder asked
+  // about beta.txt, and a "yes" said before the voice told of it allowed beta). A waiting step counts as heard once the voice
+  // has said its question to the end; the voice's answer_approval and approve_plan carry that step's id, and the page refuses
+  // any other.
+  function withHeard(name, argsText) {
+    if (name !== "answer_approval" && name !== "approve_plan") return argsText;
+    let a = {}; try { a = JSON.parse(argsText) || {}; } catch (e) { a = {}; }
+    const h = S.heardCard && S.heardCard.chat === S.target.chat ? S.heardCard.pid : "";
+    return JSON.stringify({ ...a, pid: h || "unheard" });
+  }
+  function askRetell(r) {
+    S.retellCard = r && r.kind === "needs" && r.card && r.card.pid ? { chat: String(r.chat || S.target.chat), pid: String(r.card.pid) } : null;
+    W.ask({ type: "response.create", response: { instructions: L.retell(r) } });
   }
   function say(text) { S.note = String(text || ""); $("note").textContent = S.note; }
   // ANOTHER CHAT NEEDS THE PERSON: the line above the bubble, and said once, exactly, with force_message (cheap, no answer).

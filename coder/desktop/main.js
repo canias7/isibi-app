@@ -682,7 +682,8 @@ ipcMain.handle("voice:token", voiceOnly(async (o) => {
   if (!voiceOpen) return VOICE_CLOSED;
   const t = await voicePage.ask("session", { model: voiceSet().get().voiceModel });
   if (!voiceOpen) return VOICE_CLOSED;
-  if (!t || !t.token) return t || { error: "Open Go Farther and sign in to use voice mode." };
+  // (No internet, 2026-12-18: said as such, not as a sign-in problem.)
+  if (!t || !t.token) { let online = true; try { online = require("electron").net.isOnline(); } catch { /* unknown */ } return online ? t || { error: "Open Go Farther and sign in to use voice mode." } : { error: VL.NET_LOST }; }
   return { ...t, context: voiceContext(Array.isArray(o.history) ? o.history : voiceTx().get(), { resume: o.resume === true }), terms: voiceTerms() };
 }));
 ipcMain.handle("voice:tool", voiceOnly((o) => (voiceOpen ? voiceTools.run(String(o.name || ""), String(o.args || "{}")) : JSON.stringify(VOICE_CLOSED))));

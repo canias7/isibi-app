@@ -55,7 +55,7 @@ test("VF-4 the overlay holds the idle update after a response.create, until the 
 
 test("VF-5 a report that comes while the voice is busy is kept and said once it is quiet", () => {
   const o = read("voice-overlay.js");
-  assert.match(o, /if \(W\.ready && !S\.aiBusy && !S\.calls && !askHeld\(\)\) \{ W\.ask\(\{ type: "response\.create", response: \{ instructions: L\.retell\(r\) \} \}\); return; \}\s*\n\s*S\.reports\.push\(r\);/);
+  assert.match(o, /if \(W\.ready && !S\.aiBusy && !S\.calls && !askHeld\(\)\) \{ askRetell\(r\); return; \}\s*\n\s*S\.reports\.push\(r\);/);
   assert.match(o, /if \(S\.reports\.length && !busy && !A\.vad\.talking\(\) && !askHeld\(\)\) \{ const news = S\.reports\.splice\(0\);/);
 });
 
@@ -127,4 +127,39 @@ test("VF-tag Grok Voice's stray <ignore_this/> never reaches the Transcript or t
   assert.equal(L.plainSpeech("Got it. <ignore_this/>"), "Got it.");
   assert.equal(L.plainSpeech("Use a <br/> here"), "Use a here".replace("a here", "a here"));
   assert.equal(L.plainSpeech("2 < 3 and 5 > 4"), "2 < 3 and 5 > 4", "plain comparisons stay");
+});
+
+test("VF-net a dead line is noticed and said; offline says the internet, not the sign-in; a lost line waits for talking (live test 2026-12-18)", () => {
+  const L = require("../voice-logic.js");
+  assert.equal(L.HEARD_MS, 8000);
+  assert.equal(L.NET_LOST, "Connection problem. Check your internet.");
+  // Always connected: after a lost line, it doesn't connect again by itself (no internet: no asking every moment) ...
+  const line = L.makeLine({ alwaysConnected: true });
+  assert.equal(line.step({ now: 0 }), "connect");
+  line.lost();
+  assert.equal(line.step({ now: 200 }), null);
+  assert.equal(line.step({ now: 60_000 }), null);
+  // ... and talking connects again.
+  assert.equal(line.step({ now: 60_200, talking: true }), "connect");
+  const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
+  assert.match(o, /if \(t && t !== "ping"\) W\.heardBy = 0;/, "anything from xAI but a ping says the line is alive");
+  assert.match(o, /if \(W\.ready && W\.wasTalking && !talkNow && !W\.heardBy\) W\.heardBy = Date\.now\(\) \+ L\.HEARD_MS;/);
+  assert.match(o, /if \(W\.ready && W\.heardBy && Date\.now\(\) > W\.heardBy\) lineLost\(\);/);
+  assert.match(o, /function lineLost\(\) \{[\s\S]{0,300}W\.line\.lost\(\);[\s\S]{0,200}say\(L\.NET_LOST\);/);
+  assert.match(o, /W\.line\.lost\(\); say\(!navigator\.onLine \? L\.NET_LOST :/);
+  const m = readFileSync(join(here, "..", "main.js"), "utf8");
+  assert.match(m, /net\.isOnline\(\); \} catch \{ \/\* unknown \*\/ \} return online \? t \|\| \{ error: "Open Go Farther and sign in to use voice mode\." \} : \{ error: VL\.NET_LOST \};/);
+});
+
+test("VF-heard a spoken yes answers only the step whose question the voice said to the end (audit + live test 2026-12-18: a yes meant for alpha.txt allowed beta.txt)", () => {
+  const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
+  assert.match(o, /S\.retellCard = r && r\.kind === "needs" && r\.card && r\.card\.pid \?/);
+  assert.match(o, /if \(rd\.status === "completed"\) S\.heardCard = \{ chat: S\.respCard\.chat, pid: S\.respCard\.pid \};/, "heard only when said to the end");
+  assert.match(o, /app\.tool\(m\.name, withHeard\(m\.name, m\.arguments \|\| "\{\}"\)\)/);
+  assert.match(o, /return JSON\.stringify\(\{ \.\.\.a, pid: h \|\| "unheard" \}\);/, "the model can't choose the step: the overlay sets it");
+  assert.equal((o.match(/askRetell\(/g) || []).length, 4, "every retell goes through askRetell (3 calls + its definition)");
+  const c = readFileSync(join(here, "..", "..", "public", "coder.js"), "utf8");
+  assert.match(c, /if \(pid === 'unheard'\) return \{ error: 'The person hasn’t heard this question yet\./);
+  assert.match(c, /const c = pid \? cards\.find\(\(x\) => x\.pid === pid\) : cards\[0\];\n\s+if \(!c\) return \{ error: 'That question was already answered\./);
+  assert.match(c, /a\.accept === true \? '' : String\(a\.note \|\| ''\)\.slice\(0, 2000\), String\(a\.pid \|\| ''\)\);/, "a plan by voice too");
 });
