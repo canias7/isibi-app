@@ -1,12 +1,15 @@
 // COMPUTER CONTROL (owner, 2026-12-17; docs/future-changes.md "Computer control", the approved plan).
-// Coder's chats and the voice command center can see the screen and use the mouse and keyboard in the person's apps.
-// It is the last resort: connectors first, then commands, then the Browser pane for websites; this for native apps and
-// things nothing else reaches (the agent's instructions say so: container/coder-computer.mjs).
+// The voice can see the screen and use the mouse and keyboard in the person's apps. (Since 2026-12-19 the voice only, the owner:
+// "Computer use (the screen) belongs to the voice only": Coder's chats have no screen tools, and main.js refuses a chat's step.
+// The holders below are "voice", and other names only in the tests and the real-screen drivers.)
+// It is the last resort: the chats first (connectors, commands, the Browser pane); this for native apps and things nothing
+// else reaches (the voice's instructions say so).
 //
 // This file is the logic, with no Electron in it (so the tests can run it):
-//   - The setting (Settings, General, "Computer control"): None (the default: off), Limited (a list of apps, one per line;
-//     those are used freely, any other app asks first) or Full (any app). A blocked list (password managers, banking apps,
-//     Keychain Access) stays blocked in Limited and Full unless the person removes them. Kept with the account's settings
+//   - The setting (App access): None (off), Limited (the default since 2026-12-19: a list of apps; those are used freely, any
+//     other app asks first) or Full (any app). Exactly one is always set: anything else reads as Limited. A blocked list
+//     (password managers, banking, payment, investing and crypto apps, Keychain Access) stays blocked in Limited and Full
+//     unless the person removes them. Kept with the account's settings
 //     (src/coder-routes.mjs prefs.computer); the page hands it to this app, which keeps a copy and enforces it.
 //   - The Limited question, "Coder wants to use Excel. Allow?": Allow once (until that chat's turn ends, or the voice bubble
 //     closes; it asks again next time) or Always in this chat (no more asking about that app in that chat), or Deny. Neither
@@ -43,7 +46,17 @@ const TYPE_ASK_APPS = Object.freeze(["Windows Explorer", "File Explorer", "explo
  * Limited list names them. The menu bar is called "the menu bar".
  */
 const SYSTEM_PARTS = Object.freeze(["Window Server", "Dock", "Control Center", "ControlCenter", "SystemUIServer", "Notification Center", "NotificationCenter", "Spotlight"]);
-const DEFAULT_BLOCKED = Object.freeze(["1Password", "Bitwarden", "LastPass", "Dashlane", "KeePassXC", "Keychain Access", "Passwords", "Credential Manager", "PayPal", "Venmo", "Cash App", "Chase", "Bank of America", "Wells Fargo", "Capital One", "Revolut", "Monzo"]);
+const DEFAULT_BLOCKED_V1 = Object.freeze(["1Password", "Bitwarden", "LastPass", "Dashlane", "KeePassXC", "Keychain Access", "Passwords", "Credential Manager", "PayPal", "Venmo", "Cash App", "Chase", "Bank of America", "Wells Fargo", "Capital One", "Revolut", "Monzo"]);
+/** INVESTING, TRADING AND CRYPTO APPS (owner, 2026-12-19: "password managers, banking, payment, investing and crypto apps"). */
+const BLOCKED_ADDED_V2 = Object.freeze(["Robinhood", "Coinbase", "Kraken", "Binance", "eToro", "Webull", "Interactive Brokers", "IBKR", "Trader Workstation", "Fidelity", "Schwab", "E*TRADE", "TD Ameritrade", "thinkorswim", "Ledger Live", "Exodus", "MetaMask"]);
+const DEFAULT_BLOCKED = Object.freeze([...DEFAULT_BLOCKED_V1, ...BLOCKED_ADDED_V2]);
+/**
+ * WHICH DEFAULTS A SAVED SETTING HAS SEEN (`v`): a blocked list saved before version 2 gets BLOCKED_ADDED_V2 added once (the
+ * ones it lacks); from then on it is kept as saved, so an app the person removed later isn't added again.
+ */
+const DEFAULTS_VERSION = 2;
+/** The default mode for someone who never chose (and for anything that isn't one of MODES). */
+const DEFAULT_MODE = "limited";
 const MAX_APPS = 100;
 const APP_NAME_MAX = 80;
 /** A frame of the feed fits inside this, aspect kept, never larger than the screen (the reference's 3456x2234 → about 1372x887). */
@@ -70,21 +83,44 @@ function cleanApps(list) {
   }
   return out;
 }
-/** The setting, checked: { mode, apps, blocked }. A missing blocked list is the default one; an empty one stays empty. */
+/**
+ * The setting, checked: { mode, apps, blocked, v }. Exactly one mode: none, limited or full (anything else is Limited). A missing
+ * blocked list is the default one; an empty one stays empty (the person removed them all).
+ */
 function cleanSettings(o) {
   const s = o && typeof o === "object" ? o : {};
-  return { mode: MODES.includes(s.mode) ? s.mode : "none", apps: cleanApps(s.apps), blocked: Array.isArray(s.blocked) ? cleanApps(s.blocked) : [...DEFAULT_BLOCKED] };
+  return { mode: MODES.includes(s.mode) ? s.mode : DEFAULT_MODE, apps: cleanApps(s.apps), blocked: Array.isArray(s.blocked) ? cleanApps(s.blocked) : [...DEFAULT_BLOCKED], v: DEFAULTS_VERSION };
+}
+/**
+ * A SAVED SETTING FROM BEFORE DEFAULTS_VERSION (a file written by an older app, or the account's copy from an older page): its
+ * blocked list gets the newer defaults it lacks, once (BLOCKED_ADDED_V2). One with `v` 2 or more is kept as it is, so an app
+ * the person removed after that isn't added back. → the setting, checked.
+ */
+function migrateSettings(o) {
+  const s = o && typeof o === "object" ? o : {};
+  if (!Array.isArray(s.blocked) || Number(s.v) >= DEFAULTS_VERSION) return cleanSettings(s);
+  return cleanSettings({ ...s, blocked: [...s.blocked, ...BLOCKED_ADDED_V2] });
 }
 /** This computer's copy of the setting (userData/computer.json), as the page last gave it. */
 function makeSettingsStore(file, fsx = fs) {
   let cur = null;
-  const read = () => { if (cur) return cur; try { cur = cleanSettings(JSON.parse(fsx.readFileSync(file, "utf8"))); } catch { cur = cleanSettings({}); } return cur; };
+  const write = () => { try { fsx.mkdirSync(path.dirname(file), { recursive: true }); fsx.writeFileSync(file, JSON.stringify(cur)); } catch { /* this run only */ } };
+  const read = () => {
+    if (cur) return cur;
+    let saved = null;
+    try { saved = JSON.parse(fsx.readFileSync(file, "utf8")); } catch { saved = null; }
+    cur = migrateSettings(saved);
+    // (A file saved before DEFAULTS_VERSION: its newer defaults added once, and written back so they are added only this once.)
+    if (saved && typeof saved === "object" && !(Number(saved.v) >= DEFAULTS_VERSION)) write();
+    return cur;
+  };
   return {
     get: () => ({ ...read(), apps: [...read().apps], blocked: [...read().blocked] }),
     set(v) {
-      cur = cleanSettings(v);
-      try { fsx.mkdirSync(path.dirname(file), { recursive: true }); fsx.writeFileSync(file, JSON.stringify(cur)); } catch { /* this run only */ }
-      return { ...cur };
+      // (What the page hands over is the account's copy: from an older page it is migrated the same way.)
+      cur = migrateSettings(v);
+      write();
+      return { ...cur, apps: [...cur.apps], blocked: [...cur.blocked] };
     },
   };
 }
@@ -381,7 +417,7 @@ function typedCheck(text, r) {
 }
 
 // ── THE TOOLS' NAMES ──
-/** The chat's tools (container/coder-computer.mjs has their definitions); the voice's copies have a 2 (the naming rule). */
+/** The steps' own names (a chat's tools once, gone from the chats since 2026-12-19); the voice's tools are these with a 2. */
 // (No screenshot tool: the screen is seen through the feed, computer-feed.js; look waits for it to change. Owner, 2026-12-17.)
 const CHAT_TOOL_NAMES = Object.freeze(["look", "list_elements", "click", "double_click", "right_click", "type", "key", "scroll", "drag", "open_app", "show_on_screen"]);
 /**
@@ -393,4 +429,4 @@ const ACTING_STEPS = Object.freeze(["click", "double_click", "right_click", "typ
 const VOICE_EXTRA = Object.freeze(["resume_computer"]);
 const base = (n) => String(n || "").replace(/2$/, "");
 
-module.exports = { MODES, ACTING_STEPS, SHELL_APPS, TYPE_ASK_APPS, SYSTEM_PARTS, isShell, typeAsks, isSystemPart, appNames, returnSends, keyRefused, appNameRefused, DEFAULT_BLOCKED, MAX_APPS, SHOT_MAX_W, SHOT_MAX_H, IDLE_MS, WAIT_MS, RISKY_PAUSE_MS, ESC_GAP_MS, cleanApp, cleanApps, cleanSettings, makeSettingsStore, words, appMatches, namesOf, shownName, decide, makeGrants, makeLine, makeTakeover, makeEscTwice, riskyStep, shotSize, toScreen, toShot, rectToShot, parseKeys, typedCheck, FIELD_SHOWN_MAX, CHAT_TOOL_NAMES, VOICE_EXTRA, base };
+module.exports = { MODES, DEFAULT_MODE, DEFAULTS_VERSION, DEFAULT_BLOCKED_V1, BLOCKED_ADDED_V2, ACTING_STEPS, SHELL_APPS, TYPE_ASK_APPS, SYSTEM_PARTS, isShell, typeAsks, isSystemPart, appNames, returnSends, keyRefused, appNameRefused, DEFAULT_BLOCKED, MAX_APPS, SHOT_MAX_W, SHOT_MAX_H, IDLE_MS, WAIT_MS, RISKY_PAUSE_MS, ESC_GAP_MS, cleanApp, cleanApps, cleanSettings, migrateSettings, makeSettingsStore, words, appMatches, namesOf, shownName, decide, makeGrants, makeLine, makeTakeover, makeEscTwice, riskyStep, shotSize, toScreen, toShot, rectToShot, parseKeys, typedCheck, FIELD_SHOWN_MAX, CHAT_TOOL_NAMES, VOICE_EXTRA, base };

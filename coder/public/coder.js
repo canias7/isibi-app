@@ -10094,7 +10094,8 @@
     if (e.tool === 'browser_access') return [[e.scope === 'once' ? 'yes' : e.keep ? 'forever' : 'always', 'Allow'], ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
     // (COMPUTER CONTROL'S LIMITED QUESTION, owner 2026-12-17: "Coder wants to use Excel. Allow?" Both allows are for this chat
-    // only and never change the Limited list: Allow once lasts until this turn ends.)
+    // only and never change the Limited list: Allow once lasts until this turn ends. Since 2026-12-19 a chat never uses the
+    // screen, so no new card of this kind comes: kept only so older chats' cards still read right in their history.)
     if (e.tool === 'computer_app') return e.shell ? [['yes', 'Allow this step'], ['no', 'Deny']] : [['yes', 'Allow once'], ['always', 'Always in this chat'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
     if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
@@ -14542,22 +14543,27 @@
   const cuApps = (t) => [...new Set(String(t || '').split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 100);
   /** The account's computer setting, handed to the desktop app (on load and after each change). */
   function cuPush(c) { if (DESKTOP_COMPUTER && c && typeof c === 'object') DESKTOP_COMPUTER.save(c).then((v) => { CU.st = v; }, () => {}); }
+  // (Changed in the voice view's Screen control panel, 2026-12-19: kept with the account too, so the next load hands it back.)
+  if (DESKTOP_COMPUTER && typeof DESKTOP_COMPUTER.onChanged === 'function') DESKTOP_COMPUTER.onChanged((v) => {
+    if (GLOOPY || !v || typeof v !== 'object') return;
+    call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { computer: { mode: v.mode, apps: Array.isArray(v.apps) ? v.apps : [], blocked: Array.isArray(v.blocked) ? v.blocked : [], v: v.v } } }) }).catch(() => {});
+  });
   function compSetHTML(prefs) {
     if (GLOOPY || !DESKTOP_COMPUTER) return '';
-    const c = prefs.computer || { mode: 'none', apps: [], blocked: [] };
+    const c = prefs.computer || { mode: 'limited', apps: [], blocked: [] };
     const st = CU.st || {};
-    const help = c.mode === 'limited' ? 'One app per line. Coder uses these freely; any other app asks first (“Coder wants to use Excel. Allow?”). Coder tries connectors, commands and the Browser pane first.'
-      : c.mode === 'full' ? 'Coder may use any app except the blocked ones. It tries connectors, commands and the Browser pane first.'
-      : 'Coder can’t see your screen or use your mouse and keyboard.';
+    const help = c.mode === 'limited' ? 'One app per line. Voice mode uses these freely; any other app asks first (“Coder wants to use Excel. Allow?”).'
+      : c.mode === 'full' ? 'Voice mode may use any app except the blocked ones.'
+      : 'Voice mode can’t see your screen or use your mouse and keyboard.';
     const perm = (on, title, text, which) => '<div class="cd-set-row cd-cu-perm"><span><b>' + title + '</b><br>' + text + '</span>' + (on ? '<span class="cd-cu-ok">On</span>' : '<button type="button" class="cd-set-link" data-cu-open="' + which + '">Open System Settings</button>') + '</div>';
     return '<div class="cd-set-head" id="cdSetCu">Computer control</div>' +
-      '<p class="cd-set-fact">Lets Coder’s chats and voice mode see your screen and use your mouse and keyboard in your apps, one chat at a time. A glowing border shows while it works; move the mouse to take over, press Esc twice to stop.</p>' +
+      '<p class="cd-set-fact">Lets voice mode see your screen and use your mouse and keyboard in your apps. Coder’s chats never use the screen. A glowing border shows while it works; move the mouse to take over, press Esc twice to stop.</p>' +
       '<div class="cd-envnet-seg cd-cu-seg" role="radiogroup" aria-label="Computer control" id="cdSetCuMode">' + ['full', 'limited', 'none'].map((m) => '<button type="button" role="radio" aria-checked="' + (c.mode === m) + '" class="cd-envnet-opt' + (c.mode === m ? ' is-cur' : '') + '" data-cu-mode="' + m + '">' + CU_LABEL[m] + '</button>').join('') + '</div>' +
       (c.mode === 'limited' ? '<textarea id="cdSetCuApps" class="cd-envdlg-vars cd-envnet-sites cd-cu-apps" rows="4" spellcheck="false" autocomplete="off" aria-label="Apps, one per line" placeholder="Excel&#10;Notes">' + esc(CU.appsDraft != null ? CU.appsDraft : (c.apps || []).join('\n')) + '</textarea>' : '') +
       '<p class="cd-set-fact" id="cdSetCuHelp">' + esc(help) + '</p>' +
       (c.mode !== 'none' && st.platform === 'darwin' ? perm(st.access === true, 'Accessibility', 'Lets Coder click, type and scroll.', 'access') + perm(st.screen === 'granted', 'Screen Recording', 'Lets Coder see what’s on your screen.', 'screen') : '') +
       (c.mode !== 'none' && st.supported === false ? '<p class="cd-set-fact">Computer control works on Mac and Windows.</p>' : '') +
-      '<div class="cd-set-row cd-cu-blk"><span><b>Blocked apps</b><br>Never used, in Limited or Full: password managers, banking apps and Keychain Access to start with. Remove one to allow it.</span></div>' +
+      '<div class="cd-set-row cd-cu-blk"><span><b>Blocked apps</b><br>Never used, in Limited or Full: password managers, banking, payment, investing and crypto apps, and Keychain Access to start with. Remove one to allow it.</span></div>' +
       '<div class="cd-cu-list" id="cdSetCuBlocked">' + (c.blocked || []).map((b) => '<span class="cd-cu-chip">' + esc(b) + '<button type="button" class="cd-cu-x" data-cu-unblock="' + esc(b) + '" aria-label="Remove ' + esc(b) + '" title="Remove">×</button></span>').join('') +
         '<span class="cd-cu-add"><input type="text" id="cdSetCuAdd" placeholder="App name" aria-label="App to block" autocomplete="off" value="' + esc(CU.add) + '"><button type="button" class="cd-set-link" id="cdSetCuAddBtn">+ Add</button></span></div>' +
       (CU.err ? '<p class="cd-set-err" role="alert">' + esc(CU.err) + '</p>' : '');
@@ -14565,7 +14571,7 @@
   function compSetWire(box, paint, prefs, save) {
     if (GLOOPY || !DESKTOP_COMPUTER) return;
     if (!CU.loaded) { CU.loaded = true; DESKTOP_COMPUTER.settings().then((v) => { CU.st = v; if (box.isConnected) paint(); }, () => {}); }
-    const cur = () => ({ mode: 'none', apps: [], blocked: [], ...(prefs.computer || {}) });
+    const cur = () => ({ mode: 'limited', apps: [], blocked: [], ...(prefs.computer || {}) });
     const put = async (next) => { CU.err = ''; await save('computer', next); if (prefs.computer) cuPush(prefs.computer); };
     box.querySelectorAll('[data-cu-mode]').forEach((b) => { b.onclick = async () => {
       const m = b.dataset.cuMode, was = cur().mode;

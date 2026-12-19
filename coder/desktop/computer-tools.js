@@ -1,6 +1,6 @@
-// COMPUTER CONTROL FOR THE VOICE (owner, 2026-12-17: "make sure that the tool can be called by the command center with the
-// voice and with chat, both"). The voice's copies of the chat's computer tools (container/coder-computer.mjs), named by the
-// voice's naming rule: each has a 2, as Coder's chats already have a tool by that name (look2, click2, …). Two more are
+// COMPUTER CONTROL FOR THE VOICE (owner, 2026-12-17; since 2026-12-19 the voice's only: "Computer use (the screen) belongs to
+// the voice only", and Coder's chats have no screen tools). The steps (computer.js CHAT_TOOL_NAMES), named by the voice's naming
+// rule: each has a 2 (look2, click2, …), the names they had when the chats had the same tools. Two more are
 // the voice's own: resume_computer (the person said to go on after taking the mouse) and allow_app (the person's answer to
 // "Coder wants to use Excel. Allow?", asked out loud).
 // The screen is seen through the same feed as the chats' (computer-feed.js, "frames" for this model). The voice model hears text:

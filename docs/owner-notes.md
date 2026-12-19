@@ -40,6 +40,27 @@ What you'll see:
 - Tests: `coder/desktop/test/signin-1219.test.mjs` (new), `coder/test/signin-name-1219.test.mjs` (new); older tests that
   assumed the token came through Coder's page changed.
 
+## 2026-12-19: Only the voice uses the screen; App access's rules; the computer's apps with their icons (the back end of step 4) (release notes 0.1.80)
+
+Built from your decisions above, the parts behind the screen (the Screen control panel itself comes later):
+- Coder's chats can't use the screen any more. Their screen tools (look, click, type and the rest), what they were told about
+  computer control and their "Coder wants to use Excel. Allow?" card are gone. If an older copy of a chat still asks the app,
+  the app says no: "Screen control is only for the voice." The voice keeps its own screen tools, and its instructions now say
+  the chats can't use the screen, so it does screen work itself and hands the chats code, files and commands.
+- App access is always exactly one of None, Limited or Full. Limited is the default for someone who never chose, and anything
+  else reads as Limited. Limited uses your list of apps (any other asks first); Full any app except the never-these ones.
+- The never-these list now also has investing, trading and crypto apps: Robinhood, Coinbase, Kraken, Binance, eToro, Webull,
+  Interactive Brokers (IBKR, Trader Workstation), Fidelity, Schwab, E*TRADE, TD Ameritrade, thinkorswim, Ledger Live, Exodus
+  and MetaMask, with the password managers, banks and payment apps. A list saved before today gets them added once; one you
+  remove after that is not added back.
+- The app can now list the apps on the computer (on a Mac the apps in Applications and the system's; on Windows the Start
+  menu's), each with its real icon, and mark the ones open now. Only the voice view can ask for them, and for App access; a
+  change made there is kept with your account too. Nothing shows them yet: that is the panel, later.
+- The users' guide and the README say only the voice uses the screen.
+Not changed: the old Computer control section in Coder's Settings is still there until the panel replaces it (its words now
+say voice mode). Tests: desktop/test/voiceonly-1219.test.mjs (new), and the old tests that had chats using the screen,
+changed (each says so).
+
 ## 2026-12-19: The voice's screen helper, a model that can see the screen (built, not yet tried with the real model)
 
 Until now the voice clicked "blind": it heard each step's words but never saw the screen. Now, when you ask the voice to do

@@ -20,6 +20,13 @@ contextBridge.exposeInMainWorld("voiceApp", {
   history: () => ipcRenderer.invoke("voice:history"),
   saveHistory: (h) => ipcRenderer.invoke("voice:saveHistory", Array.isArray(h) ? h.slice(-200) : []),
   reports: () => ipcRenderer.invoke("voice:reports"),
+  // (SCREEN CONTROL'S PANEL, 2026-12-19: App access (None, Limited, Full: exactly one), the apps and the blocked apps, a change
+  //  being a patch; the computer's apps (`running` marks those open now) and an app's real icon as a data: URL, "" if none.)
+  computerSettings: () => ipcRenderer.invoke("voice:computerSettings"),
+  computerSave: (patch) => ipcRenderer.invoke("voice:computerSave", JSON.parse(JSON.stringify(patch && typeof patch === "object" ? { ...patch } : {}))),
+  computerAskAccess: () => ipcRenderer.invoke("voice:computerAskAccess"),
+  computerApps: () => ipcRenderer.invoke("voice:computerApps"),
+  computerIcon: (name) => ipcRenderer.invoke("voice:computerIcon", { name: String(name || "").slice(0, 80) }),
   // (The screen helper's model and effort, 2026-12-19: screen-agent.js; for the Model tab of Screen control's panel.)
   screenHelper: () => ipcRenderer.invoke("voice:screenHelper"),
   setScreenHelper: (o) => ipcRenderer.invoke("voice:setScreenHelper", o && typeof o === "object" ? { ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) } : {}),

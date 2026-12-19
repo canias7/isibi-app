@@ -1,5 +1,6 @@
 // FOUND BY THE OWNER'S "TEST IT ALL YOURSELF, ONE BY ONE" RUN (2026-11-08), each fixed and kept fixed here.
-import { COMPUTER_TOOL_NAMES as CU_NAMES } from "../container/coder-computer.mjs";
+// (Changed 2026-12-19: only the voice uses the screen. A chat has no screen tools, so none are left out below.)
+const CU_NAMES = Object.freeze([]);
 import { test } from "node:test";
 import assert from "node:assert/strict";
 

@@ -132,7 +132,9 @@ test("KT-main the app learns titles, folders, files, computer control's apps and
   assert.match(m, /VL\.switchUpdate\(\{ target: voiceTarget, pick, context: voiceContext\(null, \{ resume: true \}\), terms: voiceTerms\(\) \}\)/);
   // Apps computer control opened, by the voice and by a chat.
   assert.match(m, /voiceHeardAt = Number\(o && o\.heardAt\) \|\| 0; voiceAppUsed\(String\(o\.name \|\| ""\), voiceArgs\(o\.args\)\);/);
-  assert.match(m, /if \(op === "act"\) voiceAppUsed\(a\.name, a\.args\);/);
+  // (Changed 2026-12-19: only the voice uses the screen. A chat's step is refused in main.js computerForChat, so an app is
+  //  learned only from the voice's own steps, above.)
+  assert.doesNotMatch(m, /if \(op === "act"\) voiceAppUsed\(a\.name, a\.args\);/);
   assert.ok(JSON.parse(read("package.json")).build.files.includes("voice-terms.js"), "packaged");
   // The keyterms reach xAI in the session.update and the switch update.
   const terms = T.makeTermStore(join(tmp(), "v.json")); terms.message("No, I said cherries.");
