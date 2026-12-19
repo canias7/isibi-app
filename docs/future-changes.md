@@ -3,6 +3,15 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## A way to report security problems (owner, 2026-12-19)
+
+**Status:** on hold (owner, 2026-12-19: "Hold this for now").
+
+- Like Claude Code's security page: say where to report a security problem privately.
+- A standard security file in the repo (GitHub then offers private reporting to the owner), and a "Report a security
+  problem" line with a contact email on the Privacy page and in the guide. Needs the owner's choice of email, or
+  GitHub's private reporting only.
+
 ## A fuller Privacy page (owner, 2026-12-19)
 
 **Status:** not built; kept for later (owner, 2026-12-19: "No rn, note it for the future").

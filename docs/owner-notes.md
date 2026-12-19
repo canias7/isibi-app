@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: A way to report security problems, on hold (your words: "Hold this for now")
+
+Claude Code says where to report a security problem privately; Go Farther doesn't yet. Kept in
+`docs/future-changes.md`, waiting on your choice of email (or GitHub's private reporting only). Nothing in the app
+changed.
+
 ## 2026-12-19: A fuller Privacy page, kept for later (your words: "No rn, note it for the future")
 
 The Privacy page doesn't yet name xAI, mention the voice or screen control, or say how long things are kept and
