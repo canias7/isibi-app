@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Settings, Activity: what Coder did and who decided
+
+A new page in Settings, under General: **Activity**. It lists what Coder did in your chats on this computer, newest first:
+each command, file edit, read of a file outside the chat's folder, web fetch, connector call, hook run and mode change, with
+when, which chat, the result as a coloured word (Allowed, Asked with your yes or no, Blocked) and who decided (You, Your
+rules, the Auto checker, a hook, or a built-in safety rule). All / Blocked / Asked and a search on top; click a line to open
+its chat. Copied from Claude Code's audit events (each tool decision and its source, mode changes, hook runs, connector
+calls, blocked actions).
+It is kept only on your computer, in `~/.coder/activity.jsonl`, never on our server; on the website the page says "Activity is
+kept on your computer. Open the desktop app to see it." Keys and passwords are hidden, no command output or file contents are
+kept, and each line is short. Lines older than how long you keep chats are removed (30 days for now: the "Keep chats for"
+setting isn't on the branch yet, so it uses the existing cleanupPeriodDays or 30), and the file stays under about 10 MB. If
+writing the log ever fails, the chat carries on. Tests AC1-AC9 (test/activity-1219.test.mjs). Not yet tried live in the
+desktop app.
+
 ## 2026-12-19: A way to report security problems, on hold (your words: "Hold this for now")
 
 Claude Code says where to report a security problem privately; Go Farther doesn't yet. Kept in

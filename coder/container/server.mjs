@@ -85,6 +85,7 @@ import { withRunSkills } from "./coder-run-skills.mjs";
 import { withMoreSkills } from "./coder-more-skills.mjs";
 import { cleanTurnStyle } from "./coder-output-styles.mjs";
 import { isDebugCommand, startDebugLog, turnDebugLog } from "./coder-debuglog.mjs";
+import { turnActivity, activityDays } from "./coder-activity.mjs";
 import { withWorkflowSkills } from "./coder-workflow-skills.mjs";
 import { localWorktreeSweep } from "./coder-worktree-local.mjs";
 import { worktreeBindStore } from "./coder-worktree.mjs";
@@ -1753,6 +1754,8 @@ export function hooksForTurn(root, account, { github = false, several = false, t
 const withProblems = (list, problems) => Object.defineProperty(list, "problems", { value: problems, enumerable: false });
 /** What a chat was last told of its hooks' wrong matchers (said again only when that changes). */
 const HOOK_PROBLEMS_SAID = new Map();
+// (Each local chat's mode at its last turn, for the activity log's mode change between turns: coder-activity.mjs.)
+const ACTIVITY_MODES = new Map();
 /**
  * A REPOSITORY'S OWN SETTINGS FILES, as Claude Code's project settings (.claude/settings.json, then .claude/settings.local.json):
  * read as plain files inside the project, never through a link, at most 1 MB each, as the hooks are (hooksForTurn): [{ file, json }].
@@ -7900,7 +7903,21 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         } catch { dbg = null; }
       }
       t.dbg = dbg;
+      // THE ACTIVITY LOG (coder-activity.mjs, 2026-12-19; Claude Code's audit events): a local chat's commands, file edits, reads
+      // outside its folder, web fetches, connector calls, hooks and mode changes, each with its decision and who made it, one
+      // line each in ~/.coder/activity.jsonl on this computer, for Settings, Activity. Lines older than the "Keep chats for"
+      // time (cleanupPeriodDays; 30 days) go. Nothing here can cost the turn.
+      let act = null;
+      if (LOCAL && !gloopy && LOCAL.home) {
+        try {
+          act = turnActivity({ home: LOCAL.home, chat: project, title: typeof body.chatTitle === "string" ? body.chatTitle : "", root: dir, mode: t.mode, days: activityDays(LOCAL.home), secrets: Object.entries(LOCAL_ENV || {}).filter(([k, v]) => typeof v === "string" && secretVar(k, v)).map(([, v]) => v) });
+          if (act && ACTIVITY_MODES.has(project)) act.mode(ACTIVITY_MODES.get(project), t.mode, "you");
+          ACTIVITY_MODES.set(project, t.mode);
+        } catch { act = null; }
+      }
+      t.act = act;
       const turnDeps = {
+        ...(act ? { activity: (h) => act.hint(h) } : {}),
         send: timedSend(t.timing, ((f) => (dbg ? dbg.send(f) : f))(via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars)))),
         pluginSkillRan: (name) => { void monStart({ skill: String(name || "") }); },
         // (A LOCAL CHAT'S CHECKPOINTS, 2026-12-02: a file's state before a file tool changes it, coder-local.mjs and
@@ -8550,7 +8567,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // THE ANSWER SHOWN ENDS THE WAIT (the owner, 2026-11-18: "do it claude code way"; a one-line answer kept the chat busy
         // ~12 s more while the next-message suggestion was asked for; Claude Code makes it "a short background request"):
         // once Coder's answer is out, the page is told the job has answered, and the suggestion comes after it.
-        emit: (e) => { if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (dbg) dbg.event(e); if (e && e.type === "done" && !gloopy) t.answerDone = true; },
+        emit: (e) => { if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (dbg) dbg.event(e); if (act) { act.event(e); if (e && e.type === "mode" && e.mode) ACTIVITY_MODES.set(project, String(e.mode)); } if (e && e.type === "done" && !gloopy) t.answerDone = true; },
         // THE NEXT-MESSAGE SUGGESTION IN THE BACKGROUND (2026-12-14; Claude Code's "a short background request" after it responds):
         // in a local chat the turn ends without waiting for it. It is made here and, when it comes, added to the ended turn's
         // steps, where the page looks for it (/state `suggesting`). A new turn of this chat cuts it off (its request aborted)

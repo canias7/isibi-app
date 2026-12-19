@@ -3094,6 +3094,24 @@ Built the way Claude Code does them, with Coder's names.
   variables' values are hidden; no message text. A line is at most 2,000
   characters; past 1 MB the file moves to `<chat id>.1.txt`; the folder keeps
   the newest 40 logs. Deleting the file turns it off.
+- *Activity* (`container/coder-activity.mjs`, 2026-12-19; Claude Code's "Audit
+  security events": tool_decision, permission_mode_changed, hook runs, MCP calls,
+  blocked calls): every local chat's turn (server.mjs `turnActivity`) writes one
+  JSON line per event to `~/.coder/activity.jsonl` on the computer: `{ at, chat,
+  title, kind, what, decision, answer?, by, tool? }`, kind command / edit / read
+  (outside the chat's folder) / web / connector / hook / mode, decision allowed /
+  asked (yes or no) / blocked, by you / rule (rules, settings or the mode:
+  Claude Code's "config") / checker / hook / safety. It reads the turn's events
+  (steps, results, permission cards and answers, mode changes) and two hints from
+  coder-agent.mjs through `deps.activity`: the checker's verdict per call (a
+  wrapper around `checkAction`) and each hook run with its decision (`runHooks`).
+  `what` goes through `redact` plus the person's secret-looking values; a line is
+  at most 800 characters. Lines older than cleanupPeriodDays (30 days) go, and
+  past 10 MB the oldest go first. Every write is in a try: a failure never costs
+  the turn. The desktop app reads it (`local:activity`, main.js, read only) for
+  Settings, Activity (`/settings/activity`, coder.js `showActivity`): newest
+  first, All / Blocked / Asked, a search, a row opens its chat; the website says
+  to open the desktop app.
 - *MCP tasks wake an idle chat* (2026-12-15): an MCP task still running when
   Coder answers is handed to the runner like a background helper
   (`deps.helpersAfter`, kind `mcp`); the turn ends, and when the task ends the

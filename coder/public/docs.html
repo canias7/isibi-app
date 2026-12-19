@@ -54,6 +54,7 @@
       <a class="dc-sub" href="#bash-asks">When Coder asks first</a>
       <a class="dc-sub" href="#bash-rules">Permission rules</a>
       <a class="dc-sub" href="#bash-settings">Settings and hooks</a>
+      <a class="dc-sub" href="#bash-activity">Activity: what Coder did</a>
       <a class="dc-sub" href="#bash-where">Where commands run</a>
       <a href="#connectors">Connectors</a>
       <a class="dc-sub" href="#conn-add">Adding one</a>
@@ -314,6 +315,14 @@
           <li><b>Hooks</b> are your own commands that run around Coder's steps (before a tool, after it, when a job starts or ends), written in settings format. One can stop a step, change it, or tell Coder something.</li>
           <li><b>Safety hook scripts.</b> When one of your hooks that runs before a tool (<code>PreToolUse</code>) or before a question (<code>PermissionRequest</code>) runs a script, such as <code>scripts/guard.sh</code>, any change to that script follows <b>Permissions</b> (in the sidebar, under <b>More</b>), <b>Special permissions</b>, "Editing safety hook scripts": a Write, an Edit, or a command that writes it (in bash or PowerShell). <b>Ask</b> (the start, in every mode): a card "Coder wants to change your hook script …. Allow?", even when the rest of the page would let the edit run. <b>Never</b>: refused. Only your own setting counts: a project's files can't change it.</li>
           <li>A hook whose pattern (its <code>matcher</code>) is not valid blocks the steps it would check, and the chat says which setting is wrong. Settings won't save one.</li>
+        </ul>
+
+        <h3 id="bash-activity">Activity: what Coder did</h3>
+        <ul>
+          <li><b>Settings</b>, <b>Activity</b> lists what Coder did in your chats on this computer, newest first: each command, file edit, read of a file outside the chat's folder, web fetch or search, connector call, hook run and mode change, with when, which chat, the result and who decided.</li>
+          <li>The result is a coloured word: <b>Allowed</b>, <b>Asked</b> (with your answer, yes or no) or <b>Blocked</b>. Who decided: <b>You</b> (your answer on a card, or a mode you picked), <b>Your rules</b> (your permission rules, your settings or the chat's mode, with nothing to ask), the <b>Auto checker</b>, <b>A hook</b>, or a <b>Safety rule</b> built into Coder.</li>
+          <li>Pick <b>All</b>, <b>Blocked</b> or <b>Asked</b>, or search. Click a line to open its chat.</li>
+          <li>It is kept only on your computer, in <code>~/.coder/activity.jsonl</code>, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than how long you keep chats (30 days unless you set it) are removed, and the file stays under about 10 MB.</li>
         </ul>
 
         <h3 id="bash-where">Where commands run</h3>

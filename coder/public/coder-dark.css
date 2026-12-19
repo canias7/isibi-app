@@ -1575,6 +1575,21 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-set-kv > b.cd-set-no { color: #aba69f }
 #gfApp .cd-set-out { border: 1px solid #56534e; background: #252525; color: #ecebeb }
 #gfApp .cd-set-out:hover:not(:disabled) { background: #302f2c }
+#gfApp .cd-act-top { color: #aba69f }
+#gfApp .cd-act-list { background: #252525; border: 1px solid #4b4944 }
+#gfApp .cd-act-row { color: #ecebeb }
+#gfApp .cd-act-row + .cd-act-row { border-top: 1px solid #46433f }
+#gfApp button.cd-act-row:hover:not(:disabled) { background: #2e2c2a }
+#gfApp .cd-act-headrow { color: #8d887f }
+#gfApp .cd-act-when { color: #aba69f }
+#gfApp .cd-act-chat { color: #d6d4d0 }
+#gfApp .cd-act-kind { color: #8d887f }
+#gfApp .cd-act-res.is-allowed { color: #91d6ad }
+#gfApp .cd-act-res.is-asked { color: #e0ba85 }
+#gfApp .cd-act-res.is-blocked { color: #d96e68 }
+#gfApp .cd-act-ans { color: #aba69f }
+#gfApp .cd-act-by { color: #c8c5c0 }
+#gfApp .cd-act-none { color: #aba69f }
 @media (max-width: 760px) {
 #gfApp .cd-set-nav { border-bottom: 1px solid #4b4944 }
 }
