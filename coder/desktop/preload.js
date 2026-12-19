@@ -99,6 +99,9 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // THE ACCOUNT'S PLUGINS ON THIS COMPUTER (2026-12-09): { all, off: [names] }; set { all } or { name, on }.
     pluginSync: () => ipcRenderer.invoke("local:pluginSync"),
     setPluginSync: (o) => ipcRenderer.invoke("local:setPluginSync", { ...(o && typeof o.all === "boolean" ? { all: o.all } : {}), ...(o && typeof o.skills === "boolean" ? { skills: o.skills } : {}), ...(o && typeof o.name === "string" && typeof o.on === "boolean" ? { name: o.name, on: o.on } : {}) }),
+    // HIDE MY SECRET KEYS FROM CONNECTORS (2026-12-19): { hide }; set { hide }.
+    connectorSecrets: () => ipcRenderer.invoke("local:connectorSecrets"),
+    setConnectorSecrets: (o) => ipcRenderer.invoke("local:setConnectorSecrets", { hide: !!(o && o.hide) }),
     // PLUGINS INSTALLED ON THIS COMPUTER (2026-12-09): marketplaces and plugins, installed here with git and downloads.
     plugins: () => ipcRenderer.invoke("local:plugins"),
     pluginMarketAdd: (source) => ipcRenderer.invoke("local:pluginMarketAdd", { source: String(source || "") }),

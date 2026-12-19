@@ -2543,6 +2543,10 @@
     // THIS COMPUTER'S CONNECTORS (2026-12-09): in the desktop app, the MCP servers a chat on this computer runs, for the folder
     // of the open chat (or the latest chat here), read from its runner: local-mcp.mjs.
     st.lm = { p: DESKTOP_LOCAL ? mcpTarget() : null, servers: null, err: '' };
+    // HIDE MY SECRET KEYS FROM CONNECTORS (2026-12-19): this computer's switch, in the desktop app only (~/.coder/settings.json,
+    // desktop/connector-secrets.js); on by default. Connectors on this computer then start with a safe baseline environment
+    // plus their own settings' variables (container/connector-secret-env.mjs).
+    st.sec = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.connectorSecrets === 'function' ? await Promise.resolve(DESKTOP_LOCAL.connectorSecrets()).catch(() => null) : null;
     // (The GitHub connector's tools and the owner's choices for them. Its row is always there, owner 2026-12-11: Connect while
     // GitHub isn't connected; this page is the only place GitHub is connected or disconnected.)
     const gh = { rows: [], choices: {}, busy: '' };
@@ -2644,6 +2648,7 @@
         '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins are kept encrypted on our server.</div>') +
         // EVERY CONNECTOR OFF AT ONCE (the reference app's deny rule "mcp__*").
         (list.length ? '<label class="cx-alloff"><input type="checkbox" class="cd-switch" role="switch" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b> · Coder uses none of them in any chat until you turn this off.</span></label>' : '') +
+        (st.sec ? '<label class="cx-alloff cx-hidesec"><input type="checkbox" class="cd-switch" role="switch" id="cxHideSecrets"' + (st.sec.hide !== false ? ' checked' : '') + '><span><b>Hide my secret keys from connectors</b> · Connectors on this computer start without the keys, tokens and passwords in your environment, with only what they need to run and the variables their own settings give them. For this computer only.</span></label>' + (st.sec.error ? '<div class="cx-note cpx-err">' + esc(st.sec.error) + '</div>' : '') : '') +
         '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
         '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
         '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-act="add" aria-haspopup="menu" aria-expanded="' + (st.menu ? 'true' : 'false') + '">+ Add</button>' + (st.menu ? addMenu() : '') + '</span></div>' +
@@ -2825,6 +2830,12 @@
         if (e.key === 'Tab') return menuShut(false);
         const to = e.key === 'ArrowDown' ? (at + 1) % items.length : e.key === 'ArrowUp' ? (at - 1 + items.length) % items.length : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
         if (to >= 0 && items.length) { e.preventDefault(); items[to].focus(); }
+      };
+      const hs = page.querySelector('#cxHideSecrets');
+      if (hs) hs.onchange = async () => {
+        try { st.sec = await DESKTOP_LOCAL.setConnectorSecrets({ hide: hs.checked }); st.note = (hs.checked ? 'Secret keys are hidden from connectors on this computer.' : 'Connectors on this computer get your whole environment again.') + ' Saved. A connector already running uses it the next time it starts.'; }
+        catch (e) { st.note = String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') || 'Not saved. Try again.'; }
+        paint();
       };
       const ao = page.querySelector('#cxAllOff');
       if (ao) ao.onchange = async () => { const x = await call('/connectors/settings', { method: 'POST', body: JSON.stringify({ allOff: ao.checked }) }); if (x.status === 200) { st.allOff = ao.checked; st.note = ao.checked ? 'All connectors are off.' : 'Connectors are back on.'; } else st.note = (x.data && x.data.error) || 'Not saved.'; paint(); };

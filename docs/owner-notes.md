@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-19: Your secret keys are hidden from connectors
+
+Connectors that run on your computer used to get every variable in your environment, secret keys included (GitHub
+tokens, cloud keys, passwords). Now they start with only what they need to run (PATH, your home folder, temp folders,
+proxy settings, and on Windows folders like AppData) plus whatever the connector's own settings give it. This is a new
+switch on Plugins, Connectors: **Hide my secret keys from connectors**, on by default, for that computer only. Turn it
+off and connectors get everything, as before. To give one connector a key, put it in that connector's own settings.
+
+Also: a connector's header script that comes from a folder or a plugin now always runs without any variable whose name
+has TOKEN, SECRET, PASSWORD, KEY or AUTH in it, the way Claude Code does it (before, only 7 names were removed). One you
+set up yourself keeps your environment, also as Claude Code does.
+
+Checked on this computer: a small test connector, an npx one, a Python one and a uvx one all still start with the switch
+on. Tests: `coder/test/connector-secrets-1219.test.mjs`.
+
 ## 2026-12-19: Trusted devices for Remote Control, skipped for now (your words: "Skip remote control for now")
 
 Claude Code makes a new phone be allowed before it can steer a chat, with a Devices list and "Log out of all devices".

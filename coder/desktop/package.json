@@ -116,6 +116,7 @@
       "tool-path.js",
       "updater.js",
       "plugin-sync.js",
+      "connector-secrets.js",
       "whats-new.js",
       "voice.js",
       "voice-tools.js",

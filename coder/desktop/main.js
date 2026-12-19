@@ -383,6 +383,10 @@ ipcMain.handle("local:setSettings", allowed((o) => envList().setSettings(o || {}
 const plugSync = () => require("./plugin-sync.js").makePluginSync({ home: os.homedir() });
 ipcMain.handle("local:pluginSync", allowed(() => plugSync().get()));
 ipcMain.handle("local:setPluginSync", allowed((o) => plugSync().set(o || {})));
+// (Connectors page: "Hide my secret keys from connectors" for connectors on this computer; ~/.coder/settings.json. 2026-12-19.)
+const connSecrets = () => require("./connector-secrets.js").makeConnectorSecrets({ home: os.homedir() });
+ipcMain.handle("local:connectorSecrets", allowed(() => connSecrets().get()));
+ipcMain.handle("local:setConnectorSecrets", allowed((o) => connSecrets().set(o || {})));
 // (Plugins installed on this computer, as the reference app does: marketplaces added and plugins installed, updated and removed
 // with git and downloads from here, not through the Worker; container/local-plugin-install.mjs. 2026-12-09.)
 let plugStore = null;

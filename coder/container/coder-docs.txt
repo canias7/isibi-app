@@ -277,6 +277,10 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - A local web connector signs in on this computer, and its sign-in stays there (~/.coder/mcp-auth.json); it is refreshed by itself. Where the server reads app documents, Go Farther signs in with its own (nothing to register); elsewhere it registers itself with the server. For a server that only lets approved apps sign in (Slack, for example), put your own app's Client ID and secret under Advanced, or type /mcp add --client-id <id> --client-secret <name> <address>; the secret is asked for in a box and kept on this computer, not in the settings file. Sign-in port sets the port of the redirect URL, http://localhost:PORT/callback, for a server that accepts only one. Scopes (in both Add pop-ups) limits the permissions asked for when you sign in to the ones you list, separated by spaces.
 
+- Hide my secret keys from connectors (on the Connectors tab, in the desktop app; on by default, for this computer only): a connector that runs on this computer starts without the keys, tokens and passwords in your environment (any variable whose name has TOKEN, SECRET, PASSWORD, KEY or AUTH in it, and everything else it doesn't need). It still gets what it needs to run (PATH, your home folder, temp folders, proxy settings and, on Windows, folders like AppData) and every variable its own settings set, so to give one connector a key, add it to that connector's settings (Advanced, or env in its MCP settings). Turned off, connectors get your whole environment. A connector already running keeps what it started with until it starts again.
+
+- A connector's headersHelper that comes from a folder's .mcp.json or a plugin always runs without those secret variables, whatever the switch says; only the variables its own settings set are added. One you set up yourself keeps your environment.
+
 - If the browser shows a connection error after you sign in, copy the whole address from its address bar into the box of the sign-in pop-up. A server that needs more permissions says which, and asks you to sign in again.
 
 ### What each tool may do

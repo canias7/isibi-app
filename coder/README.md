@@ -3218,6 +3218,22 @@ managed from the page, through the chat's runner (`POST /mcp` actions, so older 
 - Files: `container/local-mcp-manage.mjs` (files, checks, `/mcp add` parsing), `container/local-mcp-oauth.mjs` (sign-in).
 - The page says "Web" or "This computer", never the transport names. Tests: `test/local-mcp-1209.test.mjs`.
 
+**Secrets kept out of connector processes (2026-12-19; Claude Code's `CLAUDE_CODE_MCP_ALLOWLIST_ENV` and its headersHelper
+scrub).** `container/connector-secret-env.mjs`:
+- *Connectors on this computer* (stdio servers): the Connectors page's switch **Hide my secret keys from connectors**, on by
+  default, kept per computer in `~/.coder/settings.json` (`hideSecretsFromConnectors: false` when off; written by
+  `desktop/connector-secrets.js`, bridge `connectorSecrets` / `setConnectorSecrets`; a folder's settings can't turn it off).
+  On: the connector starts with a safe baseline (`BASE_POSIX` / `BASE_WIN`: the MCP SDK's default names, then temp folders,
+  language, XDG folders, proxy and certificate settings, npm and pip index addresses with any login cut, and on Windows APPDATA,
+  LOCALAPPDATA, USERPROFILE, SystemRoot, ComSpec, PATHEXT and the program folders), PATH with the connectors' npx/uvx folders,
+  `CLAUDE_PROJECT_DIR`, and the variables its own `env` sets (whatever their names). Off: the whole environment, as before.
+  Read at each start: a running connector keeps what it started with.
+- *headersHelper* of a project's `.mcp.json`, a plugin or a helper agent's own server: every variable whose name has TOKEN,
+  SECRET, PASSWORD, KEY or AUTH in it (either case; Git's `GIT_CONFIG_*` kept), plus `ANTHROPIC_CUSTOM_HEADERS` and
+  `HTTPS_PROXY`, is removed; the server's own `env` is added back; a removed value inside the server's URL reads `REDACTED` in
+  `CODER_MCP_SERVER_URL`. The person's own scopes (user, local) still only lose `CREDENTIAL_VARS`, as in Claude Code.
+- Tests: `test/connector-secrets-1219.test.mjs` (CS6 starts a real node connector and reads the names it got).
+
 **Connector fixes (2026-12-15).** `container/coder-mcperr.mjs` (pure; the Worker imports it too) holds the error rules:
 the server's own words kept (`bodyWords`, `httpError`: "tools/list got HTTP 503: <words>"), credentials hidden (`redact`,
 `secretsOf`), anything over 11,000 characters kept as its first and last 5,000 (`headTail`), and a stdio server's last
