@@ -19,7 +19,7 @@ test("VN-1 the instructions forbid status words, ask for a varied coworker opene
   const t = L.instructionsFor({});
   // (2026-12-20: shortened with the rest of the instructions.)
   assert.match(t, /Never announce status \("Coder finished its turn"\); lead with the result, and vary it\./);
-  assert.match(t, /no markdown, code marks or labels; file names as plain words \(notes\.md\)\./);
+  assert.match(t, /no markdown, code marks or labels; file names as plain words\./);
   const r = L.retell({ kind: "answer", answer: "Six items." });
   assert.match(r, /no backticks or asterisks/);
   assert.match(r, /don't announce status \(never "Coder finished its turn" or the STATUS label\); lead with the result/);

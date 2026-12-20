@@ -140,7 +140,7 @@ test("VS-B3 stop_chat2's answer says what was done before the stop, or nothing y
   assert.match(VT.TOOL_DEFS.find((t) => t.name === "stop_chat2").description, /done_before_stop/);
   assert.match(L.INSTRUCTIONS, /Never guess what Coder or the screen Model did: say only what a tool's answer or report states \(after stop_chat2, its done_before_stop\)/);
   // (2026-12-20, live: after an approval the voice checked read_chat2 twice by itself; it waits for the report now.)
-  assert.match(L.INSTRUCTIONS, /wait quietly for its report: it comes by itself\. [^.]*\. Call read_chat2 only when the person asks\./);
+  assert.match(L.INSTRUCTIONS, /wait quietly for its report: it comes by itself\. Call read_chat2 only when the person asks\./);
 });
 
 // ── VS-C ──

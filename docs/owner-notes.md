@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Voice: switching chats asks instead of guessing
+
+Live: "switch to the create star chat" found no chat (it had been renamed), and the voice read out nine chat names, then
+opened a new chat by itself for the next request. Now, when no chat or several match, it asks which, naming at most
+three, and never picks one or opens a new chat on its own. Also tested by voice and fine: memory (remember and recall),
+a web search (the weather), stopping Coder mid-turn.
+
 ## 2026-12-20: In Auto, every step of a helper now goes to the safety checker
 
 You said yes to this today ("Yes pls"). Before: in a chat on your computer in Auto, a helper (for example an Explore

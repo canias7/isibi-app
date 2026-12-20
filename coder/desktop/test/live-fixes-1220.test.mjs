@@ -11,10 +11,9 @@ const require = createRequire(import.meta.url);
 const L = require("../voice-logic.js");
 
 test("LF1: after handing work on, the voice waits for the report and checks read_chat2 only when asked", () => {
-  assert.match(L.INSTRUCTIONS, /wait quietly for its report: it comes by itself\. [^.]*\. Call read_chat2 only when the person asks\./);
+  assert.match(L.INSTRUCTIONS, /wait quietly for its report: it comes by itself\. Call read_chat2 only when the person asks\./);
   assert.doesNotMatch(L.INSTRUCTIONS, /or check with read_chat2 first/);
-  // (live: after "Yes" the voice added "Quiet now. I'll speak up when it reports back.")
-  assert.match(L.INSTRUCTIONS, /When the tool's answer just says ok, say nothing more/);
+  // (live: after "Yes" the voice added "Quiet now. I'll speak up when it reports back": no response.create after a plain ok, LF4.)
   assert.ok(L.INSTRUCTIONS.length < L.INSTRUCTIONS_MAX);
 });
 
@@ -88,4 +87,8 @@ test("LF8: a command card is asked by its description; the exact command is a se
   assert.match(L.retellItem({ kind: "needs", card: { kind: "permission", tool: "write", what: "notes.md" } }).item.content[0].text, /What it wants: Create or overwrite the file notes\.md/);
   const js = fs.readFileSync(path.join(here, "..", "..", "public", "coder.js"), "utf8");
   assert.match(js, /\.\.\.\(e\.desc \? \{ desc: String\(e\.desc\)\.slice\(0, 300\) \} : \{\}\), \.\.\.\(Array\.isArray\(e\.lines\) && e\.lines\.length \? \{ cmd:/);
+});
+
+test("LF9: a switch with no or several matches asks which, three at most, never a long list or a chat picked by the voice", () => {
+  assert.match(L.INSTRUCTIONS, /If no chat or several match, ask which, naming at most three; never read out a long list, and never pick one or New chat yourself\./);
 });
