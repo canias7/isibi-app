@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: A hook test follows the new voice stop
+
+Test ID6 checked the exact line where the voice stops a chat; that line now also reports what Coder did before the stop
+(fix B). The test now allows that. The stop itself is unchanged.
+
 ## 2026-12-20: Profile's two deletes grouped under one "Delete ›" tab
 
 As you asked: in the voice view's Profile, "Delete data on this computer" and "Delete account" are no longer two tabs of

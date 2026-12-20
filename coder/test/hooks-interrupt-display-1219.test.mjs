@@ -182,7 +182,8 @@ test("ID6 the machine and the page: who stopped is passed on; the runner is kept
   const page = read("public/coder.js");
   assert.match(page, /STOP_HERE = \{ by: 'user', reason: 'stop', via: 'terminal' \}/);
   assert.match(page, /if \(localHere\(S\.project\) && S\.running\) return localStop\(false, STOP_HERE\)/, "the Stop button and Esc");
-  assert.match(page, /if \(op === 'stop'\) \{ if \(open\) \{ if \(S\.running\) await localStop\(false, STOP_APP\)/, "the voice's stop");
+  // (Changed 2026-12-20: the voice's stop now also says what was done before it; the stop itself is unchanged.)
+  assert.match(page, /if \(op === 'stop'\) \{[\s\S]{0,120}if \(open\) \{ if \(S\.running\) await localStop\(false, STOP_APP\)/, "the voice's stop");
   assert.match(page, /if \(c\.kind === 'stop'\) \{ if \(open\) return S\.running \? localStop\(false, STOP_APP\)/, "the phone's stop");
   assert.match(page, /await lstopHooksWait\(\(path\) => localCall\('GET'/, "the runner is ended once they finish");
   assert.match(page, /await ltCall\(id, 'POST', '\/stop', STOP_SYSTEM\)/, "a scheduled run's stop is the app's");
