@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Voice: "remember ..." always goes to Coder
+
+Live, after memory moved to Coder: "remember that my dog's name is Rocky" got "Rocky, got it, I'll keep that in mind" and
+nothing was sent or saved. The voice is now told plainly that it has no memory of its own, and that "remember ..." and
+"what did I tell you about ..." always go to Coder in the chat.
+
 ## 2026-12-20: The voice has 16 tools now: rename and memory are Coder's, and the screen answers are one tool
 
 You decided this today. The voice had 21 tools; it has 16.

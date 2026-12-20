@@ -44,7 +44,9 @@ test("VCO-3 a rename or a memory goes to Coder as a message in the chat being ta
 });
 
 test("VCO-4 the instructions: one line sends renames and memory to Coder; still under the cap", () => {
-  assert.match(L.INSTRUCTIONS, /To rename the chat, or to remember or recall anything, ask Coder in this chat\./);
+  assert.match(L.INSTRUCTIONS, /To remember, recall or rename, ask Coder here; you have no memory of your own\./);
+  // (live 2026-12-20: "remember my dog is Rocky" got "got it, I'll keep that in mind" and nothing was saved: the tools say so too.)
+  const VT2 = require("../voice-tools.js"); for (const n of ["start_chat", "send_to_chat"]) assert.match(VT2.voiceToolDefs("").find((t) => t.name === n).description, /When the person asks to remember something, or what was remembered, send it here \("Remember: \.\.\."\): Coder keeps the notes; you have none\./);
   assert.ok(L.INSTRUCTIONS.length <= L.INSTRUCTIONS_MAX, L.INSTRUCTIONS.length + " characters");
   for (const n of GONE) assert.ok(!L.INSTRUCTIONS.includes(n), n);
 });
