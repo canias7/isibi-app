@@ -57,18 +57,32 @@ if (!process.versions.electron) {
   const killer = setTimeout(() => { console.log("TIMEOUT: Electron ran over 35 minutes"); try { c.kill(); } catch { /* gone */ } }, 2_100_000);
   c.on("exit", (code) => {
     clearTimeout(killer);
-    if (process.platform === "win32") {
-      // (Written synchronously: run 1 on Windows lost everything after the third picture, as process.exit came before a piped
-      //  console.log had finished.)
-      for (const f of ["log.txt", "imgs.txt"]) { try { const b = Buffer.from("──── " + f + " ────\n" + readFileSync(join(OUT, f), "utf8") + "\n"); for (let i = 0; i < b.length;) i += writeSync(1, b, i, Math.min(65536, b.length - i)); } catch { /* none */ } }
-    }
+    // (Windows: everything written synchronously, waiting out a full pipe (EAGAIN). Runs 1 and 2 lost everything after the third
+    //  picture's line, the summary too, so there the summary comes before the pictures, and each picture goes in lines of 6,000
+    //  characters: "IMG <task>/<file> <k>/<n> <base64>".)
+    const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    const writeAll = (text) => { const b = Buffer.from(text); for (let i = 0, tries = 0; i < b.length;) { try { i += writeSync(1, b, i, Math.min(16384, b.length - i)); tries = 0; } catch (e) { if (e && e.code === "EAGAIN" && ++tries < 500) sleepSync(20); else throw e; } } };
+    const WIN = process.platform === "win32";
+    if (WIN) { try { writeAll("──── log.txt ────\n" + readFileSync(join(OUT, "log.txt"), "utf8") + "\n"); } catch (e) { console.error("log.txt not printed: " + (e && e.message)); } }
     let res = null; try { res = JSON.parse(readFileSync(join(OUT, "results.json"), "utf8")); } catch { /* none */ }
-    if (!res) { console.log("No results.json: Electron exited with " + code + " before finishing."); process.exit(1); }
+    if (!res) { writeAll("No results.json: Electron exited with " + code + " before finishing.\n"); process.exit(1); }
     const out = ["\n──── summary ────"];
     for (const t of res.tasks) out.push((t.pass ? "PASS " : "FAIL ") + t.id + " (" + t.state + ", " + t.steps + " steps, " + Math.round(t.ms / 1000) + " s, " + t.calls + " model calls): " + t.check + " | report: " + t.result);
     out.push("tokens: " + JSON.stringify(res.usage));
     if (res.broke) out.push("The driver broke: " + res.broke);
-    writeSync(1, out.join("\n") + "\n");
+    writeAll(out.join("\n") + "\n");
+    if (WIN) {
+      try {
+        const lines = readFileSync(join(OUT, "imgs.txt"), "utf8").split(/\r?\n/).filter((l) => l.startsWith("IMG "));
+        writeAll("──── pictures (" + lines.length + ") ────\n");
+        for (const l of lines) {
+          const [, name, data] = l.split(" ");
+          const n = Math.ceil(data.length / 6000);
+          for (let k = 0; k < n; k++) writeAll("IMG " + name + " " + (k + 1) + "/" + n + " " + data.slice(k * 6000, (k + 1) * 6000) + "\n");
+        }
+        writeAll("──── pictures end ────\n");
+      } catch (e) { console.error("pictures not printed: " + (e && e.message)); }
+    }
     process.exit(res.broke || res.tasks.some((t) => !t.pass) ? 1 : 0);
   });
 } else {

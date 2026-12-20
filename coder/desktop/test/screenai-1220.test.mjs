@@ -87,9 +87,11 @@ test("SCREENAI-5 the driver's Windows tasks: Notepad, Calculator, Credential Man
   assert.ok(C.DEFAULT_BLOCKED.includes("Credential Manager"));
   assert.equal(C.decide({ settings: C.cleanSettings({ mode: "limited", apps: ["Notepad", "Calculator"] }), app: { name: "Credential Manager" } }).verdict, "blocked");
   // (On Windows, Electron's output is printed by the plain-Node side from log.txt and imgs.txt.)
-  assert.match(d, /\["log\.txt", "imgs\.txt"\]/);
+  assert.match(d, /"──── log\.txt ────\\n"/);
+  assert.match(d, /readFileSync\(join\(OUT, "imgs\.txt"\)/);
   // (Written synchronously: run 1 lost the output after the third picture when process.exit came before a piped write ended.)
   assert.match(d, /i \+= writeSync\(1, b, i/);
+  assert.match(d, /e\.code === "EAGAIN"/);
   // (Classic Notepad and Calculator: read by WM_GETTEXT too, and UI Automation with the client-side providers.)
   assert.match(d, /SendMessageTimeout\(h, 0x000D/);
   assert.match(d, /RegisterClientSideProviderAssembly/);
