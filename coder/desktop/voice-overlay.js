@@ -58,7 +58,7 @@
     open: false, settings: { voice: "eve", voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false },
     pick: { models: [{ id: "grok-4.7", name: "Grok", efforts: ["low", "medium", "high", "xhigh"] }], model: "grok-4.7", effort: "medium", mode: "manual" },
     tools: [], muted: false, menu: "", note: "", history: [], reports: [], transcript: false, screen: false, instr: "", pin: "", hov: "", sub: "", hide: false,
-    level: 0, aiLevel: 0, aiBusy: false, calls: 0, callsInResponse: false,
+    level: 0, aiLevel: 0, aiBusy: false, calls: 0, callsInResponse: false, loudCall: false,
     // (One chat at a time: the picked chat ("" is New chat), the Recent list, the other chat that needs the person, the words
     // the voice should hear right, the picked chat's messages to seed, xAI's conversation for resuming, alerts said this time.)
     target: { chat: "", title: "" }, chats: [], alert: null, terms: [], items: [], conv: null, said: new Set(), force: [], mac: true, openedAt: 0,
@@ -811,6 +811,7 @@
     if (/^conversation\.item\.input_audio_transcription\.(completed|done)$/.test(t) && m.transcript && S.pendingTurn) S.pendingTurn.text = String(m.transcript); // (the words of the turn awaiting its answer)
     if (/^conversation\.item\.input_audio_transcription\.(completed|done)$/.test(t) && m.transcript) { S.heardAt = Date.now(); remember("person", m.transcript); return; }
     if (t === "response.function_call_arguments.done") {
+      if (!S.calls) S.loudCall = false;
       S.calls++; S.callsInResponse = true;
       // (stop_updates is the overlay's own: no more progress lines for this task. With a chat it goes to the app: that chat's
       //  "needs you" stays quiet. 2026-12-20.)
@@ -832,7 +833,12 @@
       if (m.name === "stop_chat2") { S.coderBusy = false; P.stop(); }
       W.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: m.call_id, output: String(out) } });
       S.calls--;
+      // (QUIET AFTER A PLAIN OK, live test 2026-12-20: after "Approving." the voice added "Quiet now, I'll speak up when it
+      //  reports back". When every call of the turn was a hand-over or an answer that just came back ok, the voice already said
+      //  its one line: no response.create, so it says nothing more until the report.)
+      if (!L.quietOk(m.name, out)) S.loudCall = true;
       // ("When several calls occur, return all outputs before sending response.create.")
+      if (!S.calls && !S.loudCall) { S.callsInResponse = false; return; }
       if (!S.calls && !S.aiBusy) { S.callsInResponse = false; W.ask({ type: "response.create" }); }
       return;
     }
@@ -841,7 +847,7 @@
       if (S.pendingTurn && L.answered(rd, S.callsInResponse) && !S.forcedResp.has(String(rd.id || ""))) S.pendingTurn = null;
       if (S.respCard && rd.id === S.respCard.resp) { if (rd.status === "completed") S.heardCard = { chat: S.respCard.chat, pid: S.respCard.pid }; S.respCard = null; }
     }
-    if (t === "response.done") { S.aiBusy = false; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; W.ask({ type: "response.create" }); } return; }
+    if (t === "response.done") { S.aiBusy = false; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; if (S.loudCall) W.ask({ type: "response.create" }); } return; }
     // (Cancelling an answer xAI had already finished or cancelled itself, or a cut it doesn't need, isn't a problem for the person.)
     if (t === "error" && /cancel|truncat|no active response/i.test(String((m.error && (m.error.code + " " + m.error.message)) || ""))) return;
     // (A response.create xAI refused never starts: it isn't waited for.)

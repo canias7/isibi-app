@@ -25,6 +25,8 @@ Fixed:
   reports back". It now waits quietly for Coder's report and checks only when asked.
 - "Talking in" kept a chat's old name after Coder renamed it; it now shows the new name at once.
 - Coder's chat list ran "Voice chat in progress" into the chat's name; there's a space now.
+- Even with that, the voice still added a line after "Approving." or "Letting it." Now, when the answer it gets back is a plain ok, it says nothing more at all until Coder's report (checked live: "Approving.", then straight to Coder's next question).
+- The Mac test button's checks still expected the old "Computer control is off" wording; updated, and the Mac run passes.
 
 ## 2026-12-20: Sign-in by myself works (your words: "try sign in")
 

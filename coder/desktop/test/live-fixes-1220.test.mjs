@@ -29,3 +29,20 @@ test("LF3: Coder's list keeps a space before \"Voice chat in progress\"", () => 
   const js = fs.readFileSync(path.join(here, "..", "..", "public", "coder.js"), "utf8");
   assert.match(js, /' <small class="gf-item-voice">Voice chat in progress<\/small>'/);
 });
+
+test("LF4: after a hand-over or answer that just came back ok, no response.create: the voice adds nothing until the report", () => {
+  assert.equal(L.quietOk("answer_approval", JSON.stringify({ ok: true, answered: "permission" })), true);
+  assert.equal(L.quietOk("approve_plan", JSON.stringify({ ok: true, answered: "plan" })), true);
+  assert.equal(L.quietOk("send_to_chat", JSON.stringify({ ok: true })), true);
+  // (start_chat's answer names the folder, which is said; errors and questions are always talked about.)
+  assert.equal(L.quietOk("start_chat", JSON.stringify({ ok: true, where: "the folder x" })), false);
+  assert.equal(L.quietOk("approve_plan", JSON.stringify({ ok: false, error: "No plan is waiting." })), false);
+  assert.equal(L.quietOk("answer_approval", JSON.stringify({ ok: true, ask: "Which one?" })), false);
+  assert.equal(L.quietOk("read_chat2", JSON.stringify({ ok: true })), false);
+  assert.equal(L.quietOk("answer_approval", "not json"), false);
+  const ov = read("voice-overlay.js");
+  assert.match(ov, /if \(!L\.quietOk\(m\.name, out\)\) S\.loudCall = true;/);
+  assert.match(ov, /if \(!S\.calls && !S\.loudCall\) \{ S\.callsInResponse = false; return; \}/);
+  assert.match(ov, /if \(S\.callsInResponse && !S\.calls\) \{ S\.callsInResponse = false; if \(S\.loudCall\) W\.ask\(\{ type: "response\.create" \}\); \}/);
+  assert.match(ov, /if \(!S\.calls\) S\.loudCall = false;\n\s*S\.calls\+\+; S\.callsInResponse = true;/);
+});

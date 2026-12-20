@@ -42,7 +42,7 @@ test("VQ-3 our own code: response.create only through W.ask, for a tool's output
   assert.equal(creates.length, 4, creates.join("\n"));
   assert.equal(creates.filter((l) => /instructions: L\.resumeAsk\(/.test(l)).length, 1, "the lost question after a dropped line (askResume, 2026-12-20)");
   for (const l of creates) assert.match(l, /W\.ask\(\{ type: "response\.create"/);
-  assert.equal(creates.filter((l) => /S\.callsInResponse = false; W\.ask/.test(l)).length, 2, "after a tool's output (the person's own turn goes on)");
+  assert.equal(creates.filter((l) => /S\.callsInResponse = false; (if \(S\.loudCall\) )?W\.ask/.test(l)).length, 2, "after a tool's output (the person's own turn goes on; not after a plain ok, live test 2026-12-20)");
   assert.equal(creates.filter((l) => /instructions: L\.retell\(r\)/.test(l)).length, 1, "a report to retell (askRetell)");
   assert.match(OV, /W\.probeBy = Date\.now\(\) \+ L\.PROBE_MS; W\.send\(\{ type: "session\.update", session: \{ audio: \{ output: \{ speed:/);
   assert.ok(L.CANCEL_WAIT_MS >= 200 && L.CANCEL_WAIT_MS <= 1000);
