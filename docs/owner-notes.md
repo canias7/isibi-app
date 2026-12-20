@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: SSO for teams added to the future list
+
+- Owner asked what SSO is; it's a company's single login for all its apps. Noted in `docs/future-changes.md` for
+  when Go Farther is sold to teams. Nothing built.
+
 ## 2026-12-20: "See all updates" stays in voice mode: All updates, no browser, no /changelog in Coder
 
 "See all updates" no longer opens GitHub in your browser. It turns the same dark box into "All updates", as in the mock-up
