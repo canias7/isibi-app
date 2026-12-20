@@ -141,7 +141,7 @@ body.hid .quit,body.hid .clogo{visibility:hidden;opacity:0}
 body.signin #rail,body.signin #left,body.signin #right,body.signin #cp,body.signin #cm,body.signin #al,body.signin #ask,body.signin .clogo,body.signin .tx,body.signin .greet{visibility:hidden}
 body.signin .wave{opacity:.35}
 body.signin .dark2,body.signin .darkl,body.signin .darkr{opacity:0}
-.sicard{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:9;width:380px;box-sizing:border-box;padding:26px 26px 22px;border-radius:20px;background:rgba(14,14,14,.9);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 70px rgba(0,0,0,.55);color:#f2f2f2;font:400 14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;text-align:center;-webkit-user-select:text;user-select:text}
+.sicard{position:fixed;left:50%;top:12px;bottom:max(12px,12vh);margin:auto 0;height:fit-content;max-height:calc(100vh - 12px - max(12px,12vh));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent;transform:translateX(-50%);z-index:9;width:min(380px,calc(100vw - 116px));box-sizing:border-box;padding:26px 26px 22px;border-radius:20px;background:rgba(14,14,14,.9);border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 70px rgba(0,0,0,.55);color:#f2f2f2;font:400 14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;text-align:center;-webkit-user-select:text;user-select:text}
 .sicard[hidden]{display:none}
 .sicard .lg{width:44px;height:44px;border-radius:12px;background:#000;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;border:1px solid rgba(255,255,255,.12)}
 .sicard h1{font-size:21px;font-weight:600;line-height:1.2;margin:0 0 6px}
@@ -176,6 +176,29 @@ body.signin .dark2,body.signin .darkl,body.signin .darkr{opacity:0}
 .sicard .sw.on{background:#f2f2f2}
 .sicard .lost{color:rgba(255,255,255,.45);font-size:12px;margin:8px 0 0}
 .sicard .lost a{color:rgba(255,255,255,.6);text-decoration:underline;cursor:pointer}
+/* A SHORT WINDOW (owner, 2026-12-19: "shrink the card to fit, or let it scroll"): the card sits a little above the middle of the
+   room between 12px from the top and 12% from the bottom, never above the top; it is never wider than the window less the ✕'s
+   room on both sides (so the ✕ never covers it); on short heights its spacing, logo, buttons and boxes shrink, and if it still
+   can't fit it scrolls inside itself. */
+@media (max-height:620px){
+.sicard{padding:18px 22px 16px}
+.sicard .lg{width:34px;height:34px;border-radius:10px;margin-bottom:10px}.sicard .lg svg{width:20px;height:20px}
+.sicard h1{font-size:18px;margin-bottom:4px}
+.sicard .sub{margin-bottom:12px;font-size:13px}
+.sicard .bt,.sicard .in{height:36px;margin-bottom:8px}
+.sicard .or{margin:2px 0 8px}
+.sicard .code{margin:2px 0 10px}.sicard .cb{height:42px;font-size:20px}
+.sicard .fine{margin-top:6px}
+.sicard .tr{margin-bottom:8px}
+}
+@media (max-height:440px){
+.sicard{padding:14px 18px 12px}
+.sicard .lg{width:28px;height:28px;border-radius:8px;margin-bottom:6px}.sicard .lg svg{width:16px;height:16px}
+.sicard h1{font-size:16px}
+.sicard .sub{margin-bottom:8px;font-size:12.5px}
+.sicard .bt,.sicard .in{height:32px;margin-bottom:6px}
+.sicard .cb{height:36px;width:36px;font-size:18px}
+}
 /* The voice's one greeting after signing in, under the wave's controls' line: the voice's name, then its words. */
 .greet{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:3;max-width:640px;color:#fff;font:400 17px/1.4 inherit;text-shadow:0 1px 3px #000,0 0 14px #000;text-align:center;transition:opacity .6s ease}
 .greet[hidden]{display:none}

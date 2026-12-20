@@ -24,6 +24,19 @@ valid email." and nothing is sent. Tests: one table of good and bad addresses th
 Supabase that must never be called for a bad one, and the desktop card in a browser showing the message for `a@b..com`.
 Not deployed.
 
+## 2026-12-19: The sign-in card fits a short window
+
+Fixed, as approved ("shrink the card to fit, or let it scroll"). On a short window the dark sign-in card in the voice view went
+above the top of the window (at 640x420 its top was 38px above it, so the logo was cut off).
+- The card now sits a little above the middle of the window as before, but never closer than 12px to the top.
+- On a short window (620px high or less) its spacing, logo, buttons and code boxes get a bit smaller; on a very short one (440px
+  or less) smaller again.
+- If it still can't fit, the card scrolls inside itself instead of being cut off.
+- It is never wider than the window less the room the quit ✕ needs, so the ✕ never covers it and can always be clicked.
+- Checked for every step of the card (the start, the email code, waiting for the browser, two-factor, and each with an error
+  shown) at 1440x900, 800x500, 640x420 and 480x360. A tall window looks exactly as before.
+- Tests: `coder/desktop/test/signin-fit-1219.test.mjs`.
+
 ## 2026-12-19: Two-factor authentication with an authenticator app (optional)
 
 New, as in the approved mock-ups (p1, p3). Only an authenticator app (TOTP): no text messages, no passkeys, no recovery codes.
