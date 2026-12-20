@@ -22,7 +22,7 @@
   //  enough for the page's desktop layout, which starts at 761.)
   /** Its default place: this far from the screen's right edge, and its bottom this far above the screen's bottom (above the
    *  voice view's "Talking in" and the chat's model, effort and mode, which sit about 200 px up). */
-  const RIGHT_GAP = 24, BOTTOM_GAP = 260;
+  const RIGHT_GAP = 24, BOTTOM_GAP = 300;
   /** CLEAR OF THE VOICE VIEW'S BOTTOM CONTROLS (owner-approved fix, 2026-12-20: "the coder square should be up a little more, so
    *  the model effort dont collide"). The voice view covers the whole screen (its bounds, Dock and taskbar included: voice.js),
    *  and its bottom controls sit at fixed heights from the screen's bottom (voice.html): the "Talking in" chip, the highest of

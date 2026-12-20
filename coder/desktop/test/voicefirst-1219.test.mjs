@@ -27,7 +27,7 @@ const SCREEN = [{ x: 0, y: 0, width: 1280, height: 800 }];
 
 test("VF1-1 Coder's window: small at the bottom right by default; a saved place kept on its screen; a bad one dropped", () => {
   const d = CW.coderBounds({}, SCREEN);
-  assert.deepEqual(d, { x: 1280 - 24 - 420, y: 800 - 260 - 400, width: 420, height: 400 }, "taller since 2026-12-20 (320 cut the message box off)");
+  assert.deepEqual(d, { x: 1280 - 24 - 420, y: 800 - 300 - 400, width: 420, height: 400 }, "taller since 2026-12-20 (320 cut the message box off)");
   assert.ok(d.y + d.height <= 800 - 200, "above the voice view's 'Talking in' and the chat's pills");
   assert.deepEqual(CW.coderBounds({ x: 100, y: 50, width: 700, height: 500 }, SCREEN), { x: 100, y: 50, width: 700, height: 500 });
   assert.deepEqual(CW.coderBounds({ x: 1000, y: 600, width: 700, height: 500 }, SCREEN), { x: 580, y: 800 - 226 - 500, width: 700, height: 500 }, "kept wholly on the screen, and moved up clear of the voice view's bottom controls (coderpos-1220)");
