@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: "See all updates" stays in voice mode: All updates, no browser, no /changelog in Coder
+
+"See all updates" no longer opens GitHub in your browser. It turns the same dark box into "All updates", as in the mock-up
+you approved: a small "‹ Back to what's new" at the top, the title, "Every version of Go Farther, newest first.", then a
+list of every version the app carries (newest first) that scrolls inside the box. This version is open first with a green
+"this version" tag and its full New and Fixed lists; older versions are folded rows (version and ›) that open and close on a
+click (⌄ when open). A white "Done" closes the box (the notes stay unseen until Got it, as before). The box fits the screen
+at 1440x900 and 1280x720, above the bottom controls and clear of Coder's window; only the list scrolls, the header and Done
+keep their size. Coder's /changelog and /release-notes commands and its "All updates" card are gone: the release notes live
+only in voice mode now. Tests: coder/desktop/test/whatsnew-voice-1220.test.mjs (WV-7 to WV-9 new), the updated whats-new,
+route and Coder page tests.
+
 ## 2026-12-20: What's new moved to voice mode (your words: "the release notes gotta go in the control center not coder")
 
 After an update, the release notes no longer show as the white box inside Coder. They show in voice mode instead, like the

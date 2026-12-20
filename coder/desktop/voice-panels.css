@@ -143,3 +143,18 @@
 .rp.fbox.news li{margin:0 0 7px;color:#e9e9e9;line-height:1.4}
 .rp.fbox.news .dr{display:flex;gap:8px;flex:none}
 .rp.fbox.news .dr .bt{flex:1;width:auto;height:34px}
+/* ALL UPDATES (owner-approved mock-up, 2026-12-20): the same box, every version newest first; the list scrolls, the header and
+   Done never shrink. This version open with its green tag; older ones folded rows (› folded, ⌄ open). */
+.rp.fbox.news.all{width:360px}
+.rp.fbox.news.all>.bk,.rp.fbox.news.all>.dt,.rp.fbox.news.all>.dx,.rp.fbox.news.all>.bt{flex:none}
+.rp.fbox.news .bk{display:block;align-self:flex-start;border:0;background:none;padding:0;margin:0 0 8px;color:rgba(255,255,255,.62);font:400 12px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;cursor:pointer}
+.rp.fbox.news .bk:hover{color:#fff}
+.rp.fbox.news .nb.aul{max-height:480px;flex:none}
+.rp.fbox.news .uv{border-top:1px solid rgba(255,255,255,.1)}
+.rp.fbox.news .avh{display:flex;align-items:center;justify-content:space-between;width:100%;box-sizing:border-box;border:0;background:none;padding:10px 2px;color:#f2f2f2;font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;text-align:left;cursor:pointer}
+.rp.fbox.news .avh:hover{color:#fff}
+.rp.fbox.news .avh b{color:rgba(255,255,255,.5);font-weight:600;font-size:14px;line-height:1}
+.rp.fbox.news .avh .tag{font-style:normal;color:#6fd08c;font-weight:500;font-size:11px;margin-left:8px}
+.rp.fbox.news .avb{padding:0 0 8px}
+.rp.fbox.news .avb .nh{margin-top:4px}
+.rp.fbox.news.all>.bt{height:34px}

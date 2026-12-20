@@ -335,11 +335,10 @@ const keys = makeKeys({ BrowserWindow, session, parent: () => win });
 ipcMain.handle("key:get", allowed((o) => keys.get(o)));
 // WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): after the app's own version went up (app.getVersion(), never the
 // agent's over-the-air version). Since 2026-12-20 (owner: "the release notes gotta go in the control center not coder") it is
-// shown in the voice view only (voice:news* below); Coder's page keeps just every bundled version's notes for /changelog.
-const { makeWhatsNew, NOTES_DIR, RELEASES_URL } = require("./whats-new");
+// shown in the voice view only (voice:news* below), and so are All updates (every bundled version's notes, 2026-12-20).
+const { makeWhatsNew, NOTES_DIR } = require("./whats-new");
 let whatsNewCtl = null;
 const whatsNew = () => whatsNewCtl || (whatsNewCtl = makeWhatsNew({ file: path.join(app.getPath("userData"), "whats-new.json"), version: app.getVersion(), dir: NOTES_DIR }));
-ipcMain.handle("news:all", allowed(() => whatsNew().all()));
 // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER: asked for in the voice view's Profile panel since 2026-12-20, voice:wipe below.
 //  What the start deleted is said once the app is ready.)
 app.whenReady().then(() => {
@@ -1067,11 +1066,11 @@ ipcMain.on("voice:coderLogo", (e, o) => { if (fromVoice(e)) { const p = voicePoi
 ipcMain.on("voice:coderEye", (e, hide) => { if (fromVoice(e)) coderEye(hide === true); });
 // (Updates in the voice view's menu: Download, Download from the website, or Restart to update; updater.js does the rest.)
 ipcMain.handle("voice:updateInstall", voiceOnly(() => (upd() ? upd().install() : updateStatus())));
-// (WHAT'S NEW IN GO FARTHER in the voice view, 2026-12-20: the box opened by itself once; Got it; See all updates opens the
-//  releases page on GitHub in the browser.)
+// (WHAT'S NEW IN GO FARTHER in the voice view, 2026-12-20: the box opened by itself once; Got it; See all updates turns the
+//  box into All updates, every bundled version's notes newest first (nothing opens in the browser).)
 ipcMain.handle("voice:newsOpened", voiceOnly(() => whatsNew().opened()));
 ipcMain.handle("voice:newsSeen", voiceOnly(() => whatsNew().shown()));
-ipcMain.on("voice:newsAll", (e) => { if (fromVoice(e)) shell.openExternal(RELEASES_URL); });
+ipcMain.handle("voice:newsAll", voiceOnly(() => whatsNew().all()));
 // (The page's side: its Settings, its answers, and the chats' states.)
 const voiceView = () => ({ ...voiceSet().get(), platform: process.platform });
 ipcMain.handle("voice:settings", allowed(() => voiceView()));
