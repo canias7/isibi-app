@@ -8997,10 +8997,10 @@
     out.push(['Windows like this one', [['Esc', 'Close it']]]);
     return out;
   }
-  // WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15: mockup A, "but the card a bit bigger"). A centered card over the dimmed
-  // page: the version, "What's new in Coder", the notes grouped as Fixed and New, ✕, "See all updates" and Got it. It shows
-  // once, after the desktop app itself updated (the app decides and saves it as seen; coder/desktop/whats-new.js). "See all
-  // updates" and /changelog list every version the app carries, newest first. Escape, ✕, Got it or a click outside close it.
+  // WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15: mockup A, "but the card a bit bigger"). Since 2026-12-20 the box after an
+  // update is the desktop app's voice view's ("What's new in Go Farther", owner: "the release notes gotta go in the control
+  // center not coder"); the page never shows it. What is left here is /changelog (alias /release-notes): a centered card over
+  // the dimmed page with every version the app carries, newest first. Escape, ✕, Got it or a click outside close it.
   const NEWS_CMD = /^\/(changelog|release-notes)(?:\s|$)/i;
   const newsLists = (n) => [['Fixed', n.fixed], ['New', n.new]].filter(([, l]) => Array.isArray(l) && l.length).map(([t, l]) =>
     '<section class="cd-news-sec"><h3>' + t + '</h3><ul>' + l.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></section>').join('');
@@ -9023,7 +9023,6 @@
     };
     wrap.addEventListener('click', (e) => {
       if (e.target === wrap || e.target.closest('.cd-news-x') || e.target.closest('.cd-news-ok')) return close();
-      if (e.target.closest('.cd-news-all')) { e.preventDefault(); newsAllHtml().then((h) => { if (wrap.isConnected) fill(h, 'All updates'); }); }
     });
     fill(inner, label);
     // (Kept on the page when the chat redraws #gfApp, as /help is.)
@@ -9032,24 +9031,14 @@
     if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) host.append(wrap); }); keeper.observe(host, { childList: true }); }
     return wrap;
   }
-  const newsFoot = (all) => '<div class="cd-news-foot">' + (all ? '<button type="button" class="cd-news-all">See all updates</button>' : '<span></span>') + '<button type="button" class="cd-news-ok">Got it</button></div>';
+  const newsFoot = () => '<div class="cd-news-foot"><span></span><button type="button" class="cd-news-ok">Got it</button></div>';
   async function newsAllHtml() {
     const r = await Promise.resolve(DESKTOP_NEWS && DESKTOP_NEWS.all()).catch(() => null);
     const vs = r && Array.isArray(r.versions) ? r.versions.filter((v) => v && typeof v.version === 'string') : [];
     return '<div class="cd-news-head"><h2 class="cd-news-t">All updates</h2><p class="cd-news-sub">' + (r && r.version ? 'You have version ' + esc(r.version) + '. ' : '') + 'What changed in each update, newest first.</p></div>' +
-      '<div class="cd-news-body">' + (vs.length ? vs.map((v) => '<div class="cd-news-ver"><span class="cd-news-pill">Version ' + esc(v.version) + '</span>' + newsLists(v) + '</div>').join('') : '<p class="cd-news-sub">No update notes yet.</p>') + '</div>' + newsFoot(false);
-  }
-  function showNewsCard(n) {
-    return newsCard('<div class="cd-news-head"><span class="cd-news-pill">Version ' + esc(n.version) + '</span><h2 class="cd-news-t">What’s new in Coder</h2><p class="cd-news-sub">The app updated while it was closed. Here’s what changed.</p></div>' +
-      '<div class="cd-news-body">' + newsLists(n) + '</div>' + newsFoot(true), 'What’s new in Coder');
+      '<div class="cd-news-body">' + (vs.length ? vs.map((v) => '<div class="cd-news-ver"><span class="cd-news-pill">Version ' + esc(v.version) + '</span>' + newsLists(v) + '</div>').join('') : '<p class="cd-news-sub">No update notes yet.</p>') + '</div>' + newsFoot();
   }
   async function showNewsAll() { if (DESKTOP_NEWS) newsCard(await newsAllHtml(), 'All updates'); }
-  async function newsOnLaunch() {
-    const n = await Promise.resolve(DESKTOP_NEWS.pending()).catch(() => null);
-    if (!n || typeof n.version !== 'string' || !((n.fixed || []).length || (n.new || []).length)) return;
-    showNewsCard(n);
-    Promise.resolve(DESKTOP_NEWS.shown()).catch(() => {});
-  }
   // (Cmd+/ opens the same window with only the keyboard shortcuts, as the reference app's "Show keyboard shortcuts"; pressed
   // again, it closes. 2026-12-15.)
   function showHelp(opt) {
@@ -18641,8 +18630,8 @@
     mount(el, side) {
       const first = !S.root;
       S.root = el;
-      // (The app updated while it was closed: its notes, once, a moment after the first draw. 2026-12-15.)
-      if (first && !GLOOPY && DESKTOP_NEWS) setTimeout(newsOnLaunch, 700);
+      // (What's new after the app updated is shown in the desktop app's voice view, not here: owner 2026-12-20, "the release
+      //  notes gotta go in the control center not coder". coder/desktop/voice-overlay.js.)
       if (side) S.side = side;
       pressRepair();
       if (!GLOOPY) splitInit();

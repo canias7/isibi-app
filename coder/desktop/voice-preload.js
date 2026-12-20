@@ -56,6 +56,10 @@ contextBridge.exposeInMainWorld("voiceApp", {
   coderLogo: (p) => ipcRenderer.send("voice:coderLogo", { x: Number(p && p.x), y: Number(p && p.y) }),
   coderEye: (hide) => ipcRenderer.send("voice:coderEye", hide === true),
   updateInstall: () => ipcRenderer.invoke("voice:updateInstall"),
+  // (What's new in Go Farther, 2026-12-20: opened by itself once, Got it, See all updates.)
+  newsOpened: () => ipcRenderer.invoke("voice:newsOpened"),
+  newsSeen: () => ipcRenderer.invoke("voice:newsSeen"),
+  newsAll: () => ipcRenderer.send("voice:newsAll"),
   // (SIGN-IN IN THE VOICE VIEW, stage 2 2026-12-19: the card's steps, done by the main process, account.js; never a token here.)
   account: {
     sendCode: (email) => ipcRenderer.invoke("account:sendCode", { email: String(email || "").slice(0, 300) }),

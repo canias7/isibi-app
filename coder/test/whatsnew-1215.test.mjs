@@ -1,5 +1,7 @@
-// WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15: mockup A, "but the card a bit bigger"): the desktop app's card, once after
-// it updated; "See all updates" and /changelog (alias /release-notes) list every version's notes. Never in a plain browser.
+// WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15: mockup A, "but the card a bit bigger"). Since 2026-12-20 (owner: "the release
+// notes gotta go in the control center not coder") the box after an update is the desktop app's voice view's
+// (coder/desktop/test/whatsnew-voice-1220.test.mjs): Coder's page never draws it, even if a bridge still offered pending().
+// /changelog (alias /release-notes) still lists every version's notes in the desktop app. Never in a plain browser.
 // The page harness is repo-chip-x-1214's, trimmed. WHATSNEW_SHOT=<dir> saves the light-theme screenshots.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -79,12 +81,11 @@ async function site(browser, { W = 1280, H = 800, news = { pending: NOTES[0] }, 
 const shot = async (p, n) => { if (process.env.WHATSNEW_SHOT) { mkdirSync(process.env.WHATSNEW_SHOT, { recursive: true }); await p.screenshot({ path: join(process.env.WHATSNEW_SHOT, n) }); } };
 const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const card = (p) => p.locator(".cd-news-wrap .cd-news");
-// (The app's answer is held until the test lets it go, so the chat can be opened first, as when the app starts on one.)
-const release = async (p) => { await p.waitForFunction(() => typeof window.__release === "function"); await p.evaluate(() => window.__release()); await p.waitForSelector(".cd-news-wrap .cd-news", { timeout: 10000 }); };
 
-test("WNP1 source: desktop only, its own command, scoped styles, no outside names", () => {
+test("WNP1 source: desktop only, its own command, scoped styles, no outside names; no card after an update, no Coder title", () => {
   assert.match(JS, /const DESKTOP_NEWS = typeof window !== 'undefined' && window\.gofartherDesktop && window\.gofartherDesktop\.whatsNew \? window\.gofartherDesktop\.whatsNew : null;/);
-  assert.match(JS, /if \(first && !GLOOPY && DESKTOP_NEWS\) setTimeout\(newsOnLaunch, 700\);/);
+  assert.doesNotMatch(JS, /newsOnLaunch|showNewsCard|DESKTOP_NEWS\.pending|DESKTOP_NEWS\.shown|cd-news-all/);
+  assert.doesNotMatch(JS, /What’s new in Coder|What's new in Coder/);
   assert.match(JS, /const NEWS_CMD = \/\^\\\/\(changelog\|release-notes\)\(\?:\\s\|\$\)\/i;/);
   assert.match(JS, /\['\/changelog', 'See what changed in each update of the app', \['release-notes'\]\]/);
   const a = JS.indexOf("  // WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15"), b = JS.indexOf("  function showHelp(opt) {", a);
@@ -93,49 +94,32 @@ test("WNP1 source: desktop only, its own command, scoped styles, no outside name
   for (const l of CSS.split("\n").filter((x) => /cd-news/.test(x) && /\{/.test(x))) assert.match(l.trim(), /^#gfApp /, l);
 });
 
-test("WNP2 the card after an update: version, title, the Fixed and New lists, bigger than the mockup; seen once; ✕ closes", skip, async () => {
+test("WNP2 the desktop app after an update: Coder's page never draws the card, even with notes pending on the bridge, and never marks them seen", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await p.click('.gf-item[data-chat="local-hk1"]');
     await p.waitForSelector("#cdIn");
-    await release(p);
-    const c = card(p);
-    assert.equal(await c.getAttribute("role"), "dialog");
-    assert.equal(await txt(c.locator(".cd-news-pill")), "Version " + NOTES[0].version);
-    assert.equal(await txt(c.locator(".cd-news-t")), "What’s new in Coder");
-    assert.match(await txt(c.locator(".cd-news-sub")), /^The app updated while it was closed\./);
-    assert.deepEqual(await c.locator(".cd-news-sec h3").allInnerTexts().then((x) => x.map((t) => t.toUpperCase())), [...(NOTES[0].fixed.length ? ["FIXED"] : []), ...(NOTES[0].new.length ? ["NEW"] : [])], "a version with only New lines has no Fixed heading (0.1.66, 2026-12-17)");
-    const items = await c.locator(".cd-news-sec li").allInnerTexts();
-    assert.deepEqual(items, [...NOTES[0].fixed, ...NOTES[0].new]);
-    assert.equal(await txt(c.locator(".cd-news-all")), "See all updates");
-    assert.equal(await txt(c.locator(".cd-news-ok")), "Got it");
-    assert.equal(await c.locator(".cd-news-ok").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(31, 30, 29)", "a black Got it");
-    const box = await c.boundingBox();
-    assert.ok(box.width >= 560 && box.width <= 600, "wider than the mockup's ~440px: " + box.width);
-    assert.ok(box.y >= 16 && box.y + box.height <= 800 - 16, "fits the window");
-    assert.ok(Math.abs(box.x + box.width / 2 - 640) < 2, "centered");
-    assert.equal(await p.locator(".cd-news-wrap").evaluate((el) => getComputedStyle(el).backgroundColor), "rgba(20, 20, 19, 0.35)", "the page dimmed");
-    assert.equal(await c.locator(".cd-news-sec li").first().evaluate((el) => getComputedStyle(el).fontSize), "17px");
-    assert.equal(await p.evaluate(() => window.__shown), 1, "saved as seen when shown");
-    await p.mouse.move(0, 0);
-    await shot(p, "whatsnew-card.png");
-    await c.locator(".cd-news-x").click();
+    await p.waitForTimeout(1500);
+    assert.equal(await p.evaluate(() => typeof window.__release), "undefined", "pending() is never asked");
     assert.equal(await p.locator(".cd-news-wrap").count(), 0);
+    assert.equal(await p.evaluate(() => window.__shown), 0);
+    await shot(p, "whatsnew-none-in-coder.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("WNP3 Escape, Got it and a click outside each close it", skip, async () => {
+test("WNP3 /changelog: Escape, Got it and a click outside each close it", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await p.click("#cdSideNew");
     await p.waitForSelector("#cdNlIn");
-    await release(p);
+    await p.fill("#cdNlIn", "/changelog");
+    await p.press("#cdNlIn", "Enter");
+    await p.waitForSelector(".cd-news-wrap .cd-news");
     await p.keyboard.press("Escape");
     assert.equal(await p.locator(".cd-news-wrap").count(), 0, "Escape");
-    // /changelog opens the same card again, from the new-chat screen.
     await p.fill("#cdNlIn", "/changelog");
     await p.press("#cdNlIn", "Enter");
     await p.waitForSelector(".cd-news-wrap .cd-news");
@@ -151,14 +135,14 @@ test("WNP3 Escape, Got it and a click outside each close it", skip, async () => 
   } finally { await browser.close(); }
 });
 
-test("WNP4 See all updates: every version newest first, in the same card; scrolls inside in a short, narrow window", skip, async () => {
+test("WNP4 All updates: every version newest first; scrolls inside in a short, narrow window", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await p.click('.gf-item[data-chat="local-hk1"]');
     await p.waitForSelector("#cdIn");
-    await release(p);
-    await card(p).locator(".cd-news-all").click();
+    await p.fill("#cdIn", "/changelog");
+    await p.press("#cdIn", "Enter");
     await p.waitForSelector(".cd-news-ver");
     const c = card(p);
     assert.equal(await txt(c.locator(".cd-news-t")), "All updates");
@@ -174,10 +158,12 @@ test("WNP4 See all updates: every version newest first, in the same card; scroll
   } finally { await browser.close(); }
   const b2 = await chromium.launch();
   try {
-    // (A long note, every version's lines in one, so the check does not hang on how long the newest notes are: 0.1.64 has two. 2026-12-17.)
-    const LONG = { version: NOTES[0].version, new: ALL.flatMap((v) => v.new || []), fixed: ALL.flatMap((v) => v.fixed || []) };
-    const { p, errors } = await site(b2, { W: 390, H: 560, news: { pending: LONG } });
-    await release(p);
+    const { p, errors } = await site(b2, { W: 390, H: 560 });
+    await p.evaluate(() => document.querySelector("#cdSideNew") && document.querySelector("#cdSideNew").click());
+    await p.waitForSelector("#cdNlIn");
+    await p.fill("#cdNlIn", "/changelog");
+    await p.press("#cdNlIn", "Enter");
+    await p.waitForSelector(".cd-news-ver");
     const c = card(p), box = await c.boundingBox();
     assert.ok(box.x >= 15 && box.x + box.width <= 390 - 15, "inside a narrow window: " + JSON.stringify(box));
     assert.ok(box.y >= 15 && box.y + box.height <= 560 - 15, "inside a short window: " + JSON.stringify(box));
@@ -196,9 +182,7 @@ test("WNP5 /changelog in a chat opens All updates with no AI turn, and is in the
     const { p, errors } = await site(browser, { news: { pending: null } });
     await p.click('.gf-item[data-chat="local-hk1"]');
     await p.waitForSelector("#cdIn");
-    await p.waitForFunction(() => typeof window.__release === "function");
-    await p.evaluate(() => window.__release());
-    await p.waitForTimeout(500);
+    await p.waitForTimeout(800);
     assert.equal(await p.locator(".cd-news-wrap").count(), 0, "no card when the app has nothing pending");
     assert.equal(await p.evaluate(() => window.__shown), 0);
     await p.fill("#cdIn", "/chang");

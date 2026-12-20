@@ -333,14 +333,12 @@ ipcMain.handle("route:status", allowed(() => route.status()));
 // chose "Use my security key": your key, plugged into this computer, signs that very request for that page's site only.
 const keys = makeKeys({ BrowserWindow, session, parent: () => win });
 ipcMain.handle("key:get", allowed((o) => keys.get(o)));
-// WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): the card once after the app's own version went up (app.getVersion(),
-// never the agent's over-the-air version), saved as seen when the page shows it; every bundled version's notes for
-// "See all updates" and /changelog.
-const { makeWhatsNew, NOTES_DIR } = require("./whats-new");
+// WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): after the app's own version went up (app.getVersion(), never the
+// agent's over-the-air version). Since 2026-12-20 (owner: "the release notes gotta go in the control center not coder") it is
+// shown in the voice view only (voice:news* below); Coder's page keeps just every bundled version's notes for /changelog.
+const { makeWhatsNew, NOTES_DIR, RELEASES_URL } = require("./whats-new");
 let whatsNewCtl = null;
 const whatsNew = () => whatsNewCtl || (whatsNewCtl = makeWhatsNew({ file: path.join(app.getPath("userData"), "whats-new.json"), version: app.getVersion(), dir: NOTES_DIR }));
-ipcMain.handle("news:pending", allowed(() => whatsNew().pending()));
-ipcMain.handle("news:shown", allowed(() => whatsNew().shown()));
 ipcMain.handle("news:all", allowed(() => whatsNew().all()));
 // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER: asked for in the voice view's Profile panel since 2026-12-20, voice:wipe below.
 //  What the start deleted is said once the app is ready.)
@@ -1023,7 +1021,7 @@ async function voiceTake() { const out = []; for (const l of voiceReports.take()
 // (The overlay's asks.)
 ipcMain.handle("voice:state", voiceOnly(async () => {
   await voiceReady;
-  return { settings: voiceSet().get(), tools: VT.voiceToolDefs(screenWhy()), pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: voiceNote, mac: process.platform === "darwin", coder: coderView(), update: updateStatus(), account: account().view() };
+  return { settings: voiceSet().get(), tools: VT.voiceToolDefs(screenWhy()), pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: voiceNote, mac: process.platform === "darwin", coder: coderView(), update: updateStatus(), news: whatsNew().pending(), account: account().view() };
 }));
 ipcMain.handle("voice:set", voiceOnly((o) => voiceSet().set(o)));
 // (A paid line only while the bubble is open: a token asked after it closed, or that arrives after, is refused. Audit 2026-12-18.)
@@ -1066,6 +1064,11 @@ ipcMain.on("voice:coderLogo", (e, o) => { if (fromVoice(e)) { const p = voicePoi
 ipcMain.on("voice:coderEye", (e, hide) => { if (fromVoice(e)) coderEye(hide === true); });
 // (Updates in the voice view's menu: Download, Download from the website, or Restart to update; updater.js does the rest.)
 ipcMain.handle("voice:updateInstall", voiceOnly(() => (upd() ? upd().install() : updateStatus())));
+// (WHAT'S NEW IN GO FARTHER in the voice view, 2026-12-20: the box opened by itself once; Got it; See all updates opens the
+//  releases page on GitHub in the browser.)
+ipcMain.handle("voice:newsOpened", voiceOnly(() => whatsNew().opened()));
+ipcMain.handle("voice:newsSeen", voiceOnly(() => whatsNew().shown()));
+ipcMain.on("voice:newsAll", (e) => { if (fromVoice(e)) shell.openExternal(RELEASES_URL); });
 // (The page's side: its Settings, its answers, and the chats' states.)
 const voiceView = () => ({ ...voiceSet().get(), platform: process.platform });
 ipcMain.handle("voice:settings", allowed(() => voiceView()));

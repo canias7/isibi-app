@@ -45,11 +45,10 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   },
   // (UPDATES moved to the voice view's menu, owner 2026-12-19: they belong to Go Farther, not Coder. With no `update` here the
   //  page's own update item, update-item.js, stays hidden in the app.)
-  // WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): pending() is { version, fixed, new } once after the app's version
-  // went up (else null); shown() saves it as seen; all() is { version, versions: [{ version, fixed, new }] }, newest first.
+  // WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): all() is { version, versions: [{ version, fixed, new }] }, newest
+  // first, for /changelog. (The box after an update is the voice view's since 2026-12-20, owner: "the release notes gotta go
+  // in the control center not coder"; the page gets no pending() or shown(), so it can't show it.)
   whatsNew: {
-    pending: () => ipcRenderer.invoke("news:pending"),
-    shown: () => ipcRenderer.invoke("news:shown"),
     all: () => ipcRenderer.invoke("news:all"),
   },
   // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER moved to the voice view, 2026-12-20: voice-preload.js wipe.)

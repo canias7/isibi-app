@@ -68,6 +68,8 @@
     coderBusy: false, progN: 0, asked: 0, inSpeech: false, spokeSinceDone: false, idleHit: false, unasked: new Set(),
     // (Coder in the voice view, 2026-12-19: its state, its logo's place and glow, its window's place; the app's update.)
     coder: { state: "open", glow: "", logo: null, rect: null }, update: { state: "none" },
+    // (What's new in Go Farther after the app updated, 2026-12-20: { version, fixed, new, auto } while unseen, else null.)
+    news: null,
     // (The app's sign-in, stage 2 2026-12-19: signed out, the sign-in card shows and nothing listens or connects.)
     account: { signedIn: true },
     // (The panels' deeper levels (2026-12-19): the tab open a level below S.sub, the + list of apps, the microphone's state.)
@@ -133,18 +135,46 @@
       if (W.ready) W.send(L.screenUpdate(S.tools, S.instr ? L.screenInstructions(S.instr, S.screen) : null));
     }, L.SCREEN_REFRESH_MS);
   }
-  /** Whether there is an update to show (the icon shows only then). */
+  /** Whether there is an update to show (the icon shows then, or while there are unseen notes). */
   const hasUpdate = () => !!S.update && ["available", "downloading", "ready"].includes(S.update.state);
+  /** WHAT'S NEW IN GO FARTHER (owner, 2026-12-20: "the release notes gotta go in the control center not coder"): after the app
+   *  updated, its notes are unseen until Got it. Meanwhile the update icon shows (with its dot) even with no update pending,
+   *  and its panel has a "What's new ›" tab whose box opens beside it: the title, the Fixed and New lists in a box that scrolls
+   *  and fits above the bottom controls and clear of Coder's window (fitPanel), See all updates (GitHub's releases page in the
+   *  browser) and Got it. The box opens by itself once after the update (autoNews). */
+  const hasNews = () => !!S.news && typeof S.news.version === "string" && !!((S.news.fixed || []).length || (S.news.new || []).length);
+  const showUpd = () => hasUpdate() || hasNews();
+  const NEWS_TITLE = (v) => "What\u2019s new in Go Farther " + v;
+  function newsTab() {
+    return '<div class="tab rw' + (S.sub === "news" ? " on" : "") + '" role="menuitem" aria-haspopup="true" aria-expanded="' + (S.sub === "news") + '" data-sub="news"' + (S.sub === "news" ? " data-anchor" : "") + '><span class="nm">What\u2019s new</span><span class="v">' + esc(S.news.version) + "</span>" + GT + "</div>";
+  }
+  function newsBox() {
+    const n = S.news;
+    const sec = (t, l) => Array.isArray(l) && l.length ? '<div class="nh">' + t + "</div><ul>" + l.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "";
+    return '<div class="rp sub fbox news" data-panel="news" data-lv="2" data-up data-dy="-6" role="dialog" aria-label="' + esc(NEWS_TITLE(n.version)) + '">' +
+      '<div class="dt">' + esc(NEWS_TITLE(n.version)) + '</div><div class="dx">Go Farther updated. Here\u2019s what changed.</div>' +
+      '<div class="nb" data-fit data-keep="nb">' + sec("Fixed", n.fixed) + sec("New", n.new) + "</div>" +
+      '<div class="dr"><button type="button" class="bt gh" data-news-all>See all updates</button><button type="button" class="bt" data-news-ok>Got it</button></div></div>';
+  }
+  /** Opened by itself once after the update (signed in, the menu shown): the update panel kept open with the box beside it. */
+  function autoNews() {
+    if (!hasNews() || !S.news.auto || !S.open || !signedIn() || S.hide) return;
+    S.news = { ...S.news, auto: false };
+    S.pin = "update"; S.hov = ""; S.sub = "news"; S.sub2 = ""; S.menu = "";
+    if (app && app.newsOpened) app.newsOpened().catch(() => {});
+    drawControls();
+  }
   /** THE UPDATE PANEL (owner, 2026-12-19: updates belong to Go Farther): "Go Farther <version> is ready", then Download (or
    *  Download from the website on an unsigned Mac), "Downloading… 45%", or Restart to update. */
   function updatePanel() {
     const u = S.update || {};
     // (As little floating tabs too, owner 2026-12-19: the version, then the one thing to do.)
+    if (!hasUpdate()) return '<div class="rp rs ft" data-panel="update" data-lv="1" role="menu" aria-label="What\u2019s new">' + newsTab() + "</div>" + (S.sub === "news" ? newsBox() : "");
     const head = '<div class="tab uh">Go Farther ' + esc(u.version || "") + " is ready</div>";
     const act = u.state === "downloading" ? '<div class="tab ub busy" role="status">Downloading\u2026 ' + Math.max(0, Math.min(100, Math.round(Number(u.percent) || 0))) + "%</div>"
       : u.state === "ready" ? '<div class="tab ub" role="menuitem" data-upd>Restart to update</div>'
       : '<div class="tab ub" role="menuitem" data-upd>' + (u.manual ? "Download from the website" : "Download") + "</div>";
-    return '<div class="rp rs ft" data-panel="update" data-lv="1" role="menu" aria-label="Update">' + head + act + "</div>";
+    return '<div class="rp rs ft" data-panel="update" data-lv="1" role="menu" aria-label="Update">' + head + act + (hasNews() ? newsTab() : "") + "</div>" + (hasNews() && S.sub === "news" ? newsBox() : "");
   }
   const SUBS = ["voice", "speed", "volume"];
   const railBtn = (id, icon, label, on = false, extra = "") => '<button type="button" class="rb' + (on ? " on" : "") + (S.pin === id ? " pin" : "") + extra + '" data-rail="' + id + '" data-tip="' + esc(label) + '" aria-label="' + esc(label) + '"' + (RAIL_PANELS.has(id) ? ' aria-haspopup="true" aria-expanded="' + ((S.pin || S.hov) === id) + '"' : ' aria-pressed="' + on + '"') + ">" + icon + "</button>";
@@ -153,7 +183,7 @@
   function railPanel(vm) {
     const id = S.pin || S.hov;
     if (!RAIL_PANELS.has(id) || S.hide) return "";
-    if (id === "update") return hasUpdate() ? updatePanel() : "";
+    if (id === "update") return showUpd() ? updatePanel() : "";
     if (id === "screen" || id === "profile") return Panels.panel(id);
     // (THE VOICE PANEL AS FLOATING TABS, owner 2026-12-19: its three rows are separate pills; the open one white.)
     const rows = SUBS.map((k) => '<div class="tab rw' + (S.sub === k ? " on" : "") + '" role="menuitem" aria-haspopup="true" aria-expanded="' + (S.sub === k) + '" data-sub="' + k + '"' + (S.sub === k ? " data-anchor" : "") + '><span class="nm">' + SUB_NAME[k] + '</span><span class="v">' + esc(subValue(k)) + "</span>" + GT + "</div>").join("");
@@ -182,7 +212,7 @@
       //  screen itself instead of handing the job to the chat; off at each opening), the screen helper's Model, App access and
       //  the Mac's Permissions.)
       railBtn("screen", SCREEN, "Screen control") +
-      (hasUpdate() ? railBtn("update", UPD_IC + "<i></i>", "Update", false, " upd") : "") +
+      (showUpd() ? railBtn("update", UPD_IC + "<i></i>", hasUpdate() ? "Update" : "What\u2019s new", false, " upd") : "") +
       '<div class="sep"></div>' +
       railBtn("profile", Panels.avatar(), "Profile", false, " prof") +
       "</div>" + railPanel(vm);
@@ -282,8 +312,10 @@
       const x = Math.max(4, Math.min(W - 4 - w, left ? base.left - 10 - w : base.right + 10));
       const at = (anchor ? anchor.getBoundingClientRect().top : base.top) + (Number(p.dataset.dy) || 0);
       // The list first: shorter, so the panel can stay level with its tab, but never below about two rows.
-      if (list && Math.max(FIT_TOP, at) + h > floor) {
-        const cut = Math.min(list.offsetHeight - FIT_MIN_LIST, Math.max(FIT_TOP, at) + h - floor);
+      // (A box marked data-up, What's new's, is moved up first: its list is made shorter only when it can't fit at all.)
+      const over = p.hasAttribute("data-up") ? h - room : Math.max(FIT_TOP, at) + h - floor;
+      if (list && over > 0) {
+        const cut = Math.min(list.offsetHeight - FIT_MIN_LIST, over);
         if (cut > 0) { list.style.maxHeight = (list.offsetHeight - cut) + "px"; h = p.offsetHeight; }
       }
       if (h > room) { p.style.maxHeight = room + "px"; p.classList.add("fitscroll"); h = room; }
@@ -1032,6 +1064,15 @@
     if (el.closest("[data-quit]")) { if (app && app.quit) app.quit(); return; }
     if (el.closest("#clogo")) return; // (Coder's logo: its press and release do it, below)
     if (el.closest("[data-upd]")) { if (app) app.updateInstall().then((u) => { if (u && u.state) { S.update = u; drawRail(); } }).catch(() => {}); return; }
+    // (What's new: Got it marks it seen, the tab and the dot go (the icon too, with no update pending); See all updates opens
+    //  the releases page in the browser and keeps the box.)
+    if (el.closest("[data-news-ok]")) {
+      e.stopPropagation(); S.news = null; S.sub = "";
+      if (!hasUpdate()) { S.pin = ""; S.hov = ""; }
+      if (app && app.newsSeen) app.newsSeen().catch(() => {});
+      drawControls(); return;
+    }
+    if (el.closest("[data-news-all]")) { e.stopPropagation(); if (app && app.newsAll) app.newsAll(); return; }
     // (A click inside Screen control's or Profile's panel shown by pointing keeps it, so a switch, the + list or a field stays
     //  while the mouse goes elsewhere; the Voice panel's choices leave it as it was.)
     if (el.closest("#rail .rp") && (S.hov === "screen" || S.hov === "profile") && !S.pin) { S.pin = S.hov; S.hov = ""; }
@@ -1067,7 +1108,7 @@
         drawControls(); return;
       }
       // (The eye hides Coder's window too, as – does, and shows it again only if it hid it: main.js coderEye, 2026-12-20.)
-      if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.sub = ""; Panels.closed(); S.menu = ""; if (app && app.coderEye) app.coderEye(S.hide); drawControls(); return; }
+      if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.sub = ""; Panels.closed(); S.menu = ""; if (app && app.coderEye) app.coderEye(S.hide); drawControls(); autoNews(); return; }
     }
     if (el.closest("[data-transcript]")) { S.transcript = !S.transcript; S.menu = ""; drawControls(); drawTranscript(); return; }
     if ((v = pick("data-vmodel")) !== null) { saveSettings({ voiceModel: v }); S.menu = ""; }
@@ -1108,6 +1149,7 @@
       S.chats = Array.isArray(st.chats) ? st.chats : []; S.terms = Array.isArray(st.terms) ? st.terms : []; S.mac = st.mac !== false;
       if (st.coder) S.coder = st.coder;
       if (st.update) S.update = st.update;
+      S.news = st.news && typeof st.news === "object" ? st.news : null;
       if (st.account) S.account = st.account;
     }
     const h = app ? await app.history().catch(() => []) : [];
@@ -1123,6 +1165,7 @@
     Panels.opened(); // (the Profile icon's picture, Screen control's settings)
     // (Signed out: the card, and no microphone or line until signed in. accountChanged starts them.)
     if (!signedIn()) return;
+    autoNews();
     await startAudio();
     if (seq !== openSeq || !S.open) return;
     const waiting = app ? await app.reports().catch(() => []) : [];
@@ -1158,6 +1201,7 @@
     if (v.signedIn && !was && S.open) {
       Panels.opened(); // (the new account's picture for the Profile icon)
       drawControls();
+      autoNews();
       await startAudio();
       if (!S.open || !signedIn()) return;
       const waiting = app ? await app.reports().catch(() => []) : [];
@@ -1178,10 +1222,10 @@
     app.onAlert((a) => { if (S.open) alerted(a); });
     if (app.onCoder) app.onCoder((c) => { if (c) { S.coder = c; drawCoder(); } });
     if (app.onAccount) app.onAccount((v) => { accountChanged(v); });
-    if (app.onUpdate) app.onUpdate((u) => { if (u) { S.update = u; if (!hasUpdate() && (S.pin === "update" || S.hov === "update")) { S.pin = ""; S.hov = ""; } drawRail(); } });
+    if (app.onUpdate) app.onUpdate((u) => { if (u) { S.update = u; if (!showUpd() && (S.pin === "update" || S.hov === "update")) { S.pin = ""; S.hov = ""; } drawRail(); } });
     if (app.onScreenChanged) app.onScreenChanged(() => screenChanged());
     app.onSettings((s) => { if (s) { S.settings = { ...S.settings, ...s }; W.line.setAlways(!!S.settings.alwaysConnected); drawControls(); } });
   }
   // (For pictures of the overlay with no app behind it, and its test: a state set and a still frame drawn; audio heard.)
-  window.VoiceOverlay = { S, drawCoder, placePop, panels: Panels, accountChanged, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawAccount(); drawWave(t); Panels.opened(); } };
+  window.VoiceOverlay = { S, drawCoder, autoNews, placePop, panels: Panels, accountChanged, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawAccount(); drawWave(t); Panels.opened(); } };
 })();

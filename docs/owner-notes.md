@@ -28,6 +28,17 @@ doesn't read files or click anything itself any more.
   Chris, you're in. What are we working on today?". Now it says and shows nothing; it talks only after you do.
 - Not deployed or built yet. Tests: `desktop/test/voicemiddle-1220.test.mjs`, and the older voice tests updated.
 
+## 2026-12-20: What's new moved to voice mode (your words: "the release notes gotta go in the control center not coder")
+
+After an update, the release notes no longer show as the white box inside Coder. They show in voice mode instead, like the
+other options: the update icon in the left menu shows (with its small green dot) even when there's no update waiting, and
+its panel has a "What's new 0.1.80 ›" tab. Beside it opens a dark floating box, "What's new in Go Farther 0.1.80", with the
+Fixed and New lists (they scroll inside the box), "See all updates" (opens the releases page on GitHub in your browser) and
+"Got it". The box opens by itself once after the update; after that it stays under the update icon until you press Got it,
+then the tab and the dot go (and the icon too if there's no update waiting). It fits on the screen at 1440x900 and
+1280x720, above the bottom controls and clear of Coder's window. Coder's /changelog command still lists every version.
+Tests: coder/desktop/test/whatsnew-voice-1220.test.mjs, and the updated whats-new and Coder page tests.
+
 ## 2026-12-20: Desktop 0.1.80 built and published (your words: "ok do the build and publish it")
 
 The first build (run 79) was stopped at your word before it finished, so this build is 0.1.80; its notes are
