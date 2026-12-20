@@ -58,9 +58,11 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
   let lastHolder = null;
   const takeover = C.makeTakeover();
   const esc = C.makeEscTwice();
+  // (A caller that lets go itself after a step, letGo, keeps its pause: it is still paused at its next step.)
+  let keepPause = false;
   const show = () => {
     const h = line.holder();
-    if (lastHolder !== null && (!h || h.who !== lastHolder)) paused.delete(lastHolder);
+    if (lastHolder !== null && (!h || h.who !== lastHolder) && !keepPause) paused.delete(lastHolder);
     // (A new holder starts with the mouse watched afresh: the move that handed it the line is not the person taking over.)
     if ((h ? h.who : null) !== lastHolder) takeover.reset();
     lastHolder = h ? h.who : null;
@@ -333,6 +335,13 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     },
     /** A chat's turn ended (or the voice bubble closed): its "once" answers go, it lets the next in line go, a stop is cleared. */
     endTurn(who) { if (grants.has(who)) grants.get(who).endTurn(); stopped.delete(who); stoppedAt.delete(who); elements.delete(who); lastApp.delete(who); asked.delete(who); line.release(who); show(); },
+    /**
+     * THE STEP ENDED, SO THE "USING YOUR COMPUTER" TAG AND EDGE GO (owner-approved 2026-12-20: after a voice step failed they
+     * stayed on). `who` lets go of the computer without ending its turn: its answers, its stop and its pause are kept. The
+     * voice's own steps let go after each step, every way it ends (computer-tools.js); the screen helper when its task waits
+     * or ends (screen-agent.js); and both when the voice's line closes and when the app quits (main.js).
+     */
+    letGo(who) { const h = line.holder(); if (!h || h.who !== who) return false; keepPause = true; try { line.release(who); show(); } finally { keepPause = false; } return true; },
     /** A chat was closed or removed: everything of it goes. */
     forget(who) { feed.forget(who); grants.delete(who); lastApp.delete(who); asked.delete(who); elements.delete(who); shots.delete(who); stopped.delete(who); stoppedAt.delete(who); paused.delete(who); line.release(who); show(); },
     /** The person said to go on (a new message in that chat, the voice, or Resume on the tag). */

@@ -85,7 +85,9 @@ test("CR-voice2 resume_computer counts only when the person spoke after the paus
   let t = 100_000;
   const r = rig();
   const v = TT.makeVoiceComputer(r.comp, { now: () => r.now() });
-  assert.equal(JSON.parse(await v("look2", {})).ok, true);
+  // (2026-12-20: the voice's own step lets go when it ends; the person takes over during a step that holds the computer, as the
+  //  screen helper's steps do.)
+  assert.equal((await r.comp.act("voice", "look", {})).ok, true);
   r.tick(400);
   r.comp.mouse(10, 10, r.now()); assert.equal(r.comp.mouse(80, 80, r.tick(50)), true);
   assert.equal(JSON.parse(await v("resume_computer", {})).error, TT.SPOKE_TEXT);
@@ -97,13 +99,16 @@ test("CR-voice2 resume_computer counts only when the person spoke after the paus
 test("CR-voice3 the voice's stop ends when the person speaks to it again, or with Resume on the tag", async () => {
   const r = rig();
   const v = TT.makeVoiceComputer(r.comp, { now: () => r.now() });
-  assert.equal(JSON.parse(await v("look2", {})).ok, true);
+  // (2026-12-20: Stop works while a step holds the computer; the voice's own steps let go when they end.)
+  assert.equal((await r.comp.act("voice", "look", {})).ok, true);
   assert.equal(r.comp.stop(), true);
   const stopAt = r.now();
   assert.equal(JSON.parse(await v("look2", {})).ok, false);
   assert.equal(JSON.parse(await v("look2", {}, { personSpokeAt: stopAt - 1 })).ok, false, "words from before the stop don't count");
   r.tick(500);
   assert.equal(JSON.parse(await v("look2", {}, { personSpokeAt: r.now() })).ok, true, "the person spoke after the stop");
+  assert.equal(r.comp.stop(), false, "nothing to stop between steps: the tag is gone");
+  assert.equal((await r.comp.act("voice", "look", {})).ok, true);
   assert.equal(r.comp.stop(), true);
   assert.equal(JSON.parse(await v("look2", {})).ok, false);
   assert.equal(r.comp.resume(), true, "Resume on the tag");
