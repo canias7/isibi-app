@@ -123,7 +123,7 @@
   function logoView(state) { return state === "min" ? { show: true, glow: "green" } : state === "off" ? { show: true, glow: "red" } : { show: false, glow: "" }; }
 
   /**
-   * KEEPING THE VOICE VIEW'S MIDDLE CLEAR OF CODER'S WINDOW (owner-approved fix, 2026-12-20): the transcript (and the greeting)
+   * KEEPING THE VOICE VIEW'S MIDDLE CLEAR OF CODER'S WINDOW (owner-approved fix, 2026-12-20): the transcript
    * sits in the middle of the voice view; Coder's window, a separate window above it, covered the person's lines on the right.
    * `box`: the element's own place ({ x, y, width, height }, voice-view points); `coder`: Coder's window there, or null when it
    * is closed or hidden; `viewW`: the voice view's width. → null when they don't meet (nothing to change), else { left, width }:

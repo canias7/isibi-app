@@ -67,23 +67,25 @@ test("VC-3 the instructions: one chat at a time, switch first, approvals spoken,
   assert.match(L.INSTRUCTIONS, /ONE of Coder's local chats at a time/);
   assert.match(L.INSTRUCTIONS, /the person must switch first: call switch_chat/);
   assert.match(L.INSTRUCTIONS, /Never act on a chat you are not talking in/);
-  assert.match(L.INSTRUCTIONS, /When another chat needs the person the app says so itself/);
-  assert.match(L.INSTRUCTIONS, /call mute_chat/);
+  assert.match(L.INSTRUCTIONS, /The app itself says progress updates and when another chat needs the person/);
+  // (2026-12-20: mute_chat is stop_updates with a chat.)
+  assert.match(L.INSTRUCTIONS, /stop_updates \(with a chat, for that chat\)/);
   assert.doesNotMatch(L.INSTRUCTIONS, /Claude|Anthropic|command center/);
 });
 
 test("VC-4 the tools: acting tools take no chat (always the picked one); start_chat only in New chat; switch and mute are the app's", async () => {
-  for (const n of ["send_to_chat", "stop_chat2", "rename_chat2", "answer_approval", "approve_plan", "open_chat", "change_settings"]) {
+  for (const n of ["send_to_chat", "stop_chat2", "rename_chat2", "answer_approval", "approve_plan", "open_coder", "change_settings"]) {
     const d = T.TOOL_DEFS.find((t) => t.name === n);
     assert.ok(!("chat" in d.parameters.properties), n + " names no chat");
   }
   assert.ok(T.TOOL_DEFS.find((t) => t.name === "read_chat2").parameters.properties.chat, "a look may name any chat");
   const asked = [], app = [];
   let target = "";
-  const tools = T.makeVoiceTools({ page: async (op, a) => { asked.push([op, a]); return { ok: true }; }, looks: {}, target: () => target, match: async (q) => (q === "audit" ? { chat: "c3" } : { none: true }), app: async (n, a) => { app.push([n, a]); return { ok: true }; } });
+  const tools = T.makeVoiceTools({ page: async (op, a) => { asked.push([op, a]); return { ok: true }; }, target: () => target, match: async (q) => (q === "audit" ? { chat: "c3" } : { none: true }), app: async (n, a) => { app.push([n, a]); return { ok: true }; } });
   assert.match(JSON.parse(await tools.run("answer_approval", '{"choice":"allow_once"}')).error, /New chat, which has no chat yet/);
   await tools.run("switch_chat", '{"chat":"the audit"}'); assert.deepEqual(app.at(-1), ["switch_chat", { chat: "the audit" }], "the app matches the name itself");
-  await tools.run("mute_chat", '{"chat":"audit"}'); assert.deepEqual(app.at(-1), ["mute_chat", { chat: "c3" }]);
+  await tools.run("stop_updates", '{"chat":"audit"}'); assert.deepEqual(app.at(-1), ["mute_chat", { chat: "c3" }], "stop_updates with a chat quiets that chat (the app's mute_chat)");
+  assert.deepEqual(JSON.parse(await tools.run("stop_updates", "{}")), { ok: true }); assert.equal(app.at(-1)[0], "mute_chat", "without a chat: the overlay's own, nothing for the app");
   await tools.run("change_settings", '{"effort":"high"}'); assert.deepEqual(app.at(-1), ["change_settings", { effort: "high" }]);
   target = "c1";
   await tools.run("answer_approval", '{"choice":"deny","chat":"c3"}'); assert.deepEqual(asked.at(-1), ["answer", { choice: "deny", chat: "c1" }], "a chat named by the model is ignored");
@@ -244,15 +246,15 @@ test("VC-ov the overlay: the pill and menu, ⌘ keys switch, a switch sends inst
 
 // TALK NATURALLY (owner, 2026-12-17: "instead of the ai just reading it, talking naturally like summarizing").
 test("VC-10 the instructions: talk like a person, retell Coder's report in 1–3 sentences with the result first, read it exactly only when asked", () => {
+  // (2026-12-20: the instructions were shortened; the same rules in fewer words. The whole answer is read_chat2's whole: true,
+  //  only when the person asks: its own description.)
   const I = L.INSTRUCTIONS;
-  assert.match(I, /Talk like a person on a call: short sentences, contractions, plain words\. No headings, lists, markdown or labels like "Coder says"\. Answer in the language the person speaks\./);
-  assert.match(I, /you get Coder's report, marked CODER'S REPORT\. It is material for you, not words to read out/);
-  assert.match(I, /in one to three short sentences with the result first/);
-  assert.match(I, /Leave out code, file paths, commands, lists and formatting unless the person asks\. Offer more only when it matters \("Want the details\?"\)/);
-  assert.match(I, /Errors and plans are the same: say the gist in a sentence, then ask what to do\./);
-  assert.match(I, /Only when the person asks you to read it exactly, read it word for word \(read_chat2 with whole: true/);
+  assert.match(I, /Talk like a person on a call: short, plain, in the person's language; no markdown, code marks or labels; file names as plain words/);
+  assert.match(I, /Reports \(CODER'S REPORT, SCREEN HELPER'S REPORT\) are material, not words to read out/);
+  assert.match(I, /retell them in one to three short sentences, result first, no paths or lists unless asked\./);
+  assert.match(I, /For errors and plans, say the gist, then ask what to do\./);
+  assert.match(JSON.stringify(T.TOOL_DEFS.find((t) => t.name === "read_chat2")), /whole: true gives the whole last answer, only when the person asks for it/);
   assert.doesNotMatch(I, /you read back/);
-  assert.match(I, /what that chat did and what it asks/);
   assert.doesNotMatch(I, /Claude|Anthropic/);
 });
 
@@ -313,6 +315,6 @@ test("VC-13 the voice sends the chat its own message, shown as from Voice; Coder
   const desc = JSON.stringify(send);
   assert.match(desc, /It shows in the chat as a message from Voice; your talk with the person stays between you\. Coder's answer comes back to you to retell\./);
   const ins = L.INSTRUCTIONS;
-  assert.match(ins, /Your talk with the person stays between you: only when they want Coder to do something do you send the chat a message, in your own clear words\./);
+  assert.match(ins, /pass work to Coder and report back/);
   assert.doesNotMatch(ins + desc, /Claude|Anthropic/);
 });

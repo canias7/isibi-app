@@ -65,9 +65,9 @@ function makeScreenSettings(file, fsx = fs) {
 // ── THE VOICE'S TOOLS FOR IT ──
 const fn = (name, description, properties = {}, required = []) => ({ type: "function", name, description, parameters: { type: "object", properties, required } });
 const SCREEN_TOOL_DEFS = [
-  fn("do_on_screen", "Hand a task on the screen to the screen helper, which can SEE the screen and works in the person's apps step by step (open an app, click, type, read what is shown). Use it for anything on the screen beyond a single obvious click. One task at a time; it answers at once and reports back as it goes, then with its result. Say you're on it in a few words; never say it is done until its report says so.", { task: { type: "string", description: "The whole task in the person's words, with every detail they gave (the app, what to click or type, where)." } }, ["task"]),
-  fn("continue_screen_task", "Let the screen helper carry on after it stopped for the person: after allow_app (it asked to use an app), after resume_computer (the person took the mouse and said to go on), or with the person's answer to its own question.", { answer: { type: "string", description: "The person's answer, when the helper asked them a question." } }),
-  fn("stop_screen_task", "Stop the screen helper's task now (the person said stop, or changed their mind)."),
+  fn("do_on_screen", "Hand a task on the screen to the screen Model, which can SEE the screen and works in the person's apps step by step (open an app, click, type, read what is shown). Use it for everything on the screen, opening an app included: you have no screen steps of your own. One task at a time; it answers at once and reports back as it goes, then with its result. Say you're on it in a few words; never say it is done until its report says so.", { task: { type: "string", description: "The whole task in the person's words, with every detail they gave (the app, what to click or type, where)." } }, ["task"]),
+  fn("continue_screen_task", "Let the screen Model carry on after it stopped for the person: after allow_app (it asked to use an app), after resume_computer (the person took the mouse and said to go on), or with the person's answer to its own question.", { answer: { type: "string", description: "The person's answer, when the helper asked them a question." } }),
+  fn("stop_screen_task", "Stop the screen Model's task now (the person said stop, or changed their mind)."),
 ];
 const SCREEN_TOOL_NAMES = SCREEN_TOOL_DEFS.map((t) => t.name);
 
@@ -118,7 +118,7 @@ function stepLine(name, a = {}) {
 }
 
 /**
- * The helper. `comp`: computer-run.js makeComputer's controller (shared with the voice's own tools). `voice`: makeVoiceComputer's
+ * The helper. `comp`: computer-run.js makeComputer's controller (shared with the voice's answers, allow_app and resume_computer). `voice`: makeVoiceComputer's
  * run function (its expectAllow and wake). `callModel({ model, effort, instructions, input, tools, signal })` → the Responses
  * answer ({ output: [...] }). `settings()` → { model, effort }. `report(r)`: a report to the voice ({ chat: "", kind: "screen",
  * screen, text, ... }). `now()`, the clock.

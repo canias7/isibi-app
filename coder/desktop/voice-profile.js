@@ -87,7 +87,7 @@ function makeProfile({ account, server, fetchFn, nativeImage }) {
     if (c.error) return { ok: false, error: c.error };
     const d = await account.call("/api/coder/profile", { name: c.name });
     if (!d || d.error || !d.ok) return { ok: false, error: (d && d.error) || "The name could not be saved." };
-    if (typeof account.loadName === "function") account.loadName().catch(() => {}); // (the greeting's name too)
+    if (typeof account.loadName === "function") account.loadName().catch(() => {}); // (the name the app shows)
     return { ok: true, ...view(d.name, photo.url) };
   }
   async function setPhoto(o) {

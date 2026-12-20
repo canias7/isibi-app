@@ -11,8 +11,8 @@ test("VSAY-1 the instructions: codes and versions character by character, ordina
   assert.match(L.INSTRUCTIONS, /character by character/);
   assert.match(L.INSTRUCTIONS, /P R four-two-one/);
   assert.match(L.INSTRUCTIONS, /error five-oh-three/);
-  assert.match(L.INSTRUCTIONS, /version one point oh point sixty-eight/);
-  assert.match(L.INSTRUCTIONS, /about forty files/);
+  // (2026-12-20: shortened; one example of each kind is enough.)
+  assert.match(L.INSTRUCTIONS, /keep ordinary numbers natural/);
   assert.match(L.INSTRUCTIONS, /Never read code out loud/);
   assert.match(L.instructionsFor({ target: { chat: "c1", title: "T" } }), /five-oh-three/, "every connection's instructions have it");
 });

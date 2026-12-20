@@ -31,7 +31,7 @@ async function open(b) {
   await p.addInitScript(fakes);
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await p.waitForFunction(() => !!window.VoiceOverlay);
-  await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Label test" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 } }), PICK);
+  await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "stop_screen_task" }], pick, target: { chat: "c1", title: "Label test" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 } }), PICK);
   return p;
 }
 // The label's box (the ::after) as the page draws it, or null when it isn't shown.

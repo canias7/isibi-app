@@ -128,7 +128,7 @@ test("NF5 the source: vmStart uses scratchFolder when no folder is named and non
   assert.match(body, /\.\.\.\(scratch \? \{ scratch: true \} : \{\}\)/);
   const L = require("../desktop/voice-logic.js");
   // (Since 2026-12-20 the line is tied to scratch: true, and the answer carries where, plain words to repeat.)
-  assert.match(L.INSTRUCTIONS, /Say "a new scratch folder" only when the answer has scratch: true; otherwise it is an existing folder/);
+  assert.match(L.INSTRUCTIONS, /say "a new scratch folder" only when it has scratch: true; otherwise name the folder by where, never as new/); // (shortened 2026-12-20)
   assert.match(body, /const where = scratch \? 'a new scratch folder' : 'the folder ' \+/);
 });
 

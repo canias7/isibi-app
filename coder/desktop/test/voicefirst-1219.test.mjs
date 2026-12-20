@@ -132,8 +132,9 @@ test("VF1-5 no voice key: no file, no Double Shift, Esc doesn't close the voice,
 
 test("VF1-6 the voice while Coder is off: what needs Coder says so; open_coder opens it", async () => {
   let off = true, opened = 0, asked = 0;
-  const t = VT.makeVoiceTools({ page: async () => { asked++; return { ok: true }; }, looks: {}, target: () => "c1", coderOff: () => off, app: async (n) => (n === "open_coder" ? (opened++, { ok: true }) : null) });
-  for (const n of ["list_chats", "send_to_chat", "read_chat2", "start_chat", "switch_chat", "change_settings", "open_chat"]) {
+  const pageOps = [];
+  const t = VT.makeVoiceTools({ page: async (op, a) => { asked++; pageOps.push([op, a]); return { ok: true }; }, target: () => "c1", coderOff: () => off, app: async (n) => (n === "open_coder" ? (opened++, { ok: true }) : null) });
+  for (const n of ["list_chats", "send_to_chat", "read_chat2", "start_chat", "switch_chat", "change_settings"]) {
     const r = JSON.parse(await t.run(n, "{}"));
     assert.equal(r.error, "Coder is off. Ask the person if they want it opened.", n);
   }
@@ -142,6 +143,11 @@ test("VF1-6 the voice while Coder is off: what needs Coder says so; open_coder o
   assert.equal(opened, 1);
   off = false;
   assert.deepEqual(JSON.parse(await t.run("list_chats", "{}")), { ok: true });
+  // (2026-12-20: open_coder is also the old open_chat: Coder open and a chat picked, the page shows that chat.)
+  assert.deepEqual(JSON.parse(await t.run("open_coder", "{}")), { ok: true });
+  assert.deepEqual(pageOps.at(-1), ["open", { chat: "c1" }]);
+  assert.equal(opened, 1, "the app's open is for Coder off or New chat");
+  assert.match(JSON.parse(await t.run("open_chat", "{}")).error, /no tool named open_chat/);
   assert.equal(VT.CODER_OFF, CW.CODER_OFF);
   const def = VT.TOOL_DEFS.find((d) => d.name === "open_coder");
   assert.match(def.description, /only once the person said yes/);

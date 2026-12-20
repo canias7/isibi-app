@@ -47,7 +47,7 @@ function fakes(always) {
   window.__log = log;
   window.__mode = "none";
   const noop = () => {};
-  const toolsFor = (m) => m === "none" ? [{ type: "function", name: "send_to_chat" }, { type: "function", name: "do_on_screen", description: "Screen control can't be used now (App access is set to None.)" }] : [{ type: "function", name: "send_to_chat" }, { type: "function", name: "do_on_screen", description: "Do it on the screen." }, { type: "function", name: "type2" }];
+  const toolsFor = (m) => m === "none" ? [{ type: "function", name: "send_to_chat" }, { type: "function", name: "do_on_screen", description: "Screen control can't be used now (App access is set to None.)" }] : [{ type: "function", name: "send_to_chat" }, { type: "function", name: "do_on_screen", description: "Do it on the screen." }, { type: "function", name: "stop_screen_task" }];
   window.__toolsFor = toolsFor;
   window.voiceApp = {
     state: async () => { log.states++; return { settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: always }, tools: toolsFor(window.__mode), pick: { model: "grok", effort: "medium", mode: "manual" }, target: { chat: "c1", title: "Tabs test" } }; },
@@ -100,7 +100,7 @@ test("VS-ov1 a line open: App access None → Full sends exactly one session.upd
     const p = await page(b, true);
     await until(p, () => window.__log.sent.some((m) => m.type === "session.update" && m.session.tools));
     const first = (await p.evaluate(() => window.__log.sent)).find((m) => m.type === "session.update" && m.session.tools);
-    assert.ok(!toolNames(first).includes("type2"), "opened with App access None");
+    assert.ok(!toolNames(first).includes("stop_screen_task"), "opened with App access None");
     const instr0 = first.session.instructions;
     // The person switches App access to Full (main says voice:screenChanged).
     let n = await p.evaluate(() => window.__log.sent.length);
@@ -115,14 +115,14 @@ test("VS-ov1 a line open: App access None → Full sends exactly one session.upd
     assert.deepEqual(s[0].session.tools, await p.evaluate(() => window.__toolsFor("full")), "the fresh tools");
     assert.equal(s[0].session.instructions, instr0, "the same instructions (Screen control's switch is off)");
     assert.ok(!s.some((m) => m.type === "response.create"), "the voice says nothing");
-    assert.ok(toolNames({ session: { tools: await p.evaluate(() => window.VoiceOverlay.S.tools) } }).includes("type2"), "kept for the next connection");
+    assert.ok(toolNames({ session: { tools: await p.evaluate(() => window.VoiceOverlay.S.tools) } }).includes("stop_screen_task"), "kept for the next connection");
     // Rapid toggles: Full → None → Limited → None → Full inside the wait: one update, with the last set.
     n = await p.evaluate(() => window.__log.sent.length);
     for (const m of ["none", "limited", "none", "full"]) { await p.evaluate((x) => { window.__mode = x; window.__screen(); }, m); await p.clock.runFor(50); }
     await p.clock.runFor(L.SCREEN_REFRESH_MS + 200);
     s = real(await p.evaluate((x) => window.__log.sent.slice(x), n));
     assert.equal(s.length, 1, "one update for the burst: " + JSON.stringify(s.map((m) => m.type)));
-    assert.ok(toolNames(s[0]).includes("type2"));
+    assert.ok(toolNames(s[0]).includes("stop_screen_task"));
     // Screen control's switch on, then App access changes: the instructions sent carry its line.
     await p.evaluate(() => { window.VoiceOverlay.S.screen = true; });
     n = await p.evaluate(() => window.__log.sent.length);

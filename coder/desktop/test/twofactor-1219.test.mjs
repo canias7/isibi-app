@@ -192,11 +192,11 @@ test("2F-3 the Worker asks for the code later: a trusted computer tries again wi
 test("2F-4 the app's wiring: guarded IPC, the bridges, the page's check, Contact us", () => {
   const main = read("main.js"), vp = read("voice-preload.js"), pre = read("preload.js");
   for (const ch of ["account:mfaVerify", "account:mfaCancel"]) assert.match(main, new RegExp('ipcMain\\.handle\\("' + ch + '", accountOnly\\('), ch);
-  assert.match(main, /ipcMain\.handle\("account:mfaVerify", accountOnly\(signsIn\(/, "a right code greets and opens Coder");
+  assert.match(main, /ipcMain\.handle\("account:mfaVerify", accountOnly\(signsIn\(/, "a right code opens Coder");
   for (const ch of ["voice:twoFactor", "voice:twoFactorEnroll", "voice:twoFactorEnable", "voice:twoFactorDisable"]) assert.match(main, new RegExp('ipcMain\\.handle\\("' + ch + '", voiceOnly\\('), ch);
   assert.match(main, /ipcMain\.handle\("account:pageMfa", allowed\(\(\) => account\(\)\.checkCode\(\)\)\)/);
   assert.match(main, /if \(kind === "mfa"\) \{ coderSignedOut\(\); toVoice\("voice:account", account\(\)\.view\(\)\); \}/, "Coder goes; the card asks");
-  assert.match(main, /if \(r\.ok && !r\.mfa\) await accountIn\(\);/, "Google / GitHub: no greeting before the code");
+  assert.match(main, /if \(r\.ok && !r\.mfa\) await accountIn\(\);/, "Google / GitHub: Coder opens only after the code");
   assert.match(main, /which === "contact"\) shell\.openExternal\(HOME \+ SI\.CONTACT_PATH\)/);
   assert.match(vp, /mfaVerify: \(code, trust\) => ipcRenderer\.invoke\("account:mfaVerify"/);
   assert.match(vp, /twoFactorEnable: \(factorId, code\) => ipcRenderer\.invoke\("voice:twoFactorEnable"/);
@@ -274,7 +274,7 @@ withPw("2F-5 the card's two-factor step: as the mock-up; sent on the sixth digit
   await p.evaluate(() => { const dt = new DataTransfer(); dt.setData("text", "123 456"); document.querySelector("#sicard [data-cb='0']").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
   await p.waitForFunction(() => window.__log.mfa.length === 2);
   assert.deepEqual(await p.evaluate(() => window.__log.mfa), [["111111", true], ["123456", false]]);
-  await p.evaluate(() => window.__emit("account", { signedIn: true, email: "chris@example.com", greet: "Hi Chris, you're in. What are we working on today?" }));
+  await p.evaluate(() => window.__emit("account", { signedIn: true, email: "chris@example.com" }));
   await p.waitForFunction(() => document.getElementById("sicard").hidden);
   // Contact us, and Cancel and sign out.
   await p.evaluate(() => window.__emit("account", { signedIn: false, mfa: true, email: "chris@example.com" }));

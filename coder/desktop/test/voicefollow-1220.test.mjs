@@ -158,40 +158,18 @@ function rig({ mode = "full", front = { name: "Notes", pid: 7 }, native: more = 
   const voice = TT.makeVoiceComputer(comp, { now: () => t });
   return { comp, voice, overlay, seen, tick: (ms) => { t += ms; return t; }, now: () => t };
 }
-test("VF-tag1 a voice step that fails (not on Mac or Windows) lets go: the tag and the edge go", async () => {
-  const none = () => Promise.reject(new Error("computer control works on Mac and Windows only"));
-  const r = rig({ native: { click: none } });
-  assert.equal(JSON.parse(await r.voice("look2", {})).ok, true);
-  assert.equal(r.overlay.on, false);
-  const out = JSON.parse(await r.voice("click2", { x: 10, y: 10 }));
-  assert.equal(out.ok, false);
-  assert.match(out.error, /Mac and Windows only/);
+// (2026-12-20, the middleman: the voice has no screen steps of its own; its tag comes only from the screen Model's steps,
+//  which hold the computer and let go themselves (VF-tag3).)
+test("VF-tag1 the voice takes no step itself: a step name is no tool, and the computer is never taken", async () => {
+  const r = rig();
+  for (const n of ["look2", "click2", "type2", "open_app2"]) assert.match(JSON.parse(await r.voice(n, { x: 10, y: 10, text: "x", name: "Notes" })).error, /no tool named/, n);
   assert.equal(r.comp.holder(), null);
   assert.equal(r.overlay.on, false);
-  assert.ok(r.seen.includes("show"), "it showed while the step ran");
-  assert.equal(r.seen.at(-1), "hide");
+  assert.deepEqual(r.seen, [], "never shown");
 });
-test("VF-tag2 every ending: done, thrown, refused, asked, and Esc (stop)", async () => {
-  // Done.
-  let r = rig();
-  assert.equal(JSON.parse(await r.voice("look2", {})).ok, true);
-  assert.equal(r.overlay.on, false, "done");
-  // Thrown by the helper itself (not caught as a failed step).
-  r = rig({ native: { frontApp: async () => { throw new Error("helper crashed"); } } });
-  r.comp.act = ((act) => async (...a) => { await act(...a); throw new Error("boom"); })(r.comp.act.bind(r.comp));
-  await assert.rejects(r.voice("look2", {}), /boom/);
-  assert.equal(r.comp.holder(), null, "thrown");
-  assert.equal(r.overlay.on, false);
-  // Refused: Go Farther's own window.
-  r = rig({ front: { name: "Go Farther", pid: 1 } });
-  assert.equal(JSON.parse(await r.voice("type2", { text: "x" })).ok, false);
-  assert.equal(r.overlay.on, false, "refused");
-  // Asked: Limited, an app not on the list.
-  r = rig({ mode: "limited", front: { name: "Microsoft Excel", pid: 5 } });
-  assert.match(JSON.parse(await r.voice("type2", { text: "x" })).ask, /Allow\?/);
-  assert.equal(r.overlay.on, false, "asked");
+test("VF-tag2 a step the screen Model holds: Esc (stop) takes the tag away; a pause is kept after it lets go", async () => {
   // Esc twice while a step holds the computer (the screen helper's way).
-  r = rig();
+  let r = rig();
   await r.comp.act("voice", "look", {});
   assert.equal(r.overlay.on, true);
   r.comp.escape(r.tick(10)); r.comp.escape(r.tick(100));
@@ -203,7 +181,8 @@ test("VF-tag2 every ending: done, thrown, refused, asked, and Esc (stop)", async
   assert.equal(r.comp.letGo("voice"), true);
   assert.equal(r.overlay.on, false);
   assert.ok(r.comp.paused("voice"), "still paused");
-  assert.match(JSON.parse(await r.voice("look2", {})).error, /Paused/);
+  assert.match((await r.comp.act("voice", "look", {})).error, /Paused/);
+  r.comp.letGo("voice");
   assert.equal(r.overlay.on, false);
 });
 test("VF-tag3 the screen helper lets go when it waits for the person or ends, stopped included", async () => {
@@ -236,14 +215,14 @@ test("VF-tag4 the line closing and the app quitting let go; the voice's steps le
   assert.match(ov, /ws\.onclose = \(\) => \{ if \(W\.ws === ws\) \{[^\n]*W\.line\.dropped\(\);[^\n]*lineClosed\(\); \} \};/, "dropped");
   assert.match(ov, /function hangUp\(\) \{[^\n]*if \(ws\) lineClosed\(\); \}/, "hung up");
   assert.match(ov, /W\.line\.lost\(\); S\.aiBusy = false;\n    try \{ if \(ws\) ws\.close\(\); \} catch \(e\) \{ \/\* gone \*\/ \}\n    lineClosed\(\);/, "lost");
-  // (While the screen helper's task runs, a voice step doesn't take its hold away.)
-  let gone = 0;
-  const comp = { act: async () => ({ ok: true, text: "ok" }), letGo: () => { gone++; return true; } };
+  // (2026-12-20: the voice's own answers never act or let go: the screen Model's task keeps its hold.)
+  let gone = 0, acted = 0;
+  const comp = { act: async () => { acted++; return { ok: true, text: "ok" }; }, letGo: () => { gone++; return true; } };
   return (async () => {
-    await TT.makeVoiceComputer(comp, { helperRunning: () => true })("look2", {});
-    assert.equal(gone, 0);
+    await TT.makeVoiceComputer(comp)("resume_computer", {});
     await TT.makeVoiceComputer(comp)("look2", {});
-    assert.equal(gone, 1);
+    assert.equal(gone, 0);
+    assert.equal(acted, 0);
   })();
 });
 
@@ -275,7 +254,8 @@ test("VF-now2 read_chat2 gives it first; every chat's state carries it; the voic
   assert.match(PAGE, /title: String\(cleanTitle\(p\.title\) \|\| p\.name \|\| 'Untitled chat'\)\.slice\(0, 120\), now: vmNow\(evs, running, cards\), status,/);
   const read = JSON.parse(JSON.stringify({ now: "Coder is now: running `npm test` (step 12)", chat: "c1", title: "t", status: "working" }));
   assert.equal(Object.keys(read)[0], "now");
-  assert.match(L.INSTRUCTIONS, /When the person asks what Coder is doing \("what's it doing\?", "where is it at\?"\), call read_chat2 and answer at once from its now line, in your own short words; never bring it up unasked\./);
+  // (2026-12-20: shortened; said only when the person asks.)
+  assert.match(L.INSTRUCTIONS, /When the person asks what Coder is doing, call read_chat2 and answer at once from its now line, in a few words\./);
   // (No response.create for it: the page's watch still sends a chat only when its state or card changes, never its now line.)
   assert.match(PAGE, /const h = st\.status \+ '\|' \+ \(st\.card \? st\.card\.pid : ''\);/);
   assert.doesNotMatch(MAIN, /\.now\b[^\n]*response\.create|response\.create[^\n]*\.now\b/);

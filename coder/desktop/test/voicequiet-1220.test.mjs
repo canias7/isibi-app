@@ -31,8 +31,8 @@ test("VQ-1 the session: xAI's idle timer (its proactive check-in) is off on ever
 
 test("VQ-2 the instructions: never speak first or fill a silence; after answering, wait quietly; no check-in line left", () => {
   assert.match(L.INSTRUCTIONS, /Never speak first and never fill a silence\./);
-  assert.match(L.INSTRUCTIONS, /Talk only when the person has just spoken to you, or when you are given Coder's report, the screen helper's report or a question to ask them\./);
-  assert.match(L.INSTRUCTIONS, /After you answer, wait quietly for as long as the silence lasts: don't check in, don't ask if they are still there/);
+  assert.match(L.INSTRUCTIONS, /Talk only when the person has just spoken to you, or when you are given Coder's report, the screen Model's report or a question to ask them\./);
+  assert.match(L.INSTRUCTIONS, /Then wait quietly for as long as the silence lasts: don't check in or ask if they are still there\./);
   assert.doesNotMatch(L.INSTRUCTIONS, /prompted to check in|Anything else\?|Still there\?/);
   assert.doesNotMatch(L.INSTRUCTIONS, /Claude|Anthropic/);
 });

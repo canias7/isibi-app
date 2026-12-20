@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: The voice only passes work on (your words: "so it should be do on screen and do on coder basically")
+
+The voice is now a middleman with two jobs. Code and files go to Coder, and it tells you how it went. Anything on the
+screen goes to the screen helper (the Grok 4.7 model that sees the screen), and it tells you how that went. The voice
+doesn't read files or click anything itself any more.
+
+- Tools went from 38 to 21. Gone: the voice's own file reads and git looks, and its 11 screen steps (look, click,
+  type, open an app and so on). The screen helper keeps all of its own steps. "Open the calculator" now goes to the
+  screen helper too.
+- Two pairs became one: "open Coder" and "open this chat" are one tool, and "stop updating me" and "stop telling me
+  about that chat" are one tool. They work as before.
+- With App access None, or on a computer screen control doesn't run on, the voice keeps only the screen helper's tool,
+  and it says why ("App access is set to None. You can change it in Screen control → App access.").
+- The voice's instructions went from 7,715 characters to 3,797, in plain words, with the same rules from the live
+  tests (it never speaks first, one chat at a time, yes and no for approvals, never says it's done before the report).
+- No greeting at sign-in any more (your words: "i dont want it"). After signing in, the voice used to say and show "Hi
+  Chris, you're in. What are we working on today?". Now it says and shows nothing; it talks only after you do.
+- Not deployed or built yet. Tests: `desktop/test/voicemiddle-1220.test.mjs`, and the older voice tests updated.
+
 ## 2026-12-20: Desktop 0.1.80 built and published (your words: "ok do the build and publish it")
 
 The first build (run 79) was stopped at your word before it finished, so this build is 0.1.80; its notes are

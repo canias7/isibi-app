@@ -21,7 +21,7 @@ const fakes = ([QR]) => {
   const cc = { mode: "limited", apps: ["Figma", "Notion", "Slack"], blocked: ["1Password"], platform: "darwin", access: true, screen: "denied", supported: true };
   const helper = { model: "grok-4.7", effort: "medium", models: [{ id: "grok-4.7", name: "Grok 4.7", efforts: [{ id: "low", name: "Low" }, { id: "medium", name: "Medium" }, { id: "high", name: "High" }, { id: "xhigh", name: "Extra high" }] }] };
   window.voiceApp = {
-    state: async () => ({ tools: [{ name: "type2" }] }), set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop, token: async () => null, tool: async () => "{}", tts: async () => null, sample: async () => null,
+    state: async () => ({ tools: [{ name: "stop_screen_task" }] }), set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop, token: async () => null, tool: async () => "{}", tts: async () => null, sample: async () => null,
     history: async () => [], saveHistory: async () => true, reports: async () => [], onOpen: noop, onClosing: noop, onPick: noop, onReport: noop, onSettings: noop, onTarget: noop, onAlert: noop, chats: async () => ({ chats: [] }), switchTo: async () => ({}), accessAnswer: async () => ({}),
     computerSettings: async () => cc, computerSave: async (o) => ({ ...cc, ...o }), computerApps: async () => ({ apps: [{ name: "Calendar" }, { name: "Xcode" }] }), computerIcon: async (n) => ({ name: n, icon: "" }),
     computerAskAccess: async () => cc, computerPickApp: async () => null, computerOpenSettings: async () => true,
@@ -42,7 +42,7 @@ async function open(b, width, height) {
   await p.addInitScript(fakes, [QR]);
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await p.waitForFunction(() => !!window.VoiceOverlay);
-  await p.evaluate((pick) => { localStorage.clear(); window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Fit test" }, settings: { voice: "rex", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 }, mic: "allowed" }); }, PICK);
+  await p.evaluate((pick) => { localStorage.clear(); window.VoiceOverlay.show({ tools: [{ name: "stop_screen_task" }], pick, target: { chat: "c1", title: "Fit test" }, settings: { voice: "rex", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 }, mic: "allowed" }); }, PICK);
   await p.waitForTimeout(500); // (past the slide-in)
   return p;
 }

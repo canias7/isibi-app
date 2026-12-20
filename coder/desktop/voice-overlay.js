@@ -93,7 +93,8 @@
     if (id === "mode") return '<div class="pop" role="menu">' + ["manual", "plan", "auto"].filter((x) => x !== "auto" || !S.pick.autoOff).map((x) => it("data-mode", x, MODE_NAME[x], x === S.pick.mode)).join("") + "</div>";
     return "";
   }
-  const screenTools = () => Array.isArray(S.tools) && S.tools.some((t) => t && (t.name === "type2" || t === "type2"));
+  // (Screen control is on when the voice has the screen Model's full set: with it off only do_on_screen stays, to say why.)
+  const screenTools = () => Array.isArray(S.tools) && S.tools.some((t) => t && (t.name === "stop_screen_task" || t === "stop_screen_task"));
   /** The right side's words fit, or the Screen control button shows its icon alone. */
   // THE MENU ON THE LEFT (owner-approved mockup A, 2026-12-19; rearranged by the owner the same day): a column of icons that
   // can be dragged anywhere. Top to bottom: the eye (hides every control but itself while the talk goes on), Voice (the
@@ -361,12 +362,12 @@
   }
   // THE MIDDLE KEPT CLEAR OF CODER'S WINDOW (owner-approved fix, 2026-12-20): Coder's window is a separate window above the voice
   // view, so whatever of the view's middle lies under it can't be read (the transcript's right side, the person's lines). While
-  // it shows, the transcript and the greeting move left (then narrow, and wrap) to end before it; "Talking in", its menu and the
+  // it shows, the transcript moves left (then narrow, and wrap) to end before it; "Talking in", its menu and the
   // needs-you line move left of it when it sits on them (placeTop). Coder hidden (–) or off (✕): everything back in its place.
   const coderRect = () => { const c = S.coder || {}; return c.state === "open" && c.rect && c.rect.width > 0 && c.rect.height > 0 ? c.rect : null; };
   function clearCoder() {
     const r = coderRect();
-    for (const id of ["tx", "greet"]) {
+    for (const id of ["tx"]) {
       const el = $(id); if (!el) continue;
       el.style.left = ""; el.style.width = ""; el.style.maxWidth = "";
       if (!r || el.hidden || getComputedStyle(el).display === "none") continue;
@@ -751,12 +752,13 @@
     if (/^conversation\.item\.input_audio_transcription\.(completed|done)$/.test(t) && m.transcript) { S.heardAt = Date.now(); remember("person", m.transcript); return; }
     if (t === "response.function_call_arguments.done") {
       S.calls++; S.callsInResponse = true;
-      // (stop_updates is the overlay's own: no more progress lines for this task.)
+      // (stop_updates is the overlay's own: no more progress lines for this task. With a chat it goes to the app: that chat's
+      //  "needs you" stays quiet. 2026-12-20.)
       // (THE PERSON'S OWN WORDS, 2026-12-19: with send_to_chat and start_chat, what the person said in this chat since the voice
       //  last sent to it, so Coder sees their words as well as the voice's message; L.personWords, L.addPersonWords.)
       const sendsTo = SENDS.has(m.name) ? String(S.target.chat || "") : null;
       const words = sendsTo != null ? L.personWords(S.history, { chat: sendsTo, since: Math.max(S.sentAt[sendsTo] || 0, S.openedAt || 0) }) : "";
-      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}"), S.heardAt || 0, words).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
+      const out = m.name === "stop_updates" && L.quietOnly(m.arguments) ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}"), S.heardAt || 0, words).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
       if (sendsTo != null && !/"error"\s*:/.test(String(out))) S.sentAt[sendsTo] = Date.now();
       remember("tool", m.name + " " + String(out).slice(0, 160));
       // (WAITING ON ITS OWN QUESTION: the answer tool ends the wait; a result that asks the person (ask, needs) starts it.)
@@ -1143,7 +1145,7 @@
     if (window.VoiceCard) { if (out) window.VoiceCard.show(S.account); else window.VoiceCard.hide(); }
   }
   /** The app signed in or out (or the browser's sign-in didn't finish: `error`). Signed in, the card goes, the microphone
-   *  starts, and the voice greets the person once; signed out, the line hangs up, the microphone stops and the card shows. */
+   *  starts (the voice says nothing: no greeting, owner 2026-12-20); signed out, the line hangs up, the microphone stops and the card shows. */
   async function accountChanged(v) {
     if (!v || typeof v !== "object") return;
     const was = signedIn();
@@ -1152,31 +1154,18 @@
     if (v.error && !v.signedIn && window.VoiceCard) window.VoiceCard.failed(v.error);
     // (The account was deleted from Profile, 2026-12-19: the card comes back saying so.)
     if (v.deleted && !v.signedIn && window.VoiceCard && window.VoiceCard.note) window.VoiceCard.note("Your account was deleted.");
-    if (!v.signedIn && was) { hangUp(); stopAudio(); P.stop(); S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.coderBusy = false; greetHide(); drawControls(); return; }
+    if (!v.signedIn && was) { hangUp(); stopAudio(); P.stop(); S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.coderBusy = false; drawControls(); return; }
     if (v.signedIn && !was && S.open) {
       Panels.opened(); // (the new account's picture for the Profile icon)
       drawControls();
-      if (v.greet) greet(v.greet);
       await startAudio();
       if (!S.open || !signedIn()) return;
       const waiting = app ? await app.reports().catch(() => []) : [];
       for (const r of waiting || []) report(r);
     }
   }
-  // THE ONE GREETING (owner, 2026-12-19): "Hi Chris, you're in. What are we working on today?", shown under the wave's line
-  // with the voice's name and said once with a short spoken line (xAI's text to speech, not a voice connection).
-  let greetTimer = null;
-  function greetHide() { clearTimeout(greetTimer); const g = $("greet"); if (g) { g.hidden = true; g.classList.remove("fade"); g.innerHTML = ""; } }
-  function greet(text) {
-    const g = $("greet"); if (!g) return;
-    g.innerHTML = "<small>" + esc(L.voiceName(S.settings.voice)) + "</small>" + esc(text);
-    g.hidden = false; g.classList.remove("fade");
-    clearCoder();
-    remember("ai", text);
-    clearTimeout(greetTimer);
-    greetTimer = setTimeout(() => { g.classList.add("fade"); greetTimer = setTimeout(greetHide, 700); }, 9000);
-    if (app && app.tts) app.tts(text).then((r) => playClip(r)).catch(() => false);
-  }
+  // (NO GREETING, owner 2026-12-20: "i dont want it". The voice said and showed "Hi Chris, you're in. What are we working on
+  //  today?" after signing in; now it says and shows nothing, and speaks only after the person talks.)
 
   makeWave();
   requestAnimationFrame(frame);

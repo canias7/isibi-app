@@ -268,31 +268,34 @@ test("AD-allow1 allow_app grants only the app asked about, once, within the wind
   const v0 = TT.makeVoiceComputer(comp, { now: () => t });
   // (2026-12-19: an answer counts only when the person spoke after the question; the overlay hands in when.)
   const v = (n, a) => v0(n, a, { personSpokeAt: t });
+  // (2026-12-20: the voice has no screen steps; the question is the screen Model's, handed to the voice by expectAllow.)
+  const ask = async () => { const r = await comp.act("voice", "type", { text: "hi" }); if (r.ask) v0.expectAllow(r.ask.app, { then: "continue_screen_task" }); return r; };
   assert.equal(TT.ALLOW_WINDOW_MS, 2 * 60_000);
   // Nothing asked: the model's word alone grants nothing.
   assert.match(JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "always" })).error, /No app is waiting/);
-  assert.ok(JSON.parse(await v("type2", { text: "hi" })).ask, "still asks");
+  assert.ok((await ask()).ask, "still asks");
   // Another app than the one asked about: refused, and the question stays.
   assert.match(JSON.parse(await v("allow_app", { app: "Terminal", answer: "always" })).error, /about Microsoft Excel, not Terminal/);
   // Too late: refused.
   t += TT.ALLOW_WINDOW_MS + 1;
   assert.match(JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "once" })).error, /too long ago/);
   // Asked again, answered in time (by its short name): allowed once; a second allow_app is refused.
-  assert.ok(JSON.parse(await v("type2", { text: "hi" })).ask);
+  assert.ok((await ask()).ask);
   t += 1;
-  assert.equal(JSON.parse(await v("allow_app", { app: "Excel", answer: "once" })).ok, true);
+  assert.match(JSON.parse(await v("allow_app", { app: "Excel", answer: "once" })).note, /continue_screen_task/);
   assert.match(JSON.parse(await v("allow_app", { app: "Excel", answer: "always" })).error, /No app is waiting/);
-  assert.equal(JSON.parse(await v("type2", { text: "hi" })).ok, true);
+  assert.equal((await comp.act("voice", "type", { text: "hi" })).ok, true);
   assert.deepEqual(did.at(-1), ["type", "hi"]);
   // A terminal keeps its own rule (computer-run.js grant): one typed text per answer.
   const T2 = rig({ mode: "full", front: { name: "Terminal" } });
   const vt0 = TT.makeVoiceComputer(T2.comp, { now: () => t });
   const vt = (n, a) => vt0(n, a, { personSpokeAt: t });
-  assert.ok(JSON.parse(await vt("type2", { text: "ls" })).ask);
+  const r1 = await T2.comp.act("voice", "type", { text: "ls" });
+  assert.ok(r1.ask); vt0.expectAllow(r1.ask.app, { then: "continue_screen_task" });
   t += 1;
   assert.equal(JSON.parse(await vt("allow_app", { app: "Terminal", answer: "always" })).ok, true);
-  assert.equal(JSON.parse(await vt("type2", { text: "ls" })).ok, true);
-  assert.ok(JSON.parse(await vt("type2", { text: "rm x" })).ask, "asked again for the next text");
+  assert.equal((await T2.comp.act("voice", "type", { text: "ls" })).ok, true);
+  assert.ok((await T2.comp.act("voice", "type", { text: "rm x" })).ask, "asked again for the next text");
 });
 
 test("AD-block1 a blocked app named by its bundle id or without spaces is blocked; words never match inside a word", () => {
@@ -385,7 +388,7 @@ test("AD-resume1 'go on' after the pause already ended (the voice's hold ran out
   const run = TT.makeVoiceComputer(comp);
   const r = JSON.parse(await run("resume_computer", {}));
   assert.equal(r.ok, true);
-  assert.match(r.note, /carry on/);
+  assert.match(r.note, /Nothing is paused/);
 });
 
 test("AD-settings1 Open System Settings asks the Mac first, so Go Farther is on the list it opens", () => {
