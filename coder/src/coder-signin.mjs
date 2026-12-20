@@ -24,10 +24,12 @@
 // are sent one (2026-12-18). Both counts are kept in
 // CODER_BUCKET, so without the bucket nobody can sign in (fail closed).
 import { accountDeleted, DELETED_WORDS } from "./coder-account-scope.mjs";
+import { cleanEmail } from "./coder-email.mjs";
 import { makeTicket, readTicket, proofFor, proofOk, proofReady, sessionIdOf, takeCodeTry, takeSendTry, takeIpTry, takeAllTry, clearCodeCount } from "./coder-auth.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
+// (The email rule, 2026-12-19: one rule here, in the desktop card and on the website; see coder-email.mjs. A broken address
+// such as "a@b..com" is refused with a 400 before anything is counted or Supabase is asked.)
 /**
  * WHO CODER IS OPEN TO (2026-12-18): while Coder is being tested only the emails in CODER_USERS may use it (coder-routes.mjs
  * coderAllowed), so only they are sent a code, and only they get an account made. Any other email is answered exactly as
@@ -76,11 +78,11 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
     try { d = await r.json(); } catch { d = {}; }
     return { ok: r.ok, status: r.status, d };
   };
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const email = typeof body.email === "string" ? cleanEmail(body.email) : "";
   try {
     // THE CODE IS SENT (sign-in, and sign-up for an email that has no account yet).
     if (action === "signin" || action === "signup") {
-      if (!EMAIL.test(email)) return json({ error: "Enter a valid email." }, 400);
+      if (!email) return json({ error: "Enter a valid email." }, 400);
       // No proof key or bucket, no sign-in (fail closed), before Supabase is asked anything.
       if (!(await proofReady(env)) || !env.CODER_BUCKET) return json({ error: "sign-in is not set up" }, 503);
       // CODES FROM ONE INTERNET ADDRESS (20 an hour, 2026-12-18), then FIVE CODES PER EMAIL PER 15 MINUTES, counted before
@@ -103,7 +105,7 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
     if (action === "verify") {
       const code = typeof body.code === "string" ? body.code.trim() : "";
       const type = body.type === "signup" ? "signup" : "email";
-      if (!EMAIL.test(email) || !/^\d{4,10}$/.test(code)) return json({ error: "Enter the code from the email." }, 400);
+      if (!email || !/^\d{4,10}$/.test(code)) return json({ error: "Enter the code from the email." }, 400);
       // ONLY WITH THE TICKET OF A CODE SENT HERE (the audit, 2026-11-06): genuine,
       // not run out, for this email and this kind of code. Supabase is not asked otherwise.
       const t = await readTicket(env, body.ticket);

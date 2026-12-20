@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Sign-in refuses broken email addresses (desktop card, website, server)
+
+Found live on the test copy: the desktop sign-in card took `a@b..com` and said "We sent a 6-digit code to a@b..com", and the
+server took it too. Now one rule decides what an email is, the same in the desktop app's card, the website's sign-in and the
+server (the server refuses a bad one before Supabase is asked):
+- the part before @ has letters (any language, so `ñame@dominio.es` works), digits and the usual email symbols
+  (such as `+`, `-`, `_`, `'` and `.`), with no dot first, last or two in a row; at most 64 characters;
+- the part after @ is two or more parts of letters, digits and hyphens (no hyphen first or last), ending in 2-24 letters
+  (so `a@b.c0m` is out);
+- no spaces, quotes or invisible characters; at most 254 characters in all.
+`+tags` still work, capitals are lowered and spaces around it are trimmed. A broken address gets the card's usual "Enter a
+valid email." and nothing is sent. Tests: one table of good and bad addresses through all three, the server with a stand-in
+Supabase that must never be called for a bad one, and the desktop card in a browser showing the message for `a@b..com`.
+Not deployed.
+
 ## 2026-12-19: Two-factor authentication with an authenticator app (optional)
 
 New, as in the approved mock-ups (p1, p3). Only an authenticator app (TOTP): no text messages, no passkeys, no recovery codes.

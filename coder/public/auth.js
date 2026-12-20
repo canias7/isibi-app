@@ -34,8 +34,26 @@ const Auth = (() => {
     return d;
   }
 
-  /** A code is emailed (a new email's first code also makes its account); the ticket is kept for the code step. */
-  async function sendCode(email) { const d = await post('signin', { email }); ticket = d.ticket || ''; return d; }
+  /** The email as it is sent: trimmed and lower case, or "" when it isn't one. The same rule, letter for letter, as the
+   *  Worker's (coder/src/coder-email.mjs) and the desktop card's (coder/desktop/voice-signin.js), 2026-12-19. */
+  // EMAIL-RULE-START
+  function cleanEmail(s) {
+    const e = String(s == null ? "" : s).trim().toLowerCase();
+    if (!e || e.length > 254) return "";
+    const at = e.lastIndexOf("@");
+    if (at < 1 || at > 64) return "";
+    const atom = "[\\p{L}\\p{M}0-9!#$%&'*+/=?^_`{|}~-]+", label = "[\\p{L}\\p{M}0-9](?:[\\p{L}\\p{M}0-9-]{0,61}[\\p{L}\\p{M}0-9])?";
+    const rule = new RegExp("^" + atom + "(?:\\." + atom + ")*@(?:" + label + "\\.)+\\p{L}{2,24}$", "u");
+    return rule.test(e) ? e : "";
+  }
+  // EMAIL-RULE-END
+  /** A code is emailed (a new email's first code also makes its account); the ticket is kept for the code step. A broken
+   *  address ("a@b..com") is refused here, before anything is sent. */
+  async function sendCode(email) {
+    const e = cleanEmail(email);
+    if (!e) { const err = new Error('Enter a valid email.'); err.status = 400; throw err; }
+    const d = await post('signin', { email: e }); ticket = d.ticket || ''; return d;
+  }
   /** The emailed code, with the ticket → signed in, with the proof. */
   async function verifyCode(email, code, type) {
     const d = await post('verify', { email, code, type, ticket });
@@ -245,7 +263,7 @@ const Auth = (() => {
   try { if (!session && localStorage.getItem(SESSION_KEY)) localStorage.removeItem(SESSION_KEY); } catch (e) {}
   return {
     ready, inApp: !!DESK,
-    sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded, mfaVerify, needMfa,
+    sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded, mfaVerify, needMfa, cleanEmail,
     isSignedIn: () => !!session && !session.mfa,
     /** Signed in, waiting for the two-factor code. */
     mfaPending: () => !!session && !!session.mfa,

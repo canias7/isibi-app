@@ -217,6 +217,7 @@
         return showApp();
       }
       if (!email) throw new Error('Enter your email.');
+      if (!window.Auth.cleanEmail(email)) throw new Error('Enter a valid email.');
       const r = await window.Auth.sendCode(email);
       codeType = (r && r.type) || 'email'; step = 2; $('gfCode').value = '';
     } catch (err) {

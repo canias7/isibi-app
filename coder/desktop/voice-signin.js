@@ -10,14 +10,23 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  /** The same rule as the Worker's sign-in (coder/src/coder-signin.mjs EMAIL). */
-  const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
   const CODE_LEN = 6;
   const PROVIDERS = Object.freeze(["google", "github"]);
   const PROVIDER_NAMES = Object.freeze({ google: "Google", github: "GitHub" });
 
-  /** The email as it is sent: trimmed and lower case, or "" when it isn't one. */
-  function cleanEmail(s) { const e = String(s == null ? "" : s).trim().toLowerCase(); return e.length <= 254 && EMAIL.test(e) ? e : ""; }
+  /** The email as it is sent: trimmed and lower case, or "" when it isn't one. The same rule, letter for letter, as the
+   *  Worker's (coder/src/coder-email.mjs) and the website's (coder/public/auth.js), 2026-12-19: "a@b..com" is not one. */
+  // EMAIL-RULE-START
+  function cleanEmail(s) {
+    const e = String(s == null ? "" : s).trim().toLowerCase();
+    if (!e || e.length > 254) return "";
+    const at = e.lastIndexOf("@");
+    if (at < 1 || at > 64) return "";
+    const atom = "[\\p{L}\\p{M}0-9!#$%&'*+/=?^_`{|}~-]+", label = "[\\p{L}\\p{M}0-9](?:[\\p{L}\\p{M}0-9-]{0,61}[\\p{L}\\p{M}0-9])?";
+    const rule = new RegExp("^" + atom + "(?:\\." + atom + ")*@(?:" + label + "\\.)+\\p{L}{2,24}$", "u");
+    return rule.test(e) ? e : "";
+  }
+  // EMAIL-RULE-END
   /** Only the digits of what was typed or pasted, at most six ("482 913", "482-913" and "Code: 482913" all work). */
   function digitsOf(s) { return String(s == null ? "" : s).replace(/\D+/g, "").slice(0, CODE_LEN); }
   /** The six boxes after `text` was typed or pasted into box `at`: the digits fill from there on; the rest are kept. */
@@ -64,5 +73,5 @@
 
   /** "Lost your phone? Contact us": the same contact as the Privacy page. */
   const CONTACT_PATH = "privacy#contact";
-  return { CONTACT_PATH, EMAIL, CODE_LEN, PROVIDERS, PROVIDER_NAMES, cleanEmail, digitsOf, fillBoxes, codeOf, STEPS, next, firstName, greeting };
+  return { CONTACT_PATH, CODE_LEN, PROVIDERS, PROVIDER_NAMES, cleanEmail, digitsOf, fillBoxes, codeOf, STEPS, next, firstName, greeting };
 });
