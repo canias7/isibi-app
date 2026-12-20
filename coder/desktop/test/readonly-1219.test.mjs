@@ -21,7 +21,7 @@ function setup() {
   const home = tmp("home"), proj = path.join(home, "projects", "shop");
   fs.mkdirSync(proj, { recursive: true });
   const file = path.join(home, "app", "local-folders.json");
-  return { home, proj: fs.realpathSync(proj), file, f: makeFolders({ file, home }) };
+  return { home, proj: fs.realpathSync.native(proj), file, f: makeFolders({ file, home }) };
 }
 
 test("RO-D1 read only is remembered for the folder; choosing it again keeps it; trusting lifts it", () => {

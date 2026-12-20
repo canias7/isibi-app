@@ -251,6 +251,15 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       //  taken back.)
       if (stopped.has(who) || halted) return fail("The person stopped computer control.");
       if (paused.has(who)) return fail("Paused: the person took over the mouse. Don't use the computer until they say to go on.");
+      // (GO FARTHER'S OWN WINDOW NEVER GETS A TYPED TEXT OR KEY PRESS, 2026-12-20: they go to whatever is in front, so the app in
+      //  front is read once more just before, and nothing is typed or pressed when Go Farther came to the front meanwhile or
+      //  another app did.)
+      if (name === "type" || name === "key") {
+        let last = null; try { last = await native.frontApp(); } catch { last = null; }
+        if (!last) return fail("Couldn't tell which app is in front just before the step; nothing was typed or pressed. Look at the screen and try again.");
+        if (isSelf(last)) return fail(SELF_TEXT);
+        if (!sameApp(last, app)) return fail("The app in front changed just before the step (" + C.shownName(last) + " is in front now); nothing was typed or pressed. Look at the screen again.");
+      }
       if (name === "open_app") {
         quiet(1500); await native.openApp(app.name); await sleep(900);
         // (THE APP THAT CAME TO THE FRONT is checked too, audit 2026-12-18: a name that isn't the blocked one's, such as a bundle

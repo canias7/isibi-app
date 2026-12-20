@@ -489,19 +489,22 @@ function runInElectron() {
       check("off the screen: click, double_click and right_click at 6 points off the view are refused cleanly", offR.every(([, , , r]) => !r.ok && /off the screen: the view is \d+x\d+ pixels/.test(r.error)), offR.filter(([, , , r]) => r.ok || !/off the screen/.test(r.error || "")).map(([n, x, y, r]) => n + " " + x + "," + y + ": " + (r.error || r.text)).join(" | ") || offR[0][3].error);
       check("off the screen: nothing was clicked", did.length === nOff, "steps " + (did.length - nOff));
       // (The edges: top-left and bottom-right of the view; the pointer must be there.)
-      const e00 = await act("click", { x: 0, y: 0 });
+      // (A Mac's top-left corner is the menu bar and its bottom-right the Dock: since 2026-12-19 computer control asks before it
+      //  uses them, so the question is answered "once" here, as the person would.)
+      const cornerAct = async (n, at) => { let r = await act(n, at); if (r && r.ask) { note(n + " at " + at.x + "," + at.y + ": asked first (" + r.ask.app + "); answered Allow once"); comp.grant("lim", r.ask.app, "once"); r = await act(n, at); } return r; };
+      const e00 = await cornerAct("click", { x: 0, y: 0 });
       await sleep(250);
       const cur00 = screen.getCursorScreenPoint();
-      check("click at 0,0 (the view's top-left): done, and the pointer is at the screen's top-left corner", e00.ok && Math.abs(cur00.x - B.x) <= 2 && Math.abs(cur00.y - B.y) <= 2, e00.ok ? JSON.stringify(cur00) : e00.error);
+      check("click at 0,0 (the view's top-left): done, and the pointer is at the screen's top-left corner", e00.ok && Math.abs(cur00.x - B.x) <= 2 && Math.abs(cur00.y - B.y) <= 2, e00.ok ? JSON.stringify(cur00) : e00.error || e00.text);
       // (Menus the corner clicks opened are closed by the app's own key step: Escape, twice in a row, which must not stop it.)
       await sleep(300); await act("key", { keys: "Escape" }); await sleep(300);
-      const eMax = await act("right_click", { x: shot.width - 1, y: shot.height - 1 });
+      const eMax = await cornerAct("right_click", { x: shot.width - 1, y: shot.height - 1 });
       await sleep(250);
       const curM = screen.getCursorScreenPoint();
       check("right_click at the view's bottom-right (" + (shot.width - 1) + "," + (shot.height - 1) + "): done, and the pointer is within 3 points of the screen's corner", eMax.ok && Math.abs(curM.x - (B.x + B.width - 1)) <= 3 && Math.abs(curM.y - (B.y + B.height - 1)) <= 3, eMax.ok ? JSON.stringify(curM) : eMax.error);
       await sleep(400); await act("key", { keys: "Escape" }); await sleep(250); await act("key", { keys: "Escape" }); await sleep(300);
       check("the app's own Escape key steps, two in a row, did not stop computer control", !comp.stopped(), JSON.stringify(comp.stopped()));
-      if (comp.stopped()) { comp.endTurn("lim"); await act("look", {}); }
+      if (comp.stopped()) { comp.endTurn("lim"); comp.resume("lim"); await act("look", {}); }
 
       // ═════ type: long, multi-line, emoji, scripts, quotes, empty, clear, a field that takes no paste; the clipboard each time ═════
       await front();
@@ -692,6 +695,11 @@ function runInElectron() {
         const r4 = await act("show_on_screen", sm);
         check("Coder's own window: click, right_click and scroll on it are refused", [r1, r2, r3].every((r) => !r.ok && /Go Farther's own window/.test(r.error)), [r1, r2, r3].map((r) => r.error || r.text).join(" | "));
         note("show_on_screen over Coder's own window: " + (r4.ok ? "allowed (it only draws; nothing is touched)" : r4.error));
+        // (A new turn first: no app to bring back yet, so with Go Farther in front a typed text or key press is refused outright.
+        //  The fixture is another Electron process, so after the steps above it is "the app being worked in" and would be
+        //  brought back to the front instead; that case is tried just below.)
+        comp.endTurn("lim");
+        await act("look", {});
         win.show(); win.focus(); try { app.focus({ steal: true }); } catch { /* here */ }
         await sleep(700);
         const fa = await raw.frontApp().catch(() => null);
@@ -701,6 +709,26 @@ function runInElectron() {
         if (isSelf(fa)) check("Coder's own window in front: type and key are refused", [r5, r6].every((r) => !r.ok && /own window/.test(r.error)), [r5, r6].map((r) => r.error || r.text).join(" | "));
         else note("Coder's window could not be brought to the front on this runner (front is " + JSON.stringify(fa) + "); type/key on it not tried");
         check("Coder's own window: nothing was clicked or scrolled there" + (isSelf(fa) ? ", typed or pressed" : ""), did.slice(n0).filter((x) => x[0] === "click" || x[0] === "scroll" || (isSelf(fa) && (x[0] === "type" || x[0] === "key"))).length === 0, JSON.stringify(did.slice(n0).map((x) => x[0])));
+        // (THE APP BEING WORKED IN IS BROUGHT BACK, 2026-12-18: after a click in the fixture's field, Go Farther comes to the front;
+        //  the typed text goes to the fixture, brought back first, never to Go Farther's window.)
+        if (isSelf(fa)) {
+          await front();
+          await act("click", toV(mid(R0.t)));
+          m = mark(); fcmd({ cmd: "set", id: "t", value: "" }); await waitEv((e) => e.ev === "value" && e.id === "t", 2000, m);
+          m = mark(); fcmd({ cmd: "focus", id: "t", end: true }); await waitEv((e) => e.ev === "focused", 2000, m);
+          win.show(); win.focus(); try { app.focus({ steal: true }); } catch { /* here */ }
+          await sleep(700);
+          const fb = await raw.frontApp().catch(() => null);
+          if (!isSelf(fb)) note("Go Farther could not be brought to the front again (front is " + JSON.stringify(fb) + "); bring-back not tried");
+          else {
+            m = mark();
+            const r7 = await act("type", { text: "brought back" });
+            await sleep(400);
+            const fc = await raw.frontApp().catch(() => null);
+            const v7 = since(m, (e) => e.ev === "value" && e.id === "t").pop();
+            check("Go Farther in front after working in the fixture: the fixture is brought back and the text goes there, not to Go Farther", r7.ok && !isSelf(fc) && !!v7 && v7.value === "brought back", JSON.stringify({ r: r7.error || r7.text.slice(0, 120), front: fc, value: v7 && v7.value }));
+          }
+        }
       }
 
       // ═════ show_on_screen: the circle and the arrow, seen by the person, not in the frames ═════
@@ -874,8 +902,12 @@ function runInElectron() {
         check("stopped: the next step is refused", !r.ok && /stopped/.test(r.error), r.error || r.text);
         check("stopped: the border and tag go away", !comp.holder() && !(await overlayState() || {}).on, "");
         comp.endTurn("lim");
+        // (Since 2026-12-19 a stop holds everyone until the person says to go on: a new turn alone doesn't lift it.)
+        const r1 = await act("look", {});
+        check("stopped: a new turn alone doesn't go on until the person says so", !r1.ok && /until they say to go on/.test(r1.error), r1.error || r1.text);
+        comp.resume("lim"); // (the person's new message in that chat)
         const r2 = await act("look", {});
-        check("stopped: the next turn may go on", r2.ok, r2.error || "");
+        check("stopped: after the person's new message the next turn may go on", r2.ok, r2.error || "");
         comp.endTurn("lim");
       }
 

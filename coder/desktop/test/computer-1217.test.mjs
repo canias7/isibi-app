@@ -150,7 +150,7 @@ test("CU-keys1 keys and shortcuts", () => {
 });
 
 // ── THE STEPS, WITH FAKES ──
-function rig({ mode = "limited", apps = ["Notes"], blocked, front = { name: "Notes" }, at = null, elements = [] } = {}) {
+function rig({ mode = "limited", apps = ["Notes"], blocked, front = { name: "Notes" }, at = null, elements = [], platform = "darwin" } = {}) {
   const did = [], shows = [];
   let settings = { mode, apps, ...(blocked ? { blocked } : {}) };
   let countdownGo = true;
@@ -169,7 +169,7 @@ function rig({ mode = "limited", apps = ["Notes"], blocked, front = { name: "Not
   const masks = [];
   const capture = async ({ mask }) => { masks.push(mask); return { type: "jpeg", data: "AAAA", width: 1372, height: 887, bounds: { x: 0, y: 0, width: 1728, height: 1117 } }; };
   const overlay = { show: (o) => shows.push(o), hide: () => shows.push(null), countdown: async () => countdownGo, cancelCountdown: () => {}, draw: (o) => did.push(["draw", o]) };
-  const comp = R.makeComputer({ settings: () => settings, native, capture, overlay, isSelf: (a) => /go farther/i.test(a && a.name), selfRects: () => [{ x: 0, y: 900, width: 50, height: 50 }], sleep: async () => {}, settleMs: 0, riskyMs: 0 });
+  const comp = R.makeComputer({ settings: () => settings, native, capture, overlay, isSelf: (a) => /go farther/i.test(a && a.name), selfRects: () => [{ x: 0, y: 900, width: 50, height: 50 }], sleep: async () => {}, settleMs: 0, riskyMs: 0, platform });
   return { comp, did, shows, masks, set: (s) => { settings = s; }, stopCountdown: () => { countdownGo = false; } };
 }
 test("CU-run1 off by default: no step is done", async () => {

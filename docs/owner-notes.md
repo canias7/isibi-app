@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Real-Mac and Windows tests green again after today's voice and screen changes
+
+The Mac "both" run and the Windows "all" run failed this morning. What was wrong and what changed:
+- **Typing into Go Farther's own window (safety).** Nothing was typed into Go Farther itself: the test's fixture is a
+  second Electron app, and the 2026-12-18 rule "bring the app you were working in back to the front" brought it back and
+  typed there. The test now checks both cases apart: with no app worked in, a typed text or key press is refused; after
+  working in an app, that app comes back and the text lands in it. As an extra guard, the app in front is read once more
+  just before every typed text or key press, and nothing is typed when Go Farther (or another app) came to the front in
+  between.
+- **After a stop, the next turn was refused.** That is the stricter rule from 2026-12-19: a stop holds until you say to go
+  on (a new message, Resume, or the voice). The test still expected a new turn alone to go on; it now checks both halves.
+- **Clicks in the screen's corners.** The top-left is the Mac's menu bar and the bottom-right the Dock, and computer control
+  now asks before using those. The test answers "Allow once" as you would. Nothing to do with the new zoom.
+- **Windows unit tests.** Two used Mac keys (cmd+c) and Windows refuses the Windows key, so they now run as on a Mac. The
+  read-only folder test compared a short Windows path (RUNNER~1) with the long one the app keeps; fixed in the test.
+
+Tests: computer-own-1220 (new), plus the updated limits suite and unit tests.
+
 ## 2026-12-20: The voice no longer reads our notes aloud, says "new scratch folder" only when it is new, and starts New chat first time
 
 Three fixes you approved from the live voice → Coder test:
