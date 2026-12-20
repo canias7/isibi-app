@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Voice: answering another chat's question
+
+Live: while talking in a new chat, the voice said "Tic Tac Toe Fun needs you". "What does it need?" was answered well,
+but "yes, allow it" went to the chat it was talking in (not waiting), and after switching it asked the same question two
+more times. Now a question read out from another chat counts as heard for that chat, and a yes sent to the wrong chat
+comes back naming the chats that are waiting, so the voice switches there and answers once. Also tried and fine:
+"another chat needs you" while working in a new chat; "ask Coder what the capital of France is" (Paris).
+
 ## 2026-12-20: The voice's screen helper tried for real on GitHub's Windows, with real Grok calls
 
 You approved this today. The Windows test button has the same new choice, "screen-ai" (paid; it runs the screen test only).

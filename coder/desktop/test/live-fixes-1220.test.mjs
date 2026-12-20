@@ -122,3 +122,10 @@ test("LF13: the voice never asks Coder in words to skip its questions; \"don't a
   for (const n of ["start_chat", "send_to_chat"]) assert.match(d(n), /Never add words asking Coder to skip its questions or approvals: only the chat's mode decides that; if the person wants fewer questions, offer to switch the chat to Auto with change_settings\./);
   assert.match(d("answer_approval"), /There is no always-allow by voice: for "don't ask me again", answer this one and offer to switch the chat to Auto with change_settings\./);
 });
+
+test("LF14: another chat's question: reading it counts as heard for that chat, and a yes to the wrong chat names the waiting ones", () => {
+  const ov = read("voice-overlay.js");
+  assert.match(ov, /if \(rr && rr\.waitingOn && rr\.waitingOn\.pid\) S\.retellCard = \{ chat: String\(rr\.chat \|\| S\.target\.chat\), pid: String\(rr\.waitingOn\.pid\) \};/);
+  const js = fs.readFileSync(path.join(here, "..", "..", "public", "coder.js"), "utf8");
+  assert.match(js, /' Waiting for the person: ' \+ w\.map\(\(t\) => '"' \+ t \+ '"'\)\.join\(', '\) \+ '\. To answer one, switch_chat to it first, then answer\.'/);
+});

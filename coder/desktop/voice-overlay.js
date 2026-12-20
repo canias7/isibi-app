@@ -837,7 +837,7 @@
       if (L.awaitsAnswer(out)) S.awaiting = true;
       // (A waiting step the voice read itself (read_chat2) and then asks about counts as heard once that answer is said to the
       //  end, like a retold one. Live test 2026-12-18.)
-      if (m.name === "read_chat2") { let rr = null; try { rr = JSON.parse(out); } catch (e) { rr = null; } if (rr && rr.waitingOn && rr.waitingOn.pid && (!rr.chat || rr.chat === S.target.chat)) S.retellCard = { chat: S.target.chat, pid: String(rr.waitingOn.pid) }; }
+      if (m.name === "read_chat2") { let rr = null; try { rr = JSON.parse(out); } catch (e) { rr = null; } if (rr && rr.waitingOn && rr.waitingOn.pid) S.retellCard = { chat: String(rr.chat || S.target.chat), pid: String(rr.waitingOn.pid) }; } // (another chat's question read out counts as heard for that chat: once switched there, the person's yes goes through. Live test 2026-12-20.)
       // (Coder now works on what the voice sent it: no check-in until its report comes back, and the progress clock starts.)
       if (BUSY_TOOLS.has(m.name) && !/"error"\s*:/.test(String(out))) { S.coderBusy = true; S.progN = 0; P.start(Date.now()); }
       if (m.name === "stop_chat2") { S.coderBusy = false; P.stop(); }
