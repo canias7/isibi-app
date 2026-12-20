@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Profile's two deletes grouped under one "Delete ›" tab
+
+As you asked: in the voice view's Profile, "Delete data on this computer" and "Delete account" are no longer two tabs of
+their own. Profile now reads: your picture and name, Name, Photo, Plan, Two-factor, Sign out, then one soft-red
+**Delete ›**. Pointing at it (or clicking, which keeps it open) opens a small floating column beside it, like Voice › and
+App access ›, with the two soft-red tabs. Each one opens its confirm box beside the column, with the same words as before,
+"Type DELETE to confirm", Cancel, and a red Delete that only works once DELETE is typed. Cancel now closes just the box
+and leaves the Delete column open. Esc still closes everything.
+
+One small visual change: both confirm boxes are now 264px wide (they were 300 and 320). With three levels side by side,
+the old widths ran into Coder's window at 1280x720, and the narrower boxes stay clear of it. The words have not changed.
+
+Checked at 1440x900 and 1280x720, with the menu where it starts and with it parked just left of Coder's window: Delete ›,
+its column and each box stay on the screen, above the bottom controls, clear of Coder and not on top of each other.
+Tests: delete-group-1220 (new), plus the updated delacct-1219, wipe-voice-1220, voicepanels-1219, twofactor-1219 and
+voicefit-1220.
+
 ## 2026-12-20: Real-Mac and Windows tests green again after today's voice and screen changes
 
 The Mac "both" run and the Windows "all" run failed this morning. What was wrong and what changed:

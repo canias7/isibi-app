@@ -7,12 +7,13 @@
 //     effort: Low, Medium, High, Extra high), "App access" (None, Limited, Full: three switches, one on; Limited's apps and
 //     Full's never-these apps as one row of real icons, ✕ to remove, + to add from the computer's apps), "Permissions" (the
 //     Mac's Screen Recording, Accessibility and Microphone; on Windows the microphone only).
-//   - PROFILE: the picture, name and email; Name (a box to change it), Photo (Change photo, Remove photo), Plan, Sign out, and
-//     Delete account in a soft red (2026-12-19): its box asks "Delete your account?", and its red Delete button works only
-//     with DELETE typed (account.js deleteAccount; the app then signs out everywhere and the card says the account was deleted).
-//     DELETE DATA ON THIS COMPUTER (owner, 2026-12-20; moved from Coder's Settings, General), a soft-red tab between Sign out
-//     and Delete account: its box says what goes and what stays, and its red Delete works only with DELETE typed (wipe.js; the
-//     app then restarts and deletes).
+//   - PROFILE: the picture, name and email; Name (a box to change it), Photo (Change photo, Remove photo), Plan, Two-factor,
+//     Sign out, and Delete › in a soft red. DELETE › (owner, 2026-12-20) opens its own column of two soft-red tabs, each
+//     opening its box beside it:
+//       "Delete data on this computer" (moved from Coder's Settings, General): its box says what goes and what stays, and its
+//       red Delete works only with DELETE typed (wipe.js; the app then restarts and deletes).
+//       "Delete account" (2026-12-19): its box asks "Delete your account?", and its red Delete button works only with DELETE
+//       typed (account.js deleteAccount; the app then signs out everywhere and the card says the account was deleted).
 //     TWO-FACTOR (2026-12-19, mock-up p3), between Plan and Sign out: "Off ›" or "On ›". Off, its box sets up an authenticator
 //     app: "Turn on two-factor", the QR code Supabase makes, "Can't scan?" with the key, six boxes and Turn on. On, its box offers
 //     Turn off, which asks for a current code first (account.js twoFactor).
@@ -206,9 +207,8 @@
           tab('data-sub=""', '<span class="nm">Plan</span><span class="v">' + esc(p.plan || PLAN) + "</span>") +
           tab('data-sub="twofa" data-twofa aria-haspopup="dialog"', '<span class="nm">Two-factor</span><span class="v">' + (P.tf && !P.tf.error ? (P.tf.on ? "On" : "Off") : "") + " " + GT + "</span>", S.sub === "twofa") +
           tab('data-sub="" data-signout', '<span class="nm so">' + (P.busy === "out" ? "Signing out\u2026" : "Sign out") + "</span>") +
-          tab('data-sub="wipe" data-wipe aria-haspopup="dialog"', '<span class="nm so">Delete data on this computer</span>', S.sub === "wipe") +
-          tab('data-sub="delacct" data-delacct aria-haspopup="dialog"', '<span class="nm so">Delete account</span>', S.sub === "delacct") : "") + "</div>";
-      let two = "";
+          tab('data-sub="delete" data-delete aria-haspopup="true"', '<span class="nm so">Delete</span><span class="v so">' + GT + "</span>", S.sub === "delete") : "") + "</div>";
+      let two = "", three = "";
       if (p && S.sub === "name") two = '<div class="rp sub fbox namebox" data-panel="name" data-lv="2" data-dy="-6"><label class="lb" for="vpName">Your name</label>' +
         '<input type="text" id="vpName" class="in" data-pname data-keep="pname" maxlength="40" autocomplete="name" spellcheck="false" value="' + esc(P.name != null ? P.name : p.name) + '">' +
         (P.err ? '<div class="err" role="alert">' + esc(P.err) + "</div>" : "") +
@@ -219,9 +219,13 @@
         (P.err ? '<div class="err" role="alert">' + esc(P.err) + "</div>" : "") +
         '<input type="file" data-pfile accept="image/jpeg,image/png,image/webp" hidden></div>';
       if (p && S.sub === "twofa") two = twoFactorBox();
-      if (p && S.sub === "delacct") {
+      // (Delete ›, owner 2026-12-20: one soft-red tab after Sign out; its column holds the two deletes, each opening its box.)
+      if (p && S.sub === "delete") two = '<div class="rp sub ft" data-panel="delete" data-lv="2" role="menu" aria-label="Delete">' +
+        tab('data-sub2="wipe" data-wipe aria-haspopup="dialog"', '<span class="nm so">Delete data on this computer</span>', S.sub2 === "wipe") +
+        tab('data-sub2="delacct" data-delacct aria-haspopup="dialog"', '<span class="nm so">Delete account</span>', S.sub2 === "delacct") + "</div>";
+      if (p && S.sub === "delete" && S.sub2 === "delacct") {
         const busy = P.busy === "del";
-        two = '<div class="rp sub fbox delbox" data-panel="delacct" data-lv="2" data-dy="-118" role="dialog" aria-label="Delete your account">' +
+        three = '<div class="rp sub fbox delbox" data-panel="delacct" data-lv="3" data-dy="-118" role="dialog" aria-label="Delete your account">' +
           '<div class="dt">Delete your account?</div><p class="dx">' + esc(DEL_TEXT) + "</p>" +
           '<label class="lb" for="vpDel">Type DELETE to confirm</label>' +
           '<input type="text" id="vpDel" class="in" data-pdel data-keep="pdel" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" value="' + esc(P.del) + '"' + (busy ? " disabled" : "") + ">" +
@@ -229,9 +233,9 @@
           '<div class="dr"><button type="button" class="bt gh" data-pdelno' + (busy ? " disabled" : "") + ">Cancel</button>" +
           '<button type="button" class="bt rd" data-pdelgo' + (busy || !delReady(P.del) ? " disabled" : "") + ">" + (busy ? "Deleting\u2026" : "Delete") + "</button></div></div>";
       }
-      if (p && S.sub === "wipe") {
+      if (p && S.sub === "delete" && S.sub2 === "wipe") {
         const busy = P.busy === "wipe" || P.wiped;
-        two = '<div class="rp sub fbox delbox wipebox" data-panel="wipe" data-lv="2" data-dy="-118" role="dialog" aria-label="Delete all Go Farther data on this computer">' +
+        three = '<div class="rp sub fbox delbox wipebox" data-panel="wipe" data-lv="3" data-dy="-118" role="dialog" aria-label="Delete all Go Farther data on this computer">' +
           '<div class="dt">Delete all Go Farther data on this computer?</div><p class="dx">' + esc(P.wiped ? WIPE_RESTART : WIPE_TEXT) + "</p>" +
           '<label class="lb" for="vpWipe">Type DELETE to confirm</label>' +
           '<input type="text" id="vpWipe" class="in" data-pwipe data-keep="pwipe" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" value="' + esc(P.wipe) + '"' + (busy ? " disabled" : "") + ">" +
@@ -239,7 +243,7 @@
           '<div class="dr"><button type="button" class="bt gh" data-pwipeno' + (busy ? " disabled" : "") + ">Cancel</button>" +
           '<button type="button" class="bt rd" data-pwipego' + (busy || !delReady(P.wipe) ? " disabled" : "") + ">" + (busy ? "Deleting\u2026" : "Delete") + "</button></div></div>";
       }
-      return one + two;
+      return one + two + three;
     }
     /** Two-factor's box (mock-up p3): setting up an authenticator app, or turning it off with a current code. */
     function twoFactorBox() {
@@ -379,7 +383,7 @@
       P.busy = "del"; P.err = ""; ctx.redraw();
       const r = app && app.account && app.account.deleteAccount ? await app.account.deleteAccount(DEL_WORD).catch(() => null) : null;
       P.busy = "";
-      if (r && r.ok) { P.prof = null; P.del = ""; S.pin = ""; S.hov = ""; S.sub = ""; }
+      if (r && r.ok) { P.prof = null; P.del = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.sub2 = ""; }
       else P.err = (r && r.error) || "The account could not be deleted. Try again.";
       ctx.redraw();
     }
@@ -422,10 +426,10 @@
         return true;
       }
       if (el.closest("#rail [data-pdelgo]")) { deleteAccount(); return true; }
-      if (el.closest("#rail [data-pdelno]")) { if (P.busy !== "del") { P.del = ""; P.err = ""; S.sub = ""; ctx.redraw(); } return true; }
+      if (el.closest("#rail [data-pdelno]")) { if (P.busy !== "del") { P.del = ""; P.err = ""; S.sub2 = ""; ctx.redraw(); } return true; }
       if (el.closest("#rail [data-pdel]")) return true;
       if (el.closest("#rail [data-pwipego]")) { wipe(); return true; }
-      if (el.closest("#rail [data-pwipeno]")) { if (P.busy !== "wipe" && !P.wiped) { P.wipe = ""; P.err = ""; S.sub = ""; ctx.redraw(); } return true; }
+      if (el.closest("#rail [data-pwipeno]")) { if (P.busy !== "wipe" && !P.wiped) { P.wipe = ""; P.err = ""; S.sub2 = ""; ctx.redraw(); } return true; }
       if (el.closest("#rail [data-pwipe]")) return true;
       if (el.closest("#rail [data-tfgo]")) { twoFactorGo(); return true; }
       if (el.closest("#rail [data-tfoff]")) { P.tfOff = true; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); ctx.redraw(); focusBox(0); return true; }

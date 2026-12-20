@@ -1,4 +1,4 @@
-// DELETE ACCOUNT IN THE VOICE VIEW'S PROFILE (owner, 2026-12-19): a soft-red "Delete account" tab under Sign out; its box asks
+// DELETE ACCOUNT IN THE VOICE VIEW'S PROFILE (owner, 2026-12-19): a soft-red "Delete account" tab (since 2026-12-20 in Delete ›'s column, after Sign out); its box asks
 // "Delete your account?", says what goes and that files on the computer aren't touched, and its red Delete works only with
 // DELETE typed (Cancel beside it). Done, the app signs out everywhere (account.js forgets the session file), Coder's window goes
 // and the sign-in card comes back saying "Your account was deleted." Fakes only: no Worker, no paid call.
@@ -120,11 +120,17 @@ const withPw = (name, fn) => test(name, { skip: !pw && "playwright not installed
   try { await fn(b); } finally { await b.close(); }
 });
 const goOff = (p) => p.locator("[data-pdelgo]").isDisabled();
+/** Delete › (owner, 2026-12-20: the two deletes grouped in its own column), then Delete account. */
+const openDel = async (p) => { await p.click("[data-delete]"); await p.click("[data-delacct]"); };
 
-withPw("DA-4 the tab: 'Delete account' in soft red at the bottom, under Sign out, a floating tab like the others", async (b) => {
+withPw("DA-4 the tab: 'Delete account' in soft red, the second tab of Delete ›'s column (Delete › after Sign out, 2026-12-20)", async (b) => {
   const p = await open(b);
-  const names = await p.evaluate(() => [...document.querySelectorAll('.rp[data-panel="profile"] > .tab')].map((t) => t.innerText.trim()));
-  assert.deepEqual(names.slice(-3), ["Sign out", "Delete data on this computer", "Delete account"]); // (Delete data on this computer between them, 2026-12-20: wipe-voice-1220.test.mjs)
+  const names = await p.evaluate(() => [...document.querySelectorAll('.rp[data-panel="profile"] > .tab')].map((t) => t.innerText.replace(/\s+/g, " ").trim()));
+  assert.deepEqual(names.slice(-2), ["Sign out", "Delete ›"]);
+  assert.equal(await p.locator("[data-delacct]").count(), 0, "not in Profile itself any more");
+  await p.click("[data-delete]");
+  const col = await p.evaluate(() => [...document.querySelectorAll('.rp[data-panel="delete"] > .tab')].map((t) => t.innerText.trim()));
+  assert.deepEqual(col, ["Delete data on this computer", "Delete account"]); // (wipe-voice-1220.test.mjs, delete-group-1220.test.mjs)
   assert.equal(await p.locator("[data-delacct] .so").evaluate((e) => getComputedStyle(e).color), "rgba(255, 140, 140, 0.95)", "soft red, as Sign out");
   assert.equal(await p.locator("[data-delacct]").evaluate((e) => e.classList.contains("tab")), true);
   assert.deepEqual(p.errors, []);
@@ -132,7 +138,7 @@ withPw("DA-4 the tab: 'Delete account' in soft red at the bottom, under Sign out
 
 withPw("DA-5 the box: its words, the field, Cancel and a red Delete enabled only when the field says DELETE", async (b) => {
   const p = await open(b);
-  await p.click("[data-delacct]");
+  await openDel(p);
   const box = p.locator('.rp[data-panel="delacct"]');
   assert.equal(await box.count(), 1);
   const text = (await box.innerText()).replace(/\s+/g, " ");
@@ -154,14 +160,14 @@ withPw("DA-5 the box: its words, the field, Cancel and a red Delete enabled only
   // Cancel closes the box and forgets the typing.
   await p.click("[data-pdelno]");
   assert.equal(await box.count(), 0);
-  await p.click("[data-delacct]");
+  await openDel(p);
   assert.equal(await p.locator("[data-pdel]").inputValue(), "");
   assert.deepEqual(p.errors, []);
 });
 
 withPw("DA-6 after success the app signs out: the panel closes and the sign-in card comes back with 'Your account was deleted.'", async (b) => {
   const p = await open(b);
-  await p.click("[data-delacct]");
+  await openDel(p);
   await p.fill("[data-pdel]", "DELETE");
   await p.click("[data-pdelgo]");
   await p.waitForTimeout(200);
@@ -181,7 +187,7 @@ withPw("DA-6 after success the app signs out: the panel closes and the sign-in c
 withPw("DA-7 a refusal stays in the box, said plainly, and the person stays signed in", async (b) => {
   const p = await open(b);
   await p.evaluate(() => { window.__fail = true; });
-  await p.click("[data-delacct]");
+  await openDel(p);
   await p.fill("[data-pdel]", "DELETE");
   await p.press("[data-pdel]", "Enter");
   await p.waitForTimeout(150);

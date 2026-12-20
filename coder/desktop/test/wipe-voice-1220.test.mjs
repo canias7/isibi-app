@@ -1,5 +1,5 @@
 // DELETE DATA ON THIS COMPUTER IN THE VOICE VIEW'S PROFILE (owner, 2026-12-20: app-wide things move out of Coder's Settings to
-// the voice view). A soft-red floating tab "Delete data on this computer" between Sign out and Delete account; its floating box
+// the voice view). A soft-red floating tab "Delete data on this computer" (since 2026-12-20 the first in Delete ›'s column, after Sign out); its floating box
 // has the same words as Coder's Settings had, "Type DELETE to confirm" and a red Delete that is on only with DELETE typed. The
 // app is asked through voice:wipe (the voice window only), which is the same wipe as before (wipe.js: a note, then a restart;
 // the next start deletes). Fakes and temp folders only: nothing real is deleted, no Worker, no paid call.
@@ -109,12 +109,17 @@ const withPw = (name, fn) => test(name, { skip: !pw && "playwright not installed
   try { await fn(b); } finally { await b.close(); }
 });
 const goOff = (p) => p.locator("[data-pwipego]").isDisabled();
+/** Delete › (owner, 2026-12-20: the two deletes grouped in its own column), then Delete data on this computer. */
+const openWipe = async (p) => { await p.click("[data-delete]"); await p.click("[data-wipe]"); };
 const shot = async (p, name) => { if (!SHOT) return; mkdirSync(SHOT, { recursive: true }); await p.mouse.move(1, 1).catch(() => {}); await p.waitForTimeout(120); await p.screenshot({ path: join(SHOT, name) }); };
 
-withPw("WV-4 the tab: 'Delete data on this computer' in soft red, a floating tab between Sign out and Delete account", async (b) => {
+withPw("WV-4 the tab: 'Delete data on this computer' in soft red, the first tab of Delete ›'s column (after Sign out, 2026-12-20)", async (b) => {
   const p = await open(b);
-  const names = await p.evaluate(() => [...document.querySelectorAll('.rp[data-panel="profile"] > .tab')].map((t) => t.innerText.trim()));
-  assert.deepEqual(names.slice(-3), ["Sign out", "Delete data on this computer", "Delete account"]);
+  const names = await p.evaluate(() => [...document.querySelectorAll('.rp[data-panel="profile"] > .tab')].map((t) => t.innerText.replace(/\s+/g, " ").trim()));
+  assert.deepEqual(names.slice(-2), ["Sign out", "Delete ›"]);
+  await p.click("[data-delete]");
+  const col = await p.evaluate(() => [...document.querySelectorAll('.rp[data-panel="delete"] > .tab')].map((t) => t.innerText.trim()));
+  assert.deepEqual(col, ["Delete data on this computer", "Delete account"]);
   assert.equal(await p.locator("[data-wipe] .so").evaluate((e) => getComputedStyle(e).color), "rgba(255, 140, 140, 0.95)", "soft red, as Sign out");
   assert.equal(await p.locator("[data-wipe]").evaluate((e) => e.classList.contains("tab")), true);
   await shot(p, "1-profile-panel.png");
@@ -123,7 +128,7 @@ withPw("WV-4 the tab: 'Delete data on this computer' in soft red, a floating tab
 
 withPw("WV-5 the box: the same words, the field, Cancel and a red Delete enabled only on DELETE; Delete asks the app with the word", async (b) => {
   const p = await open(b);
-  await p.click("[data-wipe]");
+  await openWipe(p);
   const box = p.locator('.rp[data-panel="wipe"]');
   assert.equal(await box.count(), 1);
   assert.equal(await box.locator(".dt").innerText(), "Delete all Go Farther data on this computer?");
@@ -146,7 +151,7 @@ withPw("WV-5 the box: the same words, the field, Cancel and a red Delete enabled
   // Cancel closes it and forgets the typing.
   await p.click("[data-pwipeno]");
   assert.equal(await box.count(), 0);
-  await p.click("[data-wipe]");
+  await openWipe(p);
   assert.equal(await p.locator("[data-pwipe]").inputValue(), "");
   // Delete: the app gets the word, and the box says the app restarts.
   await p.fill("[data-pwipe]", "DELETE");
@@ -160,7 +165,7 @@ withPw("WV-5 the box: the same words, the field, Cancel and a red Delete enabled
 withPw("WV-6 a refusal stays in the box, said plainly, and can be tried again", async (b) => {
   const p = await open(b);
   await p.evaluate(() => { window.__fail = true; });
-  await p.click("[data-wipe]");
+  await openWipe(p);
   await p.fill("[data-pwipe]", "DELETE");
   await p.press("[data-pwipe]", "Enter");
   await p.waitForTimeout(150);
@@ -172,7 +177,7 @@ withPw("WV-6 a refusal stays in the box, said plainly, and can be tried again", 
 withPw("WV-7 the box never goes off-screen (fitPanel), in a short window too", async (b) => {
   for (const size of [{ width: 1280, height: 800 }, { width: 900, height: 520 }]) {
     const p = await open(b, size);
-    await p.click("[data-wipe]");
+    await openWipe(p);
     await p.waitForTimeout(150);
     const r = await p.locator('.rp[data-panel="wipe"]').evaluate((e) => { const x = e.getBoundingClientRect(); return { top: x.top, bottom: x.bottom, left: x.left, right: x.right }; });
     assert.ok(r.top >= 8 - 0.5 && r.bottom <= size.height && r.left >= 0 && r.right <= size.width, JSON.stringify({ size, r }));
