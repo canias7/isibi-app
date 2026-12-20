@@ -9,6 +9,29 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: In Auto, every step of a helper now goes to the safety checker
+
+You said yes to this today ("Yes pls"). Before: in a chat on your computer in Auto, a helper (for example an Explore
+helper) ran its commands with no question and no check. Only the job given to it and its final report went to the safety
+checker. Seen with a stand-in run: a helper ran a command that prints every text file, unchecked.
+
+Now: in Auto, each of a helper's commands and other steps goes to the safety checker the same way Coder's own do. This
+is how Claude Code does it: a helper's every action goes through the same checks as the main chat's.
+- Allowed by the checker: it runs, no question.
+- Blocked: it does not run, no question, and the helper is told why in the same words Coder itself would get. The block
+  counts toward the chat's own count of blocks in a row and in all (the same limits as for Coder's own steps).
+- Your Auto rules (what the checker should know about your setup, what it should allow or block) apply to helpers too.
+- Helpers in the background and in the foreground both.
+- With the checker off, or Auto turned off, a helper does what Coder itself does then.
+- Plan is as before (checked with "Use Auto's checker in Plan" on, asks you with it off). Manual is as before: a helper
+  asks you, and its question stays live after Coder answers.
+
+One thing left as it was: a helper started while the chat is in Manual, and the chat then moved to Auto while the helper
+is still working, gets no checker for the rest of its work (it keeps what it started with). Tell me if you want that closed.
+
+To try live: in the desktop app, a new chat in Auto in a folder with a couple of .txt files, ask "Use an Explore helper to
+show me every text file". The helper's command should show as checked (no question) and run.
+
 ## 2026-12-20: A helper's question after Coder answered no longer gets lost
 
 Found live today: a voice chat in Plan ("Plan a small website with a homepage, an about page and a contact page").
@@ -31,8 +54,8 @@ Fixed:
 - In Plan, with "Use Auto's checker in Plan" on (the default), a helper's commands now go to the safety checker the same
   way Coder's own do, so a harmless read like this one runs without asking. Claude Code checks a helper's every step the
   same way as the main chat's. With that switch off, the helper still asks you, as before. Nothing else is loosened: in
-  Manual a helper asks as before. (Seen while checking: a helper in an Auto chat is not checked step by step yet, only its
-  task and report; that is left as it was and listed for you to decide.)
+  Manual a helper asks as before. (Seen while checking: a helper in an Auto chat was not checked step by step yet, only its
+  task and report; fixed in the entry above.)
 
 To try live: in the desktop app, a new chat in Plan in a folder with a couple of .txt files, ask "Use an Explore helper in
 the background to show me every text file, then plan a small website". The helper's work should run without a question

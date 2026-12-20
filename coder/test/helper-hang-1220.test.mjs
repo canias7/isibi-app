@@ -188,7 +188,8 @@ async function helperJob({ mode = "plan", checker = true, checkerInPlan = true, 
 
 test("HH7 Plan with the checker on: a local chat's helper's command is checked, not asked; off, it asks as before", async () => {
   assert.match(AGENT, /const planCheckFor = \(\) => \(planChecks && onLocal && modeNow\(\) === "plan" \? \{ checker: true, checkerInPlan: true, planCheckIn: true, autoMode, autoOff, checkWhere \} : \{\}\);/);
-  assert.match(AGENT, /who: "Coder's agent “" \+ label \+ "”", asHelper: true, github: false, \.\.\.planCheckFor\(\)/);
+  assert.match(AGENT, /who: "Coder's agent “" \+ label \+ "”", asHelper: true, github: false, \.\.\.helperCheckFor\(\)/, "through helperCheckFor (in Plan: planCheckFor; helper-auto-check-1220 for Auto)");
+  assert.match(AGENT, /if \(m === "plan"\) return planCheckFor\(\);/);
   const a = await helperJob();
   assert.equal(a.cards.length, 0, "no card");
   assert.ok(a.checks.some((x) => x.startsWith("bash: " + LOOP)), "the checker judged it: " + a.checks.join(" | "));
