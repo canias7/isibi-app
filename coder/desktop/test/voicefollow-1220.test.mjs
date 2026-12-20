@@ -233,15 +233,15 @@ test("VF-now1 the status line follows the chat's events, no model call, at most 
   assert.equal(vmNow([], false, []), "Nothing has been asked in this chat yet");
   assert.equal(vmNow([asked], true, []), "Coder is now: thinking");
   const evs = [asked, { type: "bash", tool: "read", verb: "Read", command: "/repo/src/app.js" }, { type: "bash", tool: "bash", command: "npm test" }];
-  assert.equal(vmNow(evs, true, []), "Coder is now: running `npm test` (step 2)");
-  assert.equal(vmNow([...evs, { type: "bash", tool: "edit", verb: "Edited", path: "/repo/src/app.js" }], true, []), "Coder is now: editing app.js (step 3)");
+  assert.equal(vmNow(evs, true, []), "Coder is now: running `npm test` (2 steps so far)");
+  assert.equal(vmNow([...evs, { type: "bash", tool: "edit", verb: "Edited", path: "/repo/src/app.js" }], true, []), "Coder is now: editing app.js (3 steps so far)");
   assert.equal(vmNow(evs, true, [{ kind: "permission", what: "Create notes.txt", pid: "p1" }]), "Coder is waiting for your OK: Create notes.txt");
   assert.equal(vmNow(evs, true, [{ kind: "plan", pid: "p2" }]), "Coder is waiting for your OK on its plan");
   assert.equal(vmNow([...evs, { type: "done", text: "Done: all 12 tests pass. Nothing else changed." }], false, []), "Coder finished: Done: all 12 tests pass.");
   assert.equal(vmNow([...evs, { type: "stopped" }], false, []), "Coder was stopped");
   assert.match(vmNow([...evs, { type: "error", text: "The model could not be reached." }], false, []), /^Coder stopped with an error: The model could not be reached\.$/);
   // (Only the latest turn: an older turn's steps don't count.)
-  assert.equal(vmNow([...evs, { type: "done", text: "ok" }, { type: "user", text: "again" }, { type: "bash", tool: "bash", command: "ls" }], true, []), "Coder is now: running `ls` (step 1)");
+  assert.equal(vmNow([...evs, { type: "done", text: "ok" }, { type: "user", text: "again" }, { type: "bash", tool: "bash", command: "ls" }], true, []), "Coder is now: running `ls` (1 step so far)");
   const long = vmNow([asked, { type: "bash", tool: "bash", command: "x".repeat(500) }], true, [{ kind: "permission", what: "y".repeat(500) }]);
   assert.ok(long.length <= 160, long.length);
   assert.ok(vmNow([asked, { type: "done", text: "z".repeat(900) }], false, []).length <= 160);

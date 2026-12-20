@@ -69,3 +69,23 @@ test("LF6: Coder's answer while a helper still works is reported as not done", (
   assert.match(L.retellItem(plain).item.content[0].text, /STATUS: done/);
   assert.match(L.retell(plain), /The work you sent is finished now/);
 });
+
+test("LF7: a plan is summed up in one or two short sentences (owner, 2026-12-20)", () => {
+  const r = { kind: "needs", card: { kind: "plan", plan: "# Site\n\n- index.html\n- about.html\n- contact.html" } };
+  assert.match(L.retell(r), /Sum up the plan in one or two short sentences: what it makes or changes, not every detail \(no file lists, no steps\)\. Then ask if they want it\./);
+});
+
+test("LF8: a command card is asked by its description; the exact command is a separate line, said only if asked", () => {
+  const r = { kind: "needs", card: { kind: "permission", tool: "bash", desc: "Serve game.html on port 8765", cmd: "python3 -m http.server 8765", what: "Serve game.html on port 8765 (python3 -m http.server 8765)" } };
+  const t = L.retellItem(r).item.content[0].text;
+  assert.match(t, /What it wants: Run the command: Serve game\.html on port 8765\n/);
+  assert.match(t, /The exact command \(say it only if the person asks\): python3 -m http\.server 8765/);
+  assert.doesNotMatch(t, /What it wants:[^\n]*python3/);
+  // (a helper's)
+  const h = L.retellItem({ ...r, card: { ...r.card, agent: "Check the page" } }).item.content[0].text;
+  assert.match(h, /What it wants: A helper \(\u201cCheck the page\u201d\) wants to: Serve game\.html on port 8765\n/);
+  // (no description: as before)
+  assert.match(L.retellItem({ kind: "needs", card: { kind: "permission", tool: "write", what: "notes.md" } }).item.content[0].text, /What it wants: Create or overwrite the file notes\.md/);
+  const js = fs.readFileSync(path.join(here, "..", "..", "public", "coder.js"), "utf8");
+  assert.match(js, /\.\.\.\(e\.desc \? \{ desc: String\(e\.desc\)\.slice\(0, 300\) \} : \{\}\), \.\.\.\(Array\.isArray\(e\.lines\) && e\.lines\.length \? \{ cmd:/);
+});

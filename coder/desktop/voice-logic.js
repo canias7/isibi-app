@@ -371,7 +371,13 @@
       //  approved was retold as "Approved, Coder is going ahead", and the approval was never asked.)
       const verb = { write: "Create or overwrite the file", edit: "Change the file", multiedit: "Change the file", notebookedit: "Change the notebook", bash: "Run the command", webfetch: "Open the web page", websearch: "Search the web for" }[String(o.card.tool || "").toLowerCase()] || "";
       // (A HELPER'S STEP, live test 2026-12-20: its `what` already says "A helper (…) wants to: …"; no verb before it.)
-      lines.push("What it wants: " + (verb && !o.card.agent ? verb + " " : "") + cut(o.card.what, 400));
+      // (A COMMAND'S DESCRIPTION, NOT THE COMMAND, live test 2026-12-20: "It wants to run Serve game.html on port 8765 (python3
+      //  -m http.server 8765)". What it wants is the description; the exact command is a separate line, said only if asked.)
+      const desc = String(o.card.desc || "").trim();
+      if (desc && o.card.cmd) {
+        lines.push("What it wants: " + (o.card.agent ? "A helper (\u201c" + cut(o.card.agent, 80) + "\u201d) wants to: " : verb ? verb + ": " : "") + cut(desc, 300));
+        lines.push("The exact command (say it only if the person asks): " + cut(o.card.cmd, 400));
+      } else lines.push("What it wants: " + (verb && !o.card.agent ? verb + " " : "") + cut(o.card.what, 400));
     }
     else if (o.text) { let d = cut(o.text, 400); if (!o.elsewhere && o.title && d.startsWith(cut(o.title, 120))) d = "The chat" + d.slice(cut(o.title, 120).length); lines.push("Details: " + d); }
     // (A STOPPED TURN, live test 2026-12-20: it said "STATUS: done" and the voice guessed. What was really done, from the chat's events.)
@@ -446,7 +452,7 @@
   function retell(r) {
     const o = r && typeof r === "object" ? r : { text: String(r || "") };
     if (o.kind === "screen") return screenRetell(o);
-    const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Say in a sentence what the plan would do and ask if they want it." : "A NEW STEP after anything said before, and nothing of it has been done: Coder is stopped and waiting for the person's yes or no. Your whole answer is one short question asking whether Coder may do it" + (stepQuestion(o.card) ? ", such as: " + stepQuestion(o.card) : "") + ". Never say it is done, approved, in, running or underway.")
+    const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Sum up the plan in one or two short sentences: what it makes or changes, not every detail (no file lists, no steps). Then ask if they want it." : "A NEW STEP after anything said before, and nothing of it has been done: Coder is stopped and waiting for the person's yes or no. Your whole answer is one short question asking whether Coder may do it" + (stepQuestion(o.card) ? ", such as: " + stepQuestion(o.card) : "") + ". Never say it is done, approved, in, running or underway.")
       : o.kind === "failed" ? "Say in a sentence what went wrong and ask what to do next."
       : o.kind === "answer" && !o.stopped && o.helpersRunning ? "It is NOT done: Coder answered, but a helper is still working and Coder goes on by itself when it is back. Say that in one short sentence; never say done or finished."
       : (o.elsewhere ? "" : "The work you sent is finished now, so say how it went; never \"sent\" or \"I'll tell you\" again. ") + "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";

@@ -272,7 +272,7 @@ test("VC-11 Coder's report goes to the voice as marked material to retell (respo
   assert.match(f, /Say in a sentence what went wrong and ask what to do next\./);
   assert.match(L.retellItem({ kind: "failed", title: "Deploy", why: "git push: protected branch" }).item.content[0].text, /STATUS: problem\nThe problem: git push: protected branch\n/);
   const pl = L.retell({ kind: "needs", title: "Login", card: { kind: "plan", what: "1. Add a route" } });
-  assert.match(pl, /Say in a sentence what the plan would do and ask if they want it\./);
+  assert.match(pl, /Sum up the plan in one or two short sentences: what it makes or changes, not every detail \(no file lists, no steps\)\. Then ask if they want it\./);
   assert.match(L.reportBlock({ kind: "needs", title: "Login", card: { kind: "plan", what: "1. Add a route" } }), /STATUS: plan ready\nWhat it wants: 1\. Add a route/);
   // Plain text still works.
   assert.match(L.reportBlock("Something"), /Details: Something/);

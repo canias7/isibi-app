@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: More voice testing (tic-tac-toe by voice), 3 more fixes
+
+Tried by voice: start a chat in Plan, reject the plan with a change ("without the dark styling"), approve the new plan,
+"what is Coder doing?", refuse a step with an instruction ("call the file game.html instead"), refuse a server ("don't
+start a server, just finish"). All worked: game.html was made, light only, no server.
+
+Fixed:
+- Plans are now summed up in one or two short sentences (owner: "make it sum up plans in one or two sentences").
+- When Coder asked to run a command, the voice read the command out ("python3 -m http.server 8765"). It now asks by the
+  command's description ("serve game.html on port 8765") and says the exact command only if you ask.
+- "What is Coder doing?" said "step three of three" (it made up the "of three"). The line now says "3 steps so far".
+
 ## 2026-12-20: Live check of the helper fix, and "Done" said too early
 
 Asked by voice in Plan: "use a helper in the background to read every text file here, then plan a small website". The
