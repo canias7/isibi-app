@@ -809,6 +809,14 @@ async function voicePageTool(op, a) {
   if (op === "send" && r && r.ok && a && a.chat) voiceSentAdd(String(a.chat), a.text);
   if (op === "start" && r && r.ok && r.chat) voiceSentAdd(String(r.chat), a && a.request);
   if (op === "read" && a && a.chat) voiceReports.seen(a.chat);
+  // (RENAMED BY THE VOICE, live test 2026-12-20: "rename this chat to game night" renamed it in Coder, but "Talking in" and the
+  //  voice's next answers kept the old name. The new name goes to the pill and the list at once.)
+  if (op === "rename" && r && r.ok && a && a.chat) {
+    const title = VL.cleanTitle(String(a.title || "").trim().slice(0, 120));
+    const i = voiceChats.findIndex((c) => c.chat === a.chat);
+    if (i >= 0) voiceChats[i] = { ...voiceChats[i], title };
+    if (a.chat === voiceTarget.chat && title) { voiceTarget = { ...voiceTarget, title }; if (voiceOpen) toVoice("voice:retitle", { chat: voiceTarget.chat, title, chats: voiceChats.slice(0, VL.RECENT_MAX) }); }
+  }
   if (op === "start" && r && r.ok && r.chat) { voicePicks().adopt(r.chat); await voiceRecent(); await voiceSetTarget(r.chat, { seed: false, started: true }); }
   if (op === "list" && r && Array.isArray(r.chats)) {
     const unseen = new Map(voiceReports.board().map((x) => [x.chat, x.unseen]));

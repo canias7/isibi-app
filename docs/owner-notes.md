@@ -24,6 +24,11 @@ are used only while the chat is in Auto (or in Plan with "Use Auto's checker in 
 - Checker off, or Auto turned off: the helper does what the chat itself does. (Found while testing: with Auto turned off,
   a helper whose chat was moved to Auto anyway ran with no checker; now it asks, like the chat.)
 GitHub and cloud chats are unchanged. Tested with stand-ins, no AI calls (helper-auto-check tests HA7 to HA11).
+## 2026-12-20: Voice: renaming a chat by voice shows the new name at once
+
+Live: "rename this chat to Game Night" renamed it in Coder, but "Talking in" and the voice's next answers kept the old
+name ("Serve game.html locally"). Fixed. Also tried by voice and fine: "set the effort to high and the mode to auto"
+(the pills changed), "which chats need me right now?" (none).
 
 ## 2026-12-20: Voice: switching chats asks instead of guessing
 
