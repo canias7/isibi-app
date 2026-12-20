@@ -3839,3 +3839,22 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 :is(#gfApp, body) .cd-wipe-word { box-sizing: border-box; width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #e5e3dd; border-radius: 10px; background: #fff; color: #1f1e1d; }
 :is(#gfApp, body) .cd-wipe-word:focus { outline: none; border-color: #c4453c; }
 :is(#gfApp, body) .cd-sure-row .cd-wipe-go:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+/* THE NEW-CHAT SCREEN IN A SHORT WINDOW (2026-12-20, found live in the desktop app: Coder's small window, bottom right, cut the
+   message box off under the "Connect your GitHub account" card, the send button half hidden). "safe center": centred while
+   it all fits, from the top when it doesn't (plain centring pushed the title above the top, out of reach), and the screen
+   scrolls. In a short window the space around is smaller and the message box stays pinned at the bottom, whole, with its
+   send button, while what is above it scrolls under it (a band of the page's colour around the box hides what passes). */
+#gfApp .cd-center.cd-nl { justify-content: safe center; }
+#gfApp .cd-nl > .cd-nl-form, #gfApp .cd-nl > .cd-nl-row { flex-shrink: 0; }
+@media (max-height: 560px) {
+  #gfApp .cd-center.cd-nl { padding: 8px 16px 12px; gap: 10px; }
+  #gfApp .cd-nl > .cd-nl-pick { margin-bottom: 0; flex-shrink: 0; }
+  #gfApp .cd-nl-ptitle { font-size: 18px; margin-bottom: 4px; }
+  #gfApp .cd-nl-psub { margin-bottom: 10px; font-size: 13px; }
+  #gfApp .cd-nl-form textarea { min-height: 40px; margin-bottom: 0; }
+  #gfApp .cd-nl > .cd-nl-form { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 0 0 12px #faf9f7, 0 1px 2px rgba(13,27,42,.04), 0 4px 16px rgba(13,27,42,.04); }
+}
+/* (Dark: the band around the pinned box is the dark page's own colour, not a card's.) */
+@media (--gf-dark) {
+  #gfApp .cd-nl > .cd-nl-form { box-shadow: 0 0 0 12px #2b2a27, 0 1px 2px rgba(0,0,0,.2); }
+}

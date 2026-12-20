@@ -27,6 +27,27 @@
     return rule.test(e) ? e : "";
   }
   // EMAIL-RULE-END
+  /** Supabase's sign-in errors in plain words, "" for anything else. The same function, letter for letter, as the Worker's
+   *  (coder/src/coder-signin-words.mjs) and the website's (coder/public/auth.js), 2026-12-20: the Worker already says them
+   *  plainly; this is the card's safety net for an answer from an older Worker. */
+  // SIGNIN-WORDS-START
+  function plainSigninError(raw) {
+    const s = String(raw == null ? "" : raw).toLowerCase().replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    const secs = /request this after (\d+) seconds?/.exec(s);
+    if (secs) { const n = Math.max(1, Number(secs[1])); return "Wait " + n + (n === 1 ? " second" : " seconds") + ", then send a new code."; }
+    if (/totp|mfa_verification_failed|mfa_challenge_expired|mfa_factor_not_found/.test(s)) return "That code didn't work. Enter the newest code from your authenticator app.";
+    if (/session_not_found|session from session_id|refresh token not found|invalid refresh token|invalid jwt|bad_jwt/.test(s)) return "Sign in again.";
+    if (/otp_expired|token has expired|expired or is invalid|invalid or has expired|invalid otp|invalid token|token not found|user not found|invalid login|otp has expired/.test(s)) return "That code isn't right. Check it, or send a new one.";
+    if (/rate limit|rate_limit|too many requests|over_request|over_email_send|over_sms_send/.test(s)) return "Too many codes right now. Wait a few minutes, then try again.";
+    if (/email_not_confirmed|email not confirmed/.test(s)) return "This email isn't confirmed yet. Send a new code and enter it.";
+    if (/email_address_invalid|unable to validate email|email address .*is invalid|invalid format/.test(s)) return "Enter a valid email.";
+    if (/user_banned|user is banned/.test(s)) return "This account can't sign in.";
+    if (/signup_disabled|otp_disabled|signups not allowed|email_provider_disabled|email logins are disabled|email_address_not_authorized|address not authorized/.test(s)) return "Sign-in by email isn't open to this address.";
+    if (/error sending|smtp|unexpected_failure/.test(s)) return "The code could not be sent. Try again in a minute.";
+    return "";
+  }
+  // SIGNIN-WORDS-END
   /** Only the digits of what was typed or pasted, at most six ("482 913", "482-913" and "Code: 482913" all work). */
   function digitsOf(s) { return String(s == null ? "" : s).replace(/\D+/g, "").slice(0, CODE_LEN); }
   /** The six boxes after `text` was typed or pasted into box `at`: the digits fill from there on; the rest are kept. */
@@ -73,5 +94,5 @@
 
   /** "Lost your phone? Contact us": the same contact as the Privacy page. */
   const CONTACT_PATH = "privacy#contact";
-  return { CONTACT_PATH, CODE_LEN, PROVIDERS, PROVIDER_NAMES, cleanEmail, digitsOf, fillBoxes, codeOf, STEPS, next, firstName, greeting };
+  return { CONTACT_PATH, CODE_LEN, PROVIDERS, PROVIDER_NAMES, cleanEmail, plainSigninError, digitsOf, fillBoxes, codeOf, STEPS, next, firstName, greeting };
 });

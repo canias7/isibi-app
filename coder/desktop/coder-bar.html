@@ -12,6 +12,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#161616;color:#eee;fon
 .b svg{width:12px;height:12px}
 .b:hover{background:rgba(255,255,255,.1);color:#fff}
 .b.x:hover{background:#c42b1c;color:#fff}
+/* NO FOCUS RING FROM A CLICK OR ON OPENING (2026-12-20, found live: right after sign-in the – button showed the system's orange
+   outline). Nothing here is focused by default and a click doesn't focus a button (coder-bar.js); a keyboard user still gets a
+   subtle light ring in the app's own style, never the system's colour. */
+.b:focus{outline:none}
+.b:focus-visible{outline:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55);color:#fff}
 </style></head>
 <body>
 <div class="bar" id="bar">

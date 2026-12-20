@@ -164,7 +164,8 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
       r = await fetchFn(base + path, { method: "POST", headers: { "content-type": "application/json", ...(auth ? { authorization: "Bearer " + auth.token, "x-coder-proof": auth.proof } : {}) }, body: JSON.stringify(body || {}) });
     } catch { const e = new Error(NET); e.offline = true; throw e; }
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error(typeof d.error === "string" && d.error ? d.error : "Something went wrong. Try again."); e.ended = !!d.ended; e.restart = !!d.restart; e.status = r.status; throw e; }
+    // (Never Supabase's own words, 2026-12-20: a known one from an older Worker is put plainly here too.)
+    if (!r.ok) { const t = typeof d.error === "string" ? d.error : ""; const e = new Error(SI.plainSigninError(t) || t || "Something went wrong. Try again."); e.ended = !!d.ended; e.restart = !!d.restart; e.status = r.status; throw e; }
     return d;
   }
   const fail = (e) => ({ error: (e && e.message) || "Something went wrong. Try again.", ...(e && e.restart ? { restart: true } : {}) });

@@ -127,7 +127,8 @@ function createWindow(at) {
   bar.webContents.once("did-finish-load", () => {
     if (st.maximized && !at) w.maximize();
     barState();
-    if (coderState === "open" && !runHidden) { w.show(); coderMoved(); }
+    // (The page has the keyboard when the window opens, not the bar: the bar's – showed a focus ring right after sign-in. 2026-12-20.)
+    if (coderState === "open" && !runHidden) { w.show(); try { page.webContents.focus(); } catch { /* gone */ } coderMoved(); }
   });
   bar.webContents.loadFile(path.join(__dirname, "coder-bar.html"));
   // CLOSING: ✕ on the bar, the menu's Close, or the system: Coder stops (coderClose). Quitting: the window just closes.

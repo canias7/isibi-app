@@ -25,6 +25,7 @@
 // CODER_BUCKET, so without the bucket nobody can sign in (fail closed).
 import { accountDeleted, DELETED_WORDS } from "./coder-account-scope.mjs";
 import { cleanEmail } from "./coder-email.mjs";
+import { plainSigninError, supabaseErrorText } from "./coder-signin-words.mjs";
 import { makeTicket, readTicket, proofFor, proofOk, proofReady, sessionIdOf, takeCodeTry, takeSendTry, takeIpTry, takeAllTry, clearCodeCount } from "./coder-auth.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -55,11 +56,13 @@ export function sessionOf(d) {
   return { access_token: d.access_token, refresh_token: String(d.refresh_token || ""), expires_at, user: { id: String(u.id || ""), email: String(u.email || ""), ...(name ? { name } : {}) } };
 }
 
-/** Supabase's own words for a failure, without anything else it sent. */
+/** A failure in plain words (2026-12-20): Supabase's own text is never passed on ("Token has expired or is invalid" was shown
+ *  on the desktop card). Each Supabase error Coder knows gets its plain words (coder-signin-words.mjs); any other, `fallback`. */
 function why(d, fallback) {
-  const m = d && (d.error_description || d.msg || d.message || d.error);
-  return typeof m === "string" && m.length < 200 ? m : fallback;
+  return plainSigninError(supabaseErrorText(d)) || fallback;
 }
+/** The words for a wrong (or run out) email code. Supabase answers both the same way. */
+export const WRONG_CODE = "That code isn't right. Check it, or send a new one.";
 
 export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
   if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -117,10 +120,12 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
       if (go.wait) { const m = Math.ceil(go.wait / 60000); return json({ error: "Too many tries with the code. Wait " + m + (m === 1 ? " minute" : " minutes") + ", then start again.", restart: true }, 429); }
       if (!go.ok) return json({ error: "Too many tries at once. Try again in a minute." }, 429);
       // (An email Coder is not open to was sent no code: none works, and Supabase is not asked.)
-      if (!listed(env, email)) return json({ error: "That code did not work." }, 401);
+      if (!listed(env, email)) return json({ error: WRONG_CODE }, 401);
       const r = await gotrue("verify", { type, email, token: code });
       const s = r.ok ? sessionOf(r.d) : null;
-      if (!s) return json({ error: why(r.d, "That code did not work.") }, 401);
+      // (Supabase down is not a wrong code; its other refusals in plain words, a wrong code when it says nothing Coder knows.)
+      if (!s && (r.ok || r.status >= 500)) return json({ error: "Sign-in could not be reached. Try again." }, 502);
+      if (!s) return json({ error: why(r.d, WRONG_CODE) }, r.status === 429 ? 429 : 401);
       // (An account deleted from the app can't sign in again: no proof for it. 2026-12-19.)
       if (await accountDeleted(env, s.user.id)) return json({ error: DELETED_WORDS, deleted: true }, 403);
       // THE PROOF that this session was made through the code step here.

@@ -30,7 +30,7 @@ const Auth = (() => {
       r = await fetch('/api/auth/' + action, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(proof ? { 'x-coder-proof': proof } : {}) }, body: JSON.stringify(body || {}) });
     } catch (e) { throw new Error('Sign-in could not be reached. Check your connection.'); }
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { const err = new Error(d.error || 'Something went wrong'); err.ended = !!d.ended; err.restart = !!d.restart; err.status = r.status; throw err; }
+    if (!r.ok) { const t = typeof d.error === 'string' ? d.error : ''; const err = new Error(plainSigninError(t) || t || 'Something went wrong'); err.ended = !!d.ended; err.restart = !!d.restart; err.status = r.status; throw err; }
     return d;
   }
 
@@ -47,6 +47,27 @@ const Auth = (() => {
     return rule.test(e) ? e : "";
   }
   // EMAIL-RULE-END
+  /** Supabase's sign-in errors in plain words, "" for anything else. The same function, letter for letter, as the Worker's
+   *  (coder/src/coder-signin-words.mjs) and the desktop card's (coder/desktop/voice-signin.js), 2026-12-20: the Worker
+   *  already says them plainly; this is the website's safety net for an answer from an older Worker. */
+  // SIGNIN-WORDS-START
+  function plainSigninError(raw) {
+    const s = String(raw == null ? "" : raw).toLowerCase().replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    const secs = /request this after (\d+) seconds?/.exec(s);
+    if (secs) { const n = Math.max(1, Number(secs[1])); return "Wait " + n + (n === 1 ? " second" : " seconds") + ", then send a new code."; }
+    if (/totp|mfa_verification_failed|mfa_challenge_expired|mfa_factor_not_found/.test(s)) return "That code didn't work. Enter the newest code from your authenticator app.";
+    if (/session_not_found|session from session_id|refresh token not found|invalid refresh token|invalid jwt|bad_jwt/.test(s)) return "Sign in again.";
+    if (/otp_expired|token has expired|expired or is invalid|invalid or has expired|invalid otp|invalid token|token not found|user not found|invalid login|otp has expired/.test(s)) return "That code isn't right. Check it, or send a new one.";
+    if (/rate limit|rate_limit|too many requests|over_request|over_email_send|over_sms_send/.test(s)) return "Too many codes right now. Wait a few minutes, then try again.";
+    if (/email_not_confirmed|email not confirmed/.test(s)) return "This email isn't confirmed yet. Send a new code and enter it.";
+    if (/email_address_invalid|unable to validate email|email address .*is invalid|invalid format/.test(s)) return "Enter a valid email.";
+    if (/user_banned|user is banned/.test(s)) return "This account can't sign in.";
+    if (/signup_disabled|otp_disabled|signups not allowed|email_provider_disabled|email logins are disabled|email_address_not_authorized|address not authorized/.test(s)) return "Sign-in by email isn't open to this address.";
+    if (/error sending|smtp|unexpected_failure/.test(s)) return "The code could not be sent. Try again in a minute.";
+    return "";
+  }
+  // SIGNIN-WORDS-END
   /** A code is emailed (a new email's first code also makes its account); the ticket is kept for the code step. A broken
    *  address ("a@b..com") is refused here, before anything is sent. */
   async function sendCode(email) {

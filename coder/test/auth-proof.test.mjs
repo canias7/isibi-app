@@ -269,7 +269,7 @@ test("CD87 (2026-11-15: a code we email, no password; the audit of 2026-11-06) t
   assert.equal(env.CODER_BUCKET.read(await codeCountKeyOf(env, "me@example.com")), null, "a bad ticket used up a code check");
   // A good ticket with a wrong code: Supabase says no.
   const wrong = await auth(env, sb, "verify", { email: "me@example.com", code: "654321", type: "email", ticket: step1.ticket });
-  assert.deepEqual([wrong.status, (await wrong.json()).error], [401, "Token has expired or is invalid"]);
+  assert.deepEqual([wrong.status, (await wrong.json()).error], [401, "That code isn't right. Check it, or send a new one."], "plain words, never Supabase's (2026-12-20)");
   // A ticket just short of 15 minutes old still works.
   const late = await auth(env, sb, "verify", { email: "me@example.com", code: "123456", type: "email", ticket: await makeTicket(env, "me@example.com", "email", Date.now() - TICKET_MS + 60_000) });
   assert.equal(late.status, 200);
@@ -315,7 +315,7 @@ test("CD87 (2026-11-15: a code we email, no password; the audit of 2026-11-06) t
   const tk1 = await ticketOf(lb, lenv);
   for (let i = 0; i < CODE_TRIES; i++) {
     const r = await auth(lenv, lb, "verify", { email: "me@example.com", code: "00000" + i, type: "email", ticket: tk1 });
-    assert.deepEqual([r.status, (await r.json()).error], [401, "Token has expired or is invalid"], String(i));
+    assert.deepEqual([r.status, (await r.json()).error], [401, "That code isn't right. Check it, or send a new one."], String(i));
   }
   assert.deepEqual([CODE_TRIES, CODE_WINDOW_MS, verifies(lb)], [5, 15 * 60 * 1000, 5]);
   const sixth = await auth(lenv, lb, "verify", { email: "me@example.com", code: "123456", type: "email", ticket: tk1 });
@@ -378,10 +378,10 @@ test("CD87 (2026-11-15: a code we email, no password; the audit of 2026-11-06) t
   const sheld = senv.CODER_BUCKET.read(sk);
   await senv.CODER_BUCKET.put(sk, JSON.stringify({ ...sheld, since: sheld.since - SEND_WINDOW_MS }));
   assert.equal((await auth(senv, sl, "signin", { email: "me@example.com" })).status, 200, "the 15 minutes passed");
-  // SUPABASE'S OWN LIMIT (a minute between two codes for the same email): its words, as a 429.
+  // SUPABASE'S OWN LIMIT (a minute between two codes for the same email): as a 429, in plain words (2026-12-20).
   const slow = { fetchFn: async () => new Response(JSON.stringify({ msg: "For security purposes, you can only request this after 42 seconds." }), { status: 429 }) };
   const s429 = await auth(envFor(), slow, "signin", { email: "me@example.com" });
-  assert.deepEqual([s429.status, await s429.json()], [429, { error: "For security purposes, you can only request this after 42 seconds." }]);
+  assert.deepEqual([s429.status, await s429.json()], [429, { error: "Wait 42 seconds, then send a new code." }]);
   assert.deepEqual(await takeSendTry(envFor({ CODER_BUCKET: undefined }), "me@example.com"), { off: true });
   assert.deepEqual(await takeSendTry(envFor({ CODER_TOKEN_KEY: "" }), "me@example.com"), { off: true });
 });

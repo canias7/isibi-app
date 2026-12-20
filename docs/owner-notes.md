@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Plain words for a wrong code, no orange ring on –, Coder's box never cut off
+
+Three fixes you approved, found live in the desktop app against the test copy:
+- **A wrong code now says "That code isn't right. Check it, or send a new one."** It used to show Supabase's own words, "Token
+  has expired or is invalid". Supabase answers a wrong code and an old code the same way, so both get these words. The
+  server now never passes Supabase's words on: each error it knows gets plain words (too many codes, "Wait 42 seconds, then
+  send a new code.", email not confirmed, the email couldn't be sent, sign-up switched off, a blocked account), and anything
+  else gets the server's own message. Supabase being down says "Sign-in could not be reached. Try again." instead of
+  calling the code wrong. Two-factor already used its own words; a test now proves it never shows Supabase's. The desktop
+  card and the website also turn Supabase's words into plain ones themselves, in case an older server answers.
+- **No orange outline on Coder's – button.** Nothing in Coder's bar is focused when the window opens (the page gets the
+  keyboard instead), a click doesn't leave a ring, and someone using Tab gets a soft light ring in the bar's own style,
+  never the system's orange.
+- **Coder's message box is always whole.** Coder's window now opens a bit taller (420x400, was 420x320), still at the bottom
+  right above the voice controls. And in any short window (down to the smallest, 360x240, and the old 420x320 size someone
+  may have saved) the new-chat screen keeps the message box and its send button pinned at the bottom, fully visible, while
+  the title and the "Connect your GitHub account" card above it scroll.
+Tests: the error words through the server, the desktop card (in a browser, with the real account code behind it) and the
+website; the – button with a mouse click and with Tab; the page at the window's default, smallest and old sizes, light and
+dark, with the box and send button inside the window. Not deployed.
+
 ## 2026-12-20: Sign-in refuses broken email addresses (desktop card, website, server)
 
 Found live on the test copy: the desktop sign-in card took `a@b..com` and said "We sent a 6-digit code to a@b..com", and the

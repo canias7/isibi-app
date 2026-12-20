@@ -65,7 +65,7 @@ test("PF3 the CSS: the sign-in card wraps a long address, the chat head's button
 const ORIGIN = "https://gofarther.test";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const AUTH_IN = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
-const AUTH_OUT = "window.Auth = { isSignedIn: () => false, accessToken: async () => '', proof: () => '', email: () => '', end: () => {}, justEnded: () => false, refresh: async () => '', signOut: async () => true, sendCode: async () => ({ type: 'email' }), verifyCode: async () => ({}), oauthStart: async () => '/', oauthClaim: async () => ({}) };";
+const AUTH_OUT = "window.Auth = { isSignedIn: () => false, accessToken: async () => '', proof: () => '', email: () => '', end: () => {}, justEnded: () => false, refresh: async () => '', signOut: async () => true, sendCode: async () => ({ type: 'email' }), cleanEmail: (e) => String(e || '').trim().toLowerCase(), verifyCode: async () => ({}), oauthStart: async () => '/', oauthClaim: async () => ({}) };";
 
 async function open(browser, { auth = AUTH_IN, api = () => ({}), width = 1100, height = 820, dark = false, at = "/" } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block", deviceScaleFactor: SHOTS ? 2 : 1 });

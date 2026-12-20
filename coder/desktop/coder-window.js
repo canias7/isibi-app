@@ -14,8 +14,10 @@
 
   /** The app's own bar on top of the page. */
   const BAR_H = 32;
-  /** The default size (owner: small, bottom right) and the least size. */
-  const DEFAULT_W = 420, DEFAULT_H = 320, MIN_W = 360, MIN_H = 240;
+  /** The default size (owner: small, bottom right) and the least size. (Taller by default since 2026-12-20, 400 from 320: at
+   *  320 the new-chat screen's message box was cut off at the bottom; the page now also keeps its box whole down to the least
+   *  size, coder.css "THE NEW-CHAT SCREEN IN A SHORT WINDOW".) */
+  const DEFAULT_W = 420, DEFAULT_H = 400, MIN_W = 360, MIN_H = 240;
   /** Its default place: this far from the screen's right edge, and its bottom this far above the screen's bottom (above the
    *  voice view's "Talking in" and the chat's model, effort and mode, which sit about 200 px up). */
   const RIGHT_GAP = 24, BOTTOM_GAP = 260;
