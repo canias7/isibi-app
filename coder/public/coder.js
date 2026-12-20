@@ -14748,7 +14748,9 @@
   function vmStepLine(s) {
     const tool = String(s.tool || '').toLowerCase(), verb = String(s.verb || '');
     const label = String(s.command || s.path || '').replace(/\s+/g, ' ').trim();
-    const file = label.replace(/\s*\(.*\)$/, '').split(/[\\/]/).pop();
+    // (A plan file is "the plan", never its made-up name: live test 2026-12-20, "writing create-a-file-named-composed-pinwheel.md".)
+    const plan = /(^|[\\/])(\.?[^\\/]*\.plans|plans)[\\/][^\\/]+\.md$/i.test(label.replace(/\s*\(.*\)$/, ''));
+    const file = plan ? 'the plan' : label.replace(/\s*\(.*\)$/, '').split(/[\\/]/).pop();
     const short = (t) => (t.length > 70 ? t.slice(0, 69).trimEnd() + '…' : t);
     if (/^(edit|multi_?edit|notebook_?edit|apply_patch)$/.test(tool) || /^(Edited|Changed)/.test(verb)) return 'editing ' + short(file || 'a file');
     if (/^write$/.test(tool) || /^Wrote/.test(verb)) return 'writing ' + short(file || 'a file');

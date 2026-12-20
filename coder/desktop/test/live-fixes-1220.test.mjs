@@ -46,3 +46,12 @@ test("LF4: after a hand-over or answer that just came back ok, no response.creat
   assert.match(ov, /if \(S\.callsInResponse && !S\.calls\) \{ S\.callsInResponse = false; if \(S\.loudCall\) W\.ask\(\{ type: "response\.create" \}\); \}/);
   assert.match(ov, /if \(!S\.calls\) S\.loudCall = false;\n\s*S\.calls\+\+; S\.callsInResponse = true;/);
 });
+
+test("LF5: a plan file is \"the plan\" in progress lines and the now line, never its made-up name", () => {
+  assert.equal(L.stepWords({ tool: "write", label: "/root/.coder/projects/-root--coder-chats-x/local-y17wlcmg.plans/create-a-file-named-wild-sifakis.md" }), "writing the plan");
+  assert.equal(L.stepWords({ tool: "edit", label: "C:\\Users\\a\\.claude\\plans\\tidy-otter.md" }), "editing the plan");
+  assert.equal(L.stepWords({ tool: "write", label: "/repo/docs/plans.md" }), "writing the plans file");
+  assert.equal(L.stepWords({ tool: "write", label: "/repo/src/app.js" }), "writing the app file");
+  const js = fs.readFileSync(path.join(here, "..", "..", "public", "coder.js"), "utf8");
+  assert.match(js, /const file = plan \? 'the plan' : label\.replace/);
+});

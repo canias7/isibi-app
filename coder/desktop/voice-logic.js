@@ -114,7 +114,10 @@
     else if (typeof step === "string") { const m = /^[a-z_]+:\s*(.*)$/s.exec(step.trim()); label = m ? m[1] : ""; if (!m) return ""; }
     else return "";
     tool = tool.toLowerCase(); label = label.trim();
-    const file = () => { const w = fileWords(label.replace(/\s*\(.*\)$/, "")); return w ? "the " + w + " file" : "a file"; };
+    // (A plan file (Coder's plans folder, a "<chat>.plans" folder or .claude/plans) is "the plan", never its made-up name:
+    //  live test 2026-12-20, "it's writing the create a file named wild sifakis file".)
+    const isPlan = /(^|[\\/])(\.?[^\\/]*\.plans|plans)[\\/][^\\/]+\.md$/i.test(label.replace(/\s*\(.*\)$/, ""));
+    const file = () => { if (isPlan) return "the plan"; const w = fileWords(label.replace(/\s*\(.*\)$/, "")); return w ? "the " + w + " file" : "a file"; };
     if (/^(edit|multi_?edit|notebook_?edit|write|apply_patch)$/.test(tool) || /^(Edited|Wrote|Changed)/.test(verb)) return (/write/.test(tool) || /^Wrote/.test(verb) ? "writing " : "editing ") + file();
     if (tool === "read" || /^Read/.test(verb)) return "reading " + file();
     if (/^(grep|glob|search|lsp|tool_search)$/.test(tool) || /^(Searched|Found)$/.test(verb)) return "searching the code";
