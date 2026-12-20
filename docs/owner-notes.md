@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Desktop 0.1.80 built and published (your words: "ok do the build and publish it")
+
+The first build (run 79) was stopped at your word before it finished, so this build is 0.1.80; its notes are
+release-notes/0.1.80.md (0.1.79 was never released). Published as the public update: installed apps show the update
+icon in voice mode's left menu (Download, then Restart to update).
+
 ## 2026-12-20: Merged to main, gofarther.dev deployed, desktop build 0.1.79 (your words: "ok yea do the build")
 
 Everything from 2026-12-18 to today (voice-first app, sign-in in the voice, two-factor, the safety features, the mini
