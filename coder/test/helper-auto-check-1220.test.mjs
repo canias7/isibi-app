@@ -9,6 +9,7 @@
 //   HA4  a background helper is checked the same way
 //   HA5  the checker off, or Auto turned off: the helper does what the chat itself does
 //   HA6  Plan unchanged (checked with Plan's checker on, asks with it off); Manual unchanged (asks, no check)
+//   HA7-HA11  the chat's mode switched while its helper works (below)
 // No network, no paid call: stand-ins only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,7 +29,7 @@ const BLOCK = '{"decision":"block","rule":"Test rule","reason":"not this loop"}'
  * One local chat's turn: Coder starts a helper (or, `own`, runs the loop itself), the helper runs LOOP. `judge(action)`: the
  * checker's answer for an action (the helper's start and report are allowed unless it says otherwise).
  */
-async function job({ mode = "auto", checker = true, checkerInPlan = true, autoOff = false, judge = () => ALLOW, background = false, own = false, autoMode = null, key = "" } = {}) {
+async function job({ mode = "auto", checker = true, checkerInPlan = true, autoOff = false, judge = () => ALLOW, background = false, own = false, autoMode = null, key = "", switchTo = "", switchAt = 0, subSteps = 1 } = {}) {
   const { runCoder } = await import("../container/coder-agent.mjs");
   const C = await import("../container/coder-checker.mjs");
   C.setCheckerLocal(true);
@@ -37,7 +38,11 @@ async function job({ mode = "auto", checker = true, checkerInPlan = true, autoOf
   const main = own
     ? [say("", [call("bash", { command: LOOP, description: "Show contents of all text files" }, "m1")]), say("Done.")]
     : [say("", [call("agent", { description: "Explore project folder", subagent_type: "Explore", prompt: "Show the text files.", run_in_background: background }, "a1")]), say("Done.")];
-  const sub = [say("", [call("bash", { command: LOOP, description: "Show contents of all text files" }, "s1")]), say("The files are listed.")];
+  // (`subSteps`: the helper runs LOOP that many times, one step each, ids s1, s2...)
+  const sub = [...Array.from({ length: subSteps }, (_, i) => say("", [call("bash", { command: LOOP, description: "Show contents of all text files" }, "s" + (i + 1))])), say("The files are listed.")];
+  // (`switchTo`: the person switches the chat's mode while the helper works, just before its first step; the chat's live mode is
+  // what deps.mode reads, as the runner's is; `switchAt`: just before that step instead, counted from 0.)
+  let cur = mode;
   const where = { key: key || "ha-" + Math.random().toString(36).slice(2) };
   await runCoder({
     send: async (req) => {
@@ -47,24 +52,24 @@ async function job({ mode = "auto", checker = true, checkerInPlan = true, autoOf
         checks.push(action); systems.push(String(sys));
         return { message: { role: "assistant", content: action.startsWith("bash:") ? judge(action) : ALLOW }, usage: { in: 1, out: 1 } };
       }
-      if (isSub(req)) { subSaw.push(req.messages); return sub[Math.min(s++, sub.length - 1)]; }
+      if (isSub(req)) { subSaw.push(req.messages); if (switchTo && s === switchAt) cur = switchTo; return sub[Math.min(s++, sub.length - 1)]; }
       mainSaw.push(req.messages);
       return main[Math.min(n++, main.length - 1)];
     },
     exec: async (x) => { ran.push(x.command); return { code: 0, output: "ok\n" }; },
     emit: (e) => events.push(e),
     ask: async (pid) => { cards.push(events.find((e) => e.type === "permission" && e.pid === pid)); return null; },
+    mode: () => cur, setMode: (m) => { cur = m; },
     here: () => ROOT, root: ROOT, home: "/home/ana", chatId: "ha", toolSearch: "false", where: (p) => (p.startsWith("/") ? p : ROOT + "/" + p),
   }, { text: "Look at the text files", mode, rules: { allow: [], ask: [], deny: [], toolChoices: { ruled: [] } }, checker, checkerInPlan, autoOff, autoMode, local: { folder: ROOT, home: "/home/ana", platform: "linux", os: "Linux", shell: "/bin/bash" }, checkWhere: where });
   // (What the helper, or Coder itself, was told about the loop: the tool result for its call.)
   const told = (saw, id) => { for (const msgs of saw) for (const m of msgs) if (m.role === "tool" && m.tool_call_id === id) return String(m.content); return null; };
-  return { events, checks, systems, key: where.key, cards: cards.filter(Boolean), ran: ran.filter((c) => !/coder-tools\.mjs|CODER-AGENT-FILE/.test(c)), toldSub: told(subSaw, "s1"), toldMain: told(mainSaw, "m1") };
+  return { events, told: (id) => told(subSaw, id), checks, systems, key: where.key, cards: cards.filter(Boolean), ran: ran.filter((c) => !/coder-tools\.mjs|CODER-AGENT-FILE/.test(c)), toldSub: told(subSaw, "s1"), toldMain: told(mainSaw, "m1") };
 }
 const bashChecks = (r) => r.checks.filter((x) => x.startsWith("bash: " + LOOP));
 
-test("HA0 the helper gets the chat's checker settings in Auto as in Plan; Manual gets none", () => {
-  assert.match(AGENT, /const helperCheckFor = \(\) => \{\n\s+if \(!onLocal \|\| github \|\| !checker \|\| autoOff === true\) return \{\};/);
-  assert.match(AGENT, /if \(m === "plan"\) return planCheckFor\(\);\n\s+if \(m === "auto"\) return \{ checker: true, checkerInPlan: planChecks, planCheckIn: planChecks, autoMode, autoOff, checkWhere \};\n\s+return \{\};/);
+test("HA0 the helper gets the chat's checker settings (since 2026-12-20 in every mode: HA7)", () => {
+  assert.match(AGENT, /const helperCheckFor = \(\) => \{\n\s+if \(!onLocal \|\| github\) return \{\};\n\s+if \(autoOff === true\) return \{ autoOff: true \};\n\s+if \(!checker\) return \{\};\n\s+return \{ checker: true, checkerInPlan: planChecks, planCheckIn: planChecks, autoMode, autoOff, checkWhere \};/);
   assert.match(AGENT, /who: "Coder's agent “" \+ label \+ "”", asHelper: true, github: false, \.\.\.helperCheckFor\(\)/);
 });
 
@@ -135,4 +140,71 @@ test("HA6 Plan as before (checked with its switch on, asked with it off); Manual
   assert.equal(d.cards.length, 1, "the person is asked");
   assert.match(d.cards[0].why, /^Its agent “Explore project folder”: /);
   assert.ok(!d.ran.includes(LOOP), "not run without a yes");
+});
+
+// A HELPER STARTED IN MANUAL, THEN THE CHAT MOVED TO AUTO (the owner, 2026-12-20, "Yes do it"). A helper started while its chat
+// was in Manual got none of the checker's settings; when the person then switched the chat to Auto, the helper followed the
+// chat's mode to Auto with no checker, so its next steps ran with neither the person's yes nor the check. Now every helper of a
+// local chat carries the chat's checker settings from its start, used only while the chat's live mode checks.
+//   HA7   the settings go to every helper of a local chat, not chosen by the mode at its start
+//   HA7b  Manual start: no checker call, the person is asked (as HA6)
+//   HA8   Manual start, the chat switched to Auto mid-helper: the next step goes to the checker; allowed runs with no card
+//   HA9   the same, the checker blocks: never run, no card, told the block
+//   HA10  Auto start, the chat switched to Manual mid-helper: the person is asked again, no checker call for the step
+//   HA11  Manual start, then Auto, with the checker off or Auto turned off: the helper does what the chat itself does
+test("HA7 every helper of a local chat carries the chat's checker settings, whatever the mode at its start", () => {
+  assert.match(AGENT, /const helperCheckFor = \(\) => \{\n\s+if \(!onLocal \|\| github\) return \{\};/);
+  assert.match(AGENT, /return \{ checker: true, checkerInPlan: planChecks, planCheckIn: planChecks, autoMode, autoOff, checkWhere \};/);
+  assert.doesNotMatch(AGENT.slice(AGENT.indexOf("const helperCheckFor = "), AGENT.indexOf("const modeChecks = ")), /modeNow\(\)/, "not chosen by the mode at the start");
+});
+
+test("HA7b Manual start: no checker call, the person is asked", async () => {
+  const d = await job({ mode: "default" });
+  assert.equal(d.checks.length, 0);
+  assert.equal(d.cards.length, 1);
+  assert.ok(!d.ran.includes(LOOP));
+});
+
+test("HA8 Manual start, the chat switched to Auto mid-helper: the next step is checked, runs, no card", async () => {
+  const a = await job({ mode: "default", switchTo: "auto" });
+  assert.equal(bashChecks(a).length, 1, "judged: " + a.checks.join(" | "));
+  assert.equal(a.cards.length, 0, "no card");
+  assert.ok(a.ran.includes(LOOP));
+  // (a first step asked in Manual, then the switch: the second step goes to the checker)
+  const b = await job({ mode: "default", switchTo: "auto", switchAt: 1, subSteps: 2 });
+  assert.equal(b.cards.length, 1, "the first step asked");
+  assert.equal(bashChecks(b).length, 1, "the second step judged");
+  assert.equal(b.ran.filter((c) => c === LOOP).length, 1, "only the checked one ran");
+});
+
+test("HA9 Manual start, then Auto, the checker blocks: never run, no card, the helper told the block", async () => {
+  const C = await import("../container/coder-checker.mjs");
+  const h = await job({ mode: "default", switchTo: "auto", judge: () => BLOCK });
+  assert.equal(bashChecks(h).length, 1);
+  assert.equal(h.cards.length, 0);
+  assert.ok(!h.ran.includes(LOOP));
+  assert.match(h.toldSub, /not this loop/);
+  assert.equal(C.checkerState(h.key).total, 1, "counted with the chat's blocks");
+});
+
+test("HA10 Auto start, the chat switched to Manual mid-helper: asked again, no check for the step", async () => {
+  const m = await job({ mode: "auto", switchTo: "default" });
+  assert.equal(bashChecks(m).length, 0, m.checks.join(" | "));
+  assert.equal(m.cards.length, 1, "the person is asked");
+  assert.ok(!m.ran.includes(LOOP), "not run without a yes");
+  // (one step checked in Auto, then Manual: the next step asks)
+  const b = await job({ mode: "auto", switchTo: "default", switchAt: 1, subSteps: 2 });
+  assert.equal(bashChecks(b).length, 1, "the first step judged");
+  assert.equal(b.cards.length, 1, "the second step asked");
+  assert.equal(b.ran.filter((c) => c === LOOP).length, 1);
+});
+
+test("HA11 Manual start then Auto, the checker off or Auto turned off: the helper does what the chat itself does", async () => {
+  for (const o of [{ checker: false }, { autoOff: true }]) {
+    const h = await job({ ...o, mode: "default", switchTo: "auto" });
+    const p = await job({ ...o, mode: "auto", own: true });
+    assert.equal(bashChecks(h).length, bashChecks(p).length, JSON.stringify(o) + ": checked alike");
+    assert.equal(h.ran.includes(LOOP), p.ran.includes(LOOP), JSON.stringify(o) + ": run alike");
+    assert.equal(h.cards.length, p.cards.length, JSON.stringify(o) + ": asked alike");
+  }
 });

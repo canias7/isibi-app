@@ -4811,23 +4811,28 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // (A LOCAL CHAT'S HELPER, live test 2026-12-20: an Explore helper's read-only loop of echo and cat asked the person in Plan,
   // where the chat's own command would have gone to the checker. Claude Code's permission-modes.md, "How auto mode handles
   // subagents": "each of its actions goes through the same decision order as in the parent session". So a helper of a local
-  // chat in Plan with the checker on is checked as its chat is: planCheckFor below hands it the chat's checker settings, in Plan only.)
+  // chat in Plan with the checker on is checked as its chat is: helperCheckFor below hands it the chat's checker settings.)
   const planChecks = (ownModes || (onLocal && !!subagent && planCheckIn === true)) && !!checker && checkerInPlan !== false && autoOff !== true && !github;
-  /** What a helper of this chat gets of Plan's checker: the chat's own settings, only where the chat itself checks in Plan. */
-  const planCheckFor = () => (planChecks && onLocal && modeNow() === "plan" ? { checker: true, checkerInPlan: true, planCheckIn: true, autoMode, autoOff, checkWhere } : {});
   // A LOCAL CHAT'S HELPER IN AUTO (the owner, 2026-12-20, "Yes pls"; found with a stand-in run: an Auto chat's Explore helper ran
   // a loop of echo and cat with no card and no check, only its task and its report were checked). Claude Code's
   // permission-modes.md, "How auto mode handles subagents": "each of its actions goes through the same decision order as in the
-  // parent session", the classifier reviewing each one. So the helper gets the chat's checker settings in Auto too: the checker
-  // on, the chat's Auto rules (`autoMode`), its Plan switch for a later move to Plan, and the chat's place for its counts
-  // (`checkWhere`), so the blocks in a row and in all are the chat's own. Manual is as before: the helper asks the person.
-  /** What a helper of this chat gets of the checker: in Auto with the checker on, the chat's settings; in Plan, planCheckFor. */
+  // parent session", the classifier reviewing each one. So the helper gets the chat's checker settings: the checker on, the
+  // chat's Auto rules (`autoMode`), its Plan switch (`planCheckIn`), and the chat's place for its counts (`checkWhere`), so the
+  // blocks in a row and in all are the chat's own.
+  // WHATEVER THE MODE AT ITS START (the owner, 2026-12-20, "Yes do it"): a helper started while the chat was in Manual used to get
+  // none of it, and when the person then switched the chat to Auto, the helper followed the chat's mode (it reads the chat's live
+  // mode, deps.mode, as the chat does) to Auto with no checker: its next steps ran with neither the person's yes nor the check.
+  // So every helper of a local chat carries the settings from its start; like the chat, it uses them only while its live mode
+  // checks (Auto, or Plan with "Use Auto's checker in Plan"). In Manual it asks the person, as the chat does; moved back from
+  // Auto to Manual, it asks again. The checker off: nothing, as before. Auto turned off: the helper is told so (`autoOff`), so a
+  // chat moved to Auto anyway is Accept edits for the helper as for the chat (stand-in run 2026-12-20: without it, the helper
+  // of such a chat ran in Auto with no checker, where the chat itself asked).
+  /** What a helper of this chat gets of the checker: the chat's own settings, in every mode, where the chat has the checker. */
   const helperCheckFor = () => {
-    if (!onLocal || github || !checker || autoOff === true) return {};
-    const m = modeNow();
-    if (m === "plan") return planCheckFor();
-    if (m === "auto") return { checker: true, checkerInPlan: planChecks, planCheckIn: planChecks, autoMode, autoOff, checkWhere };
-    return {};
+    if (!onLocal || github) return {};
+    if (autoOff === true) return { autoOff: true };
+    if (!checker) return {};
+    return { checker: true, checkerInPlan: planChecks, planCheckIn: planChecks, autoMode, autoOff, checkWhere };
   };
   /** Whether a mode asks the checker about what it would otherwise question (for a mode switched while a check ran). */
   const modeChecks = (m) => m === "auto" || github || (m === "plan" && planChecks);

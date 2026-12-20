@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: A helper started in Manual is checked once you switch the chat to Auto
+
+You said yes to this today ("Yes do it"). Before: a helper started while the chat was in Manual got none of the safety
+checker's settings. If you then switched the chat to Auto while that helper was still working, the helper followed the
+chat to Auto but had no checker, so its remaining steps ran with neither your OK nor the check.
+
+Now every helper of a chat on your computer carries the chat's checker settings from the start, whatever the mode. They
+are used only while the chat is in Auto (or in Plan with "Use Auto's checker in Plan" on), the same as for Coder itself:
+- Started in Manual: it asks you, as before.
+- You switch to Auto while it works: its next step goes to the checker. Allowed runs with no question; blocked does not
+  run, with no question, and counts toward the chat's blocks.
+- You switch from Auto back to Manual while it works: it asks you again.
+- Checker off, or Auto turned off: the helper does what the chat itself does. (Found while testing: with Auto turned off,
+  a helper whose chat was moved to Auto anyway ran with no checker; now it asks, like the chat.)
+GitHub and cloud chats are unchanged. Tested with stand-ins, no AI calls (helper-auto-check tests HA7 to HA11).
+
 ## 2026-12-20: Voice: switching chats asks instead of guessing
 
 Live: "switch to the create star chat" found no chat (it had been renamed), and the voice read out nine chat names, then
