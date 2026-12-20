@@ -809,14 +809,6 @@ async function voicePageTool(op, a) {
   if (op === "send" && r && r.ok && a && a.chat) voiceSentAdd(String(a.chat), a.text);
   if (op === "start" && r && r.ok && r.chat) voiceSentAdd(String(r.chat), a && a.request);
   if (op === "read" && a && a.chat) voiceReports.seen(a.chat);
-  // (RENAMED BY THE VOICE, live test 2026-12-20: "rename this chat to game night" renamed it in Coder, but "Talking in" and the
-  //  voice's next answers kept the old name. The new name goes to the pill and the list at once.)
-  if (op === "rename" && r && r.ok && a && a.chat) {
-    const title = VL.cleanTitle(String(a.title || "").trim().slice(0, 120));
-    const i = voiceChats.findIndex((c) => c.chat === a.chat);
-    if (i >= 0) voiceChats[i] = { ...voiceChats[i], title };
-    if (a.chat === voiceTarget.chat && title) { voiceTarget = { ...voiceTarget, title }; if (voiceOpen) toVoice("voice:retitle", { chat: voiceTarget.chat, title, chats: voiceChats.slice(0, VL.RECENT_MAX) }); }
-  }
   if (op === "start" && r && r.ok && r.chat) { voicePicks().adopt(r.chat); await voiceRecent(); await voiceSetTarget(r.chat, { seed: false, started: true }); }
   if (op === "list" && r && Array.isArray(r.chats)) {
     const unseen = new Map(voiceReports.board().map((x) => [x.chat, x.unseen]));
@@ -870,14 +862,11 @@ let voiceHeardAt = 0;
 const screenWhy = () => VT.screenRefusal({ mode: compSet().get().mode, supported: process.platform === "darwin" || process.platform === "win32" });
 const voiceTools = VT.makeVoiceTools({
   page: voicePageTool,
-  memory: VT.makeMemoryTools({ memo: { list: (f) => memo().list(f), save: (f, n, t) => memo().save(f, n, t) }, trusted: trustedFolders, lastFolder }),
   match: async (q) => { await voiceRecent(); return VB.matchChat(voiceChats, q, voiceTarget.chat || voiceOpenChat); },
   target: () => voiceTarget.chat,
   app: voiceAppTool,
   // (Coder off, 2026-12-19: what needs it answers "Coder is off. Ask the person if they want it opened.")
   coderOff: () => coderState === "off",
-  // (allow_app and resume_computer, the person's answers for computer control: computer-tools.js.)
-  computer: (name, args) => voiceComputer()(name, args, { personSpokeAt: voiceHeardAt }),
   // (The screen helper, 2026-12-19: screen-agent.js.)
   screen: (name, args) => screenAgent().tool(name, args, { personSpokeAt: voiceHeardAt }),
   // (Refused at once with App access None, or on a computer screen control doesn't run on, 2026-12-20: VT.screenRefusal.)
@@ -1045,7 +1034,7 @@ ipcMain.handle("voice:token", voiceOnly(async (o) => {
   if (!t || !t.token) { let online = true; try { online = require("electron").net.isOnline(); } catch { /* unknown */ } return online && !(t && t.offline) ? { error: (t && t.error) || "Voice couldn't connect. Try again." } : { error: VL.NET_LOST }; }
   return { token: t.token, expiresAt: t.expiresAt, url: t.url, model: t.model, ...(t.maxSeconds ? { maxSeconds: t.maxSeconds } : {}), context: voiceContext(Array.isArray(o.history) ? o.history : voiceTx().get(), { resume: o.resume === true }), terms: voiceTerms() };
 }));
-// (heardAt: when the overlay last heard the person finish speaking, for computer control's allow_app and resume_computer:
+// (heardAt: when the overlay last heard the person finish speaking, for answer_screen_task (computer control's allow and resume):
 // computer-tools.js makeVoiceComputer. 2026-12-19.)
 ipcMain.handle("voice:tool", voiceOnly((o) => { voiceHeardAt = Number(o && o.heardAt) || 0; return voiceOpen ? voiceTools.run(String(o.name || ""), String(o.args || "{}"), { words: String((o && o.words) || "").slice(0, VL.WORDS_MAX + 10) }) : JSON.stringify(VOICE_CLOSED); }));
 // (A voice's ▶ sample: from Coder's Worker with the app's sign-in too, stage 2. The spoken line went with the greeting, 2026-12-20.)

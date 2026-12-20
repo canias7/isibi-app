@@ -80,7 +80,7 @@ test("SH1 the loop does its steps through computer control as the voice, sees th
   assert.equal(reports[0].text, "Clicking Export…");
 });
 
-test("SH2 an Allow? question stops it; the person's spoken answer through allow_app, then continue, does the same step", async () => {
+test("SH2 an Allow? question stops it; the person's spoken answer, one answer_screen_task call (2026-12-20), does the same step", async () => {
   const r = rig({ apps: ["Notes"] });
   const m = model([[["open_app", { name: "Excel" }]], [["finish", { summary: "Excel is open." }]]]);
   const { a, reports } = agentOf(r, m);
@@ -89,15 +89,18 @@ test("SH2 an Allow? question stops it; the person's spoken answer through allow_
   assert.deepEqual(r.did, [], "nothing done before the answer");
   const q = reports.find((x) => x.screen === "needs");
   assert.equal(q.need, "allow"); assert.match(q.text, /Excel/);
-  // (Continue before the answer is refused.)
-  assert.match(JSON.parse(await a.tool("continue_screen_task", {}, {})).error, /allow_app/);
-  // (The voice model's word alone, with no speech after the question, is refused.)
-  assert.equal(JSON.parse(await r.voice("allow_app", { app: "Excel", answer: "once" }, { personSpokeAt: r.now() - 5 })).ok, false);
+  // (Without the person's answer it is refused.)
+  assert.match(JSON.parse(await a.tool("answer_screen_task", {}, {})).error, /answer_screen_task with allow: once, always or deny/);
+  // (The voice model's word alone, with no speech after the question, is refused; so is another app.)
+  assert.equal(JSON.parse(await a.tool("answer_screen_task", { allow: "once" }, { personSpokeAt: r.now() - 5 })).ok, false);
   r.tick(2000);
-  const ok = JSON.parse(await r.voice("allow_app", { app: "Excel", answer: "once" }, { personSpokeAt: r.now() }));
-  assert.equal(ok.ok, true); assert.match(ok.note, /continue_screen_task/);
-  const done = await a.resume({}, {});
-  assert.equal(done.state, "done");
+  assert.match(JSON.parse(await a.tool("answer_screen_task", { allow: "once", app: "Word" }, { personSpokeAt: r.now() })).error, /not Word/);
+  assert.equal(a.status().state, "waiting");
+  assert.deepEqual(r.did, []);
+  const ok = JSON.parse(await a.tool("answer_screen_task", { allow: "once", app: "Excel" }, { personSpokeAt: r.now() }));
+  assert.equal(ok.ok, true); assert.match(ok.note, /^Allowed\. The screen helper carries on/);
+  await new Promise((d) => setTimeout(d, 10));
+  assert.equal(a.status().state, "done");
   assert.deepEqual(r.did, [["open", "Excel"]]);
   // (The answer the model got for its open_app is the step's own result.)
   const o = m.asks[1].input.find((x) => x.type === "function_call_output");
@@ -110,10 +113,9 @@ test("SH2b a no to the Allow? question: the app isn't used and the helper is tol
   const { a } = agentOf(r, m);
   await a.runTask({ task: "Open Excel" });
   r.tick(1000);
-  const no = JSON.parse(await r.voice("allow_app", { app: "Excel", answer: "deny" }, { personSpokeAt: r.now() }));
-  assert.match(no.note, /continue_screen_task/);
-  const c = JSON.parse(await a.tool("continue_screen_task", {}, {}));
-  assert.equal(c.ok, true);
+  // (One call, 2026-12-20: the no, without the app's name, is for the app asked about.)
+  const c = JSON.parse(await a.tool("answer_screen_task", { allow: "deny" }, { personSpokeAt: r.now() }));
+  assert.equal(c.ok, true); assert.match(c.note, /won't use Excel/);
   await new Promise((ok) => setTimeout(ok, 10));
   assert.equal(a.status().state, "done");
   assert.deepEqual(r.did, []);
@@ -167,16 +169,19 @@ test("SH5 stop works mid-task: the model call is cut off and nothing more is don
   assert.equal(out2.state, "stopped"); assert.deepEqual(r2.did, []);
 });
 
-test("SH6 the person taking the mouse pauses it; after resume_computer, continue carries on", async () => {
+test("SH6 the person taking the mouse pauses it; their \"go on\", one answer_screen_task call, carries on", async () => {
   const r = rig();
   const m = model([[["look"]], [["click", { x: 5, y: 5 }]], [["finish", { summary: "Clicked." }]]], { before: (n) => { if (n === 2) { r.comp.mouse(100, 100, r.now() + 5000); r.comp.mouse(400, 400, r.now() + 6000); } } });
   const { a } = agentOf(r, m);
   const w = await a.runTask({ task: "Click" });
   assert.equal(w.state, "waiting"); assert.equal(w.needs, "resume");
-  assert.match(JSON.parse(await a.tool("continue_screen_task", {}, {})).error, /resume_computer/);
+  // (Words from before the pause don't count, as resume_computer's didn't.)
+  assert.equal(JSON.parse(await a.tool("answer_screen_task", {}, { personSpokeAt: r.now() - 10 })).ok, false);
+  assert.equal(a.status().state, "waiting");
   r.tick(7000);
-  assert.equal(JSON.parse(await r.voice("resume_computer", {}, { personSpokeAt: r.now() })).ok, true);
-  assert.equal((await a.resume({}, {})).state, "done");
+  assert.equal(JSON.parse(await a.tool("answer_screen_task", {}, { personSpokeAt: r.now() })).ok, true);
+  await new Promise((d) => setTimeout(d, 10));
+  assert.equal(a.status().state, "done");
 });
 
 test("SH7 its own question: asked out loud, answered only with what the person said after it", async () => {
@@ -186,9 +191,9 @@ test("SH7 its own question: asked out loud, answered only with what the person s
   const w = await a.runTask({ task: "Open the file" });
   assert.equal(w.needs, "answer");
   assert.equal(reports.at(-1).need, "answer");
-  assert.match(JSON.parse(await a.tool("continue_screen_task", { answer: "blue" }, { personSpokeAt: r.now() - 10 })).error, /Ask the person/);
+  assert.match(JSON.parse(await a.tool("answer_screen_task", { answer: "blue" }, { personSpokeAt: r.now() - 10 })).error, /Ask the person/);
   r.tick(500);
-  assert.equal(JSON.parse(await a.tool("continue_screen_task", { answer: "blue" }, { personSpokeAt: r.now() })).ok, true);
+  assert.equal(JSON.parse(await a.tool("answer_screen_task", { answer: "blue" }, { personSpokeAt: r.now() })).ok, true);
   await new Promise((ok) => setTimeout(ok, 10));
   assert.equal(a.status().state, "done");
   assert.match(m.asks[1].input.find((x) => x.type === "function_call_output").output, /The person answered: blue/);
@@ -241,7 +246,8 @@ test("SH10 its model calls go to Coder's Worker (the local route, as voice-scree
 });
 
 test("SH11 the voice's tools: names that clash with nothing; routed by voice-tools; retold as screen news", async () => {
-  for (const n of SA.SCREEN_TOOL_NAMES) { assert.ok(!VT.toolNames().includes(n), n); assert.ok(!TT.VOICE_COMPUTER_NAMES.includes(n), n); }
+  assert.deepEqual(SA.SCREEN_TOOL_NAMES, ["do_on_screen", "answer_screen_task", "stop_screen_task"]);
+  for (const n of SA.SCREEN_TOOL_NAMES) { assert.ok(!VT.toolNames().includes(n), n); assert.ok(!TT.VOICE_COMPUTER_OPS.includes(n), n); }
   let got = null;
   const vt = VT.makeVoiceTools({ page: async () => null, screen: async (n, a) => { got = [n, a]; return JSON.stringify({ ok: true }); } });
   assert.equal(JSON.parse(await vt.run("do_on_screen", '{"task":"Open Figma"}')).ok, true);
@@ -249,7 +255,7 @@ test("SH11 the voice's tools: names that clash with nothing; routed by voice-too
   const off = VT.makeVoiceTools({ page: async () => null });
   assert.match(JSON.parse(await off.run("do_on_screen", "{}")).error, /App access is set to None/);
   assert.match(VL.retell({ kind: "screen", screen: "progress", text: "Opening Figma…" }), /Never say it is done/);
-  assert.match(VL.retell({ kind: "screen", screen: "needs", need: "allow", text: "Coder wants to use Figma. Allow?" }), /allow_app/);
+  assert.match(VL.retell({ kind: "screen", screen: "needs", need: "allow", text: "Coder wants to use Figma. Allow?" }), /answer_screen_task with allow: once, always or deny/);
   assert.match(VL.retell({ kind: "screen", screen: "done", text: "Exported." }), /finished/);
   assert.match(VL.retell({ kind: "answer", answer: "x" }), /CODER'S REPORT/, "Coder's own reports unchanged");
   assert.match(VL.INSTRUCTIONS, /do_on_screen/);

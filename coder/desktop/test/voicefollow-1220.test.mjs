@@ -257,7 +257,8 @@ test("VF-now2 read_chat2 gives it first; every chat's state carries it; the voic
   // (2026-12-20: shortened; said only when the person asks.)
   assert.match(L.INSTRUCTIONS, /When the person asks what Coder is doing, call read_chat2 and answer at once from its now line, in a few words\./);
   // (No response.create for it: the page's watch still sends a chat only when its state or card changes, never its now line.)
-  assert.match(PAGE, /const h = st\.status \+ '\|' \+ \(st\.card \? st\.card\.pid : ''\);/);
+  // (2026-12-20: and its title, so a rename by Coder reaches "Talking in"; the board's note says nothing for a title alone.)
+  assert.match(PAGE, /const h = st\.status \+ '\|' \+ \(st\.card \? st\.card\.pid : ''\) \+ '\|' \+ st\.title;/);
   assert.doesNotMatch(MAIN, /\.now\b[^\n]*response\.create|response\.create[^\n]*\.now\b/);
   assert.doesNotMatch(src("voice-overlay.js"), /\bnow line\b|\.now\)[^\n]*response\.create/);
 });

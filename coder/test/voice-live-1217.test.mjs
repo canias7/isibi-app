@@ -76,7 +76,9 @@ test("VL5 the routes are behind sign-in and CODER_USERS (after handleCoder's che
 test("VL6 the page: the voice's tools done as the phone's commands are; settings with switches, never tick boxes", () => {
   const js = read("public/coder.js");
   assert.match(js, /const DESKTOP_VOICE = /);
-  for (const op of ["'session'", "'tts' || op === 'sample'", "'list'", "'target'", "'pickOf'", "'history'", "'start'", "'read'", "'send'", "'stop'", "'rename'", "'answer'", "'plan'", "'open'"]) assert.ok(js.includes("op === " + op), op);
+  for (const op of ["'session'", "'tts' || op === 'sample'", "'list'", "'target'", "'pickOf'", "'history'", "'start'", "'read'", "'send'", "'stop'", "'answer'", "'plan'", "'open'"]) assert.ok(js.includes("op === " + op), op);
+  // (2026-12-20: no 'rename' op: the voice asks Coder to rename the chat, and Coder uses its own rename_chat.)
+  assert.ok(!js.includes("op === 'rename'"));
   assert.match(js, /call\('\/voice\/session', \{ method: 'POST'/);
   // A new voice target starts from the message box's model, effort and mode; after that each chat keeps its own (the app
   // stores them, voicechat-1217.test.mjs), and the voice never changes the message box (no 'setPick' any more, 2026-12-17).

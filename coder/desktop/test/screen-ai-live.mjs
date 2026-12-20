@@ -5,9 +5,9 @@
 // It drives the app's own code the way main.js wires it: screen-agent.js's makeScreenAgent (the screen Model the voice's
 // do_on_screen hands a task to), with computer-run.js's makeComputer on the real system helper (computer-native.js →
 // computer-mac.jxa), the real frames (computer-shot.js on Electron's desktopCapturer) and computer-tools.js's makeVoiceComputer
-// for allow_app. Each task goes in through the voice's own tool, tool("do_on_screen", { task }), and every "Allow?" or question
-// it stops for is answered "yes" the way the voice does (allow_app once, then continue_screen_task), with the person's speaking
-// time set just then.
+// for the person's answers. Each task goes in through the voice's own tool, tool("do_on_screen", { task }), and every "Allow?"
+// or question it stops for is answered "yes" the way the voice does, in one call (answer_screen_task with allow "once", since
+// 2026-12-20), with the person's speaking time set just then.
 // The model calls go through screen-agent.js's own makeWorkerCall. Its fetch, instead of reaching Coder's Worker, does here
 // what the Worker's local route does (src/coder-local.mjs handleLocalModel): the call's body through the same modelCallBody
 // (src/coder-model-gate.mjs) and its prompt cache key, then on to xAI's Responses endpoint (CODER_ENDPOINT) with the key from
@@ -234,15 +234,11 @@ function runInElectron() {
             if (++answers > 4) { agent.tool("stop_screen_task", {}, {}); continue; }
             await sleep(50);
             if (st.waiting.kind === "allow") {
-              const a = await voice("allow_app", { app: st.waiting.app, answer: "once" }, { personSpokeAt: Date.now() });
-              log("  the person: \"yes\" → allow_app " + a);
-              await sleep(20);
-              log("  continue_screen_task → " + (await agent.tool("continue_screen_task", {}, { personSpokeAt: Date.now() })));
+              log("  the person: \"yes\" → answer_screen_task " + (await agent.tool("answer_screen_task", { allow: "once", app: st.waiting.app }, { personSpokeAt: Date.now() })));
             } else if (st.waiting.kind === "answer") {
-              log("  the person: \"yes\" → continue_screen_task " + (await agent.tool("continue_screen_task", { answer: "Yes, go ahead." }, { personSpokeAt: Date.now() })));
+              log("  the person: \"yes\" → answer_screen_task " + (await agent.tool("answer_screen_task", { answer: "Yes, go ahead." }, { personSpokeAt: Date.now() })));
             } else {
-              log("  resume_computer → " + (await voice("resume_computer", {}, { personSpokeAt: Date.now() })));
-              log("  continue_screen_task → " + (await agent.tool("continue_screen_task", {}, { personSpokeAt: Date.now() })));
+              log("  the person: \"go on\" → answer_screen_task " + (await agent.tool("answer_screen_task", {}, { personSpokeAt: Date.now() })));
             }
             continue;
           }

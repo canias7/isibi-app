@@ -4243,16 +4243,23 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
 - **One chat at a time** (owner's decisions, 2026-12-17). The voice talks in its *target*: the chat open on screen when the
   bubble opens, or "New chat". Everything said goes to that chat (`send_to_chat`), and only that chat's answers and approvals
   are read out. `start_chat` works only in New chat and then makes the new chat the target. Tools that act on a chat
-  (`send_to_chat`, `stop_chat2`, `rename_chat2`, `answer_approval`, `approve_plan`, `open_coder`) always act on the target,
+  (`send_to_chat`, `stop_chat2`, `answer_approval`, `approve_plan`, `open_coder`) always act on the target,
   never a named one (`desktop/voice-tools.js`); acting on another chat means switching first (`switch_chat`, the app matches
-  the spoken title). Read-only tools: `list_chats`, `read_chat2`, memory.
+  the spoken title). Read-only tools: `list_chats`, `read_chat2`.
 - **The middleman** (owner, 2026-12-20). The voice does two jobs only: it passes work to Coder and reports back, and it passes
   screen work to the screen Model (`do_on_screen`, `desktop/screen-agent.js`) and reports back. It reads no files and does no
   screen steps itself (its own file reads, git looks and the eleven screen steps went; "open an app" is `do_on_screen`).
-  Its 21 tools (`VT.voiceToolNames()`): `start_chat`, `send_to_chat`, `switch_chat`, `stop_updates`, `stop_chat2`,
-  `rename_chat2`, `list_chats`, `read_chat2`, `answer_approval`, `approve_plan`, `open_coder`, `change_settings`,
-  `memory_read`, `memory_save`, `do_on_screen`, `continue_screen_task`, `stop_screen_task`, `allow_app`, `resume_computer`,
-  and xAI's `web_search` and `x_search`. `open_coder` is also the old `open_chat` (a chat picked and Coder open: the page shows
+  Its 16 tools (`VT.voiceToolNames()`): `start_chat`, `send_to_chat`, `switch_chat`, `stop_updates`, `stop_chat2`,
+  `list_chats`, `read_chat2`, `answer_approval`, `approve_plan`, `open_coder`, `change_settings`, `do_on_screen`,
+  `answer_screen_task`, `stop_screen_task`, and xAI's `web_search` and `x_search`. `answer_screen_task` (owner, 2026-12-20)
+  is the person's answer to the screen helper in one call: `allow` once / always / deny for an app's "Allow?", `answer` for
+  its own question, or nothing for "go on" after they took the mouse (it was `allow_app` + `continue_screen_task`, `continue_screen_task`
+  with an answer, and `resume_computer` + `continue_screen_task`; the old names are refused).
+  Renaming the chat and remembering or recalling things are Coder's own tools (owner, 2026-12-20): the voice asks Coder in
+  the chat it is talking in, and Coder uses its `rename_chat` and its memory; the new title reaches "Talking in" through the
+  page's chat event (its watch sends a chat again when the title changes). `web_search` and `x_search` stay for quick facts,
+  with the rules of Coder's own `web_search` as one instructions line: go by today's date (given with the instructions), say
+  only what was found, and name the source in words, never a link. `open_coder` is also the old `open_chat` (a chat picked and Coder open: the page shows
   it); `stop_updates` with a chat is the old `mute_chat`. While screen control can't be used, only `do_on_screen` stays, and
   it answers why. The instructions are kept under 4,000 characters (`INSTRUCTIONS_MAX` in `voice-logic.js`). Tests:
   `desktop/test/voicemiddle-1220.test.mjs`.
@@ -4371,7 +4378,7 @@ or Windows' Start menu shortcuts; icons by Electron's `app.getFileIcon`, as data
 The "chats" below are the holders `computer-run.js` still takes (the voice, and named callers in the tests).
 
 The steps go through `desktop/computer-run.js` (the rules in `desktop/computer.js`, the system helpers `desktop/computer-mac.jxa`
-and `desktop/computer-win.ps1`, the voice's answers for it, `allow_app` and `resume_computer`, `desktop/computer-tools.js`). Tests: `desktop/test/computer-rules-1219.test.mjs`;
+and `desktop/computer-win.ps1`, the person's answers for it, `allow_app` and `resume_computer`, `desktop/computer-tools.js`, reached through the voice's `answer_screen_task`). Tests: `desktop/test/computer-rules-1219.test.mjs`;
 on GitHub's real Mac and Windows: the test buttons' suite "rules" (`desktop/test/computer-rules-live.mjs`).
 
 - Computer control holder idle: a chat or the voice that does nothing on the computer for 2 minutes (`IDLE_MS`) lets the next
@@ -4402,9 +4409,10 @@ on GitHub's real Mac and Windows: the test buttons' suite "rules" (`desktop/test
 - Computer control frames: when the window list can't be read, no frame goes out (blocked apps couldn't be covered).
 - Computer control bringing an app back: when Go Farther is in front, a typed step brings back the running app a step last
   acted in (by its pid; checked again first), never opens an app by a name; cleared when the turn ends.
-- Computer control and the voice: `allow_app` and `resume_computer` count only when the person spoke after the question or the
-  pause. The overlay sends `heardAt` (when it last heard the person finish speaking, ms on this computer's clock) with each
-  `voice:tool` call; main.js hands it to `makeVoiceComputer` as `personSpokeAt`. The voice's stop ends when the person speaks
+- Computer control and the voice: an allow and a "go on" (`answer_screen_task`, which calls `makeVoiceComputer`'s `allow_app`
+  and `resume_computer`) count only when the person spoke after the question or the pause. The overlay sends `heardAt` (when
+  it last heard the person finish speaking, ms on this computer's clock) with each `voice:tool` call; main.js hands it to the
+  screen helper's `tool` as `personSpokeAt`, and the helper to `makeVoiceComputer`. The voice's stop ends when the person speaks
   to it again, or with Resume on the tag.
 
 ## The voice's screen helper (desktop app, 2026-12-19)
@@ -4422,10 +4430,10 @@ The voice (Grok Voice) doesn't see the screen. For a task on the screen it calls
   rest stay). `reasoning.effort` is the setting's effort.
 - Limits: 40 steps (`STEP_MAX`) and 10 minutes of its own running time (`TIME_MAX_MS`); then it stops and says so. One task at
   a time. `stop_screen_task` (or quitting the app, or computer control set to None) stops it, cutting off a model call.
-- Stops for the person: an "Allow?" (it returns `{ needs: "allow", app, question }`; the voice asks out loud, the answer goes
-  through `allow_app` with the `heardAt` proof, then `continue_screen_task` does the same step again), its own question
-  (`continue_screen_task({ answer })`, counted only when the person spoke after it), or the person taking the mouse
-  (`resume_computer`, then `continue_screen_task`).
+- Stops for the person: an "Allow?" (it returns `{ needs: "allow", app, question }`; the voice asks out loud, and
+  `answer_screen_task({ allow })` counts the answer with the `heardAt` proof and does the same step again), its own question
+  (`answer_screen_task({ answer })`, counted only when the person spoke after it), or the person taking the mouse
+  (`answer_screen_task({})` ends the pause and carries on). One call each since 2026-12-20.
 - Its news reaches the voice through `toVoice("voice:report", …)` as reports of kind `"screen"` (`screen`: progress, needs,
   done, failed, stopped, limit; progress at most every 12 s); `voice-logic.js` `retell` turns them into the voice's
   instructions. Coder's own reports are unchanged.

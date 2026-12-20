@@ -9,6 +9,29 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: The voice has 16 tools now: rename and memory are Coder's, and the screen answers are one tool
+
+You decided this today. The voice had 21 tools; it has 16.
+- **Rename and memory go to Coder.** The voice's own rename, memory read and memory save tools are gone, because Coder
+  has its own. When you say "rename this chat to game night", "remember my favorite color is blue" or "what's my
+  favorite color?", the voice asks Coder in the chat you're talking in, and Coder does it with its own tools. A new name
+  still shows on "Talking in" right away: Coder's page now tells the voice when a chat's name changes, not only when its
+  state changes.
+- **Web and X search stay on the voice**, for fast answers, with the same rules as Coder's own web search: it goes by
+  today's date (the voice is now told the date on every connection), says only what it found, and says where it came from
+  in words ("according to the National Weather Service"), never reading out a link.
+- **The screen's answers are one tool.** "Allow?", the screen helper's own question and "go on" after you took the mouse
+  were three tools, and allowing an app took two calls (allow, then carry on). Now it is one, answer_screen_task: once,
+  always or no for an app; your words for its question; or "go on". Each works exactly as before: your yes counts only
+  after you spoke, only for the app it asked about, within 2 minutes. The screen tools are now: do it on screen, answer,
+  and stop.
+- The old tool names are refused if the voice tries them. The voice's instructions stay under 4,000 characters.
+- The tools now: start_chat, send_to_chat, switch_chat, stop_updates, stop_chat2, list_chats, read_chat2,
+  answer_approval, approve_plan, open_coder, change_settings; do_on_screen, answer_screen_task, stop_screen_task;
+  web_search, x_search.
+- The users' guide (/docs) says how to rename, remember and get quick facts by voice. Tests: desktop
+  `voicecoder-1220.test.mjs` (new) and the voice and screen tests that list the tools. Not yet tried live by voice.
+
 ## 2026-12-20: The voice's screen helper tried for real on GitHub's Windows, with real Grok calls
 
 You approved this today. The Windows test button has the same new choice, "screen-ai" (paid; it runs the screen test only).

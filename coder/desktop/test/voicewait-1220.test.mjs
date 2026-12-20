@@ -26,7 +26,8 @@ test("VW-1 the ask is in Go Farther's name for the voice, Coder's for a chat", (
     assert.match(C.decide({ settings: limited, app: { name: "Terminal" }, step: "type", who }).why, new RegExp("^" + name + " wants to type into Terminal\\."));
     assert.match(C.decide({ settings: limited, app: { name: "Terminal" }, who }).why, new RegExp("^" + name + " wants to use Terminal\\."));
   }
-  const allow = TT.VOICE_COMPUTER_DEFS.find((t) => t.name === "allow_app");
+  // (2026-12-20: the person's answer is answer_screen_task, screen-agent.js.)
+  const allow = require("../screen-agent.js").SCREEN_TOOL_DEFS.find((t) => t.name === "answer_screen_task");
   assert.match(allow.description, /Go Farther wants to use Excel\. Allow\?/);
   assert.doesNotMatch(allow.description, /Coder wants/);
 });
@@ -60,7 +61,7 @@ test("VW-3 the waiting rules: ask / needs / a waiting step wait ANSWER_WAIT_MS; 
   assert.equal(L.awaitsAnswer(JSON.stringify({ ok: true })), false);
   assert.equal(L.awaitsAnswer("not json"), false);
   assert.equal(L.awaitsAnswer(null), false);
-  assert.deepEqual(L.ANSWER_TOOLS, ["allow_app", "answer_approval", "approve_plan"]);
+  assert.deepEqual(L.ANSWER_TOOLS, ["answer_screen_task", "answer_approval", "approve_plan"]);
   // The line itself, with a fake clock: the longer quiet keeps it up past QUIET_MS, then closes it.
   for (const [awaiting, closesAt] of [[true, L.ANSWER_WAIT_MS], [false, L.QUIET_MS]]) {
     const line = L.makeLine();

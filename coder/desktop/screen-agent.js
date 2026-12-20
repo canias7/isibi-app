@@ -6,9 +6,11 @@
 // here bypasses them.
 //   - Its model calls go to Coder's Worker (/api/coder/model, the local chats' route) with the person's sign-in and the desktop
 //     app's credential, as the pseudo chat "voice-screen" (src/coder-local.mjs VOICE_SCREEN_CHAT). No key on this computer.
-//   - One task at a time. It stops for the person: an "Allow?" question (the voice asks out loud, the person's answer goes
-//     through allow_app with the time they spoke, then continue_screen_task), a question of its own (ask_person), or the person
-//     taking the mouse (resume_computer, then continue_screen_task).
+//   - One task at a time. It stops for the person: an "Allow?" question (the voice asks out loud), a question of its own
+//     (ask_person), or the person taking the mouse. The person's answer to any of them is ONE call, answer_screen_task (owner,
+//     2026-12-20: allow_app, continue_screen_task and resume_computer became one): allow once / always / deny (counted through
+//     computer-tools.js's allow, with the time they spoke), their words for its question, or "go on" after the mouse (computer-
+//     tools.js's resume); then it carries on.
 //   - It stops by itself after STEP_MAX steps or TIME_MAX_MS of its own running time, and says so.
 //   - Its progress ("Opening Figma…") and its result reach the voice as reports of kind "screen" (main.js toVoice
 //     "voice:report"; voice-logic.js retell), progress at most every PROGRESS_GAP_MS.
@@ -66,7 +68,9 @@ function makeScreenSettings(file, fsx = fs) {
 const fn = (name, description, properties = {}, required = []) => ({ type: "function", name, description, parameters: { type: "object", properties, required } });
 const SCREEN_TOOL_DEFS = [
   fn("do_on_screen", "Hand a task on the screen to the screen Model, which can SEE the screen and works in the person's apps step by step (open an app, click, type, read what is shown). Use it for everything on the screen, opening an app included: you have no screen steps of your own. One task at a time; it answers at once and reports back as it goes, then with its result. Say you're on it in a few words; never say it is done until its report says so.", { task: { type: "string", description: "The whole task in the person's words, with every detail they gave (the app, what to click or type, where)." } }, ["task"]),
-  fn("continue_screen_task", "Let the screen Model carry on after it stopped for the person: after allow_app (it asked to use an app), after resume_computer (the person took the mouse and said to go on), or with the person's answer to its own question.", { answer: { type: "string", description: "The person's answer, when the helper asked them a question." } }),
+  // (ONE ANSWER TOOL, owner 2026-12-20: allow_app, continue_screen_task and resume_computer became answer_screen_task, so allowing
+  //  an app is one call. Each path does what its old tool did: computer-tools.js's allow and resume, then the helper carries on.)
+  fn("answer_screen_task", "The person's answer when the screen Model stopped for them; it then carries on and reports back. For \"Go Farther wants to use Excel. Allow?\" (asked out loud): allow once (this time), always (for this talk) or deny. For its own question: answer, in the person's words. When the person took the mouse and now says to go on: no arguments.", { allow: { type: "string", enum: ["once", "always", "deny"], description: "The person's answer to an app's \"Allow?\"." }, app: { type: "string", description: "The app's name, as asked; leave out for the app asked about." }, answer: { type: "string", description: "The person's answer, when the helper asked them a question." } }),
   fn("stop_screen_task", "Stop the screen Model's task now (the person said stop, or changed their mind)."),
 ];
 const SCREEN_TOOL_NAMES = SCREEN_TOOL_DEFS.map((t) => t.name);
@@ -119,7 +123,7 @@ function stepLine(name, a = {}) {
 }
 
 /**
- * The helper. `comp`: computer-run.js makeComputer's controller (shared with the voice's answers, allow_app and resume_computer). `voice`: makeVoiceComputer's
+ * The helper. `comp`: computer-run.js makeComputer's controller (shared with the voice's answers: answer_screen_task). `voice`: makeVoiceComputer's
  * run function (its expectAllow and wake). `callModel({ model, effort, instructions, input, tools, signal })` → the Responses
  * answer ({ output: [...] }). `settings()` → { model, effort }. `report(r)`: a report to the voice ({ chat: "", kind: "screen",
  * screen, text, ... }). `now()`, the clock.
@@ -177,7 +181,7 @@ function makeScreenAgent({ comp, voice = null, callModel, settings = () => DEFAU
     t.state = "waiting"; t.waiting = { ...w, at: now() };
     // (Waiting for the person is not a step running: the tag and the edge go until it carries on. 2026-12-20.)
     letGo();
-    if (w.kind === "allow" && voice && typeof voice.expectAllow === "function") voice.expectAllow(w.app, { then: "continue_screen_task", onAnswer: (answer) => { if (task === t && t.waiting && t.waiting.kind === "allow") t.waiting.answer = answer; } });
+    if (w.kind === "allow" && voice && typeof voice.expectAllow === "function") voice.expectAllow(w.app, { then: "answer_screen_task", onAnswer: (answer) => { if (task === t && t.waiting && t.waiting.kind === "allow") t.waiting.answer = answer; } });
     const text = w.kind === "allow" ? w.question : w.kind === "answer" ? w.question : "The person took over the mouse, so the screen task is paused.";
     say({ screen: "needs", need: w.kind, text, ...(w.app ? { app: w.app } : {}) });
     return { state: "waiting", needs: w.kind, ...(w.app ? { app: w.app } : {}), question: text };
@@ -262,7 +266,7 @@ function makeScreenAgent({ comp, voice = null, callModel, settings = () => DEFAU
     const w = t.waiting;
     const spoke = Number(meta && meta.personSpokeAt) || 0;
     if (w.kind === "allow") {
-      if (!w.answer) return { state: "refused", error: "Ask the person out loud: " + w.question + " Then call allow_app with their answer, then continue_screen_task." };
+      if (!w.answer) return { state: "refused", error: "Ask the person out loud: " + w.question + " Then call answer_screen_task with allow: once, always or deny." };
       t.state = "running"; t.waiting = null;
       if (w.answer === "deny") { t.input.push(outItem(w.call.call_id, "The person said no to using " + w.app + ". Don't use it. Do the task another way only if it needs no app they refused; otherwise finish and say so.")); return loop(t); }
       // (Allowed: the same step again, as the person's answer now lets it.)
@@ -284,8 +288,8 @@ function makeScreenAgent({ comp, voice = null, callModel, settings = () => DEFAU
       t.input.push(outItem(w.call.call_id, "The person answered: " + said));
       return loop(t);
     }
-    // (kind "resume": the person took the mouse; resume_computer must have ended the pause first.)
-    if (typeof comp.paused === "function" && comp.paused("voice")) return { state: "refused", error: "Computer control is still paused. When the person says to go on, call resume_computer, then continue_screen_task." };
+    // (kind "resume": the person took the mouse; answer_screen_task must have ended the pause first, computer-tools.js's resume.)
+    if (typeof comp.paused === "function" && comp.paused("voice")) return { state: "refused", error: "Computer control is still paused. When the person says to go on, call answer_screen_task." };
     t.state = "running"; t.waiting = null;
     t.input.push({ role: "user", content: "(Note from Go Farther: the person said to go on. Look at the screen again before the next step.)" });
     return loop(t);
@@ -302,6 +306,9 @@ function makeScreenAgent({ comp, voice = null, callModel, settings = () => DEFAU
   }
 
   // ── THE VOICE'S TOOLS: answered at once; the helper's news comes as reports. ──
+  const parseOut = (s) => { try { const o = JSON.parse(String(s)); return o && typeof o === "object" ? o : { ok: false }; } catch { return { ok: false, error: String(s).slice(0, 200) }; } };
+  /** Computer control held for the voice: the person's mouse paused it, or it was stopped (Esc twice, the stop). */
+  const held = () => !!((typeof comp.paused === "function" && comp.paused("voice")) || (typeof comp.stopped === "function" && comp.stopped("voice") === true) || (typeof comp.halted === "function" && comp.halted()));
   /** → a string for the voice's function_call_output. */
   async function tool(name, args = {}, meta = {}) {
     const a = args && typeof args === "object" ? args : {};
@@ -313,16 +320,31 @@ function makeScreenAgent({ comp, voice = null, callModel, settings = () => DEFAU
       runTask({ task: words }).catch(() => null);
       return JSON.stringify({ ok: true, started: true, note: "The screen helper is on it and reports back. Say you're on it in a few words; it is not done yet." });
     }
-    if (name === "continue_screen_task") {
+    if (name === "answer_screen_task") {
       if (voice && typeof voice.wake === "function") voice.wake(meta);
       const t = task;
+      // (Nothing waiting, but the person's mouse paused computer control, or it was stopped: their "go on" ends that, as
+      //  resume_computer did.)
+      if ((!t || t.state !== "waiting") && !(t && t.state === "running") && typeof voice === "function" && held()) return String(await voice("resume_computer", {}, meta));
       if (!t || t.state !== "waiting") return JSON.stringify({ ok: false, error: t && t.state === "running" ? "The screen helper is already working." : "The screen helper isn't waiting for anything." });
       const w = t.waiting;
+      let said = "";
+      // (AN APP'S "ALLOW?": counted as allow_app was (computer-tools.js): only the app asked about, only after the person spoke,
+      //  within its window. Its answer reaches the task (expectAllow's onAnswer), which then carries on.)
+      if (w.kind === "allow") {
+        if (!a.allow) return JSON.stringify({ ok: false, error: "Ask the person out loud: " + w.question + " Then call answer_screen_task with allow: once, always or deny." });
+        if (typeof voice !== "function") return JSON.stringify({ ok: false, error: "The person's answer can't be taken now." });
+        const r = parseOut(await voice("allow_app", { app: a.app || w.app, answer: a.allow }, meta));
+        if (!r.ok) return JSON.stringify(r);
+        said = a.allow === "deny" ? "Not used. Tell the person you won't use " + w.app + "; the screen helper carries on without it and reports back." : "Allowed. The screen helper carries on and reports back.";
+      }
+      // (THE PERSON TOOK THE MOUSE: their "go on" ends the pause first, counted as resume_computer was.)
+      if (w.kind === "resume" && typeof voice === "function") { const r = parseOut(await voice("resume_computer", {}, meta)); if (!r.ok) return JSON.stringify(r); }
       // (Checked here first, so a refusal is said to the voice; the run itself goes on in the background.)
       const pre = w.kind === "allow" ? !w.answer : w.kind === "answer" ? !String(a.answer || "").trim() || !(Number(meta && meta.personSpokeAt) > w.at) : typeof comp.paused === "function" && !!comp.paused("voice");
       if (pre) { const r = await resume({ answer: a.answer }, meta); return JSON.stringify({ ok: false, error: r.error || "Not yet." }); }
       resume({ answer: a.answer }, meta).catch(() => null);
-      return JSON.stringify({ ok: true, note: "The screen helper carries on and reports back." });
+      return JSON.stringify({ ok: true, note: said || "The screen helper carries on and reports back." });
     }
     if (name === "stop_screen_task") return JSON.stringify(stop() ? { ok: true, note: "Stopped." } : { ok: true, note: "No screen task is running." });
     return JSON.stringify({ error: "There is no tool named " + String(name).slice(0, 40) + "." });

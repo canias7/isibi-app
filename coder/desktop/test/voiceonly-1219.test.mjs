@@ -39,7 +39,9 @@ test("VO-chat1 a chat's step, answer, watch or resume is refused: \"Screen contr
 });
 test("VO-chat2 the voice's answers for the screen are wired as before; screen work goes to the screen Model, never to Coder's chats", () => {
   const main = read("main.js");
-  assert.match(main, /computer: \(name, args\) => voiceComputer\(\)\(name, args, \{ personSpokeAt: voiceHeardAt \}\)/);
+  // (2026-12-20: the person's answers are answer_screen_task, a screen tool: the screen helper gets the proof and calls the voice's computer answers.)
+  assert.match(main, /screen: \(name, args\) => screenAgent\(\)\.tool\(name, args, \{ personSpokeAt: voiceHeardAt \}\)/);
+  assert.match(main, /voice: voiceComputer\(\),/);
   // (2026-12-20: the voice has no steps of its own, so nothing for it to let go of while the screen Model runs.)
   assert.match(main, /const voiceComputer = \(\) => voiceComp \|\| \(voiceComp = makeVoiceComputer\(comp\(\)\)\);/);
   assert.match(VL.INSTRUCTIONS, /Anything on the screen or in an app \(open it, click, type, read what it shows\) goes to do_on_screen/);

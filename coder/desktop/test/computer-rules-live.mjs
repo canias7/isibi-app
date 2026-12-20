@@ -85,8 +85,9 @@ function runInElectron() {
   const C = require("../computer.js");
   const { makeComputer } = require("../computer-run.js");
   const { makeVoiceComputer: makeVoiceAnswers } = require("../computer-tools.js");
-  // (2026-12-20: the voice has no screen steps of its own; the screen Model's steps act as the caller "voice", and the voice keeps
-  //  allow_app and resume_computer. This stands in for that pair, so the rules below are tried the same way as before:
+  // (2026-12-20: the voice has no screen steps of its own; the screen Model's steps act as the caller "voice", and the person's
+  //  answers are computer-tools.js's allow_app and resume_computer (since 2026-12-20 reached through the voice's one
+  //  answer_screen_task). This stands in for that pair, so the rules below are tried the same way as before:
   //  a step named with a 2 is the screen Model's step, as the caller "voice".)
   const makeVoiceComputer = (comp) => {
     const v = makeVoiceAnswers(comp);

@@ -102,7 +102,7 @@ test("CR-voice3 the voice's stop ends when the person speaks to it again, or wit
   const r = rig();
   const v = TT.makeVoiceComputer(r.comp, { now: () => r.now() });
   // (2026-12-20: Stop works while a step holds the computer. The voice has no steps of its own: its screen calls wake it
-  //  (v.wake, as do_on_screen and continue_screen_task do), and the screen Model's steps act as the caller "voice".)
+  //  (v.wake, as do_on_screen and answer_screen_task do), and the screen Model's steps act as the caller "voice".)
   const look = async (meta) => { if (meta) v.wake(meta); return r.comp.act("voice", "look", {}); };
   assert.equal((await r.comp.act("voice", "look", {})).ok, true);
   assert.equal(r.comp.stop(), true);
@@ -118,7 +118,9 @@ test("CR-voice3 the voice's stop ends when the person speaks to it again, or wit
   assert.equal((await look()).ok, false);
   assert.equal(r.comp.resume(), true, "Resume on the tag");
   assert.equal((await look()).ok, true);
-  assert.match(src("main.js"), /computer: \(name, args\) => voiceComputer\(\)\(name, args, \{ personSpokeAt: voiceHeardAt \}\)/);
+  // (2026-12-20: the person's answers go through answer_screen_task: the screen helper calls the voice's computer answers with the same proof.)
+  assert.match(src("main.js"), /screen: \(name, args\) => screenAgent\(\)\.tool\(name, args, \{ personSpokeAt: voiceHeardAt \}\)/);
+  assert.match(src("main.js"), /voice: voiceComputer\(\),/);
 });
 
 // ── CR-win ──

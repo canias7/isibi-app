@@ -12,10 +12,10 @@ const L = require("../voice-logic.js");
 const TT = require("../computer-tools.js");
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
-const TOOLS = ["start_chat", "send_to_chat", "switch_chat", "stop_updates", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_coder", "change_settings", "memory_read", "memory_save", "do_on_screen", "continue_screen_task", "stop_screen_task", "allow_app", "resume_computer", "web_search", "x_search"];
-const GONE = ["Read2", "Grep2", "Glob2", "git_info", "look2", "list_elements2", "click2", "double_click2", "right_click2", "type2", "key2", "scroll2", "drag2", "open_app2", "show_on_screen2", "open_chat", "mute_chat"];
+const TOOLS = ["start_chat", "send_to_chat", "switch_chat", "stop_updates", "stop_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_coder", "change_settings", "do_on_screen", "answer_screen_task", "stop_screen_task", "web_search", "x_search"];
+const GONE = ["Read2", "Grep2", "Glob2", "git_info", "look2", "list_elements2", "click2", "double_click2", "right_click2", "type2", "key2", "scroll2", "drag2", "open_app2", "show_on_screen2", "open_chat", "mute_chat", "rename_chat2", "memory_read", "memory_save", "allow_app", "resume_computer", "continue_screen_task"];
 
-test("VM-1 the voice's tools, exactly: Coder's chats, memory, the screen Model and its answers, xAI's searches (21, from 38)", () => {
+test("VM-1 the voice's tools, exactly: Coder's chats, the screen Model and its answers, xAI's searches (16 since 2026-12-20: rename and memory are Coder's; the screen's three answers are one)", () => {
   assert.deepEqual(VT.voiceToolNames(), TOOLS);
   assert.deepEqual(VT.voiceToolDefs("").map((t) => t.name || t.type), TOOLS);
   for (const n of GONE) assert.ok(!VT.voiceToolNames().includes(n), n + " is not offered");
@@ -26,13 +26,14 @@ test("VM-1 the voice's tools, exactly: Coder's chats, memory, the screen Model a
     assert.ok(t.name.length > 0, "no empty tool");
   }
   assert.equal(new Set(TOOLS).size, TOOLS.length, "no name twice");
+  assert.equal(TOOLS.length, 16);
 });
 
 test("VM-2 the screen can't be used: do_on_screen alone, saying why; App access None and a computer it doesn't run on", () => {
   for (const why of [VT.SCREEN_NONE, VT.SCREEN_UNSUPPORTED]) {
     assert.deepEqual(VT.screenOffDefs(why).map((t) => t.name), ["do_on_screen"]);
     const names = VT.voiceToolDefs(why).map((t) => t.name || t.type);
-    assert.deepEqual(names, [...TOOLS.slice(0, 14), "do_on_screen", "web_search", "x_search"]);
+    assert.deepEqual(names, [...TOOLS.slice(0, 11), "do_on_screen", "web_search", "x_search"]);
     assert.ok(VT.voiceToolDefs(why).find((t) => t.name === "do_on_screen").description.includes(why));
   }
   assert.equal(VT.SCREEN_NONE, "App access is set to None. You can change it in Screen control → App access.");
@@ -46,7 +47,7 @@ test("VM-3 a name the voice no longer has is refused; nothing reaches the page, 
   for (const n of GONE) assert.match(JSON.parse(await tools.run(n, '{"path":"a","name":"Calculator","chat":"x"}')).error, /^There is no tool named /, n);
   assert.deepEqual(calls, []);
   // The voice's computer answers take no step either.
-  assert.deepEqual(TT.VOICE_COMPUTER_NAMES, ["allow_app", "resume_computer"]);
+  assert.deepEqual(TT.VOICE_COMPUTER_OPS, ["allow_app", "resume_computer"], "computer control's answers, called by answer_screen_task only");
   assert.equal(VT.makeLooks, undefined);
 });
 

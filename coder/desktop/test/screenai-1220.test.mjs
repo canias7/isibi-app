@@ -27,7 +27,9 @@ test("SCREENAI-1 the suite is a choice of the Mac button, on one Mac only, and t
 test("SCREENAI-2 the driver runs the app's own screen Model, computer control and the Worker's call shaping", () => {
   const d = desk("test/screen-ai-live.mjs");
   for (const s of ['require("../screen-agent.js")', 'require("../computer-run.js")', 'require("../computer-tools.js")', 'require("../computer-native.js")', 'require("../computer-shot.js")',
-    "SA.makeScreenAgent(", "SA.makeWorkerCall(", "modelCallBody(", "cacheKeyFor(", "CODER_ENDPOINT", 'agent.tool("do_on_screen"', 'voice("allow_app"', 'agent.tool("continue_screen_task"', "desktopCapturer.getSources"]) assert.ok(d.includes(s), s);
+    "SA.makeScreenAgent(", "SA.makeWorkerCall(", "modelCallBody(", "cacheKeyFor(", "CODER_ENDPOINT", 'agent.tool("do_on_screen"', 'agent.tool("answer_screen_task", { allow: "once"', "desktopCapturer.getSources"]) assert.ok(d.includes(s), s);
+  // (2026-12-20: the person's answers are one call, answer_screen_task; the old pair is gone from the driver.)
+  for (const s of ['voice("allow_app"', '"continue_screen_task"', 'voice("resume_computer"']) assert.ok(!d.includes(s), s);
   // (The key: from the environment, into the request's header only; never logged.)
   assert.match(d, /process\.env\.XAI_API_KEY/);
   assert.doesNotMatch(d, /log\([^)]*\bKEY\b/);

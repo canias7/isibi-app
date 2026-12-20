@@ -172,8 +172,7 @@ test("EW-tools send_to_chat and start_chat carry the person's words to the page;
   assert.equal(got[1][1].text, "Make the header blue", "identical words: not attached");
   await tools.run("send_to_chat", JSON.stringify({ text: "Make the header blue" }));
   assert.equal(got[2][1].text, "Make the header blue");
-  await tools.run("rename_chat2", JSON.stringify({ title: "Blue" }), { words: "call it blue" });
-  assert.equal(got[3][1].title, "Blue"); assert.ok(!("text" in got[3][1]));
+  // (rename_chat2 went 2026-12-20: renaming is asked of Coder with send_to_chat.)
   const t2 = VT.makeVoiceTools({ page: async (op, a) => { got.push([op, a]); return { ok: true, chat: "c9" }; }, target: () => "" });
   await t2.run("start_chat", JSON.stringify({ request: "Start a todo app" }), { words: "start a to-do app in React" });
   assert.match(got.at(-1)[1].request, /^Start a todo app\n\n\(The person's own words, as heard: start a to-do app in React\)$/);

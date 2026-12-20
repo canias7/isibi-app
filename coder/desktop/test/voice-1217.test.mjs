@@ -122,7 +122,7 @@ test("V-tools1 the naming rule: a voice tool never has the name of one of Coder'
   // (open_coder: changed 2026-12-19: the voice view is the app, voicefirst-1219.test.mjs.)
   // (2026-12-20, the middleman: no file reads or git looks; mute_chat is stop_updates with a chat; open_chat is open_coder.
   //  voicemiddle-1220.test.mjs.)
-  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "switch_chat", "stop_updates", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_coder", "change_settings", "memory_read", "memory_save"]);
+  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "switch_chat", "stop_updates", "stop_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_coder", "change_settings"]);
   assert.deepEqual(T.XAI_TOOLS, [{ type: "web_search" }, { type: "x_search" }]);
   for (const t of T.TOOL_DEFS) { assert.equal(t.type, "function"); assert.equal(t.parameters.type, "object"); assert.ok(t.description.length > 10); }
   // Nothing that edits, writes, runs commands or pushes.
@@ -136,18 +136,11 @@ test("V-tools2 the voice reads no files and looks at no git itself (2026-12-20: 
   }
   assert.equal(T.makeLooks, undefined);
 });
-test("V-tools3 memory: reads Coder's notes, saves a note the Memory page shows, listed in MEMORY.md", () => {
+test("V-tools3 memory is Coder's own (2026-12-20): the voice has no memory tools; its instructions still get MEMORY.md as context", () => {
   const files = { "MEMORY.md": "- [user](user.md) - who\n" };
-  const memo = { list: (f) => (f === "/p/app" ? { ok: true, files: { ...files } } : { ok: false, why: "no" }), save: (f, n, t) => { files[n] = t; return { ok: true }; } };
-  const m = T.makeMemoryTools({ memo, trusted: () => ["/p/app"], lastFolder: () => "/p/app", now: () => new Date("2026-12-17T10:00:00Z") });
-  assert.deepEqual(m.memory_read({}).notes, ["MEMORY.md"]);
-  assert.match(m.memory_read({ folder: "app" })["MEMORY.md"], /user/);
-  assert.match(m.memory_read({ folder: "nope" }).error, /No trusted folder/);
-  assert.equal(m.memory_save({ text: "Prefers short answers" }).ok, true);
-  assert.match(files["voice-notes.md"], /^---\nname: voice-notes/); assert.match(files["voice-notes.md"], /2026-12-17: Prefers short answers/);
-  assert.match(files["MEMORY.md"], /\[voice-notes\]\(voice-notes\.md\)/);
-  m.memory_save({ text: "Second" }); assert.equal((files["MEMORY.md"].match(/voice-notes\.md/g) || []).length, 1);
-  assert.match(m.memory_save({ text: "x", name: "MEMORY.md" }).error, /its own note/);
+  const memo = { list: (f) => (f === "/p/app" ? { ok: true, files: { ...files } } : { ok: false, why: "no" }) };
+  assert.equal(T.makeMemoryTools, undefined);
+  assert.equal(T.MEMORY_TOOLS, undefined);
   assert.match(T.memoryText(memo, "/p/app"), /MEMORY\.md/);
 });
 test("V-tools4 the tool calls: the page's ops on the picked chat, looks matched on titles, bad arguments said plainly", async () => {

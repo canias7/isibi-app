@@ -14807,7 +14807,8 @@
       const ids = new Set([...vmChats().map((x) => x.id), ...LT.keys(), ...(openId ? [openId] : [])]);
       for (const id of ids) {
         const st = vmState(id);
-        const h = st.status + '|' + (st.card ? st.card.pid : '');
+        // (The title too, 2026-12-20: a chat Coder renamed, asked by the voice, shows its new name on "Talking in" at once.)
+        const h = st.status + '|' + (st.card ? st.card.pid : '') + '|' + st.title;
         if (VM.sent[id] !== h) { VM.sent[id] = h; DESKTOP_VOICE.event({ kind: 'chat', ...st }).catch(() => {}); }
       }
     } catch (er) { /* next look */ }
@@ -15029,14 +15030,7 @@
       if (open) { if (S.running) await localStop(false, STOP_APP); } else if (LT.has(id)) await ltCall(id, 'POST', '/stop', STOP_APP).catch(() => null);
       return { ok: true, wasRunning: was, ...(was ? { did: vmTurnAnswer(vmEvents(id).evs, '').did } : {}) };
     }
-    if (op === 'rename') {
-      const title = String(a.title || '').trim().slice(0, 120);
-      if (!title) return { error: 'Say the new name.' };
-      if (open) { await renameCmd(title); return { ok: true }; }
-      const r = await call('/projects/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ title }) });
-      if (r.status === 200) { S.projects = (S.projects || []).map((x) => (x.id === id ? { ...x, title, titleCustom: true } : x)); drawSide(); return { ok: true }; }
-      return { error: 'It could not be renamed.' };
-    }
+    // (No 'rename' op since 2026-12-20: the voice asks Coder to rename the chat, and Coder uses its own rename_chat.)
     if (op === 'answer') {
       // (From the voice's tool, or a card clicked above the wave: Yes (allow once), No, or No with what to do instead, sent
       // as the chat card's "No, and tell Coder what to do differently" does; accept or reject a plan. No "always" by voice.)

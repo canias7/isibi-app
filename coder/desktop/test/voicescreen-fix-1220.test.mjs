@@ -150,15 +150,15 @@ test("VS-C1 App access None: do_on_screen alone stays and refuses at once with t
   assert.equal(VT.screenRefusal({ mode: "limited", supported: true }), "");
   const defs = VT.voiceToolDefs(why).map((t) => t.name).filter(Boolean);
   assert.deepEqual(VT.screenOffDefs(why).map((t) => t.name), ["do_on_screen"], "the tool the person's words point to is there");
-  for (const n of ["allow_app", "resume_computer", "continue_screen_task", "stop_screen_task", "open_app2"]) assert.ok(!defs.includes(n), n + " stays out");
+  for (const n of ["answer_screen_task", "allow_app", "resume_computer", "continue_screen_task", "stop_screen_task", "open_app2"]) assert.ok(!defs.includes(n), n + " stays out");
   for (const d of VT.screenOffDefs(why)) assert.match(d.description, /^Screen control can't be used now \(App access is set to None\. You can change it in Screen control → App access\.\)\. Calling this only answers why/);
   // With screen control usable, all of them.
   const on = VT.voiceToolDefs("").map((t) => t.name);
-  for (const n of [...TT.VOICE_COMPUTER_NAMES, ...SA.SCREEN_TOOL_NAMES]) assert.ok(on.includes(n), n);
+  for (const n of SA.SCREEN_TOOL_NAMES) assert.ok(on.includes(n), n);
   // The calls: refused at once, nothing reaches computer control or the screen helper.
   const calls = [];
   const tools = VT.makeVoiceTools({ page: async () => null, computer: async (n) => { calls.push(n); return "{}"; }, screen: async (n) => { calls.push(n); return "{}"; }, screenGate: () => why });
-  for (const n of ["do_on_screen", "allow_app"]) assert.deepEqual(JSON.parse(await tools.run(n, '{"name":"Calculator","task":"open it"}')), { ok: false, error: why });
+  for (const n of ["do_on_screen", "answer_screen_task"]) assert.deepEqual(JSON.parse(await tools.run(n, '{"name":"Calculator","task":"open it"}')), { ok: false, error: why });
   for (const n of ["open_app2", "click2"]) assert.match(JSON.parse(await tools.run(n, '{"name":"Calculator"}')).error, /no tool named/);
   assert.deepEqual(calls, []);
 });
@@ -198,7 +198,7 @@ test("VS-E1 a computer screen control doesn't run on: refused at once, before th
   const native = { supported: false, frontApp: async () => { throw new Error("computer control works on Mac and Windows only"); } };
   const comp = { act: async (who, name, a) => { asked.push(name); return { ask: { app: "Calculator", question: "Go Farther wants to use Calculator. Allow?" } }; }, letGo: () => true };
   const tools = VT.makeVoiceTools({ page: async () => null, computer: (n, a) => TT.makeVoiceComputer(comp)(n, a), screen: async (n, a) => { started.push(n); return JSON.stringify({ ok: true, started: true }); }, screenGate: () => VT.screenRefusal({ mode: "limited", supported: native.supported }) });
-  assert.deepEqual(JSON.parse(await tools.run("allow_app", '{"app":"Calculator","answer":"once"}')), { ok: false, error: why });
+  assert.deepEqual(JSON.parse(await tools.run("answer_screen_task", '{"app":"Calculator","allow":"once"}')), { ok: false, error: why });
   assert.deepEqual(JSON.parse(await tools.run("do_on_screen", '{"task":"Open TextEdit and type hello world"}')), { ok: false, error: why });
   assert.deepEqual(asked, [], "no Allow? before the refusal");
   assert.deepEqual(started, [], "the screen helper never started");

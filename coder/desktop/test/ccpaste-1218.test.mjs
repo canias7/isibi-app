@@ -125,7 +125,8 @@ test("CCP-8 typing is the screen Model's: its type tool offers clear and a newli
   assert.equal(v.parameters.properties.clear.type, "boolean");
   assert.match(v.description, /newline at the end presses Return/);
   assert.doesNotMatch(v.description, /Claude|Anthropic/);
-  assert.ok(!TT.VOICE_COMPUTER_NAMES.some((n) => /type/.test(n)), "the voice types nothing itself");
+  const VT_ = require("../voice-tools.js");
+  assert.ok(!VT_.voiceToolNames().some((n) => /type/.test(n)), "the voice types nothing itself");
 });
 
 test("CCP-9 the Mac button keeps the text substitutions on; both live drivers check the paste, the clipboard and a code line", () => {

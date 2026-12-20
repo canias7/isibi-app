@@ -5,7 +5,7 @@
 // ONE CHAT AT A TIME (owner, 2026-12-17, like Grok Bot's voice chat): the voice talks in the chat picked above the wave, or
 // New chat. Its tools:
 //   - The picked chat (done by the page, which holds the chats; main.js passes the call on with the picked chat filled in):
-//     start_chat (only while the pick is New chat), send_to_chat, stop_chat2, rename_chat2, answer_approval, approve_plan,
+//     start_chat (only while the pick is New chat), send_to_chat, stop_chat2, answer_approval, approve_plan,
 //     change_settings (the picked chat's own model, effort and mode). None of them takes another chat.
 //   - open_coder: Coder's window, on the chat you are talking in (2026-12-20: open_chat and open_coder became one). While
 //     Coder is off (closed with its ✕), it opens it again after the person's yes, and every tool that needs Coder answers
@@ -14,17 +14,23 @@
 //   - stop_updates: no more spoken progress updates for the task Coder is working on (done in the overlay); with a chat, that
 //     chat's "needs you" stays quiet until the voice closes (2026-12-20: mute_chat and stop_updates became one).
 //   - Looks at any chat, read-only: list_chats, read_chat2.
-//   - Coder's memory notes (the Memory page's), for a trusted folder: memory_read, memory_save (owner, 2026-12-17).
-//   - The screen: do_on_screen, continue_screen_task, stop_screen_task (screen-agent.js), and the person's answers for it,
-//     allow_app and resume_computer (computer-tools.js).
-//   - xAI's own web_search and x_search, run on xAI's side (their names are xAI's: they are tool types, not functions).
+//   - CODER'S OWN TOOLS, NOT THE VOICE'S (owner, 2026-12-20: "Coder has it, so we just use Coder's one"): renaming the chat
+//     and remembering or recalling things are asked of Coder in the chat being talked in (send_to_chat, or start_chat in New
+//     chat); Coder uses its own rename_chat and memory. The voice's rename_chat2, memory_read and memory_save went. A rename
+//     still reaches "Talking in": the page's chat event carries the new title (main.js voice:retitle).
+//   - The screen: do_on_screen, answer_screen_task, stop_screen_task (screen-agent.js). answer_screen_task is the person's
+//     answer in one call (owner, 2026-12-20: allow_app, continue_screen_task and resume_computer became one): an app's
+//     "Allow?", the screen Model's question, or "go on" after they took the mouse (computer-tools.js counts the first and last).
+//   - xAI's own web_search and x_search, run on xAI's side (their names are xAI's: they are tool types, not functions), for
+//     quick facts (owner, 2026-12-20). xAI's built-in tools are sent by type only (no description of ours), so the rules of Coder's own web_search (go by
+//     today's date, say only what was found, give the source; coder-websearch.mjs) are an instructions line (voice-logic.js),
+//     spoken: the source in words, never a link; instructionsFor gives the date.
 // NAMING RULE (owner, 2026-12-17: "if there's any tools that are repeated ... name the voice one stop_chat2"): a voice tool
 // with the same name as one of Coder's own tools gets a 2. Coder has stop_chat, read_chat and rename_chat (coder/container), so
-// the voice's are stop_chat2, read_chat2, rename_chat2. A test checks the rule against Coder's real tool names.
+// the voice's are stop_chat2 and read_chat2 (rename_chat2 went 2026-12-20). A test checks the rule against Coder's real tool names.
 "use strict";
 
 const path = require("node:path");
-const { VOICE_COMPUTER_NAMES, VOICE_COMPUTER_DEFS } = require("./computer-tools");
 const { SCREEN_TOOL_NAMES, SCREEN_TOOL_DEFS } = require("./screen-agent");
 const { addPersonWords, didWords } = require("./voice-logic");
 
@@ -50,7 +56,6 @@ const TOOL_DEFS = [
   //  old mute_chat: that chat's "needs you" stays quiet. 2026-12-20.)
   fn("stop_updates", "Only when the person asks you to stop telling them something. Without chat: stop the short progress updates while Coder works on what you sent it, until the next thing you send (\"stop updating me\"). With chat: stop announcing that that other chat needs the person, until the voice is closed.", { chat: str("Only to quiet another chat: its name as the person said it, or its id from list_chats.") }),
   fn("stop_chat", "Stop what the chat you are talking in is doing now. Its answer says what was done before the stop (done_before_stop): say only that, never a guess."),
-  fn("rename_chat", "Rename the chat you are talking in.", { title: str("The new name.") }, ["title"]),
   fn("list_chats", "List the person's chats on this computer and how each is doing: running, waiting for the person, done or failed (read-only).", { filter: str("Only these.", { enum: ["all", "running", "waiting", "done", "failed"] }) }),
   fn("read_chat", "Read a chat as a short summary (read-only): its state, what it was asked and the start of its last answer. Leave chat out for the one you are talking in. whole: true gives the whole last answer, only when the person asks for it.", { chat: CHAT, whole: { type: "boolean", description: "The whole last answer." } }),
   // (owner, 2026-12-17: "is yes and no and tell coder what to do different": no "always" by voice.)
@@ -60,15 +65,12 @@ const TOOL_DEFS = [
   //  CODER OFF, owner 2026-12-19: the person closed Coder with its ✕; the voice asks, and opens it only on their yes.)
   fn("open_coder", "Bring Go Farther's own Coder window to the front, on the chat you are talking in. When Coder is off (closed), call it only once the person said yes to opening it. It opens nothing else: never use it to open another app (that is do_on_screen)."),
   fn("change_settings", "Change the model, effort or mode of the chat you are talking in only (for New chat: what it will start with); the answer's changed says which. Other chats and the message box keep theirs. To start a new chat in a mode, pass the mode to start_chat, or switch_chat to New chat first and then change_settings; changing it here first changes the chat you are in, not the new one.", { model: str("The model's name."), effort: str("The effort.", { enum: EFFORTS }), mode: str("The mode.", { enum: MODES }) }),
-  fn("memory_read", "Read Coder's memory notes for a folder (the Memory page's notes).", { folder: str("A folder's name or path; leave out for the folder used last."), name: str("One note's file name, like MEMORY.md; leave out for the list and MEMORY.md.") }),
-  fn("memory_save", "Save a note in Coder's memory for a folder, only when the person asks you to remember something. It shows on the Memory page.", { text: str("What to remember, in a sentence or two."), name: str("A short file name for the note, like voice-notes.md; leave out to add to voice-notes.md."), folder: str("A folder's name or path; leave out for the folder used last.") }, ["text"]),
 ];
 /** xAI's own server-side tools (they run on xAI's side; names fixed by xAI). */
 const XAI_TOOLS = [{ type: "web_search" }, { type: "x_search" }];
-const PAGE_TOOLS = new Set(["start_chat", "send_to_chat", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan"]);
-const MEMORY_TOOLS = new Set(["memory_read", "memory_save"]);
+const PAGE_TOOLS = new Set(["start_chat", "send_to_chat", "stop_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan"]);
 /** The tools that act, always on the picked chat (never a chat the voice names): main.js fills it in. */
-const TARGET_TOOLS = new Set(["send_to_chat", "stop_chat2", "rename_chat2", "answer_approval", "approve_plan"]);
+const TARGET_TOOLS = new Set(["send_to_chat", "stop_chat2", "answer_approval", "approve_plan"]);
 /** The app's own tools (switching, quieting another chat, the picked chat's settings, Coder's window). mute_chat is the app's
  *  name for stop_updates with a chat. */
 const APP_TOOLS = new Set(["switch_chat", "mute_chat", "change_settings", "open_coder"]);
@@ -79,50 +81,6 @@ const CODER_OFF = "Coder is off. Ask the person if they want it opened.";
 /** Kept for the board's name matching (read_chat2 may name any chat; stop_updates with a chat names another chat). */
 const CHAT_TOOLS = new Set(["read_chat2", "stop_updates"]);
 const toolNames = () => TOOL_DEFS.map((t) => t.name);
-
-/**
- * CODER'S MEMORY NOTES FOR THE VOICE (owner, 2026-12-17): the same notes the Memory page shows (memory.js: ~/.coder/projects/
- * <project>/memory/), for a trusted folder. Reading gives the list and MEMORY.md (or one note); saving adds to a note
- * (voice-notes.md unless named) and lists it in MEMORY.md, as Coder's own notes are.
- */
-function makeMemoryTools({ memo, trusted, lastFolder = () => "", now = () => new Date() }) {
-  const NAME = /^[A-Za-z0-9_][\w.-]{0,60}\.md$/;
-  function folderOf(f) {
-    const list = trusted() || [];
-    const q = String(f || "").trim();
-    if (!q) return lastFolder() || list[0] || "";
-    const hit = list.find((x) => x === q) || list.find((x) => path.basename(x).toLowerCase() === q.toLowerCase()) || list.find((x) => path.basename(x).toLowerCase().includes(q.toLowerCase()));
-    return hit || "";
-  }
-  return {
-    memory_read({ folder, name }) {
-      const f = folderOf(folder);
-      if (!f) return { error: "No trusted folder by that name." };
-      const r = memo.list(f);
-      if (!r || !r.ok) return { error: (r && r.why) || "The notes couldn't be read." };
-      const names = Object.keys(r.files || {});
-      if (name) { const t = r.files[String(name)]; return t == null ? { error: "There is no note called " + String(name).slice(0, 60) + ".", notes: names } : { folder: path.basename(f), name, text: t.slice(0, 6000) }; }
-      return { folder: path.basename(f), notes: names, ...(r.files["MEMORY.md"] ? { "MEMORY.md": r.files["MEMORY.md"].slice(0, 4000) } : {}) };
-    },
-    memory_save({ text, name, folder }) {
-      const f = folderOf(folder);
-      if (!f) return { error: "No trusted folder by that name." };
-      const t = String(text || "").trim();
-      if (!t) return { error: "Nothing to save." };
-      const n = name && NAME.test(String(name)) ? String(name) : "voice-notes.md";
-      if (n === "MEMORY.md") return { error: "Save it in its own note; MEMORY.md is the list." };
-      const r = memo.list(f);
-      if (!r || !r.ok) return { error: (r && r.why) || "The notes couldn't be read." };
-      const before = r.files[n] || "---\nname: " + n.replace(/\.md$/, "") + "\ndescription: Things the person asked voice mode to remember\ntype: user\n---\n";
-      const day = now().toISOString().slice(0, 10);
-      const saved = memo.save(f, n, before.replace(/\s*$/, "\n") + "- " + day + ": " + t.slice(0, 1000) + "\n");
-      if (!saved || !saved.ok) return { error: (saved && saved.why) || "It couldn't be saved." };
-      const index = r.files["MEMORY.md"] || "";
-      if (!index.includes("(" + n + ")")) memo.save(f, "MEMORY.md", index.replace(/\s*$/, index ? "\n" : "") + "- [" + n.replace(/\.md$/, "") + "](" + n + ") - what the person asked voice mode to remember\n");
-      return { ok: true, folder: path.basename(f), name: n };
-    },
-  };
-}
 
 /** A short text of Coder's MEMORY.md for a folder, for the voice's instructions (kept short). */
 function memoryText(memo, folder, max = 1500) {
@@ -149,8 +107,8 @@ function screenOffDefs(why) {
   const lead = "Screen control can't be used now (" + String(why || SCREEN_NONE) + "). Calling this only answers why: tell the person that reason plainly, as given, and never suggest another way to open or use the app (not Coder, not a command). ";
   return SCREEN_TOOL_DEFS.filter((t) => t.name === "do_on_screen").map((t) => ({ ...t, description: lead + t.description }));
 }
-/** The screen's tools for the voice: the screen Model's three, then the person's answers for it (allow_app, resume_computer). */
-const SCREEN_DEFS = [...SCREEN_TOOL_DEFS, ...VOICE_COMPUTER_DEFS];
+/** The screen's tools for the voice: do_on_screen, answer_screen_task (the person's answers for it), stop_screen_task. */
+const SCREEN_DEFS = [...SCREEN_TOOL_DEFS];
 /** The voice's tools: Coder's, the screen's (screenOffDefs while `why` says it can't be used), then xAI's. */
 function voiceToolDefs(why) { return [...TOOL_DEFS, ...(why ? screenOffDefs(why) : SCREEN_DEFS), ...XAI_TOOLS]; }
 /** Every name the voice can be offered (its tool list with the screen on). */
@@ -169,8 +127,8 @@ function whereWords(r) {
  */
 /** The function tools the voice may call (xAI's run on xAI's side). */
 const KNOWN = new Set(voiceToolDefs("").filter((t) => t.type === "function").map((t) => t.name));
-function makeVoiceTools({ page, memory = null, match = null, computer = null, screen = null, target = () => "", app = null, coderOff = () => false, screenGate = () => "" }) {
-  const OPS = { start_chat: "start", send_to_chat: "send", stop_chat2: "stop", rename_chat2: "rename", list_chats: "list", read_chat2: "read", answer_approval: "answer", approve_plan: "plan" };
+function makeVoiceTools({ page, match = null, screen = null, target = () => "", app = null, coderOff = () => false, screenGate = () => "" }) {
+  const OPS = { start_chat: "start", send_to_chat: "send", stop_chat2: "stop", list_chats: "list", read_chat2: "read", answer_approval: "answer", approve_plan: "plan" };
   return {
     /** `extra.words`: the person's own words since the voice last sent to the chat (the overlay's), for send_to_chat and start_chat. */
     async run(name, argsText, extra = {}) {
@@ -184,13 +142,11 @@ function makeVoiceTools({ page, memory = null, match = null, computer = null, sc
         //  chat: the app's mute_chat, 2026-12-20.)
         if (name === "stop_updates") { if (!String(args.chat || "").trim()) return JSON.stringify({ ok: true }); name = "mute_chat"; }
         // (THE SCREEN MODEL, 2026-12-19: screen-agent.js, a model that sees the screen, working through computer control; the
-        //  person's answers for it, allow_app and resume_computer, computer-tools.js.)
+        //  person's answers for it in one call, answer_screen_task, 2026-12-20.)
         // (REFUSED AT ONCE when the screen can't be used: App access None, or a computer screen control doesn't run on. Before the
         //  helper starts and before any "Allow?" is asked. screenRefusal.)
-        if (SCREEN_TOOL_NAMES.includes(name) || VOICE_COMPUTER_NAMES.includes(name)) { const why = String((typeof screenGate === "function" && screenGate()) || ""); if (why) return JSON.stringify({ ok: false, error: why }); }
+        if (SCREEN_TOOL_NAMES.includes(name)) { const why = String((typeof screenGate === "function" && screenGate()) || ""); if (why) return JSON.stringify({ ok: false, error: why }); }
         if (SCREEN_TOOL_NAMES.includes(name)) return typeof screen === "function" ? String(await screen(name, args)) : JSON.stringify({ ok: false, error: SCREEN_NONE });
-        if (VOICE_COMPUTER_NAMES.includes(name)) return typeof computer === "function" ? String(await computer(name, args)) : JSON.stringify({ ok: false, error: SCREEN_NONE });
-        if (MEMORY_TOOLS.has(name)) return JSON.stringify(memory ? memory[name](args) : { error: "Memory isn't available." }).slice(0, 12000);
         if (NEEDS_CODER.has(name) && coderOff()) return JSON.stringify({ error: CODER_OFF, coderOff: true });
         const cur = String(target() || "");
         // (CODER'S WINDOW, 2026-12-20: open_chat and open_coder are one. Coder open and a chat picked: the page shows that chat
@@ -242,4 +198,4 @@ function makeVoiceTools({ page, memory = null, match = null, computer = null, sc
 }
 
 
-module.exports = { SCREEN_PLACE, SCREEN_UNSUPPORTED, SCREEN_NONE, screenRefusal, screenOffDefs, SCREEN_DEFS, voiceToolDefs, voiceToolNames, TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, MEMORY_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, NEEDS_CODER, CODER_OFF, makeMemoryTools, memoryText, makeVoiceTools, whereWords };
+module.exports = { SCREEN_PLACE, SCREEN_UNSUPPORTED, SCREEN_NONE, screenRefusal, screenOffDefs, SCREEN_DEFS, voiceToolDefs, voiceToolNames, TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, NEEDS_CODER, CODER_OFF, memoryText, makeVoiceTools, whereWords };

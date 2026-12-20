@@ -74,7 +74,7 @@ test("VC-3 the instructions: one chat at a time, switch first, approvals spoken,
 });
 
 test("VC-4 the tools: acting tools take no chat (always the picked one); start_chat only in New chat; switch and mute are the app's", async () => {
-  for (const n of ["send_to_chat", "stop_chat2", "rename_chat2", "answer_approval", "approve_plan", "open_coder", "change_settings"]) {
+  for (const n of ["send_to_chat", "stop_chat2", "answer_approval", "approve_plan", "open_coder", "change_settings"]) {
     const d = T.TOOL_DEFS.find((t) => t.name === n);
     assert.ok(!("chat" in d.parameters.properties), n + " names no chat");
   }

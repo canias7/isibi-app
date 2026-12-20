@@ -1,21 +1,16 @@
 // COMPUTER CONTROL FOR THE VOICE (owner, 2026-12-17; since 2026-12-19 the voice's only: "Computer use (the screen) belongs to
 // the voice only", and Coder's chats have no screen tools).
 // THE VOICE IS THE MIDDLEMAN (owner, 2026-12-20): it does no screen steps itself. Screen work goes to the screen Model
-// (screen-agent.js, do_on_screen), which has its own steps. The voice keeps two answers for it, both the person's own words:
-// allow_app (the person's answer to "Go Farther wants to use Excel. Allow?", asked out loud) and resume_computer (the person
-// took the mouse and now says to go on).
+// (screen-agent.js, do_on_screen), which has its own steps. Here are the person's two answers for computer control, both the
+// person's own words: "allow_app" (their answer to "Go Farther wants to use Excel. Allow?", asked out loud) and
+// "resume_computer" (they took the mouse and now say to go on). Since 2026-12-20 (owner) they are not the voice's tools: the
+// voice's one answer tool, answer_screen_task (screen-agent.js), calls them here, then lets the screen Model carry on.
 "use strict";
 
 const C = require("./computer");
 
-const str = (description, extra = {}) => ({ type: "string", description, ...extra });
-const fn = (name, description, properties = {}, required = []) => ({ type: "function", name, description, parameters: { type: "object", properties, required } });
-
-const VOICE_COMPUTER_DEFS = [
-  fn("allow_app", "The person's answer when the screen Model asked to use an app (you asked out loud, \"Go Farther wants to use Excel. Allow?\"): once (this time), always (for this talk), or deny.", { app: str("The app's name, as asked."), answer: str("What the person said.", { enum: ["once", "always", "deny"] }) }, ["app", "answer"]),
-  fn("resume_computer", "The person took the mouse, and now says to go on: let the screen Model carry on."),
-];
-const VOICE_COMPUTER_NAMES = VOICE_COMPUTER_DEFS.map((t) => t.name);
+/** The two answers' names, called by answer_screen_task (screen-agent.js); no longer offered to the voice (2026-12-20). */
+const VOICE_COMPUTER_OPS = Object.freeze(["allow_app", "resume_computer"]);
 
 /** How long an "Allow?" asked out loud waits for allow_app: after this it must be asked again (audit 2026-12-18). */
 const ALLOW_WINDOW_MS = 2 * 60_000;
@@ -75,9 +70,9 @@ function makeVoiceComputer(comp, { now = () => Date.now() } = {}) {
   }
   /** The screen helper's "Allow?" (screen-agent.js), asked out loud by the voice: allow_app answers it as its own. */
   run.expectAllow = (app, { then = "", onAnswer = null } = {}) => { pending = { app: C.cleanApp(app), at: now(), then: String(then || ""), onAnswer }; };
-  /** A screen call (do_on_screen, continue_screen_task) ends the voice's stop the same way. */
+  /** A screen call (do_on_screen, answer_screen_task) ends the voice's stop the same way. */
   run.wake = (meta = {}) => wake(spokeAt(meta, now));
   return run;
 }
 
-module.exports = { VOICE_COMPUTER_DEFS, VOICE_COMPUTER_NAMES, ALLOW_WINDOW_MS, SPOKE_TEXT, makeVoiceComputer };
+module.exports = { VOICE_COMPUTER_OPS, ALLOW_WINDOW_MS, SPOKE_TEXT, makeVoiceComputer };
