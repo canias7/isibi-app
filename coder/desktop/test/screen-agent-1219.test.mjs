@@ -243,10 +243,10 @@ test("SH10 its model calls go to Coder's Worker (the local route, as voice-scree
 test("SH11 the voice's tools: names that clash with nothing; routed by voice-tools; retold as screen news", async () => {
   for (const n of SA.SCREEN_TOOL_NAMES) { assert.ok(!VT.toolNames().includes(n), n); assert.ok(!TT.VOICE_COMPUTER_NAMES.includes(n), n); }
   let got = null;
-  const vt = VT.makeVoiceTools({ page: async () => null, looks: {}, screen: async (n, a) => { got = [n, a]; return JSON.stringify({ ok: true }); } });
+  const vt = VT.makeVoiceTools({ page: async () => null, screen: async (n, a) => { got = [n, a]; return JSON.stringify({ ok: true }); } });
   assert.equal(JSON.parse(await vt.run("do_on_screen", '{"task":"Open Figma"}')).ok, true);
   assert.deepEqual(got, ["do_on_screen", { task: "Open Figma" }]);
-  const off = VT.makeVoiceTools({ page: async () => null, looks: {} });
+  const off = VT.makeVoiceTools({ page: async () => null });
   assert.match(JSON.parse(await off.run("do_on_screen", "{}")).error, /App access is set to None/);
   assert.match(VL.retell({ kind: "screen", screen: "progress", text: "Opening Figma…" }), /Never say it is done/);
   assert.match(VL.retell({ kind: "screen", screen: "needs", need: "allow", text: "Coder wants to use Figma. Allow?" }), /allow_app/);
@@ -258,7 +258,7 @@ test("SH11 the voice's tools: names that clash with nothing; routed by voice-too
 
 test("SH12 the app's wiring: the tools only while computer control is on, the settings guarded to the voice window, stopped when the app quits", () => {
   const main = read("main.js"), pre = read("voice-preload.js");
-  // (2026-12-20: with App access None, or on a computer screen control doesn't run on, open_app2 and do_on_screen stay and refuse.)
+  // (2026-12-20: with App access None, or on a computer screen control doesn't run on, do_on_screen stays and refuses; the voice has no open_app2 since that day.)
   assert.match(main, /tools: VT\.voiceToolDefs\(screenWhy\(\)\),/);
   assert.match(main, /const screenWhy = \(\) => VT\.screenRefusal\(\{ mode: compSet\(\)\.get\(\)\.mode, supported: process\.platform === "darwin" \|\| process\.platform === "win32" \}\);/);
   assert.match(main, /ipcMain\.handle\("voice:screenHelper", voiceOnly\(/);

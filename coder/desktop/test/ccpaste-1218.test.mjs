@@ -117,12 +117,15 @@ test("CCP-7 the Windows helper pastes: saves the clipboard's formats, ctrl+v, pu
   assert.ok(tt.indexOf("if ($q.clear)") < tt.indexOf("$saved = ClipSave"), "cleared before the clipboard is touched");
 });
 
-// (Changed 2026-12-19: only the voice uses the screen; the chats' type tool is gone.)
-test("CCP-8 the tool says it is pasted and offers clear, for the voice", async () => {
-  const v = TT.VOICE_COMPUTER_DEFS.find((x) => x.name === "type2");
-  assert.match(v.description, /pasted, so it arrives exactly as given/); assert.equal(v.parameters.properties.clear.type, "boolean");
-  assert.match(v.parameters.properties.text.description, /newline at the end presses Return/);
+// (Changed 2026-12-19: only the voice uses the screen; the chats' type tool is gone. Changed 2026-12-20: the voice has no
+//  screen steps either; typing is the screen Model's own type tool, screen-agent.js.)
+test("CCP-8 typing is the screen Model's: its type tool offers clear and a newline for Return; the voice has none", async () => {
+  const SA = require("../screen-agent.js");
+  const v = SA.HELPER_TOOLS.find((x) => x.name === "type");
+  assert.equal(v.parameters.properties.clear.type, "boolean");
+  assert.match(v.description, /newline at the end presses Return/);
   assert.doesNotMatch(v.description, /Claude|Anthropic/);
+  assert.ok(!TT.VOICE_COMPUTER_NAMES.some((n) => /type/.test(n)), "the voice types nothing itself");
 });
 
 test("CCP-9 the Mac button keeps the text substitutions on; both live drivers check the paste, the clipboard and a code line", () => {

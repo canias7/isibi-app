@@ -1,7 +1,8 @@
 // WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15: mockup A, "but the card a bit bigger"). Since 2026-12-20 (owner: "the release
 // notes gotta go in the control center not coder") the box after an update is the desktop app's voice view's
 // (coder/desktop/test/whatsnew-voice-1220.test.mjs): Coder's page never draws it, even if a bridge still offered pending().
-// /changelog (alias /release-notes) still lists every version's notes in the desktop app. Never in a plain browser.
+// Since 2026-12-20 Coder's page has no /changelog or /release-notes either: every version's notes are the voice view's All
+// updates (What's new › See all updates). Release notes live only in the control center.
 // The page harness is repo-chip-x-1214's, trimmed. WHATSNEW_SHOT=<dir> saves the light-theme screenshots.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -82,16 +83,13 @@ const shot = async (p, n) => { if (process.env.WHATSNEW_SHOT) { mkdirSync(proces
 const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const card = (p) => p.locator(".cd-news-wrap .cd-news");
 
-test("WNP1 source: desktop only, its own command, scoped styles, no outside names; no card after an update, no Coder title", () => {
-  assert.match(JS, /const DESKTOP_NEWS = typeof window !== 'undefined' && window\.gofartherDesktop && window\.gofartherDesktop\.whatsNew \? window\.gofartherDesktop\.whatsNew : null;/);
-  assert.doesNotMatch(JS, /newsOnLaunch|showNewsCard|DESKTOP_NEWS\.pending|DESKTOP_NEWS\.shown|cd-news-all/);
+test("WNP1 source: no What's new card, no /changelog or /release-notes, no All updates card, no bridge use, no styles left", () => {
+  assert.doesNotMatch(JS, /DESKTOP_NEWS|NEWS_CMD|showNewsAll|newsAllHtml|newsCard|cd-news|gofartherDesktop\.whatsNew/);
+  assert.doesNotMatch(JS, /\['\/changelog'|'release-notes'/);
   assert.doesNotMatch(JS, /What’s new in Coder|What's new in Coder/);
-  assert.match(JS, /const NEWS_CMD = \/\^\\\/\(changelog\|release-notes\)\(\?:\\s\|\$\)\/i;/);
-  assert.match(JS, /\['\/changelog', 'See what changed in each update of the app', \['release-notes'\]\]/);
-  const a = JS.indexOf("  // WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15"), b = JS.indexOf("  function showHelp(opt) {", a);
-  assert.ok(a > 0 && b > a);
-  assert.doesNotMatch(JS.slice(a, b).replace(/^\s*\/\/.*$/gm, ""), /Claude|Anthropic|\p{Extended_Pictographic}/u);
-  for (const l of CSS.split("\n").filter((x) => /cd-news/.test(x) && /\{/.test(x))) assert.match(l.trim(), /^#gfApp /, l);
+  assert.doesNotMatch(CSS, /cd-news/);
+  assert.doesNotMatch(readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8"), /cd-news/);
+  assert.doesNotMatch(readFileSync(new URL("../public/docs.html", import.meta.url), "utf8"), /\/changelog|\/release-notes/);
 });
 
 test("WNP2 the desktop app after an update: Coder's page never draws the card, even with notes pending on the bridge, and never marks them seen", skip, async () => {
@@ -109,94 +107,24 @@ test("WNP2 the desktop app after an update: Coder's page never draws the card, e
   } finally { await browser.close(); }
 });
 
-test("WNP3 /changelog: Escape, Got it and a click outside each close it", skip, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { p, errors } = await site(browser);
-    await p.click("#cdSideNew");
-    await p.waitForSelector("#cdNlIn");
-    await p.fill("#cdNlIn", "/changelog");
-    await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector(".cd-news-wrap .cd-news");
-    await p.keyboard.press("Escape");
-    assert.equal(await p.locator(".cd-news-wrap").count(), 0, "Escape");
-    await p.fill("#cdNlIn", "/changelog");
-    await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector(".cd-news-wrap .cd-news");
-    await p.locator(".cd-news-ok").click();
-    assert.equal(await p.locator(".cd-news-wrap").count(), 0, "Got it");
-    await p.fill("#cdNlIn", "/release-notes");
-    await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector(".cd-news-wrap .cd-news");
-    await p.mouse.click(20, 400);
-    assert.equal(await p.locator(".cd-news-wrap").count(), 0, "a click outside");
-    assert.equal(await p.locator("#cdNlIn").inputValue(), "", "the command left the box");
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("WNP4 All updates: every version newest first; scrolls inside in a short, narrow window", skip, async () => {
+test("WNP3 /changelog is gone: not in the / list or /help, even in the desktop app with notes on the bridge", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await p.click('.gf-item[data-chat="local-hk1"]');
     await p.waitForSelector("#cdIn");
-    await p.fill("#cdIn", "/changelog");
-    await p.press("#cdIn", "Enter");
-    await p.waitForSelector(".cd-news-ver");
-    const c = card(p);
-    assert.equal(await txt(c.locator(".cd-news-t")), "All updates");
-    assert.equal(await c.getAttribute("aria-label"), "All updates");
-    assert.deepEqual(await c.locator(".cd-news-ver .cd-news-pill").allInnerTexts(), ALL.map((v) => "Version " + v.version));
-    assert.equal(await c.locator(".cd-news-all").count(), 0);
-    assert.equal(await p.evaluate(() => window.__all), 1);
-    await p.mouse.move(0, 0);
-    await shot(p, "whatsnew-all.png");
-    await p.keyboard.press("Escape");
-    assert.equal(await p.locator(".cd-news-wrap").count(), 0);
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-  const b2 = await chromium.launch();
-  try {
-    const { p, errors } = await site(b2, { W: 390, H: 560 });
-    await p.evaluate(() => document.querySelector("#cdSideNew") && document.querySelector("#cdSideNew").click());
-    await p.waitForSelector("#cdNlIn");
-    await p.fill("#cdNlIn", "/changelog");
-    await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector(".cd-news-ver");
-    const c = card(p), box = await c.boundingBox();
-    assert.ok(box.x >= 15 && box.x + box.width <= 390 - 15, "inside a narrow window: " + JSON.stringify(box));
-    assert.ok(box.y >= 15 && box.y + box.height <= 560 - 15, "inside a short window: " + JSON.stringify(box));
-    const sc = await c.locator(".cd-news-body").evaluate((el) => [el.scrollHeight > el.clientHeight, getComputedStyle(el).overflowY]);
-    assert.deepEqual(sc, [true, "auto"], "the list scrolls inside the card");
-    assert.ok(await c.locator(".cd-news-ok").isVisible(), "Got it stays in view");
-    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
-    await shot(p, "whatsnew-narrow.png");
-    assert.deepEqual(errors, []);
-  } finally { await b2.close(); }
-});
-
-test("WNP5 /changelog in a chat opens All updates with no AI turn, and is in the / list and /help", skip, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { p, errors } = await site(browser, { news: { pending: null } });
-    await p.click('.gf-item[data-chat="local-hk1"]');
-    await p.waitForSelector("#cdIn");
-    await p.waitForTimeout(800);
-    assert.equal(await p.locator(".cd-news-wrap").count(), 0, "no card when the app has nothing pending");
-    assert.equal(await p.evaluate(() => window.__shown), 0);
-    await p.fill("#cdIn", "/chang");
-    assert.ok((await p.locator(".cd-slash").innerText()).includes("/changelog"), "in the / list");
-    await p.fill("#cdIn", "/changelog");
-    await p.press("#cdIn", "Enter");
-    await p.waitForSelector(".cd-news-ver");
-    assert.equal(await txt(card(p).locator(".cd-news-t")), "All updates");
-    assert.equal((await p.evaluate(() => window.__calls)).filter(([, path]) => path === "/turn").length, 0, "no turn");
-    await p.keyboard.press("Escape");
+    await p.fill("#cdIn", "/c");
+    await p.waitForSelector(".cd-slash");
+    const list = await p.locator(".cd-slash").innerText();
+    assert.ok(list.includes("/clear"), "the / list shows");
+    assert.ok(!list.includes("/changelog") && !list.includes("release-notes"), "no /changelog in the / list");
     await p.fill("#cdIn", "/help");
     await p.press("#cdIn", "Enter");
     await p.waitForSelector(".cd-help-wrap");
-    assert.ok(await p.locator('.cd-help-wrap [data-help-cmd="/changelog"]').count(), "listed in /help");
+    assert.equal(await p.locator('.cd-help-wrap [data-help-cmd="/changelog"]').count(), 0, "not in /help");
+    assert.ok(await p.locator('.cd-help-wrap [data-help-cmd="/clear"]').count(), "/help lists commands");
+    assert.equal(await p.evaluate(() => window.__all), 0, "the page never asks for the notes");
+    assert.equal(await p.locator(".cd-news-wrap").count(), 0);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

@@ -1,6 +1,6 @@
 // SIGN-IN IN THE VOICE VIEW (owner, 2026-12-19: "the sign in will be through the voice, not through Coder"; voice first,
 // stage 2). Signed out, the voice view shows one dark card over the desktop: Google, GitHub, or an email and then the 6-digit
-// code we email. Once in, the card goes, the voice greets the person once, and Coder opens signed in with the same session.
+// code we email. Once in, the card goes (the voice says nothing: no greeting since 2026-12-20), and Coder opens signed in with the same session.
 // The rules with no screen, loaded twice: by the main process and the tests (require), and by the voice overlay (voice.html,
 // as a plain script: window.VoiceSignin). The card itself is voice-card.js; the session is account.js (main process).
 (function (root, factory) {
@@ -86,13 +86,8 @@
     const w = String(name == null ? "" : name).trim().split(/\s+/)[0] || "";
     return w.length <= 40 && !/[@<>{}]/.test(w) ? w : "";
   }
-  /** The voice's one greeting after signing in (owner's words): by first name when known. */
-  function greeting(first) {
-    const f = firstName(first);
-    return (f ? "Hi " + f + ", you're in." : "Hi, you're in.") + " What are we working on today?";
-  }
 
   /** "Lost your phone? Contact us": the same contact as the Privacy page. */
   const CONTACT_PATH = "privacy#contact";
-  return { CONTACT_PATH, CODE_LEN, PROVIDERS, PROVIDER_NAMES, cleanEmail, plainSigninError, digitsOf, fillBoxes, codeOf, STEPS, next, firstName, greeting };
+  return { CONTACT_PATH, CODE_LEN, PROVIDERS, PROVIDER_NAMES, cleanEmail, plainSigninError, digitsOf, fillBoxes, codeOf, STEPS, next, firstName };
 });

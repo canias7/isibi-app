@@ -12,7 +12,6 @@ contextBridge.exposeInMainWorld("voiceApp", {
   token: (history, resume) => ipcRenderer.invoke("voice:token", { history: Array.isArray(history) ? history.slice(-200) : [], resume: resume === true }),
   // (words: the person's own words since the voice last sent to the chat, with send_to_chat and start_chat; 2026-12-19.)
   tool: (name, args, heardAt, words) => ipcRenderer.invoke("voice:tool", { name: String(name || ""), args: typeof args === "string" ? args : JSON.stringify(args || {}), heardAt: Number(heardAt) || 0, ...(words ? { words: String(words).slice(0, 2100) } : {}) }),
-  tts: (text) => ipcRenderer.invoke("voice:tts", { text: String(text || "").slice(0, 600) }),
   sample: (voice) => ipcRenderer.invoke("voice:sample", { voice: String(voice || "") }),
   setPick: (o) => ipcRenderer.invoke("voice:setPick", o && typeof o === "object" ? { ...o } : {}),
   chats: () => ipcRenderer.invoke("voice:chats"),
@@ -63,7 +62,7 @@ contextBridge.exposeInMainWorld("voiceApp", {
   // (What's new in Go Farther, 2026-12-20: opened by itself once, Got it, See all updates.)
   newsOpened: () => ipcRenderer.invoke("voice:newsOpened"),
   newsSeen: () => ipcRenderer.invoke("voice:newsSeen"),
-  newsAll: () => ipcRenderer.send("voice:newsAll"),
+  newsAll: () => ipcRenderer.invoke("voice:newsAll"),
   // (SIGN-IN IN THE VOICE VIEW, stage 2 2026-12-19: the card's steps, done by the main process, account.js; never a token here.)
   account: {
     sendCode: (email) => ipcRenderer.invoke("account:sendCode", { email: String(email || "").slice(0, 300) }),

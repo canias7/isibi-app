@@ -72,6 +72,8 @@
     coder: { state: "open", glow: "", logo: null, rect: null }, update: { state: "none" },
     // (What's new in Go Farther after the app updated, 2026-12-20: { version, fixed, new, auto } while unseen, else null.)
     news: null,
+    // (All updates in that box, 2026-12-20: { version, versions, open: { <version>: true } } while shown, else null.)
+    allUpd: null,
     // (The app's sign-in, stage 2 2026-12-19: signed out, the sign-in card shows and nothing listens or connects.)
     account: { signedIn: true },
     // (The panels' deeper levels (2026-12-19): the tab open a level below S.sub, the + list of apps, the microphone's state.)
@@ -97,7 +99,8 @@
     if (id === "mode") return '<div class="pop" role="menu">' + ["manual", "plan", "auto"].filter((x) => x !== "auto" || !S.pick.autoOff).map((x) => it("data-mode", x, MODE_NAME[x], x === S.pick.mode)).join("") + "</div>";
     return "";
   }
-  const screenTools = () => Array.isArray(S.tools) && S.tools.some((t) => t && (t.name === "type2" || t === "type2"));
+  // (Screen control is on when the voice has the screen Model's full set: with it off only do_on_screen stays, to say why.)
+  const screenTools = () => Array.isArray(S.tools) && S.tools.some((t) => t && (t.name === "stop_screen_task" || t === "stop_screen_task"));
   /** The right side's words fit, or the Screen control button shows its icon alone. */
   // THE MENU ON THE LEFT (owner-approved mockup A, 2026-12-19; rearranged by the owner the same day): a column of icons that
   // can be dragged anywhere. Top to bottom: the eye (hides every control but itself while the talk goes on), Voice (the
@@ -142,15 +145,34 @@
   /** WHAT'S NEW IN GO FARTHER (owner, 2026-12-20: "the release notes gotta go in the control center not coder"): after the app
    *  updated, its notes are unseen until Got it. Meanwhile the update icon shows (with its dot) even with no update pending,
    *  and its panel has a "What's new ›" tab whose box opens beside it: the title, the Fixed and New lists in a box that scrolls
-   *  and fits above the bottom controls and clear of Coder's window (fitPanel), See all updates (GitHub's releases page in the
-   *  browser) and Got it. The box opens by itself once after the update (autoNews). */
+   *  and fits above the bottom controls and clear of Coder's window (fitPanel), See all updates and Got it. The box opens by
+   *  itself once after the update (autoNews).
+   *  ALL UPDATES (owner-approved mock-up, 2026-12-20; nothing opens in the browser): See all updates turns the same box into
+   *  "‹ Back to what's new", "All updates", then every version the app carries, newest first (whats-new.js all()), in a list
+   *  that scrolls: this version open with its "this version" tag and its New and Fixed lists, older ones folded rows that open
+   *  and close on a click (› folded, ⌄ open). Done closes the box (still unseen until Got it); Back returns to the short box. */
   const hasNews = () => !!S.news && typeof S.news.version === "string" && !!((S.news.fixed || []).length || (S.news.new || []).length);
   const showUpd = () => hasUpdate() || hasNews();
   const NEWS_TITLE = (v) => "What\u2019s new in Go Farther " + v;
   function newsTab() {
     return '<div class="tab rw' + (S.sub === "news" ? " on" : "") + '" role="menuitem" aria-haspopup="true" aria-expanded="' + (S.sub === "news") + '" data-sub="news"' + (S.sub === "news" ? " data-anchor" : "") + '><span class="nm">What\u2019s new</span><span class="v">' + esc(S.news.version) + "</span>" + GT + "</div>";
   }
+  function allBox() {
+    const a = S.allUpd, cur = a.version;
+    const sec = (t, l) => Array.isArray(l) && l.length ? '<div class="nh">' + t + "</div><ul>" + l.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "";
+    const rows = a.versions.map((v) => {
+      const open = !!a.open[v.version];
+      return '<div class="uv' + (open ? " o" : "") + '" data-ver-row="' + esc(v.version) + '"><button type="button" class="avh" data-ver="' + esc(v.version) + '" aria-expanded="' + open + '"><span class="avn">' + esc(v.version) +
+        (v.version === cur ? '<i class="tag">this version</i>' : "") + '</span><b aria-hidden="true">' + (open ? "\u2304" : "\u203a") + "</b></button>" +
+        (open ? '<div class="avb">' + sec("New", v.new) + sec("Fixed", v.fixed) + "</div>" : "") + "</div>";
+    }).join("");
+    return '<div class="rp sub fbox news all" data-panel="news" data-lv="2" data-up data-dy="-6" role="dialog" aria-label="All updates">' +
+      '<button type="button" class="bk" data-news-back>\u2039 Back to what\u2019s new</button><div class="dt">All updates</div><div class="dx">Every version of Go Farther, newest first.</div>' +
+      '<div class="nb aul" data-fit data-keep="aul">' + (rows || '<div class="none">No update notes yet.</div>') + "</div>" +
+      '<button type="button" class="bt" data-news-done>Done</button></div>';
+  }
   function newsBox() {
+    if (S.allUpd) return allBox();
     const n = S.news;
     const sec = (t, l) => Array.isArray(l) && l.length ? '<div class="nh">' + t + "</div><ul>" + l.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "";
     return '<div class="rp sub fbox news" data-panel="news" data-lv="2" data-up data-dy="-6" role="dialog" aria-label="' + esc(NEWS_TITLE(n.version)) + '">' +
@@ -184,6 +206,7 @@
   const SUB_NAME = { voice: "Voice", speed: "Speed", volume: "Volume" };
   function railPanel(vm) {
     const id = S.pin || S.hov;
+    if (id !== "update" || S.sub !== "news" || !hasNews()) S.allUpd = null; // (All updates closed: the next opening is the short box)
     if (!RAIL_PANELS.has(id) || S.hide) return "";
     if (id === "update") return showUpd() ? updatePanel() : "";
     if (id === "screen" || id === "profile" || id === "settings") return Panels.panel(id);
@@ -399,12 +422,12 @@
   }
   // THE MIDDLE KEPT CLEAR OF CODER'S WINDOW (owner-approved fix, 2026-12-20): Coder's window is a separate window above the voice
   // view, so whatever of the view's middle lies under it can't be read (the transcript's right side, the person's lines). While
-  // it shows, the transcript and the greeting move left (then narrow, and wrap) to end before it; "Talking in", its menu and the
+  // it shows, the transcript moves left (then narrow, and wrap) to end before it; "Talking in", its menu and the
   // needs-you line move left of it when it sits on them (placeTop). Coder hidden (–) or off (✕): everything back in its place.
   const coderRect = () => { const c = S.coder || {}; return c.state === "open" && c.rect && c.rect.width > 0 && c.rect.height > 0 ? c.rect : null; };
   function clearCoder() {
     const r = coderRect();
-    for (const id of ["tx", "greet"]) {
+    for (const id of ["tx"]) {
       const el = $(id); if (!el) continue;
       el.style.left = ""; el.style.width = ""; el.style.maxWidth = "";
       if (!r || el.hidden || getComputedStyle(el).display === "none") continue;
@@ -789,12 +812,13 @@
     if (/^conversation\.item\.input_audio_transcription\.(completed|done)$/.test(t) && m.transcript) { S.heardAt = Date.now(); remember("person", m.transcript); return; }
     if (t === "response.function_call_arguments.done") {
       S.calls++; S.callsInResponse = true;
-      // (stop_updates is the overlay's own: no more progress lines for this task.)
+      // (stop_updates is the overlay's own: no more progress lines for this task. With a chat it goes to the app: that chat's
+      //  "needs you" stays quiet. 2026-12-20.)
       // (THE PERSON'S OWN WORDS, 2026-12-19: with send_to_chat and start_chat, what the person said in this chat since the voice
       //  last sent to it, so Coder sees their words as well as the voice's message; L.personWords, L.addPersonWords.)
       const sendsTo = SENDS.has(m.name) ? String(S.target.chat || "") : null;
       const words = sendsTo != null ? L.personWords(S.history, { chat: sendsTo, since: Math.max(S.sentAt[sendsTo] || 0, S.openedAt || 0) }) : "";
-      const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}"), S.heardAt || 0, words).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
+      const out = m.name === "stop_updates" && L.quietOnly(m.arguments) ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}"), S.heardAt || 0, words).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
       if (sendsTo != null && !/"error"\s*:/.test(String(out))) S.sentAt[sendsTo] = Date.now();
       remember("tool", m.name + " " + String(out).slice(0, 160));
       // (WAITING ON ITS OWN QUESTION: the answer tool ends the wait; a result that asks the person (ask, needs) starts it.)
@@ -1068,15 +1092,28 @@
     if (el.closest("[data-quit]")) { if (app && app.quit) app.quit(); return; }
     if (el.closest("#clogo")) return; // (Coder's logo: its press and release do it, below)
     if (el.closest("[data-upd]")) { if (app) app.updateInstall().then((u) => { if (u && u.state) { S.update = u; drawRail(); } }).catch(() => {}); return; }
-    // (What's new: Got it marks it seen, the tab and the dot go (the icon too, with no update pending); See all updates opens
-    //  the releases page in the browser and keeps the box.)
+    // (What's new: Got it marks it seen, the tab and the dot go (the icon too, with no update pending).)
     if (el.closest("[data-news-ok]")) {
       e.stopPropagation(); S.news = null; S.sub = "";
       if (!hasUpdate()) { S.pin = ""; S.hov = ""; }
       if (app && app.newsSeen) app.newsSeen().catch(() => {});
       drawControls(); return;
     }
-    if (el.closest("[data-news-all]")) { e.stopPropagation(); if (app && app.newsAll) app.newsAll(); return; }
+    // (All updates: See all updates asks the app for every version's notes and turns the box into the list, this version open;
+    //  a version's row opens or closes it; Back returns to the short box; Done closes the box.)
+    if (el.closest("[data-news-all]")) {
+      e.stopPropagation();
+      const r = app && app.newsAll ? await Promise.resolve(app.newsAll()).catch(() => null) : null;
+      if (!hasNews() || S.sub !== "news") return;
+      const vs = r && Array.isArray(r.versions) ? r.versions.filter((v) => v && typeof v.version === "string") : [];
+      const cur = r && typeof r.version === "string" ? r.version : S.news.version;
+      S.allUpd = { version: cur, versions: vs, open: { [cur]: true } };
+      drawControls(); return;
+    }
+    if (el.closest("[data-news-back]")) { e.stopPropagation(); S.allUpd = null; drawControls(); return; }
+    if (el.closest("[data-news-done]")) { e.stopPropagation(); S.allUpd = null; S.sub = ""; drawControls(); return; }
+    const ver = el.closest("[data-ver]");
+    if (ver && S.allUpd) { e.stopPropagation(); const v = ver.getAttribute("data-ver"); S.allUpd.open = { ...S.allUpd.open, [v]: !S.allUpd.open[v] }; drawControls(); return; }
     // (A click inside Screen control's or Profile's panel shown by pointing keeps it, so a switch, the + list or a field stays
     //  while the mouse goes elsewhere; the Voice panel's choices leave it as it was.)
     if (el.closest("#rail .rp") && (S.hov === "screen" || S.hov === "profile" || S.hov === "settings") && !S.pin) { S.pin = S.hov; S.hov = ""; }
@@ -1192,7 +1229,7 @@
     if (window.VoiceCard) { if (out) window.VoiceCard.show(S.account); else window.VoiceCard.hide(); }
   }
   /** The app signed in or out (or the browser's sign-in didn't finish: `error`). Signed in, the card goes, the microphone
-   *  starts, and the voice greets the person once; signed out, the line hangs up, the microphone stops and the card shows. */
+   *  starts (the voice says nothing: no greeting, owner 2026-12-20); signed out, the line hangs up, the microphone stops and the card shows. */
   async function accountChanged(v) {
     if (!v || typeof v !== "object") return;
     const was = signedIn();
@@ -1201,32 +1238,19 @@
     if (v.error && !v.signedIn && window.VoiceCard) window.VoiceCard.failed(v.error);
     // (The account was deleted from Profile, 2026-12-19: the card comes back saying so.)
     if (v.deleted && !v.signedIn && window.VoiceCard && window.VoiceCard.note) window.VoiceCard.note("Your account was deleted.");
-    if (!v.signedIn && was) { hangUp(); stopAudio(); P.stop(); S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.coderBusy = false; greetHide(); drawControls(); return; }
+    if (!v.signedIn && was) { hangUp(); stopAudio(); P.stop(); S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.coderBusy = false; drawControls(); return; }
     if (v.signedIn && !was && S.open) {
       Panels.opened(); // (the new account's picture for the Profile icon)
       drawControls();
       autoNews();
-      if (v.greet) greet(v.greet);
       await startAudio();
       if (!S.open || !signedIn()) return;
       const waiting = app ? await app.reports().catch(() => []) : [];
       for (const r of waiting || []) report(r);
     }
   }
-  // THE ONE GREETING (owner, 2026-12-19): "Hi Chris, you're in. What are we working on today?", shown under the wave's line
-  // with the voice's name and said once with a short spoken line (xAI's text to speech, not a voice connection).
-  let greetTimer = null;
-  function greetHide() { clearTimeout(greetTimer); const g = $("greet"); if (g) { g.hidden = true; g.classList.remove("fade"); g.innerHTML = ""; } }
-  function greet(text) {
-    const g = $("greet"); if (!g) return;
-    g.innerHTML = "<small>" + esc(L.voiceName(S.settings.voice)) + "</small>" + esc(text);
-    g.hidden = false; g.classList.remove("fade");
-    clearCoder();
-    remember("ai", text);
-    clearTimeout(greetTimer);
-    greetTimer = setTimeout(() => { g.classList.add("fade"); greetTimer = setTimeout(greetHide, 700); }, 9000);
-    if (app && app.tts) app.tts(text).then((r) => playClip(r)).catch(() => false);
-  }
+  // (NO GREETING, owner 2026-12-20: "i dont want it". The voice said and showed "Hi Chris, you're in. What are we working on
+  //  today?" after signing in; now it says and shows nothing, and speaks only after the person talks.)
 
   makeWave();
   requestAnimationFrame(frame);

@@ -20,6 +20,42 @@ Coder's Settings no longer has the Theme row or the Dictation language row (the 
 addresses like /appearance still open Coder's Settings). Voice mode's own talking voice has no language setting in its
 connection today, so the language only changes dictation. Tests: coder/desktop/test/voice-settings-1220.test.mjs.
 
+## 2026-12-20: The voice only passes work on (your words: "so it should be do on screen and do on coder basically")
+
+The voice is now a middleman with two jobs. Code and files go to Coder, and it tells you how it went. Anything on the
+screen goes to the screen helper (the Grok 4.7 model that sees the screen), and it tells you how that went. The voice
+doesn't read files or click anything itself any more.
+
+- Tools went from 38 to 21. Gone: the voice's own file reads and git looks, and its 11 screen steps (look, click,
+  type, open an app and so on). The screen helper keeps all of its own steps. "Open the calculator" now goes to the
+  screen helper too.
+- Two pairs became one: "open Coder" and "open this chat" are one tool, and "stop updating me" and "stop telling me
+  about that chat" are one tool. They work as before.
+- With App access None, or on a computer screen control doesn't run on, the voice keeps only the screen helper's tool,
+  and it says why ("App access is set to None. You can change it in Screen control → App access.").
+- The voice's instructions went from 7,715 characters to 3,797, in plain words, with the same rules from the live
+  tests (it never speaks first, one chat at a time, yes and no for approvals, never says it's done before the report).
+- No greeting at sign-in any more (your words: "i dont want it"). After signing in, the voice used to say and show "Hi
+  Chris, you're in. What are we working on today?". Now it says and shows nothing; it talks only after you do.
+- Not deployed or built yet. Tests: `desktop/test/voicemiddle-1220.test.mjs`, and the older voice tests updated.
+
+## 2026-12-20: SSO for teams added to the future list
+
+- Owner asked what SSO is; it's a company's single login for all its apps. Noted in `docs/future-changes.md` for
+  when Go Farther is sold to teams. Nothing built.
+
+## 2026-12-20: "See all updates" stays in voice mode: All updates, no browser, no /changelog in Coder
+
+"See all updates" no longer opens GitHub in your browser. It turns the same dark box into "All updates", as in the mock-up
+you approved: a small "‹ Back to what's new" at the top, the title, "Every version of Go Farther, newest first.", then a
+list of every version the app carries (newest first) that scrolls inside the box. This version is open first with a green
+"this version" tag and its full New and Fixed lists; older versions are folded rows (version and ›) that open and close on a
+click (⌄ when open). A white "Done" closes the box (the notes stay unseen until Got it, as before). The box fits the screen
+at 1440x900 and 1280x720, above the bottom controls and clear of Coder's window; only the list scrolls, the header and Done
+keep their size. Coder's /changelog and /release-notes commands and its "All updates" card are gone: the release notes live
+only in voice mode now. Tests: coder/desktop/test/whatsnew-voice-1220.test.mjs (WV-7 to WV-9 new), the updated whats-new,
+route and Coder page tests.
+
 ## 2026-12-20: What's new moved to voice mode (your words: "the release notes gotta go in the control center not coder")
 
 After an update, the release notes no longer show as the white box inside Coder. They show in voice mode instead, like the

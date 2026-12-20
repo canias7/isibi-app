@@ -27,7 +27,7 @@ async function open(b, patch = {}) {
   await p.addInitScript(fakes);
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await p.waitForFunction(() => !!window.VoiceOverlay);
-  await p.evaluate(([pick, patch]) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Tabs test" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1.5, volume: 80 }, ...patch }), [PICK, patch]);
+  await p.evaluate(([pick, patch]) => window.VoiceOverlay.show({ tools: [{ name: "stop_screen_task" }], pick, target: { chat: "c1", title: "Tabs test" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1.5, volume: 80 }, ...patch }), [PICK, patch]);
   return p;
 }
 const panel = (p) => p.evaluate(() => { const e = document.querySelector(".rp.rs"); return e ? e.dataset.panel : null; });

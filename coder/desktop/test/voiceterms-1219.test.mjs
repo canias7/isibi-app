@@ -118,7 +118,7 @@ test("KT-files the open chat's folder gives its top-level names and recently cha
   assert.deepEqual(T.folderFiles(join(d, "nope")), []);
 });
 
-test("KT-main the app learns titles, folders, files, computer control's apps and the transcript, and sends them on connect and switch", () => {
+test("KT-main the app learns titles, folders, files, App access's apps and the transcript, and sends them on connect and switch", () => {
   const m = read("main.js");
   assert.match(m, /VTR\.makeTermStore\(path\.join\(app\.getPath\("userData"\), "voice-terms\.json"\)\)/);
   assert.match(m, /st\.seen\(voiceChats\.map\(\(c\) => c\.title\), "chat"\)/);
@@ -130,11 +130,9 @@ test("KT-main the app learns titles, folders, files, computer control's apps and
   assert.match(m, /alert: voiceAlert\(\), terms: voiceTerms\(\), note: voiceNote/);
   assert.match(m, /resume: o\.resume === true \}\), terms: voiceTerms\(\) \}/);
   assert.match(m, /VL\.switchUpdate\(\{ target: voiceTarget, pick, context: voiceContext\(null, \{ resume: true \}\), terms: voiceTerms\(\) \}\)/);
-  // Apps computer control opened, by the voice and by a chat.
-  assert.match(m, /voiceHeardAt = Number\(o && o\.heardAt\) \|\| 0; voiceAppUsed\(String\(o\.name \|\| ""\), voiceArgs\(o\.args\)\);/);
-  // (Changed 2026-12-19: only the voice uses the screen. A chat's step is refused in main.js computerForChat, so an app is
-  //  learned only from the voice's own steps, above.)
-  assert.doesNotMatch(m, /if \(op === "act"\) voiceAppUsed\(a\.name, a\.args\);/);
+  // (Changed 2026-12-20: the voice opens no app itself (the screen Model does, through do_on_screen), so apps are learned from
+  //  App access's list above; nothing is learned from a tool call's arguments.)
+  assert.doesNotMatch(m, /voiceAppUsed/);
   assert.ok(JSON.parse(read("package.json")).build.files.includes("voice-terms.js"), "packaged");
   // The keyterms reach xAI in the session.update and the switch update.
   const terms = T.makeTermStore(join(tmp(), "v.json")); terms.message("No, I said cherries.");
@@ -165,7 +163,7 @@ test("EW-logic the person's words since the last send, cut at 2000 characters; l
 
 test("EW-tools send_to_chat and start_chat carry the person's words to the page; not when the same; other tools never", async () => {
   const got = [];
-  const tools = VT.makeVoiceTools({ page: async (op, a) => { got.push([op, a]); return op === "start" ? { ok: true, chat: "c9" } : { ok: true }; }, looks: {}, target: () => "c1" });
+  const tools = VT.makeVoiceTools({ page: async (op, a) => { got.push([op, a]); return op === "start" ? { ok: true, chat: "c9" } : { ok: true }; }, target: () => "c1" });
   await tools.run("send_to_chat", JSON.stringify({ text: "Make the header blue" }), { words: "make the top bar blue like the logo" });
   assert.equal(got[0][0], "send");
   assert.equal(got[0][1].text, "Make the header blue\n\n(The person's own words, as heard: make the top bar blue like the logo)");
@@ -176,7 +174,7 @@ test("EW-tools send_to_chat and start_chat carry the person's words to the page;
   assert.equal(got[2][1].text, "Make the header blue");
   await tools.run("rename_chat2", JSON.stringify({ title: "Blue" }), { words: "call it blue" });
   assert.equal(got[3][1].title, "Blue"); assert.ok(!("text" in got[3][1]));
-  const t2 = VT.makeVoiceTools({ page: async (op, a) => { got.push([op, a]); return { ok: true, chat: "c9" }; }, looks: {}, target: () => "" });
+  const t2 = VT.makeVoiceTools({ page: async (op, a) => { got.push([op, a]); return { ok: true, chat: "c9" }; }, target: () => "" });
   await t2.run("start_chat", JSON.stringify({ request: "Start a todo app" }), { words: "start a to-do app in React" });
   assert.match(got.at(-1)[1].request, /^Start a todo app\n\n\(The person's own words, as heard: start a to-do app in React\)$/);
   // main passes the overlay's words on; the preload carries them; the overlay sends them with these two tools only.

@@ -47,8 +47,9 @@ test("VNO-1 the retell's guidance is only in the instructions, marked; the item 
 });
 
 test("VNO-2 the rules: never say bracketed or marked text aloud; only the result in the person's terms", () => {
-  assert.match(L.INSTRUCTIONS, /Never say aloud any text in brackets, or anything marked as a note, instruction, report or status \(INSTRUCTION, CODER'S REPORT, STATUS, END OF \.\.\.\): those are for you only\. Say only the result, in the person's terms, like "Done, to do\.txt has call mom\."/);
-  assert.match(L.instructionsFor({}), /Never say aloud any text in brackets/);
+  // (2026-12-20: shortened with the rest of the instructions.)
+  assert.match(L.INSTRUCTIONS, /Never say aloud text in brackets or anything marked as a note, instruction, report or status \(INSTRUCTION, CODER'S REPORT, STATUS, END OF \.\.\.\)\./);
+  assert.match(L.instructionsFor({}), /Never say aloud text in brackets/);
 });
 
 test("VNO-3 the guard: our instruction phrases in the voice's own words are found; plain results are not", () => {
@@ -60,7 +61,7 @@ test("VNO-3 the guard: our instruction phrases in the voice's own words are foun
 
 test("VNO-4 start_chat's answer has where; the rules tie \"a new scratch folder\" to scratch: true", async () => {
   let reply = { ok: true, chat: "c9", title: "Create a file", folder: "2026-12-20-4e7a28f8", model: "Grok 4.7", effort: "Medium", mode: "manual" };
-  const tools = T.makeVoiceTools({ page: async () => reply, looks: {}, target: () => "" });
+  const tools = T.makeVoiceTools({ page: async () => reply, target: () => "" });
   // (The live test's case: the last trusted folder reused, no scratch flag.)
   let r = JSON.parse(await tools.run("start_chat", { request: "Create to do.txt" }));
   assert.equal(r.where, "the folder 2026-12-20-4e7a28f8");
@@ -74,7 +75,7 @@ test("VNO-4 start_chat's answer has where; the rules tie \"a new scratch folder\
   assert.equal(T.whereWords({ folder: "C:\\Users\\me\\proj\\" }), "the folder proj");
   assert.equal(T.whereWords({}), "");
   // The rules and the tool's description.
-  assert.match(L.INSTRUCTIONS, /Say "a new scratch folder" only when the answer has scratch: true; otherwise it is an existing folder: name it by where or its last part \("in the folder 2026-12-20"\), never call it new or scratch\./);
+  assert.match(L.INSTRUCTIONS, /start_chat's answer has where: say "a new scratch folder" only when it has scratch: true; otherwise name the folder by where, never as new\./);
   assert.doesNotMatch(L.INSTRUCTIONS, /When start_chat's answer has scratch: true, no folder was picked/, "the old unconditional line is gone");
   const start = T.TOOL_DEFS.find((d) => d.name === "start_chat");
   assert.match(start.description, /The answer's where says where it works; it is a new scratch folder only when the answer has scratch: true\./);
@@ -86,12 +87,12 @@ test("VNO-4 start_chat's answer has where; the rules tie \"a new scratch folder\
 });
 
 test("VNO-5 New chat: the rules and descriptions say start_chat; send_to_chat there starts the chat, same answer with a note", async () => {
-  assert.match(L.INSTRUCTIONS, /While you are talking in New chat, the person's request always goes to start_chat, never send_to_chat; from then on you are talking in that chat\. send_to_chat is only for a chat that already exists/);
+  assert.match(L.INSTRUCTIONS, /While you are talking in New chat, the person's request always goes to start_chat \(with the mode, model or effort they said\), never send_to_chat; from then on you are talking in that chat\. send_to_chat is only for a chat that already exists/);
   const send = T.TOOL_DEFS.find((d) => d.name === "send_to_chat"), start = T.TOOL_DEFS.find((d) => d.name === "start_chat");
   assert.match(send.description, /^Only for a chat that already exists \(never while you are talking in New chat: use start_chat there\)\./);
   assert.match(start.description, /^While you are talking in New chat, ALWAYS use this for the person's request \(never send_to_chat\)/);
   const asked = [];
-  const tools = T.makeVoiceTools({ page: async (op, a) => { asked.push([op, a]); return op === "start" ? { ok: true, chat: "c9", title: "To do", folder: "2026-12-20-4e7a28f8" } : { ok: true }; }, looks: {}, target: () => "" });
+  const tools = T.makeVoiceTools({ page: async (op, a) => { asked.push([op, a]); return op === "start" ? { ok: true, chat: "c9", title: "To do", folder: "2026-12-20-4e7a28f8" } : { ok: true }; }, target: () => "" });
   const r = JSON.parse(await tools.run("send_to_chat", { text: "Create to do.txt with call mom" }, { words: "make a to do file that says call mom" }));
   assert.equal(asked.length, 1);
   assert.equal(asked[0][0], "start", "started, as start_chat does");
@@ -103,7 +104,7 @@ test("VNO-5 New chat: the rules and descriptions say start_chat; send_to_chat th
   assert.equal(r.error, undefined);
   // start_chat itself has no note; in a chat, send_to_chat sends as before.
   assert.equal(JSON.parse(await tools.run("start_chat", { request: "x" })).note, undefined);
-  const t2 = T.makeVoiceTools({ page: async (op, a) => { asked.push([op, a]); return { ok: true }; }, looks: {}, target: () => "c1" });
+  const t2 = T.makeVoiceTools({ page: async (op, a) => { asked.push([op, a]); return { ok: true }; }, target: () => "c1" });
   assert.deepEqual(JSON.parse(await t2.run("send_to_chat", { text: "go" })), { ok: true });
   assert.deepEqual(asked.at(-1), ["send", { text: "go", chat: "c1" }]);
 });

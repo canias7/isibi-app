@@ -114,10 +114,8 @@ test("WN9 the build bundles the notes, the repository's notes are well formed, a
   const n52 = loadNotes(NOTES_DIR).find((x) => x.version === "0.1.65");
   assert.ok(n52.fixed.length + n52.new.length >= 1 && n52.fixed.length + n52.new.length <= 6);
   for (const t of [...n52.fixed, ...n52.new]) assert.doesNotMatch(t, /Claude|Anthropic|\p{Extended_Pictographic}/u);
-  // (Since 2026-12-20 the page gets only all(), for /changelog: the box after an update is the voice view's,
+  // (Since 2026-12-20 the page gets nothing of them, no /changelog: What's new and All updates are the voice view's,
   //  whatsnew-voice-1220.test.mjs.)
-  const pre = read("preload.js");
-  assert.match(pre, /whatsNew: \{\n\s+all: \(\) => ipcRenderer\.invoke\("news:all"\),\n\s+\},/);
-  const main = read("main.js");
-  assert.match(main, /ipcMain\.handle\("news:all", allowed\(/);
+  assert.doesNotMatch(read("preload.js"), /whatsNew|news:all/);
+  assert.doesNotMatch(read("main.js"), /"news:all"/);
 });

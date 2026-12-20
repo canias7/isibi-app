@@ -106,13 +106,14 @@ test("VF-9 a plan waiting for approval is reported with the plan itself; a step 
 });
 
 test("VF-10 the voice says it can't change its own voice or speed (live test 2026-12-18: it promised to talk slower and didn't)", () => {
-  assert.match(read("voice-logic.js"), /You can't change your own voice, speed or volume: the person sets them in voice mode.s menu on the left of the screen\. If asked, say so in a sentence; never promise to talk slower, faster or in another voice\./);
+  // (2026-12-20: shortened with the rest of the instructions.)
+  assert.match(read("voice-logic.js"), /You can't change your own voice, speed or volume: the person sets them in voice mode.s menu; never promise to talk slower or faster\./);
 });
 
 test("VF-sent handing work to the chat is not doing it: the instructions say so, and the tool's answer carries no note that would stay in the talk (live tests 2026-12-18)", async () => {
   const T = require("../voice-tools.js");
   const L = require("../voice-logic.js");
-  const tools = T.makeVoiceTools({ page: async () => ({ ok: true }), looks: {}, target: () => "chat-1" });
+  const tools = T.makeVoiceTools({ page: async () => ({ ok: true }), target: () => "chat-1" });
   assert.deepEqual(JSON.parse(await tools.run("send_to_chat", { text: "Type hello in TextEdit." })), { ok: true });
   assert.match(L.INSTRUCTIONS, /Handing it over is not doing it/);
 });
