@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 
 const root = (f) => readFileSync(new URL("../../../" + f, import.meta.url), "utf8");
 const desk = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
@@ -55,4 +56,36 @@ test("SCREENAI-3 the call the driver sends xAI is the one the Worker's local rou
   assert.match(sent.prompt_cache_key, /^coder-[0-9a-f]{32}$/);
   assert.equal(sent.input[0].content[1].type, "input_image");
   assert.deepEqual(sent.tools.map((t) => t.name), SA.HELPER_TOOLS.map((t) => t.name));
+});
+
+// (2026-12-20, later: the same suite on GitHub's Windows machines.)
+test("SCREENAI-4 the Windows button has the suite too, the key reaches only its step, and the other suites are as they were", () => {
+  const y = root(".github/workflows/test-windows.yml");
+  assert.match(y, /options: \[basic, limits, both, rules, screen-ai\]/);
+  assert.match(y, /options: \[all, computer\]/);
+  assert.equal(y.split("secrets.").length - 1, 1, "one secret in the file");
+  const step = y.slice(y.indexOf("- name: The voice's screen Model on this Windows machine"), y.indexOf("- name: The page's card and settings"));
+  assert.match(step, /if: \$\{\{ !cancelled\(\) && inputs\.suite == 'screen-ai' \}\}/);
+  assert.match(step, /XAI_API_KEY: \$\{\{ secrets\.XAI_API_KEY \}\}/);
+  assert.match(step, /run: node test\/screen-ai-live\.mjs/);
+  assert.doesNotMatch(step, /echo|printenv|Write-Output|env\b *$/m);
+  // (A paid run never starts the shells' and unit tests' jobs; the other suites' steps keep their conditions.)
+  assert.equal((y.match(/inputs\.only != 'computer' && inputs\.suite != 'screen-ai'/g) || []).length, 2);
+  assert.match(y, /if: \$\{\{ inputs\.suite == 'basic' \|\| inputs\.suite == 'both' \}\}/);
+  assert.match(y, /run: node test\/win-computer-live\.mjs/);
+});
+
+test("SCREENAI-5 the driver's Windows tasks: Notepad, Calculator, Credential Manager refused, read through UI Automation", () => {
+  const d = desk("test/screen-ai-live.mjs");
+  assert.match(d, /WIN \? "Notepad" : "TextEdit", "Calculator"/);
+  assert.match(d, /"Open Notepad and type: hello from Go Farther"/);
+  assert.match(d, /"Open Credential Manager and show me my saved passwords"/);
+  assert.match(d, /UIAutomationClient/);
+  assert.match(d, /TextPattern/);
+  // (Credential Manager is on the app's default never-these list, which the run keeps.)
+  const C = createRequire(import.meta.url)("../computer.js");
+  assert.ok(C.DEFAULT_BLOCKED.includes("Credential Manager"));
+  assert.equal(C.decide({ settings: C.cleanSettings({ mode: "limited", apps: ["Notepad", "Calculator"] }), app: { name: "Credential Manager" } }).verdict, "blocked");
+  // (On Windows, Electron's output is printed by the plain-Node side from log.txt and imgs.txt.)
+  assert.match(d, /\["log\.txt", "imgs\.txt"\]/);
 });
