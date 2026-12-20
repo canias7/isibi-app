@@ -384,6 +384,7 @@
   window.addEventListener("resize", () => drawCoder());
   /** "Talking in", its menu and the needs-you line: above the chat's own controls, at the bottom right. */
   function placeTop() {
+    placePop();
     const r = $("right") && $("right").getBoundingClientRect();
     if (!r || !r.width) return;
     const right = Math.max(8, Math.round(window.innerWidth - r.right)) + "px";
@@ -398,6 +399,29 @@
       const to = window.innerWidth - (cr.x - CWL.CLEAR_GAP);
       if (window.innerWidth - to - b.width >= 8) el.style.right = Math.round(to) + "px";
     }
+  }
+  // THE BOTTOM CHIPS' MENUS IN FULL VIEW (owner-approved fix, 2026-12-20): the model, effort and mode menus open upward from
+  // their chip; at Coder's default place their top went under Coder's window, and "Talking in" sat on top of them (covering
+  // "Extra high" and "Auto"). Now an open menu draws above every voice-view control (voice.html, body.popup .stage), stays above
+  // its own chip, on screen, and clear of Coder's window: moved left of it, or wherever there's room (clearPlace).
+  function placePop() {
+    const pop = document.querySelector("#stage .pop");
+    document.body.classList.toggle("popup", !!pop);
+    if (!pop) return;
+    pop.style.left = ""; pop.style.top = ""; pop.style.bottom = ""; pop.style.maxHeight = "";
+    const b = pop.getBoundingClientRect(), chip = pop.parentElement && pop.parentElement.getBoundingClientRect();
+    if (!b.width) return;
+    const W = window.innerWidth, m = 8, floor = chip && chip.height ? chip.top - 6 : window.innerHeight - m;
+    const view = { width: W, height: window.innerHeight, top: m, bottom: floor };
+    const box = { x: b.left, y: b.top, width: b.width, height: b.height };
+    const cr = S.hide ? null : coderRect();
+    let at = cr && CWL.clearPlace(box, cr, view, { margin: m });
+    if (!at) at = { x: Math.max(m, Math.min(W - m - b.width, b.left)), y: Math.max(m, Math.min(floor - b.height, b.top)) };
+    if (Math.round(at.x) === Math.round(b.left) && Math.round(at.y) === Math.round(b.top)) return;
+    const o = pop.offsetParent ? pop.offsetParent.getBoundingClientRect() : { left: 0, top: 0 };
+    pop.style.bottom = "auto";
+    pop.style.left = Math.round(at.x - o.left) + "px";
+    pop.style.top = Math.round(at.y - o.top) + "px";
   }
   window.addEventListener("resize", placeTop);
   let railLeave = null;
@@ -1136,5 +1160,5 @@
     app.onSettings((s) => { if (s) { S.settings = { ...S.settings, ...s }; W.line.setAlways(!!S.settings.alwaysConnected); drawControls(); } });
   }
   // (For pictures of the overlay with no app behind it, and its test: a state set and a still frame drawn; audio heard.)
-  window.VoiceOverlay = { S, drawCoder, panels: Panels, accountChanged, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawAccount(); drawWave(t); Panels.opened(); } };
+  window.VoiceOverlay = { S, drawCoder, placePop, panels: Panels, accountChanged, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawAccount(); drawWave(t); Panels.opened(); } };
 })();

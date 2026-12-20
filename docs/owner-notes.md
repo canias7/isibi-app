@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Coder's mini window is the same screen as full size, and the voice view's effort and mode menus are no longer covered
+
+Two fixes you approved:
+- **The mini Coder is the same screen, just smaller** ("at 50% should be the same screen that when is 100, but like a mini
+  version of it"). At 50% the page is about 840 wide, and the chat's bar ran off the right ("Remote Control … Open in ▾" cut
+  off) with a sideways scrollbar at the bottom. Now, inside the desktop app's Coder window, from the narrowest window (768 page
+  pixels) up to full size: the same sidebar, the same bar items in the same places, the same chat and message box, no sideways
+  scrollbar. When room is short the chat's name gives way first ("Crea…"), then the bar's spacing, then a hair off the icons;
+  nothing is hidden. At the narrowest the sidebar used to switch to a strip of icons beside the list; it now stays the full-size
+  one. The website in a normal browser keeps its own narrow and phone layouts. (If you zoom Coder in with Ctrl + until the page
+  is narrower than 761, it still switches to the phone layout, as before.)
+- **The voice view's effort and mode menus are in full view.** The effort menu (Low, Medium, High, Extra high) and the mode menu
+  (Manual, Plan, Auto) opened under Coder's window, and the "Talking in" chip sat on top of "Extra high" and "Auto". Now an open
+  menu is drawn above everything in the voice view, stays on the screen and above its own chip, and moves left of Coder's window
+  when Coder sits where it would open.
+- Tests: `coder/test/mini-window-1220.test.mjs` (the desktop window at 768, 840, 1013 and 1440 wide: no sideways scroll, the
+  sidebar, the bar's items all inside and the same at every width; the new-chat screen; the website at 375 still the phone
+  layout) and `coder/desktop/test/voicepop-1220.test.mjs` (the two menus clear of Coder's window at its default place on three
+  screen sizes, every option on top, nothing covering it).
+
 ## 2026-12-20: Coder's small window shows Coder zoomed out, not the phone layout
 
 You approved ("50 is fine, that way when its working user can see it"). Coder's small window at the bottom right now shows the
