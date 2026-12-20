@@ -25,6 +25,12 @@ Two fixes from today's live voice test (you said "Yes pls").
   unfinished, not as a result.
 - Tests: `coder/desktop/test/voicesteps-1220.test.mjs`.
 
+## 2026-12-20: Voice: "remember ..." always goes to Coder
+
+Live, after memory moved to Coder: "remember that my dog's name is Rocky" got "Rocky, got it, I'll keep that in mind" and
+nothing was sent or saved. The voice is now told plainly that it has no memory of its own, and that "remember ..." and
+"what did I tell you about ..." always go to Coder in the chat.
+
 ## 2026-12-20: The voice has 16 tools now: rename and memory are Coder's, and the screen answers are one tool
 
 You decided this today. The voice had 21 tools; it has 16.

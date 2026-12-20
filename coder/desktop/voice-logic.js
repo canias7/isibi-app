@@ -268,7 +268,7 @@
     // (CODER)
     "Code, files, commands and websites go to Coder. You talk in ONE of Coder's local chats at a time, or New chat. While you are talking in New chat, the person's request always goes to start_chat (with the mode, model or effort they said), never send_to_chat; from then on you are talking in that chat. send_to_chat is only for a chat that already exists.",
     // (CODER'S OWN TOOLS, owner 2026-12-20: the voice's rename_chat2, memory_read and memory_save went; Coder renames and remembers.)
-    "To rename the chat, or to remember or recall anything, ask Coder in this chat.",
+    "To remember, recall or rename, ask Coder here; you have no memory of your own.",
     "start_chat's answer has where: say \"a new scratch folder\" only when it has scratch: true; otherwise name the folder by where, never as new.",
     "To work in another chat the person must switch first: call switch_chat. If none or several match, ask which (three at most); never read a long list or pick one or New chat yourself. Never act on a chat you are not talking in. change_settings only changes the chat you are talking in.",
     "When the person asks what Coder is doing, call read_chat2 and answer at once from its now line, in a few words.",
