@@ -32,6 +32,27 @@ is still working, gets no checker for the rest of its work (it keeps what it sta
 To try live: in the desktop app, a new chat in Auto in a folder with a couple of .txt files, ask "Use an Explore helper to
 show me every text file". The helper's command should show as checked (no question) and run.
 
+## 2026-12-20: More voice testing (tic-tac-toe by voice), 3 more fixes
+
+Tried by voice: start a chat in Plan, reject the plan with a change ("without the dark styling"), approve the new plan,
+"what is Coder doing?", refuse a step with an instruction ("call the file game.html instead"), refuse a server ("don't
+start a server, just finish"). All worked: game.html was made, light only, no server.
+
+Fixed:
+- Plans are now summed up in one or two short sentences (owner: "make it sum up plans in one or two sentences").
+- When Coder asked to run a command, the voice read the command out ("python3 -m http.server 8765"). It now asks by the
+  command's description ("serve game.html on port 8765") and says the exact command only if you ask.
+- "What is Coder doing?" said "step three of three" (it made up the "of three"). The line now says "3 steps so far".
+
+## 2026-12-20: Live check of the helper fix, and "Done" said too early
+
+Asked by voice in Plan: "use a helper in the background to read every text file here, then plan a small website". The
+helper ran (no question: in Plan it now gets the same automatic check), Coder woke up by itself when it was back and
+wrote the plan, and the voice read the plan out and asked to go ahead. No stuck chat.
+
+Fixed: when Coder answered "the helper is reading the files, then I'll plan it", the voice said "Done." It now says
+it's not done yet: a helper is still working and Coder goes on by itself when it's back.
+
 ## 2026-12-20: A helper's question after Coder answered no longer gets lost
 
 Found live today: a voice chat in Plan ("Plan a small website with a homepage, an about page and a contact page").

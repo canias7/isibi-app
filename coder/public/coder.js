@@ -14756,7 +14756,7 @@
     if (card) line = card.kind === 'plan' ? 'Coder is waiting for your OK on its plan' : 'Coder is waiting for your OK: ' + cut(card.what || card.tool || 'a step', 110);
     else if (running) {
       const s = steps[steps.length - 1];
-      line = s ? 'Coder is now: ' + vmStepLine(s) + ' (step ' + steps.length + ')' : 'Coder is now: thinking';
+      line = s ? 'Coder is now: ' + vmStepLine(s) + ' (' + steps.length + (steps.length === 1 ? ' step' : ' steps') + ' so far)' : 'Coder is now: thinking';
     } else if (Array.isArray(helpers) && helpers.length) line = 'Coder answered; ' + (helpers.length === 1 ? 'a helper is still working: ' + cut(helpers[0], 100) : helpers.length + ' helpers are still working');
     else if (i < 0 && !turn.length) line = 'Nothing has been asked in this chat yet';
     else if (turn.some((x) => x.type === 'stopped')) line = 'Coder was stopped';
@@ -15113,7 +15113,7 @@
     return evs.filter((e) => e && e.pid && (live || e.late || (held && e.agent)) && (e.type === 'permission' || e.type === 'question') && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
       if (e.type === 'question') return { pid: e.pid, kind: 'question', questions: askQuestions(e).map((q) => ({ text: q.text, header: q.header, multi: q.multi, options: q.options.map((o) => o.label) })) };
       let opts = []; try { opts = permOptions(e).map(([c, label]) => [c, String(label).replace(/<[^>]+>/g, '')]); } catch (er) { opts = [['yes', 'Yes'], ['no', 'No']]; }
-      return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', ...(e.agent ? { agent: String(e.agent).slice(0, 120) } : {}), what: String(e.tool === 'secret_scan' ? 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : rcCardWhat(e)).slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts };
+      return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', ...(e.agent ? { agent: String(e.agent).slice(0, 120) } : {}), ...(e.desc ? { desc: String(e.desc).slice(0, 300) } : {}), ...(Array.isArray(e.lines) && e.lines.length ? { cmd: e.lines.filter((x) => typeof x === 'string').join(' ').replace(/\s+/g, ' ').trim().slice(0, 400) } : {}), what: String(e.tool === 'secret_scan' ? 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : rcCardWhat(e)).slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts };
     });
   }
   /**
