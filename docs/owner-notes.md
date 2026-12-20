@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Merged to main, gofarther.dev deployed, desktop build 0.1.79 (your words: "ok yea do the build")
+
+Everything from 2026-12-18 to today (voice-first app, sign-in in the voice, two-factor, the safety features, the mini
+Coder window and every fix from today's live tests) is on main and live on gofarther.dev. Builds are numbered by the
+build run, so this desktop build is 0.1.79 (the planned "0.1.80" notes were folded into 0.1.79's notes, since 0.1.79 was
+never built). Built as a private test build first (not published).
+
 ## 2026-12-20: Screen control changes reach the voice during a call
 
 Found in the live test: during a call you switched App access from None to Full, and the voice still said "App access is
