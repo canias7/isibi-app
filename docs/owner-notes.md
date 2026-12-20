@@ -30,6 +30,12 @@ reaches – with the light ring, the next Tab □. In a browser, Light and Dark:
 once, inside the window; a label set later by any code becomes the page's own. 44 older test files now look for the new
 label in place of the system one.
 
+## 2026-12-20: Coder's window opens a little higher
+
+You asked for Coder's small window to sit a tiny bit higher. Its default place is now 300 pixels above the bottom of the
+screen (was 260), so there is more room above "Talking in" and the Grok, effort and mode chips. Tests updated
+(coderpos-1220, voicefirst-1219).
+
 ## 2026-12-20: Coder's window sits higher, clear of the voice view's bottom controls
 
 You approved: "the coder square should be up a little more, so the model effort dont collide". Coder's window now always

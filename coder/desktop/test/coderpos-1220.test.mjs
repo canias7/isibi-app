@@ -37,7 +37,7 @@ test("CP1 the default place at 1440x900, 1280x800, 1280x720 and 1920x1080: botto
   }
   // Without a `screen`, the work area is taken as the screen (as the tests and the overlay pass it).
   const d = CW.defaultBounds({ x: 0, y: 0, width: 1440, height: 900 });
-  assert.deepEqual(d, { x: 1440 - 24 - 420, y: 900 - 260 - 400, width: 420, height: 400 });
+  assert.deepEqual(d, { x: 1440 - 24 - 420, y: 900 - 300 - 400, width: 420, height: 400 });
 });
 
 test("CP2 a short screen: higher first, then shorter (never under the least height), before reaching the controls", () => {
