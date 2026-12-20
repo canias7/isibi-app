@@ -14,6 +14,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 Live, after memory moved to Coder: "remember that my dog's name is Rocky" got "Rocky, got it, I'll keep that in mind" and
 nothing was sent or saved. The voice is now told plainly that it has no memory of its own, and that "remember ..." and
 "what did I tell you about ..." always go to Coder in the chat.
+Then "rename this chat to Dog Notes" was sent as "Remember: rename the voice-notes notes" and Coder asked to delete a
+notes file (refused). The voice now sends a rename as "Rename this chat to ...", never as something about notes or files.
+Tested by voice: remember Rocky, then "what is my dog's name?" (Rocky); "who won the last Super Bowl?" (web search).
 
 ## 2026-12-20: The voice has 16 tools now: rename and memory are Coder's, and the screen answers are one tool
 
