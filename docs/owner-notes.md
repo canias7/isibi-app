@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Live check of the helper fix, and "Done" said too early
+
+Asked by voice in Plan: "use a helper in the background to read every text file here, then plan a small website". The
+helper ran (no question: in Plan it now gets the same automatic check), Coder woke up by itself when it was back and
+wrote the plan, and the voice read the plan out and asked to go ahead. No stuck chat.
+
+Fixed: when Coder answered "the helper is reading the files, then I'll plan it", the voice said "Done." It now says
+it's not done yet: a helper is still working and Coder goes on by itself when it's back.
+
 ## 2026-12-20: A helper's question after Coder answered no longer gets lost
 
 Found live today: a voice chat in Plan ("Plan a small website with a homepage, an about page and a contact page").

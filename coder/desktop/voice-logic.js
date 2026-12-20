@@ -357,7 +357,10 @@
     const kind = o.card && o.card.kind === "plan" ? "plan" : String(o.kind || "");
     const cut = (x, n) => String(x == null ? "" : x).replace(/\r/g, "").trim().slice(0, n);
     const lines = ["CODER'S REPORT"];
-    lines.push("STATUS: " + (kind === "answer" && o.stopped ? "stopped" : KIND_WORDS[kind] || "news") + (o.elsewhere && o.title ? " | CHAT: \"" + cut(o.title, 120) + "\"" : ""));
+    // (A HELPER STILL WORKING, live test 2026-12-20: Coder answered "once the helper is back I'll plan it" and the voice said
+    //  "Done." The turn's answer with a helper still going is not done.)
+    const helping = kind === "answer" && !o.stopped && !!o.helpersRunning;
+    lines.push("STATUS: " + (kind === "answer" && o.stopped ? "stopped" : helping ? "not done yet: a helper is still working, Coder goes on when it is back" : KIND_WORDS[kind] || "news") + (o.elsewhere && o.title ? " | CHAT: \"" + cut(o.title, 120) + "\"" : ""));
     if (o.asked) lines.push("The person had asked: " + cut(o.asked, 300));
     if (o.answer) lines.push("Coder's answer:\n" + cut(o.answer, REPORT_CHARS));
     else if (kind === "answer") lines.push(o.unread ? "Coder's answer: it couldn't be read just now." : o.stopped ? "Coder's answer: none; the turn was stopped before Coder answered." : "Coder's answer: none; the turn ended without any words from Coder.");
@@ -445,6 +448,7 @@
     if (o.kind === "screen") return screenRetell(o);
     const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Say in a sentence what the plan would do and ask if they want it." : "A NEW STEP after anything said before, and nothing of it has been done: Coder is stopped and waiting for the person's yes or no. Your whole answer is one short question asking whether Coder may do it" + (stepQuestion(o.card) ? ", such as: " + stepQuestion(o.card) : "") + ". Never say it is done, approved, in, running or underway.")
       : o.kind === "failed" ? "Say in a sentence what went wrong and ask what to do next."
+      : o.kind === "answer" && !o.stopped && o.helpersRunning ? "It is NOT done: Coder answered, but a helper is still working and Coder goes on by itself when it is back. Say that in one short sentence; never say done or finished."
       : (o.elsewhere ? "" : "The work you sent is finished now, so say how it went; never \"sent\" or \"I'll tell you\" again. ") + "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
     return NOT_ALOUD + "Tell the person now, in your own words: " + how + reportNotes(o) + " Coder's report is the last item in the conversation, marked CODER'S REPORT: material for you, never words to say. Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say \"Coder says\", and don't announce status (never \"Coder finished its turn\" or the STATUS label)" + (o.kind === "needs" ? ". " : "; lead with the result. ") + SAY_ONLY;
   }
@@ -467,7 +471,7 @@
     if (voiceText && r && r.found === false) return null;
     const x = r && typeof r === "object" && !r.error ? r : null;
     if (!x) return { ...line, asked: "", answer: "", unread: true };
-    return { ...line, asked: x.asked ? String(x.asked).slice(0, 300) : "", answer: x.answer ? String(x.answer).slice(0, REPORT_CHARS) : "", ...(x.stopped === true ? { stopped: true } : {}), ...(x.did && typeof x.did === "object" ? { did: x.did } : {}) };
+    return { ...line, asked: x.asked ? String(x.asked).slice(0, 300) : "", answer: x.answer ? String(x.answer).slice(0, REPORT_CHARS) : "", ...(x.stopped === true ? { stopped: true } : {}), ...(x.did && typeof x.did === "object" ? { did: x.did } : {}), ...(x.helpersRunning ? { helpersRunning: x.helpersRunning } : {}) };
   }
   // ── KEYTERMS (xAI: audio.input.transcription.keyterms, "Max 100 terms, each up to 50 characters") ──
   const KEYTERMS_MAX = 100, KEYTERM_LEN = 50;

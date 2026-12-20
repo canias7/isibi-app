@@ -55,3 +55,17 @@ test("LF5: a plan file is \"the plan\" in progress lines and the now line, never
   const js = fs.readFileSync(path.join(here, "..", "..", "public", "coder.js"), "utf8");
   assert.match(js, /const file = plan \? 'the plan' : label\.replace/);
 });
+
+test("LF6: Coder's answer while a helper still works is reported as not done", () => {
+  const line = { chat: "c1", kind: "answer", title: "Site" };
+  const r = L.ownReport(line, { asked: "plan a site", answer: "Once the helper is back I'll write the plan.", helpersRunning: [{ agent: "Read the text files" }] });
+  assert.ok(r.helpersRunning);
+  const block = L.retellItem(r).item.content[0].text;
+  assert.match(block, /STATUS: not done yet: a helper is still working/);
+  assert.match(L.retell(r), /It is NOT done: Coder answered, but a helper is still working/);
+  assert.doesNotMatch(L.retell(r), /The work you sent is finished now/);
+  // (no helper: unchanged)
+  const plain = L.ownReport(line, { asked: "x", answer: "Made it." });
+  assert.match(L.retellItem(plain).item.content[0].text, /STATUS: done/);
+  assert.match(L.retell(plain), /The work you sent is finished now/);
+});
