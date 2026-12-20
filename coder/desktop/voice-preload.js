@@ -84,4 +84,5 @@ contextBridge.exposeInMainWorld("voiceApp", {
   onTarget: on("voice:target"),
   onAlert: on("voice:alert"),
   onSettings: on("voice:settings"),
+  onScreenChanged: on("voice:screenChanged"),
 });

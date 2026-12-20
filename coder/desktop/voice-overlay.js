@@ -108,9 +108,29 @@
   const Panels = window.VoicePanels.make({ S, app, redraw: () => drawRail(), screenTools: () => screenTools(), modeChanged: (k) => modeChanged(k) });
   /** App access changed in the panel: the voice's tools read again (None has no screen tools), Screen control off with None. */
   function modeChanged(k) {
-    if (k === "none" && S.screen) { S.screen = false; if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, false) } }); }
+    if (k === "none" && S.screen) S.screen = false;
+    // (The menu shows it at once; the open line gets it with the debounced update below.)
     if (app) app.state().then((st) => { if (st && Array.isArray(st.tools)) { S.tools = st.tools; drawRail(); } }).catch(() => {});
+    screenChanged();
     drawRail();
+  }
+  // SCREEN SETTINGS CHANGED DURING A CALL (owner-approved, 2026-12-20, found live: App access None → Full, and the voice still
+  // said "App access is off on this computer"). The line's tools and instructions were set when it opened. Now any change
+  // (App access here or in Settings, the lists, the screen helper's model or effort, the permissions; main says so with
+  // voice:screenChanged) reads the tools again and, with a line open, sends one session.update with the fresh tools and
+  // instructions: no response.create, so the voice says nothing. Changes close together (SCREEN_REFRESH_MS) send one update.
+  let screenTimer = null;
+  function screenChanged() {
+    if (screenTimer) clearTimeout(screenTimer);
+    screenTimer = setTimeout(async () => {
+      screenTimer = null;
+      if (!S.open || !app) return;
+      const seq = openSeq;
+      const st = await app.state().catch(() => null);
+      if (seq !== openSeq || !S.open || !st || !Array.isArray(st.tools)) return;
+      S.tools = st.tools; drawRail();
+      if (W.ready) W.send(L.screenUpdate(S.tools, S.instr ? L.screenInstructions(S.instr, S.screen) : null));
+    }, L.SCREEN_REFRESH_MS);
   }
   /** Whether there is an update to show (the icon shows only then). */
   const hasUpdate = () => !!S.update && ["available", "downloading", "ready"].includes(S.update.state);
@@ -1170,6 +1190,7 @@
     if (app.onCoder) app.onCoder((c) => { if (c) { S.coder = c; drawCoder(); } });
     if (app.onAccount) app.onAccount((v) => { accountChanged(v); });
     if (app.onUpdate) app.onUpdate((u) => { if (u) { S.update = u; if (!hasUpdate() && (S.pin === "update" || S.hov === "update")) { S.pin = ""; S.hov = ""; } drawRail(); } });
+    if (app.onScreenChanged) app.onScreenChanged(() => screenChanged());
     app.onSettings((s) => { if (s) { S.settings = { ...S.settings, ...s }; W.line.setAlways(!!S.settings.alwaysConnected); drawControls(); } });
   }
   // (For pictures of the overlay with no app behind it, and its test: a state set and a still frame drawn; audio heard.)

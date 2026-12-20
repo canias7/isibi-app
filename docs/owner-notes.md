@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Screen control changes reach the voice during a call
+
+Found in the live test: during a call you switched App access from None to Full, and the voice still said "App access is
+off on this computer". The call kept the tools it started with until the next call.
+
+Now, whenever the screen settings change (App access None, Limited or Full, the app lists, the screen helper's model or
+effort, or a permission asked), the app tells the voice, and an open call gets the new tools and instructions right
+away. The voice says nothing about it. Quick changes close together (within 0.3 seconds) send one update. With no call
+open nothing is sent, and the next call starts with the new settings.
+
+Tests: `coder/desktop/test/voicescreen-1220.test.mjs` (a fake call: one update, no speaking, one update for quick
+changes, nothing with no call open). The rest of the desktop tests pass, apart from DK5 (the terminal pane), which fails
+on this test machine with or without this change.
+
 ## 2026-12-20: A hook test follows the new voice stop
 
 Test ID6 checked the exact line where the voice stops a chat; that line now also reports what Coder did before the stop

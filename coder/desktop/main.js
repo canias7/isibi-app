@@ -1175,7 +1175,7 @@ const screenAgent = () => screenAgentCtl || (screenAgentCtl = SA.makeScreenAgent
 }));
 // (Its model and effort, for the Model tab of Screen control's panel: read and saved by the voice view only.)
 ipcMain.handle("voice:screenHelper", voiceOnly(() => SA.screenSettingsView(screenSet().get())));
-ipcMain.handle("voice:setScreenHelper", voiceOnly((o) => { const r = screenSet().set({ ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) }); return { ...SA.screenSettingsView(r), ...(r.error ? { error: r.error } : {}) }; }));
+ipcMain.handle("voice:setScreenHelper", voiceOnly((o) => { const r = screenSet().set({ ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) }); voiceScreenChanged(); return { ...SA.screenSettingsView(r), ...(r.error ? { error: r.error } : {}) }; }));
 // (Quitting stops its task: a model call under way is cut off.)
 app.on("before-quit", () => {
   if (screenAgentCtl) screenAgentCtl.stop();
@@ -1221,7 +1221,10 @@ const macAccess = () => { try { return systemPreferences.isTrustedAccessibilityC
 const macScreen = () => { try { return systemPreferences.getMediaAccessStatus("screen"); } catch { return "unknown"; } };
 const compView = () => ({ ...compSet().get(), platform: process.platform, supported: process.platform === "darwin" || process.platform === "win32", ...(process.platform === "darwin" ? { access: macAccess(), screen: macScreen() } : {}) });
 ipcMain.handle("computer:settings", allowed(() => compView()));
-const compSave = (o) => { const s = compSet().set(o || {}); if (s.mode === "none" && screenAgentCtl) screenAgentCtl.stop(); if (s.mode === "none" && compCtl) { const h = compCtl.holder(); if (h) compCtl.stop(); } return compView(); };
+// (SCREEN SETTINGS CHANGED DURING A CALL, 2026-12-20: the voice is told, so an open line gets the fresh tools and instructions at
+//  once, without speaking; voice-overlay.js screenChanged. App access, the lists, the screen helper, the permissions.)
+const voiceScreenChanged = () => { if (voiceOpen) toVoice("voice:screenChanged", {}); };
+const compSave = (o) => { const s = compSet().set(o || {}); if (s.mode === "none" && screenAgentCtl) screenAgentCtl.stop(); if (s.mode === "none" && compCtl) { const h = compCtl.holder(); if (h) compCtl.stop(); } voiceScreenChanged(); return compView(); };
 ipcMain.handle("computer:save", allowed((o) => compSave(o)));
 // THE VOICE VIEW'S SCREEN CONTROL PANEL (2026-12-19; voice-preload.js): App access (None, Limited, Full; the apps; the blocked
 // apps), the computer's apps and their real icons (computer-apps.js). Only the voice overlay may ask (voiceOnly). A change made
@@ -1257,6 +1260,7 @@ ipcMain.handle("voice:computerOpenSettings", voiceOnly(async (o) => {
     if (which === "access" && !macAccess()) { try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* asked */ } }
     if (which === "mic") { try { await systemPreferences.askForMediaAccess("microphone"); } catch { /* asked */ } }
     shell.openExternal("x-apple.systempreferences:com.apple.preference.security?" + PERM_PANES[which]);
+    voiceScreenChanged();
     return true;
   }
   if (process.platform === "win32" && which === "mic") { shell.openExternal("ms-settings:privacy-microphone"); return true; }
@@ -1280,6 +1284,7 @@ async function compAskAccess() {
     try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* not here */ }
     try { await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } }); } catch { /* asked */ }
   }
+  voiceScreenChanged();
   return compView();
 }
 // (Asked first, 2026-12-18: the Mac lists an app under Screen Recording only once it has tried to record, so the button opened
@@ -1289,6 +1294,7 @@ ipcMain.handle("computer:openSettings", allowed(async (which) => {
   if (which === "screen") { if (macScreen() !== "granted") { try { await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } }); } catch { /* asked */ } } }
   else if (!macAccess()) { try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* asked */ } }
   shell.openExternal("x-apple.systempreferences:com.apple.preference.security?" + (which === "screen" ? "Privacy_ScreenCapture" : "Privacy_Accessibility"));
+  voiceScreenChanged();
   return true;
 }));
 app.on("will-quit", () => { try { if (compNative) compNative.stop(); compWatch(false); } catch { /* gone */ } });
