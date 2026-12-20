@@ -15,8 +15,12 @@
 .rp.ft .tab small{display:block;font-size:11px;font-weight:400;color:rgba(255,255,255,.5);margin-top:2px}
 .rp.ft .tab.dis{cursor:default}.rp.ft .tab.dis .nm{color:rgba(255,255,255,.45)}
 .rp.ft .hd{color:rgba(255,255,255,.6);font-size:11px;padding:2px 14px 0;text-shadow:0 1px 3px #000}
-.rp.ft .vl{display:flex;flex-direction:column;gap:8px;max-height:288px;overflow-y:auto;padding:0;scrollbar-width:none;-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%);mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%)}
-.rp.ft .vl::-webkit-scrollbar{display:none}
+/* The voice list (owner-approved fix, 2026-12-20): never taller than 288px, made shorter by fitPanel so it ends above the bottom
+   controls; it scrolls inside (the wheel too, never the page) with the sign-in card's thin dark scrollbar. */
+.rp.ft .vl{display:flex;flex-direction:column;gap:8px;max-height:288px;overflow-y:auto;overscroll-behavior:contain;padding:0;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent;-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%);mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%)}
+/* Any panel or box too tall for the room above the bottom controls (fitPanel) scrolls inside itself; its tabs keep their size. */
+.rp.fitscroll{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+.rp.fitscroll>*{flex-shrink:0}
 .rp.ft .tab .play{margin-left:auto}
 .rp.ft .tab.on .play{color:rgba(0,0,0,.55)}
 /* The switches: green on, as Settings' switches. */

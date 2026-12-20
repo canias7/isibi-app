@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Voice mode's panels always fit on the screen
+
+Two fixes you approved, found live at 1440x900 in the desktop app:
+- **The voice list is shorter and scrolls.** Voice › used to list about 24 voices all the way down over the Transcript and
+  microphone buttons and the wave. Now the list always ends a little above those controls and scrolls inside itself, with
+  the same thin dark scrollbar as the sign-in card. The mouse wheel scrolls the list (never the page), the chosen voice is
+  scrolled into view when the list opens, and pointing at the list keeps it open while you scroll.
+- **Profile → Two-factor's box fits.** It used to open level with its tab and run off the bottom, cutting off the six code
+  boxes and Turn on. Now it moves up so it ends above the bottom controls; if the window is too short even then, it scrolls
+  inside itself.
+- The same rule now covers every panel and box in the menu on the left (Voice, Screen control, Profile, Update and every
+  box they open), including after you drag the menu near the top or bottom of the screen: none goes off the screen or over
+  the controls at the bottom.
+Tests: a new browser test (fake app, no AI call) checks the voice list and the two-factor box at 1440x900, 1280x720 and
+1024x640, that the list scrolls with the wheel, that a short window makes the box scroll, and that every panel and box stays
+inside the window after the menu is dragged to the bottom-left and the top-left. One older check was updated: the Effort
+column stays level with its tab unless that would cover the controls, and then it moves up.
+
 ## 2026-12-20: Plain words for a wrong code, no orange ring on –, Coder's box never cut off
 
 Three fixes you approved, found live in the desktop app against the test copy:

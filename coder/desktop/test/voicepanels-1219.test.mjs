@@ -128,7 +128,9 @@ withPw("VP3-3 Model → Grok 4.7 ✓ → Low, Medium, High, Extra high with thei
   // Each column beside the one before, level with its open tab.
   const m = await p.locator('.rp [data-sub="model"]').boundingBox(), g = await p.locator('.rp [data-sub2="grok-4.7"]').boundingBox(), e1 = await p.locator('.rp[data-panel="effort"] .tab').first().boundingBox();
   assert.ok(Math.abs(g.y - m.y) <= 1 && g.x > m.x + m.width, "Grok 4.7 level with Model");
-  assert.ok(Math.abs(e1.y - g.y) <= 1 && e1.x > g.x + g.width, "the efforts level with Grok 4.7");
+  // (Level unless that would run over the bottom controls: then moved up to end 12px above them, 2026-12-20.)
+  const eb = await p.locator('.rp[data-panel="effort"]').boundingBox(), fl = await p.evaluate(() => Math.min(...["wave", "left", "right"].map((id) => document.getElementById(id).getBoundingClientRect().top)));
+  assert.ok((Math.abs(e1.y - g.y) <= 1 || Math.abs(eb.y + eb.height - (fl - 12)) <= 2) && eb.y + eb.height <= fl - 11 && e1.x > g.x + g.width, "the efforts level with Grok 4.7, or moved up to end above the controls");
   await p.click('.rp [data-heffort="xhigh"]');
   await p.waitForTimeout(100);
   assert.deepEqual((await log(p)).filter((x) => x[0] === "helper"), [["helper", { model: "grok-4.7", effort: "xhigh" }]]);

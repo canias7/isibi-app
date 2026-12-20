@@ -137,7 +137,7 @@
     const id = S.sub;
     const it = (attr, val, label, on, more = "") => '<div class="tab it' + (on ? " is-on" : "") + '" role="menuitem" ' + attr + '="' + esc(val) + '"><span class="nm">' + esc(label) + "</span>" + more + (on ? '<span class="ck" aria-hidden="true">&#10003;</span>' : "") + "</div>";
     if (id === "voice") return '<div class="rp sub ft" data-panel="voice" data-lv="2"><div class="hd">Voice model</div>' + L.VOICE_MODELS.map((m) => it("data-vmodel", m.id, m.name, m.id === vm.id)).join("") +
-      '<div class="hd">Voice</div><div class="vl" data-keep="vl">' + L.VOICES.map((v) => it("data-voice", L.voiceId(v), v, L.voiceId(v) === S.settings.voice, '<button type="button" class="play" data-play="' + esc(L.voiceId(v)) + '" title="Play a sample of ' + esc(v) + '" aria-label="Play a sample of ' + esc(v) + '">&#9654;</button>')).join("") + "</div></div>";
+      '<div class="hd">Voice</div><div class="vl" data-keep="vl" data-fit>' + L.VOICES.map((v) => it("data-voice", L.voiceId(v), v, L.voiceId(v) === S.settings.voice, '<button type="button" class="play" data-play="' + esc(L.voiceId(v)) + '" title="Play a sample of ' + esc(v) + '" aria-label="Play a sample of ' + esc(v) + '">&#9654;</button>')).join("") + "</div></div>";
     if (id === "speed") return '<div class="rp sub fbox slider" data-panel="speed" data-lv="2" data-dy="-6">Speaking speed: ' + L.clampSpeed(S.settings.speed).toFixed(1) + '&times;<input type="range" min="0.7" max="1.5" step="0.1" value="' + L.clampSpeed(S.settings.speed) + '" data-speed aria-label="Speaking speed"><div class="row"><span>0.7&times;</span><span>1.5&times;</span></div></div>';
     if (id === "volume") return '<div class="rp sub fbox slider" data-panel="volume" data-lv="2" data-dy="-6">Volume: ' + L.clampVolume(S.settings.volume) + '%<input type="range" min="0" max="100" step="1" value="' + L.clampVolume(S.settings.volume) + '" data-volume aria-label="Voice volume"><div class="row"><span>0</span><span>100%</span></div></div>';
     return "";
@@ -166,6 +166,9 @@
     for (const el of $("rail").querySelectorAll("[data-keep]")) { const k = kept[el.dataset.keep]; if (k) { el.scrollLeft = k[0]; el.scrollTop = k[1]; } }
     if (focus) { const el = $("rail").querySelector('[data-keep="' + focus.k + '"]'); if (el) { el.focus(); try { if (focus.a != null) el.setSelectionRange(focus.a, focus.b); } catch (e) { /* not a text field */ } } }
     fitPanel();
+    // (The voice list just opened: the chosen voice is scrolled into view, owner 2026-12-20.)
+    const vl = !kept.vl && $("rail").querySelector('[data-keep="vl"]'), on = vl && vl.querySelector(".is-on");
+    if (on) { const t = on.offsetTop - vl.offsetTop; if (t < vl.scrollTop || t + on.offsetHeight > vl.scrollTop + vl.clientHeight) vl.scrollTop = Math.max(0, Math.round(t - (vl.clientHeight - on.offsetHeight) / 2)); }
   }
   /** The microphone and the Transcript: round buttons at the bottom, left of the wave (the microphone next to it). They stay put. */
   function drawLeft() {
@@ -203,29 +206,53 @@
   }
   /** The open panel: to the right of the menu, or to its left when there isn't room; each deeper column or box beside the
    *  one before, level with its open tab (data-anchor; data-dy moves it up), on the same side (or the other when there's no
-   *  room), moved up or down to stay on the screen. */
+   *  room), moved up or down to stay on the screen.
+   *  EVERY PANEL AND BOX FITS (owner-approved fix, 2026-12-20: the voice list ran down over the wave and the two-factor box off
+   *  the bottom): each ends at least 12px above the bottom controls (the wave, the microphone and the Transcript) and 8px
+   *  below the window's top, wherever the menu was dragged. A list marked data-fit (the voices) is made shorter first and
+   *  scrolls; then the panel is moved up; if the window is too short even then, the panel scrolls inside itself. */
+  const FIT_TOP = 8, FIT_GAP = 12, FIT_MIN_LIST = 88;
+  /** Where panels must end: the top of the bottom controls less the gap (their places without the slide-in animation). */
+  function fitFloor() {
+    const H = window.innerHeight, st = $("stage");
+    if (!st || document.body.classList.contains("hid")) return H - FIT_TOP;
+    const shift = st.getBoundingClientRect().top - st.offsetTop;
+    let top = H;
+    for (const id of ["wave", "left", "right"]) { const e = $(id); if (!e) continue; const b = e.getBoundingClientRect(); if (b.height) top = Math.min(top, b.top - shift); }
+    return Math.min(H - FIT_TOP, Math.round(top) - FIT_GAP);
+  }
   function fitPanel() {
     const r = $("rail"); if (!r) return;
     const ps = [...r.querySelectorAll(".rp[data-lv]")].sort((a, b) => Number(a.dataset.lv) - Number(b.dataset.lv));
     if (!ps.length) return;
-    const rr = r.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+    const rr = r.getBoundingClientRect(), W = window.innerWidth, floor = fitFloor(), room = Math.max(60, floor - FIT_TOP);
     let prev = null, left = false;
     for (const p of ps) {
-      p.classList.remove("flip"); p.style.left = "0px"; p.style.top = "0px"; p.style.right = "auto";
-      const w = p.offsetWidth, h = p.offsetHeight, lv = Number(p.dataset.lv);
+      p.classList.remove("flip", "fitscroll"); p.style.left = "0px"; p.style.top = "0px"; p.style.right = "auto"; p.style.maxHeight = "";
+      const list = p.querySelector("[data-fit]"); if (list) list.style.maxHeight = "";
+      const w = p.offsetWidth, lv = Number(p.dataset.lv);
+      let h = p.offsetHeight;
       const base = lv === 1 || !prev ? (r.querySelector(".rc") || r).getBoundingClientRect() : prev.getBoundingClientRect();
       const icon = lv === 1 ? r.querySelector('.rc [data-rail="' + (S.pin || S.hov) + '"]') : null;
       const anchor = lv === 1 ? icon : prev && (prev.querySelector("[data-anchor]") || prev);
       const roomR = base.right + 10 + w <= W - 4, roomL = base.left - 10 - w >= 4;
       left = lv === 1 || !prev ? !roomR && roomL : left ? roomL || !roomR : !roomR && roomL;
       if (left) p.classList.add("flip");
-      const x = left ? base.left - 10 - w : base.right + 10;
-      const at = anchor ? anchor.getBoundingClientRect().top : base.top;
-      const y = Math.max(8, Math.min(H - 8 - h, at + (Number(p.dataset.dy) || 0)));
+      const x = Math.max(4, Math.min(W - 4 - w, left ? base.left - 10 - w : base.right + 10));
+      const at = (anchor ? anchor.getBoundingClientRect().top : base.top) + (Number(p.dataset.dy) || 0);
+      // The list first: shorter, so the panel can stay level with its tab, but never below about two rows.
+      if (list && Math.max(FIT_TOP, at) + h > floor) {
+        const cut = Math.min(list.offsetHeight - FIT_MIN_LIST, Math.max(FIT_TOP, at) + h - floor);
+        if (cut > 0) { list.style.maxHeight = (list.offsetHeight - cut) + "px"; h = p.offsetHeight; }
+      }
+      if (h > room) { p.style.maxHeight = room + "px"; p.classList.add("fitscroll"); h = room; }
+      const y = Math.max(FIT_TOP, Math.min(floor - h, at));
       p.style.left = Math.round(x - rr.left) + "px"; p.style.top = Math.round(y - rr.top) + "px";
       prev = p;
     }
   }
+  // (A picture that finishes loading inside a panel (the QR code, a photo) can change its size: placed again.)
+  if ($("rail")) $("rail").addEventListener("load", () => fitPanel(), true);
   window.addEventListener("resize", () => placeEye());
   let eyeDrag = null, eyeMoved = false;
   // (The whole menu too, owner 2026-12-19: grab it by any icon or its bar and drag it anywhere, shown or hidden; the same
