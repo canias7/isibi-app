@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Rename chat never asks, and the voice tells a stop's result once
+
+Two fixes you asked for ("for rename, skip the approval. And then for 2, yeah, fix it").
+- **Renaming a chat doesn't ask any more.** Live, "Rename this chat to game night" in Manual showed a card "Use Rename
+  chat. Okay?". The cause: Rename chat's row on the Permissions page started at Ask. It only changes the chat's name, so
+  it now starts at Always allow and has no Ask, in Manual and in Auto: the row offers Always allow or Never. An Ask
+  saved earlier now counts as Always allow. Never still blocks it, and your hooks still run for it, the same as for the
+  task list. Nothing else changed: every other tool that asked still asks.
+- **After a stop, the result is said once.** The voice said "Stopped. Before stopping, it had changed game.html once."
+  from the stop itself, and then, when Coder's report of that stopped turn came in, it said it all again. Now that
+  report is not retold when it says the same thing the stop already said (it is still marked as seen). It is told only
+  if it found more done than the stop said, or if it came together with the report of another of your messages.
+  Reports from other turns and other chats are not affected.
+- Tests: `coder/test/rename-noask-1220.test.mjs`, `coder/desktop/test/stopsaid-1220.test.mjs`.
+
 ## 2026-12-20: The voice no longer calls several edits a "loop", and never guesses after a stop
 
 Two fixes from today's live voice test (you said "Yes pls").

@@ -127,7 +127,8 @@ test("VS-B2 the stopped turn's report says STATUS: stopped with the real list, n
   assert.match(L.reportBlock(marked), /STATUS: stopped[\s\S]*Done before the stop: nothing yet/);
   assert.match(L.reportBlock(L.withStop(plain, { did: null })), /Done before the stop: not known from here/);
   assert.match(MAIN, /if \(op === "stop" && r && r\.ok && a && a\.chat && r\.wasRunning !== false\) voiceStopped\.set\(String\(a\.chat\), \{ did: r\.did \|\| null \}\);/);
-  assert.match(MAIN, /if \(voiceStopped\.has\(line\.chat\)\) \{ out = VL\.withStop\(out, voiceStopped\.get\(line\.chat\)\); voiceStopped\.delete\(line\.chat\); \}/);
+  // (Since 2026-12-20 the stopped turn's report is not retold when stop_chat2's answer already said it: stopsaid-1220.)
+  assert.match(MAIN, /const st = voiceStopped\.get\(line\.chat\); voiceStopped\.delete\(line\.chat\);[\s\S]{0,200}out = VL\.withStop\(out, st\);/);
 });
 
 test("VS-B3 stop_chat2's answer says what was done before the stop, or nothing yet; the instructions forbid guessing", async () => {

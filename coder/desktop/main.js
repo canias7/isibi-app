@@ -997,7 +997,7 @@ async function voiceOwn(line) {
   // finds that turn by the voice's words and waits a moment for its final answer, VL.ownReport.)
   const read = (voiceText) => voicePage.ask("read", { chat: line.chat, whole: true, wait: true, ...(voiceText ? { voiceText } : {}) }).catch(() => null);
   const pend = voiceSent.get(line.chat) || [];
-  let out = null;
+  let out = null, many = false;
   if (!pend.length) out = VL.ownReport(line, await read(""), "");
   else {
     // (Each message the voice sent, oldest first: the ones whose turn has ended are told together; one still waiting in the
@@ -1007,9 +1007,16 @@ async function voiceOwn(line) {
     if (!found.length && left.length === pend.length) left.pop();
     if (left.length) voiceSent.set(line.chat, left); else voiceSent.delete(line.chat);
     out = VL.mergeReports(found);
+    many = found.length > 1;
   }
   if (!out) return null;
-  if (voiceStopped.has(line.chat)) { out = VL.withStop(out, voiceStopped.get(line.chat)); voiceStopped.delete(line.chat); }
+  // (SAID ONCE AFTER A STOP, owner 2026-12-20: stop_chat2's answer already told what was done before the stop, so the stopped
+  //  turn's own report is marked seen and not retold, unless it saw more done, or other turns' reports came with it.)
+  if (voiceStopped.has(line.chat)) {
+    const st = voiceStopped.get(line.chat); voiceStopped.delete(line.chat);
+    if (!many && VL.stopAlreadyTold(out, st)) { voiceReports.seen(line.chat); return null; }
+    out = VL.withStop(out, st);
+  }
   voiceReports.seen(line.chat);
   return out;
 }

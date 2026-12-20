@@ -248,7 +248,8 @@ async function once(c, rules) {
   return { card: cards.length > 0, denied: /has been denied|Never on (your|the) Tools page|set to Never/i.test(told), told };
 }
 const fn = (name, args) => ({ id: "x1", type: "function", function: { name, arguments: JSON.stringify(args) } });
-for (const [row, name, args] of [["renamechat", "rename_chat", { title: "Cart fix" }], ["listskills", "list_skills", {}], ["listagents", "list_agents", {}], ["searchplugins", "search_plugins", { query: "lint" }]]) {
+// (Rename chat has no Ask since 2026-12-20, the owner: "for rename, skip the approval"; rename-noask-1220.test.mjs.)
+for (const [row, name, args] of [["listskills", "list_skills", {}], ["listagents", "list_agents", {}], ["searchplugins", "search_plugins", { query: "lint" }]]) {
   test("new row " + row + ": Ask asks, Always allow doesn't, Never refuses", async () => {
     const a = await once(fn(name, args), applyToolChoices(EMPTY, { [row]: "ask" }));
     assert.deepEqual([a.card, a.denied], [true, false], "Ask: " + a.told);
