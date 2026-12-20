@@ -82,7 +82,7 @@
         const local = D.local ? { ...D.local, onWake: undefined } : undefined;
         const scheduled = D.scheduled ? { ...D.scheduled, onRun: undefined, ready: undefined } : undefined;
         const desk = D.desk ? { ...D.desk, paneBounds: (o) => { const r = at(); return D.desk.paneBounds(o && o.folder ? { ...o, x: (Number(o.x) || 0) + r.left, y: (Number(o.y) || 0) + r.top } : o); } } : undefined;
-        window.gofartherDesktop = { ...D, local, scheduled, desk, route: undefined, securityKey: undefined, update: undefined, whatsNew: undefined, remote: undefined };
+        window.gofartherDesktop = { ...D, local, scheduled, desk, route: undefined, securityKey: undefined, update: undefined, remote: undefined };
       }
     } catch (e) { /* the pane works as a page alone */ }
   }
@@ -869,8 +869,6 @@
   // FILES CODER SENT YOU IN A LOCAL CHAT (2026-12-17; coder/desktop/sent-files.js): a picture's bytes, Open, Show in Finder,
   // and whether each is still there, for the paths that chat's send_user_file sent only. Not on the phone or in a browser.
   const DESKTOP_SENT = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.sentFiles ? window.gofartherDesktop.sentFiles : null;
-  // WHAT'S NEW AFTER AN UPDATE (2026-12-15; coder/desktop/whats-new.js): only the desktop app has it, never a plain browser.
-  const DESKTOP_NEWS = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.whatsNew ? window.gofartherDesktop.whatsNew : null;
   // What became of the app's try, in words.
   // (`q`, the request: one that names no key, as a passkey's, is one the app can't pick a key for on every computer: live
   // test, 2026-11-11, the app's own window refused it at once where a key named by the site signed.)
@@ -4250,8 +4248,6 @@
     if (!GLOOPY && /^\/(?:bug|share)(?:\s|$)/i.test(text)) { boxEmpty(); feedbackForm(text.replace(/^\/(?:bug|share)\s*/i, '')); return; }
     // /rc and /remote-control [name] (Remote Control, 2026-12-10): connect this local chat to the phone app.
     if (!GLOOPY && /^\/(rc|remote-control)(?:\s|$)/i.test(text)) { boxEmpty(); rcCmd(text); return; }
-    // /changelog and /release-notes (2026-12-15, the reference app's): every update's notes, in the desktop app; no AI turn.
-    if (!GLOOPY && DESKTOP_NEWS && NEWS_CMD.test(text)) { boxEmpty(); draw(); showNewsAll(); return; }
     voiceOnSend();
     // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local') return localSlash(text);
@@ -8131,8 +8127,8 @@
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
   const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity (add an area to focus on)'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
-  // (/changelog, alias /release-notes, the reference app's "View release notes": in the desktop app only, which carries them. 2026-12-15.)
-  if (typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.whatsNew) SLASH.splice(SLASH.findIndex(([c]) => c === '/clear'), 0, ['/changelog', 'See what changed in each update of the app', ['release-notes']]);
+  // (No /changelog or /release-notes since 2026-12-20, owner: "the release notes gotta go in the control center not coder":
+  //  every update's notes are in the desktop app's voice view, What's new › See all updates.)
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/security-scan': 'Scan this whole folder for security risks, read-only, and report them by severity (add an area to focus on)', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -8997,48 +8993,6 @@
     out.push(['Windows like this one', [['Esc', 'Close it']]]);
     return out;
   }
-  // WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15: mockup A, "but the card a bit bigger"). Since 2026-12-20 the box after an
-  // update is the desktop app's voice view's ("What's new in Go Farther", owner: "the release notes gotta go in the control
-  // center not coder"); the page never shows it. What is left here is /changelog (alias /release-notes): a centered card over
-  // the dimmed page with every version the app carries, newest first. Escape, ✕, Got it or a click outside close it.
-  const NEWS_CMD = /^\/(changelog|release-notes)(?:\s|$)/i;
-  const newsLists = (n) => [['Fixed', n.fixed], ['New', n.new]].filter(([, l]) => Array.isArray(l) && l.length).map(([t, l]) =>
-    '<section class="cd-news-sec"><h3>' + t + '</h3><ul>' + l.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></section>').join('');
-  function newsCard(inner, label) {
-    const old = document.querySelector('.cd-news-wrap'); if (old && typeof old.cdClose === 'function') old.cdClose();
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-news-wrap';
-    const back = document.activeElement;
-    const opened = performance.now();
-    let keeper = null;
-    const close = () => {
-      if (keeper) keeper.disconnect(); keeper = null; document.removeEventListener('keydown', key); wrap.remove();
-      const box = S.root && S.root.querySelector('#cdIn, #cdNlIn'); if (box) box.focus(); else if (back && back.focus) back.focus();
-    };
-    wrap.cdClose = close;
-    const key = (e) => { if (e.timeStamp && e.timeStamp < opened) return; if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); close(); } };
-    document.addEventListener('keydown', key);
-    const fill = (html, lab) => {
-      wrap.innerHTML = '<div class="cd-sure-box cd-news" role="dialog" aria-modal="true" aria-label="' + esc(lab) + '"><button type="button" class="cd-news-x" aria-label="Close">✕</button>' + html + '</div>';
-      const ok = wrap.querySelector('.cd-news-ok'); if (ok) ok.focus();
-    };
-    wrap.addEventListener('click', (e) => {
-      if (e.target === wrap || e.target.closest('.cd-news-x') || e.target.closest('.cd-news-ok')) return close();
-    });
-    fill(inner, label);
-    // (Kept on the page when the chat redraws #gfApp, as /help is.)
-    const host = document.getElementById('gfApp') || document.body;
-    host.append(wrap);
-    if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) host.append(wrap); }); keeper.observe(host, { childList: true }); }
-    return wrap;
-  }
-  const newsFoot = () => '<div class="cd-news-foot"><span></span><button type="button" class="cd-news-ok">Got it</button></div>';
-  async function newsAllHtml() {
-    const r = await Promise.resolve(DESKTOP_NEWS && DESKTOP_NEWS.all()).catch(() => null);
-    const vs = r && Array.isArray(r.versions) ? r.versions.filter((v) => v && typeof v.version === 'string') : [];
-    return '<div class="cd-news-head"><h2 class="cd-news-t">All updates</h2><p class="cd-news-sub">' + (r && r.version ? 'You have version ' + esc(r.version) + '. ' : '') + 'What changed in each update, newest first.</p></div>' +
-      '<div class="cd-news-body">' + (vs.length ? vs.map((v) => '<div class="cd-news-ver"><span class="cd-news-pill">Version ' + esc(v.version) + '</span>' + newsLists(v) + '</div>').join('') : '<p class="cd-news-sub">No update notes yet.</p>') + '</div>' + newsFoot();
-  }
-  async function showNewsAll() { if (DESKTOP_NEWS) newsCard(await newsAllHtml(), 'All updates'); }
   // (Cmd+/ opens the same window with only the keyboard shortcuts, as the reference app's "Show keyboard shortcuts"; pressed
   // again, it closes. 2026-12-15.)
   function showHelp(opt) {
@@ -12589,7 +12543,6 @@
     // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
     const nlEmpty = () => { S.draft = ''; S.slashSel = 0; if (box) box.value = ''; draw(); };
     if (/^\/(config|settings|skills|hooks|help)(?:\s|$)/i.test(text)) { nlEmpty(); pageCmd(text); return; }
-    if (DESKTOP_NEWS && NEWS_CMD.test(text)) { nlEmpty(); showNewsAll(); return; }
     if (/^\/plan(?:\s|$)/i.test(text)) {
       S.nlPlan = true;
       text = text.replace(/^\/plan\s*/i, '').trim();

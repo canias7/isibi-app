@@ -9,9 +9,9 @@
 // IN THE VOICE VIEW, NOT CODER (owner, 2026-12-20: "the release notes gotta go in the control center not coder"): the version
 // went up, so the voice view's update icon shows its dot and its panel a "What's new" tab, and the box opens once by itself
 // (opened() saves `opened`, so a restart doesn't open it again); it stays under the update icon until Got it (shown(), which
-// saves lastVersionSeen). Coder's page no longer shows it. "See all updates" opens RELEASES_URL in the browser.
-// The same notes, every bundled version newest first, are Coder's /changelog command (the reference app's /changelog, alias
-// /release-notes).
+// saves lastVersionSeen). Coder's page no longer shows it.
+// ALL UPDATES (owner-approved mock-up, 2026-12-20): "See all updates" turns the same box into every bundled version's notes,
+// newest first (all()); nothing opens in the browser. Coder's page has no /changelog or /release-notes any more.
 "use strict";
 
 const fs = require("node:fs");
@@ -20,8 +20,6 @@ const path = require("node:path");
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 const MAX_ITEMS = 40;
 const MAX_LEN = 300;
-/** Every published version's notes, on GitHub: the box's "See all updates". */
-const RELEASES_URL = "https://github.com/canias7/isibi-app/releases";
 
 /** -1, 0 or 1, like a sort: "0.1.9" < "0.1.52". Anything not x.y.z sorts as 0.0.0. */
 function compareVersions(a, b) {
@@ -110,7 +108,7 @@ function makeWhatsNew({ file, version, dir }) {
   };
 }
 
-module.exports = { compareVersions, parseNotes, loadNotes, checkNotes, makeWhatsNew, RELEASES_URL, NOTES_DIR: path.join(__dirname, "release-notes") };
+module.exports = { compareVersions, parseNotes, loadNotes, checkNotes, makeWhatsNew, NOTES_DIR: path.join(__dirname, "release-notes") };
 
 // `node whats-new.js --check 0.1.52`: the publish step's check (exit 1 with the reason).
 if (require.main === module) {

@@ -1805,19 +1805,6 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-rules .cd-rules-hint { color: #8d877f }
 #gfApp .cd-rules .cd-rules-hint code { background: #32312e; color: #d7d4d0 }
 #gfApp .cd-rules .cd-rules-empty { color: #8d877f; border: 1px dashed #4f4d48 }
-#gfApp .cd-sure-box.cd-news { background: #252525; color: #ecebeb }
-#gfApp .cd-news-x { color: #cfcecc }
-#gfApp .cd-news-x:hover { background: #33322f }
-#gfApp .cd-news-pill { color: #a1a09e; background: #33322f }
-#gfApp .cd-news-t { color: #ecebeb }
-#gfApp .cd-news-sub { color: #a1a09e }
-#gfApp .cd-news-sec h3 { color: #85837f }
-#gfApp .cd-news-sec li { color: #ecebeb }
-#gfApp .cd-news-sec li::marker { color: #84827b }
-#gfApp .cd-news-ver { border-bottom: 1px solid #45433e }
-#gfApp .cd-news-all { color: #cfcecc }
-#gfApp .cd-news-all:hover { color: #ecebeb }
-#gfApp .cd-news-ok { border: 1px solid #e2e1e0; background: #e1e0df; color: #212121 }
 #gfApp .cd-pl-smode-l { color: #a3a29e }
 #gfApp .cd-pl-smode-b { border: 1px solid #52504a; color: #ecebeb }
 #gfApp .cd-pl-smode-b:hover:not(:disabled), #gfApp .cd-pl-smode-b:focus-visible { background: #33322f }

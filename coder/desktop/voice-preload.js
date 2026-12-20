@@ -59,7 +59,7 @@ contextBridge.exposeInMainWorld("voiceApp", {
   // (What's new in Go Farther, 2026-12-20: opened by itself once, Got it, See all updates.)
   newsOpened: () => ipcRenderer.invoke("voice:newsOpened"),
   newsSeen: () => ipcRenderer.invoke("voice:newsSeen"),
-  newsAll: () => ipcRenderer.send("voice:newsAll"),
+  newsAll: () => ipcRenderer.invoke("voice:newsAll"),
   // (SIGN-IN IN THE VOICE VIEW, stage 2 2026-12-19: the card's steps, done by the main process, account.js; never a token here.)
   account: {
     sendCode: (email) => ipcRenderer.invoke("account:sendCode", { email: String(email || "").slice(0, 300) }),

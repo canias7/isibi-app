@@ -28,6 +28,23 @@ doesn't read files or click anything itself any more.
   Chris, you're in. What are we working on today?". Now it says and shows nothing; it talks only after you do.
 - Not deployed or built yet. Tests: `desktop/test/voicemiddle-1220.test.mjs`, and the older voice tests updated.
 
+## 2026-12-20: SSO for teams added to the future list
+
+- Owner asked what SSO is; it's a company's single login for all its apps. Noted in `docs/future-changes.md` for
+  when Go Farther is sold to teams. Nothing built.
+
+## 2026-12-20: "See all updates" stays in voice mode: All updates, no browser, no /changelog in Coder
+
+"See all updates" no longer opens GitHub in your browser. It turns the same dark box into "All updates", as in the mock-up
+you approved: a small "‹ Back to what's new" at the top, the title, "Every version of Go Farther, newest first.", then a
+list of every version the app carries (newest first) that scrolls inside the box. This version is open first with a green
+"this version" tag and its full New and Fixed lists; older versions are folded rows (version and ›) that open and close on a
+click (⌄ when open). A white "Done" closes the box (the notes stay unseen until Got it, as before). The box fits the screen
+at 1440x900 and 1280x720, above the bottom controls and clear of Coder's window; only the list scrolls, the header and Done
+keep their size. Coder's /changelog and /release-notes commands and its "All updates" card are gone: the release notes live
+only in voice mode now. Tests: coder/desktop/test/whatsnew-voice-1220.test.mjs (WV-7 to WV-9 new), the updated whats-new,
+route and Coder page tests.
+
 ## 2026-12-20: What's new moved to voice mode (your words: "the release notes gotta go in the control center not coder")
 
 After an update, the release notes no longer show as the white box inside Coder. They show in voice mode instead, like the
