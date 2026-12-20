@@ -121,7 +121,7 @@
     return '<div class="rp rs ft" data-panel="update" data-lv="1" role="menu" aria-label="Update">' + head + act + "</div>";
   }
   const SUBS = ["voice", "speed", "volume"];
-  const railBtn = (id, icon, label, on = false, extra = "") => '<button type="button" class="rb' + (on ? " on" : "") + (S.pin === id ? " pin" : "") + extra + '" data-rail="' + id + '" title="' + esc(label) + '" aria-label="' + esc(label) + '"' + (RAIL_PANELS.has(id) ? ' aria-haspopup="true" aria-expanded="' + ((S.pin || S.hov) === id) + '"' : ' aria-pressed="' + on + '"') + ">" + icon + "</button>";
+  const railBtn = (id, icon, label, on = false, extra = "") => '<button type="button" class="rb' + (on ? " on" : "") + (S.pin === id ? " pin" : "") + extra + '" data-rail="' + id + '" data-tip="' + esc(label) + '" aria-label="' + esc(label) + '"' + (RAIL_PANELS.has(id) ? ' aria-haspopup="true" aria-expanded="' + ((S.pin || S.hov) === id) + '"' : ' aria-pressed="' + on + '"') + ">" + icon + "</button>";
   const subValue = (id) => id === "voice" ? L.voiceName(S.settings.voice) : id === "speed" ? L.clampSpeed(S.settings.speed).toFixed(1) + "\u00d7" : L.clampVolume(S.settings.volume) + "%";
   const SUB_NAME = { voice: "Voice", speed: "Speed", volume: "Volume" };
   function railPanel(vm) {
@@ -160,6 +160,9 @@
       '<div class="sep"></div>' +
       railBtn("profile", Panels.avatar(), "Profile", false, " prof") +
       "</div>" + railPanel(vm);
+    // (NO NAME LABEL OVER AN OPEN PANEL, owner 2026-12-20: the icons have no native title tooltip, which sat on the panel's
+    //  tabs; a small label right of the menu names an icon only while no panel is open, since an open panel names itself.)
+    $("rail").classList.toggle("open", !!$("rail").querySelector(".rp"));
     for (const el of $("rail").querySelectorAll("[data-keep]")) { const k = kept[el.dataset.keep]; if (k) { el.scrollLeft = k[0]; el.scrollTop = k[1]; } }
     if (focus) { const el = $("rail").querySelector('[data-keep="' + focus.k + '"]'); if (el) { el.focus(); try { if (focus.a != null) el.setSelectionRange(focus.a, focus.b); } catch (e) { /* not a text field */ } } }
     fitPanel();

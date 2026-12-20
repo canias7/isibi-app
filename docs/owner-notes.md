@@ -30,6 +30,19 @@ Tests: the error words through the server, the desktop card (in a browser, with 
 website; the – button with a mouse click and with Tab; the page at the window's default, smallest and old sizes, light and
 dark, with the box and send button inside the window. Not deployed.
 
+## 2026-12-20: No black name label over the voice menu's panels
+
+Found live: in the voice view, pointing at Voice, Screen control or Profile in the left menu showed a small black name
+label (the browser's own tooltip, from the icons' `title`) right on top of the panel that had just opened, covering
+"Speed", "App access" and "Photo". The icons no longer have that tooltip (screen readers still get their names). Instead,
+a small dark label to the right of the menu names an icon after a short pause, but only while no panel is open, since an
+open panel names itself; in practice that is the eye ("Hide the controls" / "Show the controls"). With the menu dragged to
+the right edge, the label sits on its left.
+
+- Where: `coder/desktop/voice-overlay.js` (the menu buttons) and `coder/desktop/voice.html` (the label's look).
+- Tests: `coder/desktop/test/voicelabel-1220.test.mjs` (no title, names kept for screen readers, no label while a panel is
+  open, the eye's label right of the menu and clear of any panel); three older tests now read the name from `aria-label`.
+
 ## 2026-12-20: Sign-in refuses broken email addresses (desktop card, website, server)
 
 Found live on the test copy: the desktop sign-in card took `a@b..com` and said "We sent a 6-digit code to a@b..com", and the
@@ -433,7 +446,6 @@ Your own `WebFetch(domain:...)` Allow rule naming the site lets it through, the 
 browser; a rule for every site doesn't count. Private addresses are still never fetched. One difference from Claude Code: its
 allow rule doesn't skip its check (it has a setting to turn the check off instead); ours follows the browser's rule, as you
 approved. The users' guide has a line on it. Tests WB1 to WB5. Not yet tried live in the app.
-
 
 ## 2026-12-19: "Read only" when you trust a folder
 

@@ -89,6 +89,13 @@ body.on .rail{opacity:1;transform:translate(0,-50%)}
 .rb.off{background:rgba(120,20,20,.85);color:#fff}
 .rail .rc{cursor:grab}body.dragging .rail .rc,body.dragging .rail .rb{cursor:grabbing}
 .rail .sep{height:1px;background:rgba(255,255,255,.12);margin:2px 6px}
+/* An icon's name (owner, 2026-12-20): a small dark label right of the menu, only while no panel is open (an open panel names
+   itself); no native title tooltip, which can't be kept off the panel's tabs. */
+.rb{position:relative}
+.rb[data-tip]::after{content:attr(data-tip);position:absolute;left:58px;top:50%;transform:translateY(-50%);white-space:nowrap;pointer-events:none;padding:5px 9px;border-radius:8px;background:rgba(10,10,10,.92);border:1px solid rgba(255,255,255,.14);color:#f2f2f2;font:500 12px/1.2 inherit;box-shadow:0 4px 14px rgba(0,0,0,.5);opacity:0;visibility:hidden;transition:opacity .15s ease .35s}
+.rb[data-tip]:hover::after{opacity:1;visibility:visible}
+body.rail-r .rb[data-tip]::after{left:auto;right:58px}
+.rail.open .rb[data-tip]::after,body.dragging .rb[data-tip]::after{display:none}
 .rp{position:absolute;left:66px;top:0;min-width:250px;box-sizing:border-box;background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:10px;color:#eee;font:500 14px/1.2 inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 .rp .hd{color:rgba(255,255,255,.45);font-size:12px;padding:6px 10px}
 .rp .it{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 10px;border-radius:10px;cursor:pointer}
