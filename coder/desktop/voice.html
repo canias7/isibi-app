@@ -44,6 +44,8 @@ body.on .stage{opacity:1;transform:none}
 .pill[data-screen] svg{width:16px;height:16px;flex:none}.side.narrow .pill[data-screen]{width:34px;padding:0;justify-content:center}.side.narrow .pill[data-screen] .lbl{display:none}
 .pill.off{background:rgba(120,20,20,.85);border-color:rgba(255,120,120,.35)}
 .pop{position:absolute;bottom:calc(100% + 10px);background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px;color:#eee;font:500 14px/1.2 inherit;min-width:150px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+/* An open chip menu draws above every control, "Talking in" included (owner-approved fix, 2026-12-20; placed by placePop). */
+body.popup .stage{z-index:8}
 .pop .hd{color:rgba(255,255,255,.45);font-size:12px;padding:5px 10px}
 .pop .it{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:7px 10px;border-radius:8px;cursor:pointer}
 .pop .it:hover{background:rgba(255,255,255,.08)}.pop .it.is-on{background:rgba(255,255,255,.14)}

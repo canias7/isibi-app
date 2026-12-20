@@ -148,6 +148,19 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
   .gf-colbrand { display: none; }
   .gf-col { width: auto; flex: 1; padding-top: 4px; }
 }
+/* CODER'S MINI WINDOW IS THE SAME SCREEN, ONLY SMALLER (owner-approved fix, 2026-12-20: "at 50% should be the same screen
+   that when is 100, but like a mini version of it"). The desktop app zooms the page out in its small Coder window, so the
+   page is 768 to 1100 px wide (least window 384 at half size); there it keeps the one-column sidebar above at every one of
+   those widths, never the strip beside the list (761 to 800). (Narrower only when the person zooms in, Ctrl +: then the
+   phone's layout, as before.) Not in a split-view pane (html.gf-pane: no sidebar there). The website in a browser is unchanged. */
+@media (min-width: 761px) {
+  .gf-desktop:not(.gf-pane) .gf-sidewrap { flex-direction: column; width: 300px; }
+  .gf-desktop:not(.gf-pane) .gf-rail { width: auto; flex-direction: row; border-right: 0; padding: 12px 14px 6px; gap: 4px; justify-content: flex-start; }
+  .gf-desktop:not(.gf-pane) .gf-tab { width: 38px; height: 34px; border-radius: 9px; }
+  .gf-desktop:not(.gf-pane) .gf-tab .gf-av, .gf-desktop:not(.gf-pane) .gf-tab .gf-av svg { width: 24px !important; height: 24px !important; }
+  .gf-desktop:not(.gf-pane) .gf-colbrand { display: none; }
+  .gf-desktop:not(.gf-pane) .gf-col { width: auto; flex: 1; padding-top: 4px; }
+}
 .gf-failed { font-style: normal; font-weight: 700; font-size: 11px; color: #c0392b; flex: none; }
 .gf-item:hover .gf-failed { display: none; }
 /* Archive (round 6, 2026-11-21): the row's ⋯ menu, the Archived list and Unarchive */

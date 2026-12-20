@@ -1927,12 +1927,14 @@
   }
 
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
-  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.private ? { private: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '', kind: m.kind || '', folder: m.folder || '' } : {}), empty: emptyOf(m) });
+  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: cleanTitle(m.title || ''), status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.private ? { private: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '', kind: m.kind || '', folder: m.folder || '' } : {}), empty: emptyOf(m) });
   // A CHAT JOINS RECENTS AS ITS FIRST MESSAGE IS SENT (2026-12-11), titled from that message unless it already has a title.
   // A SHORT TITLE, NOT THE PROMPT CUT OFF (live test 2026-12-12: "Read the README, tell me in on…"). No model call: the
   // message's first clause, its pasted texts and polite openings left out, at most about 40 characters on a word's end.
   const firstTitle = (text) => {
-    let t = (typeof userPastes === 'function' ? userPastes(String(text || '')).text : String(text || '')).replace(/\s+/g, ' ').trim();
+    // (THE VOICE'S FOOTNOTE IS NEVER THE TITLE, owner-approved 2026-12-20: a voice request ends with "(The person's own words, as
+    // heard: …)"; the title is made from the request alone. noHeard.)
+    let t = (typeof userPastes === 'function' ? userPastes(noHeard(text)).text : noHeard(text)).replace(/\s+/g, ' ').trim();
     if (!t) return '';
     if (/^[!/]/.test(t)) return t.slice(0, 80);
     t = t.replace(/^(?:(?:hey|hi|hello|ok(?:ay)?|so|please|pls|can you|could you|would you|i want you to|i need you to|i'd like you to)[,\s]+)+/i, '');
@@ -1941,6 +1943,19 @@
     if (h.length > 40) { const cut = h.slice(0, 41).replace(/\s+\S*$/, ''); h = cut.length >= 12 ? cut : h.slice(0, 40); }
     return (h.charAt(0).toUpperCase() + h.slice(1)) || t.slice(0, 40);
   };
+  /** A message without the voice's footnote of the person's own words (voiceHeardOf's mark), for titles. */
+  function noHeard(text) { const s = String(text || ''), i = s.indexOf("\n\n(The person's own words, as heard: "); return i < 0 ? s : s.slice(0, i); }
+  /**
+   * A TITLE SHOWN CLEAN (owner-approved 2026-12-20): chats the voice started before the fix were titled from the request cut at 80
+   * characters, footnote included ("… "buy milk". (The person's"). Wherever a title is shown, a trailing "(The person's…" is
+   * taken off and the rest made short as a typed chat's (firstTitle). Any other title is left as it is.
+   */
+  function cleanTitle(t) {
+    const s = String(t || ''), i = s.search(/\s*\(The person['’]s\b/);
+    if (i < 0) return s;
+    const head = s.slice(0, i).trim();
+    return firstTitle(head) || head;
+  }
   function joinRecents(p, text) {
     if (!p || !p.id) return;
     const t = firstTitle(text);
@@ -7386,7 +7401,7 @@
   function headHTML() {
     if (GLOOPY) return gloopyHeadHTML();
     const p = S.project;
-    const title = p ? (p.title || 'New chat') : '';
+    const title = p ? (cleanTitle(p.title) || 'New chat') : '';
     // (IN SPLIT VIEW, owner-approved 2026-12-15: when the bar has no room, headFit folds the four pane icons into "⋯".)
     return '<div class="cd-head' + headFoldCls(S.headFold) + '">' +
       '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
@@ -14752,13 +14767,58 @@
     const run = LT.get(id);
     return { evs: run ? run.evs : (RC.cache[id] || []), running: !!run, open: false };
   }
+  /**
+   * WHAT CODER IS DOING NOW, IN ONE LINE (owner-approved 2026-12-20): built here from the chat's own events, no model call, always
+   * current when asked. The voice never says it unasked; it answers "what's it doing?" from it (read_chat2 gives it first, as
+   * `now`; voice-logic.js INSTRUCTIONS). At most VM_NOW_MAX characters.
+   */
+  const VM_NOW_MAX = 160;
+  function vmNow(evs, running, cards) {
+    const list = Array.isArray(evs) ? evs.filter(Boolean) : [];
+    const cut = (t, n) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
+    let i = list.length - 1;
+    while (i >= 0 && !vmAsked(list[i])) i--;
+    const turn = list.slice(i + 1);
+    const steps = turn.filter((x) => x.type === 'bash' && !x.agent);
+    let line = '';
+    const card = Array.isArray(cards) && cards.length ? cards[0] : null;
+    if (card) line = card.kind === 'plan' ? 'Coder is waiting for your OK on its plan' : 'Coder is waiting for your OK: ' + cut(card.what || card.tool || 'a step', 110);
+    else if (running) {
+      const s = steps[steps.length - 1];
+      line = s ? 'Coder is now: ' + vmStepLine(s) + ' (step ' + steps.length + ')' : 'Coder is now: thinking';
+    } else if (i < 0 && !turn.length) line = 'Nothing has been asked in this chat yet';
+    else if (turn.some((x) => x.type === 'stopped')) line = 'Coder was stopped';
+    else {
+      const err = [...turn].reverse().find((x) => x.type === 'error');
+      const t = vmTurnAnswer(list, '');
+      if (t.answer) line = 'Coder finished: ' + cut(t.answer.split(/(?<=[.!?])\s/)[0], 120);
+      else if (err) line = 'Coder stopped with an error: ' + cut(err.text || err.error || '', 110);
+      else line = 'Coder is idle';
+    }
+    return cut(line, VM_NOW_MAX);
+  }
+  /** One step of Coder's, in a few words: "running `npm test`", "editing app.js". */
+  function vmStepLine(s) {
+    const tool = String(s.tool || '').toLowerCase(), verb = String(s.verb || '');
+    const label = String(s.command || s.path || '').replace(/\s+/g, ' ').trim();
+    const file = label.replace(/\s*\(.*\)$/, '').split(/[\\/]/).pop();
+    const short = (t) => (t.length > 70 ? t.slice(0, 69).trimEnd() + '…' : t);
+    if (/^(edit|multi_?edit|notebook_?edit|apply_patch)$/.test(tool) || /^(Edited|Changed)/.test(verb)) return 'editing ' + short(file || 'a file');
+    if (/^write$/.test(tool) || /^Wrote/.test(verb)) return 'writing ' + short(file || 'a file');
+    if (tool === 'read' || /^Read/.test(verb)) return 'reading ' + short(file || 'a file');
+    if (/^(grep|glob|search)$/.test(tool)) return 'searching the code';
+    if (/web_search|web_fetch|fetch/.test(tool)) return 'looking something up online';
+    if (/push|pull_request/.test(tool)) return 'pushing the changes';
+    if (label && (!tool || /^(bash|powershell|monitor)$/.test(tool))) return 'running `' + short(label) + '`';
+    return verb ? short(verb.toLowerCase() + (file ? ' ' + file : '')) : 'working';
+  }
   function vmState(id) {
     const { evs, running, open } = vmEvents(id);
     const cards = rcCards(evs, running);
     const last = [...evs].reverse().find((x) => x && ['error', 'text', 'done', 'result', 'stopped', 'user'].includes(x.type));
     const status = cards.length ? 'waiting' : running ? 'working' : last && last.type === 'error' ? 'failed' : 'idle';
     const p = (S.projects || []).find((x) => x.id === id) || (open ? S.project : {}) || {};
-    return { chat: id, title: String(p.title || p.name || 'Untitled chat').slice(0, 120), status, open, folder: p.folder || '', card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
+    return { chat: id, title: String(cleanTitle(p.title) || p.name || 'Untitled chat').slice(0, 120), now: vmNow(evs, running, cards), status, open, folder: p.folder || '', card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
   }
   // (Never a private chat, 2026-12-19: the voice keeps chat titles and picks on this computer.)
   const vmChats = () => (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived && !isPrivateId(x.id));
@@ -14808,11 +14868,13 @@
     // (The right side's mode: Plan for this chat only; Manual or Auto remembered for the folder, as the mode switch does.)
     keepChatPlan(chat, pk.mode === 'plan');
     if (pk.mode !== 'plan') devSet(folderModeKey({ folder: f.path }), VM_MODE_IN[pk.mode] === 'auto' && !S.autoOff ? 'auto' : 'default');
-    S.projects = [{ ...entryOf(p), empty: false, title: p.title || text.slice(0, 80) }, ...(S.projects || []).filter((x) => x.id !== chat)];
+    // (The title from the request only, never the person's words under it, with the short-title rule of a typed chat.)
+    const title = cleanTitle(p.title) || firstTitle(text) || 'Untitled chat';
+    S.projects = [{ ...entryOf(p), empty: false, title }, ...(S.projects || []).filter((x) => x.id !== chat)];
     drawSide();
     const ok = await ltBgTurn(chat, { text, model: pk.model, effort: pk.effort, mode: vmRunMode(pk.mode), voice: true });
     if (!ok) return { error: 'The chat was made but could not start. Open it in the app.', chat };
-    return { ok: true, chat, title: p.title || text.slice(0, 80), folder: f.name || f.path, ...(scratch ? { scratch: true } : {}), model: modelNameOf(pk.model), effort: EFFORT_NAME[pk.effort] || pk.effort, mode: pk.mode };
+    return { ok: true, chat, title, folder: f.name || f.path, ...(scratch ? { scratch: true } : {}), model: modelNameOf(pk.model), effort: EFFORT_NAME[pk.effort] || pk.effort, mode: pk.mode };
   }
   /** The voice's own settings for a chat (`a.pick` from the app), checked; the message box's when none came. */
   function vmOwnPick(p) {
@@ -14893,7 +14955,8 @@
     // (SPOKEN PROGRESS, 2026-12-18: the latest step, for the voice's short "still on it" line, voice-logic.js stepWords.)
     const ls = [...evs].reverse().find((x) => x && x.type === 'bash' && !x.agent);
     const lastStep = ls ? { tool: String(ls.tool || ''), verb: String(ls.verb || ''), label: String(ls.command || ls.path || '').slice(0, 200) } : null;
-    return { chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}) };
+    // (WHAT CODER IS DOING NOW, first: the voice answers "what's it doing?" from it at once. vmNow.)
+    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}) };
   }
   async function vmAnswer(id, choice, wantPlan, comment, pid) {
     const { evs, running, open } = vmEvents(id);
@@ -14973,6 +15036,10 @@
       return vmAnswer(id, ch === 'allow_once' ? 'yes' : 'no', false, words, pid);
     }
     if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000), String(a.pid || ''));
+    // (THE CHAT THE VOICE WORKS IN, ON SCREEN, owner-approved 2026-12-20: the app asks when the voice starts a chat or "Talking in"
+    // changes, so Coder's window follows it. Only the page changes chat: the window is not brought up, so a minimized Coder stays
+    // minimized. main.js voiceFollow.)
+    if (op === 'show') { if (!open) await openProject(id); return { ok: true, ...(open ? { already: true } : {}) }; }
     if (op === 'open') {
       if (DESKTOP_VOICE.show) DESKTOP_VOICE.show().catch(() => {});
       if (!open) await openProject(id);

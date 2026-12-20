@@ -17,10 +17,20 @@
   /** The default size (owner: small, bottom right) and the least size. (Taller by default since 2026-12-20, 400 from 320: at
    *  320 the new-chat screen's message box was cut off at the bottom; the page now also keeps its box whole down to the least
    *  size, coder.css "THE NEW-CHAT SCREEN IN A SHORT WINDOW".) */
-  const DEFAULT_W = 420, DEFAULT_H = 400, MIN_W = 360, MIN_H = 240;
+  const DEFAULT_W = 420, DEFAULT_H = 400, MIN_W = 384, MIN_H = 240;
+  // (The least width went from 360 to 384 on 2026-12-20, with the zoom below: at half size 384 points are 768 page pixels, wide
+  //  enough for the page's desktop layout, which starts at 761.)
   /** Its default place: this far from the screen's right edge, and its bottom this far above the screen's bottom (above the
    *  voice view's "Talking in" and the chat's model, effort and mode, which sit about 200 px up). */
   const RIGHT_GAP = 24, BOTTOM_GAP = 260;
+  /** CLEAR OF THE VOICE VIEW'S BOTTOM CONTROLS (owner-approved fix, 2026-12-20: "the coder square should be up a little more, so
+   *  the model effort dont collide"). The voice view covers the whole screen (its bounds, Dock and taskbar included: voice.js),
+   *  and its bottom controls sit at fixed heights from the screen's bottom (voice.html): the "Talking in" chip, the highest of
+   *  them, has its top CONTROLS_TOP above it (.cp bottom 168 + its 34 px pill); the wave, the microphone and the Grok / Medium /
+   *  Manual chips sit below that. Coder's window keeps its bottom at least CONTROLS_GAP above that line. (A test measures the
+   *  real chip against CONTROLS_TOP, so the two can't drift apart.) TOP_GAP: the least room left above the window when a short
+   *  screen makes it lower than its default size. */
+  const CONTROLS_TOP = 202, CONTROLS_GAP = 24, TOP_GAP = 8;
   /** The logo's size (a black rounded square). */
   const LOGO = 48;
   /** A press that moves less than this is a click, not a drag. */
@@ -47,10 +57,28 @@
     const a = areaFor(r, areas);
     return a ? keepInside(r, a) : { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
   }
-  /** The default place on a screen's work area: bottom right, above the voice view's bottom-right controls. */
+  /** The lowest a window's bottom may come on the screen with work area `a` (its `screen`: the whole screen's bounds, where the
+   *  voice view's controls are measured from; the work area itself when not given): CONTROLS_GAP above the "Talking in" chip. */
+  function controlsLine(a) {
+    const sc = a && a.screen && a.screen.height > 0 ? a.screen : a;
+    return Math.round(Math.min(a.y + a.height, sc.y + sc.height - CONTROLS_TOP - CONTROLS_GAP));
+  }
+  /** `r` (already on work area `a`) with its bottom no lower than `line`: moved up just enough; then, if the screen is too short,
+   *  made shorter (never under MIN_H, past which it may still reach the controls, the least bad place). */
+  function aboveLine(r, a, line) {
+    if (r.y + r.height <= line) return r;
+    const top = a.y + TOP_GAP;
+    let height = r.height, y = line - height;
+    if (y < top) { height = Math.max(MIN_H, Math.min(r.height, line - top)); y = Math.max(a.y, line - height); }
+    return keepInside({ x: r.x, y, width: r.width, height }, a);
+  }
+  /** The default place on a screen's work area: bottom right, BOTTOM_GAP above the work area's bottom and never less than
+   *  CONTROLS_GAP above the voice view's bottom controls (controlsLine); on a short screen, higher and then shorter. */
   function defaultBounds(area) {
     const a = area || { x: 0, y: 0, width: 1280, height: 800 };
-    return keepInside({ x: a.x + a.width - RIGHT_GAP - DEFAULT_W, y: a.y + a.height - BOTTOM_GAP - DEFAULT_H, width: DEFAULT_W, height: DEFAULT_H }, a);
+    const line = controlsLine(a), want = Math.min(a.y + a.height - BOTTOM_GAP, line);
+    const r = keepInside({ x: a.x + a.width - RIGHT_GAP - DEFAULT_W, y: Math.max(a.y + TOP_GAP, want - DEFAULT_H), width: DEFAULT_W, height: DEFAULT_H }, a);
+    return aboveLine(r, a, line);
   }
   /**
    * Coder's window after a restart: the saved place and size `st` ({ x, y, width, height }) when it is sane and on a screen
@@ -62,7 +90,10 @@
     const r = { x: num(s.x), y: num(s.y), width: num(s.width), height: num(s.height) };
     if (!(r.width >= MIN_W && r.height >= MIN_H && Number.isFinite(r.x) && Number.isFinite(r.y))) return defaultBounds(list[0]);
     const on = list.find((a) => r.x + 100 > a.x && r.x < a.x + a.width && r.y >= a.y - 10 && r.y + 50 < a.y + a.height);
-    return on ? keepInside(r, on) : defaultBounds(list[0]);
+    // (A saved place that comes down into the voice view's bottom controls, after a change of screen size, or one saved before
+    //  this rule, is moved up just enough. Only here, when Coder's window is made: a place the person drags it to, or opens it
+    //  at from the logo, is theirs for as long as the app runs.)
+    return on ? aboveLine(keepInside(r, on), on, controlsLine(on)) : defaultBounds(list[0]);
   }
   /** Where the logo shows for a window: at the window's bottom-right corner (screen points). */
   function logoAt(b) { return { x: Math.round(b.x + b.width - LOGO), y: Math.round(b.y + b.height - LOGO) }; }
@@ -122,6 +153,43 @@
   }
 
   /**
+   * CODER'S WINDOW FOLLOWS THE VOICE'S CHAT (owner-approved 2026-12-20): when the voice starts a chat or "Talking in" changes,
+   * Coder's page goes to that chat, so the person can watch it live. `live()`: Coder's page is up (open or minimized: the page
+   * changes chat and the window stays as it is, never brought up). `show(chat)` → a promise of the page's answer ({ ok }).
+   * While Coder is off (✕) nothing opens: the chat is kept, and shown when the page is up again (`ready()`, on the page's next
+   * news), so the logo's click opens Coder on it. A kept chat is tried at most FOLLOW_TRIES times.
+   */
+  const FOLLOW_TRIES = 20;
+  function makeChatFollow({ live = () => false, show = async () => null } = {}) {
+    let pending = "", tries = 0, busy = false;
+    const go = (chat) => {
+      busy = true;
+      return Promise.resolve().then(() => show(chat)).catch(() => null).then((r) => {
+        busy = false;
+        if (r && r.ok) { if (pending === chat) { pending = ""; tries = 0; } return true; }
+        if (!pending) { pending = chat; tries = 0; }
+        return false;
+      });
+    };
+    return {
+      /** The voice's chat changed to `chat`: shown now when Coder's page is up, else kept. → a promise of whether it showed. */
+      follow(chat) {
+        const id = String(chat || "");
+        if (!id) return Promise.resolve(false);
+        pending = id; tries = 0;
+        if (!live()) return Promise.resolve(false);
+        return go(id);
+      },
+      /** Coder's page has news (it is up): a kept chat is shown now. */
+      ready() {
+        if (!pending || busy || !live()) return Promise.resolve(false);
+        if (++tries > FOLLOW_TRIES) { pending = ""; tries = 0; return Promise.resolve(false); }
+        return go(pending);
+      },
+      pending: () => pending,
+    };
+  }
+  /**
    * THE MENU AND ITS PANELS KEPT CLEAR OF CODER'S WINDOW (owner-approved fix, 2026-12-20): Coder's window sits above the voice
    * view, so a menu or panel under it can't be seen or used. `box`: its place ({ x, y, width, height }); `coder`: Coder's window
    * (null when hidden or off: no constraint); `view`: { width, height } of the voice view, and optionally `top` and `bottom`, the
@@ -161,8 +229,58 @@
     return byEye && state === "min" ? { action: "open", byEye: false } : { action: "", byEye: false };
   }
 
+  /**
+   * CODER ZOOMED OUT IN ITS SMALL WINDOW (owner-approved, 2026-12-20: "50 is fine, that way when its working user can see it").
+   * The page is the same desktop Coder at every size, only smaller: its zoom follows the window's width, half size (0.5) at the
+   * default 420 and below, rising evenly to full size (1.0) at 1100 and wider, and 1.0 when maximized. The page then sees a
+   * width of `width / zoom`, at least 768 page pixels (the least width, 384, at half size), so it keeps its sidebar. (Electron's
+   * own zoom, not CSS zoom: the page's media queries see the wider width.)
+   * The person can make it bigger or smaller (Ctrl/Cmd +, Ctrl/Cmd −, back with Ctrl/Cmd 0): a step of 0.1 added to the
+   * automatic zoom at every size, kept with the window's place (`zoomOffset`).
+   */
+  const ZOOM_MIN = 0.5, ZOOM_MAX = 2, ZOOM_FULL_W = 1100, ZOOM_STEP = 0.1;
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const clampZoom = (z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+  /** The automatic zoom for a window `width` points wide (its content). */
+  function autoZoom(width, maximized) {
+    if (maximized) return 1;
+    const w = Number(width);
+    if (!Number.isFinite(w) || w <= DEFAULT_W) return ZOOM_MIN;
+    if (w >= ZOOM_FULL_W) return 1;
+    return r2(ZOOM_MIN + (1 - ZOOM_MIN) * (w - DEFAULT_W) / (ZOOM_FULL_W - DEFAULT_W));
+  }
+  /** A saved offset made sane (a number of steps, at most ±1.5). */
+  function zoomOffsetOf(v) { const n = Number(v); return Number.isFinite(n) ? r2(Math.max(-1.5, Math.min(1.5, n))) : 0; }
+  /** The page's zoom: the automatic one plus the person's offset, never under 0.5 nor over 2. */
+  function pageZoom(width, offset, maximized) { return r2(clampZoom(autoZoom(width, maximized) + zoomOffsetOf(offset))); }
+  /**
+   * The zoom key in a keyboard event (Electron's `input`, from before-input-event): "in", "out", "reset" or "". The Mac's Cmd,
+   * Ctrl elsewhere; + is also = (the same key without Shift) and the number pad's.
+   */
+  function zoomKey(input, mac) {
+    const i = input || {};
+    if (i.type !== "keyDown" || i.alt || !(mac ? i.meta && !i.control : i.control && !i.meta)) return "";
+    const k = String(i.key || ""), c = String(i.code || "");
+    if (k === "+" || k === "=" || c === "NumpadAdd") return "in";
+    if (k === "-" || k === "_" || c === "NumpadSubtract") return "out";
+    if ((k === "0" || c === "Digit0" || c === "Numpad0") && !i.shift) return "reset";
+    return "";
+  }
+  /**
+   * The offset after the person's zoom `action` ("in", "out", "reset") at this size: one step, stopping where the zoom stops
+   * (so a step back from the edge always changes it).
+   */
+  function zoomAfter(offset, action, width, maximized) {
+    const off = zoomOffsetOf(offset);
+    if (action === "reset") return 0;
+    if (action !== "in" && action !== "out") return off;
+    const a = autoZoom(width, maximized);
+    const want = clampZoom(r2(clampZoom(a + off) + (action === "in" ? ZOOM_STEP : -ZOOM_STEP)));
+    return zoomOffsetOf(want - a);
+  }
+
   /** What the voice hears when it needs Coder while Coder is off. */
   const CODER_OFF = "Coder is off. Ask the person if they want it opened.";
 
-  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF, CLEAR_GAP, CLEAR_EDGE, CLEAR_MIN_W, clearOf, clearPlace, eyeToggle };
+  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, CONTROLS_TOP, CONTROLS_GAP, TOP_GAP, controlsLine, aboveLine, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF, CLEAR_GAP, CLEAR_EDGE, CLEAR_MIN_W, clearOf, clearPlace, eyeToggle, FOLLOW_TRIES, makeChatFollow, ZOOM_MIN, ZOOM_MAX, ZOOM_FULL_W, ZOOM_STEP, autoZoom, zoomOffsetOf, pageZoom, zoomKey, zoomAfter };
 });

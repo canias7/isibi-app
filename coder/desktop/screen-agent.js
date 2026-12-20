@@ -157,11 +157,16 @@ function makeScreenAgent({ comp, voice = null, callModel, settings = () => DEFAU
     return { out: text, ...(r.image && typeof r.image.data === "string" ? { image: r.image } : {}), ...(stoppedNow ? { stopped: true } : {}), ...(pausedNow ? { paused: true } : {}) };
   }
 
+  /** Lets go of the computer (the "using your computer" tag and edge go); its answers and any stop or pause are kept. */
+  const letGo = () => { if (typeof comp.letGo === "function") { try { comp.letGo("voice"); } catch { /* let go */ } } };
   const elapsed = (t) => t.ranMs + (t.runningSince ? now() - t.runningSince : 0);
   /** The task ends: the state, the report to the voice, the turn on the computer let go (not after a stop, which holds). */
   function end(t, state, text) {
     t.state = state; t.runningSince = 0; t.waiting = null; t.result = text;
     if (state !== "stopped" && typeof comp.endTurn === "function" && !(typeof comp.stopped === "function" && comp.stopped("voice") === true)) { try { comp.endTurn("voice"); } catch { /* let go */ } }
+    // (EVERY ENDING LETS GO, owner-approved 2026-12-20: stopped by stop_screen_task too, so the tag and the blue edge go. A stop
+    //  that holds is kept: letGo keeps the voice's stop and pause, computer-run.js.)
+    letGo();
     say({ screen: state, text });
     return { state, text };
   }
@@ -169,6 +174,8 @@ function makeScreenAgent({ comp, voice = null, callModel, settings = () => DEFAU
   function wait(t, w) {
     t.ranMs += t.runningSince ? now() - t.runningSince : 0; t.runningSince = 0;
     t.state = "waiting"; t.waiting = { ...w, at: now() };
+    // (Waiting for the person is not a step running: the tag and the edge go until it carries on. 2026-12-20.)
+    letGo();
     if (w.kind === "allow" && voice && typeof voice.expectAllow === "function") voice.expectAllow(w.app, { then: "continue_screen_task", onAnswer: (answer) => { if (task === t && t.waiting && t.waiting.kind === "allow") t.waiting.answer = answer; } });
     const text = w.kind === "allow" ? w.question : w.kind === "answer" ? w.question : "The person took over the mouse, so the screen task is paused.";
     say({ screen: "needs", need: w.kind, text, ...(w.app ? { app: w.app } : {}) });
@@ -243,7 +250,12 @@ function makeScreenAgent({ comp, voice = null, callModel, settings = () => DEFAU
   }
 
   /** The person answered, allowed, or said to go on: carry on where it waited. `meta.personSpokeAt`: when the person last spoke. */
-  async function resume({ answer = "" } = {}, meta = {}) {
+  async function resume(o = {}, meta = {}) {
+    // (A throw while it carries on ends the task, as in runTask, so the tag and the edge never stay. 2026-12-20.)
+    const t = task;
+    try { return await resumeNow(o, meta); } catch (e) { if (t && t.state === "running") return end(t, "failed", "The screen helper hit a problem: " + String((e && e.message) || e).slice(0, 200)); letGo(); throw e; }
+  }
+  async function resumeNow({ answer = "" } = {}, meta = {}) {
     const t = task;
     if (!t || t.state !== "waiting" || !t.waiting) return { state: "refused", error: t && t.state === "running" ? "The screen helper is working; it reports back." : "The screen helper isn't waiting for anything." };
     const w = t.waiting;

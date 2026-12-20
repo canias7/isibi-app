@@ -49,7 +49,7 @@ const SPOKE_TEXT = "Ask the person out loud and wait for their answer.";
 const spokeAt = (meta, now) => { const t = Number(meta && meta.personSpokeAt); return Number.isFinite(t) && t > 0 && t <= now() + 1000 ? t : 0; };
 
 /** The voice's computer tools, answered by computer-run.js as the caller "voice". → a string for the function_call_output. */
-function makeVoiceComputer(comp, { label = "Voice mode", now = () => Date.now() } = {}) {
+function makeVoiceComputer(comp, { label = "Voice mode", now = () => Date.now(), helperRunning = () => false } = {}) {
   // (ONLY WHAT WAS ASKED, audit 2026-12-18: allow_app grants the app of the last "Allow?" a voice step asked, once, within
   //  ALLOW_WINDOW_MS. The voice model's word alone grants nothing: no question asked, another app, or too late is refused.)
   let pending = null; // { app, at, then?, onAnswer? }
@@ -91,7 +91,12 @@ function makeVoiceComputer(comp, { label = "Voice mode", now = () => Date.now() 
     }
     // (No permission gate here: the voice's Manual / Plan / Auto pick is for the chats it sends work to, and nothing could answer
     //  a held step out loud. Its own questions are the setting's "Allow?", answered by allow_app.)
-    const r = await comp.act("voice", C.base(name), a, { label });
+    // (THE TAG AND THE BLUE EDGE ONLY WHILE THE STEP RUNS, owner-approved 2026-12-20: the voice has no turns, so after a step
+    //  failed they stayed on. Every way the step ends lets go of the computer: done, failed, thrown, refused, asked. Not while the
+    //  screen helper's task runs: it holds the computer between its steps and lets go itself, screen-agent.js.)
+    let r;
+    try { r = await comp.act("voice", C.base(name), a, { label }); }
+    finally { if (typeof comp.letGo === "function" && !helperRunning()) { try { comp.letGo("voice"); } catch { /* let go */ } } }
     if (r.ask) { pending = { app: C.cleanApp(r.ask.app), at: now() }; return JSON.stringify({ ask: r.ask.question, note: "Ask the person this out loud, then call allow_app with their answer." }); }
     return JSON.stringify({ ok: !!r.ok, ...(r.ok ? { text: r.text } : { error: r.error || r.text }), ...(VOICE_PICTURES && r.image ? { _image: "data:image/jpeg;base64," + r.image.data } : {}) }).slice(0, 12000);
   }

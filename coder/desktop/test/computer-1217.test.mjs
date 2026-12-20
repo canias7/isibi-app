@@ -312,7 +312,8 @@ test("CU-voice2 the voice asks out loud, then allow_app; resume_computer; off me
   JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "once" }));
   assert.equal(JSON.parse(await v("type2", { text: "hi" })).ok, true);
   assert.deepEqual(did.at(-1), ["type", "hi"]);
-  assert.equal(comp.holder().label, "Voice mode");
+  // (2026-12-20: the step ended, so the voice let go of the computer: no "using your computer" tag between steps.)
+  assert.equal(comp.holder(), null);
   assert.equal(JSON.parse(await v("resume_computer", {})).ok, true, "nothing paused: carry on (2026-12-18, the owner's Mac: a failure made the voice give up)");
   // Through voice-tools.js: with no computer given, the tools say it is off.
   const t = VT.makeVoiceTools({});

@@ -71,17 +71,55 @@ let coderState = "open";
 let coderLogo = null;
 const stateFile = () => path.join(app.getPath("userData"), "coder-window.json");
 const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile(), "utf8")); } catch { return {}; } };
-const workAreas = () => { const p = screen.getPrimaryDisplay(); return [p, ...screen.getAllDisplays().filter((d) => d.id !== p.id)].map((d) => d.workArea); };
+const workAreas = () => { const p = screen.getPrimaryDisplay(); return [p, ...screen.getAllDisplays().filter((d) => d.id !== p.id)].map((d) => ({ ...d.workArea, screen: d.bounds })); }; // (screen: where the voice view's controls are measured from, coder-window.js controlsLine)
 let coderSaved = null;
 /** Coder's place and size, kept for the next time (and the next start). */
 function coderSave() {
   if (!win || win.isDestroyed()) return;
-  try { coderSaved = { ...win.getNormalBounds(), maximized: win.isMaximized() }; fs.writeFileSync(stateFile(), JSON.stringify(coderSaved)); } catch { /* not saved */ }
+  try { coderSaved = { ...win.getNormalBounds(), maximized: win.isMaximized(), zoomOffset: coderZoomOffset }; fs.writeFileSync(stateFile(), JSON.stringify(coderSaved)); } catch { /* not saved */ }
 }
 
 /** A message box over Coder's window, or on its own while Coder is hidden or off. */
 const msgBox = (o) => (win && !win.isDestroyed() && win.isVisible() ? dialog.showMessageBox(win, o) : dialog.showMessageBox(o));
 function openOutside(url) { if (isSafeOutside(url)) shell.openExternal(url); }
+
+// CODER ZOOMED OUT IN ITS SMALL WINDOW (owner-approved, 2026-12-20; coder-window.js pageZoom): the page is zoomed by the
+// window's width (0.5 at the default size, 1.0 from 1100 wide and maximized), so the small window shows the same desktop Coder,
+// smaller, never the phone layout. The bar is never zoomed. The person's own Ctrl/Cmd + − 0 add to it, kept with the place.
+let coderZoomOffset = 0;
+/** The page's zoom now. */
+function coderZoomNow(w) {
+  if (!w || w.isDestroyed()) return 1;
+  const [cw] = w.getContentSize();
+  return CW.pageZoom(cw, coderZoomOffset, w.isMaximized() || w.isFullScreen());
+}
+/** The page's zoom set for the window's size (only on web pages: the app's own offline page keeps its size). */
+function coderZoom(w) {
+  if (!w || w.isDestroyed() || !w.pageView) return;
+  try {
+    const wc = w.pageView.webContents;
+    if (wc.isDestroyed() || !/^https?:/i.test(wc.getURL() || "")) return;
+    const z = coderZoomNow(w);
+    if (Math.abs(wc.getZoomFactor() - z) > 0.001) wc.setZoomFactor(z);
+  } catch { /* gone */ }
+}
+/** Ctrl/Cmd +, − or 0 in Coder's window: one step bigger or smaller, or back to the automatic zoom. */
+function coderZoomStep(action, onlyFocused) {
+  if (!win || win.isDestroyed() || (onlyFocused && !win.isFocused())) return;
+  const [cw] = win.getContentSize();
+  coderZoomOffset = CW.zoomAfter(coderZoomOffset, action, cw, win.isMaximized() || win.isFullScreen());
+  coderZoom(win);
+  coderSave();
+}
+/** The zoom keys, from the page or the bar, while Coder's window has the keyboard. */
+function coderZoomKeys(wc) {
+  wc.on("before-input-event", (e, input) => {
+    const a = CW.zoomKey(input, process.platform === "darwin");
+    if (!a) return;
+    e.preventDefault();
+    coderZoomStep(a);
+  });
+}
 
 /** Lays out the bar and the page in Coder's window. */
 function coderLayout(w) {
@@ -91,10 +129,12 @@ function coderLayout(w) {
   w.coderBar.setBounds({ x: 0, y: 0, width: cw, height: top });
   w.pageBox.setBounds({ x: 0, y: top, width: cw, height: h });
   w.pageView.setBounds({ x: 0, y: 0, width: cw, height: h });
+  coderZoom(w);
   if (paneTools) paneTools.place();
 }
 function createWindow(at) {
   const st = coderSaved || readState();
+  coderZoomOffset = CW.zoomOffsetOf(st.zoomOffset);
   const b = at || CW.coderBounds(st, workAreas());
   const mac = process.platform === "darwin";
   const w = new BaseWindow({ ...b, minWidth: CW.MIN_W, minHeight: CW.MIN_H, title: "Coder", backgroundColor: "#faf9f7", show: false, frame: false, ...(mac ? { titleBarStyle: "hidden" } : {}) });
@@ -119,6 +159,9 @@ function createWindow(at) {
   w.loadFile = (f) => page.webContents.loadFile(f);
   w.paneHost = { contentView: box, getContentSize: () => { const r = box.getBounds(); return [r.width, r.height]; }, isDestroyed: () => w.isDestroyed() };
   win = w;
+  // (The zoom again on each page: Chromium keeps it per site, so a new site, GitHub's sign-in say, starts at its own.)
+  page.webContents.on("did-navigate", () => coderZoom(w));
+  coderZoomKeys(page.webContents); coderZoomKeys(bar.webContents);
   coderLayout(w);
   w.on("resize", () => { coderLayout(w); coderMoved(); });
   w.on("move", () => coderMoved());
@@ -128,6 +171,8 @@ function createWindow(at) {
   const barState = () => { try { bar.webContents.send("coderbar:state", { maximized: w.isMaximized() }); } catch { /* gone */ } };
   w.on("maximize", () => { coderLayout(w); barState(); });
   w.on("unmaximize", () => { coderLayout(w); barState(); });
+  w.on("enter-full-screen", () => coderLayout(w));
+  w.on("leave-full-screen", () => coderLayout(w));
   bar.webContents.once("did-finish-load", () => {
     if (st.maximized && !at) w.maximize();
     barState();
@@ -261,7 +306,7 @@ function buildMenu() {
     // Copy, paste and the rest only work on a Mac when the menu has them.
     { role: "editMenu" },
     // (Coder's page is a view in its window since 2026-12-19, so these act on it by name.)
-    { label: "View", submenu: [{ label: "Reload", accelerator: "CmdOrCtrl+R", click: () => win && win.webContents.reload() }, { type: "separator" }, { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => win && win.webContents.setZoomLevel(0) }, { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => win && win.webContents.setZoomLevel(win.webContents.getZoomLevel() + 0.5) }, { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => win && win.webContents.setZoomLevel(win.webContents.getZoomLevel() - 0.5) }, { type: "separator" }, { label: "Toggle Full Screen", accelerator: mac ? "Ctrl+Cmd+F" : "F11", click: () => win && win.setFullScreen(!win.isFullScreen()) }] },
+    { label: "View", submenu: [{ label: "Reload", accelerator: "CmdOrCtrl+R", click: () => win && win.webContents.reload() }, { type: "separator" }, { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => coderZoomStep("reset", true) }, { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => coderZoomStep("in", true) }, { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => coderZoomStep("out", true) }, { type: "separator" }, { label: "Toggle Full Screen", accelerator: mac ? "Ctrl+Cmd+F" : "F11", click: () => win && win.setFullScreen(!win.isFullScreen()) }] },
     { label: "History", submenu: [{ label: "Back", accelerator: mac ? "Cmd+[" : "Alt+Left", click: () => win && win.webContents.navigationHistory.canGoBack() && win.webContents.navigationHistory.goBack() }, { label: "Forward", accelerator: mac ? "Cmd+]" : "Alt+Right", click: () => win && win.webContents.navigationHistory.canGoForward() && win.webContents.navigationHistory.goForward() }] },
     mac ? { role: "windowMenu" } : { label: "Window", submenu: [{ label: "Minimize Coder", click: () => coderMinimize() }, { label: "Close Coder", accelerator: "Ctrl+Shift+W", click: () => coderClose() }] },
     { role: "help", submenu: [{ label: "Go Farther on the web", click: () => shell.openExternal(HOME) }, ...(mac ? [] : [checkItem])] },
@@ -538,7 +583,7 @@ ipcMain.handle("desk:previewStart", allowed((o) => desk().previewStart(o || {}))
 ipcMain.handle("desk:previewStop", allowed((o) => desk().previewStop(o || {})));
 ipcMain.handle("desk:previewLog", allowed((o) => desk().previewLog(o || {})));
 // THE BROWSER PANE: where the page draws it (or hidden), its address bar and buttons, a file Coder mentions, clearing its data.
-ipcMain.handle("desk:paneBounds", allowed((o) => { const f = String((o && o.folder) || ""); if (f && !fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); return pane().setBounds({ ...(o || {}), folder: f }); }));
+ipcMain.handle("desk:paneBounds", allowed((o) => { const f = String((o && o.folder) || ""); if (f && !fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); const z = win && !win.isDestroyed() ? win.pageView.webContents.getZoomFactor() : 1; const sc = (v) => (Number(v) || 0) * z; return pane().setBounds({ ...(o || {}), x: sc(o && o.x), y: sc(o && o.y), width: sc(o && o.width), height: sc(o && o.height), folder: f }); }));
 ipcMain.handle("desk:paneNav", allowed(async (o) => {
   const f = String((o && o.folder) || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used.");
   const a = String((o && o.action) || ""), chat = String((o && o.chat) || "");
@@ -682,13 +727,18 @@ const voiceReports = V.makeReports();
 const voiceSent = new Map();
 const VOICE_SENT_MAX = 5;
 const voiceSentAdd = (chat, text) => { const l = (voiceSent.get(chat) || []).concat(String(text || "")).slice(-VOICE_SENT_MAX); voiceSent.set(chat, l); };
-const voicePage = V.makePageBridge({ post: (m) => { if (!win || win.isDestroyed() || !isAppRoute(win.webContents.getURL())) return false; win.webContents.send("voice:cmd", m); return true; } });
+const voicePage = V.makePageBridge({ post: (m) => { if (!pageReady()) return false; win.webContents.send("voice:cmd", m); return true; } });
+/** Coder's page is up (its window open or minimized, on the app's own page). */
+function pageReady() { return !!win && !win.isDestroyed() && isAppRoute(win.webContents.getURL()); }
+// (CODER'S WINDOW FOLLOWS THE VOICE'S CHAT, owner-approved 2026-12-20; coder-window.js makeChatFollow: the page goes to the chat
+//  the voice starts or talks in; a minimized Coder stays minimized; while Coder is off, it opens on that chat next time.)
+const voiceFollow = CW.makeChatFollow({ live: pageReady, show: (chat) => voicePage.ask("show", { chat }) });
 const trustedFolders = () => { try { return fold().recent().filter((x) => x.trusted).map((x) => x.path); } catch { return []; } };
 const lastFolder = () => trustedFolders()[0] || "";
 /** The person's chats, newest first, as the page lists them (the picker's Recent, the keyterms, the alert's ⌘ number). */
 async function voiceRecent() {
   const r = await voicePage.ask("list", {});
-  if (r && Array.isArray(r.chats)) { voiceChats = r.chats.filter((c) => c && c.chat).map((c) => ({ chat: c.chat, title: c.title || "", status: c.status || "", folder: c.folder || "" })); if (typeof r.open === "string") voiceOpenChat = r.open; }
+  if (r && Array.isArray(r.chats)) { voiceChats = r.chats.filter((c) => c && c.chat).map((c) => ({ chat: c.chat, title: VL.cleanTitle(c.title || ""), status: c.status || "", folder: c.folder || "" })); if (typeof r.open === "string") voiceOpenChat = r.open; }
   return voiceChats;
 }
 // (THE WORDS THE VOICE HEARS RIGHT, 2026-12-19; voice-terms.js: the base list, then what this person uses, learned and kept on
@@ -735,9 +785,11 @@ async function voiceSetTarget(chat, { seed = true, started = false } = {}) {
   const row = voiceChats.find((c) => c.chat === id) || null;
   if (id && !row) return { error: "That chat isn't on this computer." };
   const was = voiceTarget.chat;
-  voiceTarget = row ? { chat: row.chat, title: row.title || "Untitled chat", folder: row.folder || "", status: row.status || "" } : { chat: "", title: "", folder: lastFolder(), status: "" };
+  voiceTarget = row ? { chat: row.chat, title: VL.cleanTitle(row.title) || "Untitled chat", folder: row.folder || "", status: row.status || "" } : { chat: "", title: "", folder: lastFolder(), status: "" };
   voiceReports.setTarget(voiceTarget.chat);
   if (was !== voiceTarget.chat || started) voicePage.ask("target", { chat: voiceOpen ? voiceTarget.chat : "" }).catch(() => null);
+  // (Coder's window goes to the chat the voice now works in: started, or switched to. voiceFollow.)
+  if (voiceTarget.chat && (was !== voiceTarget.chat || started)) voiceFollow.follow(voiceTarget.chat).catch(() => null);
   const pick = voicePickView(await voicePickFor(voiceTarget.chat));
   const msgs = seed && voiceTarget.chat ? await voicePage.ask("history", { chat: voiceTarget.chat }) : null;
   const items = VL.historyItems(msgs && Array.isArray(msgs.messages) ? msgs.messages : []);
@@ -1010,13 +1062,15 @@ ipcMain.handle("voice:showWin", allowed(() => { showWin(); return true; }));
 ipcMain.handle("voice:reply", allowed((o) => voicePage.reply(o && o.id, o && o.value)));
 ipcMain.handle("voice:event", allowed((o) => {
   if (!o || typeof o !== "object") return false;
+  // (Coder's page is up: a chat the voice moved to while it was off or loading is shown now. voiceFollow.)
+  voiceFollow.ready().catch(() => null);
   if (o.kind === "pick" && o.pick) { voicePick = o.pick; return true; }
   if (o.kind === "open") { voiceOpenChat = String(o.chat || ""); return true; }
   if (o.kind === "chat") {
     const line = voiceReports.note(o);
     const i = voiceChats.findIndex((c) => c.chat === o.chat);
     if (i >= 0) voiceChats[i] = { ...voiceChats[i], status: String(o.status || ""), title: String(o.title || voiceChats[i].title) };
-    if (o.chat === voiceTarget.chat) voiceTarget = { ...voiceTarget, status: String(o.status || ""), title: String(o.title || voiceTarget.title) };
+    if (o.chat === voiceTarget.chat) voiceTarget = { ...voiceTarget, status: String(o.status || ""), title: VL.cleanTitle(String(o.title || voiceTarget.title)) };
     // (Another chat that needs the person: the line above the bubble, said once. The picked chat's own news: read back now.)
     voiceAlertPush();
     if (line && line.kind !== "alert" && voiceOpen) voiceTake().then((xs) => xs.forEach((r) => toVoice("voice:report", r))).catch(() => {});
@@ -1085,7 +1139,10 @@ function comp() {
   });
   return compCtl;
 }
-const voiceComputer = () => voiceComp || (voiceComp = makeVoiceComputer(comp()));
+const screenRunning = () => { const st = screenAgentCtl ? screenAgentCtl.status() : null; return !!st && st.state === "running"; };
+const voiceComputer = () => voiceComp || (voiceComp = makeVoiceComputer(comp(), { helperRunning: screenRunning }));
+/** The voice lets go of the computer (the "using your computer" tag and edge go), unless the screen helper's task runs. */
+function voiceLetGo() { if (compCtl && !screenRunning()) { try { compCtl.letGo("voice"); } catch { /* let go */ } } }
 // ── THE SCREEN HELPER (owner, 2026-12-19; screen-agent.js) ──
 // The voice's do_on_screen hands a task on the screen to a helper on Grok 4.7 that sees the screen. Its steps go through the
 // same computer control as the voice's own (caller "voice"); its model calls through Coder's Worker with the app's sign-in
@@ -1105,7 +1162,13 @@ const screenAgent = () => screenAgentCtl || (screenAgentCtl = SA.makeScreenAgent
 ipcMain.handle("voice:screenHelper", voiceOnly(() => SA.screenSettingsView(screenSet().get())));
 ipcMain.handle("voice:setScreenHelper", voiceOnly((o) => { const r = screenSet().set({ ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) }); return { ...SA.screenSettingsView(r), ...(r.error ? { error: r.error } : {}) }; }));
 // (Quitting stops its task: a model call under way is cut off.)
-app.on("before-quit", () => { if (screenAgentCtl) screenAgentCtl.stop(); });
+app.on("before-quit", () => {
+  if (screenAgentCtl) screenAgentCtl.stop();
+  // (Quitting: the computer is let go and the tag and the edge go at once. 2026-12-20.)
+  try { if (compCtl) { compCtl.letGo("voice"); const h = compCtl.holder(); if (h) compCtl.letGo(h.who); } compOverlay.hide(); } catch { /* gone */ }
+});
+// (THE VOICE'S LINE CLOSED, 2026-12-20: hung up, dropped or lost. Nothing is on the computer for it any more.)
+ipcMain.on("voice:lineClosed", (e) => { if (fromVoice(e)) voiceLetGo(); });
 // (The person's mouse and Esc, watched only while computer control works.)
 const compMove = (e) => { if (!compCtl || !e) return; const p = process.platform === "win32" && typeof screen.screenToDipPoint === "function" ? screen.screenToDipPoint({ x: e.x, y: e.y }) : { x: e.x, y: e.y }; compCtl.mouse(p.x, p.y, Date.now(), false); };
 const compClick = () => { if (compCtl) compCtl.mouse(NaN, NaN, Date.now(), true); };

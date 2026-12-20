@@ -215,6 +215,26 @@
   .gf-app .cd-head { padding: 10px 14px; }
   .cd-title-bar { max-width: 60vw; }
 }
+/* CODER'S MINI WINDOW: THE SAME BAR, ONLY SMALLER (owner-approved fix, 2026-12-20: "at 50% should be the same screen that
+   when is 100, but like a mini version of it"). In the desktop app's Coder window (.gf-desktop; never a split-view pane)
+   the page, zoomed out, is 768 to 1100 px wide: it keeps the full-size bar at every one of those widths (the sidebar stays,
+   app.css; one line, the same items in the same places) and gives way gently instead of running off the right: the name
+   first, down to a few letters and "…", then the bar's spacing, then a little off the icons' and "Open in"'s sides. Nothing
+   is hidden. (761 px and up: narrower only when the person zooms in, Ctrl +, and then the phone's layout as before.) */
+@media (min-width: 761px) and (max-width: 1099px) {
+  .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cd-title-bar { min-width: 3ch; }
+  .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cd-repo-bar { flex: 0 1 auto; min-width: 4ch; }
+  .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cd-branch { min-width: 4ch; }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  .gf-desktop:not(.gf-pane) .gf-app .cd-head { padding: 12px 14px; gap: 5px; }
+  .gf-desktop:not(.gf-pane) #gfApp .cd > .cd-head > .cd-head-sp { min-width: 2px; }
+}
+@media (min-width: 761px) and (max-width: 800px) {
+  .gf-desktop:not(.gf-pane) .gf-app .cd-head { padding: 12px 10px; gap: 4px; }
+  .gf-desktop:not(.gf-pane) #gfApp .cd > .cd-head .cd-hbtn[data-desk]:not(#cdOpenIn) { width: 26px; }
+  .gf-desktop:not(.gf-pane) #gfApp .cd > .cd-head #cdOpenIn { padding-left: 8px; padding-right: 8px; }
+}
 
 /* A long command still running, in the background. */
 .cd-cmd.is-bg .cd-cmd-verb { color: #b07a1a; }

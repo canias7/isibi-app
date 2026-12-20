@@ -30,6 +30,81 @@ reaches – with the light ring, the next Tab □. In a browser, Light and Dark:
 once, inside the window; a label set later by any code becomes the page's own. 44 older test files now look for the new
 label in place of the system one.
 
+## 2026-12-20: Coder's window sits higher, clear of the voice view's bottom controls
+
+You approved: "the coder square should be up a little more, so the model effort dont collide". Coder's window now always
+keeps its bottom edge at least 24px above the "Talking in" chip (the highest of the voice view's bottom controls; the Grok,
+Medium and Manual chips, the wave and the microphone are below it). Still bottom right.
+- **When it opens the first time**: bottom right, as before, and never lower than that line. On a short screen it moves up
+  first, then gets a little shorter (never below its least height) rather than reach the controls.
+- **A saved place that comes down onto the controls** (for example after the screen size changed, or saved before this fix)
+  is moved up just enough when the app starts. Where you drag it, or reopen it from its logo, is respected until the app is
+  started again.
+- The line is measured from the bottom of the whole screen (the voice view covers it all, taskbar and Dock included), so it is
+  right with a Windows taskbar or a Mac Dock too. A test checks the number against the real "Talking in" chip, so they can't
+  drift apart.
+- Checked at 1440x900, 1280x800, 1280x720 and 1920x1080: on screen, clear of "Talking in" and the three chips. Picture: Coder's
+  window (a stand-in box) at its new default place at 1440x900.
+
+## 2026-12-20: Coder's mini window is the same screen as full size, and the voice view's effort and mode menus are no longer covered
+
+Two fixes you approved:
+- **The mini Coder is the same screen, just smaller** ("at 50% should be the same screen that when is 100, but like a mini
+  version of it"). At 50% the page is about 840 wide, and the chat's bar ran off the right ("Remote Control … Open in ▾" cut
+  off) with a sideways scrollbar at the bottom. Now, inside the desktop app's Coder window, from the narrowest window (768 page
+  pixels) up to full size: the same sidebar, the same bar items in the same places, the same chat and message box, no sideways
+  scrollbar. When room is short the chat's name gives way first ("Crea…"), then the bar's spacing, then a hair off the icons;
+  nothing is hidden. At the narrowest the sidebar used to switch to a strip of icons beside the list; it now stays the full-size
+  one. The website in a normal browser keeps its own narrow and phone layouts. (If you zoom Coder in with Ctrl + until the page
+  is narrower than 761, it still switches to the phone layout, as before.)
+- **The voice view's effort and mode menus are in full view.** The effort menu (Low, Medium, High, Extra high) and the mode menu
+  (Manual, Plan, Auto) opened under Coder's window, and the "Talking in" chip sat on top of "Extra high" and "Auto". Now an open
+  menu is drawn above everything in the voice view, stays on the screen and above its own chip, and moves left of Coder's window
+  when Coder sits where it would open.
+- Tests: `coder/test/mini-window-1220.test.mjs` (the desktop window at 768, 840, 1013 and 1440 wide: no sideways scroll, the
+  sidebar, the bar's items all inside and the same at every width; the new-chat screen; the website at 375 still the phone
+  layout) and `coder/desktop/test/voicepop-1220.test.mjs` (the two menus clear of Coder's window at its default place on three
+  screen sizes, every option on top, nothing covering it).
+
+## 2026-12-20: Coder's small window shows Coder zoomed out, not the phone layout
+
+You approved ("50 is fine, that way when its working user can see it"). Coder's small window at the bottom right now shows the
+same desktop Coder, sidebar and all, just smaller, so you can watch it work.
+- **Half size when small.** At the default size (420 wide) the page is at 50%. Make the window bigger and it grows evenly, up
+  to full size at about 1100 wide; maximized or full screen is always full size. It never goes under 50%.
+- **Your own zoom.** With Coder's window in front, Ctrl + and Ctrl − (Cmd on a Mac) make it a step bigger or smaller, and
+  Ctrl 0 puts it back to automatic. Your step is kept with the window's place and size for next time.
+- **The bar isn't zoomed.** "Coder" and – □ ✕ stay their normal size.
+- The least width went from 360 to 384, so even the narrowest window is wide enough for the desktop layout at half size.
+- The Browser pane still sits exactly where the page draws it, at any zoom.
+- Tests: `coder/desktop/test/zoom-1220.test.mjs` (the zoom for each width, the keys, the steps, main.js setting it on every
+  resize, maximize and page, and a real Electron at the default size showing the desktop layout, 840 page pixels wide).
+## 2026-12-20: Four voice fixes from the live test: clean chat titles, Coder follows the voice's chat, the screen tag goes away, a quiet status line
+
+The four changes you approved from the voice → Coder test:
+- **Clean chat titles.** A chat the voice starts is now named from the request only, with the same short-title rule as a
+  typed chat ("Create a file called notes.txt that"), never from the "(The person's own words, as heard: …)" note under it.
+  Chats that already got the broken name ("… "buy milk". (The person's") are shown clean in the chat list, the chat's
+  header, and the voice view's "Talking in" pill and menu. No AI call for titles, as before.
+- **Coder's window shows the chat the voice is working in.** When the voice starts a chat, or "Talking in" switches to
+  another chat, Coder's window goes to that chat so you can watch it. If Coder is minimized it switches behind the scenes
+  and stays minimized. If Coder is closed (✕), nothing pops open: the next time you click the logo it opens on that chat.
+- **The "Voice mode · using your computer · Esc to stop" tag and the blue edge go away when a screen step ends.** Before,
+  after a failed step they stayed on. Now they show only while a step is actually running and go on every ending: done,
+  failed, crashed, refused, asking you, Esc or Stop, the voice's line closing, and quitting the app. The screen helper
+  keeps them on while its task runs and takes them off while it waits for your answer.
+- **A quiet running summary.** Each chat has a one-line "what Coder is doing now", built from the chat's own events with
+  no AI call: "Coder is now: running `npm test` (step 12)", "Coder is waiting for your OK: create notes.txt",
+  "Coder finished: …". It is at most 160 characters. The voice never says it on its own; when you ask "what's it doing?",
+  it reads the chat and answers from that line at once.
+Tests (fakes only, no AI call, nothing deployed): the title comes from the request only and old titles are cleaned in the
+list, header, pill and menu; starting a chat and switching "Talking in" move Coder's page to it, a minimized Coder stays
+minimized, and a closed Coder opens on that chat next time; the tag goes away after a failed step (the "Mac and Windows
+only" error from the test), a crash, a refusal, a question, Esc, and when the screen helper waits or is stopped; the
+status line follows the events, comes first in what the voice reads, and nothing new is said out loud for it. Three older
+computer-control tests were updated: between the voice's steps nothing holds the computer any more.
+Also fixed on the way: the app's profile change called a missing helper (`pageReady`); it is there now.
+
 ## 2026-12-20: Voice: a dropped line says so at once, and your unanswered question is brought back
 
 Two fixes you approved, found live: the network was cut while the voice was answering, the line died about 2 s later, the
@@ -67,7 +142,6 @@ Tests: `coder/desktop/test/voiceeye-1220.test.mjs` (fake app, no AI call): the e
 the app brings it back only if it was open; after parking the eye over Coder's window and showing the menu, the menu and the
 open Voice panel and its Speed, Volume and Voice boxes don't touch Coder's window at 1440x900 and 1280x720; with Coder hidden
 or off they're placed as before.
-
 
 ## 2026-12-20: "Delete data on this computer" moved to the voice view's Profile; Computer control gone from Coder's Settings
 
