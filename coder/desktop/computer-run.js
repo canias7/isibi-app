@@ -43,6 +43,11 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
   const stoppedAt = new Map(); // who → when it was stopped
   const elements = new Map(); // who → [{ id, name, role, x, y, width, height }] in screen points
   const shots = new Map(); // who → { width, height, bounds } of the last frame it got
+  // (A STEP NOT SEEN, 2026-12-20, found by the screen Model on GitHub's real Mac: a digit in Calculator's display moved the feed's
+  //  tiny probe too little to count (mean 0.04, no byte by 24), so the click came back "hasn't changed", the look after it too,
+  //  and the model clicked on blind, into the Dock and Finder. A caller whose last step acted and came back without a picture
+  //  gets one on its next look, so it can check the step; a look after a look still gets one only when the screen changed.)
+  const unseen = new Set(); // who: its last acting step came back without a picture
   // (Per caller, audit 2026-12-18: one chat's pause or stop is never another's, and a stop is not lost when another caller is
   //  stopped later. Each is cleared by that caller's own endTurn / forget / resume.)
   const paused = new Map(); // who → { who, at } after the person moved the mouse while it held the computer
@@ -174,8 +179,9 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       const sec = Math.min(WAIT_MAX_S, Math.max(0, num(a.seconds) || 0));
       let lead = "";
       if (sec > 0 && shots.has(who)) lead = (await feed.waitChange(who, sec * 1000)) ? "The screen changed." : "Nothing changed in " + sec + " s.";
-      const { pic, front, noPic } = await see(who, { grid: a.grid === true, force: !shots.has(who) });
+      const { pic, front, noPic } = await see(who, { grid: a.grid === true, force: !shots.has(who) || unseen.has(who) });
       if (noPic) return fail(noPic);
+      unseen.delete(who);
       return { ok: true, text: viewText(pic, front, lead) + (pic && a.grid === true ? " Grid lines every 100 pixels, labelled, to read positions." : ""), ...(pic ? { image: pic } : {}) };
     }
     if (name === "show_on_screen") {
@@ -317,6 +323,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     line.touch(who);
     await sleep(settleMs);
     const { pic, front, noPic } = await see(who);
+    if (pic) unseen.delete(who); else unseen.add(who);
     // (The app to bring back later: the one really in front now, when it may be used.)
     if (C.ACTING_STEPS.includes(name)) {
       const fd = front && !isSelf(front) ? C.decide({ settings: s, app: front, grants: grantsOf(who), step: "", who }) : null;
@@ -352,7 +359,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
      */
     letGo(who) { const h = line.holder(); if (!h || h.who !== who) return false; keepPause = true; try { line.release(who); show(); } finally { keepPause = false; } return true; },
     /** A chat was closed or removed: everything of it goes. */
-    forget(who) { feed.forget(who); grants.delete(who); lastApp.delete(who); asked.delete(who); elements.delete(who); shots.delete(who); stopped.delete(who); stoppedAt.delete(who); paused.delete(who); line.release(who); show(); },
+    forget(who) { feed.forget(who); unseen.delete(who); grants.delete(who); lastApp.delete(who); asked.delete(who); elements.delete(who); shots.delete(who); stopped.delete(who); stoppedAt.delete(who); paused.delete(who); line.release(who); show(); },
     /** The person said to go on (a new message in that chat, the voice, or Resume on the tag). */
     // (Resume on the tag names no one: the caller holding the computer, or every pause when none holds it.)
     // (2026-12-19: it also ends the stop that holds everyone after a Stop. Resume on the tag (no one named) ends the voice's own
