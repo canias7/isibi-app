@@ -721,13 +721,18 @@ const voiceReports = V.makeReports();
 const voiceSent = new Map();
 const VOICE_SENT_MAX = 5;
 const voiceSentAdd = (chat, text) => { const l = (voiceSent.get(chat) || []).concat(String(text || "")).slice(-VOICE_SENT_MAX); voiceSent.set(chat, l); };
-const voicePage = V.makePageBridge({ post: (m) => { if (!win || win.isDestroyed() || !isAppRoute(win.webContents.getURL())) return false; win.webContents.send("voice:cmd", m); return true; } });
+const voicePage = V.makePageBridge({ post: (m) => { if (!pageReady()) return false; win.webContents.send("voice:cmd", m); return true; } });
+/** Coder's page is up (its window open or minimized, on the app's own page). */
+function pageReady() { return !!win && !win.isDestroyed() && isAppRoute(win.webContents.getURL()); }
+// (CODER'S WINDOW FOLLOWS THE VOICE'S CHAT, owner-approved 2026-12-20; coder-window.js makeChatFollow: the page goes to the chat
+//  the voice starts or talks in; a minimized Coder stays minimized; while Coder is off, it opens on that chat next time.)
+const voiceFollow = CW.makeChatFollow({ live: pageReady, show: (chat) => voicePage.ask("show", { chat }) });
 const trustedFolders = () => { try { return fold().recent().filter((x) => x.trusted).map((x) => x.path); } catch { return []; } };
 const lastFolder = () => trustedFolders()[0] || "";
 /** The person's chats, newest first, as the page lists them (the picker's Recent, the keyterms, the alert's ⌘ number). */
 async function voiceRecent() {
   const r = await voicePage.ask("list", {});
-  if (r && Array.isArray(r.chats)) { voiceChats = r.chats.filter((c) => c && c.chat).map((c) => ({ chat: c.chat, title: c.title || "", status: c.status || "", folder: c.folder || "" })); if (typeof r.open === "string") voiceOpenChat = r.open; }
+  if (r && Array.isArray(r.chats)) { voiceChats = r.chats.filter((c) => c && c.chat).map((c) => ({ chat: c.chat, title: VL.cleanTitle(c.title || ""), status: c.status || "", folder: c.folder || "" })); if (typeof r.open === "string") voiceOpenChat = r.open; }
   return voiceChats;
 }
 // (THE WORDS THE VOICE HEARS RIGHT, 2026-12-19; voice-terms.js: the base list, then what this person uses, learned and kept on
@@ -774,9 +779,11 @@ async function voiceSetTarget(chat, { seed = true, started = false } = {}) {
   const row = voiceChats.find((c) => c.chat === id) || null;
   if (id && !row) return { error: "That chat isn't on this computer." };
   const was = voiceTarget.chat;
-  voiceTarget = row ? { chat: row.chat, title: row.title || "Untitled chat", folder: row.folder || "", status: row.status || "" } : { chat: "", title: "", folder: lastFolder(), status: "" };
+  voiceTarget = row ? { chat: row.chat, title: VL.cleanTitle(row.title) || "Untitled chat", folder: row.folder || "", status: row.status || "" } : { chat: "", title: "", folder: lastFolder(), status: "" };
   voiceReports.setTarget(voiceTarget.chat);
   if (was !== voiceTarget.chat || started) voicePage.ask("target", { chat: voiceOpen ? voiceTarget.chat : "" }).catch(() => null);
+  // (Coder's window goes to the chat the voice now works in: started, or switched to. voiceFollow.)
+  if (voiceTarget.chat && (was !== voiceTarget.chat || started)) voiceFollow.follow(voiceTarget.chat).catch(() => null);
   const pick = voicePickView(await voicePickFor(voiceTarget.chat));
   const msgs = seed && voiceTarget.chat ? await voicePage.ask("history", { chat: voiceTarget.chat }) : null;
   const items = VL.historyItems(msgs && Array.isArray(msgs.messages) ? msgs.messages : []);
@@ -1049,13 +1056,15 @@ ipcMain.handle("voice:showWin", allowed(() => { showWin(); return true; }));
 ipcMain.handle("voice:reply", allowed((o) => voicePage.reply(o && o.id, o && o.value)));
 ipcMain.handle("voice:event", allowed((o) => {
   if (!o || typeof o !== "object") return false;
+  // (Coder's page is up: a chat the voice moved to while it was off or loading is shown now. voiceFollow.)
+  voiceFollow.ready().catch(() => null);
   if (o.kind === "pick" && o.pick) { voicePick = o.pick; return true; }
   if (o.kind === "open") { voiceOpenChat = String(o.chat || ""); return true; }
   if (o.kind === "chat") {
     const line = voiceReports.note(o);
     const i = voiceChats.findIndex((c) => c.chat === o.chat);
     if (i >= 0) voiceChats[i] = { ...voiceChats[i], status: String(o.status || ""), title: String(o.title || voiceChats[i].title) };
-    if (o.chat === voiceTarget.chat) voiceTarget = { ...voiceTarget, status: String(o.status || ""), title: String(o.title || voiceTarget.title) };
+    if (o.chat === voiceTarget.chat) voiceTarget = { ...voiceTarget, status: String(o.status || ""), title: VL.cleanTitle(String(o.title || voiceTarget.title)) };
     // (Another chat that needs the person: the line above the bubble, said once. The picked chat's own news: read back now.)
     voiceAlertPush();
     if (line && line.kind !== "alert" && voiceOpen) voiceTake().then((xs) => xs.forEach((r) => toVoice("voice:report", r))).catch(() => {});
@@ -1124,7 +1133,10 @@ function comp() {
   });
   return compCtl;
 }
-const voiceComputer = () => voiceComp || (voiceComp = makeVoiceComputer(comp()));
+const screenRunning = () => { const st = screenAgentCtl ? screenAgentCtl.status() : null; return !!st && st.state === "running"; };
+const voiceComputer = () => voiceComp || (voiceComp = makeVoiceComputer(comp(), { helperRunning: screenRunning }));
+/** The voice lets go of the computer (the "using your computer" tag and edge go), unless the screen helper's task runs. */
+function voiceLetGo() { if (compCtl && !screenRunning()) { try { compCtl.letGo("voice"); } catch { /* let go */ } } }
 // ── THE SCREEN HELPER (owner, 2026-12-19; screen-agent.js) ──
 // The voice's do_on_screen hands a task on the screen to a helper on Grok 4.7 that sees the screen. Its steps go through the
 // same computer control as the voice's own (caller "voice"); its model calls through Coder's Worker with the app's sign-in
@@ -1144,7 +1156,13 @@ const screenAgent = () => screenAgentCtl || (screenAgentCtl = SA.makeScreenAgent
 ipcMain.handle("voice:screenHelper", voiceOnly(() => SA.screenSettingsView(screenSet().get())));
 ipcMain.handle("voice:setScreenHelper", voiceOnly((o) => { const r = screenSet().set({ ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) }); return { ...SA.screenSettingsView(r), ...(r.error ? { error: r.error } : {}) }; }));
 // (Quitting stops its task: a model call under way is cut off.)
-app.on("before-quit", () => { if (screenAgentCtl) screenAgentCtl.stop(); });
+app.on("before-quit", () => {
+  if (screenAgentCtl) screenAgentCtl.stop();
+  // (Quitting: the computer is let go and the tag and the edge go at once. 2026-12-20.)
+  try { if (compCtl) { compCtl.letGo("voice"); const h = compCtl.holder(); if (h) compCtl.letGo(h.who); } compOverlay.hide(); } catch { /* gone */ }
+});
+// (THE VOICE'S LINE CLOSED, 2026-12-20: hung up, dropped or lost. Nothing is on the computer for it any more.)
+ipcMain.on("voice:lineClosed", (e) => { if (fromVoice(e)) voiceLetGo(); });
 // (The person's mouse and Esc, watched only while computer control works.)
 const compMove = (e) => { if (!compCtl || !e) return; const p = process.platform === "win32" && typeof screen.screenToDipPoint === "function" ? screen.screenToDipPoint({ x: e.x, y: e.y }) : { x: e.x, y: e.y }; compCtl.mouse(p.x, p.y, Date.now(), false); };
 const compClick = () => { if (compCtl) compCtl.mouse(NaN, NaN, Date.now(), true); };

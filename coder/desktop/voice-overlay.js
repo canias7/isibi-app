@@ -642,10 +642,12 @@
     };
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } onEvent(m); };
     // (Closed by itself, not by our own hang-up: mid-call, or offline, it is a dropped line: the message, and getting it back.)
-    ws.onclose = () => { if (W.ws === ws) { const use = lineInUse(); W.ws = null; W.ready = false; W.line.dropped(); S.aiBusy = false; if (W.down || use || (!S.muted && !navigator.onLine)) goDown(); } };
+    ws.onclose = () => { if (W.ws === ws) { const use = lineInUse(); W.ws = null; W.ready = false; W.line.dropped(); S.aiBusy = false; if (W.down || use || (!S.muted && !navigator.onLine)) goDown(); lineClosed(); } };
     ws.onerror = () => { /* onclose follows */ };
   }
-  function hangUp() { const ws = W.ws; W.ws = null; W.ready = false; S.aiBusy = false; try { if (ws) ws.close(); } catch (e) { /* closed */ } }
+  function hangUp() { const ws = W.ws; W.ws = null; W.ready = false; S.aiBusy = false; try { if (ws) ws.close(); } catch (e) { /* closed */ } if (ws) lineClosed(); }
+  // (THE LINE CLOSED, every way: the app lets go of the computer, so the "using your computer" tag and edge go. 2026-12-20.)
+  function lineClosed() { try { if (app && typeof app.lineClosed === "function") app.lineClosed(); } catch (e) { /* told next time */ } }
   async function onEvent(m) {
     const t = String((m && m.type) || "");
     if (t && t !== "ping") { W.heardBy = 0; W.probeBy = 0; } // (the line is alive)
@@ -790,6 +792,7 @@
     const ws = W.ws;
     W.ws = null; W.ready = false; W.heardBy = 0; W.probeBy = 0; W.wasTalking = false; W.line.lost(); S.aiBusy = false;
     try { if (ws) ws.close(); } catch (e) { /* gone */ }
+    lineClosed();
     say(L.NET_LOST);
     goDown();
   }

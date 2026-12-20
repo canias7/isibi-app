@@ -22,6 +22,31 @@ same desktop Coder, sidebar and all, just smaller, so you can watch it work.
 - The Browser pane still sits exactly where the page draws it, at any zoom.
 - Tests: `coder/desktop/test/zoom-1220.test.mjs` (the zoom for each width, the keys, the steps, main.js setting it on every
   resize, maximize and page, and a real Electron at the default size showing the desktop layout, 840 page pixels wide).
+## 2026-12-20: Four voice fixes from the live test: clean chat titles, Coder follows the voice's chat, the screen tag goes away, a quiet status line
+
+The four changes you approved from the voice → Coder test:
+- **Clean chat titles.** A chat the voice starts is now named from the request only, with the same short-title rule as a
+  typed chat ("Create a file called notes.txt that"), never from the "(The person's own words, as heard: …)" note under it.
+  Chats that already got the broken name ("… "buy milk". (The person's") are shown clean in the chat list, the chat's
+  header, and the voice view's "Talking in" pill and menu. No AI call for titles, as before.
+- **Coder's window shows the chat the voice is working in.** When the voice starts a chat, or "Talking in" switches to
+  another chat, Coder's window goes to that chat so you can watch it. If Coder is minimized it switches behind the scenes
+  and stays minimized. If Coder is closed (✕), nothing pops open: the next time you click the logo it opens on that chat.
+- **The "Voice mode · using your computer · Esc to stop" tag and the blue edge go away when a screen step ends.** Before,
+  after a failed step they stayed on. Now they show only while a step is actually running and go on every ending: done,
+  failed, crashed, refused, asking you, Esc or Stop, the voice's line closing, and quitting the app. The screen helper
+  keeps them on while its task runs and takes them off while it waits for your answer.
+- **A quiet running summary.** Each chat has a one-line "what Coder is doing now", built from the chat's own events with
+  no AI call: "Coder is now: running `npm test` (step 12)", "Coder is waiting for your OK: create notes.txt",
+  "Coder finished: …". It is at most 160 characters. The voice never says it on its own; when you ask "what's it doing?",
+  it reads the chat and answers from that line at once.
+Tests (fakes only, no AI call, nothing deployed): the title comes from the request only and old titles are cleaned in the
+list, header, pill and menu; starting a chat and switching "Talking in" move Coder's page to it, a minimized Coder stays
+minimized, and a closed Coder opens on that chat next time; the tag goes away after a failed step (the "Mac and Windows
+only" error from the test), a crash, a refusal, a question, Esc, and when the screen helper waits or is stopped; the
+status line follows the events, comes first in what the voice reads, and nothing new is said out loud for it. Three older
+computer-control tests were updated: between the voice's steps nothing holds the computer any more.
+Also fixed on the way: the app's profile change called a missing helper (`pageReady`); it is there now.
 
 ## 2026-12-20: Voice: a dropped line says so at once, and your unanswered question is brought back
 
@@ -60,7 +85,6 @@ Tests: `coder/desktop/test/voiceeye-1220.test.mjs` (fake app, no AI call): the e
 the app brings it back only if it was open; after parking the eye over Coder's window and showing the menu, the menu and the
 open Voice panel and its Speed, Volume and Voice boxes don't touch Coder's window at 1440x900 and 1280x720; with Coder hidden
 or off they're placed as before.
-
 
 ## 2026-12-20: "Delete data on this computer" moved to the voice view's Profile; Computer control gone from Coder's Settings
 

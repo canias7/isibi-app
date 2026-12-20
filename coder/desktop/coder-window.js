@@ -124,6 +124,43 @@
   }
 
   /**
+   * CODER'S WINDOW FOLLOWS THE VOICE'S CHAT (owner-approved 2026-12-20): when the voice starts a chat or "Talking in" changes,
+   * Coder's page goes to that chat, so the person can watch it live. `live()`: Coder's page is up (open or minimized: the page
+   * changes chat and the window stays as it is, never brought up). `show(chat)` → a promise of the page's answer ({ ok }).
+   * While Coder is off (✕) nothing opens: the chat is kept, and shown when the page is up again (`ready()`, on the page's next
+   * news), so the logo's click opens Coder on it. A kept chat is tried at most FOLLOW_TRIES times.
+   */
+  const FOLLOW_TRIES = 20;
+  function makeChatFollow({ live = () => false, show = async () => null } = {}) {
+    let pending = "", tries = 0, busy = false;
+    const go = (chat) => {
+      busy = true;
+      return Promise.resolve().then(() => show(chat)).catch(() => null).then((r) => {
+        busy = false;
+        if (r && r.ok) { if (pending === chat) { pending = ""; tries = 0; } return true; }
+        if (!pending) { pending = chat; tries = 0; }
+        return false;
+      });
+    };
+    return {
+      /** The voice's chat changed to `chat`: shown now when Coder's page is up, else kept. → a promise of whether it showed. */
+      follow(chat) {
+        const id = String(chat || "");
+        if (!id) return Promise.resolve(false);
+        pending = id; tries = 0;
+        if (!live()) return Promise.resolve(false);
+        return go(id);
+      },
+      /** Coder's page has news (it is up): a kept chat is shown now. */
+      ready() {
+        if (!pending || busy || !live()) return Promise.resolve(false);
+        if (++tries > FOLLOW_TRIES) { pending = ""; tries = 0; return Promise.resolve(false); }
+        return go(pending);
+      },
+      pending: () => pending,
+    };
+  }
+  /**
    * THE MENU AND ITS PANELS KEPT CLEAR OF CODER'S WINDOW (owner-approved fix, 2026-12-20): Coder's window sits above the voice
    * view, so a menu or panel under it can't be seen or used. `box`: its place ({ x, y, width, height }); `coder`: Coder's window
    * (null when hidden or off: no constraint); `view`: { width, height } of the voice view, and optionally `top` and `bottom`, the
@@ -216,5 +253,5 @@
   /** What the voice hears when it needs Coder while Coder is off. */
   const CODER_OFF = "Coder is off. Ask the person if they want it opened.";
 
-  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF, CLEAR_GAP, CLEAR_EDGE, CLEAR_MIN_W, clearOf, clearPlace, eyeToggle, ZOOM_MIN, ZOOM_MAX, ZOOM_FULL_W, ZOOM_STEP, autoZoom, zoomOffsetOf, pageZoom, zoomKey, zoomAfter };
+  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF, CLEAR_GAP, CLEAR_EDGE, CLEAR_MIN_W, clearOf, clearPlace, eyeToggle, FOLLOW_TRIES, makeChatFollow, ZOOM_MIN, ZOOM_MAX, ZOOM_FULL_W, ZOOM_STEP, autoZoom, zoomOffsetOf, pageZoom, zoomKey, zoomAfter };
 });

@@ -266,6 +266,8 @@
     "Your talk with the person stays between you: only when they want Coder to do something do you send the chat a message, in your own clear words. It shows in the chat as from Voice, and Coder's answer comes back to you.",
     "To work in another chat the person must switch first: call switch_chat with the name they said (\"switch to the tabs chat\") or \"new\" for New chat. The app matches the name; when it asks which one, ask the person. Never act on a chat you are not talking in.",
     "list_chats and read_chat2 only look, at any chat, as short summaries; give a whole answer only when the person asks for it.",
+    // (WHAT IT'S DOING NOW, owner-approved 2026-12-20: a one-line status the app keeps from the chat's events; never said unasked.)
+    "When the person asks what Coder is doing (\"what's it doing?\", \"where is it at?\"), call read_chat2 and answer at once from its now line, in your own short words; never bring it up unasked.",
     "A chat waiting for approval is asked out loud; nothing is shown on screen. Say what it wants briefly in your own words, never the request word for word (\"It wants to run the tests, OK?\" or \"Want me to approve that, or something else?\"); give the exact command or path only if the person asks.",
     "Their answer goes to answer_approval: yes is allow_once, no is deny, and anything else they say about it is deny_with_instruction with their words as the instruction. There is no always-allow by voice. A plan is the same with approve_plan.",
     "When another chat needs the person the app says so itself; do not repeat it. If the person says to stop telling them about a chat, call mute_chat with its name.",
@@ -299,7 +301,7 @@
     const p = pick && typeof pick === "object" ? pick : null;
     const set = p ? " Its settings: model " + String(p.modelName || p.model || "") + ", effort " + String(p.effort || "") + ", mode " + String(p.mode || "") + "." : "";
     if (!t) return "You are talking in: New chat (no chat yet). The person's first request starts it with start_chat" + (target && target.folder ? " in " + String(target.folder).slice(0, 80) : "") + "." + set;
-    return "You are talking in the chat \"" + String(t.title || "Untitled chat").slice(0, 120) + "\" [" + t.chat + "]" + (t.folder ? ", in " + String(t.folder).split(/[\\/]/).pop().slice(0, 80) : "") + (t.status === "working" ? "; it is working now" : t.status === "waiting" ? "; it is waiting for the person" : "") + "." + set;
+    return "You are talking in the chat \"" + String(cleanTitle(t.title) || "Untitled chat").slice(0, 120) + "\" [" + t.chat + "]" + (t.folder ? ", in " + String(t.folder).split(/[\\/]/).pop().slice(0, 80) : "") + (t.status === "working" ? "; it is working now" : t.status === "waiting" ? "; it is waiting for the person" : "") + "." + set;
   }
   /** The whole instructions: the rules, which chat, then the app's context (the board, memory, the talk so far). */
   // SCREEN CONTROL (owner, 2026-12-18): the button under the wave. On, the voice uses the screen itself for what is on it.
@@ -583,12 +585,20 @@
    */
   function pickerRows(chats, targetChat = NEW_CHAT) {
     const recent = (Array.isArray(chats) ? chats : []).filter((c) => c && c.chat).slice(0, RECENT_MAX);
-    return [{ chat: NEW_CHAT, title: "New chat", key: "N", on: !targetChat }].concat(recent.map((c, i) => ({ chat: c.chat, title: String(c.title || "Untitled chat"), key: String(i + 1), on: c.chat === targetChat, state: STATE_WORD[c.status] || "" })));
+    return [{ chat: NEW_CHAT, title: "New chat", key: "N", on: !targetChat }].concat(recent.map((c, i) => ({ chat: c.chat, title: cleanTitle(c.title) || "Untitled chat", key: String(i + 1), on: c.chat === targetChat, state: STATE_WORD[c.status] || "" })));
   }
   /** The ⌘ number of a chat in the picker's Recent list (1–5), or 0. */
   function recentKey(chats, chat) { const i = (Array.isArray(chats) ? chats : []).filter((c) => c && c.chat).slice(0, RECENT_MAX).findIndex((c) => c.chat === chat); return i < 0 ? 0 : i + 1; }
   /** The pill's words: "Talking in" (dim) and the chat's title, or New chat. */
-  const pillTitle = (target) => (target && target.chat ? String(target.title || "Untitled chat") : "New chat");
+  const pillTitle = (target) => (target && target.chat ? cleanTitle(target.title) || "Untitled chat" : "New chat");
+  /**
+   * A CHAT'S TITLE, CLEAN (owner-approved 2026-12-20): a chat the voice started before the fix was titled from its request with the
+   * person's words under it, cut at 80 characters ("… "buy milk". (The person's"). A trailing "(The person's…" is taken off.
+   */
+  function cleanTitle(t) {
+    const s = String(t || ""), i = s.search(/\s*\(The person['’]s\b/);
+    return i < 0 ? s : s.slice(0, i).replace(/[\s.,;:]+$/, "");
+  }
   /** The line above the bubble for another chat that needs the person: "<chat> needs you · Switch ⌘N". */
   function alertLine(a, mac = true) { if (!a || !a.chat) return null; const k = Number(a.key) || 0; return { text: String(a.title || "A chat") + " needs you", go: "Switch" + (k ? " " + (mac ? "\u2318" : "Ctrl+") + k : "") }; }
   /** A short summary of the talk so far (the last turns, each cut short), for a new connection. At most `max` characters. */
@@ -671,5 +681,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, screenRetell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, screenRetell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

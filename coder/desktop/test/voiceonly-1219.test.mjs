@@ -40,7 +40,7 @@ test("VO-chat1 a chat's step, answer, watch or resume is refused: \"Screen contr
 test("VO-chat2 the voice's own computer is wired as before; the voice is told the chats can't use the screen", () => {
   const main = read("main.js");
   assert.match(main, /computer: \(name, args\) => voiceComputer\(\)\(name, args, \{ personSpokeAt: voiceHeardAt \}\)/);
-  assert.match(main, /const voiceComputer = \(\) => voiceComp \|\| \(voiceComp = makeVoiceComputer\(comp\(\)\)\);/);
+  assert.match(main, /const voiceComputer = \(\) => voiceComp \|\| \(voiceComp = makeVoiceComputer\(comp\(\), \{ helperRunning: screenRunning \}\)\);/);
   const t = VL.instructions ? VL.instructions({}) : "";
   const all = typeof t === "string" && t ? t : read("voice-logic.js");
   assert.match(all, /Coder's chats can't use the screen/);
