@@ -30,6 +30,24 @@ the line is back; nothing connects (no token, no line, no audio) while offline; 
 on?" after the reconnect, and none when it was answered or when you speak first; a quiet hang-up shows nothing; failed
 tries back off (3 to 4 tries in 31 s, not one every moment).
 
+## 2026-12-20: The eye hides Coder's window too; the menu and its panels keep clear of Coder's window
+
+Two fixes in the voice view you approved, both found live:
+- **The eye ("Hide the controls") now hides Coder's window too**, the same as its – button: Coder keeps working, and its green
+  logo stays hidden with everything else, so only the eye shows. Clicking the eye again brings Coder's window back exactly
+  where it was, but only if it was open before: if you had already hidden it with – or closed it with ✕, it stays that way.
+  The voice view asks the app to do it; nothing stops Coder.
+- **The menu and its panels no longer go under Coder's window.** If the eye was left near or over where Coder's window is, the
+  menu, when shown again, moves the least it can to a clear spot (left of Coder, or above or below it, still on the screen).
+  The Voice panel and its boxes (Voice, Speed, Volume) open on the menu's other side, or move up or down, so none of them is
+  behind Coder's window. This is checked again whenever Coder's window moves, resizes, shows or hides. With Coder hidden or
+  closed, everything is placed as before.
+Tests: `coder/desktop/test/voiceeye-1220.test.mjs` (fake app, no AI call): the eye asks the app to hide and show Coder, and
+the app brings it back only if it was open; after parking the eye over Coder's window and showing the menu, the menu and the
+open Voice panel and its Speed, Volume and Voice boxes don't touch Coder's window at 1440x900 and 1280x720; with Coder hidden
+or off they're placed as before.
+
+
 ## 2026-12-20: "Delete data on this computer" moved to the voice view's Profile; Computer control gone from Coder's Settings
 
 Two app-wide things you approved moving out of Coder's Settings to the voice view (the front of the app):
