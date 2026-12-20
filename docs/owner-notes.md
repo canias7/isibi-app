@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Voice: renaming a chat by voice shows the new name at once
+
+Live: "rename this chat to Game Night" renamed it in Coder, but "Talking in" and the voice's next answers kept the old
+name ("Serve game.html locally"). Fixed. Also tried by voice and fine: "set the effort to high and the mode to auto"
+(the pills changed), "which chats need me right now?" (none).
+
 ## 2026-12-20: Voice: switching chats asks instead of guessing
 
 Live: "switch to the create star chat" found no chat (it had been renamed), and the voice read out nine chat names, then

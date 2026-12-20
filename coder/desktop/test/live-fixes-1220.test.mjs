@@ -94,3 +94,8 @@ test("LF8: a command card is asked by its description; the exact command is a se
 test("LF9: a switch with no or several matches asks which, three at most, never a long list or a chat picked by the voice", () => {
   assert.match(L.INSTRUCTIONS, /If no chat or several match, ask which, naming at most three; never read out a long list, and never pick one or New chat yourself\./);
 });
+
+test("LF10: a chat the voice renames shows its new name on the pill and in the voice's answers at once", () => {
+  const main = read("main.js");
+  assert.match(main, /if \(op === "rename" && r && r\.ok && a && a\.chat\) \{[\s\S]{0,400}voiceTarget = \{ \.\.\.voiceTarget, title \}; if \(voiceOpen\) toVoice\("voice:retitle", \{ chat: voiceTarget\.chat, title, chats:/);
+});
