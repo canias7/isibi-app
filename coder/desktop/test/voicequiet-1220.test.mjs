@@ -37,9 +37,10 @@ test("VQ-2 the instructions: never speak first or fill a silence; after answerin
   assert.doesNotMatch(L.INSTRUCTIONS, /Claude|Anthropic/);
 });
 
-test("VQ-3 our own code: response.create only through W.ask, for a tool's output or a report; the dead-line probe is a session.update", () => {
+test("VQ-3 our own code: response.create only through W.ask, for a tool's output, a report or the lost question after a drop; the dead-line probe is a session.update", () => {
   const creates = OV.split("\n").filter((l) => /type: "response\.create"/.test(l) && !/^\s*\/\//.test(l));
-  assert.equal(creates.length, 3, creates.join("\n"));
+  assert.equal(creates.length, 4, creates.join("\n"));
+  assert.equal(creates.filter((l) => /instructions: L\.resumeAsk\(/.test(l)).length, 1, "the lost question after a dropped line (askResume, 2026-12-20)");
   for (const l of creates) assert.match(l, /W\.ask\(\{ type: "response\.create"/);
   assert.equal(creates.filter((l) => /S\.callsInResponse = false; W\.ask/.test(l)).length, 2, "after a tool's output (the person's own turn goes on)");
   assert.equal(creates.filter((l) => /instructions: L\.retell\(r\)/.test(l)).length, 1, "a report to retell (askRetell)");
