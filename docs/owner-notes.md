@@ -32,6 +32,14 @@ You decided this today. The voice had 21 tools; it has 16.
 - The users' guide (/docs) says how to rename, remember and get quick facts by voice. Tests: desktop
   `voicecoder-1220.test.mjs` (new) and the voice and screen tests that list the tools. Not yet tried live by voice.
 
+## 2026-12-20: Voice: answering another chat's question
+
+Live: while talking in a new chat, the voice said "Tic Tac Toe Fun needs you". "What does it need?" was answered well,
+but "yes, allow it" went to the chat it was talking in (not waiting), and after switching it asked the same question two
+more times. Now a question read out from another chat counts as heard for that chat, and a yes sent to the wrong chat
+comes back naming the chats that are waiting, so the voice switches there and answers once. Also tried and fine:
+"another chat needs you" while working in a new chat; "ask Coder what the capital of France is" (Paris).
+
 ## 2026-12-20: The voice's screen helper tried for real on GitHub's Windows, with real Grok calls
 
 You approved this today. The Windows test button has the same new choice, "screen-ai" (paid; it runs the screen test only).

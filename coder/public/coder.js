@@ -14967,7 +14967,9 @@
   async function vmAnswer(id, choice, wantPlan, comment, pid) {
     const v = vmEvents(id), open = v.open;
     const cards = vmWaiting(v).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
-    if (!cards.length) return { error: wantPlan ? 'That chat has no plan waiting.' : 'That chat isn’t waiting for an approval.' };
+    // (ANOTHER CHAT'S QUESTION, live test 2026-12-20: "X needs you", "what does it need?", "yes" went to the chat the voice was
+    //  talking in, which wasn't waiting. The answer names the chats that are, so the voice switches there first.)
+    if (!cards.length) { const w = vmChats().filter((x) => x.id !== id && vmState(x.id).status === 'waiting').map((x) => String(cleanTitle(x.title) || x.name || '').slice(0, 80)).filter(Boolean).slice(0, 3); return { error: (wantPlan ? 'That chat has no plan waiting.' : 'That chat isn’t waiting for an approval.') + (w.length ? ' Waiting for the person: ' + w.map((t) => '"' + t + '"').join(', ') + '. To answer one, switch_chat to it first, then answer.' : '') }; }
     // (From the voice, only the step whose question the person heard: `pid`, "unheard" when none. Audit + live test 2026-12-18.)
     if (pid === 'unheard') return { error: 'The person hasn’t heard this question yet. Tell them what it wants and ask, then pass their answer.' };
     const c = pid ? cards.find((x) => x.pid === pid) : cards[0];

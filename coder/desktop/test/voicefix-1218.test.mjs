@@ -163,7 +163,7 @@ test("VF-heard a spoken yes answers only the step whose question the voice said 
   assert.match(o, /if \(rd\.status === "completed"\) S\.heardCard = \{ chat: S\.respCard\.chat, pid: S\.respCard\.pid \};/, "heard only when said to the end");
   assert.match(o, /app\.tool\(m\.name, withHeard\(m\.name, m\.arguments \|\| "\{\}"\), S\.heardAt \|\| 0(, words)?\)/);
   assert.match(o, /return JSON\.stringify\(\{ \.\.\.a, pid: h \|\| "unheard" \}\);/, "the model can't choose the step: the overlay sets it");
-  assert.match(o, /if \(m\.name === "read_chat2"\) \{[^\n]*rr\.waitingOn && rr\.waitingOn\.pid[^\n]*S\.retellCard = \{ chat: S\.target\.chat, pid: String\(rr\.waitingOn\.pid\) \}; \}/, "a step the voice read and asked about counts too");
+  assert.match(o, /if \(m\.name === "read_chat2"\) \{[^\n]*rr\.waitingOn && rr\.waitingOn\.pid[^\n]*S\.retellCard = \{ chat: String\(rr\.chat \|\| S\.target\.chat\), pid: String\(rr\.waitingOn\.pid\) \}; \}/, "a step the voice read and asked about counts too (for its own chat)");
   assert.equal((o.match(/askRetell\(/g) || []).length, 4, "every retell goes through askRetell (3 calls + its definition)");
   const c = readFileSync(join(here, "..", "..", "public", "coder.js"), "utf8");
   assert.match(c, /if \(pid === 'unheard'\) return \{ error: 'The person hasn’t heard this question yet\./);
