@@ -19,7 +19,8 @@ test("MACCC-1 the Mac button runs only when pressed, deploys nothing and keeps t
   const y = root(".github/workflows/test-mac.yml");
   assert.match(y, /^on:\n {2}workflow_dispatch:/m);
   assert.doesNotMatch(y, /^ {2}push:/m, "no push trigger");
-  assert.doesNotMatch(y, /wrangler|deploy-coder|secrets\./i);
+  // (2026-12-20: one secret, the model key, and only on the screen-ai step; screenai-1220.test.mjs.)
+  assert.doesNotMatch(y.replace("XAI_API_KEY: ${{ secrets.XAI_API_KEY }}", ""), /wrangler|deploy-coder|secrets\./i);
   assert.match(y, /runs-on: \$\{\{ matrix\.os \}\}/);
   assert.match(y, /macos-latest/);
   assert.match(y, /node test\/mac-computer-live\.mjs/);
