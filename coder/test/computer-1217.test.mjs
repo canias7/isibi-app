@@ -6,7 +6,7 @@
 //  CC0 a chat has no screen tools: none offered, held back or hinted, nothing about computer control in what it is told, no
 //      channel to the desktop app's screen steps.
 //  CC5 the account's setting on the Worker (Limited by default since 2026-12-19).
-//  CC6-CC7 the page: Settings, General, Computer control (None, Limited with its apps, Full, the blocked apps) and the
+//  CC6-CC7 the page: Settings and Permissions have no computer control (moved to the voice view, 2026-12-20) and the
 //      "Coder wants to use Excel. Allow?" card, kept only so older chats' cards still read right in their history.
 //      COMPUTER_SHOTS=<folder> saves the screenshots.
 // No model calls: Grok is never reached; the desktop app is a fake.
@@ -21,6 +21,7 @@ import { CODER_TOOLS, GITHUB_TOOLS } from "../container/coder-agent.mjs";
 import * as LOCAL from "../container/coder-local.mjs";
 import * as SERVER from "../container/server.mjs";
 import { prefsOf, prefsChange } from "../src/coder-routes.mjs";
+import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS } from "../container/coder-toolchoices.mjs";
 
 const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
@@ -124,60 +125,43 @@ async function site(browser, { prefs = {} } = {}) {
 }
 const shot = async (el, name) => { if (SHOTS) await el.screenshot({ path: join(SHOTS, name) }); };
 
-// (Changed 2026-12-19: Limited to start, so the Mac's permissions are asked when None turns into Limited; Robinhood is now a
-//  default blocked app, so Steam is the one added.)
-test("CC6 Settings, General, Computer control: Limited to start; None; Limited with its apps; Full; the blocked apps; the Mac's permissions", skip, async () => {
+// (Changed 2026-12-20, owner: screen control lives only in the voice view's Screen control panel, desktop/voice-panels.js.
+//  CC6 tested Settings, General, Computer control (None, Limited with its apps, Full, the blocked apps, the Mac's
+//  permissions); it now checks that section is gone from Coder's Settings and Permissions, on the desktop and the website,
+//  while the account's setting is still handed to the app at load, as the voice view reads it through main.js.)
+const settingsText = (p) => p.evaluate(() => (document.querySelector("#cdSetTop") && (document.querySelector("#cdSetTop").closest(".cd-set") || document.body) || document.body).innerText);
+test("CC6 Coder's Settings has no Computer control section (moved to the voice view), and the account's setting still reaches the app", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors, posts } = await site(browser);
+    const { p, errors, posts } = await site(browser, { prefs: { computer: { mode: "full", apps: [], blocked: ["1Password"] } } });
     await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
-    await p.waitForSelector("#cdSetCu", { timeout: 15000 });
+    await p.waitForSelector("#cdSetTop", { timeout: 15000 });
+    await p.waitForSelector(".cd-set-genpart .cd-set-head", { timeout: 15000 });
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
-    const cur = () => p.$eval("#cdSetCuMode .is-cur", (b) => b.textContent);
-    assert.deepEqual(await p.$$eval("#cdSetCuMode [data-cu-mode]", (bs) => bs.map((b) => b.textContent)), ["Full", "Limited", "None"]);
-    assert.equal(await cur(), "Limited");
-    assert.ok(await p.$("#cdSetCuApps"));
-    await p.click('[data-cu-mode="none"]');
-    await p.waitForFunction(() => document.querySelector("#cdSetCuMode .is-cur").textContent === "None");
-    assert.equal(await p.$("#cdSetCuApps"), null);
-    assert.equal(posts.at(-1).computer.mode, "none");
-    await p.$eval("#cdSetCu", (h) => h.scrollIntoView({ block: "start" }));
-    await shot(p, "settings-none.png");
-    // Limited: the Mac asks for its permissions the first time; apps one per line.
-    await p.click('[data-cu-mode="limited"]');
-    await p.waitForSelector("#cdSetCuApps");
-    await p.waitForFunction(() => window.__cu.some((x) => x[0] === "askAccess"));
-    assert.equal(posts.at(-1).computer.mode, "limited");
-    await p.fill("#cdSetCuApps", "Excel\nNotes\nCalculator");
-    await p.$eval("#cdSetCuApps", (t) => t.dispatchEvent(new Event("change")));
-    await p.waitForFunction(() => window.__cu.some((x) => x[0] === "save" && x[1].apps && x[1].apps.length === 3));
-    assert.deepEqual(posts.at(-1).computer.apps, ["Excel", "Notes", "Calculator"]);
-    await p.waitForSelector(".cd-cu-perm");
-    assert.equal(await p.$$eval(".cd-cu-perm", (r) => r.length), 2);
-    assert.match(await p.textContent(".cd-cu-perm:nth-of-type(1)"), /Accessibility/);
-    await p.click('[data-cu-open="screen"]');
-    await p.waitForFunction(() => window.__cu.some((x) => x[0] === "open" && x[1] === "screen"));
-    await p.$eval("#cdSetCu", (h) => h.scrollIntoView({ block: "start" }));
-    await shot(p, "settings-limited.png");
-    // Full; the blocked apps: remove one, add one.
-    await p.click('[data-cu-mode="full"]');
-    await p.waitForFunction(() => document.querySelector("#cdSetCuMode .is-cur").textContent === "Full");
-    assert.equal(await p.$("#cdSetCuApps"), null);
-    await p.click('[data-cu-unblock="PayPal"]');
-    await p.waitForFunction(() => !document.querySelector('[data-cu-unblock="PayPal"]'));
-    assert.ok(await p.$('[data-cu-unblock="Robinhood"]'), "investing apps are blocked from the start");
-    await p.fill("#cdSetCuAdd", "Steam");
-    await p.press("#cdSetCuAdd", "Enter");
-    await p.waitForSelector('[data-cu-unblock="Steam"]');
-    const last = posts.at(-1).computer;
-    assert.equal(last.mode, "full"); assert.ok(last.blocked.includes("Steam") && last.blocked.includes("Robinhood") && !last.blocked.includes("PayPal"));
-    await p.$eval("#cdSetCu", (h) => h.scrollIntoView({ block: "start" }));
-    await shot(p, "settings-full-blocked.png");
-    // Back to None.
-    await p.click('[data-cu-mode="none"]');
-    await p.waitForFunction(() => document.querySelector("#cdSetCuMode .is-cur").textContent === "None");
+    assert.equal(await p.locator("#cdSetCu, #cdSetCuMode, #cdSetCuApps, #cdSetCuBlocked, [data-cu-mode], [data-cu-unblock], .cd-cu-perm").count(), 0);
+    assert.doesNotMatch(await settingsText(p), /Computer control|Blocked apps|Screen control|Lets voice mode see your screen/);
+    // The settings menu has no such page either.
+    assert.doesNotMatch(await p.evaluate(() => document.body.innerText), /Computer control|Blocked apps/);
+    // (The account's setting still goes to the desktop app at load; the voice view reads and changes it there.)
+    await p.waitForFunction(() => window.__cu.some((x) => x[0] === "save" && x[1].mode === "full"));
+    assert.ok(!posts.some((x) => x && x.computer), "the page changes nothing");
+    if (SHOTS) {
+      await p.evaluate(() => { for (const e of document.querySelectorAll("*")) if (e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = e.scrollHeight; });
+      await p.waitForTimeout(200); await shot(p, "settings-no-computer-control.png");
+    }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+test("CC6b Permissions has no computer-control rows: none in what the Worker sends, none drawn by the page", () => {
+  const all = [...SHOWN_TOOL_ROWS, ...CMD_ROWS, ...FOLDER_ROWS, ...SPECIAL_ROWS];
+  for (const r of all) {
+    const words = [r.id, r.name, r.line, r.tip, r.group].map((x) => String(x || "")).join(" ");
+    assert.doesNotMatch(words, /computer control|screen control|blocked apps|computer_app|open_app|show_on_screen/i, String(r.id));
+  }
+  assert.ok(!SHOWN_TOOL_GROUPS.some((g) => /computer|screen/i.test(g)));
+  const page = JS.slice(JS.indexOf("async function showTools("), JS.indexOf("async function showTools(") + 30000);
+  assert.doesNotMatch(page, /Computer control|Screen control|Blocked apps|cdSetCu|data-cu-/);
 });
 
 // (Changed 2026-12-19: no chat asks this any more; the card is kept so an older chat's card still reads right.)
@@ -204,13 +188,15 @@ test("CC7 the card: \"Coder wants to use Microsoft Excel. Allow?\" with Allow on
   } finally { await browser.close(); }
 });
 
-test("CC8 the page's code: the Settings section and the card, no assistant names", () => {
+test("CC8 the page's code: no Settings section for computer control any more (the voice view's); the old card stays; no assistant names", () => {
   const a = JS.indexOf("// ── COMPUTER CONTROL (owner, 2026-12-17"), b = JS.indexOf("function rcCards(");
   assert.ok(a > 0 && b > a);
   const sec = JS.slice(a, b);
-  assert.match(sec, /cd-envnet-seg cd-cu-seg" role="radiogroup"/, "the Network access control");
-  assert.match(sec, /'full', 'limited', 'none'/);
+  assert.doesNotMatch(sec, /compSetHTML|compSetWire|cd-cu-|Blocked apps|data-cu-/);
   assert.doesNotMatch(sec, /Claude|Anthropic|\p{Extended_Pictographic}/u);
-  assert.match(JS, /deskAppSetHTML\(\) \+ vmodeSetHTML\(\) \+ compSetHTML\(prefs\) \+ rcSettingsHTML\(\)/);
+  assert.ok(!/compSetHTML|compSetWire/.test(JS));
+  assert.match(JS, /deskAppSetHTML\(\) \+ vmodeSetHTML\(\) \+ rcSettingsHTML\(\) \+ '<\/div>'/);
   assert.match(JS, /cuPush\(r\.data\.prefs\.computer\)/, "the account's setting handed to the desktop app at the start");
+  assert.match(sec, /DESKTOP_COMPUTER\.onChanged\(/, "the voice view's changes kept with the account");
+  for (const f of ["coder.css", "coder-dark.css"]) assert.doesNotMatch(readFileSync(new URL("../public/" + f, import.meta.url), "utf8"), /\.cd-cu-/, f);
 });

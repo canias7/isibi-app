@@ -49,7 +49,8 @@ const W = require("./wipe");
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
 
-// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js): asked for in Settings, General, which left a note and
+// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js): asked for in the voice view's Profile panel (moved there from
+// Coder's Settings, General, owner 2026-12-20), which left a note and
 // restarted the app. Done here, before any store, chat, task or window exists, so nothing writes its file back. Only by the
 // one instance that holds the lock. What it did is said once the app is ready.
 let wipeDone = null;
@@ -282,15 +283,8 @@ const whatsNew = () => whatsNewCtl || (whatsNewCtl = makeWhatsNew({ file: path.j
 ipcMain.handle("news:pending", allowed(() => whatsNew().pending()));
 ipcMain.handle("news:shown", allowed(() => whatsNew().shown()));
 ipcMain.handle("news:all", allowed(() => whatsNew().all()));
-// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js), from Settings, General: only with DELETE typed (checked here
-// too), only from gofarther.dev's own page in Coder's window (allowed). It leaves the note and restarts the app; the next start
-// deletes, before anything else runs. The answer goes back before the app quits.
-ipcMain.handle("wipe:run", allowed((o) => {
-  if (!W.confirmed(o)) return { ok: false, error: "Type DELETE to confirm." };
-  try { W.markPending(app.getPath("userData")); } catch { return { ok: false, error: "It couldn't be started. Try again." }; }
-  setTimeout(() => { quitting = true; app.relaunch(); app.quit(); }, 300);
-  return { ok: true };
-}));
+// (DELETE ALL GO FARTHER DATA ON THIS COMPUTER: asked for in the voice view's Profile panel since 2026-12-20, voice:wipe below.
+//  What the start deleted is said once the app is ready.)
 app.whenReady().then(() => {
   const w = W.resultWords(wipeDone);
   if (w) dialog.showMessageBox({ type: w.failed ? "warning" : "info", message: w.message, detail: w.detail, buttons: ["OK"] }).catch(() => null);
@@ -894,6 +888,15 @@ ipcMain.handle("account:mfaCancel", accountOnly(() => account().signOut()));
 ipcMain.handle("account:signOut", accountOnly(() => account().signOut()));
 // (Profile → Delete account, with DELETE typed: account.js deleteAccount, then the same as signing out. 2026-12-19.)
 ipcMain.handle("account:delete", accountOnly((o) => account().deleteAccount(String(o.confirm || "").slice(0, 20))));
+// (Profile → Delete data on this computer, owner 2026-12-20; wipe.js, moved here from Coder's Settings, General): only from the
+//  voice view (voiceOnly), only with DELETE typed (checked here too). It leaves the note and restarts the app; the next start
+//  deletes, before anything else runs. The answer goes back before the app quits. The account and project files are kept.
+ipcMain.handle("voice:wipe", voiceOnly((o) => {
+  if (!W.confirmed(o)) return { ok: false, error: "Type DELETE to confirm." };
+  try { W.markPending(app.getPath("userData")); } catch { return { ok: false, error: "It couldn't be started. Try again." }; }
+  setTimeout(() => { quitting = true; app.relaunch(); app.quit(); }, 300);
+  return { ok: true };
+}));
 // (The card's small print: the Terms and the Privacy Policy, in the computer's browser.)
 ipcMain.on("account:legal", (e, which) => { if (fromVoice(e) && (which === "terms" || which === "privacy")) shell.openExternal(HOME + which); else if (fromVoice(e) && which === "contact") shell.openExternal(HOME + SI.CONTACT_PATH); });
 // (Typing in the card: the voice view takes the keyboard. It is shown without taking it, so the person's other apps keep it.)

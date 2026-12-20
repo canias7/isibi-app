@@ -36,6 +36,9 @@ contextBridge.exposeInMainWorld("voiceApp", {
   profileSetName: (name) => ipcRenderer.invoke("voice:profileSetName", { name: String(name == null ? "" : name).slice(0, 80) }),
   profileSetPhoto: (o) => ipcRenderer.invoke("voice:profileSetPhoto", { data: String((o && o.data) || ""), type: String((o && o.type) || "") }),
   profileRemovePhoto: () => ipcRenderer.invoke("voice:profileRemovePhoto"),
+  // (PROFILE → DELETE DATA ON THIS COMPUTER, 2026-12-20: only with DELETE typed, checked again by the app, which then restarts and
+  //  deletes; wipe.js.)
+  wipe: (confirm) => ipcRenderer.invoke("voice:wipe", { confirm: String(confirm || "").slice(0, 20) }),
   // (PROFILE → TWO-FACTOR, 2026-12-19: { on }; a new authenticator { factorId, qr, secret }; its first code; a current code to
   //  turn it off. Never a token here.)
   twoFactor: () => ipcRenderer.invoke("voice:twoFactor"),

@@ -717,7 +717,7 @@ The desktop app opens into voice mode: a sound wave floats at the bottom of your
 
 ## Computer control
 
-In the desktop app, only the voice can see your screen and use the mouse and keyboard in your apps. Coder's chats never use the screen: the voice can give them work, and they do it with files, commands, connectors and the Browser pane. While the voice uses the computer, a glowing border and a tag show it.
+In the desktop app, only the voice can see your screen and use the mouse and keyboard in your apps. Coder's chats never use the screen: the voice can give them work, and they do it with files, commands, connectors and the Browser pane. While the voice uses the computer, a glowing border and a tag show it. Its settings are in the voice view's Screen control panel (Model, App access and Permissions), not in Coder's Settings.
 
 ### Which apps
 
@@ -759,7 +759,7 @@ In the desktop app, only the voice can see your screen and use the mouse and key
 
 ## Your data on this computer
 
-In the desktop app, Settings, General ends with Delete all Go Farther data on this computer. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.
+In the desktop app, the voice view's Profile panel has Delete data on this computer, between Sign out and Delete account. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.
 
 ### What is deleted
 

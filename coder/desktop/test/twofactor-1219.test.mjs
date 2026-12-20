@@ -332,7 +332,7 @@ const ptabs = (p) => p.evaluate(() => [...document.querySelectorAll('.rp[data-pa
 
 withPw("2F-6 Profile → Two-factor: the tab between Plan and Sign out; Off ›: the setup box; turned on → On ›; Turn off asks a current code first", async (b) => {
   const p = await openProfile(b, false);
-  assert.deepEqual(await ptabs(p), ["Name chris ›", "Photo ›", "Plan Free while testing", "Two-factor Off ›", "Sign out", "Delete account"]);
+  assert.deepEqual(await ptabs(p), ["Name chris ›", "Photo ›", "Plan Free while testing", "Two-factor Off ›", "Sign out", "Delete data on this computer", "Delete account"]);
   await p.click("[data-twofa]");
   await p.waitForSelector('.rp[data-panel="twofa"] .qr img');
   const box = () => p.evaluate(() => { const x = document.querySelector('.rp[data-panel="twofa"]'); return { dt: x.querySelector(".dt").textContent, dx: x.querySelector(".dx").textContent, key: (x.querySelector(".key") || {}).textContent || "", boxes: x.querySelectorAll("[data-tfcb]").length, buttons: [...x.querySelectorAll("button")].map((y) => y.textContent.trim()), err: (x.querySelector(".err") || {}).textContent || "", qr: (x.querySelector(".qr img") || {}).src || "" }; });

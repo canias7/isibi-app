@@ -2247,7 +2247,7 @@
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
-        deskAppSetHTML() + vmodeSetHTML() + compSetHTML(prefs) + rcSettingsHTML() + wipeSetHTML() + '</div>' +
+        deskAppSetHTML() + vmodeSetHTML() + rcSettingsHTML() + '</div>' +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
@@ -2260,9 +2260,7 @@
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       deskAppSetWire(box, paint);
       vmodeSetWire(box, paint);
-      compSetWire(box, paint, prefs, save);
       rcSettingsWire(box, paint);
-      wipeSetWire(box);
       $('cdSetFbDraft').onchange = async (e) => {
         const want = !e.currentTarget.checked;
         const x = await call('/feedback/settings', { method: 'POST', body: JSON.stringify({ off: want }) });
@@ -14666,54 +14664,7 @@
       if (box.isConnected) paint();
     };
   }
-  // DELETE ALL GO FARTHER DATA ON THIS COMPUTER (owner, 2026-12-19; the reference app's purge, desktop/wipe.js): the last item
-  // of General, in the desktop app only (the website has no data on the computer to delete, so it isn't shown there). It opens a
-  // box that says what goes and what stays; Delete is on only once DELETE is typed. The app then restarts and deletes.
-  const DESKTOP_WIPE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.wipe ? window.gofartherDesktop.wipe : null;
-  const WIPE_WORD = 'DELETE';
-  const WIPE_TEXT = 'This deletes Coder’s chats, undo snapshots, memory, activity, saved settings and logs on this computer, and the voice’s saved words and screen-control settings. Your project files and your account are not touched. This can’t be undone.';
-  function wipeSetHTML() {
-    if (GLOOPY || !DESKTOP_WIPE) return '';
-    return '<div class="cd-set-head" id="cdSetWipeHead">Data on this computer</div>' +
-      '<button type="button" class="cd-set-row cd-set-wipe" id="cdSetWipe">Delete all Go Farther data on this computer</button>';
-  }
-  function wipeSetWire(box) {
-    const el = box.querySelector('#cdSetWipe');
-    if (el) el.onclick = () => wipeAsk();
-  }
-  function wipeAsk() {
-    if (!DESKTOP_WIPE) return;
-    sureCloseAll();
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
-    const box = document.createElement('div'); box.className = 'cd-sure-box cd-wipe'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'cdWipeTitle');
-    box.innerHTML = '<div class="cd-sure-title" id="cdWipeTitle">Delete all Go Farther data on this computer?</div>' +
-      '<div class="cd-sure-text">' + esc(WIPE_TEXT) + '</div>' +
-      '<label class="cd-wipe-label" for="cdWipeWord">Type ' + WIPE_WORD + ' to confirm</label>' +
-      '<input type="text" class="cd-wipe-word" id="cdWipeWord" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Type ' + WIPE_WORD + ' to confirm">' +
-      '<p class="cd-set-err" id="cdWipeErr" role="alert" hidden></p>' +
-      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdWipeNo">Cancel</button><button type="button" class="cd-sure-yes cd-wipe-go" id="cdWipeGo" disabled>Delete</button></div>';
-    wrap.append(box); document.body.append(wrap);
-    const $ = (id) => box.querySelector('#' + id);
-    const word = $('cdWipeWord'), go = $('cdWipeGo'), errEl = $('cdWipeErr');
-    let busy = false;
-    const end = (v) => { if (!SURE_OPEN.has(end) || busy) return; SURE_OPEN.delete(end); document.removeEventListener('keydown', key); wrap.remove(); };
-    SURE_OPEN.add(end);
-    const ready = () => word.value === WIPE_WORD;
-    word.oninput = () => { go.disabled = busy || !ready(); errEl.hidden = true; };
-    const run = async () => {
-      if (busy || !ready()) return;
-      busy = true; go.disabled = true; word.disabled = true; $('cdWipeNo').disabled = true; go.textContent = 'Deleting…';
-      let r = null;
-      try { r = await DESKTOP_WIPE.run({ confirm: word.value }); } catch (e) { r = null; }
-      if (r && r.ok) { box.querySelector('.cd-sure-text').textContent = 'Go Farther is restarting to delete its data on this computer.'; return; }
-      busy = false; word.disabled = false; $('cdWipeNo').disabled = false; go.textContent = 'Delete'; go.disabled = !ready();
-      errEl.textContent = (r && r.error) || 'It couldn’t be started. Try again.'; errEl.hidden = false;
-    };
-    const key = (e) => { if (e.key === 'Escape') end(false); if (e.key === 'Enter' && e.target === word) run(); };
-    $('cdWipeNo').onclick = () => end(false); go.onclick = run;
-    wrap.onclick = (e) => { if (e.target === wrap) end(false); };
-    document.addEventListener('keydown', key); word.focus();
-  }
+  // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER moved to the voice view's Profile panel, owner 2026-12-20: desktop/voice-panels.js.)
   // ── VOICE MODE (owner, 2026-12-17; desktop/voice.js): the desktop app's voice. ONE CHAT AT A TIME (owner, 2026-12-17): it
   // talks in the chat picked above the wave, or New chat. The page holds the chats, so the voice's tools come here
   // (DESKTOP_VOICE.onCmd) and are done as the phone's commands are (rcApply's ways), always on the picked chat, with that chat's
@@ -14986,64 +14937,19 @@
     const $ = (id) => box.querySelector('#' + id);
     if ($('cdSetVmAlways')) $('cdSetVmAlways').onchange = (e) => save({ alwaysConnected: !!e.currentTarget.checked });
   }
-  // ── COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js): Coder's chats and the voice can use the screen, mouse and
-  // keyboard in the person's apps, as this section allows: None (off, the default), Limited (a list of apps, one per line;
-  // any other app asks first) or Full (any app), in the same control as an environment's Network access; and the blocked apps,
-  // never used in Limited or Full unless removed here (+ Add, ×). Kept with the account (prefs.computer), handed to the desktop
-  // app, which enforces it. On a Mac the first Limited or Full asks for Accessibility and Screen Recording.
+  // ── COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js): the voice can use the screen, mouse and keyboard in the
+  // person's apps, as the account's setting allows: None, Limited (a list of apps) or Full, and the blocked apps. Kept with the
+  // account (prefs.computer), handed to the desktop app, which enforces it. MOVED TO THE VOICE VIEW (owner, 2026-12-20): it is
+  // changed only in the voice view's Screen control panel; Coder's Settings no longer shows it. The page still hands the
+  // account's setting to the app at load, and keeps the voice view's changes with the account.
   const DESKTOP_COMPUTER = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.computer ? window.gofartherDesktop.computer : null;
-  const CU = { st: null, loaded: false, add: '', appsDraft: null, err: '' };
-  const CU_LABEL = { full: 'Full', limited: 'Limited', none: 'None' };
-  const cuApps = (t) => [...new Set(String(t || '').split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 100);
-  /** The account's computer setting, handed to the desktop app (on load and after each change). */
-  function cuPush(c) { if (DESKTOP_COMPUTER && c && typeof c === 'object') DESKTOP_COMPUTER.save(c).then((v) => { CU.st = v; }, () => {}); }
+  /** The account's computer setting, handed to the desktop app (on load). */
+  function cuPush(c) { if (DESKTOP_COMPUTER && c && typeof c === 'object') DESKTOP_COMPUTER.save(c).catch(() => {}); }
   // (Changed in the voice view's Screen control panel, 2026-12-19: kept with the account too, so the next load hands it back.)
   if (DESKTOP_COMPUTER && typeof DESKTOP_COMPUTER.onChanged === 'function') DESKTOP_COMPUTER.onChanged((v) => {
     if (GLOOPY || !v || typeof v !== 'object') return;
     call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { computer: { mode: v.mode, apps: Array.isArray(v.apps) ? v.apps : [], blocked: Array.isArray(v.blocked) ? v.blocked : [], v: v.v } } }) }).catch(() => {});
   });
-  function compSetHTML(prefs) {
-    if (GLOOPY || !DESKTOP_COMPUTER) return '';
-    const c = prefs.computer || { mode: 'limited', apps: [], blocked: [] };
-    const st = CU.st || {};
-    const help = c.mode === 'limited' ? 'One app per line. Voice mode uses these freely; any other app asks first (“Coder wants to use Excel. Allow?”).'
-      : c.mode === 'full' ? 'Voice mode may use any app except the blocked ones.'
-      : 'Voice mode can’t see your screen or use your mouse and keyboard.';
-    const perm = (on, title, text, which) => '<div class="cd-set-row cd-cu-perm"><span><b>' + title + '</b><br>' + text + '</span>' + (on ? '<span class="cd-cu-ok">On</span>' : '<button type="button" class="cd-set-link" data-cu-open="' + which + '">Open System Settings</button>') + '</div>';
-    return '<div class="cd-set-head" id="cdSetCu">Computer control</div>' +
-      '<p class="cd-set-fact">Lets voice mode see your screen and use your mouse and keyboard in your apps. Coder’s chats never use the screen. A glowing border shows while it works; move the mouse to take over, press Esc twice to stop.</p>' +
-      '<div class="cd-envnet-seg cd-cu-seg" role="radiogroup" aria-label="Computer control" id="cdSetCuMode">' + ['full', 'limited', 'none'].map((m) => '<button type="button" role="radio" aria-checked="' + (c.mode === m) + '" class="cd-envnet-opt' + (c.mode === m ? ' is-cur' : '') + '" data-cu-mode="' + m + '">' + CU_LABEL[m] + '</button>').join('') + '</div>' +
-      (c.mode === 'limited' ? '<textarea id="cdSetCuApps" class="cd-envdlg-vars cd-envnet-sites cd-cu-apps" rows="4" spellcheck="false" autocomplete="off" aria-label="Apps, one per line" placeholder="Excel&#10;Notes">' + esc(CU.appsDraft != null ? CU.appsDraft : (c.apps || []).join('\n')) + '</textarea>' : '') +
-      '<p class="cd-set-fact" id="cdSetCuHelp">' + esc(help) + '</p>' +
-      (c.mode !== 'none' && st.platform === 'darwin' ? perm(st.access === true, 'Accessibility', 'Lets Coder click, type and scroll.', 'access') + perm(st.screen === 'granted', 'Screen Recording', 'Lets Coder see what’s on your screen.', 'screen') : '') +
-      (c.mode !== 'none' && st.supported === false ? '<p class="cd-set-fact">Computer control works on Mac and Windows.</p>' : '') +
-      '<div class="cd-set-row cd-cu-blk"><span><b>Blocked apps</b><br>Never used, in Limited or Full: password managers, banking, payment, investing and crypto apps, and Keychain Access to start with. Remove one to allow it.</span></div>' +
-      '<div class="cd-cu-list" id="cdSetCuBlocked">' + (c.blocked || []).map((b) => '<span class="cd-cu-chip">' + esc(b) + '<button type="button" class="cd-cu-x" data-cu-unblock="' + esc(b) + '" aria-label="Remove ' + esc(b) + '" title="Remove">×</button></span>').join('') +
-        '<span class="cd-cu-add"><input type="text" id="cdSetCuAdd" placeholder="App name" aria-label="App to block" autocomplete="off" value="' + esc(CU.add) + '"><button type="button" class="cd-set-link" id="cdSetCuAddBtn">+ Add</button></span></div>' +
-      (CU.err ? '<p class="cd-set-err" role="alert">' + esc(CU.err) + '</p>' : '');
-  }
-  function compSetWire(box, paint, prefs, save) {
-    if (GLOOPY || !DESKTOP_COMPUTER) return;
-    if (!CU.loaded) { CU.loaded = true; DESKTOP_COMPUTER.settings().then((v) => { CU.st = v; if (box.isConnected) paint(); }, () => {}); }
-    const cur = () => ({ mode: 'limited', apps: [], blocked: [], ...(prefs.computer || {}) });
-    const put = async (next) => { CU.err = ''; await save('computer', next); if (prefs.computer) cuPush(prefs.computer); };
-    box.querySelectorAll('[data-cu-mode]').forEach((b) => { b.onclick = async () => {
-      const m = b.dataset.cuMode, was = cur().mode;
-      if (m === was) return;
-      CU.appsDraft = null;
-      await put({ ...cur(), mode: m });
-      // (The first Limited or Full on a Mac asks for the two permissions.)
-      if (was === 'none' && m !== 'none' && CU.st && CU.st.platform === 'darwin' && (CU.st.access !== true || CU.st.screen !== 'granted')) { try { CU.st = await DESKTOP_COMPUTER.askAccess(); } catch (er) { /* as it was */ } if (box.isConnected) paint(); }
-    }; });
-    const apps = box.querySelector('#cdSetCuApps');
-    if (apps) { apps.oninput = (e) => { CU.appsDraft = e.currentTarget.value; }; apps.onchange = async (e) => { const list = cuApps(e.currentTarget.value); CU.appsDraft = null; await put({ ...cur(), apps: list }); }; }
-    box.querySelectorAll('[data-cu-unblock]').forEach((b) => { b.onclick = () => put({ ...cur(), blocked: (cur().blocked || []).filter((x) => x !== b.dataset.cuUnblock) }); });
-    const add = box.querySelector('#cdSetCuAdd');
-    const addNow = () => { const v = String(CU.add || '').replace(/\s+/g, ' ').trim(); if (!v) return; if ((cur().blocked || []).some((x) => x.toLowerCase() === v.toLowerCase())) { CU.err = v + ' is already blocked.'; return paint(); } CU.add = ''; put({ ...cur(), blocked: [...(cur().blocked || []), v.slice(0, 80)] }); };
-    if (add) { add.oninput = (e) => { CU.add = e.currentTarget.value; }; add.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addNow(); } }; }
-    const addBtn = box.querySelector('#cdSetCuAddBtn'); if (addBtn) addBtn.onclick = addNow;
-    box.querySelectorAll('[data-cu-open]').forEach((b) => { b.onclick = async () => { try { await DESKTOP_COMPUTER.openSettings(b.dataset.cuOpen); } catch (er) { /* none */ } }; });
-  }
   /** A card the phone can answer: permission and plan cards (their choices as this page draws them) and questions. */
   function rcCards(evs, live) {
     if (!live) return [];

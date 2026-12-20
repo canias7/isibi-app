@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: "Delete data on this computer" moved to the voice view's Profile; Computer control gone from Coder's Settings
+
+Two app-wide things you approved moving out of Coder's Settings to the voice view (the front of the app):
+- **Delete data on this computer** is now a soft-red tab in the voice view's Profile panel, between Sign out and Delete
+  account. It opens the same kind of floating box as Delete account, with the same words as before ("This deletes Coder's
+  chats, undo snapshots, memory, activity, saved settings and logs on this computer ..."), "Type DELETE to confirm", Cancel,
+  and a red Delete that only turns on when DELETE is typed. It does exactly what it did before: the app restarts and
+  deletes before anything else starts; your account and project files are not touched. Only the voice view can ask for it.
+  It is gone from Coder's Settings, General (it was never on the website). The box always fits on the screen.
+- **Computer control is gone from Coder's Settings** (the None/Limited/Full control, the apps list, the Mac's permissions and
+  Blocked apps), on the desktop and the website. Screen control is set only in the voice view's Screen control panel
+  (Model, App access, Permissions). Your saved setting is untouched: the voice view reads the same one, and the page still
+  hands it to the app when it loads. The Permissions page had no computer-control rows; a test now makes sure of that.
+Tests: a new test of the voice view's Profile (fake app, no AI call): the tab is between Sign out and Delete account, in soft
+red; the box's words; Delete is on only with DELETE; Cancel forgets the typing; a refusal is said in the box; the box stays
+on-screen in a big and a small window. The app's side is run as written with a fake window: only the voice view may ask,
+nothing happens without DELETE, and with it the same note is left and the app restarts. Coder's General is checked to have
+no "Data on this computer" (desktop and website), and Settings and Permissions no Computer control. Older checks updated.
+
 ## 2026-12-20: The transcript stays clear of Coder's window; no black name labels on the voice view's buttons
 
 Two fixes you approved, found live at 1440x900 in the desktop app:

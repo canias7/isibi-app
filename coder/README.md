@@ -4428,15 +4428,15 @@ The voice (Grok Voice) doesn't see the screen. For a task on the screen it calls
 
 ## Deleting all local data (desktop app, 2026-12-19)
 
-Settings, General ends with "Delete all Go Farther data on this computer" (desktop app only; `wipeSetHTML` / `wipeAsk` in
-`public/coder.js`). It copies the reference CLI's `purge --all`: that deletes, on this computer only, transcripts and auto
+The voice view's Profile panel has "Delete data on this computer", a soft-red tab between Sign out and Delete account
+(desktop app only; `desktop/voice-panels.js`; moved there from Coder's Settings, General on 2026-12-20). It copies the reference CLI's `purge --all`: that deletes, on this computer only, transcripts and auto
 memory (`projects/`), the per-session `tasks/`, `debug/` and `file-history/`, the prompt history and the projects' entries in
 its config (trust, history, MCP servers); it keeps the login, the user's settings file, instructions, skills, plugins,
 subagent memory and everything in the projects, and lists what it could not delete instead of reporting success.
 
-- The page: a box with the owner's words, a "Type DELETE to confirm" field and a red Delete that is on only when the field is
-  exactly `DELETE`. It calls `gofartherDesktop.wipe.run({ confirm })` (`desktop/preload.js`, only on the app's own addresses).
-- The app: `ipcMain.handle("wipe:run", allowed(...))` in `desktop/main.js` (the same guard as every app-only call) checks the
+- The voice view: a floating box with the owner's words, a "Type DELETE to confirm" field and a red Delete that is on only
+  when the field says `DELETE`. It calls `voiceApp.wipe("DELETE")` (`desktop/voice-preload.js`, the voice window only).
+- The app: `ipcMain.handle("voice:wipe", voiceOnly(...))` in `desktop/main.js` (the voice window's guard) checks the
   word again, writes `wipe-pending.json` in userData, then relaunches. At the next start, before any store, chat, task or
   window exists (and only in the instance that holds the single-instance lock), `desktop/wipe.js` `runPending` deletes and
   removes the note; once ready a dialog says what was deleted and lists what wasn't.

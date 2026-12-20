@@ -10,6 +10,9 @@
 //   - PROFILE: the picture, name and email; Name (a box to change it), Photo (Change photo, Remove photo), Plan, Sign out, and
 //     Delete account in a soft red (2026-12-19): its box asks "Delete your account?", and its red Delete button works only
 //     with DELETE typed (account.js deleteAccount; the app then signs out everywhere and the card says the account was deleted).
+//     DELETE DATA ON THIS COMPUTER (owner, 2026-12-20; moved from Coder's Settings, General), a soft-red tab between Sign out
+//     and Delete account: its box says what goes and what stays, and its red Delete works only with DELETE typed (wipe.js; the
+//     app then restarts and deletes).
 //     TWO-FACTOR (2026-12-19, mock-up p3), between Plan and Sign out: "Off ›" or "On ›". Off, its box sets up an authenticator
 //     app: "Turn on two-factor", the QR code Supabase makes, "Can't scan?" with the key, six boxes and Turn on. On, its box offers
 //     Turn off, which asks for a current code first (account.js twoFactor).
@@ -35,6 +38,9 @@
   /** Delete account's box (owner, 2026-12-19). */
   const DEL_WORD = "DELETE";
   const DEL_TEXT = "This removes your chats, settings, memory, connectors and plugins from Go Farther. Files on your computer aren\u2019t touched. This can\u2019t be undone.";
+  /** Delete data on this computer's box (owner, 2026-12-20): the same words as Coder's Settings had. */
+  const WIPE_TEXT = "This deletes Coder\u2019s chats, undo snapshots, memory, activity, saved settings and logs on this computer, and the voice\u2019s saved words and screen-control settings. Your project files and your account are not touched. This can\u2019t be undone.";
+  const WIPE_RESTART = "Go Farther is restarting to delete its data on this computer.";
   /** Whether what is typed lets Delete go: exactly DELETE (spaces around it don't count). */
   const delReady = (v) => String(v == null ? "" : v).trim() === DEL_WORD;
   /** Two-factor's code boxes. */
@@ -54,6 +60,8 @@
       q: "", // (the + list's search)
       name: null, // (the name being typed)
       del: "", // (what is typed in Delete account's box)
+      wipe: "", // (what is typed in Delete data on this computer's box)
+      wiped: false, // (the app was asked and is restarting)
       tf: null, // (two-factor: { on } or { error })
       tfSetup: null, // (a new authenticator being set up: { factorId, qr, secret } or { error })
       tfBoxes: Array(TF_N).fill(""), // (the six digits typed)
@@ -198,6 +206,7 @@
           tab('data-sub=""', '<span class="nm">Plan</span><span class="v">' + esc(p.plan || PLAN) + "</span>") +
           tab('data-sub="twofa" data-twofa aria-haspopup="dialog"', '<span class="nm">Two-factor</span><span class="v">' + (P.tf && !P.tf.error ? (P.tf.on ? "On" : "Off") : "") + " " + GT + "</span>", S.sub === "twofa") +
           tab('data-sub="" data-signout', '<span class="nm so">' + (P.busy === "out" ? "Signing out\u2026" : "Sign out") + "</span>") +
+          tab('data-sub="wipe" data-wipe aria-haspopup="dialog"', '<span class="nm so">Delete data on this computer</span>', S.sub === "wipe") +
           tab('data-sub="delacct" data-delacct aria-haspopup="dialog"', '<span class="nm so">Delete account</span>', S.sub === "delacct") : "") + "</div>";
       let two = "";
       if (p && S.sub === "name") two = '<div class="rp sub fbox namebox" data-panel="name" data-lv="2" data-dy="-6"><label class="lb" for="vpName">Your name</label>' +
@@ -219,6 +228,16 @@
           (P.err ? '<div class="err" role="alert">' + esc(P.err) + "</div>" : "") +
           '<div class="dr"><button type="button" class="bt gh" data-pdelno' + (busy ? " disabled" : "") + ">Cancel</button>" +
           '<button type="button" class="bt rd" data-pdelgo' + (busy || !delReady(P.del) ? " disabled" : "") + ">" + (busy ? "Deleting\u2026" : "Delete") + "</button></div></div>";
+      }
+      if (p && S.sub === "wipe") {
+        const busy = P.busy === "wipe" || P.wiped;
+        two = '<div class="rp sub fbox delbox wipebox" data-panel="wipe" data-lv="2" data-dy="-118" role="dialog" aria-label="Delete all Go Farther data on this computer">' +
+          '<div class="dt">Delete all Go Farther data on this computer?</div><p class="dx">' + esc(P.wiped ? WIPE_RESTART : WIPE_TEXT) + "</p>" +
+          '<label class="lb" for="vpWipe">Type DELETE to confirm</label>' +
+          '<input type="text" id="vpWipe" class="in" data-pwipe data-keep="pwipe" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" value="' + esc(P.wipe) + '"' + (busy ? " disabled" : "") + ">" +
+          (P.err ? '<div class="err" role="alert">' + esc(P.err) + "</div>" : "") +
+          '<div class="dr"><button type="button" class="bt gh" data-pwipeno' + (busy ? " disabled" : "") + ">Cancel</button>" +
+          '<button type="button" class="bt rd" data-pwipego' + (busy || !delReady(P.wipe) ? " disabled" : "") + ">" + (busy ? "Deleting\u2026" : "Delete") + "</button></div></div>";
       }
       return one + two;
     }
@@ -364,6 +383,17 @@
       else P.err = (r && r.error) || "The account could not be deleted. Try again.";
       ctx.redraw();
     }
+    /** Delete data on this computer's red button: only with DELETE typed. The app checks the word again, leaves a note and
+     *  restarts; the next start deletes (wipe.js). */
+    async function wipe() {
+      if (P.busy === "wipe" || P.wiped || !delReady(P.wipe)) return;
+      P.busy = "wipe"; P.err = ""; ctx.redraw();
+      const r = app && app.wipe ? await app.wipe(DEL_WORD).catch(() => null) : null;
+      P.busy = "";
+      if (r && r.ok) P.wiped = true;
+      else P.err = (r && r.error) || "It couldn\u2019t be started. Try again.";
+      ctx.redraw();
+    }
     /** A click in one of these panels: done here (true), or left to the overlay (false). */
     function click(el, e) {
       let x;
@@ -394,6 +424,9 @@
       if (el.closest("#rail [data-pdelgo]")) { deleteAccount(); return true; }
       if (el.closest("#rail [data-pdelno]")) { if (P.busy !== "del") { P.del = ""; P.err = ""; S.sub = ""; ctx.redraw(); } return true; }
       if (el.closest("#rail [data-pdel]")) return true;
+      if (el.closest("#rail [data-pwipego]")) { wipe(); return true; }
+      if (el.closest("#rail [data-pwipeno]")) { if (P.busy !== "wipe" && !P.wiped) { P.wipe = ""; P.err = ""; S.sub = ""; ctx.redraw(); } return true; }
+      if (el.closest("#rail [data-pwipe]")) return true;
       if (el.closest("#rail [data-tfgo]")) { twoFactorGo(); return true; }
       if (el.closest("#rail [data-tfoff]")) { P.tfOff = true; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); ctx.redraw(); focusBox(0); return true; }
       if (el.closest("#rail [data-tfno]")) { if (!P.busy) { P.tfOff = false; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); ctx.redraw(); } return true; }
@@ -419,6 +452,11 @@
         const go = document.querySelector("#rail [data-pdelgo]"); if (go) go.disabled = P.busy === "del" || !delReady(P.del);
         return true;
       }
+      if (t.matches && t.matches("[data-pwipe]")) {
+        P.wipe = t.value; if (P.err) { P.err = ""; const er = document.querySelector("#rail .wipebox .err"); if (er) er.remove(); }
+        const go = document.querySelector("#rail [data-pwipego]"); if (go) go.disabled = P.busy === "wipe" || P.wiped || !delReady(P.wipe);
+        return true;
+      }
       return false;
     }
     function change(e) { if (e.target.matches && e.target.matches("[data-pfile]")) { const f = e.target.files && e.target.files[0]; e.target.value = ""; setPhoto(f); return true; } return false; }
@@ -426,6 +464,7 @@
       const t = e.target;
       if (e.key === "Enter" && t.matches && t.matches("[data-pname]")) { e.preventDefault(); saveName(); return true; }
       if (e.key === "Enter" && t.matches && t.matches("[data-pdel]")) { e.preventDefault(); deleteAccount(); return true; }
+      if (e.key === "Enter" && t.matches && t.matches("[data-pwipe]")) { e.preventDefault(); wipe(); return true; }
       if (t.matches && t.matches("[data-tfcb]")) {
         const i = Number(t.dataset.tfcb);
         if (e.key === "Enter") { e.preventDefault(); twoFactorGo(); return true; }
@@ -445,8 +484,8 @@
       return true;
     }
     /** Closed (Esc, or another menu): the deeper boxes and the typing are forgotten. */
-    function closed() { S.sub2 = ""; S.picker = false; P.q = ""; P.name = null; P.del = ""; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); P.tfOff = false; }
+    function closed() { S.sub2 = ""; S.picker = false; P.q = ""; P.name = null; P.del = ""; P.wipe = ""; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); P.tfOff = false; }
     return { panel, avatar, opened, shown, click, input, change, key, wheel, closed, loadScreen, loadProfile, EFFORTS };
   }
-  window.VoicePanels = { make, EFFORTS, PLAN, DEL_TEXT, delReady, keyGroups };
+  window.VoicePanels = { make, EFFORTS, PLAN, DEL_TEXT, WIPE_TEXT, delReady, keyGroups };
 })();

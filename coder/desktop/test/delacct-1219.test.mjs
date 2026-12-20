@@ -124,7 +124,7 @@ const goOff = (p) => p.locator("[data-pdelgo]").isDisabled();
 withPw("DA-4 the tab: 'Delete account' in soft red at the bottom, under Sign out, a floating tab like the others", async (b) => {
   const p = await open(b);
   const names = await p.evaluate(() => [...document.querySelectorAll('.rp[data-panel="profile"] > .tab')].map((t) => t.innerText.trim()));
-  assert.deepEqual(names.slice(-2), ["Sign out", "Delete account"]);
+  assert.deepEqual(names.slice(-3), ["Sign out", "Delete data on this computer", "Delete account"]); // (Delete data on this computer between them, 2026-12-20: wipe-voice-1220.test.mjs)
   assert.equal(await p.locator("[data-delacct] .so").evaluate((e) => getComputedStyle(e).color), "rgba(255, 140, 140, 0.95)", "soft red, as Sign out");
   assert.equal(await p.locator("[data-delacct]").evaluate((e) => e.classList.contains("tab")), true);
   assert.deepEqual(p.errors, []);

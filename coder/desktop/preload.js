@@ -52,11 +52,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     shown: () => ipcRenderer.invoke("news:shown"),
     all: () => ipcRenderer.invoke("news:all"),
   },
-  // DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19; wipe.js): only with the word DELETE, checked again by the app,
-  // which then restarts.
-  wipe: {
-    run: (o) => ipcRenderer.invoke("wipe:run", { confirm: String((o && o.confirm) || "") }),
-  },
+  // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER moved to the voice view, 2026-12-20: voice-preload.js wipe.)
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
   // REMOTE CONTROL (2026-12-10; remote.js): connect a local chat, the settings, and the relay's one call (outbound only).
   remote: {

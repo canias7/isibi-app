@@ -1,6 +1,7 @@
-// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (owner, 2026-12-19; desktop/wipe.js): Settings, General's last item, in soft
-// red, desktop app only. Its box says what goes and what stays; Delete is on only when DELETE is typed; the app is asked with
-// the word. On the website it isn't there. Our names only. WIPE_SHOT=<dir> saves the three screenshots (deviceScaleFactor 1).
+// DELETE ALL GO FARTHER DATA ON THIS COMPUTER (owner, 2026-12-19; desktop/wipe.js) was Settings, General's last item in the
+// desktop app. MOVED TO THE VOICE VIEW (owner, 2026-12-20): it is the Profile panel's "Delete data on this computer" now
+// (desktop/test/wipe-voice-1220.test.mjs), and Coder's General no longer has a "Data on this computer" section, in the desktop
+// app (even with the old bridge there) or on the website. WIPE_SHOT=<dir> saves General's bottom (deviceScaleFactor 1).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -12,7 +13,7 @@ let chromium = null;
 try { chromium = require("playwright").chromium; } catch { chromium = null; }
 const PUB = new URL("../public/", import.meta.url).pathname;
 const SHOT = process.env.WIPE_SHOT || "";
-const TEXT = "This deletes Coder’s chats, undo snapshots, memory, activity, saved settings and logs on this computer, and the voice’s saved words and screen-control settings. Your project files and your account are not touched. This can’t be undone.";
+const TEXT_GONE = "This deletes Coder’s chats, undo snapshots, memory, activity, saved settings and logs on this computer, and the voice’s saved words and screen-control settings. Your project files and your account are not touched. This can’t be undone.";
 const WIPE_BRIDGE = `(() => { window.__wipe = []; if (window.gofartherDesktop) window.gofartherDesktop.wipe = { run: async (o) => { window.__wipe.push(o); return o && o.confirm === 'DELETE' ? { ok: true } : { ok: false, error: 'Type DELETE to confirm.' }; } }; })();`;
 
 async function page(browser, { desktop = true } = {}) {
@@ -31,63 +32,43 @@ const openGeneral = async (p) => {
   await p.waitForSelector("#cdSetTop", { timeout: 60000 });
 };
 
-test("WU1 code: the item, the box's words, the DELETE check and our names only", () => {
+test("WU1 code: General's wipe item, its box and its styles are gone from Coder's page", () => {
   const js = readFileSync(PUB + "coder.js", "utf8");
-  assert.match(js, /rcSettingsHTML\(\) \+ wipeSetHTML\(\) \+ '<\/div>'/, "General's last item");
-  assert.match(js, /if \(GLOOPY \|\| !DESKTOP_WIPE\) return '';/, "desktop app only");
-  assert.ok(js.includes("const WIPE_TEXT = '" + TEXT + "';"));
-  assert.match(js, />Delete all Go Farther data on this computer</);
-  assert.match(js, /const ready = \(\) => word\.value === WIPE_WORD;/);
-  const block = js.slice(js.indexOf("// DELETE ALL GO FARTHER DATA ON THIS COMPUTER"), js.indexOf("// ── VOICE MODE (owner, 2026-12-17"));
-  const shown = [...block.matchAll(/'([^'\n]*)'/g)].map((m) => m[1]).join(" ");
-  assert.doesNotMatch(shown, /claude|anthropic|purge/i, "no other product's name or 'purge' in anything shown");
-  const css = readFileSync(PUB + "coder.css", "utf8");
-  assert.match(css, /:is\(#gfApp, body\) \.cd-set-wipe \{[^}]*color: #c4453c;/, "soft red");
-  assert.match(readFileSync(PUB + "coder-dark.css", "utf8"), /cd-set-wipe/, "the dark sheet is made again");
+  assert.match(js, /deskAppSetHTML\(\) \+ vmodeSetHTML\(\) \+ rcSettingsHTML\(\) \+ '<\/div>'/, "General ends with Remote Control");
+  for (const gone of ["wipeSetHTML", "wipeSetWire", "wipeAsk", "DESKTOP_WIPE", "cdSetWipe", "Data on this computer", "Delete all Go Farther data on this computer", TEXT_GONE]) assert.ok(!js.includes(gone), gone);
+  for (const f of ["coder.css", "coder-dark.css"]) assert.doesNotMatch(readFileSync(PUB + f, "utf8"), /cd-set-wipe|cd-wipe/, f);
 });
 
-test("WU2 browser: the item at the bottom of General; Delete is on only with DELETE typed; the app is asked with the word", { skip: !chromium && "playwright not installed", timeout: 120000 }, async () => {
+const noWipe = async (p) => {
+  await p.waitForSelector(".cd-set-genpart .cd-set-head", { timeout: 60000 });
+  assert.equal(await p.locator("#cdSetWipe, #cdSetWipeHead").count(), 0);
+  const text = await p.locator("#cdSetTop").evaluate((el) => (el.closest(".cd-set") || document.body).innerText);
+  assert.doesNotMatch(text, /Data on this computer|Delete all Go Farther data/);
+};
+
+test("WU2 browser, desktop app: General has no 'Data on this computer' section, even with the old bridge", { skip: !chromium && "playwright not installed", timeout: 120000 }, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await page(browser);
     await openGeneral(p);
-    await p.waitForSelector("#cdSetWipe");
-    assert.equal((await p.locator("#cdSetWipe").innerText()).trim(), "Delete all Go Farther data on this computer");
-    assert.equal(await p.evaluate(() => { const all = [...document.querySelectorAll(".cd-set-genpart .cd-set-head")]; return all[all.length - 1].id; }), "cdSetWipeHead", "the last section of General");
-    const color = await p.locator("#cdSetWipe").evaluate((el) => getComputedStyle(el).color);
-    assert.equal(color, "rgb(196, 69, 60)");
-    if (SHOT) { mkdirSync(SHOT, { recursive: true }); await p.locator("#cdSetWipe").scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p.screenshot({ path: join(SHOT, "1-general.png") }); }
-    await p.click("#cdSetWipe");
-    await p.waitForSelector(".cd-wipe #cdWipeWord");
-    assert.equal(await p.locator(".cd-wipe .cd-sure-text").innerText(), TEXT);
-    assert.equal(await p.locator(".cd-wipe .cd-wipe-label").innerText(), "Type DELETE to confirm");
-    assert.equal(await p.locator("#cdWipeGo").isDisabled(), true, "off while empty");
-    if (SHOT) { await p.waitForTimeout(150); await p.screenshot({ path: join(SHOT, "2-confirm-empty.png") }); }
-    for (const v of ["delete", "DELET", "DELETE ", " DELETE", "DELETEE"]) { await p.fill("#cdWipeWord", v); assert.equal(await p.locator("#cdWipeGo").isDisabled(), true, JSON.stringify(v)); }
-    await p.press("#cdWipeWord", "Enter");
-    assert.deepEqual(await p.evaluate(() => window.__wipe), [], "Enter does nothing until DELETE is typed");
-    await p.fill("#cdWipeWord", "DELETE");
-    assert.equal(await p.locator("#cdWipeGo").isDisabled(), false, "on with DELETE");
-    if (SHOT) { await p.waitForTimeout(150); await p.screenshot({ path: join(SHOT, "3-confirm-typed.png") }); }
-    // Cancel closes it and asks nothing.
-    await p.click("#cdWipeNo");
-    assert.equal(await p.locator(".cd-wipe").count(), 0);
+    await noWipe(p);
+    if (SHOT) {
+      mkdirSync(SHOT, { recursive: true });
+      await p.evaluate(() => { const els = [...document.querySelectorAll("*")].filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)); for (const e of els) e.scrollTop = e.scrollHeight; window.scrollTo(0, document.body.scrollHeight); });
+      await p.waitForTimeout(250);
+      await p.screenshot({ path: join(SHOT, "4-general-bottom.png") });
+    }
     assert.deepEqual(await p.evaluate(() => window.__wipe), []);
-    // Again, then Delete: the app gets the word, and the box says the app restarts.
-    await p.click("#cdSetWipe"); await p.fill("#cdWipeWord", "DELETE"); await p.click("#cdWipeGo");
-    await p.waitForFunction(() => /restarting/.test(document.querySelector(".cd-wipe .cd-sure-text").textContent));
-    assert.deepEqual(await p.evaluate(() => window.__wipe), [{ confirm: "DELETE" }]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("WU3 browser: on the website (no desktop bridge) the item isn't shown", { skip: !chromium && "playwright not installed", timeout: 120000 }, async () => {
+test("WU3 browser: on the website (no desktop bridge) it isn't shown either", { skip: !chromium && "playwright not installed", timeout: 120000 }, async () => {
   const browser = await chromium.launch();
   try {
     const { p } = await page(browser, { desktop: false });
     await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
     await p.waitForSelector("#cdSetTop", { timeout: 60000 });
-    assert.equal(await p.locator("#cdSetWipe").count(), 0);
-    assert.equal(await p.evaluate(() => !!(window.gofartherDesktop && window.gofartherDesktop.wipe)), false);
+    await noWipe(p);
   } finally { await browser.close(); }
 });
