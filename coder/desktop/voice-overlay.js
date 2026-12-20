@@ -4,9 +4,9 @@
 //   - The line is connected only while someone talks (VoiceLogic.makeLine): the person starts talking, it connects and sends
 //     what was said from just before; after VoiceLogic.QUIET_MS of quiet it hangs up, and the wave stays. Each new connection
 //     gets a short summary of the talk so far. "Always connected" keeps it up while the bubble is open.
-//   - The one check-in (2026-12-18): xAI's idle timer makes the voice check in once after VoiceLogic.IDLE_MS of quiet; the
-//     app turns it off after that one (and while Coder works on what the voice sent, while muted, after a "needs you" line),
-//     on again when the person talks, and hangs up VoiceLogic.AFTER_CHECKIN_MS after the check-in.
+//   - No nudges (owner, 2026-12-20; replaces the one check-in of 2026-12-18): the voice talks only when the person spoke, or
+//     when a Coder report or question arrives. xAI's idle timer is always off (VoiceLogic.TURN_DETECTION); an answer the app
+//     did not ask for and that no speech started (xAI's idle check-in, or anything else) is cancelled and never played.
 //   - Spoken progress (2026-12-18): while Coder works on what the voice sent it, a short line of what it is doing now
 //     (VoiceLogic.makeProgress, progressLine, from the chat's latest step), said word for word with force_message; never
 //     while someone speaks; it stops when the turn ends, on mute, on a switch, or when the person says stop (stop_updates).
@@ -23,8 +23,9 @@
 //   - Resumption: a talk reopened within 30 minutes goes on where it was on xAI's side (?conversation_id=); otherwise the
 //     app's short summary is sent.
 //   - TALKED OVER (2026-12-18): when the person starts talking while an answer plays, the playback stops at once and the voice
-//     model is told what was really heard (response.cancel while it is still being made, then conversation.item.truncate
-//     with the ms played, VoiceLogic.interruptMessages); late audio of that answer is dropped, and its Transcript line is
+//     model is told what was really heard (conversation.item.truncate with the ms played, VoiceLogic.interruptMessages;
+//     xAI's server VAD cancels an answer still being made itself, and response.cancel follows only if it is still in progress
+//     VoiceLogic.CANCEL_WAIT_MS later); late audio of that answer is dropped, and its Transcript line is
 //     cut to about the heard part. A force_message line ("<chat> needs you.") is never cut.
 (function () {
   "use strict";
@@ -61,9 +62,9 @@
     // (Talked over: the answer being made, the force_message lines' items and responses, the answers cut and what of them
     // was heard, the responses whose late audio is dropped, and each answer's words so far.)
     resp: "", forced: new Set(), forcedResp: new Set(), forceNext: 0, cut: new Map(), dropResp: new Set(), dropAnon: false, tx: new Map(),
-    // (The one check-in: Coder is working on what the voice sent it; response.create sent and not yet started; the person
-    // talking on xAI's side; they talked since the last answer started; the check-in answer expected after the idle event.)
-    coderBusy: false, progN: 0, asked: 0, inSpeech: false, spokeSinceDone: false, expectIdle: 0,
+    // (No nudges: Coder is working on what the voice sent it; our response.create sent and not yet started; the person talking
+    // on xAI's side; they talked since the last answer started; xAI's idle event came; the answers cancelled as unasked.)
+    coderBusy: false, progN: 0, asked: 0, inSpeech: false, spokeSinceDone: false, idleHit: false, unasked: new Set(),
     // (Coder in the voice view, 2026-12-19: its state, its logo's place and glow, its window's place; the app's update.)
     coder: { state: "open", glow: "", logo: null, rect: null }, update: { state: "none" },
     // (The app's sign-in, stage 2 2026-12-19: signed out, the sign-in card shows and nothing listens or connects.)
@@ -511,22 +512,22 @@
   // ── THE LINE TO THE VOICE MODEL ──
   /** The voice's tools that set Coder working on the picked chat. */
   const BUSY_TOOLS = new Set(["send_to_chat", "start_chat", "answer_approval", "approve_plan"]);
-  const W = { ws: null, ready: false, connecting: false, line: L.makeLine({ alwaysConnected: false }), idle: L.makeIdle() };
+  const W = { ws: null, ready: false, connecting: false, line: L.makeLine({ alwaysConnected: false }) };
   W.send = (m) => { try { if (W.ws && W.ws.readyState === 1) W.ws.send(JSON.stringify(m)); } catch (e) { /* closed */ } };
-  // (Our own response.create, counted, so an answer nobody asked for is known: the person's speech or the idle check-in.)
+  // (Our own response.create, counted, so an answer nobody asked for is known (NO NUDGES: such an answer is cancelled). The
+  //  only ones: a tool's output after the person's turn, and Coder's or the screen helper's report to retell.)
   W.ask = (m) => { S.asked++; if (m && m.type === "response.create") S.askAt = Date.now(); W.send(m); };
-  // (xAI drops a response.create when a session.update follows it at once: the idle timer's update waits until the answer has started, 4 s at most. 2026-12-18.)
+  // (A response.create not yet started: a report waits for it, 4 s at most. 2026-12-18.)
   const askHeld = () => !!S.askAt && Date.now() - S.askAt < 4000;
-  // (THE ONE CHECK-IN may come: not while Coder works on what the voice sent it, and not while muted.)
-  const mayCheckIn = () => !S.coderBusy && !S.muted;
   // (SPOKEN PROGRESS: the clock of the short updates while Coder works on what the voice sent it.)
   const P = L.makeProgress();
-  function idleFired(fromAnswer) {
-    const r = W.idle.fired();
-    if (r.send) W.send(r.send);
-    // (The answer xAI makes for this check-in is expected; for a second one it is cancelled: one check-in per quiet stretch.)
-    S.expectIdle = r.first && !fromAnswer ? 1 : 0;
-    return r.first;
+  // NO NUDGES: an answer nobody asked for is cancelled at once (it was just created, so it is in progress) and never played.
+  function cancelUnasked(rid) {
+    S.idleHit = false;
+    if (!rid) { S.dropAnon = true; W.send({ type: "response.cancel" }); return; }
+    S.dropResp.add(rid); S.unasked.add(rid);
+    if (S.unasked.size > 50) S.unasked.delete(S.unasked.values().next().value);
+    W.send({ type: "response.cancel", response_id: rid });
   }
   async function connect() {
     if (W.ws || W.connecting) return;
@@ -546,10 +547,9 @@
       const news = S.reports.splice(0);
       // (The context comes with the token: the status board, memory notes, past talks, the talk so far kept short.)
       if (Array.isArray(t.terms)) S.terms = t.terms;
-      // (THE ONE CHECK-IN: xAI's idle timer, unless a "needs you" line is about to be said or Coder works for the voice.)
-      S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.expectIdle = 0;
-      const idleMs = W.idle.connected({ eligible: mayCheckIn(), skip: S.force.length > 0 });
-      W.send(withScreen(L.sessionUpdate({ voice: S.settings.voice, speed: S.settings.speed, tools: S.tools, context: String(t.context || ""), summary: t.context || resume ? "" : L.summarize(S.history), target: S.target, pick: S.pick, terms: S.terms, idleMs })));
+      // (NO NUDGES: the session says xAI's idle timer is off, L.sessionUpdate.)
+      S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.idleHit = false; clearTimeout(S.cancelTimer);
+      W.send(withScreen(L.sessionUpdate({ voice: S.settings.voice, speed: S.settings.speed, tools: S.tools, context: String(t.context || ""), summary: t.context || resume ? "" : L.summarize(S.history), target: S.target, pick: S.pick, terms: S.terms })));
       // (HISTORY SEEDING: the picked chat's recent messages, unless xAI's resumed talk already has them.)
       if (!(resume && S.conv && S.conv.seeded === S.target.chat)) for (const it of S.items) W.send(it);
       W.seeded = S.target.chat;
@@ -563,10 +563,10 @@
       say("");
     };
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } onEvent(m); };
-    ws.onclose = () => { if (W.ws === ws) { W.ws = null; W.ready = false; W.line.dropped(); W.idle.disconnected(); S.aiBusy = false; } };
+    ws.onclose = () => { if (W.ws === ws) { W.ws = null; W.ready = false; W.line.dropped(); S.aiBusy = false; } };
     ws.onerror = () => { /* onclose follows */ };
   }
-  function hangUp() { const ws = W.ws; W.ws = null; W.ready = false; W.idle.disconnected(); S.aiBusy = false; try { if (ws) ws.close(); } catch (e) { /* closed */ } }
+  function hangUp() { const ws = W.ws; W.ws = null; W.ready = false; S.aiBusy = false; try { if (ws) ws.close(); } catch (e) { /* closed */ } }
   async function onEvent(m) {
     const t = String((m && m.type) || "");
     if (t && t !== "ping") { W.heardBy = 0; W.probeBy = 0; } // (the line is alive)
@@ -586,33 +586,26 @@
       // (The response xAI makes for a force_message line we just sent: that line is said in full, never cut.)
       if (S.retellCard !== undefined) { S.respCard = S.retellCard && S.resp ? { resp: S.resp, ...S.retellCard } : null; S.retellCard = undefined; }
       if (S.forceNext > 0) { S.forceNext--; if (S.resp) S.forcedResp.add(S.resp); }
-      // (Right after xAI's idle timer fired while no check-in may come: this answer is that check-in, cancelled.)
-      else if (S.cancelIdle > 0) { S.cancelIdle = 0; if (S.resp) { S.dropResp.add(S.resp); W.send({ type: "response.cancel", response_id: S.resp }); } }
-      else if (S.asked > 0) S.asked--;
-      else if (S.spokeSinceDone) S.spokeSinceDone = false; // (the answer to what the person said)
-      // (An answer nobody asked for, with nobody talking: xAI's idle check-in. The first is kept, even if its event never
-      // came; one more in the same quiet stretch is cancelled.)
-      else if (S.expectIdle > 0) S.expectIdle--;
-      else if (W.idle.on()) idleFired(true);
-      else if (W.idle.checked() && S.resp) { S.dropResp.add(S.resp); W.send({ type: "response.cancel", response_id: S.resp }); }
+      else if (S.asked > 0) S.asked--; // (one we asked for: a tool's output, or a report to retell)
+      else if (S.spokeSinceDone && !S.idleHit) S.spokeSinceDone = false; // (the answer to what the person said)
+      // (NO NUDGES, owner 2026-12-20: an answer nobody asked for and no speech started: xAI's idle check-in ("Sounds like you
+      //  might've gone quiet"), or anything else unasked. Cancelled at once, never played or kept in the Transcript.)
+      else cancelUnasked(S.resp);
       return;
     }
     if (/^(conversation\.item\.(added|created|done)|response\.output_item\.(added|done))$/.test(t) && m.item && m.item.type === "force_message" && m.item.id) { S.forced.add(String(m.item.id)); return; }
-    if (t === "input_audio_buffer.speech_started") { S.inSpeech = true; S.spokeSinceDone = true; W.idle.spoke(); talkedOver(); return; } // (the person talks over the AI: it stops)
-    // (THE ONE CHECK-IN: xAI's idle timer fired. Its documented event; a speech_stopped with no speech_started before it is
-    // taken the same way, as one report says the OpenAI-style line sends that instead.)
-    // (While Coder works for the voice, or muted, no check-in at all: xAI's timer can still fire though it was told off (live test
-    //  2026-12-18: it fired 12 s after "off" while a task ran, and the voice said "it went quiet" and read the chat), so the answer
-    //  it starts is cancelled.)
-    if (t === "input_audio_buffer.timeout_triggered" && !mayCheckIn()) { S.cancelIdle = 1; const u = W.idle.sync(false); W.send(u || L.idleUpdate(null)); return; }
-    if (t === "input_audio_buffer.timeout_triggered") { idleFired(false); return; }
-    if (t === "input_audio_buffer.speech_stopped") { const orphan = !S.inSpeech; S.inSpeech = false; if (orphan && W.idle.on()) idleFired(false); return; }
+    if (t === "input_audio_buffer.speech_started") { S.inSpeech = true; S.spokeSinceDone = true; S.idleHit = false; talkedOver(); return; } // (the person talks over the AI: it stops)
+    // (NO NUDGES: xAI's idle timer is never turned on, but if its event comes anyway (live test 2026-12-18: it fired after
+    //  "off"), the silent turn's answer is cancelled and the timer is said off again.)
+    if (t === "input_audio_buffer.timeout_triggered") { S.idleHit = true; W.send(L.idleOff()); return; }
+    if (t === "input_audio_buffer.speech_stopped") { S.inSpeech = false; return; }
     if (t === "response.output_audio_transcript.delta" && m.item_id && typeof m.delta === "string") { const k = String(m.item_id); S.tx.set(k, (S.tx.get(k) || "") + m.delta); if (S.tx.size > 50) S.tx.delete(S.tx.keys().next().value); return; }
     if (t === "response.output_audio_transcript.done" && m.transcript) {
       const item = String(m.item_id || "");
       const c = item && S.cut.get(item);
       S.tx.delete(item);
       if (c) { if (c.kept) return; const text = L.cutTranscript(c.text || m.transcript, c.heardMs, c.sentMs, !!c.partial); if (text) remember("ai", text, item); return; }
+      if (m.response_id && S.unasked.has(String(m.response_id))) return; // (NO NUDGES: an unasked answer, cancelled, isn't kept)
       remember("ai", m.transcript, item);
       return;
     }
@@ -653,24 +646,33 @@
       const rd = m.response || {};
       if (S.respCard && rd.id === S.respCard.resp) { if (rd.status === "completed") S.heardCard = { chat: S.respCard.chat, pid: S.respCard.pid }; S.respCard = null; }
     }
-    if (t === "response.done") { S.aiBusy = false; S.rearmOff = true; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; W.ask({ type: "response.create" }); } return; }
-    // (Cancelling an answer xAI had already finished, or a cut it doesn't need, isn't a problem for the person.)
-    if (t === "error" && S.cut.size && /cancel|truncat|no active response/i.test(String((m.error && (m.error.code + " " + m.error.message)) || ""))) return;
+    if (t === "response.done") { S.aiBusy = false; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; W.ask({ type: "response.create" }); } return; }
+    // (Cancelling an answer xAI had already finished or cancelled itself, or a cut it doesn't need, isn't a problem for the person.)
+    if (t === "error" && /cancel|truncat|no active response/i.test(String((m.error && (m.error.code + " " + m.error.message)) || ""))) return;
     // (A response.create xAI refused never starts: it isn't waited for.)
     if (t === "error" && S.asked > 0 && /response/i.test(String((m.error && (m.error.code + " " + m.error.message)) || ""))) S.asked--;
     if (t === "error") say(String((m.error && m.error.message) || "The voice model had a problem.").slice(0, 160));
   }
   // TALKED OVER: stop at once, then tell the voice model what was heard (nothing extra when nothing was playing).
+  // (A CLEAN INTERRUPT, live test 2026-12-20: xAI's server VAD cancels an answer still being made by itself, so our
+  //  response.cancel only follows CANCEL_WAIT_MS later, and only if that same answer is still in progress.)
   function talkedOver() {
     const now = clock();
     const cut = A.head.queued(now).map((item) => ({ item, heardMs: A.head.heardMs(item, now), sentMs: A.head.sentMs(item), forced: S.forced.has(item) }));
     stopPlayback();
-    const msgs = L.interruptMessages({ cut, generating: S.aiBusy && !S.forcedResp.has(S.resp) });
+    const generating = S.aiBusy && !S.forcedResp.has(S.resp);
+    if (generating) {
+      // (Its late audio is dropped from now on, whoever cancels it.)
+      const rid = S.resp;
+      if (rid) S.dropResp.add(rid); else S.dropAnon = true;
+      clearTimeout(S.cancelTimer);
+      S.cancelTimer = setTimeout(() => { if (W.ready && S.aiBusy && S.resp === rid) W.send(rid ? { type: "response.cancel", response_id: rid } : { type: "response.cancel" }); }, L.CANCEL_WAIT_MS);
+    }
+    const msgs = L.interruptMessages({ cut });
     if (!msgs.length) return;
-    if (msgs[0].type === "response.cancel") { if (S.resp) S.dropResp.add(S.resp); else S.dropAnon = true; }
     for (const c of cut) {
       if (c.forced) continue;
-      const partial = msgs[0].type === "response.cancel"; // (cancelled while being made: no "done" comes, its words so far are what there is)
+      const partial = generating; // (cut while being made: its words so far are what there is)
       S.cut.set(c.item, { heardMs: c.heardMs, sentMs: c.sentMs, text: S.tx.get(c.item) || "", partial });
       if (S.cut.size > 50) S.cut.delete(S.cut.keys().next().value);
       cutLine(c.item);
@@ -700,14 +702,14 @@
   /** The line went dead: dropped, and the person told; talking connects again (and carries on the same talk). */
   function lineLost() {
     const ws = W.ws;
-    W.ws = null; W.ready = false; W.heardBy = 0; W.probeBy = 0; W.wasTalking = false; W.line.lost(); W.idle.disconnected(); S.aiBusy = false;
+    W.ws = null; W.ready = false; W.heardBy = 0; W.probeBy = 0; W.wasTalking = false; W.line.lost(); S.aiBusy = false;
     try { if (ws) ws.close(); } catch (e) { /* gone */ }
     say(L.NET_LOST);
   }
   function sendForce(text) { S.forceNext++; W.send(L.forceMessage(text)); }
 
-  // Every 200 ms: connect when the person talks, hang up after the quiet time (longer while the voice may still check in,
-  // AFTER_CHECKIN_MS once it did), and keep xAI's idle timer on only when a check-in may come.
+  // Every 200 ms: connect when the person talks, hang up after the quiet time (QUIET_MS), say news that waited.
+  // (NO NUDGES: nothing here ever sends response.create but a report to retell; the dead-line probe is a session.update.)
   setInterval(() => {
     const busy = S.aiBusy || playing() || S.calls > 0 || W.connecting;
     // (A DEAD LINE: the person stopped talking and xAI sent nothing back but pings within HEARD_MS.)
@@ -719,18 +721,12 @@
     if (W.ready && W.heardBy && Date.now() > W.heardBy) { W.heardBy = 0; W.probeBy = Date.now() + L.PROBE_MS; W.send({ type: "session.update", session: { audio: { output: { speed: L.clampSpeed(S.settings.speed) } } } }); }
     if (W.ready && W.probeBy && Date.now() > W.probeBy) lineLost();
     if (W.ready) {
-      if (A.vad.talking() && !busy) W.idle.spoke();
-      // (xAI re-arms its idle timer after every answer: while the voice may not check in, "off" is said again after each answer
-      //  has ended, never in the middle of one. 2026-12-18.)
-      const u = askHeld() || (S.aiBusy && !mayCheckIn()) ? null : W.idle.sync(mayCheckIn());
-      if (u) { W.send(u); S.rearmOff = false; }
-      else if (S.rearmOff && !askHeld() && !S.aiBusy) { S.rearmOff = false; if (!mayCheckIn()) W.send(L.idleUpdate(null)); }
       // (News that came while the voice was busy, said now that it is quiet.)
       if (S.reports.length && !busy && !A.vad.talking() && !askHeld()) { const news = S.reports.splice(0); askRetell(newsOf(news)); }
     }
     // (SPOKEN PROGRESS: due, and nobody is speaking: what Coder is doing now, in a short line.)
     if (S.open && P.due({ now: Date.now(), busy: A.vad.talking() || busy || S.force.length > 0 || S.reports.length > 0 })) progressUpdate();
-    const act = W.line.step({ now: Date.now(), talking: A.vad.talking(), aiBusy: busy, report: S.reports.length > 0 || S.force.length > 0, muted: S.muted, open: S.open, quiet: W.ready ? W.idle.quietMs(L.QUIET_MS) : L.QUIET_MS });
+    const act = W.line.step({ now: Date.now(), talking: A.vad.talking(), aiBusy: busy, report: S.reports.length > 0 || S.force.length > 0, muted: S.muted, open: S.open, quiet: L.QUIET_MS });
     if (act === "connect") connect();
     else if (act === "disconnect") hangUp();
   }, 200);
@@ -785,8 +781,7 @@
     S.said.add(S.alert.chat);
     const text = String(S.alert.title || "A chat") + " needs you.";
     remember("ai", text);
-    // (That line is this quiet stretch's one prompt: no "Anything else?" right after it.)
-    if (W.ready) { sendForce(text); const u = W.idle.skip(); if (u) W.send(u); } else S.force.push(text);
+    if (W.ready) sendForce(text); else S.force.push(text);
   }
   // A SWITCH (the picker, ⌘N / ⌘1–⌘5, or the voice's switch_chat): new instructions and the chat's messages for the voice.
   function targeted(p) {
@@ -936,7 +931,7 @@
     S.history = L.cleanHistory(h);
     S.opening = false;
     S.open = true; S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.sub2 = ""; S.picker = false; S.transcript = false; S.screen = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
-    S.coderBusy = false; S.progN = 0; P.stop(); S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.expectIdle = 0;
+    S.coderBusy = false; S.progN = 0; P.stop(); S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.idleHit = false; S.unasked = new Set(); clearTimeout(S.cancelTimer);
     S.resp = ""; S.forced = new Set(); S.forcedResp = new Set(); S.forceNext = 0; S.cut = new Map(); S.dropResp = new Set(); S.dropAnon = false; S.tx = new Map();
     document.body.classList.add("on");
     drawControls(); drawTranscript(); drawAccount();

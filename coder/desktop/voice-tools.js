@@ -39,7 +39,7 @@ const EFFORTS = ["low", "medium", "high", "xhigh"];
 
 /** The function tools sent in session.update, in the order the voice sees them. */
 const TOOL_DEFS = [
-  fn("start_chat", "Start the chat, only while you are talking in New chat. It uses New chat's model, effort and mode; from then on you are talking in it.", { request: str("What Coder should do, in the person's words."), folder: str("A folder's name or path the person named; leave out for the folder used last.") }, ["request"]),
+  fn("start_chat", "Start the chat, only while you are talking in New chat. It uses New chat's model, effort and mode; from then on you are talking in it.", { request: str("What Coder should do, in the person's words."), folder: str("A folder's name or path the person named; leave out for the folder used last (a new scratch folder when none is trusted yet).") }, ["request"]),
   fn("send_to_chat", "Send your message to the chat you are talking in: what the person wants Coder to do, in clear words. It shows in the chat as a message from Voice; your talk with the person stays between you. Coder's answer comes back to you to retell. It waits in the queue if the chat is busy.", { text: str("Your message to Coder.") }, ["text"]),
   fn("switch_chat", "Talk in another chat: the one the person named, or New chat. Use it before doing anything in another chat.", { chat: str("The chat's name as the person said it, or \"new\" for New chat.") }, ["chat"]),
   fn("mute_chat", "Stop announcing that another chat needs the person, until the voice is closed. Only when the person asks.", { chat: CHAT }, ["chat"]),

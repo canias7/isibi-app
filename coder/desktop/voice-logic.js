@@ -14,9 +14,9 @@
 //     closed talk can be resumed on xAI's side (within 30 minutes).
 //   - Talked over (2026-12-18): what of an answer was really played, and what the voice model is told when the person
 //     talks over it (response.cancel, conversation.item.truncate), and its Transcript line cut to the heard part.
-//   - The one check-in when it goes quiet (2026-12-18, owner: "use the grok built in"): xAI's own idle timer
-//     (turn_detection.idle_timeout_ms) makes the voice ask "Anything else?" once after IDLE_MS of quiet; the app turns the
-//     timer off after that one and on again when the person talks, and closes the line AFTER_CHECKIN_MS after it.
+//   - No nudges (owner, 2026-12-20; replaces the one check-in of 2026-12-18): the voice talks only when the person spoke, or
+//     when a Coder report or question arrives. xAI's idle timer (turn_detection.idle_timeout_ms) is always off, and an
+//     answer nobody asked for is cancelled.
 //   - Spoken progress (2026-12-18, owner-approved): while Coder works on what the voice sent it, a short "still on it" line
 //     after PROGRESS_FIRST_MS, then every PROGRESS_EVERY_MS, at most PROGRESS_MAX, built here from the chat's latest step.
 //   - Saying developer words right (2026-12-18, owner-approved): SAY_AS, xAI's `replace` map (spoken only; the Transcript
@@ -46,44 +46,17 @@
 
   /** How long of quiet hangs up the paid line (the wave stays up). A constant, as the owner asked. */
   const QUIET_MS = 10_000;
-  // ── THE ONE CHECK-IN (2026-12-18, owner's decision: Grok's built-in idle timer) ──
-  // AI done -> IDLE_MS of quiet -> xAI's timer fires (input_audio_buffer.timeout_triggered) and the voice checks in once in
-  // its own words -> AFTER_CHECKIN_MS of quiet -> the app closes the paid line. xAI re-arms the timer after every response,
-  // so after the first one the app sends idle_timeout_ms: null, and turns it on again when the person next talks. No
-  // check-in while Coder works on what the voice sent it, while muted, or right after a "needs you" line (that line is the
-  // one prompt of that quiet stretch).
-  /** Quiet before the voice checks in (xAI's turn_detection.idle_timeout_ms). */
-  const IDLE_MS = 10_000;
-  /** Quiet after the check-in before the line closes. */
-  const AFTER_CHECKIN_MS = 7_000;
-  /** If the check-in never comes (the timer on but no idle event or answer), the line still closes this long after IDLE_MS. */
-  const IDLE_GRACE_MS = 5_000;
-  /** The session.update that turns xAI's idle timer on (ms) or off (null). Turn detection stays server_vad. */
-  const idleUpdate = (ms) => ({ type: "session.update", session: { turn_detection: { type: "server_vad", idle_timeout_ms: ms ? Math.round(ms) : null } } });
-  /**
-   * What the app told xAI about the idle timer, and whether this quiet stretch had its check-in.
-   *   connected({ eligible, skip }) -> the idle_timeout_ms for the new connection's session.update (or null).
-   *   sync(eligible) -> a session.update to send when the timer should change (Coder started or stopped working), or null.
-   *   fired() -> { first, send }: first is true for the one check-in; send is the update that turns the timer off, if needed.
-   *   spoke() -> the person talked: a new quiet stretch (the next sync turns the timer on again).
-   *   skip() -> a "needs you" line was said: it counts as this stretch's prompt (no check-in after it).
-   *   quietMs(fallback) -> how long of quiet closes the line now.
-   */
-  function makeIdle({ idleMs = IDLE_MS, afterMs = AFTER_CHECKIN_MS, graceMs = IDLE_GRACE_MS } = {}) {
-    let on = false, checked = false, live = false;
-    const update = (want) => { if (want === on) return null; on = want; return idleUpdate(on ? idleMs : null); };
-    return {
-      connected({ eligible = true, skip = false } = {}) { live = true; checked = !!skip; on = !!eligible && !checked; return on ? idleMs : null; },
-      disconnected() { live = false; on = false; },
-      sync(eligible) { return live ? update(!!eligible && !checked) : null; },
-      // (Always turned off on xAI's side when it fires: it fired, so it is on there, whatever was sent before.)
-      fired() { const first = !checked; checked = true; on = false; return { first, send: live ? idleUpdate(null) : null }; },
-      spoke() { checked = false; },
-      skip() { checked = true; return live ? update(false) : null; },
-      quietMs(fallback = QUIET_MS) { return checked ? afterMs : on ? idleMs + graceMs : fallback; },
-      on: () => on, checked: () => checked,
-    };
-  }
+  // ── NO NUDGES (owner, 2026-12-20: the voice talks only when the person spoke, or when a Coder report or question arrives) ──
+  // Live test 2026-12-20: "Sounds like you might've gone quiet. Need anything?", "Still waiting on that folder. Take your
+  // time.", "Didn't catch a word there. You still with me?" Each came 10 to 15 s after an answer, right after xAI's
+  // input_audio_buffer.timeout_triggered: our own session asked for it with turn_detection.idle_timeout_ms (the "one check-in"
+  // of 2026-12-18), and on timeout xAI "commits a silent user turn and generates a proactive check-in". That timer is now
+  // always off (idle_timeout_ms: null, said on every connection), nothing ever turns it on, and the overlay cancels any answer
+  // it did not ask for and that no speech started (an idle event that still comes, or anything else unasked).
+  /** The turn detection on every session: xAI's server VAD, with its idle timer (the proactive check-in) off. */
+  const TURN_DETECTION = Object.freeze({ type: "server_vad", idle_timeout_ms: null });
+  /** The session.update that says the idle timer is off again (sent if xAI's idle event comes anyway). */
+  const idleOff = () => ({ type: "session.update", session: { turn_detection: { ...TURN_DETECTION } } });
 
   // ── SPOKEN PROGRESS (2026-12-18, owner-approved) ──
   // While Coder works on what the voice sent it, the app says a short line of what it is doing now, built here from the
@@ -270,6 +243,8 @@
     "You are Go Farther's voice on the person's computer. You do not write code yourself.",
     "You talk in ONE of Coder's local chats at a time: the chat picked above the wave (\"Talking in ...\"), or New chat. Everything the person asks Coder to do goes to that chat; you tell the person, in your own words, what that chat did and what it asks.",
     "When the picked chat is New chat, start it with start_chat; from then on you are talking in it. Otherwise send the person's requests with send_to_chat (it goes to the picked chat only).",
+    // (NO FOLDER, live test 2026-12-20: start_chat with no folder works in a fresh scratch folder, like Coder's page.)
+    "When start_chat's answer has scratch: true, no folder was picked, so the chat works in a new scratch folder: say so in one short line (\"It's working in a new scratch folder.\").",
     "Your talk with the person stays between you: only when they want Coder to do something do you send the chat a message, in your own clear words. It shows in the chat as from Voice, and Coder's answer comes back to you.",
     "To work in another chat the person must switch first: call switch_chat with the name they said (\"switch to the tabs chat\") or \"new\" for New chat. The app matches the name; when it asks which one, ask the person. Never act on a chat you are not talking in.",
     "list_chats and read_chat2 only look, at any chat, as short summaries; give a whole answer only when the person asks for it.",
@@ -295,8 +270,8 @@
     "Never say secrets. When you are not sure what the person wants, ask.",
     // (SPOKEN PROGRESS, 2026-12-18: one short line before handing work over; the app itself says the later updates.)
     "When you hand work to the chat (send_to_chat, start_chat), first say one short line, like \"On it.\", \"Let me check.\" or \"Sure, sending it over.\", varied, never more than one. Handing it over is not doing it: until Coder's report on it comes back, never say it is done, typed, added or there; say it was sent. While Coder works the app says short updates by itself; don't add your own. If the person says to stop updating them, call stop_updates.",
-    // (THE ONE CHECK-IN, 2026-12-18: xAI's idle timer prompts it; the app makes sure it comes at most once per quiet stretch.)
-    "When the person has gone quiet and you are prompted to check in, say one short, natural line in your own words, like \"Anything else?\", \"Still there?\" or \"Need anything else on this?\", and vary it; never the same words every time. Don't sum up or repeat your last answer, and don't ask again if they stay quiet.",
+    // (NO NUDGES, owner 2026-12-20: the voice spoke up by itself after short silences.)
+    "Never speak first and never fill a silence. Talk only when the person has just spoken to you, or when you are given Coder's report, the screen helper's report or a question to ask them. After you answer, wait quietly for as long as the silence lasts: don't check in, don't ask if they are still there, don't remind them of anything and don't offer more help.",
   ].join(" ");
   /** NEW_CHAT: the picker's "New chat" (no chat yet). */
   const NEW_CHAT = "";
@@ -450,14 +425,14 @@
     return { text: s.slice(0, i), heard: s.slice(i + HEARD_MARK.length, -1) };
   }
   /** The session.update for a new connection: the voice, speed, tools and instructions, the keyterms, resumption on. */
-  function sessionUpdate({ voice = DEFAULT_VOICE, speed = 1, tools = [], summary = "", reports = [], context = "", target = null, pick = null, terms = [], idleMs = null } = {}) {
+  function sessionUpdate({ voice = DEFAULT_VOICE, speed = 1, tools = [], summary = "", reports = [], context = "", target = null, pick = null, terms = [] } = {}) {
     return {
       type: "session.update",
       session: {
         voice: isVoice(voice) ? voice : DEFAULT_VOICE,
         instructions: instructionsFor({ target, pick, context, summary, reports }),
-        // (THE ONE CHECK-IN: xAI's idle timer only when the voice may check in; left out otherwise, xAI's default is off.)
-        turn_detection: idleMs ? { type: "server_vad", idle_timeout_ms: Math.round(idleMs) } : { type: "server_vad" },
+        // (NO NUDGES, 2026-12-20: xAI's idle timer, its proactive check-in, is said off on every connection.)
+        turn_detection: { ...TURN_DETECTION },
         audio: { input: { format: { type: "audio/pcm", rate: SAMPLE_RATE }, transcription: { keyterms: keyterms(terms) } }, output: { format: { type: "audio/pcm", rate: SAMPLE_RATE }, speed: clampSpeed(speed) } },
         // (SAYING DEVELOPER WORDS RIGHT: spoken substitutions; the Transcript keeps the written words.)
         replace: sayAs(),
@@ -491,8 +466,8 @@
   // ── TALKED OVER (2026-12-18) ──
   // When the person starts talking while the voice's answer is playing, the playback stops at once, and the voice model is
   // told how much of that answer was really heard, the way OpenAI's Realtime API and Gemini Live handle it (xAI's line is
-  // OpenAI-Realtime compatible): response.cancel if the answer is still being made, then conversation.item.truncate with
-  // the milliseconds played. Without it the model thinks every word it made was heard.
+  // OpenAI-Realtime compatible): conversation.item.truncate with the milliseconds played (and response.cancel only as a
+  // fallback, CANCEL_WAIT_MS later, if the answer is somehow still being made). Without it the model thinks every word it made was heard.
   /**
    * What was played of each answer, on the audio clock (seconds): each piece of audio is added with the answer's item id,
    * the time it starts and its length. Heard = the part of its pieces that started before `now`, not what was received.
@@ -516,16 +491,22 @@
       clear() { segs = []; },
     };
   }
+  // A CLEAN INTERRUPT (live test 2026-12-20): talked over mid-answer, the app sent response.cancel and xAI answered "Cancellation
+  // failed: no active response found". The frames show why: xAI's server VAD cancels the answer itself on speech_started
+  // (response.done, status "cancelled", 40 ms later), before our cancel arrived. So the app's response.cancel is only a
+  // fallback: sent CANCEL_WAIT_MS after the person started talking, and only if that same answer is still in progress
+  // (between its response.created and response.done). The playback stops and the truncate goes at once, as before.
+  const CANCEL_WAIT_MS = 400;
   /**
-   * The messages for the voice model when it is talked over. `cut`: [{ item, heardMs, forced }] for each answer that still
-   * had audio to play; `generating`: the answer is still being made. response.cancel comes first, and only while generating;
-   * then one conversation.item.truncate per answer (content_index 0, audio_end_ms = what was heard). Nothing when nothing
-   * was playing, when the item id isn't known, or for a force_message line (said word for word; never cut).
+   * The truncates for the voice model when it is talked over. `cut`: [{ item, heardMs, forced }] for each answer that still
+   * had audio to play: one conversation.item.truncate per answer (content_index 0, audio_end_ms = what was heard). Nothing
+   * when nothing was playing, when the item id isn't known, or for a force_message line (said word for word; never cut).
+   * (response.cancel is never here: see CANCEL_WAIT_MS.)
    */
-  function interruptMessages({ cut = [], generating = false } = {}) {
+  function interruptMessages({ cut = [] } = {}) {
     const real = (Array.isArray(cut) ? cut : []).filter((c) => c && c.item && !c.forced && Number.isFinite(Number(c.heardMs)));
     if (!real.length) return [];
-    const out = generating ? [{ type: "response.cancel" }] : [];
+    const out = [];
     for (const c of real) out.push({ type: "conversation.item.truncate", item_id: String(c.item), content_index: 0, audio_end_ms: Math.max(0, Math.round(Number(c.heardMs))) });
     return out;
   }
@@ -656,5 +637,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, screenRetell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, screenRetell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

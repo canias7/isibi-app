@@ -59,7 +59,7 @@ test("V-line4 the session settings: the voice, speed, server turn detection, 24 
   assert.equal(u.type, "session.update");
   assert.equal(u.session.voice, "rex");
   assert.equal(u.session.audio.output.speed, 1.5);
-  assert.deepEqual(u.session.turn_detection, { type: "server_vad" });
+  assert.deepEqual(u.session.turn_detection, { type: "server_vad", idle_timeout_ms: null }, "xAI's idle check-in off (no nudges, 2026-12-20)");
   assert.deepEqual(u.session.audio.input.format, { type: "audio/pcm", rate: 24000 });
   assert.match(u.session.instructions, /BOARD/); assert.match(u.session.instructions, /Docs finished/);
   assert.equal(L.sessionUpdate({ voice: "nobody" }).session.voice, "eve");

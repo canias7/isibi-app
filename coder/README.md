@@ -4306,32 +4306,30 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   the voice's message as "(The person's own words, as heard: …)" (`addPersonWords`; left out when it says the same). The
   chat shows it folded under the voice's bubble ("Your words, as heard", `voiceHeardOf` in `coder.js`); Coder reads both.
 - **xAI features used:** `audio.input.transcription.keyterms` (see Keyterms above; at most 100 of 50
-  characters), `turn_detection.idle_timeout_ms` (the one check-in), `replace` (pronunciation), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
+  characters), `turn_detection.idle_timeout_ms: null` (xAI's idle check-in always off, 2026-12-20), `replace` (pronunciation), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
   otherwise our own summary of past talks), `force_message`. Approvals stay spoken, never shown.
 - **Talked over** (2026-12-18, the way OpenAI's Realtime API and Gemini Live do it; xAI's line is OpenAI-Realtime compatible).
   On `input_audio_buffer.speech_started` while the voice's answer is playing or waiting to play (`talkedOver` in
-  `voice-overlay.js`): the playback stops at once and its queue is cleared; `response.cancel` is sent if the answer is still
-  being made (between `response.created` and `response.done`); then `conversation.item.truncate` with the answer's `item_id`,
+  `voice-overlay.js`): the playback stops at once and its queue is cleared; `conversation.item.truncate` goes at once with the answer's `item_id`,
   `content_index` 0 and `audio_end_ms`, the ms of that item really played by the audio clock (less the output latency), not
-  the ms received (`makePlayhead`, `interruptMessages` in `voice-logic.js`). Later audio deltas of that item or that cancelled
+  the ms received (`makePlayhead`, `interruptMessages` in `voice-logic.js`). xAI's server VAD cancels an answer still being
+  made by itself on `speech_started` (live frames 2026-12-20: `response.done` "cancelled" 40 ms later, and our own cancel got
+  "Cancellation failed: no active response found"), so `response.cancel` (with its `response_id`) is only a fallback, sent
+  `CANCEL_WAIT_MS` (400 ms) later and only if that same answer is still between `response.created` and `response.done`. Later audio deltas of that item or that cancelled
   response are dropped. Its Transcript line is cut to about the share heard, ending in "…" (`cutTranscript`); if xAI sends
   `conversation.item.truncated` with the words, those are kept. Nothing extra is sent when nothing was playing or the item id
   isn't known. A `force_message` line ("<chat> needs you.") is never cancelled or cut (its response is the one xAI makes right
   after we send it, or an item of type `force_message`); its playback still stops when the person talks, as before. An
   `error` about cancelling or cutting is not shown to the person.
-- **The one check-in** (2026-12-18, owner's decision: Grok's built-in idle timer). The session's `turn_detection` carries
-  `idle_timeout_ms: 10000` (`IDLE_MS`) when a check-in may come; when it fires xAI sends `input_audio_buffer.timeout_triggered`
-  (its API reference: "the server commits a silent user turn and generates a proactive check-in") and the voice says one
-  short varied line ("Anything else?", "Still there?"; in the instructions). xAI re-arms the timer after every response, so
-  the app counts it (`makeIdle` in `voice-logic.js`): after the first it sends `session.update` with `idle_timeout_ms: null`,
-  and turns it on again when the person next talks. Off while Coder works on what the voice sent it (`send_to_chat`,
-  `start_chat`, `answer_approval`, `approve_plan` until the chat's report), while muted, and after a "needs you" line (that
-  line is the stretch's one prompt). As a fallback, a `speech_stopped` with no `speech_started` before it counts as the idle
-  event, and an answer nobody asked for (no `response.create` of ours, no force_message, no speech) while the timer is on is
-  taken as the check-in; a second one in the same quiet stretch is cancelled. The local hang-up follows: AI done, about 10 s
-  of quiet (the line waits up to `IDLE_MS + IDLE_GRACE_MS`), the check-in, then `AFTER_CHECKIN_MS` (7 s) of quiet and the
-  paid line closes; the bubble stays and talking reconnects (`makeLine`'s per-step `quiet`). While Coder works the quiet time
-  is `QUIET_MS` as before. "Always connected" still never hangs up.
+- **No nudges** (owner, 2026-12-20; replaces "the one check-in" of 2026-12-18). The voice talks only when the person spoke,
+  or when a Coder report or question arrives. Live test: "Sounds like you might've gone quiet. Need anything?" and the like
+  came 10 to 15 s after answers, each right after xAI's `input_audio_buffer.timeout_triggered`: the session had set
+  `turn_detection.idle_timeout_ms: 10000`, and on timeout xAI commits a silent user turn and generates a proactive check-in.
+  Now every connection sends `idle_timeout_ms: null` (`TURN_DETECTION` in `voice-logic.js`) and nothing turns it on; the
+  instructions say never to speak first or fill a silence and to wait quietly after answering. The overlay sends
+  `response.create` only for a tool's output and for a report to retell (the dead-line probe is a `session.update`), and
+  cancels (and never plays or keeps) any answer it did not ask for that no `speech_started` began, such as the silent turn
+  after an idle event that comes anyway (then `idle_timeout_ms: null` is said again). The line hangs up after `QUIET_MS`.
 - **Spoken progress** (2026-12-18, owner-approved). When the voice hands work over it says one short varied line first ("On
   it.", in the instructions). If Coder's turn is still running after 30 s, the app says a short line of what it is doing now,
   then every 30 s, at most 4 (`makeProgress`, `PROGRESS_*`). The line is built by the app from the chat's latest step

@@ -12184,6 +12184,14 @@
   const NL_X_IC = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   const nlXHTML = (id, label) => '<button type="button" class="cd-nl-x" id="' + id + '" aria-label="' + label + '" title="' + label + '">' + NL_X_IC + '</button>';
   const NO_FOLDER_TEXT = 'Coder can only work in a folder on this computer. Choose a folder with Open folder… to start this chat.';
+  /** A NO-FOLDER CHAT'S FOLDER (2026-12-10): a fresh, empty, trusted folder of its own that the desktop app makes under
+   *  ~/.coder/chats/ (desktop/folders.js scratch). One path for the new-chat screen and the voice's start_chat (2026-12-20).
+   *  → { path, name, ... } or null (an app from before scratch folders, or it couldn't be made). */
+  async function scratchFolder() {
+    if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.scratch !== 'function') return null;
+    const sf = await DESKTOP_LOCAL.scratch().catch(() => null);
+    return sf && sf.path ? sf : null;
+  }
   const nlFolderName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
   // ── SAVED LOCAL ENVIRONMENTS (2026-12-02; the desktop docs' "Environment configuration", "Create a saved environment",
   // "Use, edit, or remove a saved environment", "Set environment variables for local sessions"): kept by the desktop app on
@@ -12552,7 +12560,7 @@
     }
     // (NO FOLDER, 2026-12-10, as the reference app: "Choose folder" left empty still starts the chat, in a fresh empty folder
     // of its own the desktop app makes under ~/.coder/chats/. An app from before that has no scratch: then it says so.)
-    if (!S.local.pick && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.scratch === 'function') { const sf = await DESKTOP_LOCAL.scratch().catch(() => null); if (sf && sf.path) S.local.pick = sf.path; }
+    if (!S.local.pick) { const sf = await scratchFolder(); if (sf) S.local.pick = sf.path; }
     if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
     const plan = !!S.nlPlan, picked = !!S.nlPicked, nlMode = nlModeNow();
     const own = [S.local.pickRepo ? S.local.pick : ''].filter(Boolean);
@@ -14768,8 +14776,12 @@
   async function vmStart(a) {
     const text = String(a.request || '').trim();
     if (!text) return { error: 'Say what the chat should do.' };
-    const f = await vmFolder(a.folder);
-    if (!f) return { error: a.folder ? 'No trusted folder called ' + String(a.folder).slice(0, 60) + '. Trust it in the app first.' : 'No trusted folder yet. Pick one in the app first.' };
+    // (NO FOLDER, live test 2026-12-20: "No trusted folder yet. Pick one in the app first." With no folder named and none
+    //  trusted yet, the chat starts in a fresh scratch folder of its own, the same way the new-chat screen does (scratchFolder);
+    //  the voice says so in a line. A folder the person named must still be one they trusted.)
+    let f = await vmFolder(a.folder), scratch = false;
+    if (!f && !a.folder) { f = await scratchFolder(); scratch = !!f; }
+    if (!f) return { error: a.folder ? 'No trusted folder called ' + String(a.folder).slice(0, 60) + '. Trust it in the app first.' : NO_FOLDER_TEXT };
     // (New chat's own settings from the voice's pills, not the message box's.)
     const pk = vmOwnPick(a.pick);
     const a2 = await authPair();
@@ -14786,7 +14798,7 @@
     drawSide();
     const ok = await ltBgTurn(chat, { text, model: pk.model, effort: pk.effort, mode: vmRunMode(pk.mode), voice: true });
     if (!ok) return { error: 'The chat was made but could not start. Open it in the app.', chat };
-    return { ok: true, chat, title: p.title || text.slice(0, 80), folder: f.name || f.path, model: modelNameOf(pk.model), effort: EFFORT_NAME[pk.effort] || pk.effort, mode: pk.mode };
+    return { ok: true, chat, title: p.title || text.slice(0, 80), folder: f.name || f.path, ...(scratch ? { scratch: true } : {}), model: modelNameOf(pk.model), effort: EFFORT_NAME[pk.effort] || pk.effort, mode: pk.mode };
   }
   /** The voice's own settings for a chat (`a.pick` from the app), checked; the message box's when none came. */
   function vmOwnPick(p) {

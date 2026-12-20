@@ -45,12 +45,12 @@ test("VF-3 main.js flushes the queue to the voice after a switch", () => {
   assert.match(m, /toVoice\("voice:target", out\);\s*\n\s*\/\/[^\n]*\n\s*if \(voiceOpen && voiceReports\.size\(\)\) voiceTake\(\)/);
 });
 
-test("VF-4 the overlay holds the idle update after a response.create, until the answer starts (4 s at most)", () => {
+test("VF-4 a response.create is held (4 s at most) until the answer starts; no idle timer is ever synced (no nudges, 2026-12-20)", () => {
   const o = read("voice-overlay.js");
   assert.match(o, /W\.ask = \(m\) => \{ S\.asked\+\+; if \(m && m\.type === "response\.create"\) S\.askAt = Date\.now\(\)/);
   assert.match(o, /const askHeld = \(\) => !!S\.askAt && Date\.now\(\) - S\.askAt < 4000;/);
   assert.match(o, /S\.aiBusy = true; S\.askAt = 0;/, "response.created clears the hold");
-  assert.match(o, /const u = askHeld\(\) \|\| \(S\.aiBusy && !mayCheckIn\(\)\) \? null : W\.idle\.sync\(mayCheckIn\(\)\);/);
+  assert.doesNotMatch(o, /W\.idle|mayCheckIn|idle_timeout_ms: \d/);
 });
 
 test("VF-5 a report that comes while the voice is busy is kept and said once it is quiet", () => {
@@ -59,10 +59,10 @@ test("VF-5 a report that comes while the voice is busy is kept and said once it 
   assert.match(o, /if \(S\.reports\.length && !busy && !A\.vad\.talking\(\) && !askHeld\(\)\) \{ const news = S\.reports\.splice\(0\);/);
 });
 
-test("VF-6 'off' for the idle timer waits for the end of an answer and is said again after each one (xAI re-arms it), never mid-answer", () => {
+test("VF-6 no idle timer to re-arm (no nudges, 2026-12-20): response.done only ends the answer; an idle event that comes anyway says it off again", () => {
   const o = read("voice-overlay.js");
-  assert.match(o, /if \(t === "response\.done"\) \{ S\.aiBusy = false; S\.rearmOff = true;/);
-  assert.match(o, /else if \(S\.rearmOff && !askHeld\(\) && !S\.aiBusy\) \{ S\.rearmOff = false; if \(!mayCheckIn\(\)\) W\.send\(L\.idleUpdate\(null\)\); \}/);
+  assert.match(o, /if \(t === "response\.done"\) \{ S\.aiBusy = false; if/);
+  assert.match(o, /if \(t === "input_audio_buffer\.timeout_triggered"\) \{ S\.idleHit = true; W\.send\(L\.idleOff\(\)\); return; \}/);
 });
 
 test("VF-7 a cut answer keeps its words with '…' (cancelled while made: partial), the start of a sentence is kept while the line connects", () => {

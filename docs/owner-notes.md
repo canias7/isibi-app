@@ -9,6 +9,32 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: The voice never nudges, stops cleanly when you talk over it, and starts a chat with no folder
+
+Three fixes you approved, all found in the live voice test:
+- **No more nudges.** After short silences the voice spoke up by itself ("Sounds like you might've gone quiet. Need
+  anything?", "Still waiting on that folder. Take your time.", "Didn't catch a word there. You still with me?"). The cause
+  was ours: since 2026-12-18 the app asked Grok Voice for its built-in idle timer (the "one check-in"), and when it ran out
+  Grok made up a check-in. That timer is now always off, the voice's instructions say never to speak first or fill a
+  silence and to wait quietly after answering, and if Grok still starts an answer nobody asked for, the app cancels it
+  before a word plays. The voice now talks only when you spoke, or when Coder's report or a question comes in. The app's
+  own "is the line still alive?" check never asks for an answer (it only resends a setting).
+- **A clean interrupt.** When you talked over the voice, the app also told Grok to stop the answer, and Grok replied with
+  an error ("no active response found"): it had already stopped it by itself. Now the sound still stops at once and Grok
+  is still told how much of the answer you actually heard, but the app only sends its own stop if the answer is somehow
+  still going a moment later. No more error.
+- **"Have Coder do X" with no folder works.** In New chat with no folder picked, the voice was refused with "No trusted
+  folder yet. Pick one in the app first." Now it starts the chat in a fresh scratch folder of its own, the same way Coder's
+  page does when you leave "Choose folder" empty, and the voice tells you in one short line that it's working in a new
+  scratch folder. A folder you name still has to be one you trusted. (With no folder named, the folder you used last is
+  still used when there is one; the scratch folder is for when none is trusted yet.)
+Tests: a new browser test with a fake Grok line (no AI call) checks that no answer is asked for across a minute of silence,
+the line check and the timers, that Grok's idle check-in and any unasked answer are cancelled and never played or kept,
+that a talked-over answer is cut with the time really heard and stopped only if it's still going, and the instructions'
+new rule. The old check-in tests were replaced. A new test in the page starts a chat by voice with no folder and checks it
+is made and started in the scratch folder, through the same code the new-chat screen uses. Not tried live yet (no paid
+call without your OK).
+
 ## 2026-12-20: Voice mode's panels always fit on the screen
 
 Two fixes you approved, found live at 1440x900 in the desktop app:
