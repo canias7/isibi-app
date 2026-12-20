@@ -357,6 +357,21 @@
     if (others.length) parts.push(and(others));
     return parts.join("; ");
   }
+  /** 1st, 2nd, 3rd, 4th, … 11th, 12th, 13th, 21st. */
+  function ordinal(n) { const k = Math.max(1, Math.floor(Number(n) || 1)), t = k % 100, u = k % 10; return k + (t >= 11 && t <= 13 ? "th" : u === 1 ? "st" : u === 2 ? "nd" : u === 3 ? "rd" : "th"); }
+  /** A later change to a file already asked about in this turn (`again` from voice.js makeReports: { file, n }), in words, or "". */
+  function againWords(again) {
+    const a = again && typeof again === "object" ? again : null;
+    const n = a ? Math.floor(Number(a.n) || 0) : 0, file = a ? String(a.file || "").replace(/[`*]/g, "").trim().slice(0, 80) : "";
+    return n >= 2 && file ? "another change to " + file + ", the " + ordinal(n) + " in this turn" : "";
+  }
+  /** A file change's size from its card ({ add, del }: lines added and removed), or "". */
+  function changeSize(ch) {
+    if (!ch || typeof ch !== "object") return "";
+    const add = Math.max(0, Math.floor(Number(ch.add) || 0)), del = Math.max(0, Math.floor(Number(ch.del) || 0));
+    const one = (n, w) => n + " line" + (n === 1 ? "" : "s") + " " + w;
+    return add && del ? one(add, "added") + ", " + one(del, "removed") : add ? one(add, "added") : del ? one(del, "removed") : "";
+  }
   /** A report of a turn the voice stopped (stop_chat2): marked stopped, with what the stop's answer saw done if the read had none. */
   function withStop(report, stop) {
     if (!report || !stop) return report;
@@ -372,7 +387,7 @@
     const helping = kind === "answer" && !o.stopped && !!o.helpersRunning;
     lines.push("STATUS: " + (kind === "answer" && o.stopped ? "stopped" : helping ? "not done yet: a helper is still working, Coder goes on when it is back" : KIND_WORDS[kind] || "news") + (o.elsewhere && o.title ? " | CHAT: \"" + cut(o.title, 120) + "\"" : ""));
     if (o.asked) lines.push("The person had asked: " + cut(o.asked, 300));
-    if (o.answer) lines.push("Coder's answer:\n" + cut(o.answer, REPORT_CHARS));
+    if (o.answer) lines.push((kind === "answer" && o.stopped ? "Coder's words before the stop (maybe partial, not a result):\n" : "Coder's answer:\n") + cut(o.answer, REPORT_CHARS));
     else if (kind === "answer") lines.push(o.unread ? "Coder's answer: it couldn't be read just now." : o.stopped ? "Coder's answer: none; the turn was stopped before Coder answered." : "Coder's answer: none; the turn ended without any words from Coder.");
     else if (o.why) lines.push("The problem: " + cut(o.why, 400));
     else if (o.card && o.card.kind === "plan" && o.card.plan) lines.push("The plan:\n" + cut(o.card.plan, REPORT_CHARS)); // (the plan itself, to sum up: live test 2026-12-18 had only "its plan is ready", and the voice said it was still drafting)
@@ -388,10 +403,17 @@
         lines.push("What it wants: " + (o.card.agent ? "A helper (\u201c" + cut(o.card.agent, 80) + "\u201d) wants to: " : verb ? verb + ": " : "") + cut(desc, 300));
         lines.push("The exact command (say it only if the person asks): " + cut(o.card.cmd, 400));
       } else lines.push("What it wants: " + (verb && !o.card.agent ? verb + " " : "") + cut(o.card.what, 400));
+      // (ANOTHER CHANGE TO THE SAME FILE, live test 2026-12-20: a scoreboard took several edits of game.html, each card said
+      //  "Change the file game.html", and the voice called it a loop. Each card says which change it is, and how big.)
+      const again = againWords(o.again), size = changeSize(o.card.change);
+      if (again) lines.push("Which change: " + again + " (a new step of the same job, not a repeat)");
+      if (size) lines.push("This change: " + size);
     }
     else if (o.text) { let d = cut(o.text, 400); if (!o.elsewhere && o.title && d.startsWith(cut(o.title, 120))) d = "The chat" + d.slice(cut(o.title, 120).length); lines.push("Details: " + d); }
     // (A STOPPED TURN, live test 2026-12-20: it said "STATUS: done" and the voice guessed. What was really done, from the chat's events.)
-    if (kind === "answer" && o.stopped) lines.push("Done before the stop: " + (didWords(o.did) || "not known from here"));
+    // (NOT KNOWN IF FINISHED, live test 2026-12-20: after "changed 1 file: game.html" the voice said "The scoreboard is in, per
+    //  your rules", a guess. A stopped turn's job is never told as done: only what is listed, and plainly that the rest isn't known.)
+    if (kind === "answer" && o.stopped) { lines.push("Job finished: not known (stopped part-way)"); lines.push("Done before the stop: " + (didWords(o.did) || "not known from here")); }
     lines.push("END OF CODER'S REPORT");
     return lines.join("\n");
   }
@@ -399,16 +421,18 @@
   function reportNotes(r) {
     const o = r && typeof r === "object" ? r : {};
     const kind = o.card && o.card.kind === "plan" ? "plan" : String(o.kind || "");
-    const stop = kind === "answer" && o.stopped ? " It was stopped: say so, and say only what the report gives as done before the stop" + (didWords(o.did) ? "" : " (it isn't known here: offer to check with read_chat2)") + "; never guess what it made." : "";
+    const stop = kind === "answer" && o.stopped ? " It was stopped: say so, and say only what the report gives as done before the stop" + (didWords(o.did) ? "" : " (it isn't known here: offer to check with read_chat2)") + "; never guess what it made. Whether the job was finished isn't known: say so; never say it is done, in, finished or working, nor what it now does." : "";
     if (o.answer) return stop;
     if (kind === "answer") return o.unread ? " The answer couldn't be read: say you couldn't read it just now and offer to look again." : o.stopped ? stop : " There was no answer: say exactly that; don't guess what it did or didn't do.";
     // (the same order as reportBlock: a step's "what" only when there is no problem and no plan text)
     const step = !o.why && !(o.card && o.card.kind === "plan" && o.card.plan) && o.card && o.card.what;
-    return step ? " It is waiting for the person's yes or no to this step now: ask them." : "";
+    return step ? " It is waiting for the person's yes or no to this step now: ask them." + (againWords(o.again) ? " Several changes to one file in a row are normal steps of one job: never call it a loop, the same request or a repeat, and never offer to stop the chat unless the person asks; say it is another change to that file." : "") : "";
   }
   /** A step waiting for approval as one short spoken question ("It wants to create the file weather.txt. Okay?"), or "". */
-  function stepQuestion(card) {
+  function stepQuestion(card, again) {
     if (!card || !card.what) return "";
+    const more = !card.agent ? againWords(again) : "";
+    if (more) { const size = changeSize(card.change); return "\"It wants to make " + more.replace(/, the (\d+\w+) in this turn$/, " (the $1 in this turn)") + (size ? ", " + size : "") + ". Okay?\""; }
     const verb = { write: "create the file", edit: "change the file", multiedit: "change the file", notebookedit: "change the notebook", bash: "run", webfetch: "open", websearch: "search the web for" }[String(card.tool || "").toLowerCase()] || "do this:";
     const what = String(card.what).replace(/[`*_]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
     if (card.agent) { const w = String(card.what).replace(/^A helper \([^)]*\) wants to:\s*/, "").replace(/\s*\(.*$/, "").replace(/[`*_]/g, "").replace(/\s+/g, " ").trim().slice(0, 80); return "\"A helper wants to " + (w ? w.charAt(0).toLowerCase() + w.slice(1) : "use a tool") + ". Okay?\""; }
@@ -462,11 +486,12 @@
   function retell(r) {
     const o = r && typeof r === "object" ? r : { text: String(r || "") };
     if (o.kind === "screen") return screenRetell(o);
-    const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Sum up the plan in one or two short sentences: what it makes or changes, not every detail (no file lists, no steps). Then ask if they want it." : "A NEW STEP after anything said before, and nothing of it has been done: Coder is stopped and waiting for the person's yes or no. Your whole answer is one short question asking whether Coder may do it" + (stepQuestion(o.card) ? ", such as: " + stepQuestion(o.card) : "") + ". Never say it is done, approved, in, running or underway.")
+    const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Sum up the plan in one or two short sentences: what it makes or changes, not every detail (no file lists, no steps). Then ask if they want it." : "A NEW STEP after anything said before, and nothing of it has been done: Coder is stopped and waiting for the person's yes or no. Your whole answer is one short question asking whether Coder may do it" + (stepQuestion(o.card, o.again) ? ", such as: " + stepQuestion(o.card, o.again) : "") + ". Never say it is done, approved, in, running or underway.")
       : o.kind === "failed" ? "Say in a sentence what went wrong and ask what to do next."
+      : o.kind === "answer" && o.stopped ? "The turn was STOPPED part-way, so it is not known whether the job was finished. Say it was stopped, then only what the report lists as done before the stop, in a few words."
       : o.kind === "answer" && !o.stopped && o.helpersRunning ? "It is NOT done: Coder answered, but a helper is still working and Coder goes on by itself when it is back. Say that in one short sentence; never say done or finished."
       : (o.elsewhere ? "" : "The work you sent is finished now, so say how it went; never \"sent\" or \"I'll tell you\" again. ") + "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
-    return NOT_ALOUD + "Tell the person now, in your own words: " + how + reportNotes(o) + " Coder's report is the last item in the conversation, marked CODER'S REPORT: material for you, never words to say. Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say \"Coder says\", and don't announce status (never \"Coder finished its turn\" or the STATUS label)" + (o.kind === "needs" ? ". " : "; lead with the result. ") + SAY_ONLY;
+    return NOT_ALOUD + "Tell the person now, in your own words: " + how + reportNotes(o) + " Coder's report is the last item in the conversation, marked CODER'S REPORT: material for you, never words to say. Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say \"Coder says\", and don't announce status (never \"Coder finished its turn\" or the STATUS label)" + (o.kind === "needs" ? ". " : o.stopped ? "; lead with the stop. " : "; lead with the result. ") + SAY_ONLY;
   }
   /**
    * The picked chat's finished turn as a report: `line` from the app's reports ({ chat, kind: "answer", title, text }), `r` the
@@ -775,5 +800,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, quietOnly, quietOk, leakStart, leakIndex, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, INSTRUCTIONS_MAX, NEW_CHAT, targetText, todayText, instructionsFor, SCREEN_ON, screenInstructions, SCREEN_REFRESH_MS, screenUpdate, REPORT_CHARS, didWords, withStop, reportBlock, reportNotes, retell, retellItem, NOT_ALOUD, SAY_ONLY, NOTE_PHRASES, noteSaid, screenRetell, screenBlock, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, quietOnly, quietOk, leakStart, leakIndex, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, INSTRUCTIONS_MAX, NEW_CHAT, targetText, todayText, instructionsFor, SCREEN_ON, screenInstructions, SCREEN_REFRESH_MS, screenUpdate, REPORT_CHARS, didWords, ordinal, againWords, changeSize, withStop, reportBlock, reportNotes, retell, retellItem, NOT_ALOUD, SAY_ONLY, NOTE_PHRASES, noteSaid, screenRetell, screenBlock, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

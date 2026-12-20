@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: The voice no longer calls several edits a "loop", and never guesses after a stop
+
+Two fixes from today's live voice test (you said "Yes pls").
+- **Several changes to one file aren't a loop.** In Manual mode Coder asks before each edit, and adding the scoreboard
+  took several separate edits of game.html. Each one looked the same ("Change the file game.html"), so the voice said
+  "It's looping on that same approval. Want me to stop that chat?" Now each ask says which change it is, and how big
+  when Coder's card shows it: "It wants to make another change to game.html (the 3rd in this turn), 12 lines added,
+  3 lines removed. Okay?" The voice is also told that several changes to one file in a row are normal steps of one
+  job: it never calls that a loop or offers to stop the chat unless you ask. The count starts again with each new turn.
+- **After a stop, only what was really done.** After "stop", Coder's report said it had changed game.html, and the
+  voice said "The scoreboard is in", which was a guess. Now a stopped turn's report says plainly that whether the job
+  was finished isn't known. The voice says it was stopped, then only what was done before the stop (like "it had
+  changed game.html"), and never says the work is done or in. Anything Coder wrote before the stop is marked as maybe
+  unfinished, not as a result.
+- Tests: `coder/desktop/test/voicesteps-1220.test.mjs`.
+
 ## 2026-12-20: The voice has 16 tools now: rename and memory are Coder's, and the screen answers are one tool
 
 You decided this today. The voice had 21 tools; it has 16.
