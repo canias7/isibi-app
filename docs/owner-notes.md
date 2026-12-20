@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Sign-in by myself works (your words: "try sign in")
+
+I checked Gmail from my side: I can search and read the Go Farther sign-in code emails sent to your test address. Then
+I started the real desktop app on test.gofarther.dev, asked for a code, read it from Gmail and signed in, with no code
+from you. The control center opened, with the new Settings gear. Screenshot: `screens/signin-gmail-1220.png`. Nothing
+was built or deployed.
+
 ## 2026-12-20: Light/Dark and the language moved to voice mode's Settings (your words: "the language and the colors ... in the settings in command center")
 
 Voice mode's left menu has a new Settings icon (a gear), right above your profile picture. Point at it (or click to keep it)
