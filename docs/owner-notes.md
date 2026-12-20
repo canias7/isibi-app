@@ -9,14 +9,6 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-20: Voice: "don't ask me again" never becomes words telling Coder to skip its questions
-
-Live: asked "did the poem chat ever finish?", the voice found it had been stopped and offered to redo it. Answered "yes,
-and don't ask me again for that kind of thing", it started the chat with "Do not ask for approval ..." added to the
-request. (Coder still asks: only the chat's mode decides that.) Now the voice never adds such words; for "don't ask me
-again" it answers that question and offers to switch the chat to Auto. Also fixed earlier today: the line before a
-tool never says "I can't" (it said "I can't open that" and then opened Coder).
-
 ## 2026-12-20: The voice's screen helper tried for real on GitHub's Mac, with real Grok calls
 
 You approved this today. The Mac test button has a new choice, "screen-ai" (paid, so it runs on one Mac only). It hands

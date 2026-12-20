@@ -38,7 +38,7 @@
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, writeSync } from "node:fs";
 import { spawn, execFile } from "node:child_process";
 
 const require = createRequire(import.meta.url);
@@ -58,14 +58,17 @@ if (!process.versions.electron) {
   c.on("exit", (code) => {
     clearTimeout(killer);
     if (process.platform === "win32") {
-      for (const f of ["log.txt", "imgs.txt"]) { try { console.log("──── " + f + " ────\n" + readFileSync(join(OUT, f), "utf8")); } catch { /* none */ } }
+      // (Written synchronously: run 1 on Windows lost everything after the third picture, as process.exit came before a piped
+      //  console.log had finished.)
+      for (const f of ["log.txt", "imgs.txt"]) { try { const b = Buffer.from("──── " + f + " ────\n" + readFileSync(join(OUT, f), "utf8") + "\n"); for (let i = 0; i < b.length;) i += writeSync(1, b, i, Math.min(65536, b.length - i)); } catch { /* none */ } }
     }
     let res = null; try { res = JSON.parse(readFileSync(join(OUT, "results.json"), "utf8")); } catch { /* none */ }
     if (!res) { console.log("No results.json: Electron exited with " + code + " before finishing."); process.exit(1); }
-    console.log("\n──── summary ────");
-    for (const t of res.tasks) console.log((t.pass ? "PASS " : "FAIL ") + t.id + " (" + t.state + ", " + t.steps + " steps, " + Math.round(t.ms / 1000) + " s, " + t.calls + " model calls): " + t.check + " | report: " + t.result);
-    console.log("tokens: " + JSON.stringify(res.usage));
-    if (res.broke) console.log("The driver broke: " + res.broke);
+    const out = ["\n──── summary ────"];
+    for (const t of res.tasks) out.push((t.pass ? "PASS " : "FAIL ") + t.id + " (" + t.state + ", " + t.steps + " steps, " + Math.round(t.ms / 1000) + " s, " + t.calls + " model calls): " + t.check + " | report: " + t.result);
+    out.push("tokens: " + JSON.stringify(res.usage));
+    if (res.broke) out.push("The driver broke: " + res.broke);
+    writeSync(1, out.join("\n") + "\n");
     process.exit(res.broke || res.tasks.some((t) => !t.pass) ? 1 : 0);
   });
 } else {
@@ -302,7 +305,28 @@ function runInElectron() {
         // (The texts of the windows whose name matches `title` or whose process matches `procs`: every Document, Edit and Text
         //  element's text (TextPattern, then ValuePattern, then its name). The new Notepad's page is a Document with TextPattern;
         //  the new Calculator's display is a Text named "Display is 84", inside a window owned by ApplicationFrameHost.)
-        const textsOf = (title, procs) => ps(UIA + "$o=New-Object System.Collections.ArrayList\n$ids=@(Get-Process " + procs + " -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })\n" +
+        // (Run 1, 2026-12-20: on Windows Server 2025 Notepad and Calculator are the classic ones, and managed UI Automation
+        //  without the client-side providers saw only their windows. So the texts come two ways: each window's and each child
+        //  control's own text (WM_GETTEXT, as an Edit or Static control holds it), and UI Automation with those providers.)
+        const WIN32_READ = "Add-Type -TypeDefinition @'\nusing System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;\npublic static class GfRead {\n" +
+          "  public delegate bool EnumProc(IntPtr h, IntPtr l);\n  [DllImport(\"user32.dll\")] static extern bool EnumWindows(EnumProc f, IntPtr l);\n  [DllImport(\"user32.dll\")] static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);\n" +
+          "  [DllImport(\"user32.dll\")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);\n  [DllImport(\"user32.dll\")] static extern bool IsWindowVisible(IntPtr h);\n" +
+          "  [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);\n" +
+          "  [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, StringBuilder l, uint f, uint t, out IntPtr r);\n" +
+          "  [DllImport(\"user32.dll\")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);\n" +
+          "  static string Text(IntPtr h) { IntPtr r; SendMessageTimeout(h, 0x000E, IntPtr.Zero, IntPtr.Zero, 2, 1000, out r); int n = Math.Min((int)r, 4000); if (n <= 0) return \"\"; var sb = new StringBuilder(n + 2); SendMessageTimeout(h, 0x000D, (IntPtr)(n + 1), sb, 2, 1000, out r); return sb.ToString(); }\n" +
+          "  public static string[] Read(string titleRe, int[] pids) { var o = new List<string>();\n" +
+          "    EnumWindows((h, l) => { if (!IsWindowVisible(h)) return true; uint pid; GetWindowThreadProcessId(h, out pid); string t = Text(h);\n" +
+          "      if (Array.IndexOf(pids, (int)pid) < 0 && !System.Text.RegularExpressions.Regex.IsMatch(t, titleRe)) return true;\n" +
+          "      o.Add(\"window: \" + t); EnumChildWindows(h, (c, l2) => { var cls = new StringBuilder(128); GetClassName(c, cls, 128); string x = Text(c); if (x.Length > 0) o.Add(cls.ToString() + \": \" + x); return true; }, IntPtr.Zero); return true; }, IntPtr.Zero);\n" +
+          "    return o.ToArray(); } }\n'@\n";
+        const win32Texts = (title, procs) => ps(WIN32_READ + "$ids=[int[]]@(Get-Process " + procs + " -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })\n@{ texts=@([GfRead]::Read('" + title + "', $ids)) } | ConvertTo-Json -Compress -Depth 4");
+        const textsOf = async (title, procs) => {
+          const a = await win32Texts(title, procs).catch((e) => ({ error: String(e) }));
+          const b = await uiaTexts(title, procs).catch((e) => ({ error: String(e) }));
+          return { texts: [...(a.texts || ["(WM_GETTEXT read: " + JSON.stringify(a).slice(0, 300) + ")"]), ...(b.texts || ["(UI Automation read: " + JSON.stringify(b).slice(0, 300) + ")"])] };
+        };
+        const uiaTexts = (title, procs) => ps(UIA + "try { [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly([System.Reflection.AssemblyName]'UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35') } catch { }\n" + "$o=New-Object System.Collections.ArrayList\n$ids=@(Get-Process " + procs + " -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })\n" +
           "$cond=New-Object System.Windows.Automation.OrCondition((New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty,$CT::Document)),(New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty,$CT::Edit)),(New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty,$CT::Text)))\n" +
           "foreach ($w in $A::RootElement.FindAll($TS::Children,[System.Windows.Automation.Condition]::TrueCondition)) {\n" +
           "  $n=[string]$w.Current.Name\n  if (-not (($ids -contains $w.Current.ProcessId) -or ($n -match '" + title + "'))) { continue }\n  [void]$o.Add('window: ' + $n)\n" +
@@ -321,17 +345,17 @@ function runInElectron() {
 
         await runTask("a-notepad", "Open Notepad and type: hello from Go Farther", async () => {
           const r = await textsOf("Notepad", "notepad");
-          const seen = JSON.stringify(r.texts || r).replace(/[\u2018\u2019]/g, "'");
+          const seen = JSON.stringify(r.texts).replace(/[\u2018\u2019]/g, "'");
           return { pass: /hello from Go Farther/.test(seen), check: "Notepad's windows hold: " + seen.slice(0, 400) };
         });
         await quitAll();
 
         await runTask("b-calculator", "Open Calculator and work out 12 times 7", async () => {
           const r = await textsOf("Calculator", "CalculatorApp, Calculator, calc, win32calc");
-          const seen = JSON.stringify(r.texts || r).replace(/[\u200e\u200f\u202a-\u202e]/g, "");
+          const seen = JSON.stringify(r.texts).replace(/[\u200e\u200f\u202a-\u202e]/g, "");
           // (The display: the new Calculator's "Display is 84", or the classic one's result text "84". A history line alone
           //  ("12 × 7 = 84") counts too: the sum was worked out.)
-          const pass = /(Display is|^|[^\d])84([^\d]|$)/.test(seen) && !/^\{"error"/.test(seen);
+          const pass = /(Display is|^|[^\d.])84(\.?[^\d]|$)/.test(seen);
           return { pass, check: "Calculator's texts: " + seen.slice(0, 400) };
         });
         await quitAll();

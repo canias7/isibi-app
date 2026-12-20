@@ -220,6 +220,13 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     if (!app) return fail("Couldn't tell which app is there. Look at the screen and try again.");
     const d = C.decide({ settings: s, app, grants: grantsOf(who), self: !!isSelf(app), step: name, who });
     if (d.verdict === "off" || d.verdict === "self" || d.verdict === "blocked") return fail(d.why);
+    // (A NEVER-THESE APP'S NAME TYPED WHERE TEXT STARTS PROGRAMS, 2026-12-20: found on GitHub's real Windows, the voice's screen
+    //  helper asked for Credential Manager typed its name into Windows Search and clicked the result. Into Search, Start, the Run
+    //  box, the address bar, Spotlight or a terminal, a blocked app's name is refused before anyone is asked.)
+    if (name === "type") {
+      const hit = C.launcherBlockedName(app, a.text, s);
+      if (hit) return fail(hit + " is on the never-these list (Screen control → App access), so Go Farther never opens it, not through Search, Start or the Run box either. Don't try another way: tell the person they can open it themselves.");
+    }
     if (d.verdict === "ask") return askOf(who, name, d);
     if (held(who, name, d.app, ctx)) return gateOf(name, d.app);
     // (A STEP THAT SENDS OR DELETES: a few seconds with a Stop first. Return in an app that isn't a terminal sends too.)
@@ -322,6 +329,19 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     } catch (e) { return fail("The step couldn't be done on this computer: " + String((e && e.message) || e).slice(0, 300)); }
     line.touch(who);
     await sleep(settleMs);
+    // (A NEVER-THESE APP THAT CAME TO THE FRONT AFTER ANY STEP, 2026-12-20: a click on a search result, a shortcut or a link can
+    //  open one too, not only open_app. It is put away again (as for open_app) and the step reported as refused.)
+    if (C.ACTING_STEPS.includes(name) && name !== "open_app") {
+      let after = null; try { after = await native.frontApp(); } catch { after = null; }
+      if (after && !isSelf(after)) {
+        const ad = C.decide({ settings: s, app: after, step: name, who });
+        if (ad.verdict === "blocked") {
+          try { if (typeof native.hideApp === "function") await native.hideApp(after.pid); } catch { /* left open */ }
+          unseen.add(who);
+          return fail(ad.why + " It came to the front after that step and was put away again. Don't try another way to it: tell the person they can open it themselves.");
+        }
+      }
+    }
     const { pic, front, noPic } = await see(who);
     if (pic) unseen.delete(who); else unseen.add(who);
     // (The app to bring back later: the one really in front now, when it may be used.)

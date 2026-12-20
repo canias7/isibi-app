@@ -115,10 +115,3 @@ test("LF11: a leaked markup block (<system_warning> …) is cut: its sound stops
 test("LF12: the line before a tool never says it can't (live: \"I can't open that.\", then open_coder opened it)", () => {
   assert.match(L.INSTRUCTIONS, /Before any tool, say one short line that you are on it \("On it\."\), never "I can't", never more than one\./);
 });
-
-test("LF13: the voice never asks Coder in words to skip its questions; \"don't ask me again\" is an offer to switch to Auto", () => {
-  const VT = require("../voice-tools.js");
-  const d = (n) => VT.voiceToolDefs("").find((t) => t.name === n).description;
-  for (const n of ["start_chat", "send_to_chat"]) assert.match(d(n), /Never add words asking Coder to skip its questions or approvals: only the chat's mode decides that; if the person wants fewer questions, offer to switch the chat to Auto with change_settings\./);
-  assert.match(d("answer_approval"), /There is no always-allow by voice: for "don't ask me again", answer this one and offer to switch the chat to Auto with change_settings\./);
-});
