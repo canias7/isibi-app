@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: The voice asks in Go Farther's name, and waits for your answer instead of hanging up
+
+Two fixes you approved, found in the live voice test:
+- **The voice says "Go Farther wants to use Calculator. Allow?"** When you asked the voice to open an app that isn't on
+  your Limited list, its question said "Coder wants to use Calculator". The voice is Go Farther's own screen control, so its
+  app questions now say Go Farther (also for typing into a terminal or the Run box, and for the Mac's menu bar and Dock).
+  When a Coder chat itself asks about an app, it still says "Coder wants…".
+- **The voice no longer hangs up while it waits for your answer.** After it asked "Calculator wants to open. Allow?", the
+  line closed after the usual 10 seconds of quiet, before you answered. Now, while the voice is waiting on a question it
+  asked (an app's "Allow?", a Coder approval or plan it read out, or anything else that needs your answer), the line stays
+  open for 2 minutes of quiet. It stops waiting as soon as you speak or answer. After 2 minutes it closes without saying
+  anything more (no nudges), and the question is still in the talk, so when you speak again it picks up from there.
+Tests: new checks (fake computer, fake voice line and clock, no AI call) that the voice's question says Go Farther and a
+chat's says Coder, that open_app2 for Calculator asks in Go Farther's name, that with a question waiting the line is still
+open after 15 seconds and closes after 2 minutes with nothing said, and that with no question it closes at 10 seconds as
+before; speaking, or the allow answer, ends the wait. Two older checks now expect "Go Farther wants to use".
+
 ## 2026-12-20: The transcript stays clear of Coder's window; no black name labels on the voice view's buttons
 
 Two fixes you approved, found live at 1440x900 in the desktop app:

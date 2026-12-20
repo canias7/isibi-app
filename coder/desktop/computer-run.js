@@ -193,7 +193,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       //  in, checked again as for any step, and brought forward by its pid: never opened by a name.)
       const back = lastApp.get(who);
       if (app && isSelf(app) && back) {
-        const bd = C.decide({ settings: s, app: back, grants: grantsOf(who), self: !!isSelf(back) });
+        const bd = C.decide({ settings: s, app: back, grants: grantsOf(who), self: !!isSelf(back), who });
         if (bd.verdict !== "allow" || typeof native.activate !== "function") return fail(SELF_TEXT);
         if (held(who, name, bd.app, ctx)) return gateOf(name, bd.app);
         try { await native.activate(back.pid, back.bundle || ""); } catch { /* looked at again below */ }
@@ -226,7 +226,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     if (risky) {
       let now2 = null;
       try { now2 = p ? await appAt(p) : await native.frontApp(); } catch { now2 = null; }
-      const d2 = now2 ? C.decide({ settings: s, app: now2, grants: grantsOf(who), self: !!isSelf(now2), step: "" }) : null;
+      const d2 = now2 ? C.decide({ settings: s, app: now2, grants: grantsOf(who), self: !!isSelf(now2), step: "", who }) : null;
       if (!sameApp(now2, app) || !d2 || d2.verdict !== "allow") return fail("The app in front changed during the countdown; nothing was sent. Look at the screen again.");
     }
     // (The person took the mouse during the pause: the step that sends or deletes is not done. Found on a real Mac, 2026-12-18:
@@ -308,7 +308,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     const { pic, front, noPic } = await see(who);
     // (The app to bring back later: the one really in front now, when it may be used.)
     if (C.ACTING_STEPS.includes(name)) {
-      const fd = front && !isSelf(front) ? C.decide({ settings: s, app: front, grants: grantsOf(who), step: "" }) : null;
+      const fd = front && !isSelf(front) ? C.decide({ settings: s, app: front, grants: grantsOf(who), step: "", who }) : null;
       if (fd && fd.verdict === "allow" && Number(front.pid) > 0) lastApp.set(who, { name: String(front.name || ""), pid: Number(front.pid), ...(front.bundle ? { bundle: String(front.bundle) } : {}), ...(front.process ? { process: String(front.process) } : {}) });
       else if (front && !isSelf(front)) lastApp.delete(who);
     }

@@ -190,12 +190,12 @@ function decide({ settings, app, grants = null, self = false, step = "", who = "
   // (Windows Explorer's Run box and address bar, Search and Start: each typed text or key press asks, as in a terminal.)
   if (typeAsks(app) && (step === "type" || step === "key")) {
     if (grants && grants.useStep && grants.useStep(name)) return { verdict: "allow", app: name, why: "" };
-    return { verdict: "ask", shell: true, app: name, why: "Coder wants to type into " + name + ". Text typed there can start programs (the Run box, the address bar, Search), so you are asked every time. Allow?" };
+    return { verdict: "ask", shell: true, app: name, why: asker + " wants to type into " + name + ". Text typed there can start programs (the Run box, the address bar, Search), so you are asked every time. Allow?" };
   }
   // (The Mac's menu bar, Dock and menu bar icons: asked first, on Full too, unless the Limited list names them.)
   if (isSystemPart(app) && !s.apps.some((a) => appMatches(a, appNames(app)))) {
     if (grants && grants.has(name)) return { verdict: "allow", app: name, why: "" };
-    return { verdict: "ask", app: name, why: "Coder wants to use " + name + ". It is part of the Mac itself, not an app's window, so you are asked first. Allow?" };
+    return { verdict: "ask", app: name, why: asker + " wants to use " + name + ". It is part of the Mac itself, not an app's window, so you are asked first. Allow?" };
   }
   if (s.mode === "full") return { verdict: "allow", app: name, why: "" };
   if (s.apps.some((a) => appMatches(a, appNames(app)))) return { verdict: "allow", app: name, why: "" };
