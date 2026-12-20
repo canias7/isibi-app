@@ -138,7 +138,9 @@ test("VS-B3 stop_chat2's answer says what was done before the stop, or nothing y
   assert.deepEqual(JSON.parse(await tools.run("stop_chat2", "{}")), { ok: true, note: "It wasn't working on anything." });
   assert.match(JSON.parse(await tools.run("stop_chat2", "{}")).done_before_stop, /^not known yet: check with read_chat2/);
   assert.match(VT.TOOL_DEFS.find((t) => t.name === "stop_chat2").description, /done_before_stop/);
-  assert.match(L.INSTRUCTIONS, /Never guess what Coder or the screen Model did: say only what a tool's answer or report states \(after stop_chat2, its done_before_stop\), or check with read_chat2 first/);
+  assert.match(L.INSTRUCTIONS, /Never guess what Coder or the screen Model did: say only what a tool's answer or report states \(after stop_chat2, its done_before_stop\)/);
+  // (2026-12-20, live: after an approval the voice checked read_chat2 twice by itself; it waits for the report now.)
+  assert.match(L.INSTRUCTIONS, /wait quietly for its report: it comes by itself\. [^.]*\. Call read_chat2 only when the person asks\./);
 });
 
 // ── VS-C ──

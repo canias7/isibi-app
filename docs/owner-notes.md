@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Live test of today's changes, and 3 fixes
+
+Tested in the real desktop app on test.gofarther.dev, signing in by myself with the code read from Gmail (after the
+app restarts it is signed out on this test computer, so this happened 3 times).
+
+Worked: What's new opens by itself after the update (it waits for sign-in), See all updates opens All updates with
+0.1.80 open and older versions folded, Done and Got it (the dot goes); the Settings gear (Dark reaches Coder's page,
+Language reaches dictation, both rows gone from Coder's Settings); the voice with its smaller tool list ("open the
+calculator" goes to the screen helper and gives the "Mac and Windows only" answer here; files go to Coder: plan, yes,
+approval, done, files checked on disk); no greeting at sign-in.
+
+Fixed:
+- After an approval the voice checked on Coder by itself twice and added lines like "Quiet now, I'll speak up when it
+  reports back". It now waits quietly for Coder's report and checks only when asked.
+- "Talking in" kept a chat's old name after Coder renamed it; it now shows the new name at once.
+- Coder's chat list ran "Voice chat in progress" into the chat's name; there's a space now.
+
 ## 2026-12-20: Sign-in by myself works (your words: "try sign in")
 
 I checked Gmail from my side: I can search and read the Go Farther sign-in code emails sent to your test address. Then

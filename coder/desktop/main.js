@@ -1083,8 +1083,12 @@ ipcMain.handle("voice:event", allowed((o) => {
   if (o.kind === "chat") {
     const line = voiceReports.note(o);
     const i = voiceChats.findIndex((c) => c.chat === o.chat);
-    if (i >= 0) voiceChats[i] = { ...voiceChats[i], status: String(o.status || ""), title: String(o.title || voiceChats[i].title) };
+    if (i >= 0) voiceChats[i] = { ...voiceChats[i], status: String(o.status || ""), title: VL.cleanTitle(String(o.title || voiceChats[i].title)) };
+    const before = voiceTarget.title;
     if (o.chat === voiceTarget.chat) voiceTarget = { ...voiceTarget, status: String(o.status || ""), title: VL.cleanTitle(String(o.title || voiceTarget.title)) };
+    // (A chat renamed (live, 2026-12-20: "Talking in" kept the old title after Coder renamed the chat): the pill and the
+    //  menu get the new title at once, nothing said.)
+    if (o.chat === voiceTarget.chat && voiceTarget.title !== before && voiceOpen) toVoice("voice:retitle", { chat: voiceTarget.chat, title: voiceTarget.title, chats: voiceChats.slice(0, VL.RECENT_MAX) });
     // (Another chat that needs the person: the line above the bubble, said once. The picked chat's own news: read back now.)
     voiceAlertPush();
     if (line && line.kind !== "alert" && voiceOpen) voiceTake().then((xs) => xs.forEach((r) => toVoice("voice:report", r))).catch(() => {});

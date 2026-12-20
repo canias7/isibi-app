@@ -1261,6 +1261,8 @@
     app.onReport((r) => { if (S.open) report(r); });
     app.onTarget((p) => targeted(p));
     app.onAlert((a) => { if (S.open) alerted(a); });
+    // (The chat being talked in was renamed: the pill and the menu show the new title.)
+    if (app.onRetitle) app.onRetitle((r) => { if (!r || !r.chat) return; if (S.target.chat === r.chat) S.target = { ...S.target, title: String(r.title || S.target.title) }; if (Array.isArray(r.chats)) S.chats = r.chats; drawPicker(); });
     if (app.onCoder) app.onCoder((c) => { if (c) { S.coder = c; drawCoder(); } });
     if (app.onAccount) app.onAccount((v) => { accountChanged(v); });
     if (app.onUpdate) app.onUpdate((u) => { if (u) { S.update = u; if (!showUpd() && (S.pin === "update" || S.hov === "update")) { S.pin = ""; S.hov = ""; } drawRail(); } });
