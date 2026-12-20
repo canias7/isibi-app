@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld("voiceApp", {
   quit: () => ipcRenderer.send("voice:quit"),
   coderOpen: (p) => ipcRenderer.send("voice:coderOpen", { x: Number(p && p.x), y: Number(p && p.y) }),
   coderLogo: (p) => ipcRenderer.send("voice:coderLogo", { x: Number(p && p.x), y: Number(p && p.y) }),
+  coderEye: (hide) => ipcRenderer.send("voice:coderEye", hide === true),
   updateInstall: () => ipcRenderer.invoke("voice:updateInstall"),
   // (SIGN-IN IN THE VOICE VIEW, stage 2 2026-12-19: the card's steps, done by the main process, account.js; never a token here.)
   account: {

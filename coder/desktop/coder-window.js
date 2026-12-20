@@ -121,8 +121,48 @@
     return { left: Math.round(left), width: Math.round(right - left) };
   }
 
+  /**
+   * THE MENU AND ITS PANELS KEPT CLEAR OF CODER'S WINDOW (owner-approved fix, 2026-12-20): Coder's window sits above the voice
+   * view, so a menu or panel under it can't be seen or used. `box`: its place ({ x, y, width, height }); `coder`: Coder's window
+   * (null when hidden or off: no constraint); `view`: { width, height } of the voice view, and optionally `top` and `bottom`, the
+   * band the box must stay in. → null when they don't meet (keep it), else { x, y }: the nearest place, moved the least, that is
+   * `gap` clear of Coder's window (left or right of it, above or below it, or a corner) and inside the view. Nowhere clear: the
+   * place inside the view that overlaps it least.
+   */
+  function meets(a, c, gap) { return a.x < c.x + c.width + gap && c.x - gap < a.x + a.width && a.y < c.y + c.height + gap && c.y - gap < a.y + a.height; }
+  function clearPlace(box, coder, view, o = {}) {
+    if (!box || !coder || !(coder.width > 0) || !(coder.height > 0) || !view) return null;
+    const gap = o.gap ?? CLEAR_GAP, m = o.margin ?? 4;
+    if (!meets(box, coder, gap)) return null;
+    const top = Number.isFinite(view.top) ? view.top : m, bottom = Number.isFinite(view.bottom) ? view.bottom : view.height - m;
+    const cx = (x) => Math.max(m, Math.min(view.width - m - box.width, x)), cy = (y) => Math.max(top, Math.min(bottom - box.height, y));
+    const xs = [box.x, coder.x - gap - box.width, coder.x + coder.width + gap], ys = [box.y, coder.y - gap - box.height, coder.y + coder.height + gap];
+    let best = null, least = null;
+    for (const x0 of xs) for (const y0 of ys) {
+      const p = { x: Math.round(cx(x0)), y: Math.round(cy(y0)) };
+      const d = Math.hypot(p.x - box.x, p.y - box.y);
+      const r = { ...p, width: box.width, height: box.height };
+      if (!meets(r, coder, gap - 1)) { if (!best || d < best.d) best = { ...p, d }; continue; }
+      const ov = Math.max(0, Math.min(r.x + r.width, coder.x + coder.width) - Math.max(r.x, coder.x)) * Math.max(0, Math.min(r.y + r.height, coder.y + coder.height) - Math.max(r.y, coder.y));
+      if (!least || ov < least.ov || (ov === least.ov && d < least.d)) least = { ...p, d, ov };
+    }
+    const w = best || least;
+    return { x: w.x, y: w.y };
+  }
+
+  /**
+   * THE EYE HIDES CODER'S WINDOW TOO (owner-approved fix, 2026-12-20): "Hide the controls" hides everything but the eye, Coder's
+   * window included, as – does (Coder keeps working). Showing the controls brings it back only if the eye hid it: a Coder
+   * already hidden or off stays so. `hide`: the eye's new state; `state`: Coder's ("open", "min", "off"); `byEye`: the eye hid
+   * it. → { action: "minimize" | "open" | "", byEye }.
+   */
+  function eyeToggle(hide, state, byEye) {
+    if (hide) return state === "open" ? { action: "minimize", byEye: true } : { action: "", byEye: false };
+    return byEye && state === "min" ? { action: "open", byEye: false } : { action: "", byEye: false };
+  }
+
   /** What the voice hears when it needs Coder while Coder is off. */
   const CODER_OFF = "Coder is off. Ask the person if they want it opened.";
 
-  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF, CLEAR_GAP, CLEAR_EDGE, CLEAR_MIN_W, clearOf };
+  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF, CLEAR_GAP, CLEAR_EDGE, CLEAR_MIN_W, clearOf, clearPlace, eyeToggle };
 });

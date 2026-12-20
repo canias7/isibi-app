@@ -192,7 +192,18 @@
   function placeEye() {
     const r = $("rail"); if (!r) return;
     document.body.classList.remove("rail-l", "rail-r");
-    if (!eyePos) { r.style.left = ""; r.style.top = ""; r.style.transform = ""; r.style.transition = ""; document.body.classList.add("rail-l"); fitPanel(); return; }
+    // (CLEAR OF CODER'S WINDOW, owner-approved fix 2026-12-20: shown, the column never sits under Coder's window; it is moved the
+    //  least distance to a clear place, left of it, above or below it. Not while it is being dragged: once it is let go.)
+    const rc0 = r.querySelector(".rc"), cr = !S.hide && !(eyeDrag && eyeMoved) && rc0 ? coderRect() : null;
+    if (!eyePos) {
+      r.style.left = ""; r.style.top = ""; r.style.transform = ""; r.style.transition = "";
+      const at = cr && CWL.clearPlace({ x: 24, y: Math.round((window.innerHeight - rc0.offsetHeight) / 2), width: rc0.offsetWidth, height: rc0.offsetHeight }, cr, { width: window.innerWidth, height: window.innerHeight });
+      if (!at) { document.body.classList.add("rail-l"); fitPanel(); return; }
+      r.style.transition = "opacity .35s ease"; r.style.left = at.x + "px"; r.style.top = at.y + "px"; r.style.transform = "none";
+      const mid0 = at.x + 24;
+      document.body.classList.add(mid0 > window.innerWidth * 0.75 ? "rail-r" : "rail-l");
+      fitPanel(); return;
+    }
     const c = clampEye(eyePos.x, eyePos.y);
     let x = c.x, y = c.y;
     if (!S.hide) {
@@ -201,6 +212,8 @@
       const rc = r.querySelector(".rc"), eye = r.querySelector('[data-rail="eye"]');
       x = Math.max(4, Math.min(window.innerWidth - rc.offsetWidth - 4, c.x - eye.offsetLeft));
       y = Math.max(4, Math.min(window.innerHeight - rc.offsetHeight - 4, c.y - eye.offsetTop));
+      const at = cr && CWL.clearPlace({ x, y, width: rc.offsetWidth, height: rc.offsetHeight }, cr, { width: window.innerWidth, height: window.innerHeight });
+      if (at) { x = at.x; y = at.y; }
     }
     r.style.transition = "opacity .35s ease"; // (placed by hand: no slide)
     r.style.left = Math.round(x) + "px"; r.style.top = Math.round(y) + "px"; r.style.transform = "none";
@@ -216,7 +229,9 @@
    *  the bottom): each ends at least 12px above the bottom controls (the wave, the microphone and the Transcript) and 8px
    *  below the window's top, wherever the menu was dragged. A list marked data-fit (the voices) is made shorter first and
    *  scrolls; then the panel is moved up; if the window is too short even then, the panel scrolls inside itself. */
-  const FIT_TOP = 8, FIT_GAP = 12, FIT_MIN_LIST = 88;
+  const FIT_TOP = 8, FIT_GAP = 12, FIT_MIN_LIST = 88, FIT_FLIP = 60;
+  /** A box (voice-view points) that is less than FIT_GAP from Coder's window `c`. */
+  const hitsCoder = (b, c) => b.x < c.x + c.width + FIT_GAP && c.x - FIT_GAP < b.x + b.width && b.y < c.y + c.height + FIT_GAP && c.y - FIT_GAP < b.y + b.height;
   /** Where panels must end: the top of the bottom controls less the gap (their places without the slide-in animation). */
   function fitFloor() {
     const H = window.innerHeight, st = $("stage");
@@ -230,7 +245,7 @@
     const r = $("rail"); if (!r) return;
     const ps = [...r.querySelectorAll(".rp[data-lv]")].sort((a, b) => Number(a.dataset.lv) - Number(b.dataset.lv));
     if (!ps.length) return;
-    const rr = r.getBoundingClientRect(), W = window.innerWidth, floor = fitFloor(), room = Math.max(60, floor - FIT_TOP);
+    const rr = r.getBoundingClientRect(), W = window.innerWidth, floor = fitFloor(), room = Math.max(60, floor - FIT_TOP), cr = S.hide ? null : coderRect();
     let prev = null, left = false;
     for (const p of ps) {
       p.classList.remove("flip", "fitscroll"); p.style.left = "0px"; p.style.top = "0px"; p.style.right = "auto"; p.style.maxHeight = "";
@@ -251,8 +266,23 @@
         if (cut > 0) { list.style.maxHeight = (list.offsetHeight - cut) + "px"; h = p.offsetHeight; }
       }
       if (h > room) { p.style.maxHeight = room + "px"; p.classList.add("fitscroll"); h = room; }
-      const y = Math.max(FIT_TOP, Math.min(floor - h, at));
-      p.style.left = Math.round(x - rr.left) + "px"; p.style.top = Math.round(y - rr.top) + "px";
+      let y = Math.max(FIT_TOP, Math.min(floor - h, at)), px = x;
+      // (Clear of Coder's window, owner-approved fix 2026-12-20: on the rail's other side, or moved up or down, whichever moves
+      //  it least (a flip counts as FIT_FLIP); nowhere clear, it stays where it was.)
+      if (cr && hitsCoder({ x: px, y, width: w, height: h }, cr)) {
+        const ox = Math.max(4, Math.min(W - 4 - w, left ? base.right + 10 : base.left - 10 - w)), other = left ? base.right + 10 + w <= W - 4 : base.left - 10 - w >= 4;
+        let best = null;
+        for (const [cx, flip] of [[px, false], ...(other ? [[ox, true]] : [])]) {
+          for (const y0 of [y, cr.y - FIT_GAP - h, cr.y + cr.height + FIT_GAP]) {
+            const cy = Math.max(FIT_TOP, Math.min(floor - h, y0));
+            if (hitsCoder({ x: cx, y: cy, width: w, height: h }, cr)) continue;
+            const d = Math.abs(cy - y) + (flip ? FIT_FLIP : 0);
+            if (!best || d < best.d) best = { x: cx, y: cy, flip, d };
+          }
+        }
+        if (best) { px = best.x; y = best.y; if (best.flip) { left = !left; p.classList.toggle("flip", left); } }
+      }
+      p.style.left = Math.round(px - rr.left) + "px"; p.style.top = Math.round(y - rr.top) + "px";
       prev = p;
     }
   }
@@ -282,6 +312,7 @@
     if (!eyeDrag || (e && e.pointerId !== eyeDrag.id)) return;
     eyeDrag = null; document.body.classList.remove("dragging");
     if (eyeMoved && eyePos) { try { localStorage.setItem(EYE_KEY, JSON.stringify(eyePos)); } catch (er) { /* not kept */ } }
+    if (eyeMoved) placeEye(); // (let go: clear of Coder's window now)
   };
   document.addEventListener("pointerup", eyeUp);
   document.addEventListener("pointercancel", eyeUp);
@@ -305,6 +336,8 @@
     lg.setAttribute("aria-label", c.state === "off" ? "Open Coder (it's off)" : "Open Coder");
     if (!lg.hidden && !logoDrag) { logoAt = CWL.clampLogo(c.logo, window.innerWidth, window.innerHeight); lg.style.left = logoAt.x + "px"; lg.style.top = logoAt.y + "px"; }
     clearCoder();
+    // (The menu and its panels: clear of Coder's window wherever it now is, owner-approved fix 2026-12-20.)
+    placeEye();
   }
   // THE MIDDLE KEPT CLEAR OF CODER'S WINDOW (owner-approved fix, 2026-12-20): Coder's window is a separate window above the voice
   // view, so whatever of the view's middle lies under it can't be read (the transcript's right side, the person's lines). While
@@ -923,7 +956,8 @@
         if (was !== id) { S.sub = ""; Panels.closed(); Panels.shown(id); }
         drawControls(); return;
       }
-      if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.sub = ""; Panels.closed(); S.menu = ""; drawControls(); return; }
+      // (The eye hides Coder's window too, as – does, and shows it again only if it hid it: main.js coderEye, 2026-12-20.)
+      if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.sub = ""; Panels.closed(); S.menu = ""; if (app && app.coderEye) app.coderEye(S.hide); drawControls(); return; }
     }
     if (el.closest("[data-transcript]")) { S.transcript = !S.transcript; S.menu = ""; drawControls(); drawTranscript(); return; }
     if ((v = pick("data-vmodel")) !== null) { saveSettings({ voiceModel: v }); S.menu = ""; }
