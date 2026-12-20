@@ -142,6 +142,23 @@ function makePageBridge({ post, ms = PAGE_MS, unref = true }) {
  *   - `board()`: every chat for the status board (voice-board.js), with whether its ending was told yet (`unseen`).
  *   - `take()`: the waiting news, emptied. `alerts()`: the other chats waiting for the person now (not muted).
  */
+// (ANOTHER CHANGE TO THE SAME FILE, live test 2026-12-20: in Manual mode a scoreboard took several separate edits of game.html,
+//  each card said "Change the file game.html", and the voice said "It's looping on that same approval". Each chat keeps the file
+//  cards of its current turn (`files`: what → their cards' ids, cleared when the turn ends), so a later card says which change it
+//  is: `again` { file, n }, voice-logic.js againWords.)
+const FILE_TOOLS = new Set(["write", "edit", "multiedit", "notebookedit", "notebook_edit"]);
+/** The file a card changes, when it is a file change of Coder's own (not a helper's): its `what`. "" otherwise. */
+const cardFile = (card) => (card && card.kind !== "plan" && !card.agent && FILE_TOOLS.has(String(card.tool || "").toLowerCase()) ? String(card.what || "").trim().slice(0, 300) : "");
+/** The turn's file cards with this card counted: { files, again } (again only from the second change to one file). */
+function countFile(files, card) {
+  const f = cardFile(card), out = { ...(files || {}) };
+  if (!f || !card.pid) return { files: out, again: null };
+  const ids = (out[f] || []).slice();
+  if (!ids.includes(card.pid)) ids.push(card.pid);
+  out[f] = ids.slice(-50);
+  const n = ids.indexOf(card.pid) + 1;
+  return { files: out, again: n >= 2 ? { file: f.split(/[\\/]/).pop(), n } : null };
+}
 function makeReports({ now = () => Date.now() } = {}) {
   const chats = new Map();
   const muted = new Set();
@@ -153,7 +170,8 @@ function makeReports({ now = () => Date.now() } = {}) {
       const r = target ? chats.get(target) : null;
       if (r && r.status === "waiting" && !q.some((l) => l.kind === "needs")) {
         const name = r.title || "A chat", card = r.card || null;
-        q.push({ chat: target, kind: "needs", title: name, text: name + " needs you" + (card && card.kind === "plan" ? ": its plan is ready" : card && card.what ? ": " + String(card.what).slice(0, 160) : ""), card });
+        const again = countFile(r.files, card).again;
+        q.push({ chat: target, kind: "needs", title: name, text: name + " needs you" + (card && card.kind === "plan" ? ": its plan is ready" : card && card.what ? ": " + String(card.what).slice(0, 160) : ""), card, ...(again ? { again } : {}) });
       }
     },
     target: () => target,
@@ -167,6 +185,9 @@ function makeReports({ now = () => Date.now() } = {}) {
       const t = now();
       const row = { chat: id, title: String(title || (before && before.title) || "").slice(0, 120), status, card: card || null, open: !!open, since: was === status && before ? before.since : t, endedAt: status === "idle" || status === "failed" ? (was === status && before ? before.endedAt : t) : 0, unseen: before ? before.unseen : false };
       if (status === "working" || status === "waiting") row.unseen = false;
+      // (The turn's file cards: kept while it runs or waits, cleared when it ends.)
+      const counted = status === "waiting" ? countFile(before && before.files, card) : { files: status === "working" && before ? before.files || {} : {}, again: null };
+      row.files = counted.files;
       chats.set(id, row);
       // (A card answered elsewhere, or a new card in the same chat: the waiting line goes or changes.)
       if (status !== "waiting") q = q.filter((l) => !(l.chat === id && (l.kind === "alert" || l.kind === "needs")));
@@ -175,7 +196,7 @@ function makeReports({ now = () => Date.now() } = {}) {
       const name = row.title || "A chat";
       let line = null;
       if (id === target) {
-        if (status === "waiting") line = { chat: id, kind: "needs", title: name, text: name + " needs you" + (card && card.kind === "plan" ? ": its plan is ready" : card && card.what ? ": " + String(card.what).slice(0, 160) : ""), card: card || null };
+        if (status === "waiting") line = { chat: id, kind: "needs", title: name, text: name + " needs you" + (card && card.kind === "plan" ? ": its plan is ready" : card && card.what ? ": " + String(card.what).slice(0, 160) : ""), card: card || null, ...(counted.again ? { again: counted.again } : {}) };
         else if (status === "failed" && was) line = { chat: id, kind: "failed", title: name, why: String(why || "").slice(0, 400), text: name + " failed" + (why ? ": " + String(why).slice(0, 160) : "") };
         else if (status === "idle" && (was === "working" || was === "waiting")) line = { chat: id, kind: "answer", title: name, text: name + " finished" };
       } else if (status === "waiting" && !muted.has(id)) line = { chat: id, kind: "alert", title: name, text: name + " needs you" };
@@ -185,7 +206,7 @@ function makeReports({ now = () => Date.now() } = {}) {
     },
     /** The chat's ending was told (said, or read by the voice). */
     seen(chat) { const r = chats.get(String(chat || "")); if (r) r.unseen = false; },
-    board: () => [...chats.values()].map((r) => ({ ...r })),
+    board: () => [...chats.values()].map(({ files, ...r }) => ({ ...r })),
     /** The other chats that need the person now, not muted, newest first. */
     alerts: () => [...chats.values()].filter((r) => r.status === "waiting" && r.chat !== target && !muted.has(r.chat)).sort((a, b) => b.since - a.since).map((r) => ({ chat: r.chat, title: r.title || "A chat" })),
     take() { const out = q; q = []; for (const l of out) if (l.kind !== "needs" && l.kind !== "alert") this.seen(l.chat); return out; },
@@ -244,4 +265,4 @@ function overlayOptions(bounds, preload) {
   };
 }
 
-module.exports = { DEFAULTS, cleanSettings, makeSettings, cleanPick, mergePick, asksPick, makePicks, PICKS_MAX, makeTranscriptStore, makePastTalks, makePageBridge, makeReports, overlayBounds, overlayOptions, PAGE_MS, REPORTS_MAX };
+module.exports = { DEFAULTS, cleanSettings, makeSettings, cleanPick, mergePick, asksPick, makePicks, PICKS_MAX, makeTranscriptStore, makePastTalks, makePageBridge, makeReports, countFile, cardFile, overlayBounds, overlayOptions, PAGE_MS, REPORTS_MAX };
