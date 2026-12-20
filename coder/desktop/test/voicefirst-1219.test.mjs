@@ -158,7 +158,7 @@ test("VF1-7 updates are Go Farther's: the page gets no update bridge (its item s
   assert.doesNotMatch(pre, /update: \{/);
   assert.match(vpre, /updateInstall: \(\) => ipcRenderer\.invoke\("voice:updateInstall"\)/);
   assert.match(vpre, /onUpdate: on\("voice:update"\)/);
-  assert.match(main, /coder: coderView\(\), update: updateStatus\(\), account: account\(\)\.view\(\) \};/);
+  assert.match(main, /coder: coderView\(\), update: updateStatus\(\), news: whatsNew\(\)\.pending\(\), account: account\(\)\.view\(\) \};/);
   // The page's item draws nothing with no bridge.
   const box = { hidden: false, innerHTML: "x", addEventListener() {} };
   const g = { document: { readyState: "complete", getElementById: () => null }, window: {} };

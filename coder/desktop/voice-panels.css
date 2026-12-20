@@ -130,3 +130,16 @@
 .rp.fbox.tfbox .dr{display:flex;gap:8px}
 .rp.fbox.tfbox .dr .bt{flex:1;width:auto}
 .rp.fbox.tfbox .bt{height:34px}
+/* WHAT'S NEW IN GO FARTHER (owner, 2026-12-20: "the release notes gotta go in the control center not coder"): a dark box beside
+   the update panel's "What's new ›" tab, like Delete's boxes: the title, one line, the Fixed and New lists in a part that
+   scrolls (fitPanel makes it shorter to end above the bottom controls), then See all updates and a white Got it. */
+.rp.fbox.news{width:340px;padding:16px;font-size:13px;display:flex;flex-direction:column}
+.rp.fbox.news .dt{font-weight:600;font-size:15px;color:#f2f2f2;margin:0 0 4px;line-height:1.3}
+.rp.fbox.news .dx{margin:0 0 10px;color:rgba(255,255,255,.6);line-height:1.4}
+.rp.fbox.news .nb{max-height:380px;overflow-y:auto;overscroll-behavior:contain;margin:0 -6px 12px 0;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent;-webkit-user-select:text;user-select:text}
+.rp.fbox.news .nh{color:rgba(255,255,255,.45);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin:8px 0 6px}
+.rp.fbox.news .nh:first-child{margin-top:0}
+.rp.fbox.news ul{margin:0;padding:0 0 0 16px}
+.rp.fbox.news li{margin:0 0 7px;color:#e9e9e9;line-height:1.4}
+.rp.fbox.news .dr{display:flex;gap:8px;flex:none}
+.rp.fbox.news .dr .bt{flex:1;width:auto;height:34px}
