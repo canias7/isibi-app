@@ -92,7 +92,7 @@ test("LF8: a command card is asked by its description; the exact command is a se
 });
 
 test("LF9: a switch with no or several matches asks which, three at most, never a long list or a chat picked by the voice", () => {
-  assert.match(L.INSTRUCTIONS, /If no chat or several match, ask which, naming at most three; never read out a long list, and never pick one or New chat yourself\./);
+  assert.match(L.INSTRUCTIONS, /If none or several match, ask which \(three at most\); never read a long list or pick one or New chat yourself\./);
 });
 
 test("LF10: a chat the voice renames shows its new name on the pill and in the voice's answers at once", () => {
@@ -110,4 +110,8 @@ test("LF11: a leaked markup block (<system_warning> …) is cut: its sound stops
   const ov = read("voice-overlay.js");
   assert.match(ov, /if \(L\.leakStart\(S\.tx\.get\(k\)\) && !S\.leakCut\.has\(k\)\) \{\s*S\.leakCut\.add\(k\); stopPlayback\(\);/);
   assert.match(ov, /W\.send\(rid \? \{ type: "response\.cancel", response_id: rid \} : \{ type: "response\.cancel" \}\);\n\s*\}\n\s*return;\n\s*\}/);
+});
+
+test("LF12: the line before a tool never says it can't (live: \"I can't open that.\", then open_coder opened it)", () => {
+  assert.match(L.INSTRUCTIONS, /Before any tool, say one short line that you are on it \("On it\."\), never "I can't", never more than one\./);
 });
