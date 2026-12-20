@@ -194,7 +194,8 @@ test("V-tools4 the tool calls: the page's ops on the picked chat, looks matched 
   assert.match(JSON.parse(await tools.run("start_chat", '{"request":"fix it"}')).error, /talking in a chat already/);
   target = "";
   await tools.run("start_chat", '{"request":"fix it"}'); assert.equal(asked.at(-1)[0], "start");
-  assert.match(JSON.parse(await tools.run("send_to_chat", '{"text":"x"}')).error, /New chat: start it with start_chat/);
+  // (Since 2026-12-20 send_to_chat on New chat starts it, as start_chat does, instead of an error.)
+  await tools.run("send_to_chat", '{"text":"x"}'); assert.deepEqual(asked.at(-1), ["start", { request: "x" }]);
   assert.match(JSON.parse(await tools.run("list_chats", "{bad")).error, /valid JSON/);
   assert.match(JSON.parse(await tools.run("bash", "{}")).error, /no tool named/);
   const none = T.makeVoiceTools({ page: async () => null, looks: {} });

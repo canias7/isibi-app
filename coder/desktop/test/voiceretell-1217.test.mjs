@@ -17,7 +17,7 @@ const LINE = { chat: "c1", kind: "answer", title: "Just reply with the word read
 
 test("VR-1 the picked chat's report has Coder's answer and doesn't name the chat", () => {
   const r = L.ownReport(LINE, { found: true, asked: "Please list the files in the current folder.", answer: "The current folder has these files and directories: .coder/ .git/ a.md b.txt notes.md wf-count.js" }, "Please list the files in the current folder.");
-  const t = L.retell(r);
+  const t = L.retellItem(r).item.content[0].text;
   assert.match(t, /\nSTATUS: done\n/);
   assert.match(t, /Coder's answer:\nThe current folder has these files and directories: \.coder\/ \.git\/ a\.md b\.txt notes\.md wf-count\.js\n/);
   assert.doesNotMatch(t, /Just reply with the word ready/, "the picked chat's title is not read out");
@@ -29,7 +29,8 @@ test("VR-1 the picked chat's report has Coder's answer and doesn't name the chat
 
 test("VR-2 no answer is said plainly, never guessed; stopped and unread say so", () => {
   const none = L.reportBlock(L.ownReport(LINE, { found: true, asked: "Go", answer: "" }, "Go"));
-  assert.match(none, /Coder's answer: none; the turn ended without any words from Coder\. Say exactly that; don't guess what it did or didn't do\./);
+  assert.match(none, /Coder's answer: none; the turn ended without any words from Coder\.\n/);
+  assert.match(L.retell(L.ownReport(LINE, { found: true, asked: "Go", answer: "" }, "Go")), /There was no answer: say exactly that; don't guess what it did or didn't do\./);
   assert.doesNotMatch(none, /Details:/);
   const st = L.reportBlock(L.ownReport(LINE, { found: true, asked: "Go", answer: "", stopped: true }, "Go"));
   assert.match(st, /\nSTATUS: stopped\n/);

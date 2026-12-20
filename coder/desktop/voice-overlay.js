@@ -713,6 +713,7 @@
       S.tx.delete(item);
       if (c) { if (c.kept) return; const text = L.cutTranscript(c.text || m.transcript, c.heardMs, c.sentMs, !!c.partial); if (text) remember("ai", text, item); return; }
       if (m.response_id && S.unasked.has(String(m.response_id))) return; // (NO NUDGES: an unasked answer, cancelled, isn't kept)
+      noteCheck(m.transcript);
       remember("ai", m.transcript, item);
       return;
     }
@@ -918,7 +919,19 @@
   function askRetell(r) {
     if (r && r.kind === "needs") S.awaiting = true; // (Coder's approval or plan, read out: the person is asked)
     S.retellCard = r && r.kind === "needs" && r.card && r.card.pid ? { chat: String(r.chat || S.target.chat), pid: String(r.card.pid) } : null;
+    // (NEVER READ OUR NOTES ALOUD, live test 2026-12-20: the report's facts alone as an item, what to do with them only in
+    //  response.create's instructions, so the voice can't echo our guidance as if it were the result.)
+    W.send(L.retellItem(r));
     W.ask({ type: "response.create", response: { instructions: L.retell(r) } });
+  }
+  // (A CHEAP GUARD, 2026-12-20: the voice's own words with one of our instruction phrases in them is a defect: logged for the
+  //  debug log (the console, read over CDP) and kept in S.defects; nothing on screen.)
+  function noteCheck(text) {
+    const hit = L.noteSaid(text);
+    if (!hit) return;
+    const d = { at: Date.now(), phrase: hit, said: String(text || "").slice(0, 300) };
+    S.defects = (S.defects || []).concat(d).slice(-20);
+    try { console.warn("[voice defect] read an instruction aloud:", JSON.stringify(d)); } catch (e) { /* no console */ }
   }
   function say(text) { S.note = String(text || ""); $("note").textContent = S.note; }
   // ANOTHER CHAT NEEDS THE PERSON: the line above the bubble, and said once, exactly, with force_message (cheap, no answer).

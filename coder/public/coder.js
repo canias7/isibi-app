@@ -14874,7 +14874,9 @@
     drawSide();
     const ok = await ltBgTurn(chat, { text, model: pk.model, effort: pk.effort, mode: vmRunMode(pk.mode), voice: true });
     if (!ok) return { error: 'The chat was made but could not start. Open it in the app.', chat };
-    return { ok: true, chat, title, folder: f.name || f.path, ...(scratch ? { scratch: true } : {}), model: modelNameOf(pk.model), effort: EFFORT_NAME[pk.effort] || pk.effort, mode: pk.mode };
+    // (where: plain words for the voice to repeat; "a new scratch folder" only when one was made here. 2026-12-20.)
+    const where = scratch ? 'a new scratch folder' : 'the folder ' + String(f.name || f.path || '').split(/[\\/]/).filter(Boolean).pop();
+    return { ok: true, chat, title, folder: f.name || f.path, where, ...(scratch ? { scratch: true } : {}), model: modelNameOf(pk.model), effort: EFFORT_NAME[pk.effort] || pk.effort, mode: pk.mode };
   }
   /** The voice's own settings for a chat (`a.pick` from the app), checked; the message box's when none came. */
   function vmOwnPick(p) {

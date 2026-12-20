@@ -39,8 +39,8 @@ const EFFORTS = ["low", "medium", "high", "xhigh"];
 
 /** The function tools sent in session.update, in the order the voice sees them. */
 const TOOL_DEFS = [
-  fn("start_chat", "Start the chat, only while you are talking in New chat. It uses New chat's model, effort and mode; from then on you are talking in it.", { request: str("What Coder should do, in the person's words."), folder: str("A folder's name or path the person named; leave out for the folder used last (a new scratch folder when none is trusted yet).") }, ["request"]),
-  fn("send_to_chat", "Send your message to the chat you are talking in: what the person wants Coder to do, in clear words. It shows in the chat as a message from Voice; your talk with the person stays between you. Coder's answer comes back to you to retell. It waits in the queue if the chat is busy.", { text: str("Your message to Coder.") }, ["text"]),
+  fn("start_chat", "While you are talking in New chat, ALWAYS use this for the person's request (never send_to_chat): it starts the chat with New chat's model, effort and mode, and from then on you are talking in it. The answer's where says where it works; it is a new scratch folder only when the answer has scratch: true.", { request: str("What Coder should do, in the person's words."), folder: str("A folder's name or path the person named; leave out for the folder used last (a new scratch folder only when none is trusted yet).") }, ["request"]),
+  fn("send_to_chat", "Only for a chat that already exists (never while you are talking in New chat: use start_chat there). Send your message to the chat you are talking in: what the person wants Coder to do, in clear words. It shows in the chat as a message from Voice; your talk with the person stays between you. Coder's answer comes back to you to retell. It waits in the queue if the chat is busy.", { text: str("Your message to Coder.") }, ["text"]),
   fn("switch_chat", "Talk in another chat: the one the person named, or New chat. Use it before doing anything in another chat.", { chat: str("The chat's name as the person said it, or \"new\" for New chat.") }, ["chat"]),
   fn("mute_chat", "Stop announcing that another chat needs the person, until the voice is closed. Only when the person asks.", { chat: CHAT }, ["chat"]),
   // (SPOKEN PROGRESS, 2026-12-18: the app's short "still on it" updates while Coder works; done by the overlay.)
@@ -260,6 +260,13 @@ function memoryText(memo, folder, max = 1500) {
   try { const r = memo.list(folder); const t = r && r.ok && r.files && r.files["MEMORY.md"]; return t ? "Coder's memory notes for " + path.basename(folder) + " (MEMORY.md):\n" + String(t).slice(0, max) : ""; } catch { return ""; }
 }
 
+/** start_chat's `where`: "a new scratch folder" only when the page made one (scratch: true), else "the folder <its last part>". */
+function whereWords(r) {
+  if (r && r.scratch === true) return "a new scratch folder";
+  const f = String((r && r.folder) || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+  return f ? "the folder " + f.slice(0, 80) : "";
+}
+
 /**
  * The voice's tool calls. `target()` is the picked chat's id ("" for New chat); `app(name, args)` does switch_chat, mute_chat
  * and change_settings; `match(q)` matches a name on the chats' titles (voice-board.js matchChat).
@@ -297,6 +304,10 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
         if (PAGE_TOOLS.has(name)) {
           // (ONE CHAT AT A TIME: start_chat only in New chat; everything that acts goes to the picked chat, never another.)
           if (name === "start_chat" && cur) return JSON.stringify({ error: "You are talking in a chat already. Send the request with send_to_chat, or switch_chat to New chat first." });
+          // (THE WRONG TOOL COSTS NOTHING, live test 2026-12-20: on New chat the voice called send_to_chat first, got an error,
+          //  then start_chat. send_to_chat on New chat now does what start_chat does, with its text as the request.)
+          let started = false;
+          if (name === "send_to_chat" && !cur) { name = "start_chat"; args = { request: String(args.text || args.request || ""), ...(args.folder ? { folder: args.folder } : {}) }; started = true; }
           if (TARGET_TOOLS.has(name)) {
             if (!cur) return JSON.stringify({ error: name === "send_to_chat" ? "You are talking in New chat: start it with start_chat." : "You are talking in New chat, which has no chat yet. Switch to a chat first." });
             args = { ...args, chat: cur };
@@ -306,7 +317,10 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
           const words = extra && typeof extra.words === "string" ? extra.words : "";
           if (words && name === "send_to_chat") args = { ...args, text: addPersonWords(String(args.text || ""), words) };
           if (words && name === "start_chat") args = { ...args, request: addPersonWords(String(args.request || ""), words) };
-          const r = await page(OPS[name], args);
+          let r = await page(OPS[name], args);
+          // (WHERE IT WORKS, plain words the voice can repeat: "a new scratch folder" only with scratch: true. 2026-12-20.)
+          if (name === "start_chat" && r && r.ok) r = { ...r, where: r.where || whereWords(r) };
+          if (started && r && r.ok) r = { ...r, note: "You were talking in New chat, so this started the chat (as start_chat does); you are talking in it now." };
           // (NOT DONE YET, 2026-12-18, the owner's Mac: a second after send_to_chat the voice said "There it is. Two lines down
           //  now", before Coder had typed anything. A request handed on is only sent: the result says so.)
           //  (Not in the tool's answer, live test 2026-12-18: a note there stayed in the talk, and after the line reconnected the
@@ -320,4 +334,4 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
 }
 
 
-module.exports = { TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, LOCAL_TOOLS, MEMORY_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, NEEDS_CODER, CODER_OFF, makeLooks, makeMemoryTools, memoryText, makeVoiceTools, globRe, denyRules, SECRET };
+module.exports = { TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, LOCAL_TOOLS, MEMORY_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, NEEDS_CODER, CODER_OFF, makeLooks, makeMemoryTools, memoryText, makeVoiceTools, whereWords, globRe, denyRules, SECRET };

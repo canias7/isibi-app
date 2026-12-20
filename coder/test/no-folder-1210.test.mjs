@@ -127,7 +127,9 @@ test("NF5 the source: vmStart uses scratchFolder when no folder is named and non
   assert.doesNotMatch(body.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n"), /No trusted folder yet\. Pick one in the app first\./, "the old refusal is gone (only the comment quotes it)");
   assert.match(body, /\.\.\.\(scratch \? \{ scratch: true \} : \{\}\)/);
   const L = require("../desktop/voice-logic.js");
-  assert.match(L.INSTRUCTIONS, /When start_chat's answer has scratch: true, no folder was picked, so the chat works in a new scratch folder: say so in one short line/);
+  // (Since 2026-12-20 the line is tied to scratch: true, and the answer carries where, plain words to repeat.)
+  assert.match(L.INSTRUCTIONS, /Say "a new scratch folder" only when the answer has scratch: true; otherwise it is an existing folder/);
+  assert.match(body, /const where = scratch \? 'a new scratch folder' : 'the folder ' \+/);
 });
 
 test("NF6 the voice's start_chat with no folder: a fresh scratch folder, the chat made and started there, scratch: true in its answer", skip, async () => {

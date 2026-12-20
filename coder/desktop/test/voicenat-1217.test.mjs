@@ -47,7 +47,7 @@ test("VN-2 the report material has a label, not a sayable status sentence", () =
   assert.match(blocks[4], /\nSTATUS: plan ready\n/);
   assert.match(blocks[5], /\nSTATUS: waiting for approval\n/);
   assert.match(blocks[6], /\nSTATUS: problem\n/);
-  assert.match(blocks[3], /Say you couldn't read the answer just now/);
+  assert.match(L.retell({ kind: "answer", unread: true }), /say you couldn't read it just now/);
 });
 
 test("VN-3 plainSpeech turns the live example into plain text and keeps file names", () => {

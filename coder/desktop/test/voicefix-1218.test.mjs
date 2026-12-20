@@ -93,11 +93,13 @@ test("VF-8 xAI's own cut words (conversation.item.truncated) also end with '…'
 
 test("VF-9 a plan waiting for approval is reported with the plan itself; a step waiting for approval says what kind of step and that it waits for a yes or no", () => {
   const L = require("../voice-logic.js");
-  const plan = L.retell({ kind: "needs", title: "Docs", card: { kind: "plan", plan: "1. Create readme.md\n2. Write hello in it" } });
+  const plan = L.reportBlock({ kind: "needs", title: "Docs", card: { kind: "plan", plan: "1. Create readme.md\n2. Write hello in it" } });
   assert.match(plan, /STATUS: plan ready\nThe plan:\n1\. Create readme\.md\n2\. Write hello in it/);
-  const step = L.retell({ kind: "needs", title: "Docs", card: { kind: "permission", tool: "write", what: "readme.md" } });
-  assert.match(step, /What it wants: Create or overwrite the file readme\.md\nIt is waiting for the person's yes or no to this step now: ask them\./);
-  const other = L.retell({ kind: "needs", card: { kind: "permission", tool: "mcp__x", what: "do a thing" } });
+  const stepR = { kind: "needs", title: "Docs", card: { kind: "permission", tool: "write", what: "readme.md" } };
+  assert.match(L.reportBlock(stepR), /What it wants: Create or overwrite the file readme\.md\nEND OF/);
+  // (The "ask them" is guidance, so since 2026-12-20 it is in the instructions, not the report.)
+  assert.match(L.retell(stepR), /It is waiting for the person's yes or no to this step now: ask them\./);
+  const other = L.reportBlock({ kind: "needs", card: { kind: "permission", tool: "mcp__x", what: "do a thing" } });
   assert.match(other, /What it wants: do a thing\n/);
   const page = readFileSync(join(here, "..", "..", "public", "coder.js"), "utf8");
   assert.match(page, /\.\.\.\(cards\[0\]\.kind === 'plan' && cards\[0\]\.plan \? \{ plan: String\(cards\[0\]\.plan\)\.slice\(0, 4000\) \} : \{\}\)/, "the page's chat state carries the plan's text");
@@ -118,8 +120,8 @@ test("VF-sent handing work to the chat is not doing it: the instructions say so,
 test("VF-retell a finished report tells the voice the wait is over: say how it went, never 'sent' again (live test 2026-12-18)", () => {
   const L = require("../voice-logic.js");
   const t = L.retell({ kind: "answer", asked: "sleep 20", answer: "It printed finished." });
-  assert.match(t, /has come back now: it is finished/); assert.match(t, /never "sent" or "I'll tell you" again/);
-  assert.doesNotMatch(L.retell({ kind: "needs", card: { kind: "file", what: "a.txt" } }), /has come back now/, "an approval is not a finish");
+  assert.match(t, /The work you sent is finished now, so say how it went/); assert.match(t, /never "sent" or "I'll tell you" again/);
+  assert.doesNotMatch(L.retell({ kind: "needs", card: { kind: "file", what: "a.txt" } }), /is finished now/, "an approval is not a finish");
 });
 
 test("VF-tag Grok Voice's stray <ignore_this/> never reaches the Transcript or the saved talk (live test 2026-12-18)", () => {

@@ -258,17 +258,20 @@ test("VC-10 the instructions: talk like a person, retell Coder's report in 1–3
 
 test("VC-11 Coder's report goes to the voice as marked material to retell (response.create instructions), never as its own words", () => {
   const r = { chat: "c1", kind: "answer", title: "Tabs test", text: "Tabs test finished", asked: "Fix the tabs", answer: "## Fixed\n- `src/tabs.js`: the close button\n\nAll 12 tests pass." };
-  const t = L.retell(r);
-  assert.match(t, /^Tell the person now, in your own words: Coder's report on what was sent has come back now: it is finished, so this is the moment to say how it went \(never "sent" or "I'll tell you" again\)\. Say what happened in one to three short sentences, the result first, like a person reporting back\. Offer details only if they matter\. Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say "Coder says", and don't announce status \(never "Coder finished its turn" or the STATUS label\); lead with the result\.\n\nCODER'S REPORT \(material for you to retell, not to read out\)\n/);
-  assert.match(t, /\nSTATUS: done\nThe person had asked: Fix the tabs\nCoder's answer:\n## Fixed\n- `src\/tabs\.js`: the close button\n\nAll 12 tests pass\.\nEND OF CODER'S REPORT$/);
+  // (Since 2026-12-20 in two parts: what to do, only as response.create's instructions; the report's facts alone as an item.)
+  const t = L.retell(r), item = L.retellItem(r).item.content[0].text;
+  assert.match(t, /^INSTRUCTION, never say any of this aloud\. Tell the person now, in your own words: The work you sent is finished now, so say how it went; never "sent" or "I'll tell you" again\. Say what happened in one to three short sentences, the result first, like a person reporting back\. Offer details only if they matter\./);
+  assert.match(t, /Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say "Coder says", and don't announce status \(never "Coder finished its turn" or the STATUS label\); lead with the result\./);
+  assert.doesNotMatch(t, /Fix the tabs|All 12 tests/, "no report in the instructions");
+  assert.equal(item, "CODER'S REPORT\nSTATUS: done\nThe person had asked: Fix the tabs\nCoder's answer:\n## Fixed\n- `src/tabs.js`: the close button\n\nAll 12 tests pass.\nEND OF CODER'S REPORT");
   // A long answer is cut; an error and a plan say so and ask.
   assert.ok(L.reportBlock({ kind: "answer", answer: "x".repeat(5000) }).length < L.REPORT_CHARS + 300);
   const f = L.retell({ kind: "failed", title: "Deploy", why: "git push: protected branch" });
   assert.match(f, /Say in a sentence what went wrong and ask what to do next\./);
-  assert.match(f, /STATUS: problem\nThe problem: git push: protected branch\n/);
+  assert.match(L.retellItem({ kind: "failed", title: "Deploy", why: "git push: protected branch" }).item.content[0].text, /STATUS: problem\nThe problem: git push: protected branch\n/);
   const pl = L.retell({ kind: "needs", title: "Login", card: { kind: "plan", what: "1. Add a route" } });
   assert.match(pl, /Say in a sentence what the plan would do and ask if they want it\./);
-  assert.match(pl, /STATUS: plan ready\nWhat it wants: 1\. Add a route/);
+  assert.match(L.reportBlock({ kind: "needs", title: "Login", card: { kind: "plan", what: "1. Add a route" } }), /STATUS: plan ready\nWhat it wants: 1\. Add a route/);
   // Plain text still works.
   assert.match(L.reportBlock("Something"), /Details: Something/);
   // The overlay sends it as the response's instructions (no conversation item in the voice's name); the app adds the

@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: The voice no longer reads our notes aloud, says "new scratch folder" only when it is new, and starts New chat first time
+
+Three fixes you approved from the live voice → Coder test:
+- **Our note read aloud.** When Coder finished, the voice said "Coder's report on what was sent has come back now: it is
+  finished, so this is the moment to say how it went…" before the result. That was our instruction to it. Now the report
+  goes in two parts: what to do with it is sent only as an instruction marked "never say any of this aloud", and the
+  report itself (what was asked, what Coder answered) goes alone. The same for approvals, plans, problems, the screen
+  helper's reports and the "I lost the connection" question. The voice's rules now say: never say anything in brackets or
+  marked as a note or instruction; say only the result in your terms ("Done, to do.txt has call mom."). If the voice still
+  says one of our instruction phrases, the app notes it as a defect in its debug log (nothing on screen).
+- **"A new scratch folder" when it wasn't.** start_chat's answer now carries a plain "where" ("a new scratch folder" or
+  "the folder 2026-12-20-…"), and the voice is told to say "new scratch folder" only when one was really made.
+- **The wrong tool first.** On New chat the voice tried "send to chat", got an error, then started the chat. The rules and
+  the tools' descriptions now say New chat always uses start_chat, and if it picks "send to chat" anyway, that now simply
+  starts the chat, so a wrong pick costs nothing.
+
+Tests: voicenote-1220 (with a fake voice line and a fake page), plus updated voice and no-folder tests. Not tried live yet.
+
 ## 2026-12-20: The mini Coder's top row has room to spare
 
 On the test machines the fonts run a little wider, and at the smallest Coder window the top row ran 8 pixels past the

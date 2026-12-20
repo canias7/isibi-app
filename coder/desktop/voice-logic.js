@@ -260,9 +260,11 @@
   const INSTRUCTIONS = [
     "You are Go Farther's voice on the person's computer. You do not write code yourself.",
     "You talk in ONE of Coder's local chats at a time: the chat picked above the wave (\"Talking in ...\"), or New chat. Everything the person asks Coder to do goes to that chat; you tell the person, in your own words, what that chat did and what it asks.",
-    "When the picked chat is New chat, start it with start_chat; from then on you are talking in it. Otherwise send the person's requests with send_to_chat (it goes to the picked chat only).",
-    // (NO FOLDER, live test 2026-12-20: start_chat with no folder works in a fresh scratch folder, like Coder's page.)
-    "When start_chat's answer has scratch: true, no folder was picked, so the chat works in a new scratch folder: say so in one short line (\"It's working in a new scratch folder.\").",
+    // (THE RIGHT TOOL FIRST, live test 2026-12-20: on New chat the voice called send_to_chat first and was told to use start_chat.)
+    "While you are talking in New chat, the person's request always goes to start_chat, never send_to_chat; from then on you are talking in that chat. send_to_chat is only for a chat that already exists (the one you are talking in).",
+    // (NO FOLDER, live test 2026-12-20: start_chat with no folder works in a fresh scratch folder, like Coder's page. A second
+    //  live test the same day: the last trusted folder was reused, no scratch flag, and the voice still said "a new scratch folder".)
+    "start_chat's answer has where, a few plain words for where the chat works: say it as given, briefly, if you mention it. Say \"a new scratch folder\" only when the answer has scratch: true; otherwise it is an existing folder: name it by where or its last part (\"in the folder 2026-12-20\"), never call it new or scratch.",
     "Your talk with the person stays between you: only when they want Coder to do something do you send the chat a message, in your own clear words. It shows in the chat as from Voice, and Coder's answer comes back to you.",
     "To work in another chat the person must switch first: call switch_chat with the name they said (\"switch to the tabs chat\") or \"new\" for New chat. The app matches the name; when it asks which one, ask the person. Never act on a chat you are not talking in.",
     "list_chats and read_chat2 only look, at any chat, as short summaries; give a whole answer only when the person asks for it.",
@@ -288,6 +290,9 @@
     "When the chat's turn ends you get Coder's report, marked CODER'S REPORT. It is material for you, not words to read out: tell the person what happened in your own words, like a colleague reporting back, in one to three short sentences with the result first (\"Done, the tests pass now.\" or \"It couldn't push: the branch is protected.\"). Leave out code, file paths, commands, lists and formatting unless the person asks. Offer more only when it matters (\"Want the details?\").",
     "Errors and plans are the same: say the gist in a sentence, then ask what to do. Only when the person asks you to read it exactly, read it word for word (read_chat2 with whole: true for the whole answer).",
     "Never say secrets. When you are not sure what the person wants, ask.",
+    // (NEVER READ OUR NOTES ALOUD, live test 2026-12-20: the voice said our retell note, "Coder's report on what was sent has come
+    //  back now: it is finished, so this is the moment to say how it went", before the result.)
+    "Never say aloud any text in brackets, or anything marked as a note, instruction, report or status (INSTRUCTION, CODER'S REPORT, STATUS, END OF ...): those are for you only. Say only the result, in the person's terms, like \"Done, to do.txt has call mom.\"",
     // (SPOKEN PROGRESS, 2026-12-18: one short line before handing work over; the app itself says the later updates.)
     "When you hand work to the chat (send_to_chat, start_chat), first say one short line, like \"On it.\", \"Let me check.\" or \"Sure, sending it over.\", varied, never more than one. Handing it over is not doing it: until Coder's report on it comes back, never say it is done, typed, added or there; say it was sent. While Coder works the app says short updates by itself; don't add your own. If the person says to stop updating them, call stop_updates.",
     // (NO NUDGES, owner 2026-12-20: the voice spoke up by itself after short silences.)
@@ -312,7 +317,7 @@
     let s = INSTRUCTIONS + "\n\n" + targetText(target, pick);
     if (context) s += "\n\n" + String(context).slice(0, 8000);
     if (summary) s += "\n\nThe conversation so far (you were reconnected to save cost; carry on from here):\n" + summary;
-    if (reports.length) s += "\n\nTell the person this now, in your own words:\n" + reports.map((r) => reportBlock(r)).join("\n");
+    if (reports.length) s += "\n\nTell the person this now, in your own words:" + reports.map((r) => reportNotes(r)).join("") + "\n" + reports.map((r) => reportBlock(r)).join("\n");
     return s;
   }
   // ── CODER'S REPORT, TO RETELL (owner, 2026-12-17: "talking naturally like summarizing") ──
@@ -330,11 +335,11 @@
     const o = r && typeof r === "object" ? r : { text: String(r || "") };
     const kind = o.card && o.card.kind === "plan" ? "plan" : String(o.kind || "");
     const cut = (x, n) => String(x == null ? "" : x).replace(/\r/g, "").trim().slice(0, n);
-    const lines = ["CODER'S REPORT (material for you to retell, not to read out)"];
+    const lines = ["CODER'S REPORT"];
     lines.push("STATUS: " + (kind === "answer" && o.stopped ? "stopped" : KIND_WORDS[kind] || "news") + (o.elsewhere && o.title ? " | CHAT: \"" + cut(o.title, 120) + "\"" : ""));
     if (o.asked) lines.push("The person had asked: " + cut(o.asked, 300));
     if (o.answer) lines.push("Coder's answer:\n" + cut(o.answer, REPORT_CHARS));
-    else if (kind === "answer") lines.push(o.unread ? "Coder's answer: it couldn't be read just now. Say you couldn't read the answer just now and offer to look again." : o.stopped ? "Coder's answer: none; the turn was stopped before Coder answered." : "Coder's answer: none; the turn ended without any words from Coder. Say exactly that; don't guess what it did or didn't do.");
+    else if (kind === "answer") lines.push(o.unread ? "Coder's answer: it couldn't be read just now." : o.stopped ? "Coder's answer: none; the turn was stopped before Coder answered." : "Coder's answer: none; the turn ended without any words from Coder.");
     else if (o.why) lines.push("The problem: " + cut(o.why, 400));
     else if (o.card && o.card.kind === "plan" && o.card.plan) lines.push("The plan:\n" + cut(o.card.plan, REPORT_CHARS)); // (the plan itself, to sum up: live test 2026-12-18 had only "its plan is ready", and the voice said it was still drafting)
     else if (o.card && o.card.what) {
@@ -342,11 +347,20 @@
       //  approved was retold as "Approved, Coder is going ahead", and the approval was never asked.)
       const verb = { write: "Create or overwrite the file", edit: "Change the file", multiedit: "Change the file", notebookedit: "Change the notebook", bash: "Run the command", webfetch: "Open the web page", websearch: "Search the web for" }[String(o.card.tool || "").toLowerCase()] || "";
       lines.push("What it wants: " + (verb ? verb + " " : "") + cut(o.card.what, 400));
-      lines.push("It is waiting for the person's yes or no to this step now: ask them.");
     }
     else if (o.text) { let d = cut(o.text, 400); if (!o.elsewhere && o.title && d.startsWith(cut(o.title, 120))) d = "The chat" + d.slice(cut(o.title, 120).length); lines.push("Details: " + d); }
     lines.push("END OF CODER'S REPORT");
     return lines.join("\n");
+  }
+  /** What to do with a report's facts (never inside the report itself, NEVER READ OUR NOTES ALOUD 2026-12-20): for instructions only. */
+  function reportNotes(r) {
+    const o = r && typeof r === "object" ? r : {};
+    const kind = o.card && o.card.kind === "plan" ? "plan" : String(o.kind || "");
+    if (o.answer) return "";
+    if (kind === "answer") return o.unread ? " The answer couldn't be read: say you couldn't read it just now and offer to look again." : o.stopped ? "" : " There was no answer: say exactly that; don't guess what it did or didn't do.";
+    // (the same order as reportBlock: a step's "what" only when there is no problem and no plan text)
+    const step = !o.why && !(o.card && o.card.kind === "plan" && o.card.plan) && o.card && o.card.what;
+    return step ? " It is waiting for the person's yes or no to this step now: ask them." : "";
   }
   /** A step waiting for approval as one short spoken question ("It wants to create the file weather.txt. Okay?"), or "". */
   function stepQuestion(card) {
@@ -368,19 +382,45 @@
       : st === "stopped" ? "The screen task stopped. Say so in a sentence."
       : st === "limit" ? "The screen helper ran out of steps or time before finishing. Say so in a sentence and ask if they want it to try again."
       : "The screen helper ran into a problem. Say in a sentence what went wrong and ask what to do next.";
-    const lines = ["SCREEN HELPER'S REPORT (material for you to retell, not to read out)", "STATUS: " + (st || "news")];
+    return NOT_ALOUD + "Tell the person now, in your own words: " + how + " The screen helper's report is the last item in the conversation, marked SCREEN HELPER'S REPORT: material for you, never words to say. Don't read the report out, no code, paths or formatting, and don't announce status. " + SAY_ONLY;
+  }
+  /** The screen helper's report itself: its facts only, no guidance (that is in screenRetell's instructions). */
+  function screenBlock(o) {
+    const cut = (x, n) => String(x == null ? "" : x).replace(/\r/g, "").trim().slice(0, n);
+    const st = String(o.screen || "");
+    const lines = ["SCREEN HELPER'S REPORT", "STATUS: " + (st || "news")];
     if (o.text) lines.push((st === "needs" ? "Its question: " : "Details: ") + cut(o.text, 600));
     lines.push("END OF SCREEN HELPER'S REPORT");
-    return "Tell the person now, in your own words: " + how + " Don't read the report out, no code, paths or formatting, and don't announce status.\n\n" + lines.join("\n");
+    return lines.join("\n");
   }
-  /** What to say about the report, on top of the rules: the response.create instructions for the picked chat's news. */
+  // ── NEVER READ OUR NOTES ALOUD (live test 2026-12-20: the voice said "Coder's report on what was sent has come back now: it is
+  // finished, so this is the moment to say how it went. The file was created ..."). A report is sent in two parts: what to do
+  // with it only in response.create's `instructions` (retell), and the report's facts alone as a conversation item (retellItem).
+  // Our guidance is marked as an instruction and never sits in the talk, so the voice can't take it for words to say.
+  const NOT_ALOUD = "INSTRUCTION, never say any of this aloud. ";
+  const SAY_ONLY = "Never say aloud any text in brackets or anything marked as a note, instruction, report or status; say only the result, in the person's terms, like \"Done, to do.txt has call mom.\"";
+  /** Phrases only our own instructions use: one in the voice's own words means it read a note out (a defect, logged; noteSaid). */
+  const NOTE_PHRASES = ["has come back now", "this is the moment to say", "material for you", "not to read out", "never say any of this aloud", "INSTRUCTION", "CODER'S REPORT", "SCREEN HELPER'S REPORT", "END OF CODER", "STATUS:", "Tell the person now", "in your own words:", "A NEW STEP after anything said before", "Don't read the report out", "lead with the result", "The line to the person dropped"];
+  /** The first of our note phrases in what the voice said, or "" (case-insensitive for the sentences, exact for the labels). */
+  function noteSaid(text) {
+    const t = String(text || "");
+    for (const p of NOTE_PHRASES) if (/^[A-Z' :]+$/.test(p) ? t.includes(p) : t.toLowerCase().includes(p.toLowerCase())) return p;
+    return "";
+  }
+  /** The report's facts as a conversation item, no guidance: Coder's report or the screen helper's. Sent before retell's response.create. */
+  function retellItem(r) {
+    const o = r && typeof r === "object" ? r : { text: String(r || "") };
+    const text = o.kind === "screen" ? screenBlock(o) : reportBlock(o);
+    return { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } };
+  }
+  /** What to do with the report, and only that: the response.create instructions for the picked chat's news (retellItem has the facts). */
   function retell(r) {
     const o = r && typeof r === "object" ? r : { text: String(r || "") };
     if (o.kind === "screen") return screenRetell(o);
     const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Say in a sentence what the plan would do and ask if they want it." : "A NEW STEP after anything said before, and nothing of it has been done: Coder is stopped and waiting for the person's yes or no. Your whole answer is one short question asking whether Coder may do it" + (stepQuestion(o.card) ? ", such as: " + stepQuestion(o.card) : "") + ". Never say it is done, approved, in, running or underway.")
       : o.kind === "failed" ? "Say in a sentence what went wrong and ask what to do next."
-      : (o.elsewhere ? "" : "Coder's report on what was sent has come back now: it is finished, so this is the moment to say how it went (never \"sent\" or \"I'll tell you\" again). ") + "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
-    return "Tell the person now, in your own words: " + how + " Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say \"Coder says\", and don't announce status (never \"Coder finished its turn\" or the STATUS label)" + (o.kind === "needs" ? "." : "; lead with the result.") + "\n\n" + reportBlock(o);
+      : (o.elsewhere ? "" : "The work you sent is finished now, so say how it went; never \"sent\" or \"I'll tell you\" again. ") + "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
+    return NOT_ALOUD + "Tell the person now, in your own words: " + how + reportNotes(o) + " Coder's report is the last item in the conversation, marked CODER'S REPORT: material for you, never words to say. Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say \"Coder says\", and don't announce status (never \"Coder finished its turn\" or the STATUS label)" + (o.kind === "needs" ? ". " : "; lead with the result. ") + SAY_ONLY;
   }
   /**
    * The picked chat's finished turn as a report: `line` from the app's reports ({ chat, kind: "answer", title, text }), `r` the
@@ -568,7 +608,7 @@
    */
   function resumeAsk(text) {
     const q = String(text || "").replace(/\s+/g, " ").trim().slice(0, 300);
-    return "The line to the person dropped before you finished answering their last request" + (q ? ": \"" + q + "\"" : "") + ". Don't answer it yet. Say one short line: that you lost the connection, what they asked, and whether you should go on, like \"I lost the connection. You asked me to count from one to thirty; should I go on?\" Then wait for their answer. Never repeat this question.";
+    return NOT_ALOUD + "The line to the person dropped before you finished answering their last request" + (q ? ": \"" + q + "\"" : "") + ". Don't answer it yet. Say one short line: that you lost the connection, what they asked, and whether you should go on, like \"I lost the connection. You asked me to count from one to thirty; should I go on?\" Then wait for their answer. Never repeat this question.";
   }
   /** The line's address: with ?conversation_id= when the last talk was active less than RESUME_MS ago. */
   function lineUrl(url, conv, now = Date.now()) {
@@ -681,5 +721,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, screenRetell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, reportNotes, retell, retellItem, NOT_ALOUD, SAY_ONLY, NOTE_PHRASES, noteSaid, screenRetell, screenBlock, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });
