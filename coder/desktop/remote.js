@@ -66,6 +66,8 @@ function makeRemote({ server, file, local, computer = "", version = "", fetchFn 
   function connect({ chat, name }) {
     chat = String(chat || "");
     if (!CHAT_ID.test(chat)) throw new Error("bad chat");
+    // (A PRIVATE CHAT, 2026-12-19, local.js: never shown on the phone, so nothing of it is sent to Coder's server to sync.)
+    if (/^priv-[a-z0-9]{16}$/.test(chat)) return { ok: false, reason: "private" };
     const s = read();
     if (s.settings.never) return { ok: false, reason: "never" };
     const was = s.chats[chat] || {};

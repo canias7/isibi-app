@@ -43,7 +43,7 @@ test("F3 the level typed and --max-findings, from the route", () => {
 
 test("F4 the card's level is the turn's, never the model's; the runner is told it", () => {
   const agent = read("../container/coder-agent.mjs");
-  assert.match(agent, /reviewLevel = "", reviewMd = "", outputStyle = null \} = \{\}\) \{/);
+  assert.match(agent, /reviewLevel = "", reviewMd = "", outputStyle = null(?:, [\w]+ = [^,}\n]+)* \} = \{\}\) \{/); // (later options may follow, 2026-12-19)
   assert.match(agent, /const ranAt = FINDING_LEVELS\.includes\(String\(reviewLevel \|\| ""\)\)/);
   assert.doesNotMatch(agent, /\.\.\.\(v\.args\.level \? \{ level: v\.args\.level \} : \{\}\) \}\);/);
   assert.match(read("../container/server.mjs"), /reviewLevel: !gloopy && typeof body\.reviewLevel === "string"/);

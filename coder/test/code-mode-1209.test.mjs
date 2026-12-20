@@ -20,7 +20,7 @@ async function job(main, { codeMode = true, rules = null, answer = () => ({ choi
   let n = 0;
   const r = await runCoder({
     send: async (req) => { seen.push(req); return main[Math.min(n++, main.length - 1)]; },
-    exec: async (x) => { if (!/coder-tools\.mjs|CODER-AGENT-FILE|@@CODER-/.test(x.command)) ran.push(x.command); return { code: /^false\b/.test(x.command) ? 1 : 0, output: /coder-tools\.mjs/.test(x.command) ? "1\tfile text\n" : "out of " + x.command + "\n" }; },
+    exec: async (x) => { if (!/coder-tools\.mjs|CODER-AGENT-FILE|@@CODER-|--format='commit %H'/.test(x.command)) ran.push(x.command); return { code: /^false\b/.test(x.command) ? 1 : 0, output: /coder-tools\.mjs/.test(x.command) ? "1\tfile text\n" : "out of " + x.command + "\n" }; },
     emit: (e) => events.push(e),
     ask: async (pid) => { const c = events.find((e) => e.type === "permission" && e.pid === pid); cards.push(c); return answer(c); },
     here: () => ROOT, root: ROOT, home: "/home/ana", chatId: "cm-" + Math.random().toString(36).slice(2), toolSearch: "false", where: (p) => (p.startsWith("/") ? p : ROOT + "/" + p),

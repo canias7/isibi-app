@@ -91,9 +91,42 @@ What moved out, and where the old addresses lead (`OLD` in `public/coder.js`):
 - GitHub left Settings (2026-12-13): Code review and Auto-fix are on Plugins, Connectors, GitHub; `/settings/github`
   opens Connectors.
 - `/tools`, `/permissions`, `/permission-rules` and `/settings/tools` open Permissions; `/settings` opens Profile.
+- In the desktop app (2026-12-19, voice first stage 3) there is no Profile section (`NO_PROFILE`, when the page has the
+  desktop's voice bridge): Settings opens on General, and `/settings` and `/settings/profile` open General. Profile is the
+  voice view's Profile panel. The website keeps it.
 
 The sidebar: New chat, the chats, Pages, Schedule, Plugins (one item; its page has two tabs, Skills and Connectors,
 `HUB_TABS` in `public/coder-plugins.js`) and Memory. Tests: `test/settings-screen-1211.test.mjs`.
+
+## Keep chats for: chats deleted after a time (2026-12-19)
+
+Like Claude Code's `cleanupPeriodDays` (transcripts deleted after 30 days by default, memory never). Settings, General,
+**Keep chats for**: 7, 30 (default), 90 or 365 days, or Forever, saved on the account as `keepChats` in
+`coder/<uid>/settings.json` (`prefsOf`, `prefsChange`).
+
+- **Where it runs.** On the Worker, each time the chat list is read (`GET /api/coder/projects`, `src/coder-retention.mjs`
+  `sweepOldChats`): every start of the page or the desktop app, and the list's refreshes. No cron: the Worker's timer was
+  taken off on purpose (`wrangler.jsonc`, `"crons": []`), and the list is read at every start anyway, as Claude Code sweeps
+  at startup.
+- **What goes.** A local chat whose record's `at` (its last activity) is older than the cutoff: its record, steps,
+  conversation, queue, parked card, live steps, pictures, branch records and shared link (`dropChatRecords`). Each candidate's
+  record is read again and checked again first.
+- **What never goes.** A chat that is running or starting, waiting on a question or an approval (`waiting`, `turnOpen`,
+  `pending`, a parked card), a pinned chat, Gloopy, the paused cloud chats (they have their own button), and nothing outside a
+  chat's own keys: settings, memory, rules, connectors, plugins, schedules, pages.
+- **Pins.** The page keeps pins per browser (`gf_pinned`); it sends them with the list (`?dev=<random id>&pinned=<ids>`), and
+  the Worker keeps each device's last list in `coder/<uid>/chat-pins.json`. A chat pinned on any device is kept.
+- **The first time.** Until the person answers once (`keepChatsAsked`), nothing is deleted: the list's `retention.pending`
+  says how many chats would go and the page shows "Delete old chats?" with **Delete them** or **Keep them (set to
+  Forever)**. Closing it answers nothing.
+- **On the computer.** The page gives the desktop app the setting and the account's list after each list
+  (`local:retention`, `desktop/chat-retention.js`). The app removes a deleted chat's own files in `~/.coder/projects/<project>/`
+  (`<chat>.earlier.json`, `.agents/`, `.out/`, `.seen/`, `.plans/`, `.plan.json`, `checkpoints/<chat>/`, `background/<chat>/`,
+  `git/<chat>.*`) and `/tmp/coder-scratch/<chat>/`, at once for the chats the Worker just deleted, and at each start for chats
+  no longer on the account whose files are older than the cutoff. Never a chat with a runner open, a pinned one, memory,
+  `project.json`, settings, rules, plugins, the chat's folder or a worktree.
+- Tests: `test/retention-1219.test.mjs` (`RETENTION_SHOTS=<folder>` saves the screenshots),
+  `desktop/test/chat-retention-1219.test.mjs`.
 
 ## How it works
 
@@ -1145,7 +1178,8 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `autoMode`: the owner's rules for Auto mode's checker (none by default);
 - `denyInstead`: refuse a step that would ask, instead of asking (off);
 - `autoOff`: Auto mode turned off (off);
-- `computer`: Computer control (2026-12-17): `{ mode, apps, blocked }`, mode `none` (default), `limited` (the apps listed; any other asks first) or `full`; `blocked` starts with password managers, banking apps and Keychain Access. The desktop app enforces it (`desktop/computer*.js`); the screen is seen through a live feed, never screenshots (`desktop/computer-feed.js`). The `type` step pastes (2026-12-18): the helper (`desktop/computer-mac.jxa`, `desktop/computer-win.ps1`) saves the person's clipboard (on a Mac every type of every item, as data; on Windows every format, with its text as a second copy), puts the text on it, presses cmd+v / ctrl+v, waits until the field shows it, and puts the clipboard back unless something else was copied meanwhile. Keystrokes stay for `key`, and are the fallback when the clipboard can't be used or the focused field was readable and didn't change (a field that refuses paste). A newline at the end of the text is a real Return after the paste. `clear: true` selects all and deletes first. Then the focused field is read back (AXValue on a Mac, UI Automation's ValuePattern or TextPattern on Windows, never a password field); when it doesn't hold the text, the step's answer says "the field now shows: …" (`computer.js` `typedCheck`). Why: keystrokes went through the Mac's auto-capitalization ("hello" became "Hello"), and smart quotes and autocorrect would change code. Tests: `desktop/test/ccpaste-1218.test.mjs`; live on real machines: the Mac and Windows test buttons.
+- `computer`: Computer control (2026-12-17; the voice's only since 2026-12-19): `{ mode, apps, blocked, v }`, mode exactly one of `none`, `limited` (the default, and what any other value reads as: the apps listed; any other asks first) or `full`; `blocked` starts with password managers, banking, payment, investing and crypto apps (Robinhood, Coinbase, Kraken, Binance, eToro, Webull, Interactive Brokers, Fidelity, Schwab, E*TRADE, thinkorswim, Ledger Live, Exodus, MetaMask…) and Keychain Access. `v` is the defaults a saved list has seen: one saved before 2 gets the investing and crypto apps added once, and one removed after that stays removed (`computerPref`, `desktop/computer.js` `cleanSettings`). The desktop app enforces it (`desktop/computer*.js`); the screen is seen through a live feed, never screenshots (`desktop/computer-feed.js`). The `type` step pastes (2026-12-18): the helper (`desktop/computer-mac.jxa`, `desktop/computer-win.ps1`) saves the person's clipboard (on a Mac every type of every item, as data; on Windows every format, with its text as a second copy), puts the text on it, presses cmd+v / ctrl+v, waits until the field shows it, and puts the clipboard back unless something else was copied meanwhile. Keystrokes stay for `key`, and are the fallback when the clipboard can't be used or the focused field was readable and didn't change (a field that refuses paste). A newline at the end of the text is a real Return after the paste. `clear: true` selects all and deletes first. Then the focused field is read back (AXValue on a Mac, UI Automation's ValuePattern or TextPattern on Windows, never a password field); when it doesn't hold the text, the step's answer says "the field now shows: …" (`computer.js` `typedCheck`). Why: keystrokes went through the Mac's auto-capitalization ("hello" became "Hello"), and smart quotes and autocorrect would change code. Tests: `desktop/test/ccpaste-1218.test.mjs`; live on real machines: the Mac and Windows test buttons.
+- `keepChats`, `keepChatsAsked`: Keep chats for (2026-12-19): `7`, `30` (default), `90` or `365` days, or `"forever"`; `keepChatsAsked` is set once the first-time notice is answered. See "Keep chats for: chats deleted after a time" above (`src/coder-retention.mjs`).
 - `suggestOff`: prompt suggestions turned off (off, so suggestions are on).
 - `codeMode`: Code Mode, the repl tool for local chats (off by default; `CODER_EXPERIMENTAL_CODE_MODE` on the computer decides over it).
 - `bashEditDiffEnabled`: Claude Code's key of that name, a user setting: the files a command changed show under its step in every mode (off: only in Auto and Bypass permissions; a repository's `false` still turns it off; CODER_BASH_EDIT_DIFF beats it).
@@ -1156,6 +1190,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `pageWatchHours`: how long a quiet page watch lasts before it stops (Settings ▸ Pages): 1, 3.5 (default), 8 or 24 hours (2026-12-07).
 - `showClearContextOnPlanAccept`: offer to clear context when approving a plan (Settings), off by default: the plan card's first choice approves, clears the planning conversation and starts again from the plan (2026-12-08).
 - `useAutoModeDuringPlan`: use Auto's checker in Plan (Settings), on by default (Claude Code's `useAutoModeDuringPlan`, "Default: `true`"): in Plan a command that would ask is judged by Auto's checker instead; off, Plan asks. `useAutoModeDuringPlan: false` in `~/.coder/settings.json` or the folder's `.coder/settings.local.json` turns it off too; the folder's shared `.coder/settings.json` is ignored for it, as Claude Code ignores it in `.claude/settings.json` (2026-12-16).
+- `secReview`: Security review after each turn (Settings), off by default (2026-12-19): after a local turn that changed code, one extra call to the chat's model reviews that turn's diff with Claude Code's security-guidance checklist; findings show as a note after the answer, nothing is changed (`container/coder-secreview.mjs`).
 - `pagesWriteApps`: "Pages can change things in your connected apps" (Settings): `marked` (default) lets only a page whose connector entry says `write: true` call a connector tool that is not read-only; `any` lets any page (2026-12-07).
 - `instructionFiles`: the Project instructions setting (Settings): `claude-md-or-agents-md` (default), `claude-md-and-agents-md` or `claude-md`, which of a repository's CODER.md and AGENTS.md load; an account setting only, as the memory docs make it a user setting (2026-12-01).
 - `skillListingMaxDescChars`: Skill description length (Settings; Claude Code's key of that name, default 1536): how many characters of each skill's description Coder sees in its skill listing and in list_skills. A `skillListingMaxDescChars` in the project's `.coder/settings.json` or `.coder/settings.local.json`, then in `~/.coder/settings.json`, counts over this (2026-12-09).
@@ -1272,6 +1307,26 @@ Bash PostToolUse hook gets `tool_response.bashEditDiff` when CODER_BASH_EDIT_DIF
 is on; `CODER_TOOL_MEMORY_CGROUP_EXCLUDE` names the kinds the memory cap covers
 (`hooks`, `lsp`, `helper`; `none`, `all-new`), never a hook that can block.
 Tests: `test/hooks-more.test.mjs`.
+
+**Interrupt and MessageDisplay hooks** (2026-12-19, Claude Code's events). Interrupt
+runs once when a turn of the main chat ends stopped (Stop, Esc, the voice's or the
+phone's stop, another chat's `stop_chat`, a scheduled run that waited too long), a
+No ends it, or the checker's denial or a PermissionRequest hook's `interrupt: true`
+does; its input has `source` (user, session, system; the matcher), `reason` (stop,
+permission_denied, other) and `via` when known (terminal: the chat's own window;
+client: the voice, the phone, another chat). The page sends `by`, `reason` and `via`
+with `/stop` (`stopInfoOf`); its output and exit code are not used, `async` is
+ignored, 30 seconds by default. The turn does not wait for it; the page waits, up to
+the hooks' time (at most a minute), before it ends the chat's runner, which would end
+them (`interrupting` in `/state`). MessageDisplay runs once per answer of Coder's, as
+Claude Code's does outside its terminal (`index` 0, `final` true, the whole answer in
+`delta`, a `turn_id` and `message_id`); its `displayContent` replaces only what the
+chat shows (empty hides it), the conversation keeps the original; 10 seconds by
+default; a failure shows the original and says nothing; with such hooks the answer
+is not drafted word by word. Both come from the chat's hooks like every other event,
+so they run only where hooks run (a trusted folder; none in a read-only chat). Coder has no rewind of a
+running turn, so `reason: "rewind"` never comes. `coder-hookevents.mjs`; tests:
+`test/hooks-interrupt-display-1219.test.mjs`.
 
 **A monitor on a WebSocket, and Monitor rules** (owner, 2026-11-10: "yea do all of
 them"). `monitor` takes `ws: { url, protocols }` in place of a command (Claude
@@ -2528,8 +2583,30 @@ to that tool's answer, once a chat for each rule and file (kept between its jobs
 says why it is safe; nothing is blocked. A repo adds its own rules in
 `.coder/security-patterns.json`, `.yaml` or `.yml`, with Claude Code's fields
 (`rule_name`, `regex` or `substrings`, `paths`, `exclude_paths`, `reminder` up
-to 1 KB; 50 at most). Claude Code's two model-backed reviews (at the end of each
-turn, and on each commit) are not built: they cost model calls.
+to 1 KB; 50 at most).
+
+**A security review after each turn, when turned on** (owner, 2026-12-19; Claude
+Code's security-guidance end-of-turn review: `container/coder-secreview.mjs`).
+Settings, General, "Security review after each turn", a switch, off by default
+(`secReview`). With it on, a local chat's runner takes the folder's work tree as a
+git tree before the turn (the person's own git, a throwaway copy of their index:
+nothing of theirs changes; no review outside a git repository) and again once
+Coder has answered. The code files changed between the two (up to 30; documents
+and data or config files such as `.md`, `.json`, `.yaml` left out, a GitHub
+workflow kept), each diff cut at 20 KB and 60 KB in all, go to one call to the
+chat's model at Low effort, with no tools and none of the conversation: Claude
+Code's review checklist (its plugin's rubric, copied) and the diff. It runs after
+the answer, so it never holds it up, and counts as one of the person's AI calls.
+Findings of medium severity or worse show as a plain warning line after the
+answer ("Possible security issue: login.js:40, ... Want me to fix it?"), are
+saved with the chat (`after: true` on local-save: only the step is added), and
+are told to Coder with the next message; nothing is changed. A clean review
+shows nothing; a failed call is only logged. A project adds plain-words checks
+in `.coder/coder-security-guidance.md` (or `.local.md`, or
+`~/.coder/coder-security-guidance.md`), 8 KB in all. Differences from Claude
+Code: off by default, the person decides on a fix (Claude Code has Claude fix the
+findings at once), smaller caps, config-only turns skipped. Claude Code's
+review on each commit is not built.
 
 **Long chats are summarized, not cut** (owner, 2026-11-07, items 3 and 9; like
 Claude Code's auto-compact, `/compact` and Rewind's summaries:
@@ -2719,6 +2796,22 @@ load; the page titles it "Always allowed in <folder>"; `sched:allow`/`sched:revo
 one-time task that ran ("Include completed" on the page); the Worktree switch is in the new task's form too, off to start (`SC10`), and Keep computer awake (`desktop/awake.js`,
 powerSaveBlocker "prevent-app-suspension", Settings > General). Tests: `test/sched-1215.test.mjs`,
 `desktop/test/sched-1215.test.mjs`.
+
+"WHEN IT NEEDS MY OK" (2026-12-19; Claude Code's dontAsk mode and `permissions.denyInsteadOfPrompting`, as
+`--permission-prompts none` uses it for unattended runs): a local task's `onAsk`, `"stop"` (the default; not stored, so
+every older task is Stop) or `"skip"` (`desktop/scheduled.js` `fields`, `view`, the run's `onAsk`). The form's row "When it
+needs my OK" offers "Stop and wait for me" and "Skip that step and keep going" (`LSC_ON_ASK` in `public/coder.js`). A Skip
+run's first turn goes with `skipAsks: true` (`ltBgTurn`); the runner (`server.mjs`, never Gloopy) hands it to `runCoder`,
+which turns on `denyInstead` for that turn and its helpers: a step that would show a card is refused at once (after any
+PermissionRequest hook) with Claude Code's message `DENY_INSTEAD_TEXT` plus what needed the OK, the step shows
+`SKIPPED_SHOWN`, and Coder goes on; `ask_user` and plan approval are not offered, as under denyInsteadOfPrompting. Deny
+rules, protected paths and the checker decide first, so blocked stays blocked and nothing needing approval runs. Each
+skipped step is kept (`skippedAsks`, shared with helpers through `skipList`, at most 50); when the turn ends a note
+`skippedReport` lists them ("Skipped because they needed your OK:") and the result carries `skippedAsks` (Claude Code's
+`permission_denials`). The page passes it to `sched:ended` (`skipped`), which keeps it on the run's History entry; the
+History row lists it under the run's line (`.cd-sc-skips`). Stop runs still stop after 5 minutes as "Needs your answer".
+Tests: `test/sched-skip-1219.test.mjs`, `desktop/test/sched-skip-1219.test.mjs`; screenshots:
+`node test/sched-skip-1219-page.mjs <out-dir>`.
 
 SCHEDULING (2026-11-23): Claude Code's CronCreate, CronDelete, CronList, ScheduleWakeup
 and RemoteTrigger as `cron_create`, `cron_delete`, `cron_list`, `schedule_wakeup` (upfront)
@@ -3027,6 +3120,29 @@ the tools we have done in the coder"); its numbers are checked against the code
 **While testing:** only the accounts in `CODER_USERS` may use it, and nothing is
 charged. `CODER_ON` `"off"` makes every `/api/coder/` address answer 404.
 
+## The security scan: `/security-scan` (2026-12-19)
+
+A whole-project security scan in a local chat, copied from the reference's security scan plugin and its security-review
+command (`container/coder-secscan.mjs`; tests in `test/secscan-1219.test.mjs`).
+
+- **The command.** The page lists it in the / menu and sends it as a turn command (`LOCAL_TURN_CMDS`); the server's
+  `slashTurn` (local-setup) turns it into its ask (`SECSCAN_TEXT`, plus what was typed after it) with `secScan: true`; the
+  page passes the flag on to the runner, which gives `runCoder` its `secScan`. A cloud chat (paused) has no such command.
+- **Steps, as the reference's:** scope (a project map made by the runner, `scanMap`), threat model and attack surface,
+  scanning by categories (input validation, auth, crypto and secrets, injection and code execution, data exposure, network,
+  dependencies), verifying each candidate again (confidence 0.8 or more), ranking HIGH / MEDIUM / LOW, a fix for each.
+  The reference's exclusions are kept (denial of service, rate limits, regex DoS, open redirects, tests and Markdown, …).
+- **Report:** the chat's answer: a summary line, `## Findings` (each `### n. SEVERITY: title`, `file:line`, What's wrong,
+  Why it matters, Fix, Confidence), `## Coverage`, and "Which should I fix?". Nothing is changed in the scan's turn.
+- **Read-only in code:** with `secScan`, `toolDenied` hides every tool but `read`, `grep` and `glob` (no connectors, skills,
+  helpers, web, shell or REPL), and `scanBudget` refuses any other call before it runs, in its turn and in the early
+  parallel runs.
+- **Caps (`SCAN_CAPS`):** the map walks at most 20,000 files, skips `SKIP_DIRS`, lock, minified, binary and doc files and
+  files over 256 KB, and picks at most 60 files / 800 KB, riskiest first; the run allows 80 different files read, 40
+  grep or glob calls and 30 rounds. What was left out is in the map's note, for the report's Coverage.
+- **Different from the reference, on purpose:** one chat on the chat's own model instead of several agents, no result
+  files or SARIF, no patch files (fixes are made in the chat once the person picks them).
+
 ## Output styles, /btw forks, helper names and new commands (2026-12-15)
 
 Built the way Claude Code does them, with Coder's names.
@@ -3091,6 +3207,24 @@ Built the way Claude Code does them, with Coder's names.
   variables' values are hidden; no message text. A line is at most 2,000
   characters; past 1 MB the file moves to `<chat id>.1.txt`; the folder keeps
   the newest 40 logs. Deleting the file turns it off.
+- *Activity* (`container/coder-activity.mjs`, 2026-12-19; Claude Code's "Audit
+  security events": tool_decision, permission_mode_changed, hook runs, MCP calls,
+  blocked calls): every local chat's turn (server.mjs `turnActivity`) writes one
+  JSON line per event to `~/.coder/activity.jsonl` on the computer: `{ at, chat,
+  title, kind, what, decision, answer?, by, tool? }`, kind command / edit / read
+  (outside the chat's folder) / web / connector / hook / mode, decision allowed /
+  asked (yes or no) / blocked, by you / rule (rules, settings or the mode:
+  Claude Code's "config") / checker / hook / safety. It reads the turn's events
+  (steps, results, permission cards and answers, mode changes) and two hints from
+  coder-agent.mjs through `deps.activity`: the checker's verdict per call (a
+  wrapper around `checkAction`) and each hook run with its decision (`runHooks`).
+  `what` goes through `redact` plus the person's secret-looking values; a line is
+  at most 800 characters. Lines older than cleanupPeriodDays (30 days) go, and
+  past 10 MB the oldest go first. Every write is in a try: a failure never costs
+  the turn. The desktop app reads it (`local:activity`, main.js, read only) for
+  Settings, Activity (`/settings/activity`, coder.js `showActivity`): newest
+  first, All / Blocked / Asked, a search, a row opens its chat; the website says
+  to open the desktop app.
 - *MCP tasks wake an idle chat* (2026-12-15): an MCP task still running when
   Coder answers is handed to the runner like a background helper
   (`deps.helpersAfter`, kind `mcp`); the turn ends, and when the task ends the
@@ -3143,6 +3277,29 @@ RED-4: `read .env` or `read ~/.ssh/id_rsa`, then a `web_fetch` with the secret i
 
 Tests: `test/fetchask-1214.test.mjs`.
 
+## Read only folders (2026-12-19)
+
+The third answer to "Trust this folder?", copied from Claude Code 2.1.248's `--restricted` ("removes WebFetch and built-in
+tools that run commands or code ... loads only managed settings and --settings, and refuses bypassPermissions"). Coder's is
+stricter: it also takes Edit and Write away, as the owner asked.
+
+- **Desktop** (`desktop/folders.js`): `readOnly(path)` keeps `readOnly: true` on the folder's entry in `local-folders.json`
+  (never the home folder, never a folder already trusted); `trust(path)` lifts it; `isReadOnly(path)`. The page asks through
+  `local:readOnly`. `desktop/local.js` decides at start, from the folder list (never from the page): a read-only folder's
+  runner gets `readOnly: true` in `init`, with no worktree; a runner that does not answer `readOnly` in `ready` (an older
+  copy) is ended; a read-only runner of a folder trusted since is ended and started again.
+- **Runner** (`container/coder-readonly.mjs`, set by `coder-local.mjs`): the agent is offered only `read`, `grep`, `glob`,
+  `ask_user`, plan mode's two tools and the task tools (`READ_ONLY_TOOLS`); any other call is refused in code before any
+  check, card or hook (`readOnlyRefusal`), and none starts early. No hooks (`hooksForTurn` gives none), no skills, plugin
+  agents, plugin monitors, Code Mode or workflows, no connectors (no server is started, `/mcp` lists none), no `!` commands,
+  no Bypass permissions, and `/git/push`, `/git/pull`, `/git/pr`, `/git/merge`, `/wfsave` and the sandbox's save and test are
+  refused. The model is told (`READ_ONLY_NOTE`).
+- **Page** (`public/coder.js`): "Read only" between Cancel and Trust folder, with one line under the text; a grey "Read only"
+  pill by the chat's name (the environment pill's look), whose card explains it and has **Trust this folder** (trusts, ends
+  the chat's runner, the next message starts a full one). Not offered for an environment's folder.
+- Not covered: the Files pane, memory and the Schedule page still need a trusted folder.
+- Tests: `test/readonly-1219.test.mjs`, `desktop/test/readonly-1219.test.mjs`.
+
 ## Reads outside the folder and /add-dir (2026-12-09)
 
 (Since 2026-12-14 a read, grep or glob outside the working folders asks again: the section above.) From 2026-12-09 to 2026-12-14 read, grep and glob outside the working folders ran with no card (writes still ask); the read block and Read deny rules still refuse. `/add-dir <path>` and "Add another folder…" (folder chip under the box) add a working folder for the chat after "Trust this folder?"; the side panel lists them with ✕. Settings: "Reading from network drives" (Ask or Always allow, `netReads`). Connector resource reads: no size cap; text over 50,000 characters or the token limit (`CODER_MAX_MCP_OUTPUT_TOKENS`, 25,000) is saved to a file; a response over 16 MiB is refused. Tests: `test/read-mcpres-1209.test.mjs`.
@@ -3192,6 +3349,19 @@ auto mode does); scheduled tasks keep the mode saved with the task.
 - **/context** lists the custom helper types and where each loaded from: Project, Personal or Plugin.
 - **Ctrl+X Ctrl+K** stops every running background helper (the background list's Stop all): the first press says how many it will stop, a second within 3 seconds stops them. Listed in /help.
 
+## Files sent to a connector (2026-12-19)
+
+Claude Code's "Approve files sent to a connector" (mcp.md): in a local chat, the first connector call whose input names a file on
+this computer asks the person, in every mode (Auto and Bypass too; a PermissionRequest hook's allow doesn't answer it): a card
+(`tool: "connector_file"`) "Send `<file>` to <connector>?", Send / Don't send. A file counts when a string anywhere in the call's
+input is a `file://` address or a path (absolute, `~/`, or from the chat's folder, with a separator or an extension) of an
+existing regular file. Send is remembered per connector on the computer (`~/.coder/connector-files.json`), so later files to it,
+in any chat, don't ask, as Claude Code's "files sent in later sessions on the same computer". Don't send refuses that call
+with a plain reason and the turn goes on; with no one to answer (a scheduled run, dontAsk, no card) it is refused. Google Drive,
+Gmail and Microsoft 365 never ask. A read-only call that would ask is not started early. The switch "Ask before sending a file to
+a connector" (Permissions, Connectors; tool choice `connFileAsk`, on unless "off") turns it off. Files:
+`container/coder-connfile.mjs`, the call path in `container/coder-agent.mjs`; tests `test/connfile-1219.test.mjs`.
+
 ## Connectors on this computer (2026-12-09)
 
 Local chats run MCP servers from `~/.coder.json` (scope "local": under `projects.<folder>.mcpServers`; scope "user": its own
@@ -3215,6 +3385,22 @@ managed from the page, through the chat's runner (`POST /mcp` actions, so older 
 - Files: `container/local-mcp-manage.mjs` (files, checks, `/mcp add` parsing), `container/local-mcp-oauth.mjs` (sign-in).
 - The page says "Web" or "This computer", never the transport names. Tests: `test/local-mcp-1209.test.mjs`.
 
+**Secrets kept out of connector processes (2026-12-19; Claude Code's `CLAUDE_CODE_MCP_ALLOWLIST_ENV` and its headersHelper
+scrub).** `container/connector-secret-env.mjs`:
+- *Connectors on this computer* (stdio servers): the Connectors page's switch **Hide my secret keys from connectors**, on by
+  default, kept per computer in `~/.coder/settings.json` (`hideSecretsFromConnectors: false` when off; written by
+  `desktop/connector-secrets.js`, bridge `connectorSecrets` / `setConnectorSecrets`; a folder's settings can't turn it off).
+  On: the connector starts with a safe baseline (`BASE_POSIX` / `BASE_WIN`: the MCP SDK's default names, then temp folders,
+  language, XDG folders, proxy and certificate settings, npm and pip index addresses with any login cut, and on Windows APPDATA,
+  LOCALAPPDATA, USERPROFILE, SystemRoot, ComSpec, PATHEXT and the program folders), PATH with the connectors' npx/uvx folders,
+  `CLAUDE_PROJECT_DIR`, and the variables its own `env` sets (whatever their names). Off: the whole environment, as before.
+  Read at each start: a running connector keeps what it started with.
+- *headersHelper* of a project's `.mcp.json`, a plugin or a helper agent's own server: every variable whose name has TOKEN,
+  SECRET, PASSWORD, KEY or AUTH in it (either case; Git's `GIT_CONFIG_*` kept), plus `ANTHROPIC_CUSTOM_HEADERS` and
+  `HTTPS_PROXY`, is removed; the server's own `env` is added back; a removed value inside the server's URL reads `REDACTED` in
+  `CODER_MCP_SERVER_URL`. The person's own scopes (user, local) still only lose `CREDENTIAL_VARS`, as in Claude Code.
+- Tests: `test/connector-secrets-1219.test.mjs` (CS6 starts a real node connector and reads the names it got).
+
 **Connector fixes (2026-12-15).** `container/coder-mcperr.mjs` (pure; the Worker imports it too) holds the error rules:
 the server's own words kept (`bodyWords`, `httpError`: "tools/list got HTTP 503: <words>"), credentials hidden (`redact`,
 `secretsOf`), anything over 11,000 characters kept as its first and last 5,000 (`headTail`), and a stdio server's last
@@ -3228,6 +3414,29 @@ load". A tool whose full name `mcp__server__tool` is over 64 characters (`TOOL_N
 `localMcp.connectInlineServer` (any type, `${VAR}`, localhost, the stored sign-in for the same address) and close when
 the helper ends. Connector pictures: PNG, JPEG, GIF (shown as its first frame) and WebP, the original saved with
 `save_upload` (`connectorPictures`). Tests: `test/cxfix-1215.test.mjs`.
+
+## Private chats (2026-12-19)
+
+The new-chat screen's switch "Private: don't save this chat" (off by default; Claude Code's `CLAUDE_CODE_SKIP_PROMPT_HISTORY`,
+"skip writing prompt history and session transcripts to disk") starts a chat whose id is `priv-` + 16 letters or digits
+(`container/coder-private.mjs`; the server's own ids always end in 8 random characters, so none can look like one).
+- **The page** (`public/coder.js`, "PRIVATE CHATS"): the chat's record, steps and conversation live in `PRIV`, in memory only.
+  `privCall` answers what would go to the server (open, local-save, rename, delete, archive = close; everything else 409);
+  only `local-setup` and the connectors' GET go to the Worker, with `pfolder`/`pcid` for its permission rules. A "Private"
+  chip replaces Share; no Remote Control switch, no Pin, not in the voice's list. Each load calls `DESKTOP_LOCAL.dropPrivate()`.
+- **The Worker**: no record is read or written. `/api/coder/model` and `/api/coder/mcp` accept a private id with the desktop
+  credential alone (`privateMeta`); its connector calls see the bucket through `privateView` (writes under the chat's key
+  dropped, the tool map made for each call, a connector's question refused). `/projects/<priv>/…` answers only `local-setup`
+  and `connectors` GET; the env route refuses pages and pull requests (`PRIVATE_ENV_REFUSED`). Only the account's daily call
+  count is written, as for every chat.
+- **The runner** (`container/coder-local.mjs`): no transcript (`server.mjs` gives the agent no transcript writer) and no
+  Activity log lines (`turnActivity` is not started for it); the turn's
+  working files (plans, to-dos, `.out`, `.seen`, helpers, undo checkpoints) go in `<tmp>/coder-private-<chat>`, deleted by
+  `close()`; auto memory is off (`prefs.autoMemoryOff`). The project's MCP choices and `/memory` stay the project's.
+- **The desktop app** (`desktop/local.js`): nothing remembered for it (no `envs` note, no sent-files list); `stop()` and the
+  runner's exit delete its folders; `sweepPrivate()` at the app's start; `dropAllPrivate()` when the page loads again; other
+  chats' peer tools can't reach it; `remote.js` refuses to connect it.
+- Tests: `test/private-chat-1219.test.mjs`, `desktop/test/private-1219.test.mjs`.
 
 ## Remote Control (2026-12-10)
 
@@ -3767,6 +3976,38 @@ connection the computer's own git is used (public repositories still clone) and 
 Repositories to open private repositories." A copy with uncommitted changes still refuses to switch branch. Needs a new
 desktop build. Tests: `test/gh-clone-token-1210.test.mjs`.
 
+## Secrets checked before a commit or a push (2026-12-19)
+
+Before Coder's own `git commit` or `git push` runs (Bash or PowerShell, any part of the command, `git -C dir` and a
+leading `cd dir &&` followed), and before `push_branch` / `pull_request` push, the lines they would add are scanned for
+secrets (`container/coder-commitscan.mjs`, called from `coder-agent.mjs` `secretScan` / `secretGate`). Free and local: the
+rules of `coder-secretscan.mjs` (the same high-confidence rules and private-key check used before memory writes), no model
+call. After Claude Code's security-guidance plugin, which checks each commit and push Claude makes through its Bash tool;
+the difference, by the owner's word: that plugin's commit review is a model review that never blocks, Coder's is a pattern
+scan that holds the command and asks.
+
+- **What is scanned (added lines only).** `git commit`: the staged diff (`git diff --cached`); with `-a`/`--all` or a
+  `git add` in the same command, the tracked changes too (`git diff HEAD`), and with `git add` the untracked files.
+  `git push`: every commit being pushed (`git log -p <upstream>..<ref>`, or `<ref> --not --remotes` with no upstream; a
+  named branch is used as the ref; `--delete` sends nothing). `push_branch` / `pull_request`: what the machine will commit
+  and the unpushed commits. At most 8 MB of diff, 500 commits, 500 untracked files.
+- **On a hit** the command doesn't run. The secret card (`tool: "secret_scan"`, drawn by `coder.js` `permLine` like the
+  other asks, floating, no white box) shows "Possible secret in this commit / push", each place as file:line · kind ·
+  the value masked (first 4 characters then `••••`; the value never reaches the page, the events or what Coder is told),
+  and two choices: **It's fine, continue** (this one command runs once; a push's own card is not shown again) and
+  **Remove it** (not run; Coder is told the places and to take the secret out, out of the unpushed commits for a push,
+  and run it again; the turn goes on). It asks in every mode, Auto and Bypass too (`strict`, `hooksMayAllow: false`, no
+  hooks, no checker). Where no one can answer (a scheduled run, a job from GitHub, a machine that cannot wait) it is
+  refused with a plain reason ("no one is here to say it is fine").
+- **False alarms left out.** Values that are plainly made up (EXAMPLE and similar words, `xxxx`, a run of one character,
+  `1234567`/`abcdefg`, fewer than 8 different characters); a private key shorter than 120 base64 characters; and in
+  example, sample, template, `.env.example`, test and fixture files a line that says it is fake or a value spelled in
+  words (`...KeyForTheWeather`, `SECRETVALUE123`). A real-looking key in a test or example file is still found. Measured
+  on this repository's history: 0 of the last 200 commits and 0 of all 867 commits in the checkout flagged (before the
+  test-file word check: 3 commits, 7 places, all made-up keys in `coder/test/`).
+
+Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; the card in the browser).
+
 ## GitHub automation for local GitHub chats (2026-12-10)
 
 Create PR, Auto-fix, @coder on a pull request, code review and GitHub-event Schedule tasks are back, for local GitHub
@@ -3953,10 +4194,51 @@ open"). Its permissions and events are in the steps under "The GitHub App".
 
 ## Voice mode: one chat at a time (desktop app, 2026-12-17)
 
-Double Shift anywhere on the computer opens the voice bubble (`desktop/voice.html`, `voice-overlay.js`), a line to xAI's
-realtime voice pinned to `grok-voice-3.0` (the Worker issues a short-lived secret, `src/coder-voice-live.mjs`; no key leaves
-the server). On by default; on a Mac the Accessibility prompt comes the first time double Shift is needed, after a short
-explanation in the bubble (`voice:accessAnswer`).
+The voice view (`desktop/voice.html`, `voice-overlay.js`) is the desktop app (2026-12-19): it opens when Go Farther starts and
+stays up (no voice key: double Shift, the fallback shortcut and Esc twice are gone); its ✕ at the top right quits the app
+(`voice:quit`). It holds a line to xAI's realtime voice pinned to `grok-voice-3.0` (the Worker issues a short-lived secret,
+`src/coder-voice-live.mjs`; no key leaves the server).
+
+- **Coder is a window inside it** (2026-12-19, `desktop/coder-window.js`, `coder-bar.html`): a frameless window, about 420×320
+  at the bottom right, with the app's own bar on top ("Coder", – □ ✕; the page is its own view under the bar, so its layout is
+  untouched). Its place and size are kept in `coder-window.json`. – hides it (Coder keeps working; the voice view shows Coder's
+  logo with a soft green glow); ✕ closes it (the window is destroyed and the chats' runners, terminals and servers stop, as
+  when quitting; the logo glows soft red). A click on the logo opens Coder where the logo is; the logo can be dragged first.
+  While Coder is off, the voice's tools that need it answer "Coder is off. Ask the person if they want it opened.", and
+  `open_coder` opens it after the person's yes. The tray or menu bar icon has Open Go Farther, Open Coder and Quit Go Farther.
+- **One sign-in for the whole app** (stage 2, 2026-12-19: "the sign in will be through the voice, not through Coder";
+  `desktop/account.js`, `voice-signin.js`, `voice-card.js`). Signed out, the voice view shows a dark card (Google, GitHub, or
+  an email and its 6-digit code) and nothing listens or connects; Coder's window isn't made. The main process does every step
+  with the Worker's own sign-in routes (`/api/auth/signin`, `verify`, `oauth/start?from=desktop` in the computer's browser and
+  back through `gofarther://signin?id=…`, `oauth/claim` with the secret kept in the main process, `refresh`, `logout`) and keeps
+  the session sealed with Electron `safeStorage` in `userData/account.bin` (memory only when the system can't encrypt; never
+  in the clear, never logged). Only the main process renews it. The voice's token (`/api/coder/voice/session`), its spoken
+  lines and samples, and the screen helper's model calls use this session directly, so the voice works while Coder is closed.
+  Coder's page gets the session through its preload (`gofartherDesktop.account`: `get`, `refresh`, `signOut`, `onChange`;
+  no renewal token), keeps it in memory only, and shows no sign-in of its own in the app (it waits; an older app without
+  the bridge still signs in on the page). Signing out anywhere signs out everywhere: Coder's window and work go, the card comes
+  back. After signing in the voice greets once ("Hi Chris, you're in. What are we working on today?"; the profile's name or the
+  provider's, which the Worker's session now carries as `user.name`) with one short spoken line (`/voice/tts`).
+- **The panels are little floating tabs** (stage 3, 2026-12-19; `desktop/voice-panels.js`, `voice-panels.css`; the owner's
+  rule: every option in the voice view is an icon in the left menu whose panel opens beside it as separate rounded tabs,
+  never a big window). The menu: the eye, Voice, Screen control, the update icon when there is one, then Profile. Pointing
+  shows a panel, a click keeps it, leaving closes it after a short grace, Esc closes it; a tab with › opens its own column or
+  box beside it (`S.sub`, then `S.sub2`, then the + list, `S.picker`), each placed by `fitPanel` beside the one before, level
+  with its open tab (`data-anchor`, moved by `data-dy`), flipped left or moved up to stay on the screen. Screen control's
+  panel: the Screen control switch (`data-screen`: the voice uses the screen; off and dimmed with App access None); Model (the
+  screen helper's, `voice:screenHelper` / `voice:setScreenHelper`: Grok 4.7, then Low, Medium, High, Extra high); App access
+  (None, Limited, Full as switches, one on; a change saved at once with `voice:computerSave`, then the voice's tools read
+  again; Limited's apps and Full's never-these apps as one row of real icons (`voice:computerIcon`), scrolled by the wheel,
+  ✕ to remove, + for the computer's apps (`voice:computerApps`, the open ones first, a search) or the system's picker
+  (`voice:computerPickApp`, `computer-apps.js` `pickAppOptions` / `appNameOfPath`)); Permissions (the Mac's Screen
+  Recording and Accessibility from `voice:computerSettings`, the microphone from the overlay's own; `voice:computerOpenSettings`
+  opens the system's pane). Profile's panel (`desktop/voice-profile.js`, with the app's own sign-in, so it works while Coder
+  is closed): the picture, name and email; Name (`voice:profileSetName`), Photo (`voice:profileSetPhoto`, made 256×256 JPEG
+  under 60 KB with `nativeImage` as the page's profile.js does; `voice:profileRemovePhoto`), Plan, Sign out (stage 2's
+  `account:signOut`). After a change Coder's page reads its profile again (the bridge's `profileReload`).
+- **Updates** (2026-12-19) are Go Farther's: an update icon in the voice view's menu, only while one is available,
+  downloading or ready; its panel has Download (Download from the website on an unsigned Mac), the percent, then Restart to
+  update (`voice:updateInstall`, `updater.js`). The page no longer gets an update bridge, so its update item stays hidden.
 
 - **One chat at a time** (owner's decisions, 2026-12-17). The voice talks in its *target*: the chat open on screen when the
   bubble opens, or "New chat". Everything said goes to that chat (`send_to_chat`), and only that chat's answers and approvals
@@ -4012,33 +4294,42 @@ explanation in the bubble (`voice:accessAnswer`).
   `makeTranscriptStore`), and on close only a short summary is added to past talks (`voice-past.json`) for the next
   connection. There is no page op `card` any more; a `local-save` with `note: true` (from an app not yet updated) writes
   nothing, and a `voicechat` event an earlier build saved is not shown.
-- **xAI features used:** `audio.input.transcription.keyterms` (chat titles, "Coder", folder and repo names; at most 100 of 50
-  characters), `turn_detection.idle_timeout_ms` (the one check-in), `replace` (pronunciation), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
+- **Keyterms** (2026-12-19, `voice-terms.js`): a short base list always first (Go Farther, Coder, chat, voice, Screen control
+  and common coding words), then the chat talked in and its folder, then terms learned per person and kept only on the
+  computer (`userData/voice-terms.json`, each with a count and last-used time): chat titles, folder and repo names, file names
+  of the open chat's folder (top level and recently changed files, at most 30), computer control's Limited apps and the apps
+  it opened, names/CamelCase/identifiers said in at least 2 of the person's lines, and corrections ("no, I said X", "not Y, X",
+  boosted). Ranked by `log2(1+count) + 3·0.5^(age in weeks) + boost`; titles and folders count once a day. Rebuilt on each
+  connection and chat switch (`voiceTerms` in `main.js`).
+- **The person's own words to Coder** (2026-12-19): with `send_to_chat` and `start_chat` the overlay passes what the person
+  said in that chat since the voice last sent to it (`personWords`, at most 2000 characters); `voice-tools.js` adds it under
+  the voice's message as "(The person's own words, as heard: …)" (`addPersonWords`; left out when it says the same). The
+  chat shows it folded under the voice's bubble ("Your words, as heard", `voiceHeardOf` in `coder.js`); Coder reads both.
+- **xAI features used:** `audio.input.transcription.keyterms` (see Keyterms above; at most 100 of 50
+  characters), `turn_detection.idle_timeout_ms: null` (xAI's idle check-in always off, 2026-12-20), `replace` (pronunciation), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
   otherwise our own summary of past talks), `force_message`. Approvals stay spoken, never shown.
 - **Talked over** (2026-12-18, the way OpenAI's Realtime API and Gemini Live do it; xAI's line is OpenAI-Realtime compatible).
   On `input_audio_buffer.speech_started` while the voice's answer is playing or waiting to play (`talkedOver` in
-  `voice-overlay.js`): the playback stops at once and its queue is cleared; `response.cancel` is sent if the answer is still
-  being made (between `response.created` and `response.done`); then `conversation.item.truncate` with the answer's `item_id`,
+  `voice-overlay.js`): the playback stops at once and its queue is cleared; `conversation.item.truncate` goes at once with the answer's `item_id`,
   `content_index` 0 and `audio_end_ms`, the ms of that item really played by the audio clock (less the output latency), not
-  the ms received (`makePlayhead`, `interruptMessages` in `voice-logic.js`). Later audio deltas of that item or that cancelled
+  the ms received (`makePlayhead`, `interruptMessages` in `voice-logic.js`). xAI's server VAD cancels an answer still being
+  made by itself on `speech_started` (live frames 2026-12-20: `response.done` "cancelled" 40 ms later, and our own cancel got
+  "Cancellation failed: no active response found"), so `response.cancel` (with its `response_id`) is only a fallback, sent
+  `CANCEL_WAIT_MS` (400 ms) later and only if that same answer is still between `response.created` and `response.done`. Later audio deltas of that item or that cancelled
   response are dropped. Its Transcript line is cut to about the share heard, ending in "…" (`cutTranscript`); if xAI sends
   `conversation.item.truncated` with the words, those are kept. Nothing extra is sent when nothing was playing or the item id
   isn't known. A `force_message` line ("<chat> needs you.") is never cancelled or cut (its response is the one xAI makes right
   after we send it, or an item of type `force_message`); its playback still stops when the person talks, as before. An
   `error` about cancelling or cutting is not shown to the person.
-- **The one check-in** (2026-12-18, owner's decision: Grok's built-in idle timer). The session's `turn_detection` carries
-  `idle_timeout_ms: 10000` (`IDLE_MS`) when a check-in may come; when it fires xAI sends `input_audio_buffer.timeout_triggered`
-  (its API reference: "the server commits a silent user turn and generates a proactive check-in") and the voice says one
-  short varied line ("Anything else?", "Still there?"; in the instructions). xAI re-arms the timer after every response, so
-  the app counts it (`makeIdle` in `voice-logic.js`): after the first it sends `session.update` with `idle_timeout_ms: null`,
-  and turns it on again when the person next talks. Off while Coder works on what the voice sent it (`send_to_chat`,
-  `start_chat`, `answer_approval`, `approve_plan` until the chat's report), while muted, and after a "needs you" line (that
-  line is the stretch's one prompt). As a fallback, a `speech_stopped` with no `speech_started` before it counts as the idle
-  event, and an answer nobody asked for (no `response.create` of ours, no force_message, no speech) while the timer is on is
-  taken as the check-in; a second one in the same quiet stretch is cancelled. The local hang-up follows: AI done, about 10 s
-  of quiet (the line waits up to `IDLE_MS + IDLE_GRACE_MS`), the check-in, then `AFTER_CHECKIN_MS` (7 s) of quiet and the
-  paid line closes; the bubble stays and talking reconnects (`makeLine`'s per-step `quiet`). While Coder works the quiet time
-  is `QUIET_MS` as before. "Always connected" still never hangs up.
+- **No nudges** (owner, 2026-12-20; replaces "the one check-in" of 2026-12-18). The voice talks only when the person spoke,
+  or when a Coder report or question arrives. Live test: "Sounds like you might've gone quiet. Need anything?" and the like
+  came 10 to 15 s after answers, each right after xAI's `input_audio_buffer.timeout_triggered`: the session had set
+  `turn_detection.idle_timeout_ms: 10000`, and on timeout xAI commits a silent user turn and generates a proactive check-in.
+  Now every connection sends `idle_timeout_ms: null` (`TURN_DETECTION` in `voice-logic.js`) and nothing turns it on; the
+  instructions say never to speak first or fill a silence and to wait quietly after answering. The overlay sends
+  `response.create` only for a tool's output and for a report to retell (the dead-line probe is a `session.update`), and
+  cancels (and never plays or keeps) any answer it did not ask for that no `speech_started` began, such as the silent turn
+  after an idle event that comes anyway (then `idle_timeout_ms: null` is said again). The line hangs up after `QUIET_MS`.
 - **Spoken progress** (2026-12-18, owner-approved). When the voice hands work over it says one short varied line first ("On
   it.", in the instructions). If Coder's turn is still running after 30 s, the app says a short line of what it is doing now,
   then every 30 s, at most 4 (`makeProgress`, `PROGRESS_*`). The line is built by the app from the chat's latest step
@@ -4056,6 +4347,110 @@ explanation in the bubble (`voice:accessAnswer`).
   limit is documented.
 - Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`, `voicecut-1218.test.mjs`, `voiceidle-1218.test.mjs`, `voiceprogress-1218.test.mjs`, `voicesay-1218.test.mjs`;
   `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`, `test/voiceretell-1217.test.mjs`. No test calls xAI.
+
+## Computer control: its rules and numbers (desktop app, 2026-12-19)
+
+ONLY THE VOICE USES THE SCREEN (owner, 2026-12-19: "Computer use (the screen) belongs to the voice only"). Coder's chats have
+no screen tools (the agent's `look`, `click`, `type`… and their "Coder wants to use Excel. Allow?" card are gone from
+`container/`), and `desktop/main.js` `computerForChat` refuses any step, answer or watch a chat's runner still asks for
+("Screen control is only for the voice."). The voice can give work to the chats. Its Screen control panel (voice-preload.js)
+reads and changes App access (`voice:computerSettings`, `voice:computerSave`: a patch, the page told to keep it with the
+account) and lists the computer's apps with their real icons (`voice:computerApps`, `voice:computerIcon`;
+`desktop/computer-apps.js`: the Mac's .app bundles in /Applications, /System/Applications, their Utilities and ~/Applications,
+or Windows' Start menu shortcuts; icons by Electron's `app.getFileIcon`, as data: URLs, kept). Only the voice overlay may ask.
+The "chats" below are the holders `computer-run.js` still takes (the voice, and named callers in the tests).
+
+The steps go through `desktop/computer-run.js` (the rules in `desktop/computer.js`, the system helpers `desktop/computer-mac.jxa`
+and `desktop/computer-win.ps1`, the voice's tools `desktop/computer-tools.js`). Tests: `desktop/test/computer-rules-1219.test.mjs`;
+on GitHub's real Mac and Windows: the test buttons' suite "rules" (`desktop/test/computer-rules-live.mjs`).
+
+- Computer control holder idle: a chat or the voice that does nothing on the computer for 2 minutes (`IDLE_MS`) lets the next
+  in line go, by a timer. The mouse move that hands the line over is not taken as the person taking over.
+- Computer control waiting in line: at most 10 minutes (`WAIT_MS`), then that step is not done.
+- Computer control countdown: 3 seconds (`RISKY_PAUSE_MS`) with a Stop before a step that sends or deletes: the model marks it,
+  a button named Send, Delete and the like, a key press of Return, cmd+Return or ctrl+Return in an app that isn't a terminal,
+  or a typed text ending with a newline. After the countdown the app there is looked at again; if it changed, or may no longer
+  be used, nothing is sent ("The app in front changed during the countdown; nothing was sent.").
+- Computer control stop: Esc pressed twice within 0.8 s (`ESC_GAP_MS`) or the tag's Stop. After a stop nobody gets
+  the computer, the chats waiting in line included, until the person says to go on: a new message in a chat, Resume on the tag,
+  or speaking to the voice again.
+- Computer control typing: at most 4,000 characters a step (`TYPE_MAX`), by paste. A stop or the person's hand on the mouse
+  just before the paste stops it; a paste already under way can't be taken back.
+- Computer control look: waits at most 30 seconds for the screen to change (`WAIT_MAX_S`).
+- Computer control buttons list: at most 300 elements (`list_elements`).
+- Computer control system helper: 15 seconds a step (`STEP_MS` in `desktop/computer-native.js`), then the step fails.
+- Computer control terminals (Terminal, PowerShell, Windows Terminal, WSL, bash, Shortcuts and the rest, `SHELL_APPS`): each
+  typed text or key press is asked about. An Allow given to a question about opening or clicking in one never covers a typed
+  text; the app remembers which step asked. Windows Explorer (the Run box, the address bar), Search and Start ask the same for
+  typed text (`TYPE_ASK_APPS`). The Windows key isn't pressed on Windows, nor cmd+space on a Mac. An editor's built-in
+  terminal (VS Code's) can't be told apart from the editor and is not covered.
+- Computer control names: the Limited list and the answers match an app's own names, never its window's title; the blocked
+  list matches the title too. `open_app` takes an installed app's name only: no path, file ending (.bat, .ps1, .app,
+  .command…), web address or scheme.
+- Computer control on a Mac: a point on the menu bar, the Dock or a menu bar icon is that part, not the app behind it, and
+  asks first even on Full (`SYSTEM_PARTS`); blocked apps' windows are covered on every layer.
+- Computer control frames: when the window list can't be read, no frame goes out (blocked apps couldn't be covered).
+- Computer control bringing an app back: when Go Farther is in front, a typed step brings back the running app a step last
+  acted in (by its pid; checked again first), never opens an app by a name; cleared when the turn ends.
+- Computer control and the voice: `allow_app` and `resume_computer` count only when the person spoke after the question or the
+  pause. The overlay sends `heardAt` (when it last heard the person finish speaking, ms on this computer's clock) with each
+  `voice:tool` call; main.js hands it to `makeVoiceComputer` as `personSpokeAt`. The voice's stop ends when the person speaks
+  to it again, or with Resume on the tag.
+
+## The voice's screen helper (desktop app, 2026-12-19)
+
+The voice (Grok Voice) doesn't see the screen. For a task on the screen it calls `do_on_screen(task)`, and
+`desktop/screen-agent.js` runs a helper agent in the app's main process on Grok 4.7, which takes pictures:
+
+- Its steps (look, list_elements, click, double_click, right_click, type, key, scroll, drag, open_app, wait) go through the same
+  `makeComputer` controller as the voice's own tools, as the caller `"voice"`: App access, the blocked apps, the terminal rule,
+  the countdown, the mouse pause, Esc twice and the tag apply unchanged. Each look's frame goes to the model as an image (the two
+  newest are kept in its talk). It ends with `finish(summary)`, or stops to `ask_person(question)`.
+- Its model calls go to the Worker's local route, `POST /api/coder/model`, with the page's sign-in (the voice bridge's `auth`
+  ask, `authPair()` in `public/coder.js`) and the desktop credential (`local.js`), as the pseudo chat `voice-screen`
+  (`VOICE_SCREEN_CHAT` in `src/coder-local.mjs`: it skips only the chat-record check; the model list, the day's count and the
+  rest stay). `reasoning.effort` is the setting's effort.
+- Limits: 40 steps (`STEP_MAX`) and 10 minutes of its own running time (`TIME_MAX_MS`); then it stops and says so. One task at
+  a time. `stop_screen_task` (or quitting the app, or computer control set to None) stops it, cutting off a model call.
+- Stops for the person: an "Allow?" (it returns `{ needs: "allow", app, question }`; the voice asks out loud, the answer goes
+  through `allow_app` with the `heardAt` proof, then `continue_screen_task` does the same step again), its own question
+  (`continue_screen_task({ answer })`, counted only when the person spoke after it), or the person taking the mouse
+  (`resume_computer`, then `continue_screen_task`).
+- Its news reaches the voice through `toVoice("voice:report", …)` as reports of kind `"screen"` (`screen`: progress, needs,
+  done, failed, stopped, limit; progress at most every 12 s); `voice-logic.js` `retell` turns them into the voice's
+  instructions. Coder's own reports are unchanged.
+- Its setting, `{ model: "grok-4.7", effort: "medium" }` by default (efforts low, medium, high, xhigh), is kept in
+  `screen-helper.json` in the app's data folder, read and saved by the voice window only (`voice:screenHelper`,
+  `voice:setScreenHelper`; `voiceApp.screenHelper()` / `setScreenHelper()` in `voice-preload.js`), for the Model tab of Screen
+  control's panel (not built yet).
+- Tests: `desktop/test/screen-agent-1219.test.mjs` (fakes for the model and the system helper; any real fetch fails),
+  `test/voice-screen-1219.test.mjs` (the Worker's side).
+
+## Deleting all local data (desktop app, 2026-12-19)
+
+Settings, General ends with "Delete all Go Farther data on this computer" (desktop app only; `wipeSetHTML` / `wipeAsk` in
+`public/coder.js`). It copies the reference CLI's `purge --all`: that deletes, on this computer only, transcripts and auto
+memory (`projects/`), the per-session `tasks/`, `debug/` and `file-history/`, the prompt history and the projects' entries in
+its config (trust, history, MCP servers); it keeps the login, the user's settings file, instructions, skills, plugins,
+subagent memory and everything in the projects, and lists what it could not delete instead of reporting success.
+
+- The page: a box with the owner's words, a "Type DELETE to confirm" field and a red Delete that is on only when the field is
+  exactly `DELETE`. It calls `gofartherDesktop.wipe.run({ confirm })` (`desktop/preload.js`, only on the app's own addresses).
+- The app: `ipcMain.handle("wipe:run", allowed(...))` in `desktop/main.js` (the same guard as every app-only call) checks the
+  word again, writes `wipe-pending.json` in userData, then relaunches. At the next start, before any store, chat, task or
+  window exists (and only in the instance that holds the single-instance lock), `desktop/wipe.js` `runPending` deletes and
+  removes the note; once ready a dialog says what was deleted and lists what wasn't.
+- Deleted: in userData `local-folders.json`, `local-repos.json`, `local-worktrees.json`, `local-envs.json`,
+  `scheduled-tasks.json`, `keep-awake.json`, `computer.json`, `screen-helper.json`, `voice.json`, `voice-transcript.json`,
+  `voice-past.json`, `voice-picks.json`, `voice-terms.json`, `sent-files.json`, `coder-window.json`, the activity log
+  (`activity.json`, `activity.jsonl` or `activity/`) and `logs/` (and a Mac's `~/Library/Logs/Go Farther`); in `~/.coder`
+  `projects/` (memory, checkpoints, plans, tasks, background output, git data), `debug/` and `scheduled-tasks/`.
+- Kept: `account.bin`, `desktop-install.json` and the browser storage (the sign-in), `agent/`, `remote.json` and the launcher
+  files (Remote Control and the phone helper keep their own switches), `whats-new.json`; in `~/.coder` CODER.md, settings.json,
+  rules, skills, commands, agents, workflows, output-styles, plugins, mcp-auth.json, agent-memory, hook-worktrees, and the
+  project folders `chats/`, `repos/` and `worktrees/`; a project's own `.coder/` and CODER.md are never looked at.
+- Nothing is deleted through a link: a linked item (or a linked `~/.coder`) is left and listed to delete by hand.
+- Tests: `desktop/test/wipe-1219.test.mjs` (temp userData and home), `test/wipe-1219.test.mjs` (the page).
 
 ## Voice dictation (Workers AI)
 
@@ -4092,6 +4487,7 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `CODER_GITHUB_APP_PRIVATE_KEY` | acting as the GitHub App (required) |
 | `CODER_TEST_TOKEN_SEED` | optional (2026-12-18): the test copies' token key is made from it instead of the client secret |
 | `CODER_TEST_XAI_API_KEY` | optional (2026-12-18): the test copies' Grok key instead of the live one |
+| `AGENT_SIGNING_KEY` | optional (2026-12-19): signs the agent's code for installed apps; without it the code goes out unsigned, with a warning (see "Signed agent updates") |
 
 The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
 (a tag named main does not pass), and the Worker and its keys are sent with the
@@ -4115,6 +4511,41 @@ summary) so it gets fixed. More than 10 failed files is a real break: nothing
 is run again. A test file that runs for more than 6 minutes is stopped and
 counts as failed (it used to hold the whole run). The tests' screenshots go to a temp folder; only
 `UPDATE_SCREENS=1` writes them into `docs/screens` (`test/shots.mjs`).
+
+## Signed agent updates (2026-12-19)
+
+Each deploy also sends the agent's code to installed desktop apps (`make-agent-bundle.mjs` makes it,
+`desktop/agent-ota.js` installs it). Like Claude Code's releases, it is signed: the deploy signs the manifest (the
+bundle's version, file name, SHA-256 and size; `desktop/agent-signing-key.js` has the exact text) with an Ed25519
+private key that exists only as the GitHub secret `AGENT_SIGNING_KEY`. The app carries the matching public key in
+`desktop/agent-signing-key.js` and checks the signature before it downloads or saves anything. No signature or a wrong
+one: the update is refused, the agent already on the computer keeps running, and the app logs one line ("Coder: refused
+an agent update from the site ..."). A version installed before the app had the key is not run once it has it; the
+packed copy runs until a signed update is installed.
+
+Until the key is made, `AGENT_PUBLIC_KEY` is empty and updates work as before (hash and size only), and the deploy makes
+the bundle unsigned with a warning instead of failing. Once the public key is in the app, a deploy whose secret doesn't
+match it stops with an error (those apps would refuse the update).
+
+**Making the key (the owner, once).** The **make signing key** button (`.github/workflows/make-signing-key.yml`) makes
+the key pair inside the run and saves the private half straight into the secret; only the public half is shown. Nobody
+sees the private half, and it is never a download: this repository is public, and a public repository's run downloads
+can be fetched by anyone signed in to GitHub. GitHub's own token for a run can't save secrets, so the run uses a
+short-lived token you make for it:
+
+1. On GitHub: your picture, **Settings**, **Developer settings**, **Personal access tokens**, **Fine-grained tokens**,
+   **Generate new token**. Name: "signing key". Expiration: tomorrow. Repository access: **Only select repositories**,
+   this repository. Permissions: **Secrets**, **Read and write**. Generate, and copy it.
+2. In this repository: **Settings**, **Secrets and variables**, **Actions**, **New repository secret**. Name
+   `AGENT_KEY_WRITER`, paste the token, save.
+3. **Actions**, **make signing key**, **Run workflow** (leave the box empty).
+4. Open the finished run. Its summary shows the public key: copy it and send it to Claude, who puts it into
+   `desktop/agent-signing-key.js`. From the next deploy on, the agent's code is signed.
+5. Delete the secret `AGENT_KEY_WRITER`, and the token itself (step 1's page).
+6. The next desktop build carries the key. Apps from before it keep installing updates the old way until they update.
+
+The run refuses to replace a key that is already there unless its box says REPLACE (apps with the old public key would
+refuse every update until they get the new one). Tests: `desktop/test/agent-signing.test.mjs` (SIG1-SIG9).
 
 ## Desktop downloads (2026-12-10)
 
@@ -4162,6 +4593,34 @@ Each provider's own "callback URL" is Supabase's: `https://<project>.supabase.co
 Who may use Coder is still `CODER_USERS`: any account can sign in, but only those emails can use Coder.
 The desktop app opens the provider in the computer's browser and comes back through `gofarther://signin` (a new desktop
 build is needed for that link to open the app).
+
+## Two-factor authentication (2026-12-19)
+
+Optional, with an authenticator app (TOTP) only: no text messages, no passkeys, no recovery codes. Supabase Auth's own MFA
+does the codes; only the Worker talks to Supabase (`src/coder-twofactor.mjs`, the checks in `src/coder-auth.mjs`).
+
+- **Supabase setting:** TOTP ("App Authenticator") MFA is on by default in every Supabase project. Check it is not turned off:
+  Supabase dashboard → Authentication → **Multi-Factor** → **TOTP (App Authenticator)** must be **Enabled** (a setting of
+  "Verification Disabled" switches off the challenge and verify steps, and nobody with two-factor could sign in). Supabase limits
+  MFA challenges and verifications to 15 a minute per address (Authentication → Rate Limits); the Worker also allows 5 code checks
+  per account per 15 minutes (`coder/mfa-tries/` in the bucket).
+- **Routes** (`/api/auth/mfa/*`, POST, with the session and the Worker's proof): `status` ({ on, needed }), `enroll` (Supabase's
+  QR code as an SVG picture, and the key), `enable` (the first code), `verify` (the sign-in step; with `trust.key` it also hands
+  back a 30-day trust), `trust` (a trusted computer's pass for this session), `off` (a current code first, then the factor is
+  removed with the aal2 session). Turning it on makes Supabase sign the account out of its other sessions.
+- **Enforcement:** `authUser` reads the account's factors from Supabase's `/user` answer and the token's `aal` claim. With a
+  verified factor, a session that is not `aal2` and has no valid pass gets `{ mfa: true }`, and every signed-in route (all of
+  `/api/coder/*`, the desktop credential, the voice's token, Remote Control, the local runner's model, git and pages routes)
+  answers 401 `{ error: "Two-factor code needed.", mfa: true }`. The desktop app turns that into the card's code step; the
+  website into its own code step.
+- **Trust this computer for 30 days:** the computer makes its own ECDSA P-256 key pair (desktop: `device.bin` next to
+  `account.bin`, sealed with safeStorage, kept after signing out; website: a non-extractable WebCrypto key in IndexedDB). After a
+  right code with the switch on, the Worker returns a trust signed with the proof key: { account, factor, SHA-256 of the public
+  key, until }. At a later sign-in the computer signs `go-farther-trust-v1\n<session id>\n<account>\n<time>` with its private
+  key; the Worker checks the trust, the key's hash, the signature and that the time is within 5 minutes, and gives a pass for that
+  one session (sent after the proof, `<proof>.<pass>`). A stolen session token is useless on another machine: it has no pass,
+  and without the private key no pass can be made; a pass only works for its own session; turning two-factor off and on makes a
+  new factor, which ends every old trust and pass. Without safeStorage the desktop app keeps no trust.
 
 ## The Permissions page (2026-12-15)
 

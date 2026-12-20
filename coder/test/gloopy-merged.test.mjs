@@ -95,7 +95,8 @@ test("GM3 Gloopy's turn on the machine: its own instructions, tools and settings
   assert.doesNotMatch(line, /[{ ]rules: Array\.isArray/, "the browser rules never go in as Coder's permission rules");
   // Given last, so they win for Gloopy; a Coder turn gets {} (its own options as before).
   // (After the saved chat's pictures are put back, in Coder's chats: picsIn, 2026-11-14; Gloopy's has none.)
-  assert.match(server, /\n      picsIn\(Array\.isArray\(body\.messages\) \? body\.messages : \[\], picsTo\)\.then\(\(msgsIn\) => runCoder\(turnDeps, \{ (?:earlier: earlierBox, )?notices, [^\n]*, \.\.\.gloopyOpts \}\)\)\n/);
+  // (2026-12-19: the security review's baseline, secBaseP, is awaited beside the pictures.)
+  assert.match(server, /\n      (?:Promise\.all\(\[)?picsIn\(Array\.isArray\(body\.messages\) \? body\.messages : \[\], picsTo\)(?:, secBaseP\]\))?\.then\(\((?:msgsIn|\[msgsIn\])\) => runCoder\(turnDeps, \{ (?:earlier: earlierBox, )?notices, [^\n]*, \.\.\.gloopyOpts \}\)\)\n/);
   // Gloopy's notes are backed up before the end is handed out, and what its turn left waiting is kept before it is over.
   assert.match(server, /\.then\(async \(r\) => \{ const memory = memOn \? await readMemory\(memFile\) : undefined; const memoryFiles = gloopy \|\| !memOn \? undefined : await readMemoryFiles\(memDir\); if \(gloopy\) await Promise\.race\(\[backupGloopy\(\)/);
   assert.match(server, /\{ const r = t\.result; if \(gloopy && r && \(r\.approvalRequest \|\| r\.signinRequest \|\| r\.cardRequest \|\| r\.keyRequest\)\) pending\.set\(project, [^\n]*\n\s+if \(t\.writes\) t\.writes\.check = null;\n\s+t\.ended = Date\.now\(\);\n\s+t\.running = false;/);
@@ -117,7 +118,8 @@ test("GM4 one page, two views (Coder's and Gloopy's): the mode and connectors ch
     assert.match(ui, new RegExp("window\\.addEventListener\\('" + ev + "', \\(\\) => \\{ " + shown + " " + fn + "\\(\\); \\}\\);"), ev);
   }
   // (Settings: Gloopy's own in Gloopy's tab, Coder's in Coder's: owner, 2026-11-13, "fix 2".)
-  assert.match(ui, new RegExp("window\\.addEventListener\\('gf:settings', \\(\\) => \\{ " + shown + " \\{ if \\(GLOOPY\\) showGloopySettings\\(\\); else showProfile\\(\\); \\} \\}\\);"), "gf:settings");
+  // (changed 2026-12-19: in the desktop app Settings opens on General; Profile is the voice view's.)
+  assert.match(ui, new RegExp("window\\.addEventListener\\('gf:settings', \\(\\) => \\{ " + shown + " \\{ if \\(GLOOPY\\) showGloopySettings\\(\\); else if \\(DESKTOP_VOICE\\) showSettings\\(\\); else showProfile\\(\\); \\} \\}\\);"), "gf:settings");
   assert.match(ui, /if \(back && !GLOOPY\) \{ history\.replaceState/, "a connector's sign-in comes back to Coder's view");
   // Gloopy's Worker still makes /compact's summary itself (Coder's runs on its machine, as a turn).
   assert.match(ui, /if \(r\.data\.compacted \|\| r\.data\.handled\) \{ S\.project = r\.data\.project;/);

@@ -124,6 +124,10 @@ async function site(browser, W = 1280, H = 800, { projects = null, events = null
         "GET /api/coder/settings": { prefs: store.prefs },
         "GET /api/coder/connectors": { connectors: [] },
       };
+      // (Another local chat opened from the page, CM-P1's link: its own record, so opening it raises nothing after the test's
+      // last check. 2026-12-19: that later error came before the check once the list's request changed its timing.)
+      const other = m === "GET" && !API[m + " " + u.pathname] && /^\/api\/coder\/projects\/(local-[\w-]+)$/.exec(u.pathname);
+      if (other) return j({ project: { ...LOCALP, id: other[1], title: other[1] }, events: [], messages: [], queue: [] });
       return j(API[m + " " + u.pathname] || {});
     }
     const file = join(PUB, u.pathname === "/" || !/\.\w+$/.test(u.pathname) ? "index.html" : u.pathname);

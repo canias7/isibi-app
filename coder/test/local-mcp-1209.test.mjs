@@ -470,7 +470,9 @@ test("LM9 the page's words: no transport names shown, .coder paths, the /mcp lin
 test("LM10 plain words: Ask / Always allow / Never on every connector's tools; a command connector's failure without stdio or the sandbox", () => {
   const js = readFileSync(join(PUB, "coder.js"), "utf8");
   assert.match(js, /const PERM_WORDS = \{ allow: 'Always allow', ask: 'Ask', block: 'Never' \};/);
-  assert.doesNotMatch(js, /'Needs approval'|'Blocked'/);
+  // (Settings › Activity's results and filters, 2026-12-19, say what happened to a step, "Blocked", not a connector's setting.)
+  const words = js.split("\n").filter((l) => !/^  const ACT_(RES|FILTERS) = /.test(l)).join("\n");
+  assert.doesNotMatch(words, /'Needs approval'|'Blocked'/);
   for (const e of ["the stdio server x was not started: Coder's admin sandbox is not running", "the stdio server x was not started: this chat's machine can't start it", "the stdio server x could not be reached: spawn ENOENT"]) {
     const t = L.startError(e);
     assert.match(t, /^This computer's connector failed to start: /);

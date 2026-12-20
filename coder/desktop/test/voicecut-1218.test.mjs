@@ -25,16 +25,16 @@ test("VCUT-1 the playhead counts what was played of each answer by the audio clo
   h.clear(); assert.equal(h.sentMs("i1"), 0);
 });
 
-test("VCUT-2 the messages: cancel first and only while generating, then truncate with the item and the ms heard; nothing when idle, unknown or a force_message line", () => {
+test("VCUT-2 the messages: truncate with the item and the ms heard, never a cancel (xAI's VAD cancels; ours is a later fallback); nothing when idle, unknown or a force_message line", () => {
   assert.deepEqual(L.interruptMessages({ cut: [{ item: "i1", heardMs: 1500 }], generating: true }), [
-    { type: "response.cancel" },
     { type: "conversation.item.truncate", item_id: "i1", content_index: 0, audio_end_ms: 1500 },
-  ]);
-  assert.deepEqual(L.interruptMessages({ cut: [{ item: "i1", heardMs: 1500.4 }], generating: false }), [{ type: "conversation.item.truncate", item_id: "i1", content_index: 0, audio_end_ms: 1500 }]);
-  assert.deepEqual(L.interruptMessages({ cut: [], generating: true }), [], "nothing was playing: nothing extra");
-  assert.deepEqual(L.interruptMessages({ cut: [{ item: "", heardMs: 10 }], generating: true }), [], "no item id: nothing extra");
-  assert.deepEqual(L.interruptMessages({ cut: [{ item: "f1", heardMs: 300, forced: true }], generating: true }), [], "a force_message line is never cut");
+  ], "no response.cancel in the immediate messages (live test 2026-12-20: 'Cancellation failed: no active response found')");
+  assert.deepEqual(L.interruptMessages({ cut: [{ item: "i1", heardMs: 1500.4 }] }), [{ type: "conversation.item.truncate", item_id: "i1", content_index: 0, audio_end_ms: 1500 }]);
+  assert.deepEqual(L.interruptMessages({ cut: [] }), [], "nothing was playing: nothing extra");
+  assert.deepEqual(L.interruptMessages({ cut: [{ item: "", heardMs: 10 }] }), [], "no item id: nothing extra");
+  assert.deepEqual(L.interruptMessages({ cut: [{ item: "f1", heardMs: 300, forced: true }] }), [], "a force_message line is never cut");
   assert.deepEqual(L.interruptMessages(), []);
+  assert.ok(L.CANCEL_WAIT_MS >= 200 && L.CANCEL_WAIT_MS <= 1000);
 });
 
 test("VCUT-3 the Transcript line is cut to about the share heard, with a trailing … and no code marks", () => {
@@ -113,9 +113,8 @@ test("VCUT-ov the overlay: talked over mid-answer sends cancel then truncate wit
     n = await mark();
     await p.evaluate(() => window.__ev({ type: "input_audio_buffer.speech_started" }));
     assert.deepEqual(await after(n), [
-      { type: "response.cancel" },
       { type: "conversation.item.truncate", item_id: "i1", content_index: 0, audio_end_ms: 1500 },
-    ], "cancel first, then truncate with the item and the ms played");
+    ], "truncate at once with the item and the ms played; no cancel yet (xAI's VAD cancels it itself)");
     // Late audio of the cancelled answer is dropped.
     const before = await p.evaluate(() => window.__log.sources);
     await p.evaluate(() => { window.__delta("i1", "r1"); window.__delta("i1x", "r1"); });
@@ -129,10 +128,14 @@ test("VCUT-ov the overlay: talked over mid-answer sends cancel then truncate wit
     let hist = await p.evaluate(() => window.VoiceOverlay.S.history.filter((h) => h.who === "ai").map((h) => h.text));
     assert.deepEqual(hist, ["one two three\u2026"], "the transcript is cut");
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.note), "", "a cancel xAI didn't need isn't shown as a problem");
+    // (xAI's VAD ended that answer itself: our fallback cancel never follows.)
+    await new Promise((r) => setTimeout(r, L.CANCEL_WAIT_MS + 150));
+    assert.ok(!(await after(n)).some((m) => m.type === "response.cancel"), "no response.cancel once the answer is done");
 
     // A finished answer still playing (its line already kept): only truncate, no cancel; the kept line is cut.
     await p.evaluate(() => {
       window.__ctx.currentTime = 10;
+      window.VoiceOverlay.S.asked++; // (an answer the app asked for: one nobody asked for is cancelled since 2026-12-20)
       window.__ev({ type: "response.created", response: { id: "r2" } });
       window.__delta("i2", "r2"); window.__delta("i2", "r2");
       window.__ev({ type: "response.output_audio_transcript.done", item_id: "i2", transcript: "Alpha beta gamma delta." });
@@ -150,7 +153,7 @@ test("VCUT-ov the overlay: talked over mid-answer sends cancel then truncate wit
     assert.equal(hist[1], "Alpha beta\u2026", "xAI's own cut words, ending with … (live test 2026-12-18)");
 
     // Audio with no item id: nothing extra (the playback still stops).
-    await p.evaluate(() => { window.__ctx.currentTime = 20; window.__ev({ type: "response.created", response: { id: "r3" } }); window.__ev({ type: "response.output_audio.delta", delta: window.__sec }); window.__ev({ type: "response.done", response: { id: "r3" } }); window.__ctx.currentTime = 20.3; });
+    await p.evaluate(() => { window.__ctx.currentTime = 20; window.VoiceOverlay.S.asked++; window.__ev({ type: "response.created", response: { id: "r3" } }); window.__ev({ type: "response.output_audio.delta", delta: window.__sec }); window.__ev({ type: "response.done", response: { id: "r3" } }); window.__ctx.currentTime = 20.3; });
     n = await mark();
     await p.evaluate(() => window.__ev({ type: "input_audio_buffer.speech_started" }));
     assert.deepEqual(await after(n), [], "no item id: nothing extra");
@@ -164,7 +167,7 @@ test("VCUT-ov the overlay: talked over mid-answer sends cancel then truncate wit
     hist = await p.evaluate(() => window.VoiceOverlay.S.history.filter((h) => h.who === "ai").map((h) => h.text));
     assert.ok(hist.includes("Login bug fix needs you."));
     const s0 = await p.evaluate(() => window.__log.sources);
-    await p.evaluate(() => { window.__ev({ type: "response.created", response: { id: "r4" } }); window.__delta("i4", "r4"); });
+    await p.evaluate(() => { window.VoiceOverlay.S.asked++; window.__ev({ type: "response.created", response: { id: "r4" } }); window.__delta("i4", "r4"); });
     assert.equal(await p.evaluate(() => window.__log.sources), s0 + 1, "a new answer's audio plays");
   } finally { await b.close(); }
 });

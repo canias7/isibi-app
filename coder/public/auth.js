@@ -12,12 +12,17 @@ const SESSION_KEY = 'gf_session_v1';
 const AGAIN_KEY = 'gf_signin_again';
 
 const Auth = (() => {
+  // IN THE DESKTOP APP, ONE SIGN-IN FOR THE WHOLE APP (stage 2, 2026-12-19: "the sign in will be through the voice, not through
+  // Coder"): the app signs in from its voice view and hands this page the same session (desktop/preload.js `account`). Here
+  // the page keeps it in memory only, never in this browser's storage, asks the app for a renewal (only the app renews), and
+  // signs out through the app, which signs out everywhere. An older app without it: the page signs in itself, as before.
+  const DESK = (typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.account) || null;
   let session = null; // { access_token, refresh_token, expires_at (ms), user: { id, email }, proof }
   let ticket = '';    // from the code being sent, for the code step (15 minutes)
 
   const usable = (s) => (s && typeof s.access_token === 'string' && s.access_token && typeof s.proof === 'string' && s.proof ? s : null);
-  function load() { try { session = usable(JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')); } catch (e) { session = null; } return session; }
-  function save(s) { session = usable(s); try { if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session)); else localStorage.removeItem(SESSION_KEY); } catch (e) {} }
+  function load() { if (DESK) return session; try { session = usable(JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')); } catch (e) { session = null; } return session; }
+  function save(s) { session = usable(s); if (DESK) return; try { if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session)); else localStorage.removeItem(SESSION_KEY); } catch (e) {} }
 
   async function post(action, body, token, proof) {
     let r;
@@ -25,19 +30,138 @@ const Auth = (() => {
       r = await fetch('/api/auth/' + action, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(proof ? { 'x-coder-proof': proof } : {}) }, body: JSON.stringify(body || {}) });
     } catch (e) { throw new Error('Sign-in could not be reached. Check your connection.'); }
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { const err = new Error(d.error || 'Something went wrong'); err.ended = !!d.ended; err.restart = !!d.restart; throw err; }
+    if (!r.ok) { const t = typeof d.error === 'string' ? d.error : ''; const err = new Error(plainSigninError(t) || t || 'Something went wrong'); err.ended = !!d.ended; err.restart = !!d.restart; err.status = r.status; throw err; }
     return d;
   }
 
-  /** A code is emailed (a new email's first code also makes its account); the ticket is kept for the code step. */
-  async function sendCode(email) { const d = await post('signin', { email }); ticket = d.ticket || ''; return d; }
+  /** The email as it is sent: trimmed and lower case, or "" when it isn't one. The same rule, letter for letter, as the
+   *  Worker's (coder/src/coder-email.mjs) and the desktop card's (coder/desktop/voice-signin.js), 2026-12-19. */
+  // EMAIL-RULE-START
+  function cleanEmail(s) {
+    const e = String(s == null ? "" : s).trim().toLowerCase();
+    if (!e || e.length > 254) return "";
+    const at = e.lastIndexOf("@");
+    if (at < 1 || at > 64) return "";
+    const atom = "[\\p{L}\\p{M}0-9!#$%&'*+/=?^_`{|}~-]+", label = "[\\p{L}\\p{M}0-9](?:[\\p{L}\\p{M}0-9-]{0,61}[\\p{L}\\p{M}0-9])?";
+    const rule = new RegExp("^" + atom + "(?:\\." + atom + ")*@(?:" + label + "\\.)+\\p{L}{2,24}$", "u");
+    return rule.test(e) ? e : "";
+  }
+  // EMAIL-RULE-END
+  /** Supabase's sign-in errors in plain words, "" for anything else. The same function, letter for letter, as the Worker's
+   *  (coder/src/coder-signin-words.mjs) and the desktop card's (coder/desktop/voice-signin.js), 2026-12-20: the Worker
+   *  already says them plainly; this is the website's safety net for an answer from an older Worker. */
+  // SIGNIN-WORDS-START
+  function plainSigninError(raw) {
+    const s = String(raw == null ? "" : raw).toLowerCase().replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    const secs = /request this after (\d+) seconds?/.exec(s);
+    if (secs) { const n = Math.max(1, Number(secs[1])); return "Wait " + n + (n === 1 ? " second" : " seconds") + ", then send a new code."; }
+    if (/totp|mfa_verification_failed|mfa_challenge_expired|mfa_factor_not_found/.test(s)) return "That code didn't work. Enter the newest code from your authenticator app.";
+    if (/session_not_found|session from session_id|refresh token not found|invalid refresh token|invalid jwt|bad_jwt/.test(s)) return "Sign in again.";
+    if (/otp_expired|token has expired|expired or is invalid|invalid or has expired|invalid otp|invalid token|token not found|user not found|invalid login|otp has expired/.test(s)) return "That code isn't right. Check it, or send a new one.";
+    if (/rate limit|rate_limit|too many requests|over_request|over_email_send|over_sms_send/.test(s)) return "Too many codes right now. Wait a few minutes, then try again.";
+    if (/email_not_confirmed|email not confirmed/.test(s)) return "This email isn't confirmed yet. Send a new code and enter it.";
+    if (/email_address_invalid|unable to validate email|email address .*is invalid|invalid format/.test(s)) return "Enter a valid email.";
+    if (/user_banned|user is banned/.test(s)) return "This account can't sign in.";
+    if (/signup_disabled|otp_disabled|signups not allowed|email_provider_disabled|email logins are disabled|email_address_not_authorized|address not authorized/.test(s)) return "Sign-in by email isn't open to this address.";
+    if (/error sending|smtp|unexpected_failure/.test(s)) return "The code could not be sent. Try again in a minute.";
+    return "";
+  }
+  // SIGNIN-WORDS-END
+  /** A code is emailed (a new email's first code also makes its account); the ticket is kept for the code step. A broken
+   *  address ("a@b..com") is refused here, before anything is sent. */
+  async function sendCode(email) {
+    const e = cleanEmail(email);
+    if (!e) { const err = new Error('Enter a valid email.'); err.status = 400; throw err; }
+    const d = await post('signin', { email: e }); ticket = d.ticket || ''; return d;
+  }
   /** The emailed code, with the ticket → signed in, with the proof. */
   async function verifyCode(email, code, type) {
     const d = await post('verify', { email, code, type, ticket });
     save({ ...d.session, proof: d.proof });
     if (!session) throw new Error('Sign-in did not finish. Try again.');
     ticket = '';
+    await arrived();
     return session;
+  }
+
+  // TWO-FACTOR (2026-12-19; coder/src/coder-twofactor.mjs): an account with an authenticator app turned on is kept with `mfa`
+  // after the email code or Google / GitHub, until its six digits are entered; until then the page shows the code step, not
+  // Coder. TRUST THIS COMPUTER FOR 30 DAYS: this browser's own key pair (ECDSA P-256), its private key made non-extractable and
+  // kept in IndexedDB, so no script can read it out; only the public key is sent. The Worker's trust (kept in localStorage)
+  // names that key, and at a later sign-in this browser signs the new session with it to get a pass for that session.
+  const TRUST_KEY = 'gf_trust_v1';
+  const subtle = (typeof crypto !== 'undefined' && crypto.subtle) || null;
+  function idb(mode, fn) {
+    return new Promise((ok, no) => {
+      if (typeof indexedDB === 'undefined') return no(new Error('no IndexedDB'));
+      const r = indexedDB.open('gf-device', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('keys');
+      r.onerror = () => no(r.error);
+      r.onsuccess = () => { const tx = r.result.transaction('keys', mode); const q = fn(tx.objectStore('keys')); tx.oncomplete = () => ok(q && q.result); tx.onerror = () => no(tx.error); };
+    });
+  }
+  /** This browser's key: { priv (a CryptoKey that can't be read out), pub (SPKI, base64url) }, made once; null when it can't. */
+  async function deviceKey() {
+    if (!subtle) return null;
+    try {
+      const had = await idb('readonly', (st) => st.get('k'));
+      if (had && had.priv && had.pub) return had;
+      const k = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+      const d = { priv: k.privateKey, pub: b64(await subtle.exportKey('spki', k.publicKey)) };
+      await idb('readwrite', (st) => st.put(d, 'k'));
+      return d;
+    } catch (e) { return null; }
+  }
+  const trusts = () => { try { return JSON.parse(localStorage.getItem(TRUST_KEY) || '{}') || {}; } catch (e) { return {}; } };
+  function keepTrust(uid, t) { try { const all = trusts(); if (t) all[uid] = t; else delete all[uid]; localStorage.setItem(TRUST_KEY, JSON.stringify(all)); } catch (e) {} }
+  const sidOf = (tok) => { try { const p = String(tok || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(atob(p + '==='.slice((p.length + 3) % 4))).session_id || ''; } catch (e) { return ''; } };
+  /** A trusted browser's pass for this session → the proof with it, or ''. */
+  async function useTrust(s) {
+    const uid = s && s.user && s.user.id;
+    const t = uid ? trusts()[uid] : '';
+    const sid = sidOf(s && s.access_token);
+    if (!t || !sid) return '';
+    const d = await deviceKey();
+    if (!d) return '';
+    const at = Date.now();
+    try {
+      const sig = b64(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, d.priv, new TextEncoder().encode('go-farther-trust-v1\n' + sid + '\n' + uid + '\n' + at)));
+      const r = await post('mfa/trust', { trust: t, key: d.pub, at, sig }, s.access_token, String(s.proof).split('.')[0]);
+      return typeof r.proof === 'string' ? r.proof : '';
+    } catch (e) { if (e && e.status === 403) keepTrust(uid, ''); return ''; }
+  }
+  /** Just signed in: does this account still need its code? A trusted browser gets its pass; otherwise `mfa` is kept. */
+  async function arrived() {
+    const s = session;
+    if (!s) return;
+    let st = null;
+    try { st = await post('mfa/status', {}, s.access_token, s.proof); } catch (e) { st = null; }
+    if (!st || !st.needed) return;
+    const p = await useTrust(s);
+    save(p ? { ...s, proof: p, mfa: false } : { ...s, mfa: true });
+  }
+  /** The six digits from the authenticator app (and the trust switch) → signed in. */
+  async function mfaVerify(code, trust) {
+    const s = session;
+    if (!s || !s.mfa) throw new Error('Sign in again.');
+    const d = trust ? await deviceKey() : null;
+    const r = await post('mfa/verify', { code, ...(d ? { trust: { key: d.pub } } : {}) }, s.access_token, s.proof);
+    if (d && typeof r.trust === 'string' && r.trust) keepTrust(s.user.id, r.trust);
+    save({ ...r.session, proof: r.proof });
+    if (!session) throw new Error('Sign-in did not finish. Try again.');
+    return session;
+  }
+  /** Coder refused this session for two-factor: a trusted browser's pass, or back to the code step. → true when it may go on. */
+  async function needMfa() {
+    if (DESK) { try { return (await DESK.mfa()) === true; } catch (e) { return false; } }
+    const s = session;
+    if (!s || s.mfa) return false;
+    const p = await useTrust(s);
+    if (p) { save({ ...s, proof: p }); return true; }
+    save({ ...s, mfa: true });
+    location.reload();
+    return false;
   }
 
   // SIGN IN WITH APPLE, GOOGLE OR GITHUB (2026-12-11; the Worker's side: src/coder-oauth.mjs). The page makes a secret,
@@ -59,6 +183,7 @@ const Auth = (() => {
     const d = await post('oauth/claim', { id, k: kept.k });
     save({ ...d.session, proof: d.proof });
     if (!session) throw new Error('Sign-in didn\u2019t finish. Try again.');
+    await arrived();
     return session;
   }
 
@@ -68,6 +193,8 @@ const Auth = (() => {
   // tab already did.
   let refreshing = null;
   function refresh(refused) {
+    // (In the desktop app: the app renews, once for everyone; what it hands back is kept.)
+    if (DESK) return Promise.resolve().then(() => DESK.refresh(refused || '')).then((s) => { const had = !!session; session = usable(s); if (had && !session) location.reload(); return session; }, () => session);
     if (!session || !session.refresh_token) return Promise.resolve(null);
     if (refreshing) return refreshing;
     const run = async () => {
@@ -76,7 +203,7 @@ const Auth = (() => {
       if (!stored || !stored.refresh_token) return null;
       // The proof goes along; the Worker hands it back while it is valid. What
       // the Worker returns is kept: no proof back means sign in again.
-      try { const d = await post('refresh', { refresh_token: stored.refresh_token, proof: stored.proof }); save({ ...d.session, proof: d.proof }); return session; }
+      try { const d = await post('refresh', { refresh_token: stored.refresh_token, proof: stored.proof }); save({ ...d.session, proof: d.proof, ...(stored.mfa ? { mfa: true } : {}) }); return session; }
       catch (e) {
         const now = load();
         if (now && now.refresh_token !== stored.refresh_token) return now; // another tab already did it
@@ -95,6 +222,8 @@ const Auth = (() => {
   // (L-server-16: an old token is renewed first, so the logout really ends the session; the answer is read and tried
   // again once. Answers false when the server did not confirm, so the page can say so.)
   async function signOut() {
+    // (In the desktop app: signed out everywhere, by the app; its voice view shows its sign-in card again.)
+    if (DESK) { let r = true; try { r = await DESK.signOut(); } catch (e) { r = false; } session = null; return r !== false; }
     let token = null;
     try { token = await accessToken(); } catch (e) { token = session && session.access_token; }
     const proof = session && session.proof;
@@ -113,6 +242,8 @@ const Auth = (() => {
   let ending = false;
   function end() {
     if (ending) return;
+    // (In the desktop app: the app checks with Coder's server; it signs out everywhere only when the session really ended.)
+    if (DESK) { ending = true; refresh(session && session.access_token).finally(() => { ending = false; }); return; }
     ending = true;
     save(null);
     const kept = load();
@@ -131,13 +262,20 @@ const Auth = (() => {
 
   // Another tab signed in or out: follow it.
   window.addEventListener('storage', (e) => {
-    if (e.key !== SESSION_KEY) return;
+    if (DESK || e.key !== SESSION_KEY) return;
     const had = !!session;
     try { session = usable(e.newValue ? JSON.parse(e.newValue) : null); } catch (err) { session = null; }
     if (had !== !!session) location.reload();
   });
 
   load();
+  // (The desktop app's session, asked for once at the start; app.js waits for it. Then every change: a renewed token is kept;
+  //  signed in or out reloads the page, as a sign-in in another tab does on the web.)
+  const ready = DESK ? Promise.resolve().then(() => DESK.get()).then((s) => { session = usable(s); }, () => { session = null; }) : Promise.resolve();
+  if (DESK) {
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {} // (the page's own sign-in from before: the app's is used now)
+    DESK.onChange((s) => { const had = !!session; session = usable(s); if (had !== !!session) location.reload(); });
+  }
   const startedIn = !!session; // (signed in when this page opened: see end())
   // A STORED SESSION THIS PAGE CANNOT USE (no proof: from before 2026-11-06) is
   // removed, not just ignored. A tab still open on the old page then reloads into
@@ -145,13 +283,16 @@ const Auth = (() => {
   // signing this tab out (the audit, 2026-11-06, after review).
   try { if (!session && localStorage.getItem(SESSION_KEY)) localStorage.removeItem(SESSION_KEY); } catch (e) {}
   return {
-    sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded,
-    isSignedIn: () => !!session,
+    ready, inApp: !!DESK,
+    sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded, mfaVerify, needMfa, cleanEmail,
+    isSignedIn: () => !!session && !session.mfa,
+    /** Signed in, waiting for the two-factor code. */
+    mfaPending: () => !!session && !!session.mfa,
     proof: () => (session && session.proof) || '',
     email: () => (session && session.user && session.user.email) || '',
     userId: () => (session && session.user && session.user.id) || '',
     // (For the settings screen's Profile, 2026-12-11: the name the account gave, and how it signed in, when known.)
-    name: () => { const m = (session && session.user && session.user.user_metadata) || {}; return String(m.full_name || m.name || m.user_name || '').trim(); },
+    name: () => { const u = (session && session.user) || {}; const m = u.user_metadata || {}; return String(m.full_name || m.name || m.user_name || u.name || '').trim(); },
     provider: () => { const m = (session && session.user && session.user.app_metadata) || {}; return String(m.provider || '').toLowerCase(); },
   };
 })();

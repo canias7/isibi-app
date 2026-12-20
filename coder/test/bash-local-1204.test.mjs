@@ -431,7 +431,7 @@ test("BL10b the / menu's lines in a local chat say what is true on your computer
   const m = /const SLASH_LOCAL = (\{[^\n]+\});\n/.exec(PAGE);
   assert.ok(m);
   const local = new Function("return " + m[1])();
-  assert.deepEqual(Object.keys(local).sort(), ["/design-sync", "/doctor", "/review", "/security-review", "/status", "/team-onboarding"]);
+  assert.deepEqual(Object.keys(local).sort(), ["/design-sync", "/doctor", "/review", "/security-review", "/security-scan", "/status", "/team-onboarding"]);
   // (/permissions: one line everywhere since 2026-12-06, Manual or Plan; typed-cmds-1206.)
   assert.equal(local["/status"], "Show the model, account, folder and instruction files loaded");
   for (const v of Object.values(local)) assert.equal(/repository|this branch|Auto or Plan|as a link|Claude|Anthropic/.test(v), false, v);

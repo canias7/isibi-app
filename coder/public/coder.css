@@ -934,6 +934,11 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-pl-n i { font-style: normal; color: #b5b2ab; }
 .cd-pl-file .cd-pl-t .cd-pl-tog { margin-left: 6px; font-weight: 500; }
 .cd-pl-q { font-size: 13.5px; line-height: 20px; color: #6b6a66; }
+/* The secret card's places (2026-12-19): plain grey lines under its question, no box; the place and the masked value in mono. */
+.cd-sec-list { list-style: none; margin: 4px 0 2px; padding: 0; font-size: 12.5px; line-height: 1.6; color: #8a8884; max-height: 12em; overflow: auto; }
+.cd-sec-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; overflow-wrap: anywhere; }
+.cd-sec-list i { font-style: normal; color: #b5b2ab; }
+.cd-sec-list code { font: 12px "Geist Mono", ui-monospace, Menlo, monospace; color: #4a4843; background: none; padding: 0; }
 .cd-pl-file .cd-perm-opts.cd-pl-opts, .cd-pl-file .cd-ask-wait.cd-pl-wait { margin-top: 0; }
 .cd-pl .cd-perm-done.cd-pl-ans.cd-pl-denied { position: relative; margin-top: 0; font-size: 14px; line-height: 22px; color: #1f1e1d; }
 .cd-pl-denied b { font-weight: 600; }
@@ -2224,6 +2229,12 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 @media (prefers-reduced-motion: reduce) { .cd-bgp { animation: none; } }
 
 #gfApp .cd-local-conn { margin: 0; font: 12.5px Inter, system-ui, sans-serif; color: #8a857c; }
+/* PRIVATE CHATS (2026-12-19): the new-chat screen's switch, no box around it; and the chat's "Private" chip by its name. */
+#gfApp .cd-nl-private { display: flex; align-items: flex-start; gap: 10px; max-width: 720px; width: 100%; box-sizing: border-box; margin: 0; padding: 0 10px; text-align: left; cursor: pointer; font: 13px/1.4 Inter, system-ui, sans-serif; color: #4b4740; }
+#gfApp .cd-nl-private > input.cd-switch[type="checkbox"] { margin-top: 1px; }
+#gfApp .cd-nl-private b { display: block; font-weight: 500; color: #1f1e1d; }
+#gfApp .cd-nl-private small { display: block; font-size: 12px; color: #8a857c; }
+#gfApp .cd-priv-chip { display: inline-flex; align-items: center; gap: 4px; flex: none; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: #efece6; color: #5e5a53; font: 500 11.5px/1.6 Inter, system-ui, sans-serif; }
 /* ("This chat lives on …" floats as plain grey text, no box or border: nothing in the chat is a card. Owner, 2026-12-17.) */
 #gfApp .cd-local-away { margin: 8px 0 14px; max-width: none; padding: 0 0 0 42px; border: 0; border-radius: 0; background: none; font: 13.5px Inter, system-ui, sans-serif; color: #8a857c; text-align: left; }
 @media (max-width: 640px) { #gfApp .cd-local-away { padding-left: 32px; } }
@@ -2239,12 +2250,24 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-trust-g ul { margin: 4px 0 0; padding-left: 18px; }
 #gfApp .cd-trust-g code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 #gfApp .cd-trust-problem { margin: 8px 0 4px; }
+/* READ ONLY (owner, 2026-12-19): the trust dialog's third answer, its one line; and the chat's grey "Read only" label by the
+   name, the environment pill's look, whose card (a window over the page) explains it and offers "Trust this folder". */
+#gfApp .cd-trust-ro-note { font: 13px Inter, system-ui, sans-serif; color: #6b665e; margin: 10px 0 2px; }
+#gfApp .cd-trust-ro-note b { color: #3d3a35; font-weight: 600; }
+#gfApp .cd-ro-wrap { position: relative; flex: 0 0 auto; display: inline-flex; margin-left: 6px; }
+#gfApp .cd-ropill { max-width: none; padding: 2px 9px; font-size: 12.5px; }
+#gfApp .cd-ro-wrap .cd-envc { left: 0; right: auto; width: 320px; }
+#gfApp .cd-roc .cd-envc-desc { margin-top: 6px; color: #4a463f; line-height: 1.45; }
+#gfApp .cd-roc code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 @media (--gf-dark) {
   #gfApp .cd-trust { background: #262624; }
   #gfApp .cd-trust .cd-sure-title { color: #eeece6; }
   #gfApp .cd-sure-row .cd-trust-yes { background: #eeece6; border-color: #eeece6; color: #1f1e1d; }
   #gfApp .cd-trust-path { background: #2f2e2b; color: #eeece6; }
   #gfApp .cd-trust-note, #gfApp .cd-trust-g { color: #a8a49c; }
+  #gfApp .cd-trust-ro-note { color: #a8a49c; }
+  #gfApp .cd-trust-ro-note b { color: #eeece6; }
+  #gfApp .cd-roc .cd-envc-desc { color: #c9c5bc; }
   #gfApp .cd-local-conn { color: #a8a49c; }
 }
 /* HELPERS AND WORKFLOWS IN THE CHAT, ONE LINE EACH (2026-11-30, docs/screens/helper-opt-A.png). */
@@ -2384,6 +2407,13 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lsc-wt { flex-wrap: wrap; justify-content: flex-start; cursor: pointer; }
 #gfApp .cd-lsc-wt .cd-sc-flab { min-width: 64px; }
 #gfApp .cd-lsc-wt .cd-sc-hint { flex-basis: 100%; margin-top: 0; }
+/* "When it needs my OK" (2026-12-19): the row like Worktree's; a run that skipped steps lists them under its line. */
+#gfApp .cd-lsc-onask { justify-content: flex-start; }
+#gfApp .cd-sc-run.has-skips { flex-wrap: wrap; }
+#gfApp .cd-sc-skips { flex-basis: 100%; margin: 2px 0 0 26px; color: #55534f; font-size: 12px; }
+#gfApp .cd-sc-skips b { font-weight: 500; color: #1f1e1d; }
+#gfApp .cd-sc-skips ul { margin: 4px 0 0; padding-left: 18px; }
+#gfApp .cd-sc-skips li { margin: 2px 0; overflow-wrap: anywhere; }
 #gfApp .cd-lsc-allow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 #gfApp .cd-lsc-allow li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #gfApp .cd-lsc-allow code { min-width: 0; overflow-wrap: anywhere; }
@@ -3088,6 +3118,12 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-peer .cd-peer-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #gfApp .cd-peer .cd-peer-k { flex: none; white-space: pre; }
 #gfApp .cd-peer .cd-peer-bubble { background: #ece8fb; color: #1f1e1d; }
+/* The person's own words under the voice's message (2026-12-19): folded, a small grey line to open. */
+#gfApp .cd-peer .cd-peer-heard { margin-top: 6px; font-size: 13px; color: #6b6b6b; white-space: pre-wrap; }
+#gfApp .cd-peer .cd-peer-heard > summary { cursor: pointer; font-size: 12px; list-style: none; }
+#gfApp .cd-peer .cd-peer-heard > summary::-webkit-details-marker { display: none; }
+#gfApp .cd-peer .cd-peer-heard > summary::before { content: "▸ "; }
+#gfApp .cd-peer .cd-peer-heard[open] > summary::before { content: "▾ "; }
 #gfApp .cd-av-on > .cd-peer { margin-left: -42px; padding-right: 42px; }
 #gfApp .cd-peer-av { position: absolute; right: 0; top: 22px; width: 30px; height: 30px; line-height: 0; }
 #gfApp .cd-peer-av > svg { width: 30px; height: 30px; display: block; }
@@ -3100,6 +3136,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 @media (--gf-dark) {
   #gfApp .cd-peer .cd-peer-from { color: #a3a19c; }
   #gfApp .cd-peer .cd-peer-bubble { background: #3a3452; color: #ecebf5; }
+  #gfApp .cd-peer .cd-peer-heard { color: #b9b6cc; }
 }
 /* MESSAGING OTHER CHATS, ROUND 2 (2026-12-14): the sender's name on the purple bubble opens that chat; an opened "Messaged a
    chat" step shows the text sent; the @ list's own group of chats. */
@@ -3171,6 +3208,35 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-rows > .cd-set-row { padding: 13px 18px; margin: 0; }
 #gfApp .cd-set-out { border: 1px solid #dcd8d0; background: #fff; color: #1f1e1d; font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 9px; cursor: pointer; }
 #gfApp .cd-set-out:hover:not(:disabled) { background: #f3f1ed; }
+/* SETTINGS, ACTIVITY (2026-12-19): a plain list, newest first, in the settings' white card; the result a coloured word. */
+#gfApp .cd-set-page[data-page="activity"] .cd-set-body, #gfApp .cd-set-page[data-page="activity"] .cd-set-title { max-width: 980px; }
+#gfApp .cd-act-top { margin: 0 0 14px; color: #6b665e; font-size: 13.5px; }
+#gfApp .cd-act-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+#gfApp .cd-act-tabs { flex: none; width: 280px; margin: 0; }
+#gfApp .cd-act-search { flex: 1 1 auto; width: auto; min-width: 0; }
+#gfApp .cd-act-list { background: #fff; border: 1px solid #e8e5df; border-radius: 12px; overflow: hidden; }
+#gfApp .cd-act-row { display: grid; grid-template-columns: 116px minmax(0, 1.1fr) minmax(0, 2.6fr) 96px 112px; gap: 14px; align-items: baseline; width: 100%; box-sizing: border-box; padding: 10px 16px; border: 0; background: none; text-align: left; font: inherit; font-size: 13.5px; color: #1f1e1d; cursor: pointer; }
+#gfApp .cd-act-row + .cd-act-row { border-top: 1px solid #efece6; }
+#gfApp button.cd-act-row:hover:not(:disabled) { background: #f7f5f1; }
+#gfApp .cd-act-row:disabled { cursor: default; }
+#gfApp .cd-act-headrow { cursor: default; font-size: 12px; font-weight: 500; color: #8a857c; padding-top: 9px; padding-bottom: 9px; }
+#gfApp .cd-act-when { color: #6b665e; white-space: nowrap; }
+#gfApp .cd-act-chat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3a3833; }
+#gfApp .cd-act-what { display: flex; flex-direction: column; min-width: 0; }
+#gfApp .cd-act-kind { font-size: 12px; color: #8a857c; }
+#gfApp .cd-act-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+#gfApp .cd-act-res { font-weight: 600; white-space: nowrap; }
+#gfApp .cd-act-res.is-allowed { color: #2f7d4f; }
+#gfApp .cd-act-res.is-asked { color: #a3620a; }
+#gfApp .cd-act-res.is-blocked { color: #b3261e; }
+#gfApp .cd-act-ans { font-weight: 400; color: #6b665e; }
+#gfApp .cd-act-by { color: #4a4741; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#gfApp .cd-act-none { margin: 8px 0; color: #6b665e; }
+@media (max-width: 900px) {
+  #gfApp .cd-act-row { grid-template-columns: 92px minmax(0, 1fr) 84px; }
+  #gfApp .cd-act-chat, #gfApp .cd-act-by { display: none; }
+  #gfApp .cd-act-headrow > :nth-child(2), #gfApp .cd-act-headrow > :nth-child(5) { display: none; }
+}
 @media (max-width: 760px) {
   #gfApp .cd-page.cd-set-page { flex-direction: column; overflow-y: auto; }
   #gfApp .cd-set-nav { width: auto; border-right: 0; border-bottom: 1px solid #e8e5df; }
@@ -3765,3 +3831,30 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 /* VOICE MODE, ONE CHAT AT A TIME (owner, 2026-12-17): the picked chat's sidebar line while the voice talks in it. The talk
    itself is not added to the chat (owner, 2026-12-17). */
 #gfApp .gf-item-voice { display: inline-block; margin-left: 8px; font-size: 11px; color: #8a8884; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+/* DELETE ALL GO FARTHER DATA ON THIS COMPUTER (2026-12-19): General's last item, in soft red, and its confirm box (on body). */
+:is(#gfApp, body) .cd-set-wipe { display: block; width: 100%; text-align: left; font: inherit; font-size: 14px; font-weight: 500; color: #c4453c; background: none; border: 0; cursor: pointer; }
+:is(#gfApp, body) .cd-set-wipe:hover { background: #fdf3f2; }
+:is(#gfApp, body) .cd-sure-box.cd-wipe { max-width: 440px; }
+:is(#gfApp, body) .cd-wipe-label { display: block; margin: 16px 0 6px; font-size: 13px; font-weight: 500; color: #1f1e1d; }
+:is(#gfApp, body) .cd-wipe-word { box-sizing: border-box; width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #e5e3dd; border-radius: 10px; background: #fff; color: #1f1e1d; }
+:is(#gfApp, body) .cd-wipe-word:focus { outline: none; border-color: #c4453c; }
+:is(#gfApp, body) .cd-sure-row .cd-wipe-go:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+/* THE NEW-CHAT SCREEN IN A SHORT WINDOW (2026-12-20, found live in the desktop app: Coder's small window, bottom right, cut the
+   message box off under the "Connect your GitHub account" card, the send button half hidden). "safe center": centred while
+   it all fits, from the top when it doesn't (plain centring pushed the title above the top, out of reach), and the screen
+   scrolls. In a short window the space around is smaller and the message box stays pinned at the bottom, whole, with its
+   send button, while what is above it scrolls under it (a band of the page's colour around the box hides what passes). */
+#gfApp .cd-center.cd-nl { justify-content: safe center; }
+#gfApp .cd-nl > .cd-nl-form, #gfApp .cd-nl > .cd-nl-row { flex-shrink: 0; }
+@media (max-height: 560px) {
+  #gfApp .cd-center.cd-nl { padding: 8px 16px 12px; gap: 10px; }
+  #gfApp .cd-nl > .cd-nl-pick { margin-bottom: 0; flex-shrink: 0; }
+  #gfApp .cd-nl-ptitle { font-size: 18px; margin-bottom: 4px; }
+  #gfApp .cd-nl-psub { margin-bottom: 10px; font-size: 13px; }
+  #gfApp .cd-nl-form textarea { min-height: 40px; margin-bottom: 0; }
+  #gfApp .cd-nl > .cd-nl-form { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 0 0 12px #faf9f7, 0 1px 2px rgba(13,27,42,.04), 0 4px 16px rgba(13,27,42,.04); }
+}
+/* (Dark: the band around the pinned box is the dark page's own colour, not a card's.) */
+@media (--gf-dark) {
+  #gfApp .cd-nl > .cd-nl-form { box-shadow: 0 0 0 12px #2b2a27, 0 1px 2px rgba(0,0,0,.2); }
+}

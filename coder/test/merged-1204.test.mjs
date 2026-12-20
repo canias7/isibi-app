@@ -409,7 +409,7 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   assert.equal(count(PAGE, "'/turn', ltBody(") + count(PAGE, "const body = ltBody("), 3);
   assert.equal(/localCall\('POST', '\/turn', \{/.test(PAGE), false, "no body made by hand");
   // (A review's level may come first, /code-review's findings card, 2026-12-09.)
-  assert.match(PAGE, /const body = ltBody\(p, st, \{ (?:\.\.\.\(turn && turn\.review [^\n]*?\), )?text: bang \? '' : turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
+  assert.match(PAGE, /const body = ltBody\(p, st, \{ (?:\.\.\.\(turn && turn\.secScan === true \? \{ secScan: true \} : \{\}\), )?(?:\.\.\.\(turn && turn\.review [^\n]*?\), )?text: bang \? '' : turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
   // (1400, not 900, since 2026-12-15: ltBody also adds a scheduled run's task approvals, sched-1215.)
   assert.match(PAGE, /function ltBody\(p, st, more\) \{[\s\S]{0,1400}account: st\.account[\s\S]{0,200}autoCompactWindow: win[\s\S]{0,200}\.\.\.more \};/);
   // What is saved: as the steps come and at the end, both through the two "kept" helpers.
@@ -431,7 +431,8 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   assert.match(PAGE, /if \(st && st\.notRunning\) \{ if \(run\.stopping\) return; const ev = \{ at: Date\.now\(\), type: 'error', text: localGoneText\(st\.error\) \};/);
   // (2026-12-15: a scheduled task's chat goes in the task's mode, any other closed chat in its own or the folder's.)
   assert.match(PAGE, /mode: on \? chatMode\(\) : chatPlanKept\(p\) \? 'plan' : schedModeOf\(p\) \|\| taskChatMode\(p\) \|\| closedLocalMode\(p\),/);
-  assert.match(PAGE, /return on && ltOn\(chat\) \? localStop\(true\) : ltStopAway\(chat\);/);
+  // (Since 2026-12-19 the stop says the app made it, for the turn's Interrupt hooks: STOP_SYSTEM.)
+  assert.match(PAGE, /return on && ltOn\(chat\) \? localStop\(true, STOP_SYSTEM\) : ltStopAway\(chat\);/);
   for (const gone of ["function localPoll(", "function localEnd(", "S.localStopping", "S.localNext", "S.localTimer"]) assert.equal(PAGE.includes(gone), false, gone + " is not brought back");
   // The list of commands that are not ready in a local chat matches nothing now.
   const re = eval(/const LOCAL_CLOUD_CMDS = (\/.*\/i);/.exec(PAGE)[1]);

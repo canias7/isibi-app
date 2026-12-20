@@ -33,6 +33,7 @@
 //   GET  /api/coder/projects/:id/state?since=n   new chat lines; when the turn ends,
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
+import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { reviewMdScope } from "../container/coder-reviewmd.mjs";
 import { profileRoute } from "./coder-profile.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
@@ -41,6 +42,7 @@ import { resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { hookFactsFor } from "./coder-hookfacts.mjs";
 import { parseGoalCmd, goalAfter } from "../container/coder-goal.mjs";
 import { loopTurn, localLoop } from "../container/coder-loop.mjs";
+import { secScanTurn } from "../container/coder-secscan-text.mjs";
 import { pickModel, CODER_MODELS } from "../container/coder-model.mjs";
 import { recordedSystem } from "../container/coder-compact.mjs";
 import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut, mergeMemoryFiles, mergeMemoryIndex } from "../container/memory-files.mjs";
@@ -108,15 +110,24 @@ export function savedEffort(saved) {
 export const CHECKIN_MIN = Object.freeze([5, 10, 30, 60]);
 export const BG_HOURS = [2, 4, 8, 12, 24], DISK_GIB = [0, 1, 2, 5, 10, 20], MEM_GIB = [0, 1, 2, 4, 8];
 /**
- * COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js keeps the same rules and enforces them): "none" (off, the default),
- * "limited" (the apps listed, any other asks first) or "full" (any app), and the blocked apps, never used. A setting with no
- * blocked list gets the starting one; an empty list stays empty (the person removed them all).
+ * COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js keeps the same rules and enforces them; the voice's only since
+ * 2026-12-19): "none" (off), "limited" (the default since 2026-12-19: the apps listed, any other asks first) or "full" (any
+ * app), exactly one (anything else is "limited"), and the blocked apps, never used. A setting with no blocked list gets the
+ * starting one; an empty list stays empty (the person removed them all). `v`: the defaults a saved list has seen; one saved
+ * before version 2 gets the investing, trading and crypto apps added once (COMPUTER_BLOCKED_V2), never again after.
  */
 export const COMPUTER_MODES = Object.freeze(["none", "limited", "full"]);
-export const COMPUTER_BLOCKED = Object.freeze(["1Password", "Bitwarden", "LastPass", "Dashlane", "KeePassXC", "Keychain Access", "Passwords", "Credential Manager", "PayPal", "Venmo", "Cash App", "Chase", "Bank of America", "Wells Fargo", "Capital One", "Revolut", "Monzo"]);
+export const COMPUTER_DEFAULTS_VERSION = 2;
+export const COMPUTER_BLOCKED_V2 = Object.freeze(["Robinhood", "Coinbase", "Kraken", "Binance", "eToro", "Webull", "Interactive Brokers", "IBKR", "Trader Workstation", "Fidelity", "Schwab", "E*TRADE", "TD Ameritrade", "thinkorswim", "Ledger Live", "Exodus", "MetaMask"]);
+export const COMPUTER_BLOCKED = Object.freeze(["1Password", "Bitwarden", "LastPass", "Dashlane", "KeePassXC", "Keychain Access", "Passwords", "Credential Manager", "PayPal", "Venmo", "Cash App", "Chase", "Bank of America", "Wells Fargo", "Capital One", "Revolut", "Monzo", ...COMPUTER_BLOCKED_V2]);
 const compApp = (x) => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) : "");
 const compApps = (list) => { const out = [], seen = new Set(); for (const x of Array.isArray(list) ? list : []) { const a = compApp(x); if (!a || seen.has(a.toLowerCase())) continue; seen.add(a.toLowerCase()); out.push(a); if (out.length >= 100) break; } return out; };
-export const computerPref = (c) => { const s = c && typeof c === "object" && !Array.isArray(c) ? c : {}; return { mode: COMPUTER_MODES.includes(s.mode) ? s.mode : "none", apps: compApps(s.apps), blocked: Array.isArray(s.blocked) ? compApps(s.blocked) : [...COMPUTER_BLOCKED] }; };
+export const computerPref = (c) => {
+  const s = c && typeof c === "object" && !Array.isArray(c) ? c : {};
+  let blocked = Array.isArray(s.blocked) ? compApps(s.blocked) : [...COMPUTER_BLOCKED];
+  if (Array.isArray(s.blocked) && !(Number(s.v) >= COMPUTER_DEFAULTS_VERSION)) blocked = compApps([...blocked, ...COMPUTER_BLOCKED_V2]);
+  return { mode: COMPUTER_MODES.includes(s.mode) ? s.mode : "limited", apps: compApps(s.apps), blocked, v: COMPUTER_DEFAULTS_VERSION };
+};
 export function prefsOf(saved) {
   const s = saved && typeof saved === "object" ? saved : {};
   return {
@@ -153,6 +164,9 @@ export function prefsOf(saved) {
     useAutoModeDuringPlan: s.useAutoModeDuringPlan !== false,
     // (Claude Code's bashEditDiffEnabled, a user setting: show the files a command changed in every mode.)
     bashEditDiffEnabled: s.bashEditDiffEnabled === true,
+    // ("Security review after each turn", the owner, 2026-12-19: Claude Code's security-guidance end-of-turn review, one extra
+    // call to the chat's model after a turn that changed code. Off unless turned on. container/coder-secreview.mjs.)
+    secReview: s.secReview === true,
     // ("Use the browser by default": Claude Code's Chrome "Enabled by default"; the browser tools are always loaded. 2026-11-30.)
     browserDefault: s.browserDefault === true,
     // (Claude Code's askUserQuestionTimeout: how long an unanswered question card waits before it goes on by itself.)
@@ -170,6 +184,10 @@ export function prefsOf(saved) {
     // ("Largest connector answer before saving to a file", in tokens: the reference app's MAX_MCP_OUTPUT_TOKENS, default
     // 25,000; CODER_MAX_MCP_OUTPUT_TOKENS on the computer still wins. Owner, 2026-12-09.)
     mcpOutputTokens: Number.isInteger(Number(s.mcpOutputTokens)) && Number(s.mcpOutputTokens) >= 1000 ? Math.min(Number(s.mcpOutputTokens), 1000000) : 25000,
+    // ("Keep chats for", owner-approved 2026-12-19; Claude Code's cleanupPeriodDays, 30 days by default): 7, 30, 90 or 365
+    // days, or "forever". `keepChatsAsked`: the first-time notice was answered (src/coder-retention.mjs).
+    keepChats: keepChatsOf(s),
+    keepChatsAsked: keepChatsAskedOf(s),
   };
 }
 /** The loop brake's default and largest value (container/coder-chatmsg.mjs STREAK_MAX, SEND_MAX_MAX). */
@@ -214,6 +232,7 @@ export function prefsChange(saved, body) {
   if ("showClearContextOnPlanAccept" in b && typeof b.showClearContextOnPlanAccept !== "boolean") return { error: "The clear-context choice on a plan is on or off." };
   if ("useAutoModeDuringPlan" in b && typeof b.useAutoModeDuringPlan !== "boolean") return { error: "Using Auto's checker in Plan is on or off." };
   if ("bashEditDiffEnabled" in b && typeof b.bashEditDiffEnabled !== "boolean") return { error: "bashEditDiffEnabled is true or false." };
+  if ("secReview" in b && typeof b.secReview !== "boolean") return { error: "The security review after each turn is on or off." };
   if ("browserDefault" in b && typeof b.browserDefault !== "boolean") return { error: "Using the browser by default is on or off." };
   if ("askTimeout" in b && !ASK_TIMEOUT_VALUES.includes(b.askTimeout)) return { error: "Question auto-continue is one of " + ASK_TIMEOUT_VALUES.join(", ") + "." };
   if ("autoMemoryEnabled" in b && typeof b.autoMemoryEnabled !== "boolean") return { error: "Auto memory is on or off." };
@@ -222,12 +241,14 @@ export function prefsChange(saved, body) {
   if ("mcpOutputTokens" in b && !(Number.isInteger(b.mcpOutputTokens) && b.mcpOutputTokens >= 1000 && b.mcpOutputTokens <= 1000000)) return { error: "The largest connector answer is a whole number of tokens from 1,000 to 1,000,000." };
   if ("computer" in b && (!b.computer || typeof b.computer !== "object" || Array.isArray(b.computer) || !COMPUTER_MODES.includes(b.computer.mode) || ("apps" in b.computer && !Array.isArray(b.computer.apps)) || ("blocked" in b.computer && !Array.isArray(b.computer.blocked)))) return { error: "Computer control is none, limited or full, with lists of apps." };
   if ("instructionFiles" in b && !INSTRUCTION_FILE_VALUES.includes(b.instructionFiles)) return { error: "Project instructions is one of " + INSTRUCTION_FILE_VALUES.join(", ") + "." };
-  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, hookScriptCheck: "hookScriptCheck" in b ? b.hookScriptCheck : now.hookScriptCheck, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, useAutoModeDuringPlan: "useAutoModeDuringPlan" in b ? b.useAutoModeDuringPlan : now.useAutoModeDuringPlan, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens, computer: "computer" in b ? computerPref({ ...now.computer, ...b.computer }) : now.computer }, ...(warnings.length ? { warnings } : {}) };
+  if ("keepChats" in b && !KEEP_CHATS.includes(b.keepChats)) return { error: "Keep chats for is 7, 30, 90 or 365 days, or forever." };
+  if ("keepChatsAsked" in b && b.keepChatsAsked !== true) return { error: "The notice about old chats can only be answered." };
+  return { prefs: { keepChats: "keepChats" in b ? b.keepChats : now.keepChats, keepChatsAsked: "keepChatsAsked" in b ? true : now.keepChatsAsked, instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, hookScriptCheck: "hookScriptCheck" in b ? b.hookScriptCheck : now.hookScriptCheck, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, useAutoModeDuringPlan: "useAutoModeDuringPlan" in b ? b.useAutoModeDuringPlan : now.useAutoModeDuringPlan, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, secReview: "secReview" in b ? b.secReview : now.secReview, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens, computer: "computer" in b ? computerPref({ ...now.computer, ...b.computer }) : now.computer }, ...(warnings.length ? { warnings } : {}) };
 }
 /** What Coder's machine is given of them with each message. */
 /** The account's choices a local turn is given (local-setup; container/coder-local.mjs ACCOUNT_PREFS): no autoMemoryOff since 2026-12-16. */
-export const LOCAL_ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff"]);
-export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, checkinMin: p.checkinMin, ...(p.netReads === "allow" ? { netReads: "allow" } : {}), ...(p.outsideReadsAsk ? {} : { outsideReadsOff: true }), ...(p.hookScriptCheck ? {} : { hookScriptCheckOff: true }), ...(p.useAutoModeDuringPlan ? {} : { planChecksOff: true }), ...(p.autoOff ? { autoOff: true } : {}), ...(p.chatSendMax !== CHAT_SEND_MAX_DEF ? { chatSendMax: p.chatSendMax } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.codeMode ? { codeMode: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}), ...(p.skillListingMaxDescChars !== 1536 ? { skillListingMaxDescChars: p.skillListingMaxDescChars } : {}), ...(p.mcpOutputTokens !== 25000 ? { mcpOutputTokens: p.mcpOutputTokens } : {}) }; };
+export const LOCAL_ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff", "secReview"]);
+export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, checkinMin: p.checkinMin, ...(p.netReads === "allow" ? { netReads: "allow" } : {}), ...(p.outsideReadsAsk ? {} : { outsideReadsOff: true }), ...(p.hookScriptCheck ? {} : { hookScriptCheckOff: true }), ...(p.useAutoModeDuringPlan ? {} : { planChecksOff: true }), ...(p.autoOff ? { autoOff: true } : {}), ...(p.chatSendMax !== CHAT_SEND_MAX_DEF ? { chatSendMax: p.chatSendMax } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.codeMode ? { codeMode: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.secReview ? { secReview: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}), ...(p.skillListingMaxDescChars !== 1536 ? { skillListingMaxDescChars: p.skillListingMaxDescChars } : {}), ...(p.mcpOutputTokens !== 25000 ? { mcpOutputTokens: p.mcpOutputTokens } : {}) }; };
 /** The owner's auto mode rules as Coder's machine takes them (Claude Code's autoMode block), or null. */
 export const machineAutoMode = (saved) => { const a = autoModeSetting(prefsOf(saved).autoMode); return a.ok && a.value ? a.value : null; };
 /** The owner's hooks as Coder's machine takes them (`{ hooks, disableAllHooks }`), or null. */
@@ -268,6 +289,8 @@ import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
 import { localChatMeta, saveLocalTurn, localTurnMeta, LOCAL_REFUSED, livesOn } from "./coder-local.mjs";
+import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
+import { KEEP_CHATS, keepChatsOf, keepChatsAskedOf, sweepOldChats, chatPins, pinIds } from "./coder-retention.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
 import { handlePluginRoutes, sharedGuide, ownerSkills, ownerPluginParts, readCardStates, autoUpdatePlugins, feedbackOff } from "./coder-plugins.mjs";
@@ -537,7 +560,7 @@ export const LOCAL_REVIEW_COMMENT_TEXT = " Then post the findings that survived 
 export function slashTurn(text, { local = false } = {}) {
   const reviews = local ? LOCAL_REVIEWS : REVIEWS;
   const t = String(text || "").trim();
-  const m = /^\/(init|review|code-review|security-review|team-onboarding|loop|proactive|doctor|checkup)(?:\s+([\s\S]*))?$/i.exec(t);
+  const m = /^\/(init|review|code-review|security-review|security-scan|team-onboarding|loop|proactive|doctor|checkup)(?:\s+([\s\S]*))?$/i.exec(t);
   if (!m) return null;
   // /loop (Claude Code's bundled skill, 2026-11-29; container/coder-loop.mjs): a fixed interval through cron_create, else self-paced.
   // /proactive: "Alias: `/proactive`" (code.claude.com/docs/en/commands, /loop row).
@@ -548,6 +571,9 @@ export function slashTurn(text, { local = false } = {}) {
   if (cmd === "init") return { label, text: INIT_TEXT + (more ? "\n\nThe owner added: " + more : "") };
   if (cmd === "doctor" || cmd === "checkup") return doctorTurn(more, label);
   if (cmd === "team-onboarding") return { label, text: ONBOARDING_TEXT + (more ? "\n\nThe owner added: " + more : "") };
+  // (/security-scan, 2026-12-19: the whole project, read-only: container/coder-secscan.mjs. Only a local chat's runner
+  // enforces read-only (runCoder's secScan), so it is a local chat's command only; cloud chats are paused.)
+  if (cmd === "security-scan") return local ? { label, text: secScanTurn(more), secScan: true } : null;
   if (cmd === "security-review") return { label, text: reviews.security.text + (more ? "\n\nThe owner added: " + more : "") };
   const comment = /(?:^|\s)--comment(?=\s|$)/.test(more);
   if (comment) more = more.replace(/(?:^|\s)--comment(?=\s|$)/g, " ").trim();
@@ -891,6 +917,8 @@ export function newGloopy(now = Date.now()) {
 
 export function coderOn(env) { return !!env && env.CODER_ON === "on"; }
 /** Whether this signed-in user may use Coder: their email is in CODER_USERS (comma-separated). */
+/** What a route says to a session that still needs its two-factor code (2026-12-19). */
+export const MFA_NEEDED = "Two-factor code needed.";
 export function coderAllowed(env, user) {
   const email = user && typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
   if (!email) return false;
@@ -948,6 +976,22 @@ export async function dropBranchRecords(bucket, uid, id, meta) {
     if (rec && rec.uid === uid && rec.id === id) { await bucket.delete(k); n++; }
   }
   return n;
+}
+
+/**
+ * ONE OLD CHAT'S RECORDS, DELETED BY "KEEP CHATS FOR" (2026-12-19, src/coder-retention.mjs): what the row's Delete removes for
+ * a local chat that is not working (no job to stop, no machine, nothing to push): its record, steps, conversation, queue and
+ * parked card, its live steps and pictures, its branch records and its shared link. Nothing outside the chat's own keys.
+ */
+export async function dropChatRecords(bucket, uid, id, meta) {
+  if (typeof bucket.delete !== "function") throw new Error("no delete");
+  for (const k of ["messages.json", "events.json", "queue.json", "parked.json", "hide.json"]) await bucket.delete(keyOf(uid, id, k)).catch(() => {});
+  await dropLive(bucket, uid, id).catch(() => {});
+  await dropPics(bucket, uid, id).catch(() => {});
+  await dropBranchRecords(bucket, uid, id, meta).catch(() => {});
+  if (meta && meta.visibility === "public") { const sh = await getJson(bucket, sharedKey(id), null).catch(() => null); if (sh && sh.uid === uid) await bucket.delete(sharedKey(id)).catch(() => {}); }
+  // (The record last: a delete cut off halfway leaves a chat that is still listed, and the next read finishes it.)
+  await bucket.delete(keyOf(uid, id, "meta.json"));
 }
 
 /** A CHAT IN THE LIST (2026-11-05, the owner: "each coder can have its own session"): each
@@ -1843,6 +1887,9 @@ export async function handleCoder(request, env, ctx, deps) {
   // Supabase cannot be asked, nobody is signed out for it.
   if (user && user.signin === true && typeof user.id !== "string") return json({ error: "Sign in again.", signin: true }, 401);
   if (user && user.down === true && typeof user.id !== "string") return json({ error: "Sign-in could not be checked. Try again in a minute." }, 503);
+  // TWO-FACTOR (2026-12-19, coder-twofactor.mjs): this account has an authenticator app turned on and this session hasn't
+  // been through its code (nor is it a trusted computer's): `mfa` lets the app and the page ask for the code.
+  if (user && user.mfa === true && typeof user.id !== "string") return json({ error: MFA_NEEDED, mfa: true }, 401);
   if (!user || typeof user.id !== "string") return json({ error: "sign in first" }, 401);
   // WHILE TESTING (2026-11-05, the owner: "turn it on", free while testing):
   // only the emails in CODER_USERS may use it. Empty list = nobody.
@@ -1851,6 +1898,9 @@ export async function handleCoder(request, env, ctx, deps) {
   // (Remembered so the owner can share a page with this account by email or username: group B, 2026-11-30.)
   await rememberPerson(bucket, user).catch(() => {});
 
+  // DELETE YOUR OWN ACCOUNT (owner, 2026-12-19; src/coder-account-delete.mjs): the desktop app's Profile → Delete account,
+  // with "DELETE" typed. Only this signed-in account's own data; it can't sign in again afterwards.
+  if (parts[0] === "account" && parts[1] === "delete" && parts.length === 2) return accountDeleteRoute(request, env, bucket, user, { fetchFn });
   // VOICE DICTATION (2026-12-01; src/coder-voice.mjs): a recording in, its text out (Workers AI Whisper); never kept.
   if (parts[0] === "transcribe" && parts.length === 1) return transcribeRoute(request, env, bucket, uid, url);
   // VOICE MODE IN THE DESKTOP APP (2026-12-17; src/coder-voice-live.mjs): a client secret for one connection to xAI's voice
@@ -2161,7 +2211,20 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts.length === 1) {
     let index = await listChats(bucket, uid);
     if (request.method === "GET") index = await sweepEmptyChats(bucket, uid, index, deps).catch(() => index);
-    if (request.method === "GET") return json({ ok: true, projects: index, ...(deps.cloudPaused === true ? { cloudPaused: true } : {}) });
+    // KEEP CHATS FOR (2026-12-19, src/coder-retention.mjs): chats quiet longer than the account's choice go as the list is
+    // read; until the first-time notice is answered, only how many would go is said. X-Coder-Dev and X-Coder-Pinned: this device's pins.
+    let retention = null;
+    if (request.method === "GET") {
+      try {
+        const saved = await getJson(bucket, settingsKey(uid), {});
+        const dev = request.headers.get("x-coder-dev"), pins = request.headers.get("x-coder-pinned");
+        const pinned = await chatPins(bucket, uid, { dev: String(dev || ""), ids: pins !== null ? pinIds(pins) : null });
+        const r = await sweepOldChats(bucket, uid, index, { saved, pinned, readMeta: (id) => getJson(bucket, keyOf(uid, id, "meta.json"), null), drop: (id, meta) => dropChatRecords(bucket, uid, id, meta) });
+        index = r.list;
+        retention = { keep: r.keep, asked: r.asked, pending: r.pending, deleted: r.deleted };
+      } catch { retention = null; }
+    }
+    if (request.method === "GET") return json({ ok: true, projects: index, ...(retention ? { retention } : {}), ...(deps.cloudPaused === true ? { cloudPaused: true } : {}) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     // A LOCAL CHAT (2026-11-30, local mode phase 2; src/coder-local.mjs): it runs in a folder on the person's computer, in
@@ -2245,8 +2308,15 @@ export async function handleCoder(request, env, ctx, deps) {
   const id = parts[1];
   if (!PROJECT_ID.test(id)) return json({ error: "bad project" }, 400);
   const metaKey = keyOf(uid, id, "meta.json");
+  // A PRIVATE CHAT (2026-12-19, container/coder-private.mjs): no record here, ever. Only what it needs from the account is
+  // answered, from a record made for this request alone (the folder and computer the page names, for its permission rules):
+  // its turn's setup (local-setup) and its connectors' list. Anything else, a save included, is refused and writes nothing.
+  if (isPrivateChat(id)) {
+    const okPrivate = request.method === "GET" && (parts[2] === "local-setup" || parts[2] === "connectors") && parts.length === 3;
+    if (!okPrivate) return json({ error: PRIVATE_NOT_KEPT, private: true }, 409);
+  }
   // (`let`: a message's start reads the chat again as it goes, 2026-11-13; nothing else changes it.)
-  let meta = await getJson(bucket, metaKey, null);
+  let meta = isPrivateChat(id) ? privateMeta(id, { folder: url.searchParams.get("pfolder") || "", computerId: url.searchParams.get("pcid") || "" }) : await getJson(bucket, metaKey, null);
   if (!meta) return json({ error: "no such project" }, 404);
   // GLOOPY'S MACHINE (2026-11-12): its own size, suspended when idle so it is back in under a second (2026-11-12).
   const box = () => deps.container(uid + "-" + id, isGloopy(meta) ? { gloopy: true } : undefined);
@@ -2443,7 +2513,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const mp = machinePrefs(saved), prefs = {};
       for (const kk of LOCAL_ACCOUNT_PREFS) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
       const account = { hooks: machineHooks(saved), prefs };
-      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), ...((await feedbackOff(bucket, uid)) ? { feedbackOff: true } : {}), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
+      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), ...((await feedbackOff(bucket, uid)) ? { feedbackOff: true } : {}), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}), ...(turn.secScan ? { secScan: true } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
     }
     // (A GET of its connectors is answered, 2026-12-16: the Suggested connectors card's list and its query's matches; a local
     // turn's connectors are the account's, as this chat's record has them. Refused, the card waited for good.)

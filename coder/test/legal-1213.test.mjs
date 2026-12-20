@@ -17,7 +17,7 @@ for (const [path, title, sections] of [
     const html = await res.text();
     assert.match(html, new RegExp(`<h1>${title}</h1>`));
     for (const s of sections) assert.ok(html.includes(`<h2>${s.replace("'", "'")}</h2>`), s);
-    assert.match(html, /Last updated: 2026-12-13/);
+    assert.match(html, path === "/privacy" ? /Last updated: 2026-12-19/ : /Last updated: 2026-12-13/);
     assert.match(html, /Contact: see the support email on gofarther\.dev/);
     assert.match(html, /href="https:\/\/gofarther\.dev\/"/);
     assert.doesNotMatch(html, /<script|Claude|Anthropic|@[a-z0-9-]+\.[a-z]/i);
@@ -41,7 +41,7 @@ test("HEAD works, POST is refused", async () => {
 
 test("the sign-in card links to both", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  const legal = /<p class="gf-small gf-legal">([\s\S]*?)<\/p>/.exec(html)[1];
+  const legal = /<p class="gf-small gf-legal"[^>]*>([\s\S]*?)<\/p>/.exec(html)[1]; // (its id since 2026-12-19: two-factor hides it)
   assert.match(legal, /href="\/terms"/);
   assert.match(legal, /href="\/privacy"/);
 });

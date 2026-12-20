@@ -211,7 +211,7 @@ test("CD86 (the audit, 2026-11-06; codes only since 2026-11-15) Coder's routes r
   assert.equal(ks, createHmac("sha256", pk).update("ticket:" + kp).digest("base64url"));
   assert.deepEqual(JSON.parse(Buffer.from(kp, "base64url").toString()), { e: "me@example.com", t: "email", x: 1_000_000 + TICKET_MS });
   // Every proof and ticket signature is compared in constant time.
-  assert.match(proofOk.toString(), /sameText\(want, proof\)/);
+  assert.match(proofOk.toString(), /sameText\(want, proofParts\(proof\)\.base\)/); // (the proof itself; a two-factor pass after it is checked apart, 2026-12-19)
   assert.match(readTicket.toString(), /sameText\(await mac\(key, "ticket:" \+ m\[1\]\), m\[2\]\)/);
   // NO PASSWORD IS KEPT ANYWHERE (2026-11-15): nothing of the old remembered password is written.
   assert.ok(![...env.CODER_BUCKET.m.keys()].some((k) => /signin-pin/.test(k)));
@@ -269,7 +269,7 @@ test("CD87 (2026-11-15: a code we email, no password; the audit of 2026-11-06) t
   assert.equal(env.CODER_BUCKET.read(await codeCountKeyOf(env, "me@example.com")), null, "a bad ticket used up a code check");
   // A good ticket with a wrong code: Supabase says no.
   const wrong = await auth(env, sb, "verify", { email: "me@example.com", code: "654321", type: "email", ticket: step1.ticket });
-  assert.deepEqual([wrong.status, (await wrong.json()).error], [401, "Token has expired or is invalid"]);
+  assert.deepEqual([wrong.status, (await wrong.json()).error], [401, "That code isn't right. Check it, or send a new one."], "plain words, never Supabase's (2026-12-20)");
   // A ticket just short of 15 minutes old still works.
   const late = await auth(env, sb, "verify", { email: "me@example.com", code: "123456", type: "email", ticket: await makeTicket(env, "me@example.com", "email", Date.now() - TICKET_MS + 60_000) });
   assert.equal(late.status, 200);
@@ -283,7 +283,8 @@ test("CD87 (2026-11-15: a code we email, no password; the audit of 2026-11-06) t
   assert.match(v.proof, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(v.proof, await proofFor(env, sessionIdOf(v.session.access_token)));
   // THE PROOF OPENS CODER'S ROUTES, for that session.
-  assert.deepEqual(await coder(env, sb, "projects", v.session.access_token, v.proof), { status: 200, data: { ok: true, projects: [] } });
+  // (The list also says the account's Keep chats for setting since 2026-12-19: retention-1219.test.mjs.)
+  assert.deepEqual(await coder(env, sb, "projects", v.session.access_token, v.proof), { status: 200, data: { ok: true, projects: [], retention: { keep: 30, asked: false, pending: 0, deleted: [] } } });
   assert.equal((await coder(env, sb, "settings", v.session.access_token, v.proof)).status, 200);
   assert.deepEqual((await authUser(new Request("https://x/", { headers: { Authorization: "Bearer " + v.session.access_token, "x-coder-proof": v.proof } }), env, { fetchFn: sb.fetchFn })), { id: "u1", email: "me@example.com" });
   // NO PROOF KEY: no sign-in at all, and Supabase is not even asked (fail closed).
@@ -314,7 +315,7 @@ test("CD87 (2026-11-15: a code we email, no password; the audit of 2026-11-06) t
   const tk1 = await ticketOf(lb, lenv);
   for (let i = 0; i < CODE_TRIES; i++) {
     const r = await auth(lenv, lb, "verify", { email: "me@example.com", code: "00000" + i, type: "email", ticket: tk1 });
-    assert.deepEqual([r.status, (await r.json()).error], [401, "Token has expired or is invalid"], String(i));
+    assert.deepEqual([r.status, (await r.json()).error], [401, "That code isn't right. Check it, or send a new one."], String(i));
   }
   assert.deepEqual([CODE_TRIES, CODE_WINDOW_MS, verifies(lb)], [5, 15 * 60 * 1000, 5]);
   const sixth = await auth(lenv, lb, "verify", { email: "me@example.com", code: "123456", type: "email", ticket: tk1 });
@@ -377,10 +378,10 @@ test("CD87 (2026-11-15: a code we email, no password; the audit of 2026-11-06) t
   const sheld = senv.CODER_BUCKET.read(sk);
   await senv.CODER_BUCKET.put(sk, JSON.stringify({ ...sheld, since: sheld.since - SEND_WINDOW_MS }));
   assert.equal((await auth(senv, sl, "signin", { email: "me@example.com" })).status, 200, "the 15 minutes passed");
-  // SUPABASE'S OWN LIMIT (a minute between two codes for the same email): its words, as a 429.
+  // SUPABASE'S OWN LIMIT (a minute between two codes for the same email): as a 429, in plain words (2026-12-20).
   const slow = { fetchFn: async () => new Response(JSON.stringify({ msg: "For security purposes, you can only request this after 42 seconds." }), { status: 429 }) };
   const s429 = await auth(envFor(), slow, "signin", { email: "me@example.com" });
-  assert.deepEqual([s429.status, await s429.json()], [429, { error: "For security purposes, you can only request this after 42 seconds." }]);
+  assert.deepEqual([s429.status, await s429.json()], [429, { error: "Wait 42 seconds, then send a new code." }]);
   assert.deepEqual(await takeSendTry(envFor({ CODER_BUCKET: undefined }), "me@example.com"), { off: true });
   assert.deepEqual(await takeSendTry(envFor({ CODER_TOKEN_KEY: "" }), "me@example.com"), { off: true });
 });
@@ -482,7 +483,8 @@ function runCall(answers, { token = "A1", renewTo = "A2", ended = true, Auth, dr
     refresh: async (refused) => { s.refreshes.push(refused); if (!renewTo) { if (ended) s.signedIn = false; return null; } s.token = renewTo; return { access_token: renewTo }; },
   };
   const fetch = async (url, init) => { s.sent.push({ url, headers: { ...init.headers } }); const [status, json] = answers.shift(); return new Response(JSON.stringify(json), { status }); };
-  s.call = new Function("API", "window", "fetch", "S", "sessionStorage", fn + "\nreturn call;")("/api/coder", { Auth: s.Auth }, fetch, { draft, unsent }, session);
+  // (privCall: a private chat's calls are the page's own, 2026-12-19; none here.)
+  s.call = new Function("API", "window", "fetch", "S", "sessionStorage", "privCall", fn + "\nreturn call;")("/api/coder", { Auth: s.Auth }, fetch, { draft, unsent }, session, () => null);
   return s;
 }
 /** public/app.js (the sign-in card) with a tiny stand-in page. */
@@ -670,7 +672,7 @@ test("CD89 (the audit, 2026-11-06) the page keeps the ticket of the code sent (a
   const seen = [];
   let verifyErr = Object.assign(new Error("That code did not work."), { restart: false });
   let sendErr = null;
-  const card = runApp({ isSignedIn: () => false, justEnded: () => false, sendCode: async (e) => { seen.push(["sendCode", e]); if (sendErr) throw sendErr; return { ok: true, step: "code", type: "email", ticket: "T" }; }, verifyCode: async (e, c, type) => { seen.push(["verify", e, c, type]); throw verifyErr; } });
+  const card = runApp({ isSignedIn: () => false, justEnded: () => false, cleanEmail: runAuth().Auth.cleanEmail, sendCode: async (e) => { seen.push(["sendCode", e]); if (sendErr) throw sendErr; return { ok: true, step: "code", type: "email", ticket: "T" }; }, verifyCode: async (e, c, type) => { seen.push(["verify", e, c, type]); throw verifyErr; } });
   assert.deepEqual([card.els.gfTitle.textContent, card.els.gfGo.textContent, card.els.gfStep1.hidden, card.els.gfStep2.hidden, card.els.gfCodeActs.hidden], ["Sign in", "Continue with email", false, true, true]);
   assert.match(card.els.gfSub.textContent, /New here\? Signing in makes your account\./);
   await card.submit();

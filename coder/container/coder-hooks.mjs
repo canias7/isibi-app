@@ -20,17 +20,19 @@ import { CRON_TOOL_CC } from "./coder-schedule.mjs";
 // owner: "Do all the talk to you tools execpt for the notify one"; coder-tasks.mjs.)
 // (Elicitation and ElicitationResult: Claude Code's, around a connector's question for the owner, MCP elicitation; their
 // matcher is the connector's name as in its tools' names, mcp__<server>__<tool>; coder-elicit.mjs, X1 of 2026-11-14.)
-export const HOOK_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "PermissionDenied", "TaskCreated", "TaskCompleted", "Notification", "SubagentStart", "SubagentStop", "Stop", "StopFailure", "PreCompact", "PostCompact", "CwdChanged", "FileChanged", "Elicitation", "ElicitationResult", "SessionEnd", "InstructionsLoaded", "UserPromptExpansion", "PreModelSwitch", "PostModelSwitch", "ConfigChange", "DirectoryAdded", "WorktreeCreate", "WorktreeRemove", "PreSkillShellCommand"];
+export const HOOK_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "PermissionDenied", "TaskCreated", "TaskCompleted", "Notification", "SubagentStart", "SubagentStop", "Stop", "StopFailure", "PreCompact", "PostCompact", "CwdChanged", "FileChanged", "Elicitation", "ElicitationResult", "SessionEnd", "InstructionsLoaded", "UserPromptExpansion", "PreModelSwitch", "PostModelSwitch", "ConfigChange", "DirectoryAdded", "WorktreeCreate", "WorktreeRemove", "PreSkillShellCommand", "Interrupt", "MessageDisplay"];
+// (Interrupt and MessageDisplay: Claude Code's, 2026-12-19; when a turn is stopped, and when Coder's answer is shown.
+// coder-hookevents.mjs.)
 // (PreSkillShellCommand: Claude Code's, before a skill's injected shell command runs; it can only block. 2026-12-03.)
 // (InstructionsLoaded, UserPromptExpansion, PreModelSwitch, PostModelSwitch, ConfigChange, DirectoryAdded, WorktreeCreate and
 // WorktreeRemove: Claude Code's, 2026-11-27, the hooks round "make Coder's hooks match Claude Code's"; coder-hookevents.mjs.)
 export const TOOL_EVENTS = new Set(["PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PermissionDenied"]);
 /** The events whose matcher Claude Code ignores ("If you add a matcher field to an event without matcher support, it is silently ignored"). */
-const NO_MATCHER = new Set(["UserPromptSubmit", "Stop", "PostToolBatch", "CwdChanged", "TaskCreated", "TaskCompleted", "WorktreeCreate", "WorktreeRemove"]);
+const NO_MATCHER = new Set(["UserPromptSubmit", "Stop", "PostToolBatch", "CwdChanged", "TaskCreated", "TaskCompleted", "WorktreeCreate", "WorktreeRemove", "MessageDisplay"]);
 /** The task list's events (Claude Code: "TaskCreated hooks don't support matchers and fire on every occurrence"; TaskCompleted's the same). */
 export const TASK_EVENTS = new Set(["TaskCreated", "TaskCompleted"]);
 /** The events whose examples on Claude Code's hooks page carry no permission_mode ("Not all events receive this field"). */
-export const NO_MODE_EVENTS = new Set(["SessionStart", "SubagentStart", "Notification", "StopFailure", "CwdChanged", "FileChanged", "PreCompact", "PostCompact", "SessionEnd", "Elicitation", "ElicitationResult", "TaskCreated", "InstructionsLoaded", "PreModelSwitch", "PostModelSwitch", "ConfigChange", "DirectoryAdded", "WorktreeCreate", "WorktreeRemove"]);
+export const NO_MODE_EVENTS = new Set(["SessionStart", "SubagentStart", "Notification", "StopFailure", "CwdChanged", "FileChanged", "PreCompact", "PostCompact", "SessionEnd", "Elicitation", "ElicitationResult", "TaskCreated", "InstructionsLoaded", "PreModelSwitch", "PostModelSwitch", "ConfigChange", "DirectoryAdded", "WorktreeCreate", "WorktreeRemove", "MessageDisplay"]);
 /** "FileChanged and StopFailure use a narrower exact-match set of letters, digits, _, and | only." */
 const NARROW = new Set(["FileChanged", "StopFailure"]);
 /** The events whose hooks can block or change an action (never under the memory cap: Claude Code's "Permission-gating hooks"). */
@@ -69,8 +71,10 @@ export function timeoutFor(event, given, type = "command") {
   if (type === "prompt") return 30;
   if (type === "agent") return 60;
   if (event === "SessionEnd") return 1.5;
-  // (Claude Code "lowers the command, http, and mcp_tool default to 30 on UserPromptSubmit, PreModelSwitch, and PostModelSwitch".)
-  return event === "UserPromptSubmit" || event === "PreModelSwitch" || event === "PostModelSwitch" ? 30 : HOOK_TIMEOUT_S;
+  // (Claude Code "lowers this default to 30 seconds for UserPromptSubmit, Interrupt, PreModelSwitch, and PostModelSwitch
+  // hooks, and to 10 seconds for MessageDisplay".)
+  if (event === "MessageDisplay") return 10;
+  return event === "UserPromptSubmit" || event === "Interrupt" || event === "PreModelSwitch" || event === "PostModelSwitch" ? 30 : HOOK_TIMEOUT_S;
 }
 /**
  * SESSIONEND'S BUDGET, in seconds (Claude Code: "SessionEnd hooks have a default timeout of 1.5 seconds … The overall budget
@@ -660,6 +664,18 @@ export function answeredText(questions, answers, annotations, { response = "" } 
  */
 export const hookName = (h) => "[" + hookKind(h) + "]";
 /**
+ * WHICH PLUGIN A BLOCK CAME FROM (Claude Code's plugins troubleshooting, "A plugin hook blocks a tool call or prompt": "When a
+ * plugin's hook blocks this way [exit 2] and its stderr is the blocking message, the error ends with `This hook comes from the
+ * <plugin> plugin.`"; owner-approved 2026-12-19). Tried in Claude Code 2.1.353: the plugin is named by its id ("guard-plug@inline"),
+ * after the hook's stderr as it printed it and a new line (so a blank line when stderr ended with one), and after "No stderr
+ * output" and one new line; a JSON block's reason and a settings hook's block name no plugin. → "" for a hook of no plugin.
+ */
+export function pluginNote(hook, result) {
+  const name = hook && typeof hook.pluginId === "string" && hook.pluginId ? hook.pluginId : hook && typeof hook.plugin === "string" ? hook.plugin : "";
+  if (!name) return "";
+  return (result && result.stderrNl && result.reason ? "\n\n" : "\n") + "This hook comes from the " + name.slice(0, 130) + " plugin.";
+}
+/**
  * (Claude Code's cloud names a hook by its kind, "command hook", "http hook", …, never by its command or address: a hook
  * that exited 2 gave "PreToolUse:Bash hook error: [command hook]: …" in its command-line version, 2026-11-11, with the
  * cloud's settings; the owner: "yes copy all of them".)
@@ -751,6 +767,7 @@ export function badShape(event, json) {
   else if (sp) {
     const at = (k, want) => { if (sp[k] !== undefined) checks.push(["hookSpecificOutput." + k, sp[k], want]); };
     if (event === "PreModelSwitch") { at("permissionDecision", ["allow", "deny", "ask"]); at("permissionDecisionReason", "string"); }
+    if (event === "MessageDisplay") at("displayContent", "string");
     if (event === "PreToolUse" || event === "PreSkillShellCommand") { at("permissionDecision", ["allow", "deny", "ask", "defer"]); at("permissionDecisionReason", "string"); at("updatedInput", "object"); }
     if (event === "PermissionRequest") {
       at("decision", "object");
@@ -866,7 +883,8 @@ export function hookResult(event, run, hook = {}) {
   // (Stop and TaskCompleted: exit 2, nothing on stdout and a missing file in stderr (`No such file` or `can't open`,
   // in any case, the reference's two words: sh says "can't open" for a script it can't open) is a hook that never ran: non-blocking.)
   if (code === 2 && (event === "Stop" || event === "SubagentStop" || event === "TaskCompleted") && !stdout.trim() && /No such file|can't open/i.test(stderr)) return { kind: "error", json: null, text: "", reason: "", notice: "Failed with non-blocking status code: " + firstErr };
-  if (code === 2) return { kind: "block", json: badShape(event, json) ? null : json, text: "", reason: cap(stderr.trim()), notice: "" };
+  // (`stderrNl`, not enumerable so the result's shape is unchanged: whether stderr ended with a new line, for pluginNote.)
+  if (code === 2) return Object.defineProperty({ kind: "block", json: badShape(event, json) ? null : json, text: "", reason: cap(stderr.trim()), notice: "" }, "stderrNl", { value: /\n$/.test(stderr) });
   if (bad) return fail("failed", notJson(bad)) || { kind: "error", json: null, text: "", reason: "", notice: notJson(bad) };
   // (An answer naming another event is no answer: Claude Code's hookEventName check.)
   const wrong = wrongEvent(event, json);
@@ -921,7 +939,10 @@ export function hooksOutcome(event, runs, { tool = "", rewrite = null } = {}) {
   const notes = [];
   let rewrites = 0, lastValue;
   // (StopFailure and SessionEnd: "Claude Code ignores the hook's output and exit code"; "discards their JSON output fields".)
-  if (event === "StopFailure" || event === "SessionEnd") return out;
+  // (Interrupt: "Apart from terminalSequence, Claude Code ignores the hook's output and exit code"; Coder has no terminal.
+  // MessageDisplay: "Claude Code acts on displayContent from their JSON output and discards systemMessage and continue";
+  // displayContentOf in coder-hookevents.mjs reads it.)
+  if (event === "StopFailure" || event === "SessionEnd" || event === "Interrupt" || event === "MessageDisplay") return out;
   // (InstructionsLoaded: "Claude Code discards their JSON output fields". WorktreeCreate and WorktreeRemove: their success and
   // the path decide, worktreeHookPath and worktreeRemoveOutcome; "discards systemMessage and continue". 2026-11-27.)
   if (event === "InstructionsLoaded" || event === "WorktreeCreate" || event === "WorktreeRemove") return out;
@@ -1004,7 +1025,7 @@ export function hooksOutcome(event, runs, { tool = "", rewrite = null } = {}) {
     // (An mcp_tool hook that could not run on PreToolUse, `bare`: its words alone, as Claude Code gives them.)
     const blockBy = (why, byJson = false) => {
       const byExit = result.kind === "block" && result.bare !== true && !byJson;
-      const text = byExit ? hookName(hook) + ": " + (why || "No stderr output") : why || "Blocked by hook";
+      const text = byExit ? hookName(hook) + ": " + (why || "No stderr output") + pluginNote(hook, result) : why || "Blocked by hook";
       const fromCommand = label + " hook blocking error from command: \"" + hookKind(hook) + "\": " + text;
       // (TaskCreated and TaskCompleted: "TaskCreated hook feedback:" and a new line, then the same words. 2026-11-14.)
       out.blocks.push(event === "PreToolUse" ? label + " hook error: " + text : event === "Stop" || event === "SubagentStop" ? event + " hook feedback:\n" + text + (byExit ? "" : "\n\n" + fromCommand) : TASK_EVENTS.has(event) ? event + " hook feedback:\n" + text : fromCommand);
@@ -1070,7 +1091,8 @@ export function hooksOutcome(event, runs, { tool = "", rewrite = null } = {}) {
       if (event === "Notification") continue;
       out.decision = "block";
       blockBy(why, !!jsonWhy);
-      out.reason = out.reason || why;
+      const pn = result.kind === "block" && result.bare !== true && !jsonWhy ? pluginNote(hook, result) : "";
+      out.reason = out.reason || (pn ? (why || "No stderr output") + pn : why);
     }
   }
   // THE LAST REWRITE, CHECKED (Claude Code: "The value must match the tool's output shape … a value that doesn't match the

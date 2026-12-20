@@ -45,24 +45,24 @@ test("VF-3 main.js flushes the queue to the voice after a switch", () => {
   assert.match(m, /toVoice\("voice:target", out\);\s*\n\s*\/\/[^\n]*\n\s*if \(voiceOpen && voiceReports\.size\(\)\) voiceTake\(\)/);
 });
 
-test("VF-4 the overlay holds the idle update after a response.create, until the answer starts (4 s at most)", () => {
+test("VF-4 a response.create is held (4 s at most) until the answer starts; no idle timer is ever synced (no nudges, 2026-12-20)", () => {
   const o = read("voice-overlay.js");
   assert.match(o, /W\.ask = \(m\) => \{ S\.asked\+\+; if \(m && m\.type === "response\.create"\) S\.askAt = Date\.now\(\)/);
   assert.match(o, /const askHeld = \(\) => !!S\.askAt && Date\.now\(\) - S\.askAt < 4000;/);
   assert.match(o, /S\.aiBusy = true; S\.askAt = 0;/, "response.created clears the hold");
-  assert.match(o, /const u = askHeld\(\) \|\| \(S\.aiBusy && !mayCheckIn\(\)\) \? null : W\.idle\.sync\(mayCheckIn\(\)\);/);
+  assert.doesNotMatch(o, /W\.idle|mayCheckIn|idle_timeout_ms: \d/);
 });
 
 test("VF-5 a report that comes while the voice is busy is kept and said once it is quiet", () => {
   const o = read("voice-overlay.js");
-  assert.match(o, /if \(W\.ready && !S\.aiBusy && !S\.calls && !askHeld\(\)\) \{ W\.ask\(\{ type: "response\.create", response: \{ instructions: L\.retell\(r\) \} \}\); return; \}\s*\n\s*S\.reports\.push\(r\);/);
+  assert.match(o, /if \(W\.ready && !S\.aiBusy && !S\.calls && !askHeld\(\)\) \{ askRetell\(r\); return; \}\s*\n\s*S\.reports\.push\(r\);/);
   assert.match(o, /if \(S\.reports\.length && !busy && !A\.vad\.talking\(\) && !askHeld\(\)\) \{ const news = S\.reports\.splice\(0\);/);
 });
 
-test("VF-6 'off' for the idle timer waits for the end of an answer and is said again after each one (xAI re-arms it), never mid-answer", () => {
+test("VF-6 no idle timer to re-arm (no nudges, 2026-12-20): response.done only ends the answer; an idle event that comes anyway says it off again", () => {
   const o = read("voice-overlay.js");
-  assert.match(o, /if \(t === "response\.done"\) \{ S\.aiBusy = false; S\.rearmOff = true;/);
-  assert.match(o, /else if \(S\.rearmOff && !askHeld\(\) && !S\.aiBusy\) \{ S\.rearmOff = false; if \(!mayCheckIn\(\)\) W\.send\(L\.idleUpdate\(null\)\); \}/);
+  assert.match(o, /if \(t === "response\.done"\) \{ S\.aiBusy = false; if/);
+  assert.match(o, /if \(t === "input_audio_buffer\.timeout_triggered"\) \{ S\.idleHit = true; W\.send\(L\.idleOff\(\)\); return; \}/);
 });
 
 test("VF-7 a cut answer keeps its words with '…' (cancelled while made: partial), the start of a sentence is kept while the line connects", () => {
@@ -104,7 +104,7 @@ test("VF-9 a plan waiting for approval is reported with the plan itself; a step 
 });
 
 test("VF-10 the voice says it can't change its own voice or speed (live test 2026-12-18: it promised to talk slower and didn't)", () => {
-  assert.match(read("voice-logic.js"), /You can't change your own voice, speed or volume: the person sets them with the controls under the wave\. If asked, say so in a sentence; never promise to talk slower, faster or in another voice\./);
+  assert.match(read("voice-logic.js"), /You can't change your own voice, speed or volume: the person sets them in voice mode.s menu on the left of the screen\. If asked, say so in a sentence; never promise to talk slower, faster or in another voice\./);
 });
 
 test("VF-sent handing work to the chat is not doing it: the instructions say so, and the tool's answer carries no note that would stay in the talk (live tests 2026-12-18)", async () => {
@@ -127,4 +127,73 @@ test("VF-tag Grok Voice's stray <ignore_this/> never reaches the Transcript or t
   assert.equal(L.plainSpeech("Got it. <ignore_this/>"), "Got it.");
   assert.equal(L.plainSpeech("Use a <br/> here"), "Use a here".replace("a here", "a here"));
   assert.equal(L.plainSpeech("2 < 3 and 5 > 4"), "2 < 3 and 5 > 4", "plain comparisons stay");
+});
+
+test("VF-net a dead line is noticed and said; offline says the internet, not the sign-in; a lost line waits for talking (live test 2026-12-18)", () => {
+  const L = require("../voice-logic.js");
+  assert.equal(L.HEARD_MS, 8000);
+  assert.equal(L.NET_LOST, "Connection problem. Check your internet.");
+  // Always connected: after a lost line, it doesn't connect again by itself (no internet: no asking every moment) ...
+  const line = L.makeLine({ alwaysConnected: true });
+  assert.equal(line.step({ now: 0 }), "connect");
+  line.lost();
+  assert.equal(line.step({ now: 200 }), null);
+  assert.equal(line.step({ now: 60_000 }), null);
+  // ... and talking connects again.
+  assert.equal(line.step({ now: 60_200, talking: true }), "connect");
+  const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
+  assert.match(o, /if \(t && t !== "ping"\) \{ W\.heardBy = 0; W\.probeBy = 0; \}/, "anything from xAI but a ping says the line is alive");
+  assert.equal(L.PROBE_MS, 4000);
+  assert.match(o, /W\.probeBy = Date\.now\(\) \+ L\.PROBE_MS; W\.send\(\{ type: "session\.update", session: \{ audio: \{ output: \{ speed:/, "nothing back: ask xAI first (noise isn't a dead line)");
+  assert.match(o, /if \(W\.ready && W\.probeBy && Date\.now\(\) > W\.probeBy\) lineLost\(\);/);
+  assert.match(o, /if \(W\.ready && W\.wasTalking && !talkNow && !W\.heardBy\) W\.heardBy = Date\.now\(\) \+ L\.HEARD_MS;/);
+  assert.match(o, /function lineLost\(\) \{[\s\S]{0,300}W\.line\.lost\(\);[\s\S]{0,200}say\(L\.NET_LOST\);/);
+  assert.match(o, /W\.line\.lost\(\); say\(!navigator\.onLine \? L\.NET_LOST :/);
+  const m = readFileSync(join(here, "..", "main.js"), "utf8");
+  // (Stage 2, 2026-12-19: the token comes with the app's own sign-in; offline is still said as offline.)
+  assert.match(m, /net\.isOnline\(\); \} catch \{ \/\* unknown \*\/ \} return online && !\(t && t\.offline\) \? \{ error: \(t && t\.error\) \|\| "Voice couldn't connect\. Try again\." \} : \{ error: VL\.NET_LOST \};/);
+});
+
+test("VF-heard a spoken yes answers only the step whose question the voice said to the end (audit + live test 2026-12-18: a yes meant for alpha.txt allowed beta.txt)", () => {
+  const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
+  assert.match(o, /S\.retellCard = r && r\.kind === "needs" && r\.card && r\.card\.pid \?/);
+  assert.match(o, /if \(rd\.status === "completed"\) S\.heardCard = \{ chat: S\.respCard\.chat, pid: S\.respCard\.pid \};/, "heard only when said to the end");
+  assert.match(o, /app\.tool\(m\.name, withHeard\(m\.name, m\.arguments \|\| "\{\}"\), S\.heardAt \|\| 0(, words)?\)/);
+  assert.match(o, /return JSON\.stringify\(\{ \.\.\.a, pid: h \|\| "unheard" \}\);/, "the model can't choose the step: the overlay sets it");
+  assert.match(o, /if \(m\.name === "read_chat2"\) \{[^\n]*rr\.waitingOn && rr\.waitingOn\.pid[^\n]*S\.retellCard = \{ chat: S\.target\.chat, pid: String\(rr\.waitingOn\.pid\) \}; \}/, "a step the voice read and asked about counts too");
+  assert.equal((o.match(/askRetell\(/g) || []).length, 4, "every retell goes through askRetell (3 calls + its definition)");
+  const c = readFileSync(join(here, "..", "..", "public", "coder.js"), "utf8");
+  assert.match(c, /if \(pid === 'unheard'\) return \{ error: 'The person hasn’t heard this question yet\./);
+  assert.match(c, /const c = pid \? cards\.find\(\(x\) => x\.pid === pid\) : cards\[0\];\n\s+if \(!c\) return \{ error: 'That question was already answered\./);
+  assert.match(c, /a\.accept === true \? '' : String\(a\.note \|\| ''\)\.slice\(0, 2000\), String\(a\.pid \|\| ''\)\);/, "a plan by voice too");
+});
+
+test("VF-esc while the voice uses the screen, Esc twice stops that, never the voice too (2026-12-18)", () => {
+  // (changed 2026-12-19: the voice view is the app) Esc never closes the voice any more: there is no voice key watching it.
+  const m = readFileSync(join(here, "..", "main.js"), "utf8");
+  assert.doesNotMatch(m, /onEscape:|voiceClose\(/);
+});
+
+test("VF-both every message the voice sent gets its result told (live test 2026-12-18: 'apples' then 'bananas' told only bananas)", () => {
+  const L = require("../voice-logic.js");
+  const one = L.mergeReports([{ kind: "answer", chat: "c", asked: "sleep 15; echo apples", answer: "It printed apples." }]);
+  assert.equal(one.answer, "It printed apples.");
+  const both = L.mergeReports([{ kind: "answer", chat: "c", asked: "echo apples", answer: "It printed apples." }, { kind: "answer", chat: "c", asked: "echo bananas", answer: "It printed bananas." }]);
+  assert.match(both.answer, /apples[\s\S]*bananas/); assert.match(both.asked, /apples \/ echo bananas/);
+  const same = L.mergeReports([{ kind: "answer", asked: "a", answer: "Did both." }, { kind: "answer", asked: "b", answer: "Did both." }]);
+  assert.equal((same.answer.match(/Did both/g) || []).length, 1, "one turn's answer once");
+  assert.equal(L.mergeReports([]), null);
+  const m = readFileSync(join(here, "..", "main.js"), "utf8");
+  assert.match(m, /const voiceSentAdd = \(chat, text\) => \{ const l = \(voiceSent\.get\(chat\) \|\| \[\]\)\.concat/);
+  assert.match(m, /for \(const t of pend\) \{ const o = VL\.ownReport\(line, await read\(t\), t\); if \(o\) found\.push\(o\); else left\.push\(t\); \}/);
+  const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
+  assert.match(o, /function newsOf\(news\) \{ const xs = news\.filter\(\(r\) => r && r\.kind === "answer"\); return xs\.length === news\.length \? L\.mergeReports\(xs\) : news\[news\.length - 1\]; \}/);
+});
+
+test("VF-heardAt the overlay tells the app when the person was last heard, with every tool call (2026-12-19)", () => {
+  const o = readFileSync(join(here, "..", "voice-overlay.js"), "utf8");
+  assert.match(o, /\.test\(t\) && m\.transcript\) \{ S\.heardAt = Date\.now\(\); remember\("person", m\.transcript\); return; \}/);
+  assert.match(o, /app\.tool\(m\.name, withHeard\(m\.name, m\.arguments \|\| "\{\}"\), S\.heardAt \|\| 0(, words)?\)/);
+  const p = readFileSync(join(here, "..", "voice-preload.js"), "utf8");
+  assert.match(p, /heardAt: Number\(heardAt\) \|\| 0[ ,]/);
 });

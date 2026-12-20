@@ -130,16 +130,13 @@ test("VC-6 the pills are the picked chat's own: kept per chat and for New chat, 
   assert.equal(L.cleanHistory([{ who: "ai", text: "x", chat: "c1" }])[0].chat, "c1", "each line keeps the chat it was said in");
 });
 
-test("VC-7 on by default; the Mac's Accessibility question waits for first use, with a short explanation first; settings text", () => {
-  assert.equal(V.DEFAULTS.enabled, true);
-  assert.equal(V.cleanSettings({}).enabled, true);
+test("VC-7 the voice is always there; no key, so no Accessibility question for it; settings text", () => {
+  // (changed 2026-12-19: the voice view is the app) no on/off and no Double Shift, so no Accessibility question for a key.
+  assert.equal("enabled" in V.DEFAULTS, false);
   assert.equal(V.cleanSettings({ voiceModel: "grok-voice-latest" }).voiceModel, "grok-voice-3.0", "an old alias setting moves to the pinned model");
   const main = read("main.js"), ov = read("voice-overlay.js");
-  assert.doesNotMatch(main.slice(main.indexOf("onFallback:"), main.indexOf("onFallback:") + 600), /new Notification/, "no notice when the app starts");
-  assert.match(main, /const voiceAccessAsk = \(\) =>/);
-  assert.match(main, /"voice:accessAnswer", voiceOnly/);
-  assert.match(ov, /Double Shift needs the Mac\\u2019s Accessibility permission\. It only lets Go Farther notice two taps of Shift; nothing you type is kept\./);
-  assert.match(ov, /data-access="yes">Allow<\/button>/);
+  assert.doesNotMatch(main, /voiceAccessAsk|"voice:accessAnswer"|onFallback:/);
+  assert.doesNotMatch(ov, /Double Shift|data-access=/);
 });
 
 test("VC-8 main.js: the picked chat at open, switches, the sidebar, no Voice chat item, alerts, mutes, picks", () => {
@@ -148,18 +145,18 @@ test("VC-8 main.js: the picked chat at open, switches, the sidebar, no Voice cha
   assert.match(main, /voicePage\.ask\("history", \{ chat: voiceTarget\.chat \}\)/, "history seeding");
   assert.match(main, /voicePage\.ask\("target", \{ chat: voiceOpen \? voiceTarget\.chat : "" \}\)/, "the sidebar's Voice chat in progress");
   assert.doesNotMatch(main, /voicePage\.ask\("card"|voiceCard/, "the talk is not written into the chat on close");
-  assert.match(main, /voiceReports\.unmuteAll\(\)/);
+  // (changed 2026-12-19: the voice view is the app) the bubble no longer closes, so mutes are not undone on a close (voiceReports.unmuteAll).
   assert.match(main, /voicePicks\(\)\.adopt\(r\.chat\)/);
   assert.match(main, /if \(op === "start" \|\| op === "send" \|\| op === "answer" \|\| op === "plan"\) a = \{ \.\.\.a, pick:/, "the chat's own settings go with each act");
-  for (const ch of ["voice:chats", "voice:switch", "voice:setPick", "voice:accessAnswer"]) assert.match(main, new RegExp('"' + ch + '", voiceOnly'), ch);
-  for (const k of ["chats:", "switchTo:", "accessAnswer:", "onTarget:", "onAlert:"]) assert.ok(pre.includes(k), k);
+  for (const ch of ["voice:chats", "voice:switch", "voice:setPick"]) assert.match(main, new RegExp('"' + ch + '", voiceOnly'), ch); // (changed 2026-12-19: the voice view is the app) no voice:accessAnswer
+  for (const k of ["chats:", "switchTo:", "onTarget:", "onAlert:"]) assert.ok(pre.includes(k), k);
   assert.doesNotMatch(main, /voiceReports\.track|voiceBundle/, "no more reporting on every chat the voice touched");
 });
 
 test("VC-9 voice.html: the picker pill, its menu and the needs-you line match the approved mockup's look", () => {
   const html = read("voice.html");
   assert.match(html, /<div class="cp" id="cp" data-hit><\/div>/);
-  assert.match(html, /\.cp\{position:fixed;left:50%;bottom:196px;/);
+  assert.match(html, /\.cp\{position:fixed;right:60px;bottom:168px\}/); // (above the chat's own controls, bottom right, since 2026-12-19)
   assert.match(html, /\.cm\{[^}]*width:308px/);
   assert.match(html, /\.al i\{width:7px;height:7px;border-radius:50%;background:#f5b040/);
   assert.match(html, /border:1px solid rgba\(255,190,90,\.45\)/);
@@ -278,10 +275,10 @@ test("VC-11 Coder's report goes to the voice as marked material to retell (respo
   // chat's question and whole answer for it; finished and failed chats are no longer read out by text to speech.
   const ov = read("voice-overlay.js"), main = read("main.js");
   assert.match(ov, /W\.ask\(\{ type: "response\.create", response: \{ instructions: L\.retell\(r\) \} \}\)/);
-  assert.match(ov, /response: \{ instructions: L\.retell\(news\[news\.length - 1\]\) \}/);
+  assert.match(ov, /askRetell\(newsOf\(news\)\)/);
   assert.doesNotMatch(ov, /app\.tts\(r\.text\)/);
   assert.match(main, /voicePage\.ask\("read", \{ chat: line\.chat, whole: true, wait: true, \.\.\.\(voiceText \? \{ voiceText \} : \{\}\) \}\)/);
-  assert.match(main, /const out = VL\.ownReport\(line, r, voiceText\);/);
+  assert.match(main, /const o = VL\.ownReport\(line, await read\(t\), t\);/);
   assert.doesNotMatch(main, /Its answer: /);
   // The report lines carry the chat's name and the problem for it.
   const rep = V.makeReports();
@@ -295,12 +292,12 @@ test("VC-11 Coder's report goes to the voice as marked material to retell (respo
 
 test("VC-12 the talk stays in the bubble (owner, 2026-12-17): the Transcript is the voice's own; closing adds only the past-talks summary", () => {
   const main = read("main.js"), ov = read("voice-overlay.js");
-  const close = main.slice(main.indexOf("function voiceClose()"), main.indexOf("function voiceToggle()"));
-  assert.match(close, /voicePast\(\)\.add\(VB\.pastSummary\(h\)\)/, "the summary for later talks, in the voice's own store");
-  assert.match(close, /voicePage\.ask\("target", \{ chat: "" \}\)/, "the sidebar's line ends");
+  // (changed 2026-12-19: the voice view is the app) the voice closes only when Go Farther quits: the summary is kept then.
+  const close = main.slice(main.indexOf("// (QUITTING: the talk's short summary"), main.indexOf("const fromVoice ="));
+  assert.match(close, /voicePast\(\)\.add\(VB\.pastSummary\(/, "the summary for later talks, in the voice's own store");
   assert.doesNotMatch(close, /voicePage\.ask\("(card|send)"/, "nothing of the talk goes to the page");
   // The Transcript pill and its view are as they were.
-  assert.match(ov, /data-transcript aria-pressed=/);
+  assert.match(ov, /data-transcript data-tip="Transcript" aria-label="Transcript" aria-pressed="' \+ !!S\.transcript \+ '">' \+ TX_IC/);
   assert.match(ov, /L\.transcriptLines\(S\.history, S\.settings\.voice\)/);
   const dir = mkdtempSync(join(tmpdir(), "vtx-"));
   const s = V.makeTranscriptStore(join(dir, "t.json"));

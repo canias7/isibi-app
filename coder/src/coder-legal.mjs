@@ -5,10 +5,11 @@
 export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "terms" });
 export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
 
-const UPDATED = "Last updated: 2026-12-13";
+/** When each page last changed (the Privacy Policy on 2026-12-19: deleting your account from the app). */
+const UPDATED = { privacy: "Last updated: 2026-12-19", terms: "Last updated: 2026-12-13" };
 const CONTACT = "Contact: see the support email on gofarther.dev";
 
-function page(title, body) {
+function page(title, body, updated) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} - Go Farther</title>
@@ -17,9 +18,9 @@ main{max-width:680px;margin:0 auto;padding:40px 16px 64px}h1{font-size:28px;font
 h2{font-size:18px;font-weight:600;margin:28px 0 6px}p,li{color:#3d3c3a}.upd{color:#6b7280;font-size:14px;margin:0 0 24px}
 a{color:#1f1e1d}.back{display:inline-block;margin-bottom:24px;font-size:14px;color:#6b7280}ul{padding-left:20px}</style></head>
 <body><main><a class="back" href="https://gofarther.dev/">&larr; Back to gofarther.dev</a>
-<h1>${title}</h1><p class="upd">${UPDATED}</p>
+<h1>${title}</h1><p class="upd">${updated}</p>
 ${body}
-<h2>Contact</h2><p>${CONTACT}</p>
+<h2 id="contact">Contact</h2><p>${CONTACT}</p>
 </main></body></html>`;
 }
 
@@ -37,9 +38,9 @@ const PRIVACY = page("Privacy Policy", `
 <h2>What we don't do</h2>
 <p>We do not sell your data. We do not show ads, and we do not use your data for advertising.</p>
 <h2>Deleting your account</h2>
-<p>To delete your account and its stored data, email us (see Contact below) from the email you sign in with.</p>
+<p>You can delete your account yourself: in the Go Farther app, open Profile, then Delete account, and type DELETE to confirm. This removes your chats, settings, memory, connectors and plugins from Go Farther, and the account can't be signed in to again. Files on your computer aren't touched. You can also email us (see Contact below) from the email you sign in with.</p>
 <h2>Changes</h2>
-<p>If this policy changes, the date at the top changes too.</p>`);
+<p>If this policy changes, the date at the top changes too.</p>`, UPDATED.privacy);
 
 const TERMS = page("Terms of Service", `
 <p>These terms cover your use of Go Farther (gofarther.dev, including its desktop and phone apps). By using it, you agree to them.</p>
@@ -56,7 +57,7 @@ const TERMS = page("Terms of Service", `
 <h2>No warranty</h2>
 <p>Go Farther is provided "as is" and "as available", without warranties of any kind, express or implied, including fitness for a particular purpose and non-infringement. To the extent the law allows, we are not liable for any loss or damage from using it.</p>
 <h2>Privacy</h2>
-<p>How we handle your data is in the <a href="/privacy">Privacy Policy</a>.</p>`);
+<p>How we handle your data is in the <a href="/privacy">Privacy Policy</a>.</p>`, UPDATED.terms);
 
 const PAGES = { privacy: PRIVACY, terms: TERMS };
 

@@ -7,6 +7,7 @@
 // It never blocks a write. A repo adds its own rules in .coder/security-patterns.json, .yaml or .yml
 // (Claude Code's .claude/security-patterns.yaml, with the same fields), up to 50.
 
+import { Worker } from "node:worker_threads";
 import { globAny } from "./coder-globs.mjs";
 
 export const RULES_MAX = 50;
@@ -41,33 +42,59 @@ export function editedText(tool, args) {
 /**
  * MIGHT THIS EXPRESSION RUN AWAY? (2026-11-19; Claude Code's security check "skips regexes that look prone to catastrophic
  * backtracking"): a back-reference, or a repeated group that itself holds a repeat, or a repeated group whose choices hold
- * broad classes (\w, \d, \s, .) that can match the same text.
+ * broad classes (\w, \d, \s, .) that can match the same text. (2026-12-19: also a repeated group whose choices can start
+ * with the same character, `(a|a)*b`, `(a|aa)+`, or with something that is no plain character, `(\.|[a-z])*`, or that can
+ * be empty; and a counted repeat, `{20}`, counts as a repeat, so `(.*a){20}` is one too.)
  */
 export function riskyRegex(src) {
   const s = String(src);
   if (/\\[1-9]|\\k</.test(s)) return true;
   const stack = [];
   let inClass = false;
-  const repeatAt = (i) => s[i] === "+" || s[i] === "*" || (s[i] === "{" && /^\{\d*,\d*\}/.test(s.slice(i)) && !/^\{\d+\}/.test(s.slice(i)));
+  const repeatAt = (i) => {
+    if (s[i] === "+" || s[i] === "*") return true;
+    const m = s[i] === "{" ? /^\{(\d*)(,?)(\d*)\}/.exec(s.slice(i)) : null;
+    if (!m || (m[1] === "" && m[3] === "")) return false;
+    return m[2] ? m[3] === "" || Number(m[3]) >= 2 : Number(m[1]) >= 2;
+  };
+  // (A repeat whose length can vary, `*`, `+`, `{2,}`, `{1,3}`: inside a repeated group it can split the same text many ways;
+  // a fixed one, `{2}`, can't.)
+  const varies = (i) => { if (s[i] === "+" || s[i] === "*") return true; const m = s[i] === "{" ? /^\{(\d*),(\d*)\}/.exec(s.slice(i)) : null; return !!m && (m[2] === "" || Number(m[2]) > Number(m[1] || 0)); };
+  // (What each choice of a group starts with: a plain character, small, or "?" for anything else.)
+  const first = (g, x) => { if (g && g.want) { g.firsts.push(x); g.want = false; } };
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
-    if (c === "\\") { if (!inClass && stack.length && /[wdsWDS]/.test(s[i + 1] || "")) stack[stack.length - 1].broad = true; i++; continue; }
-    if (inClass) { if (c === "]") inClass = false; continue; }
-    if (c === "[") { inClass = true; if (stack.length) stack[stack.length - 1].broad = true; continue; }
-    if (c === "(") { stack.push({ rep: false, alt: false, broad: false }); continue; }
     const top = stack[stack.length - 1];
-    if (c === "|" && top) { top.alt = true; continue; }
-    if (c === "." && top) { top.broad = true; continue; }
+    if (c === "\\") {
+      const n = s[i + 1] || "";
+      if (!inClass) { if (top && /[wdsWDSbB]/.test(n)) top.broad = true; first(top, /[A-Za-z0-9]/.test(n) ? "?" : n.toLowerCase()); }
+      i++; continue;
+    }
+    if (inClass) { if (c === "]") inClass = false; continue; }
+    if (c === "[") { inClass = true; if (top) top.broad = true; first(top, "?"); continue; }
+    if (c === "(") {
+      first(top, "?");
+      const pre = /^\((?:\?(?::|=|!|<=|<!|<[A-Za-z_][A-Za-z0-9_]*>|P<[A-Za-z_][A-Za-z0-9_]*>))?/.exec(s.slice(i))[0];
+      stack.push({ rep: false, alt: false, broad: false, firsts: [], want: true });
+      i += pre.length - 1;
+      continue;
+    }
+    if (c === "|" && top) { if (top.want) top.firsts.push("?"); top.alt = true; top.want = true; continue; }
+    if (c === "." && top) { top.broad = true; first(top, "?"); continue; }
     if (c === ")") {
       const g = stack.pop();
       if (!g) continue;
+      if (g.want) g.firsts.push("?");
       const repeated = repeatAt(i + 1);
-      if (repeated && (g.rep || (g.alt && g.broad))) return true;
+      const overlap = g.alt && (g.firsts.includes("?") || new Set(g.firsts).size < g.firsts.length);
+      if (repeated && (g.rep || (g.alt && g.broad) || overlap)) return true;
       const up = stack[stack.length - 1];
-      if (up) { up.rep = up.rep || g.rep || repeated; up.broad = up.broad || g.broad; }
+      if (up) { up.rep = up.rep || g.rep || (repeated && varies(i + 1)); up.broad = up.broad || g.broad; }
       continue;
     }
-    if (repeatAt(i) && top) top.rep = true;
+    if (repeatAt(i) && top) { if (varies(i)) top.rep = true; continue; }
+    if (/[?*+{}^$]/.test(c)) continue;
+    first(top, c.toLowerCase());
   }
   return false;
 }
@@ -189,6 +216,43 @@ function yamlPatterns(text) {
   return items;
 }
 
+// ── A REPOSITORY'S PATTERN RUNS WITH A TIME LIMIT (2026-12-19) ────────────────────────────────────────────────────────
+// riskyRegex skips the patterns that look like they could run away, but no such check catches every one, and a pattern in
+// a repository's .coder/security-patterns.json runs on each edit. So each repository pattern is matched in a helper thread,
+// and Coder waits at most MATCH_MS for it: one that takes longer is stopped (the thread is ended and a new one made) and skipped
+// from then on, with a note. Coder's own rules run as before.
+export const MATCH_MS = 500;
+const MATCHER = `const { parentPort, workerData } = require("node:worker_threads");
+const ready = new Int32Array(workerData.ready); Atomics.store(ready, 0, 1); Atomics.notify(ready, 0);
+parentPort.on("message", (m) => { const a = new Int32Array(m.sab); let r = 3; try { r = new RegExp(m.source, m.flags).test(m.text) ? 1 : 2; } catch { r = 3; } Atomics.store(a, 0, r); Atomics.notify(a, 0); });`;
+let matcher = null;
+function startMatcher() {
+  try {
+    const ready = new SharedArrayBuffer(4);
+    const w = new Worker(MATCHER, { eval: true, workerData: { ready } });
+    w.unref();
+    w.on("error", () => { if (matcher === w) matcher = null; });
+    // (Its start is not counted in the limit: Coder waits for the thread to be ready first.)
+    if (Atomics.wait(new Int32Array(ready), 0, 0, 10000) === "timed-out") { w.terminate().catch(() => {}); return null; }
+    return w;
+  } catch { return null; }
+}
+/**
+ * A REPOSITORY PATTERN MATCHED WITH A TIME LIMIT: true or false, "slow" when it ran past `ms` (then stopped), or null when no
+ * helper thread could be made (then the caller matches it itself, as before).
+ */
+export function timedTest(regex, text, ms = MATCH_MS) {
+  if (!matcher) matcher = startMatcher();
+  if (!matcher) return null;
+  const sab = new SharedArrayBuffer(4), a = new Int32Array(sab);
+  try { matcher.postMessage({ source: regex.source, flags: regex.flags, text, sab }); } catch { return null; }
+  if (Atomics.wait(a, 0, 0, ms) === "timed-out") { const w = matcher; matcher = null; w.terminate().catch(() => {}); return "slow"; }
+  const r = Atomics.load(a, 0);
+  return r === 1 ? true : r === 2 ? false : null;
+}
+/** The note for a repository pattern stopped for running too long. */
+export const slowRuleNote = (name, ms = MATCH_MS) => "Security check: stopped " + name + ": its pattern ran for more than " + ms + " ms on one edit, so Coder skips it from now on.";
+
 /** Does a rule apply to this file (project-relative path)? */
 function forFile(rule, rel) {
   if (rule.exclude_paths && globAny(rule.exclude_paths, rel)) return false;
@@ -200,17 +264,25 @@ function forFile(rule, rel) {
  * once a chat for each file (`shown`, kept between the chat's jobs; `onShown` saves it). A rule with only `paths` (a
  * workflow file) fires on any edit there. Answers the text for Coder, or "".
  */
-export function checkEdit(rel, text, rules, shown, onShown = null) {
+export function checkEdit(rel, text, rules, shown, onShown = null, { ms = MATCH_MS, onSlow = null } = {}) {
   if (typeof text !== "string" || !rel) return "";
-  const hits = [];
+  const hits = [], slow = [];
   for (const r of rules) {
     const key = r.rule_name + " " + rel;
-    if (shown.has(key) || !forFile(r, rel)) continue;
-    const hit = r.regex ? r.regex.test(r.rule_name.startsWith("repo:") && text.length > RULE_TEXT_MAX ? text.slice(0, RULE_TEXT_MAX) : text) : r.substrings ? r.substrings.some((s) => text.includes(s)) : !!r.paths;
+    if (r.slow || shown.has(key) || !forFile(r, rel)) continue;
+    let hit;
+    if (r.regex && r.rule_name.startsWith("repo:")) {
+      // (A repository's pattern: in the helper thread, with the time limit; timedTest.)
+      const t = text.length > RULE_TEXT_MAX ? text.slice(0, RULE_TEXT_MAX) : text;
+      const got = timedTest(r.regex, t, ms);
+      if (got === "slow") { r.slow = true; slow.push(slowRuleNote(r.rule_name, ms)); if (typeof onSlow === "function") { try { onSlow(r.rule_name); } catch { /* only a note */ } } continue; }
+      hit = got === null ? r.regex.test(t) : got;
+    } else hit = r.regex ? r.regex.test(text) : r.substrings ? r.substrings.some((s) => text.includes(s)) : !!r.paths;
     if (!hit) continue;
     shown.add(key);
     hits.push("- " + r.rule_name + ": " + r.reminder);
   }
   if (hits.length && onShown) onShown();
-  return hits.length ? "SECURITY CHECK of this edit to " + rel + " (Coder's check on each edit; it blocks nothing):\n" + hits.join("\n") + "\nFix it now unless it is safe here; if it is, say why in your answer." : "";
+  const said = hits.length ? "SECURITY CHECK of this edit to " + rel + " (Coder's check on each edit; it blocks nothing):\n" + hits.join("\n") + "\nFix it now unless it is safe here; if it is, say why in your answer." : "";
+  return [said, ...slow].filter(Boolean).join("\n");
 }

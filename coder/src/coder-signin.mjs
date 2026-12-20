@@ -23,10 +23,14 @@
 // 100 codes an hour, counted before Supabase is asked; only CODER_USERS' emails
 // are sent one (2026-12-18). Both counts are kept in
 // CODER_BUCKET, so without the bucket nobody can sign in (fail closed).
+import { accountDeleted, DELETED_WORDS } from "./coder-account-scope.mjs";
+import { cleanEmail } from "./coder-email.mjs";
+import { plainSigninError, supabaseErrorText } from "./coder-signin-words.mjs";
 import { makeTicket, readTicket, proofFor, proofOk, proofReady, sessionIdOf, takeCodeTry, takeSendTry, takeIpTry, takeAllTry, clearCodeCount } from "./coder-auth.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
+// (The email rule, 2026-12-19: one rule here, in the desktop card and on the website; see coder-email.mjs. A broken address
+// such as "a@b..com" is refused with a 400 before anything is counted or Supabase is asked.)
 /**
  * WHO CODER IS OPEN TO (2026-12-18): while Coder is being tested only the emails in CODER_USERS may use it (coder-routes.mjs
  * coderAllowed), so only they are sent a code, and only they get an account made. Any other email is answered exactly as
@@ -45,14 +49,20 @@ export function sessionOf(d) {
   if (!d || typeof d.access_token !== "string") return null;
   const expires_at = d.expires_at ? Number(d.expires_at) * 1000 : Date.now() + (Number(d.expires_in) || 3600) * 1000;
   const u = d.user || {};
-  return { access_token: d.access_token, refresh_token: String(d.refresh_token || ""), expires_at, user: { id: String(u.id || ""), email: String(u.email || "") } };
+  // (THE NAME THE ACCOUNT GAVE, when there is one (the sign-in provider's): for the desktop app's greeting, "Hi Chris, you're in."
+  //  2026-12-19, voice first stage 2. Nothing else of Supabase's user is passed on.)
+  const m = u.user_metadata && typeof u.user_metadata === "object" ? u.user_metadata : {};
+  const name = String(m.full_name || m.name || m.user_name || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  return { access_token: d.access_token, refresh_token: String(d.refresh_token || ""), expires_at, user: { id: String(u.id || ""), email: String(u.email || ""), ...(name ? { name } : {}) } };
 }
 
-/** Supabase's own words for a failure, without anything else it sent. */
+/** A failure in plain words (2026-12-20): Supabase's own text is never passed on ("Token has expired or is invalid" was shown
+ *  on the desktop card). Each Supabase error Coder knows gets its plain words (coder-signin-words.mjs); any other, `fallback`. */
 function why(d, fallback) {
-  const m = d && (d.error_description || d.msg || d.message || d.error);
-  return typeof m === "string" && m.length < 200 ? m : fallback;
+  return plainSigninError(supabaseErrorText(d)) || fallback;
 }
+/** The words for a wrong (or run out) email code. Supabase answers both the same way. */
+export const WRONG_CODE = "That code isn't right. Check it, or send a new one.";
 
 export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
   if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -71,11 +81,11 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
     try { d = await r.json(); } catch { d = {}; }
     return { ok: r.ok, status: r.status, d };
   };
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const email = typeof body.email === "string" ? cleanEmail(body.email) : "";
   try {
     // THE CODE IS SENT (sign-in, and sign-up for an email that has no account yet).
     if (action === "signin" || action === "signup") {
-      if (!EMAIL.test(email)) return json({ error: "Enter a valid email." }, 400);
+      if (!email) return json({ error: "Enter a valid email." }, 400);
       // No proof key or bucket, no sign-in (fail closed), before Supabase is asked anything.
       if (!(await proofReady(env)) || !env.CODER_BUCKET) return json({ error: "sign-in is not set up" }, 503);
       // CODES FROM ONE INTERNET ADDRESS (20 an hour, 2026-12-18), then FIVE CODES PER EMAIL PER 15 MINUTES, counted before
@@ -98,7 +108,7 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
     if (action === "verify") {
       const code = typeof body.code === "string" ? body.code.trim() : "";
       const type = body.type === "signup" ? "signup" : "email";
-      if (!EMAIL.test(email) || !/^\d{4,10}$/.test(code)) return json({ error: "Enter the code from the email." }, 400);
+      if (!email || !/^\d{4,10}$/.test(code)) return json({ error: "Enter the code from the email." }, 400);
       // ONLY WITH THE TICKET OF A CODE SENT HERE (the audit, 2026-11-06): genuine,
       // not run out, for this email and this kind of code. Supabase is not asked otherwise.
       const t = await readTicket(env, body.ticket);
@@ -110,10 +120,14 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
       if (go.wait) { const m = Math.ceil(go.wait / 60000); return json({ error: "Too many tries with the code. Wait " + m + (m === 1 ? " minute" : " minutes") + ", then start again.", restart: true }, 429); }
       if (!go.ok) return json({ error: "Too many tries at once. Try again in a minute." }, 429);
       // (An email Coder is not open to was sent no code: none works, and Supabase is not asked.)
-      if (!listed(env, email)) return json({ error: "That code did not work." }, 401);
+      if (!listed(env, email)) return json({ error: WRONG_CODE }, 401);
       const r = await gotrue("verify", { type, email, token: code });
       const s = r.ok ? sessionOf(r.d) : null;
-      if (!s) return json({ error: why(r.d, "That code did not work.") }, 401);
+      // (Supabase down is not a wrong code; its other refusals in plain words, a wrong code when it says nothing Coder knows.)
+      if (!s && (r.ok || r.status >= 500)) return json({ error: "Sign-in could not be reached. Try again." }, 502);
+      if (!s) return json({ error: why(r.d, WRONG_CODE) }, r.status === 429 ? 429 : 401);
+      // (An account deleted from the app can't sign in again: no proof for it. 2026-12-19.)
+      if (await accountDeleted(env, s.user.id)) return json({ error: DELETED_WORDS, deleted: true }, 403);
       // THE PROOF that this session was made through the code step here.
       const proof = await proofFor(env, sessionIdOf(s.access_token));
       if (!proof) return json({ error: "Sign-in did not finish. Try again." }, 502);
@@ -131,6 +145,7 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
       // later (the audit, 2026-11-06, after review).
       const ended = r.status >= 400 && r.status < 500 && r.status !== 429;
       if (!s) return json(ended ? { error: "the session ended", ended: true } : { error: "The session could not be renewed. Try again in a minute.", ended: false }, ended ? 401 : 502);
+      if (await accountDeleted(env, s.user.id)) return json({ error: "the session ended", ended: true }, 401);
       // THE PROOF CARRIES OVER (the audit, 2026-11-06): Supabase keeps a session's
       // id when it refreshes it, so a proof valid for the new token is handed back;
       // any other is left out (and the page signs in again).

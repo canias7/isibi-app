@@ -188,7 +188,7 @@ test("PN5 the PDF reader travels with the agent's code over the air: in the bund
   const home = tmp("home"), dir = join(home, "Go Farther", "agent");
   try {
     const fetchFn = async (url) => ({ ok: true, status: 200, arrayBuffer: async () => (url.includes("manifest.json") ? Buffer.from(JSON.stringify(manifest)) : gz) });
-    const o = makeAgentOta({ dir, bundled: join(home, "packed.mjs"), server: "https://x.dev", fetchFn });
+    const o = makeAgentOta({ publicKey: "", dir, bundled: join(home, "packed.mjs"), server: "https://x.dev", fetchFn });
     assert.deepEqual(await o.check(), { updated: true, version: "pdf1204" });
     const tools = join(dir, "pdf1204", "coder-tools.mjs");
     assert.ok(tools.includes(" ") && existsSync(tools));

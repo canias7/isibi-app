@@ -18,23 +18,24 @@ const VT = require("../voice-tools.js");
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
 // ── THE SETTING ──
-test("CU-set1 three modes, None by default; the blocked list starts with password managers and banks; an emptied list stays empty", () => {
+// (Changed 2026-12-19: Limited is the default, and anything that isn't a mode reads as Limited; only the voice uses the screen.)
+test("CU-set1 three modes, Limited by default; the blocked list starts with password managers and banks; an emptied list stays empty", () => {
   assert.deepEqual(C.MODES, ["none", "limited", "full"]);
   const d = C.cleanSettings({});
-  assert.equal(d.mode, "none");
+  assert.equal(d.mode, "limited");
   assert.deepEqual(d.apps, []);
   for (const b of ["1Password", "Bitwarden", "Keychain Access", "Chase"]) assert.ok(d.blocked.includes(b), b);
   assert.deepEqual(C.cleanSettings({ mode: "full", blocked: [] }).blocked, [], "the person removed them all");
-  assert.equal(C.cleanSettings({ mode: "everything" }).mode, "none");
+  assert.equal(C.cleanSettings({ mode: "everything" }).mode, "limited");
   assert.deepEqual(C.cleanSettings({ mode: "limited", apps: "Excel\n  Notes \nexcel\n\n" }).apps, ["Excel", "Notes"], "one per line, no repeats");
   assert.equal(C.cleanApps(Array.from({ length: 150 }, (_, i) => "App " + i)).length, C.MAX_APPS);
 });
 test("CU-set2 the desktop's copy is kept in a file and read back", () => {
   const f = join(mkdtempSync(join(tmpdir(), "cu-")), "sub", "computer.json");
   const s = C.makeSettingsStore(f);
-  assert.equal(s.get().mode, "none");
-  s.set({ mode: "limited", apps: ["Excel"], blocked: ["1Password"] });
-  assert.deepEqual(C.makeSettingsStore(f).get(), { mode: "limited", apps: ["Excel"], blocked: ["1Password"] });
+  assert.equal(s.get().mode, "limited", "(changed 2026-12-19: Limited by default)");
+  s.set({ mode: "limited", apps: ["Excel"], blocked: ["1Password"], v: 2 });
+  assert.deepEqual(C.makeSettingsStore(f).get(), { mode: "limited", apps: ["Excel"], blocked: ["1Password"], v: 2 });
 });
 test("CU-set3 the Worker keeps the same setting and the same starting blocked list", async () => {
   const W = await import("../../src/coder-routes.mjs");
@@ -46,8 +47,9 @@ test("CU-set3 the Worker keeps the same setting and the same starting blocked li
   assert.match(W.prefsChange({}, { computer: { mode: "all" } }).error, /none, limited or full/);
   assert.match(W.prefsChange({}, { computer: "full" }).error, /none, limited or full/);
   // A change keeps what was not sent.
-  const saved = { computer: { mode: "limited", apps: ["Excel"], blocked: [] } };
-  assert.deepEqual(W.prefsChange(saved, { computer: { mode: "full" } }).prefs.computer, { mode: "full", apps: ["Excel"], blocked: [] });
+  // (Changed 2026-12-19: `v`, the defaults a saved list has seen.)
+  const saved = { computer: { mode: "limited", apps: ["Excel"], blocked: [], v: 2 } };
+  assert.deepEqual(W.prefsChange(saved, { computer: { mode: "full" } }).prefs.computer, { mode: "full", apps: ["Excel"], blocked: [], v: 2 });
 });
 
 // ── WHICH APP, AND WHETHER ──
@@ -285,20 +287,23 @@ test("CU-native1 Mac and Windows have a helper; other systems say so; the script
 });
 
 // ── THE VOICE ──
-test("CU-voice1 the voice's copies follow the naming rule: the chat's names with a 2, plus allow_app and resume_computer", () => {
+// (Changed 2026-12-19: only the voice uses the screen. The chats' copies are gone from container/, so their names are free there.)
+test("CU-voice1 the voice's copies follow the naming rule: the steps' names with a 2, plus allow_app and resume_computer", () => {
   const chat = C.CHAT_TOOL_NAMES;
   assert.deepEqual(TT.VOICE_COMPUTER_NAMES, [...chat.map((n) => n + "2"), "allow_app", "resume_computer"]);
   // Never the name of one of Coder's own tools (container/*.mjs), nor of the voice's other tools.
   const dir = new URL("../../container/", import.meta.url), coder = new Set();
   for (const f of readdirSync(dir)) if (/\.mjs$/.test(f)) for (const m of readFileSync(new URL(f, dir), "utf8").matchAll(/\bname:\s*["']([A-Za-z_][A-Za-z0-9_]*)["']|fn\(\s*"([a-z_0-9]+)"/g)) coder.add(m[1] || m[2]);
-  for (const n of chat) assert.ok(coder.has(n), "Coder's chats have " + n);
+  for (const n of chat) assert.ok(!coder.has(n), "Coder's chats no longer have " + n);
   for (const n of TT.VOICE_COMPUTER_NAMES) { assert.ok(!coder.has(n), n + " clashes"); assert.ok(!VT.toolNames().includes(n), n); }
   for (const t of TT.VOICE_COMPUTER_DEFS) { assert.equal(t.type, "function"); assert.equal(t.parameters.type, "object"); }
   assert.equal(TT.VOICE_PICTURES, false, "no pictures to the voice model until checked");
 });
 test("CU-voice2 the voice asks out loud, then allow_app; resume_computer; off means no step", async () => {
   const { comp, did } = rig({ front: { name: "Microsoft Excel" } });
-  const v = TT.makeVoiceComputer(comp);
+  const v0 = TT.makeVoiceComputer(comp);
+  // (2026-12-19: the person's answer counts when they spoke after the question: the overlay's heardAt, handed in by main.js.)
+  const v = async (n, a) => { await new Promise((r) => setTimeout(r, 2)); return v0(n, a, { personSpokeAt: Date.now() }); };
   const a = JSON.parse(await v("type2", { text: "hi" }));
   assert.equal(a.ask, "Go Farther wants to use Microsoft Excel. Allow?");
   assert.match(JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "deny" })).note, /won't use/);
@@ -334,7 +339,7 @@ test("CU-wire1 a chat's computer steps go through the app, never the network; th
   const local = read("local.js"), main = read("main.js"), pre = read("preload.js"), pkg = JSON.parse(read("package.json"));
   assert.match(local, /m\.type === "computer"/);
   assert.match(local, /type: "computerReply"/);
-  assert.match(main, /onComputer: \(o\) => computerForChat\(o\)/);
+  assert.match(main, /onComputer: \(o\) => computerForChat\(o\)/, "(2026-12-19: still wired, to refuse a chat's step)");
   assert.match(main, /setContentProtection\(true\)/, "the border and tag stay out of the screen feed");
   assert.match(main, /setIgnoreMouseEvents\(true, \{ forward: true \}\)/);
   for (const ch of ["computer:settings", "computer:save", "computer:askAccess", "computer:openSettings"]) assert.match(main, new RegExp('"' + ch + '", allowed'), ch);
@@ -446,10 +451,11 @@ test("CU-feed5 the steps use the feed: no screenshot tool, look shows the screen
   assert.ok(seen.length >= 1); stop();
   assert.equal(comp.feed.running(), false);
 });
-test("CU-feed6 the app wires the feed: the probe, the live video to a chat's runner, and the frame's sizes", () => {
+// (Changed 2026-12-19: only the voice uses the screen. A chat's runner gets no live video: its "watch" is refused, CU-chat1.)
+test("CU-feed6 the app wires the feed: the probe, and the frame's sizes; no live video to a chat's runner", () => {
   const main = read("main.js"), local = read("local.js"), shot = read("computer-shot.js"), pkg = JSON.parse(read("package.json"));
   assert.match(main, /probe: makeProbe\(/);
-  assert.match(main, /if \(op === "watch"\)/); assert.match(main, /if \(op === "unwatch"\)/);
+  assert.doesNotMatch(main, /if \(op === "watch"\)/); assert.match(main, /if \(op === "unwatch"\) return true;/);
   assert.match(local, /push: \(frame\) => \{ try \{ child\.send\(\{ type: "computerFrame", frame \}\)/);
   assert.match(shot, /PROBE_W = 64, PROBE_H = 40/);
   assert.ok(pkg.build.files.includes("computer-feed.js"));
