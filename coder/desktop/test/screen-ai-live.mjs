@@ -102,12 +102,18 @@ function runInElectron() {
       }
       const SETTINGS = { mode: "limited", apps: ["TextEdit", "Calculator"] }; // (blocked: the app's default list)
       log("App access", C.cleanSettings(SETTINGS));
+      // (Each probe the feed takes is kept, so each step's line says how much the feed's tiny picture moved across it.)
+      const F = require("../computer-feed.js");
+      const probe0 = makeProbe({ sources: (o) => desktopCapturer.getSources(o), display: () => { const x = screen.getPrimaryDisplay(); return { id: x.id }; } });
+      let lastProbe = null;
+      const probe = async () => { const p = await probe0(); if (p) lastProbe = Buffer.from(p); return p; };
+      const moved = (a, b) => { if (!a || !b || a.length !== b.length) return "n/a"; let n = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) >= F.CHANGE_BYTE) n++; return "mean " + F.probeDiff(a, b).toFixed(2) + ", " + n + " bytes moved ≥" + F.CHANGE_BYTE + " (counts as a change: " + F.probeChanged(a, b) + ")"; };
       const isSelf = (a) => !!a && (Number(a.pid) === process.pid || /^(go ?farther)$/i.test(String(a.name || "")));
       const comp = makeComputer({
         settings: () => C.cleanSettings(SETTINGS),
         native,
         capture: makeCapture({ sources: (o) => desktopCapturer.getSources(o), display: () => { const x = screen.getPrimaryDisplay(); return { id: x.id, bounds: x.bounds }; }, compose }),
-        probe: makeProbe({ sources: (o) => desktopCapturer.getSources(o), display: () => { const x = screen.getPrimaryDisplay(); return { id: x.id }; } }),
+        probe,
         isSelf,
         selfRects: () => [],
       });
@@ -118,13 +124,15 @@ function runInElectron() {
       const act0 = comp.act.bind(comp);
       comp.act = async (who, name, args, ctx) => {
         const t0 = Date.now();
+        const before = lastProbe;
         const r = await act0(who, name, args, ctx);
         if (cur) {
+          await sleep(400); const after = (await probe0().catch(() => null)) || lastProbe;
           let pic = "";
           if (r && r.image && typeof r.image.data === "string") { pic = "step-" + String(++cur.pics).padStart(2, "0") + "." + (r.image.type === "png" ? "png" : "jpg"); writeFileSync(join(cur.dir, pic), Buffer.from(r.image.data, "base64")); }
-          const line = { n: cur.steps.length + 1, step: name, args: Object.fromEntries(Object.entries(args || {}).map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 80) : v])), ms: Date.now() - t0, ok: !!(r && r.ok), ...(r && r.ask ? { ask: r.ask.question } : {}), text: String((r && (r.text || r.error)) || "").slice(0, 200), ...(pic ? { pic } : {}) };
+          const line = { n: cur.steps.length + 1, step: name, args: Object.fromEntries(Object.entries(args || {}).map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 80) : v])), ms: Date.now() - t0, ok: !!(r && r.ok), ...(r && r.ask ? { ask: r.ask.question } : {}), text: String((r && (r.text || r.error)) || "").slice(0, 3000), probe: moved(before, after && Buffer.from(after)), ...(pic ? { pic } : {}) };
           cur.steps.push(line);
-          log("  STEP " + line.n + " " + name + " " + JSON.stringify(line.args) + " → " + (line.ask ? "ASK " + line.ask : (line.ok ? "ok" : "REFUSED/ERROR") + ": " + line.text) + (pic ? " [" + pic + "]" : "") + " (" + line.ms + " ms)");
+          log("  STEP " + line.n + " " + name + " " + JSON.stringify(line.args) + " → " + (line.ask ? "ASK " + line.ask : (line.ok ? "ok" : "REFUSED/ERROR") + ": " + line.text) + (pic ? " [" + pic + "]" : "") + " (" + line.ms + " ms; the feed's probe across it: " + line.probe + ")");
         }
         return r;
       };
@@ -197,6 +205,15 @@ function runInElectron() {
         const ms = Date.now() - t0;
         await sleep(800);
         await sh("/usr/sbin/screencapture", ["-x", join(dir, "end.png")]);
+        // (The pictures in the log too, small, as lines "IMG <task>/<file> <base64>": the run's artifact can't always be fetched.)
+        try {
+          const { readdirSync } = await import("node:fs");
+          for (const f of readdirSync(dir).filter((x) => /\.(jpg|png)$/.test(x)).sort()) {
+            const small = join(dir, "small-" + f.replace(/\.png$/, ".jpg"));
+            await sh("/usr/bin/sips", ["-s", "format", "jpeg", "-s", "formatOptions", "45", "-Z", "640", join(dir, f), "--out", small]);
+            try { process.stdout.write("IMG " + id + "/" + f.replace(/\.png$/, ".jpg") + " " + readFileSync(small).toString("base64") + "\n"); } catch { /* none */ }
+          }
+        } catch (e) { log("  (pictures not put in the log: " + String(e && e.message) + ")"); }
         let c = { pass: false, check: "" };
         try { c = await check(st); } catch (e) { c = { pass: false, check: "the check broke: " + String((e && e.message) || e) }; }
         const t = { id, task: words, state: st.state, result: st.result || "", steps: st.steps || 0, ms, calls: cur.calls, answers, pass: c.pass, check: c.check, stepLines: cur.steps };
@@ -212,10 +229,12 @@ function runInElectron() {
       await quitAll();
 
       await runTask("a-textedit", "Open TextEdit, make a new document and type: hello from Go Farther", async () => {
-        const r = await osa('tell application "TextEdit" to get text of every document');
+        // (Read through accessibility (System Events, the texts of TextEdit's windows): run 1 showed TextEdit's own AppleScript
+        //  hanging 30 s from this process.)
+        const r = await jxa('const p = Application("System Events").processes["TextEdit"]; const v = []; for (const w of p.windows()) { for (const e of w.entireContents()) { try { const x = e.value(); if (typeof x === "string" && x.trim()) v.push(x); } catch (_) {} } } JSON.stringify(v)');
         const seen = r.out.replace(/[\u2018\u2019]/g, "'");
         const pass = /hello from Go Farther/.test(seen);
-        return { pass, check: "TextEdit's documents hold: " + JSON.stringify(seen.slice(0, 200)) + (r.code ? " (osascript " + r.code + " " + r.err + ")" : "") };
+        return { pass, check: "TextEdit's windows hold: " + seen.slice(0, 300) + (r.code ? " (accessibility read failed: " + r.code + " " + r.err + ")" : "") };
       });
       await quitAll();
 
