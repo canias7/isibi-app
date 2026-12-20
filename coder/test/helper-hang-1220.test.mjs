@@ -135,7 +135,7 @@ test("HH5 what a card wants, in words: its description and command, a helper's s
   assert.equal(p.rcCardWhat({ tool: "write", path: "a.txt" }), "a.txt");
   assert.equal(p.rcCardWhat({ tool: "bash", what: "Allow it?" }), "Allow it?");
   assert.equal(p.rcCardWhat({ tool: "bash", lines: ["ls"], agent: "Look" }), "A helper (“Look”) wants to: ls");
-  assert.match(PAGE, /\.\.\.\(e\.agent \? \{ agent: String\(e\.agent\)\.slice\(0, 120\) \} : \{\}\), what: String\(e\.tool === 'secret_scan'[\s\S]{0,300}: rcCardWhat\(e\)\)/);
+  assert.match(PAGE, /\.\.\.\(e\.agent \? \{ agent: String\(e\.agent\)\.slice\(0, 120\) \} : \{\}\),[\s\S]{0,300}? what: String\(e\.tool === 'secret_scan'[\s\S]{0,300}: rcCardWhat\(e\)\)/);
   assert.match(PAGE, /\.\.\.\(st\.helpers \? \{ helpersRunning: st\.helpers \} : \{\}\) \};/, "read_chat2 says a helper still runs");
 });
 
