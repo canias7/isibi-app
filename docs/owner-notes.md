@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: A test brought up to date
+
+CS4 (computer-shell-1218) checked the exact line that asks the computer's permission check; that line now also says who
+is asking (so the voice's questions say "Go Farther"). The test now expects that. No behaviour changed.
+
 ## 2026-12-20: No ring on Coder's – when it comes back, and no black system labels in Coder's page
 
 Two fixes you approved, found live:
