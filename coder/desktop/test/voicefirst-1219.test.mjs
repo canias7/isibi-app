@@ -204,10 +204,10 @@ const railIds = (p) => p.evaluate(() => [...document.querySelectorAll("#rail .rc
 withPw("VF1-8a the update icon only while there is an update; its panel per state; Download, then Restart to update", async (b) => {
   const p = await open(b);
   // (changed 2026-12-19, stage 3: Screen control is always in the menu, Profile at its end.)
-  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "profile"], "no update: no icon");
+  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "settings", "profile"], "no update: no icon");
   for (const [st, words] of [["available", "Download"], ["downloading", "Downloading\u2026 45%"], ["ready", "Restart to update"]]) {
     await p.evaluate((st) => window.__emit("update", { state: st, version: "0.1.99", percent: 45, manual: false }), st);
-    assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "update", "profile"], st);
+    assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "update", "settings", "profile"], st);
     await p.hover("[data-rail=update]");
     await p.waitForTimeout(50);
     assert.equal(await p.locator(".rp[data-panel=update] .uh").innerText(), "Go Farther 0.1.99 is ready", st);
@@ -226,7 +226,7 @@ withPw("VF1-8a the update icon only while there is an update; its panel per stat
   assert.equal(await p.evaluate(() => window.__log.install), 1);
   assert.equal((await p.locator(".rp[data-panel=update] .ub").innerText()).trim(), "Downloading\u2026 0%", "the answer shows at once");
   await p.evaluate(() => window.__emit("update", { state: "none" }));
-  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "profile"], "gone again");
+  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "settings", "profile"], "gone again");
   assert.equal(await p.locator(".rp[data-panel=update]").count(), 0);
 });
 

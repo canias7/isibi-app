@@ -44,13 +44,14 @@ const withPw = (name, fn) => test(name, { skip: !pw && "playwright not installed
 withPw("VM1 the menu, top to bottom: the eye, Voice, Screen control, then Profile; no Transcript, microphone, speed or volume icons in it; the wave icon is called Voice, not settings (owner, 2026-12-19)", async (b) => {
   const p = await open(b);
   const ids = await p.evaluate(() => [...document.querySelectorAll("#rail .rc [data-rail]")].map((e) => e.dataset.rail));
-  assert.deepEqual(ids, ["eye", "voice", "screen", "profile"]); // (changed 2026-12-19, stage 3: Profile at the end)
+  assert.deepEqual(ids, ["eye", "voice", "screen", "settings", "profile"]); // (changed 2026-12-19, stage 3: Profile at the end; Settings above it 2026-12-20)
   assert.equal(await p.locator("[data-rail=voice]").getAttribute("aria-label"), "Voice");
   assert.doesNotMatch(await p.locator("[data-rail=voice]").innerHTML(), /circle/, "the wave icon, not a gear");
-  for (const id of ["transcript", "mute", "speed", "volume", "settings"]) assert.equal(await p.locator(`[data-rail=${id}]`).count(), 0, id);
+  // ("settings" is Go Farther's own Settings gear since 2026-12-20, owner: Appearance and Language; the wave icon stays Voice.)
+  for (const id of ["transcript", "mute", "speed", "volume"]) assert.equal(await p.locator(`[data-rail=${id}]`).count(), 0, id);
   // (changed 2026-12-19, stage 3: Screen control is always there, its panel holds App access; with None its switch is off.)
   const q = await open(b, { tools: [] });
-  assert.deepEqual(await q.evaluate(() => [...document.querySelectorAll("#rail .rc [data-rail]")].map((e) => e.dataset.rail)), ["eye", "voice", "screen", "profile"]);
+  assert.deepEqual(await q.evaluate(() => [...document.querySelectorAll("#rail .rc [data-rail]")].map((e) => e.dataset.rail)), ["eye", "voice", "screen", "settings", "profile"]);
   assert.equal(await p.locator("#right [data-transcript], #right [data-screen], #right [data-mute]").count(), 0, "only the chat's model, effort and mode at the bottom right");
 });
 

@@ -1280,6 +1280,19 @@ ipcMain.handle("voice:profile", voiceOnly(() => profile().get()));
 ipcMain.handle("voice:profileSetName", voiceOnly(async (o) => profileTold(await profile().setName(String(o.name == null ? "" : o.name).slice(0, 80)))));
 ipcMain.handle("voice:profileSetPhoto", voiceOnly(async (o) => profileTold(await profile().setPhoto({ data: String(o.data || ""), type: String(o.type || "") }))));
 ipcMain.handle("voice:profileRemovePhoto", voiceOnly(async () => profileTold(await profile().removePhoto())));
+// THE VOICE VIEW'S SETTINGS (owner, 2026-12-20; look.js): Appearance (Light, Dark) and Language (the dictation language), moved
+// out of Coder's Settings. Chosen in the voice view, kept here and sent to Coder's page at once (voice:look), so its window
+// turns dark or light and Space dictation uses the language; a page opened later takes them (voice:pageLook).
+const LK = require("./look");
+let lookCtl = null;
+const look = () => lookCtl || (lookCtl = LK.makeLook({
+  file: path.join(app.getPath("userData"), "look.json"),
+  ask: () => (pageReady() ? voicePage.ask("look", {}) : null),
+  push: (v) => { if (!win || win.isDestroyed()) return false; win.webContents.send("voice:look", v); return true; },
+}));
+ipcMain.handle("voice:look", voiceOnly(() => look().get()));
+ipcMain.handle("voice:setLook", voiceOnly((o) => look().set({ theme: o.theme, language: o.language })));
+ipcMain.handle("voice:pageLook", allowed(() => look().saved()));
 // (The first time Limited or Full is chosen on a Mac: the two permissions asked, and their System Settings panes.)
 ipcMain.handle("computer:askAccess", allowed(() => compAskAccess()));
 async function compAskAccess() {

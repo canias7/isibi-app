@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Light/Dark and the language moved to voice mode's Settings (your words: "the language and the colors ... in the settings in command center")
+
+Voice mode's left menu has a new Settings icon (a gear), right above your profile picture. Point at it (or click to keep it)
+and two small floating tabs open: "Appearance  Light ›" and "Language  English ›". Appearance opens a column with Light and
+Dark (a green tick on the one in use); picking one turns Coder's window light or dark at once. Language opens a column of the
+20 dictation languages (it scrolls); picking one sets the language Space dictation uses in Coder. Both are kept by the app,
+so Coder agrees after a restart, and a change made while Coder is closed is picked up when it opens. In the desktop app,
+Coder's Settings no longer has the Theme row or the Dictation language row (the website in a browser still has them; old
+addresses like /appearance still open Coder's Settings). Voice mode's own talking voice has no language setting in its
+connection today, so the language only changes dictation. Tests: coder/desktop/test/voice-settings-1220.test.mjs.
+
 ## 2026-12-20: What's new moved to voice mode (your words: "the release notes gotta go in the control center not coder")
 
 After an update, the release notes no longer show as the white box inside Coder. They show in voice mode instead, like the

@@ -73,9 +73,9 @@ const withPw = (name, fn) => test(name, { skip: !pw && "playwright not installed
 withPw("VP3-1 the menu: the eye, a line, Voice, Screen control, the update icon when there is one, a line, Profile (the picture, or the first letter on a light circle)", async (b) => {
   const p = await open(b);
   const items = () => p.evaluate(() => [...document.querySelectorAll("#rail .rc > *")].map((e) => (e.classList.contains("sep") ? "|" : e.dataset.rail)));
-  assert.deepEqual(await items(), ["eye", "|", "voice", "screen", "|", "profile"]);
+  assert.deepEqual(await items(), ["eye", "|", "voice", "screen", "|", "settings", "profile"]);
   await p.evaluate(() => { window.VoiceOverlay.S.update = { state: "available", version: "0.1.99" }; window.VoiceOverlay.show({}); });
-  assert.deepEqual(await items(), ["eye", "|", "voice", "screen", "update", "|", "profile"]);
+  assert.deepEqual(await items(), ["eye", "|", "voice", "screen", "update", "|", "settings", "profile"]);
   assert.equal(await p.locator("[data-rail=profile]").getAttribute("aria-label"), "Profile");
   assert.equal((await p.locator("[data-rail=profile] .av").innerText()).trim(), "C", "the first letter");
   const bg = await p.locator("[data-rail=profile] .av").evaluate((e) => getComputedStyle(e).backgroundColor);
@@ -452,7 +452,7 @@ test("VP3-14 the profile with the app's own sign-in: read (with the photo), the 
 
 test("VP3-15 the panels' code: Esc closes every level; a redraw keeps a row's scroll and the field being typed in; the wheel is taken over an app row only", () => {
   const ov = src("voice-overlay.js"), vp = src("voice-panels.js");
-  assert.match(ov, /const RAIL_PANELS = new Set\(\["voice", "screen", "update", "profile"\]\);/);
+  assert.match(ov, /const RAIL_PANELS = new Set\(\["voice", "screen", "update", "settings", "profile"\]\);/);
   assert.match(ov, /S\.sub = ""; Panels\.closed\(\); drawControls\(\); \} return; \}/);
   assert.match(ov, /for \(const el of \$\("rail"\)\.querySelectorAll\("\[data-keep\]"\)\) kept\[el\.dataset\.keep\] = \[el\.scrollLeft, el\.scrollTop\];/);
   assert.match(ov, /document\.addEventListener\("wheel", \(e\) => \{ Panels\.wheel\(e\); \}, \{ passive: false \}\);/);

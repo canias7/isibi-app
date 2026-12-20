@@ -2332,7 +2332,7 @@
       const $ = (id) => box.querySelector('#' + id);
       setCards(box.querySelector('.cd-set-genpart'));
       if (nst) notifyWire(box, nst, paint);
-      $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); paint(); };
+      if ($('cdSetTheme')) $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); paint(); };
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
@@ -3389,7 +3389,12 @@
     };
   }
   // APPEARANCE, A SECTION OF GENERAL (2026-12-13): the theme row, saved on this device.
+  // (MOVED TO THE VOICE VIEW in the desktop app, owner 2026-12-20: "the language and the colors ... in the settings in command
+  //  center". An app new enough to have that Settings panel (gofartherDesktop.voice.look) shows no Theme row and no Dictation
+  //  language row here; the website in a browser keeps both.)
+  const lookInApp = () => !!(window.gofartherDesktop && window.gofartherDesktop.voice && typeof window.gofartherDesktop.voice.look === 'function');
   function appearRowsHTML() {
+    if (lookInApp()) return '';
     const T = window.gfTheme, now = T ? T.get() : 'light';
     return '<div class="cd-set-head" id="cdSetAppearHead">Appearance</div>' +
       '<label class="cd-set-row"><span><b>Theme</b><br>' + esc((THEMES.find((t) => t[0] === now) || THEMES[0])[2] || 'Saved on this device.') + '</span>' +
@@ -12116,7 +12121,7 @@
       '<label class="cd-set-row"><span><b>Mode</b><br>Hold: records while Space is held. Tap: tap to start, tap again to send.</span><select data-voice-set="mode" aria-label="Voice mode"><option value="hold"' + (st.mode === 'hold' ? ' selected' : '') + '>Hold (default)</option><option value="tap"' + (st.mode === 'tap' ? ' selected' : '') + '>Tap</option></select></label>' +
       '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" data-voice-set="autoSubmit"' + (st.autoSubmit ? ' checked' : '') + '><span><b>Send when I let go</b><br>Hold mode: sends the message when you release Space, if it is three words or more.</span></label>' +
       '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" data-voice-set="live"' + (VOICE.liveOn() ? ' checked' : '') + '><span><b>Show words while I talk</b><br>The words appear in the box as you speak. Each update is another transcription request.</span></label>' +
-      '<label class="cd-set-row"><span><b>Dictation language</b><br>The language you speak in.</span><select data-voice-set="language" aria-label="Dictation language">' + VOICE.LANGS.map(([c, n]) => '<option value="' + c + '"' + (st.language === c ? ' selected' : '') + '>' + esc(n) + (c === 'en' ? ' (default)' : '') + '</option>').join('') + '</select></label>';
+      (lookInApp() ? '' : '<label class="cd-set-row"><span><b>Dictation language</b><br>The language you speak in.</span><select data-voice-set="language" aria-label="Dictation language">' + VOICE.LANGS.map(([c, n]) => '<option value="' + c + '"' + (st.language === c ? ' selected' : '') + '>' + esc(n) + (c === 'en' ? ' (default)' : '') + '</option>').join('') + '</select></label>');
   }
   function wireVoiceSet(box) {
     if (!VOICE || box.dataset.voiceWired) return;
@@ -15012,6 +15017,8 @@
     if (op === 'auth') return authPair();
     // (THE VOICE VIEW'S PROFILE, 2026-12-19: changed there (desktop/voice-profile.js), the sidebar's name and picture are read
     //  again; Settings > Profile is not in the desktop app any more.)
+    // (The voice view's Settings, 2026-12-20: this page's own theme and dictation language, until one is chosen there.)
+    if (op === 'look') return { theme: window.gfTheme ? window.gfTheme.get() : 'light', language: voiceSet().language };
     if (op === 'profileReload') { if (window.gfProfile) await window.gfProfile.load(true).catch(() => null); return { ok: true }; }
     if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
     if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
@@ -15072,6 +15079,18 @@
       return { ok: true };
     }
     return { error: 'Unknown request.' };
+  }
+  // THE THEME AND THE DICTATION LANGUAGE FROM THE VOICE VIEW'S SETTINGS (owner, 2026-12-20; desktop/look.js): what was chosen
+  // there is taken when the page opens, and each change at once, so this window turns dark or light and Space dictation uses
+  // the language. Saved the page's usual way (gf_theme, gf_voice), so the two agree after a restart.
+  function lookApply(v) {
+    if (!v || typeof v !== 'object') return;
+    if ((v.theme === 'light' || v.theme === 'dark') && window.gfTheme && window.gfTheme.get() !== v.theme) window.gfTheme.set(v.theme);
+    if (VOICE && typeof v.language === 'string' && v.language && VOICE.langCode(v.language) === v.language && voiceSet().language !== v.language) VOICE.save({ language: v.language });
+  }
+  if (DESKTOP_VOICE && typeof DESKTOP_VOICE.look === 'function') {
+    DESKTOP_VOICE.look().then(lookApply, () => {});
+    if (DESKTOP_VOICE.onLook) DESKTOP_VOICE.onLook(lookApply);
   }
   if (DESKTOP_VOICE && !GLOOPY) {
     DESKTOP_VOICE.onCmd((c) => { Promise.resolve().then(() => vmDo(c)).then((v) => DESKTOP_VOICE.reply(c.id, v), (er) => DESKTOP_VOICE.reply(c.id, { error: String((er && er.message) || er).slice(0, 200) })).catch(() => {}); });

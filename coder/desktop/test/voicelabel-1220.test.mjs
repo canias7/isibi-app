@@ -53,7 +53,7 @@ const withPw = (name, fn) => test(name, { skip: !pw && "playwright not installed
 withPw("VL1 the menu's icons have no native title tooltip; each keeps its aria-label", async (b) => {
   const p = await open(b);
   const rows = await p.evaluate(() => [...document.querySelectorAll("#rail [data-rail]")].map((e) => [e.dataset.rail, e.hasAttribute("title"), e.getAttribute("aria-label")]));
-  assert.deepEqual(rows, [["eye", false, "Hide the controls"], ["voice", false, "Voice"], ["screen", false, "Screen control"], ["profile", false, "Profile"]]);
+  assert.deepEqual(rows, [["eye", false, "Hide the controls"], ["voice", false, "Voice"], ["screen", false, "Screen control"], ["settings", false, "Settings"], ["profile", false, "Profile"]]);
   assert.deepEqual(p.errors, []);
 });
 

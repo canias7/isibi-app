@@ -113,7 +113,7 @@ const withPw = (name, fn) => test(name, { skip: !pw && "playwright not installed
 
 withPw("WV-3 after an update the box opens by itself once: the title with the version, the Fixed and New lists, See all updates, Got it", async (b) => {
   const p = await open(b);
-  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "update", "profile"], "the update icon shows with no update pending");
+  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "update", "settings", "profile"], "the update icon shows with no update pending");
   assert.equal(await p.getAttribute('[data-rail="update"]', "aria-label"), "What’s new");
   assert.deepEqual((await boxes(p)).map((x) => x.panel), ["update", "news"]);
   const box = p.locator('#rail .rp[data-panel="news"]');
@@ -136,7 +136,7 @@ withPw("WV-3 after an update the box opens by itself once: the title with the ve
   // Esc closes it; it is still under the update icon (with its dot) until Got it.
   await p.keyboard.press("Escape"); await p.waitForTimeout(100);
   assert.equal(await box.count(), 0);
-  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "update", "profile"]);
+  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "update", "settings", "profile"]);
   assert.equal(await p.locator('[data-rail="update"] i').count(), 1, "the dot");
   await shot(p, "voice-whatsnew-dot.png");
   await p.click('[data-rail="update"]'); await p.waitForTimeout(100);
@@ -145,13 +145,13 @@ withPw("WV-3 after an update the box opens by itself once: the title with the ve
   // Got it: seen; the box, the tab, the dot and (no update pending) the icon go.
   await box.locator("[data-news-ok]").click(); await p.waitForTimeout(100);
   assert.deepEqual(await p.evaluate(() => window.__log), ["opened", "all", "seen"]);
-  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "profile"]);
+  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "settings", "profile"]);
   assert.equal(await p.locator("#rail .rp").count(), 0);
   assert.deepEqual(p.errors, []);
   await p.close();
   // The next start, Got it saved: the app says nothing pending; nothing shows.
   const p2 = await open(b, { news: null });
-  assert.deepEqual(await railIds(p2), ["eye", "voice", "screen", "profile"]);
+  assert.deepEqual(await railIds(p2), ["eye", "voice", "screen", "settings", "profile"]);
   assert.equal(await p2.locator("#rail .rp").count(), 0);
   assert.deepEqual(await p2.evaluate(() => window.__log), []);
   assert.deepEqual(p2.errors, []);
@@ -170,7 +170,7 @@ withPw("WV-4 opened by itself already (auto false): not opened again, but the ic
   assert.deepEqual((await boxes(p)).map((x) => x.panel), ["update", "news"], "pointing at the tab opens the box");
   await p.click("[data-news-ok]"); await p.waitForTimeout(100);
   assert.deepEqual(await p.evaluate(() => window.__log), ["seen"]);
-  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "update", "profile"], "the update itself stays");
+  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "update", "settings", "profile"], "the update itself stays");
   assert.equal(await p.locator('#rail [data-sub="news"]').count(), 0);
   assert.deepEqual(p.errors, []);
 });

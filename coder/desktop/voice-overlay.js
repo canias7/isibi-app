@@ -46,6 +46,8 @@
   const SCREEN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
   // (The update icon, owner 2026-12-19: an arrow down to a line; a small dot on it.)
   const UPD_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
+  // (The Settings icon, owner 2026-12-20: a gear.)
+  const GEAR_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
   const MODE_NAME = { manual: "Manual", plan: "Plan", auto: "Auto" };
   const EFFORT_NAME = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high" };
 
@@ -106,7 +108,8 @@
   // model, effort and mode at the bottom right, "Talking in" above them.
   // (STAGE 3 OF THE VOICE-FIRST APP, owner 2026-12-19: the menu is the eye, Voice, Screen control, the update icon when there is
   //  one, then Profile; every panel is little floating tabs (voice-panels.js draws Screen control's and Profile's).)
-  const RAIL_PANELS = new Set(["voice", "screen", "update", "profile"]);
+  // (SETTINGS, owner 2026-12-20: a gear above Profile; Appearance and Language, moved here from Coder's Settings.)
+  const RAIL_PANELS = new Set(["voice", "screen", "update", "settings", "profile"]);
   const Panels = window.VoicePanels.make({ S, app, redraw: () => drawRail(), screenTools: () => screenTools(), modeChanged: (k) => modeChanged(k) });
   /** App access changed in the panel: the voice's tools read again (None has no screen tools), Screen control off with None. */
   function modeChanged(k) {
@@ -183,7 +186,7 @@
     const id = S.pin || S.hov;
     if (!RAIL_PANELS.has(id) || S.hide) return "";
     if (id === "update") return showUpd() ? updatePanel() : "";
-    if (id === "screen" || id === "profile") return Panels.panel(id);
+    if (id === "screen" || id === "profile" || id === "settings") return Panels.panel(id);
     // (THE VOICE PANEL AS FLOATING TABS, owner 2026-12-19: its three rows are separate pills; the open one white.)
     const rows = SUBS.map((k) => '<div class="tab rw' + (S.sub === k ? " on" : "") + '" role="menuitem" aria-haspopup="true" aria-expanded="' + (S.sub === k) + '" data-sub="' + k + '"' + (S.sub === k ? " data-anchor" : "") + '><span class="nm">' + SUB_NAME[k] + '</span><span class="v">' + esc(subValue(k)) + "</span>" + GT + "</div>").join("");
     return '<div class="rp rs ft" data-panel="main" data-lv="1" role="menu" aria-label="Voice">' + rows + "</div>" + subPanel(vm);
@@ -213,6 +216,7 @@
       railBtn("screen", SCREEN, "Screen control") +
       (showUpd() ? railBtn("update", UPD_IC + "<i></i>", hasUpdate() ? "Update" : "What\u2019s new", false, " upd") : "") +
       '<div class="sep"></div>' +
+      railBtn("settings", GEAR_IC, "Settings") +
       railBtn("profile", Panels.avatar(), "Profile", false, " prof") +
       "</div>" + railPanel(vm);
     // (NO NAME LABEL OVER AN OPEN PANEL, owner 2026-12-20: the icons have no native title tooltip, which sat on the panel's
@@ -221,9 +225,11 @@
     for (const el of $("rail").querySelectorAll("[data-keep]")) { const k = kept[el.dataset.keep]; if (k) { el.scrollLeft = k[0]; el.scrollTop = k[1]; } }
     if (focus) { const el = $("rail").querySelector('[data-keep="' + focus.k + '"]'); if (el) { el.focus(); try { if (focus.a != null) el.setSelectionRange(focus.a, focus.b); } catch (e) { /* not a text field */ } } }
     fitPanel();
-    // (The voice list just opened: the chosen voice is scrolled into view, owner 2026-12-20.)
-    const vl = !kept.vl && $("rail").querySelector('[data-keep="vl"]'), on = vl && vl.querySelector(".is-on");
-    if (on) { const t = on.offsetTop - vl.offsetTop; if (t < vl.scrollTop || t + on.offsetHeight > vl.scrollTop + vl.clientHeight) vl.scrollTop = Math.max(0, Math.round(t - (vl.clientHeight - on.offsetHeight) / 2)); }
+    // (The voice list just opened: the chosen voice is scrolled into view, owner 2026-12-20; Settings' language list the same.)
+    for (const [k, sel] of [["vl", ".is-on"], ["ll", '[aria-checked="true"]']]) {
+      const vl = !kept[k] && $("rail").querySelector('[data-keep="' + k + '"]'), on = vl && vl.querySelector(sel);
+      if (on) { const t = on.offsetTop - vl.offsetTop; if (t < vl.scrollTop || t + on.offsetHeight > vl.scrollTop + vl.clientHeight) vl.scrollTop = Math.max(0, Math.round(t - (vl.clientHeight - on.offsetHeight) / 2)); }
+    }
   }
   /** The microphone and the Transcript: round buttons at the bottom, left of the wave (the microphone next to it). They stay put. */
   function drawLeft() {
@@ -1073,7 +1079,7 @@
     if (el.closest("[data-news-all]")) { e.stopPropagation(); if (app && app.newsAll) app.newsAll(); return; }
     // (A click inside Screen control's or Profile's panel shown by pointing keeps it, so a switch, the + list or a field stays
     //  while the mouse goes elsewhere; the Voice panel's choices leave it as it was.)
-    if (el.closest("#rail .rp") && (S.hov === "screen" || S.hov === "profile") && !S.pin) { S.pin = S.hov; S.hov = ""; }
+    if (el.closest("#rail .rp") && (S.hov === "screen" || S.hov === "profile" || S.hov === "settings") && !S.pin) { S.pin = S.hov; S.hov = ""; }
     // (Screen control's and Profile's tabs: voice-panels.js.)
     if (el.closest("#rail [data-screen].dis")) return;
     if (Panels.click(el, e)) return;

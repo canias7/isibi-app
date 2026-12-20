@@ -194,6 +194,10 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     reply: (id, value) => ipcRenderer.invoke("voice:reply", { id: String(id || ""), value: JSON.parse(JSON.stringify(value === undefined ? null : value)) }),
     event: (o) => ipcRenderer.invoke("voice:event", JSON.parse(JSON.stringify(o || {}))),
     onCmd: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, c) => fn(JSON.parse(JSON.stringify(c))); ipcRenderer.on("voice:cmd", h); return () => ipcRenderer.removeListener("voice:cmd", h); },
+    // (THE THEME AND THE DICTATION LANGUAGE, chosen in the voice view's Settings since 2026-12-20 (look.js): what was chosen
+    //  there, { theme?, language? }, and each change as it is made.)
+    look: () => ipcRenderer.invoke("voice:pageLook"),
+    onLook: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, v) => fn(JSON.parse(JSON.stringify(v || {}))); ipcRenderer.on("voice:look", h); return () => ipcRenderer.removeListener("voice:look", h); },
   },
   // COMPUTER CONTROL (2026-12-17; computer.js): Settings, General's section (None, Limited, Full, the apps and the blocked
   // apps, kept with the account and handed to the app, which enforces it), and the Mac's two permissions.

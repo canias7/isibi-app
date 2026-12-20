@@ -36,6 +36,9 @@ contextBridge.exposeInMainWorld("voiceApp", {
   profileSetName: (name) => ipcRenderer.invoke("voice:profileSetName", { name: String(name == null ? "" : name).slice(0, 80) }),
   profileSetPhoto: (o) => ipcRenderer.invoke("voice:profileSetPhoto", { data: String((o && o.data) || ""), type: String((o && o.type) || "") }),
   profileRemovePhoto: () => ipcRenderer.invoke("voice:profileRemovePhoto"),
+  // (THE SETTINGS PANEL, 2026-12-20: { theme, language, themes, langs }; a change is { theme } or { language }; look.js.)
+  look: () => ipcRenderer.invoke("voice:look"),
+  setLook: (o) => ipcRenderer.invoke("voice:setLook", { ...(o && o.theme !== undefined ? { theme: String(o.theme) } : {}), ...(o && o.language !== undefined ? { language: String(o.language) } : {}) }),
   // (PROFILE → DELETE DATA ON THIS COMPUTER, 2026-12-20: only with DELETE typed, checked again by the app, which then restarts and
   //  deletes; wipe.js.)
   wipe: (confirm) => ipcRenderer.invoke("voice:wipe", { confirm: String(confirm || "").slice(0, 20) }),
