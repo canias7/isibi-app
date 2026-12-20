@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: The transcript stays clear of Coder's window; no black name labels on the voice view's buttons
+
+Two fixes you approved, found live at 1440x900 in the desktop app:
+- **The transcript no longer goes under Coder's window.** Coder's small window (bottom right) sits above the voice view, so
+  it covered the right side of the transcript, where your own lines are. Now, while Coder's window shows, the transcript
+  moves left to end a little before it (and gets narrower, wrapping the text, if there isn't room). The greeting line,
+  "Talking in", its menu and the "needs you" line do the same if Coder's window ever sits on them. When you hide Coder (–)
+  or close it (✕), everything goes back to the full width. The app tells the voice view every time Coder's window is
+  shown, hidden, moved, resized, minimized or restored.
+- **No black name labels.** The Transcript and microphone buttons showed the system's black "Transcript" box when you
+  pointed at them. No button in the voice view uses that any more (also Quit, Coder's logo, the voice samples' play
+  buttons and Screen control's app buttons). Transcript and the microphone now show the app's own small dark label above
+  the button after a short wait, the same style as the left menu's, and never while a panel or menu is open.
+Tests: a new browser test (fake app, no AI call) checks at 1440x900 and 1280x720 that the transcript and its lines don't
+overlap Coder's window at its default place and use the full width when Coder is hidden or off, that "Talking in" moves left
+of Coder's window when it is dragged over it, that no element in the voice view has a title (with every panel and menu
+opened), and that the new labels show after the wait, above the button, and not while a panel or menu is open. Four older
+checks now look for the new label instead of the old title.
+
 ## 2026-12-20: Voice mode's panels always fit on the screen
 
 Two fixes you approved, found live at 1440x900 in the desktop app:

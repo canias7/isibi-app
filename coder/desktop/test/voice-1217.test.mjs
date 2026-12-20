@@ -94,7 +94,7 @@ test("V-tr1 the transcript: the AI's lines on the left under the voice's name, t
   assert.match(html, /body\.tr \.wave i\{background:#e9e9e9/);
   assert.match(html, /\.pill\.is-white\{background:rgba\(255,255,255,\.9\);color:#111/);
   assert.doesNotMatch(html.match(/\.tx\{[^}]*\}/)[0], /background/);
-  assert.match(js, /data-transcript title="Transcript"/); assert.match(js, /S\.transcript = false/, "closed by default each time");
+  assert.match(js, /data-transcript data-tip="Transcript"/); assert.match(js, /S\.transcript = false/, "closed by default each time");
   // Kept after the bubble closes, on this computer.
   const d = mkdtempSync(join(tmpdir(), "vt-"));
   const st = V.makeTranscriptStore(join(d, "t.json"));

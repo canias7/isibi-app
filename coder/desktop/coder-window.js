@@ -91,8 +91,38 @@
   /** The logo as the voice view shows it: none while Coder's window is open; a green glow while it runs hidden; red when off. */
   function logoView(state) { return state === "min" ? { show: true, glow: "green" } : state === "off" ? { show: true, glow: "red" } : { show: false, glow: "" }; }
 
+  /**
+   * KEEPING THE VOICE VIEW'S MIDDLE CLEAR OF CODER'S WINDOW (owner-approved fix, 2026-12-20): the transcript (and the greeting)
+   * sits in the middle of the voice view; Coder's window, a separate window above it, covered the person's lines on the right.
+   * `box`: the element's own place ({ x, y, width, height }, voice-view points); `coder`: Coder's window there, or null when it
+   * is closed or hidden; `viewW`: the voice view's width. → null when they don't meet (nothing to change), else { left, width }:
+   * the box moved, then narrowed, to end `gap` before Coder's window (or start after it), never nearer the view's sides than
+   * `edge` (the left menu), and never narrower than `minW` (past that it may still meet, the least bad place).
+   */
+  const CLEAR_GAP = 16, CLEAR_EDGE = 96, CLEAR_MIN_W = 280;
+  function clearOf(box, coder, viewW, o = {}) {
+    if (!box || !coder || !(box.width > 0) || !(coder.width > 0) || !(coder.height > 0)) return null;
+    const gap = o.gap ?? CLEAR_GAP, edge = o.edge ?? CLEAR_EDGE, minW = Math.min(o.minW ?? CLEAR_MIN_W, box.width);
+    const W = Number.isFinite(viewW) && viewW > 0 ? viewW : box.x + box.width + edge;
+    const meetsY = box.y < coder.y + coder.height && coder.y < box.y + box.height;
+    const meetsX = box.x < coder.x + coder.width + gap && coder.x - gap < box.x + box.width;
+    if (!meetsY || !meetsX) return null;
+    const onRight = coder.x + coder.width / 2 >= box.x + box.width / 2;
+    let left, right;
+    if (onRight) {
+      right = Math.min(box.x + box.width, coder.x - gap);
+      left = Math.max(edge, right - box.width);
+      if (right - left < minW) { left = Math.max(4, right - minW); right = left + minW; }
+    } else {
+      left = Math.max(box.x, coder.x + coder.width + gap);
+      right = Math.min(W - edge, left + box.width);
+      if (right - left < minW) { right = Math.min(W - 4, left + minW); left = right - minW; }
+    }
+    return { left: Math.round(left), width: Math.round(right - left) };
+  }
+
   /** What the voice hears when it needs Coder while Coder is off. */
   const CODER_OFF = "Coder is off. Ask the person if they want it opened.";
 
-  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF };
+  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF, CLEAR_GAP, CLEAR_EDGE, CLEAR_MIN_W, clearOf };
 });

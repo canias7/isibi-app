@@ -121,6 +121,9 @@ function createWindow(at) {
   coderLayout(w);
   w.on("resize", () => { coderLayout(w); coderMoved(); });
   w.on("move", () => coderMoved());
+  // (The voice view keeps its transcript clear of this window, so it hears of every show, hide, minimize and restore too, the
+  //  system's own included: owner-approved fix, 2026-12-20.)
+  for (const ev of ["show", "hide", "minimize", "restore"]) w.on(ev, () => coderMoved());
   const barState = () => { try { bar.webContents.send("coderbar:state", { maximized: w.isMaximized() }); } catch { /* gone */ } };
   w.on("maximize", () => { coderLayout(w); barState(); });
   w.on("unmaximize", () => { coderLayout(w); barState(); });

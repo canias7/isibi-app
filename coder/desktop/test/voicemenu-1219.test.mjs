@@ -126,13 +126,13 @@ withPw("VM4 the microphone and the Transcript are round buttons at the bottom le
   const wave = await p.locator("#wave").boundingBox(), mic = await p.locator("#left [data-mute]").boundingBox(), tx = await p.locator("#left [data-transcript]").boundingBox();
   assert.ok(tx.x + tx.width < mic.x && mic.x + mic.width < wave.x, "left of the wave, the microphone closest");
   assert.ok(Math.abs((mic.y + mic.height / 2) - (wave.y + wave.height / 2)) <= 3, "level with the wave");
-  assert.equal(await p.locator("#left [data-transcript]").getAttribute("title"), "Transcript");
+  assert.equal(await p.locator("#left [data-transcript]").getAttribute("data-tip"), "Transcript");
   assert.match(await p.locator("#left [data-transcript]").innerHTML(), /M4 5h16v11H10l-4 4v-4H4z/, "the speech-bubble icon");
   // The microphone.
   await p.click("#left [data-mute]");
   assert.equal(await p.evaluate(() => window.VoiceOverlay.S.muted), true);
   assert.match(await p.locator("#left [data-mute]").getAttribute("class"), /\boff\b/, "red while muted");
-  assert.equal(await p.locator("#left [data-mute]").getAttribute("title"), "Unmute the microphone");
+  assert.equal(await p.locator("#left [data-mute]").getAttribute("data-tip"), "Unmute the microphone");
   await p.click("#left [data-mute]");
   assert.equal(await p.evaluate(() => window.VoiceOverlay.S.muted), false);
   // The Transcript.

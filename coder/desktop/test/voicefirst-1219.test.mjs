@@ -89,7 +89,7 @@ test("VF1-3 a press that moves less than 4 px is a click; the logo stays inside 
 
 test("VF1-4 the voice view's ✕ quits at once; nothing hides itself instead; Coder's ✕ stops Coder's work and keeps the app", () => {
   const main = read("main.js"), html = read("voice.html"), ov = read("voice-overlay.js"), pre = read("voice-preload.js");
-  assert.match(html, /<button type="button" class="pill icon quit" id="quit" data-hit data-quit title="Quit Go Farther" aria-label="Quit Go Farther">/);
+  assert.match(html, /<button type="button" class="pill icon quit" id="quit" data-hit data-quit aria-label="Quit Go Farther">/);
   assert.match(ov, /if \(el\.closest\("\[data-quit\]"\)\) \{ if \(app && app\.quit\) app\.quit\(\); return; \}/, "no question");
   assert.match(pre, /quit: \(\) => ipcRenderer\.send\("voice:quit"\)/);
   assert.match(main, /ipcMain\.on\("voice:quit", \(e\) => \{ if \(fromVoice\(e\)\) \{ quitting = true; app\.quit\(\); \} \}\);/);
@@ -267,5 +267,5 @@ withPw("VF1-8c Coder's logo: hidden while open (a hole in the shading), green wh
   assert.deepEqual(await p.evaluate(() => window.__log.logo[1]), { x: 4, y: 800 - 48 - 4 });
   await p.evaluate(() => window.__emit("coder", { state: "off", glow: "red", logo: { x: 100, y: 100 }, rect: null }));
   assert.equal(await p.evaluate(() => document.getElementById("clogo").className), "clogo red");
-  assert.equal(await p.locator("#clogo").getAttribute("title"), "Open Coder (it's off)");
+  assert.equal(await p.locator("#clogo").getAttribute("aria-label"), "Open Coder (it's off)");
 });

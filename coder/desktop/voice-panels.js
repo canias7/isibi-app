@@ -116,7 +116,7 @@
       const eff = EFFORTS.find((e) => e.id === h.effort) || EFFORTS[1];
       const can = ctx.screenTools();
       const one = '<div class="rp rs ft" data-panel="screen" data-lv="1" data-dy="-48" role="menu" aria-label="Screen control">' +
-        tab('data-sub="" data-screen title="' + (can ? "On: the voice uses the screen itself" : "App access is None: the voice can't use the screen") + '"', '<span class="nm">Screen control</span>' + sw(S.screen && can, 'aria-label="Screen control"'), false, can ? "" : " dis") +
+        tab('data-sub="" data-screen aria-description="' + (can ? "On: the voice uses the screen itself" : "App access is None: the voice can't use the screen") + '"', '<span class="nm">Screen control</span>' + sw(S.screen && can, 'aria-label="Screen control"'), false, can ? "" : " dis") +
         tab('data-sub="model" aria-haspopup="true"', '<span class="nm">Model</span><span class="v">' + esc(m.name + " \u00b7 " + eff.name) + " " + GT + "</span>", S.sub === "model") +
         tab('data-sub="access" aria-haspopup="true"', '<span class="nm">App access</span><span class="v">' + esc(MODE_NAME[ccMode()]) + " " + GT + "</span>", S.sub === "access") +
         tab('data-sub="perms" aria-haspopup="true"', '<span class="nm">Permissions</span><span class="v">' + GT + "</span>", S.sub === "perms") +
@@ -143,9 +143,9 @@
           wantIcons(names);
           three = '<div class="rp sub fbox apps" data-panel="' + S.sub2 + '" data-lv="3" data-dy="-18">' +
             '<div class="hd">' + (S.sub2 === "full" ? "Full: any app, but never these" : "Limited: the apps it may use") + " \u00b7 " + names.length + "</div>" +
-            '<button type="button" class="addp' + (S.picker ? " on" : "") + '" data-addapp title="Add an app" aria-label="Add an app">+</button>' +
+            '<button type="button" class="addp' + (S.picker ? " on" : "") + '" data-addapp aria-label="Add an app">+</button>' +
             '<div class="strip" data-keep="strip-' + S.sub2 + '">' + (names.length ? names.map((n) => '<div class="tile" data-tile="' + esc(n) + '">' + iconHTML(n, "ic") +
-              '<span class="tip">' + esc(n) + '</span><button type="button" class="rm" data-rmapp="' + esc(n) + '" title="Remove ' + esc(n) + '" aria-label="Remove ' + esc(n) + '">\u2715</button></div>').join("")
+              '<span class="tip">' + esc(n) + '</span><button type="button" class="rm" data-rmapp="' + esc(n) + '" aria-label="Remove ' + esc(n) + '">\u2715</button></div>').join("")
               : '<div class="none">' + (S.sub2 === "full" ? "None: Full may use any app." : "No apps yet. Add one with +.") + "</div>") + "</div></div>";
           if (S.picker) four = pickerBox(which);
         }
@@ -169,7 +169,7 @@
       if (!rows.length) return '<div class="none">No app called that. Try "Choose\u2026" below.</div>';
       return rows.map((a) => {
         const on = have.some((h) => h.toLowerCase() === a.name.toLowerCase());
-        return '<div class="ai' + (on ? " got" : "") + '" data-addname="' + esc(a.name) + '" role="button" tabindex="0" title="' + (on ? "Already on the list" : "Add " + esc(a.name)) + '">' + iconHTML(a.name, "ic") + '<span class="nm">' + esc(a.name) + (a.running ? '<small>Open now</small>' : "") + '</span><span class="pl">' + (on ? "\u2713" : "+") + "</span></div>";
+        return '<div class="ai' + (on ? " got" : "") + '" data-addname="' + esc(a.name) + '" role="button" tabindex="0" aria-label="' + (on ? esc(a.name) + ": already on the list" : "Add " + esc(a.name)) + '">' + iconHTML(a.name, "ic") + '<span class="nm">' + esc(a.name) + (a.running ? '<small>Open now</small>' : "") + '</span><span class="pl">' + (on ? "\u2713" : "+") + "</span></div>";
       }).join("");
     }
     function permsBox() {
