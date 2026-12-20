@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: No black name label over the voice menu's panels
+
+Found live: in the voice view, pointing at Voice, Screen control or Profile in the left menu showed a small black name
+label (the browser's own tooltip, from the icons' `title`) right on top of the panel that had just opened, covering
+"Speed", "App access" and "Photo". The icons no longer have that tooltip (screen readers still get their names). Instead,
+a small dark label to the right of the menu names an icon after a short pause, but only while no panel is open, since an
+open panel names itself; in practice that is the eye ("Hide the controls" / "Show the controls"). With the menu dragged to
+the right edge, the label sits on its left.
+
+- Where: `coder/desktop/voice-overlay.js` (the menu buttons) and `coder/desktop/voice.html` (the label's look).
+- Tests: `coder/desktop/test/voicelabel-1220.test.mjs` (no title, names kept for screen readers, no label while a panel is
+  open, the eye's label right of the menu and clear of any panel); three older tests now read the name from `aria-label`.
+
 ## 2026-12-20: Sign-in refuses broken email addresses (desktop card, website, server)
 
 Found live on the test copy: the desktop sign-in card took `a@b..com` and said "We sent a 6-digit code to a@b..com", and the

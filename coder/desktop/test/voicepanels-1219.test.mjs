@@ -76,7 +76,7 @@ withPw("VP3-1 the menu: the eye, a line, Voice, Screen control, the update icon 
   assert.deepEqual(await items(), ["eye", "|", "voice", "screen", "|", "profile"]);
   await p.evaluate(() => { window.VoiceOverlay.S.update = { state: "available", version: "0.1.99" }; window.VoiceOverlay.show({}); });
   assert.deepEqual(await items(), ["eye", "|", "voice", "screen", "update", "|", "profile"]);
-  assert.equal(await p.locator("[data-rail=profile]").getAttribute("title"), "Profile");
+  assert.equal(await p.locator("[data-rail=profile]").getAttribute("aria-label"), "Profile");
   assert.equal((await p.locator("[data-rail=profile] .av").innerText()).trim(), "C", "the first letter");
   const bg = await p.locator("[data-rail=profile] .av").evaluate((e) => getComputedStyle(e).backgroundColor);
   assert.equal(bg, "rgb(217, 212, 204)", "a light circle");

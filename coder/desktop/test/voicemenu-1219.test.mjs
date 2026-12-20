@@ -45,7 +45,7 @@ withPw("VM1 the menu, top to bottom: the eye, Voice, Screen control, then Profil
   const p = await open(b);
   const ids = await p.evaluate(() => [...document.querySelectorAll("#rail .rc [data-rail]")].map((e) => e.dataset.rail));
   assert.deepEqual(ids, ["eye", "voice", "screen", "profile"]); // (changed 2026-12-19, stage 3: Profile at the end)
-  assert.equal(await p.locator("[data-rail=voice]").getAttribute("title"), "Voice");
+  assert.equal(await p.locator("[data-rail=voice]").getAttribute("aria-label"), "Voice");
   assert.doesNotMatch(await p.locator("[data-rail=voice]").innerHTML(), /circle/, "the wave icon, not a gear");
   for (const id of ["transcript", "mute", "speed", "volume", "settings"]) assert.equal(await p.locator(`[data-rail=${id}]`).count(), 0, id);
   // (changed 2026-12-19, stage 3: Screen control is always there, its panel holds App access; with None its switch is off.)

@@ -52,7 +52,7 @@ test("SC3 the Screen control switch, the first tab of its panel in the menu on t
     await p.waitForFunction(() => !!window.VoiceOverlay);
     const pick = { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium", "high"] }] };
     await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "send_to_chat" }], pick }), pick);
-    assert.equal(await p.locator("[data-rail=screen]").getAttribute("title"), "Screen control");
+    assert.equal(await p.locator("[data-rail=screen]").getAttribute("aria-label"), "Screen control");
     await p.click("[data-rail=screen]");
     const sw = p.locator(".rp[data-panel=screen] [data-screen]");
     assert.match(await sw.getAttribute("class"), /\bdis\b/, "App access None: no screen tools");
