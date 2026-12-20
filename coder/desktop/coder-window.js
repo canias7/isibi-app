@@ -23,6 +23,14 @@
   /** Its default place: this far from the screen's right edge, and its bottom this far above the screen's bottom (above the
    *  voice view's "Talking in" and the chat's model, effort and mode, which sit about 200 px up). */
   const RIGHT_GAP = 24, BOTTOM_GAP = 260;
+  /** CLEAR OF THE VOICE VIEW'S BOTTOM CONTROLS (owner-approved fix, 2026-12-20: "the coder square should be up a little more, so
+   *  the model effort dont collide"). The voice view covers the whole screen (its bounds, Dock and taskbar included: voice.js),
+   *  and its bottom controls sit at fixed heights from the screen's bottom (voice.html): the "Talking in" chip, the highest of
+   *  them, has its top CONTROLS_TOP above it (.cp bottom 168 + its 34 px pill); the wave, the microphone and the Grok / Medium /
+   *  Manual chips sit below that. Coder's window keeps its bottom at least CONTROLS_GAP above that line. (A test measures the
+   *  real chip against CONTROLS_TOP, so the two can't drift apart.) TOP_GAP: the least room left above the window when a short
+   *  screen makes it lower than its default size. */
+  const CONTROLS_TOP = 202, CONTROLS_GAP = 24, TOP_GAP = 8;
   /** The logo's size (a black rounded square). */
   const LOGO = 48;
   /** A press that moves less than this is a click, not a drag. */
@@ -49,10 +57,28 @@
     const a = areaFor(r, areas);
     return a ? keepInside(r, a) : { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
   }
-  /** The default place on a screen's work area: bottom right, above the voice view's bottom-right controls. */
+  /** The lowest a window's bottom may come on the screen with work area `a` (its `screen`: the whole screen's bounds, where the
+   *  voice view's controls are measured from; the work area itself when not given): CONTROLS_GAP above the "Talking in" chip. */
+  function controlsLine(a) {
+    const sc = a && a.screen && a.screen.height > 0 ? a.screen : a;
+    return Math.round(Math.min(a.y + a.height, sc.y + sc.height - CONTROLS_TOP - CONTROLS_GAP));
+  }
+  /** `r` (already on work area `a`) with its bottom no lower than `line`: moved up just enough; then, if the screen is too short,
+   *  made shorter (never under MIN_H, past which it may still reach the controls, the least bad place). */
+  function aboveLine(r, a, line) {
+    if (r.y + r.height <= line) return r;
+    const top = a.y + TOP_GAP;
+    let height = r.height, y = line - height;
+    if (y < top) { height = Math.max(MIN_H, Math.min(r.height, line - top)); y = Math.max(a.y, line - height); }
+    return keepInside({ x: r.x, y, width: r.width, height }, a);
+  }
+  /** The default place on a screen's work area: bottom right, BOTTOM_GAP above the work area's bottom and never less than
+   *  CONTROLS_GAP above the voice view's bottom controls (controlsLine); on a short screen, higher and then shorter. */
   function defaultBounds(area) {
     const a = area || { x: 0, y: 0, width: 1280, height: 800 };
-    return keepInside({ x: a.x + a.width - RIGHT_GAP - DEFAULT_W, y: a.y + a.height - BOTTOM_GAP - DEFAULT_H, width: DEFAULT_W, height: DEFAULT_H }, a);
+    const line = controlsLine(a), want = Math.min(a.y + a.height - BOTTOM_GAP, line);
+    const r = keepInside({ x: a.x + a.width - RIGHT_GAP - DEFAULT_W, y: Math.max(a.y + TOP_GAP, want - DEFAULT_H), width: DEFAULT_W, height: DEFAULT_H }, a);
+    return aboveLine(r, a, line);
   }
   /**
    * Coder's window after a restart: the saved place and size `st` ({ x, y, width, height }) when it is sane and on a screen
@@ -64,7 +90,10 @@
     const r = { x: num(s.x), y: num(s.y), width: num(s.width), height: num(s.height) };
     if (!(r.width >= MIN_W && r.height >= MIN_H && Number.isFinite(r.x) && Number.isFinite(r.y))) return defaultBounds(list[0]);
     const on = list.find((a) => r.x + 100 > a.x && r.x < a.x + a.width && r.y >= a.y - 10 && r.y + 50 < a.y + a.height);
-    return on ? keepInside(r, on) : defaultBounds(list[0]);
+    // (A saved place that comes down into the voice view's bottom controls, after a change of screen size, or one saved before
+    //  this rule, is moved up just enough. Only here, when Coder's window is made: a place the person drags it to, or opens it
+    //  at from the logo, is theirs for as long as the app runs.)
+    return on ? aboveLine(keepInside(r, on), on, controlsLine(on)) : defaultBounds(list[0]);
   }
   /** Where the logo shows for a window: at the window's bottom-right corner (screen points). */
   function logoAt(b) { return { x: Math.round(b.x + b.width - LOGO), y: Math.round(b.y + b.height - LOGO) }; }
@@ -253,5 +282,5 @@
   /** What the voice hears when it needs Coder while Coder is off. */
   const CODER_OFF = "Coder is off. Ask the person if they want it opened.";
 
-  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF, CLEAR_GAP, CLEAR_EDGE, CLEAR_MIN_W, clearOf, clearPlace, eyeToggle, FOLLOW_TRIES, makeChatFollow, ZOOM_MIN, ZOOM_MAX, ZOOM_FULL_W, ZOOM_STEP, autoZoom, zoomOffsetOf, pageZoom, zoomKey, zoomAfter };
+  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, CONTROLS_TOP, CONTROLS_GAP, TOP_GAP, controlsLine, aboveLine, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF, CLEAR_GAP, CLEAR_EDGE, CLEAR_MIN_W, clearOf, clearPlace, eyeToggle, FOLLOW_TRIES, makeChatFollow, ZOOM_MIN, ZOOM_MAX, ZOOM_FULL_W, ZOOM_STEP, autoZoom, zoomOffsetOf, pageZoom, zoomKey, zoomAfter };
 });

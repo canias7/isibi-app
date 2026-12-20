@@ -71,7 +71,7 @@ let coderState = "open";
 let coderLogo = null;
 const stateFile = () => path.join(app.getPath("userData"), "coder-window.json");
 const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile(), "utf8")); } catch { return {}; } };
-const workAreas = () => { const p = screen.getPrimaryDisplay(); return [p, ...screen.getAllDisplays().filter((d) => d.id !== p.id)].map((d) => d.workArea); };
+const workAreas = () => { const p = screen.getPrimaryDisplay(); return [p, ...screen.getAllDisplays().filter((d) => d.id !== p.id)].map((d) => ({ ...d.workArea, screen: d.bounds })); }; // (screen: where the voice view's controls are measured from, coder-window.js controlsLine)
 let coderSaved = null;
 /** Coder's place and size, kept for the next time (and the next start). */
 function coderSave() {

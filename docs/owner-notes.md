@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Coder's window sits higher, clear of the voice view's bottom controls
+
+You approved: "the coder square should be up a little more, so the model effort dont collide". Coder's window now always
+keeps its bottom edge at least 24px above the "Talking in" chip (the highest of the voice view's bottom controls; the Grok,
+Medium and Manual chips, the wave and the microphone are below it). Still bottom right.
+- **When it opens the first time**: bottom right, as before, and never lower than that line. On a short screen it moves up
+  first, then gets a little shorter (never below its least height) rather than reach the controls.
+- **A saved place that comes down onto the controls** (for example after the screen size changed, or saved before this fix)
+  is moved up just enough when the app starts. Where you drag it, or reopen it from its logo, is respected until the app is
+  started again.
+- The line is measured from the bottom of the whole screen (the voice view covers it all, taskbar and Dock included), so it is
+  right with a Windows taskbar or a Mac Dock too. A test checks the number against the real "Talking in" chip, so they can't
+  drift apart.
+- Checked at 1440x900, 1280x800, 1280x720 and 1920x1080: on screen, clear of "Talking in" and the three chips. Picture: Coder's
+  window (a stand-in box) at its new default place at 1440x900.
+
 ## 2026-12-20: Coder's mini window is the same screen as full size, and the voice view's effort and mode menus are no longer covered
 
 Two fixes you approved:
