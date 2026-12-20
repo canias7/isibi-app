@@ -80,7 +80,7 @@
     if (S.menu !== id) return "";
     const it = (attr, val, label, on, more = "") => '<div class="it' + (on ? " is-on" : "") + '" role="menuitem" ' + attr + '="' + esc(val) + '">' + esc(label) + more + "</div>";
     if (id === "vmodel") return '<div class="pop" role="menu">' + L.VOICE_MODELS.map((m) => it("data-vmodel", m.id, m.name, m.id === S.settings.voiceModel)).join("") + "</div>";
-    if (id === "voice") return '<div class="pop voices" role="menu"><div class="hd">' + L.VOICES.length + " voices</div>" + L.VOICES.map((v) => it("data-voice", L.voiceId(v), v, L.voiceId(v) === S.settings.voice, '<button type="button" class="play" data-play="' + esc(L.voiceId(v)) + '" title="Play a sample of ' + esc(v) + '" aria-label="Play a sample of ' + esc(v) + '">&#9654;</button>')).join("") + "</div>";
+    if (id === "voice") return '<div class="pop voices" role="menu"><div class="hd">' + L.VOICES.length + " voices</div>" + L.VOICES.map((v) => it("data-voice", L.voiceId(v), v, L.voiceId(v) === S.settings.voice, '<button type="button" class="play" data-play="' + esc(L.voiceId(v)) + '" aria-label="Play a sample of ' + esc(v) + '">&#9654;</button>')).join("") + "</div>";
     if (id === "speed") return '<div class="pop slider">Speaking speed: ' + L.clampSpeed(S.settings.speed).toFixed(1) + '&times;<input type="range" min="0.7" max="1.5" step="0.1" value="' + L.clampSpeed(S.settings.speed) + '" data-speed aria-label="Speaking speed"><div class="row"><span>0.7&times;</span><span>1.5&times;</span></div></div>';
     if (id === "volume") return '<div class="pop slider">Volume: ' + L.clampVolume(S.settings.volume) + '%<input type="range" min="0" max="100" step="1" value="' + L.clampVolume(S.settings.volume) + '" data-volume aria-label="Voice volume"><div class="row"><span>0</span><span>100%</span></div></div>';
     const m = S.pick.models.find((x) => x.id === S.pick.model) || S.pick.models[0] || { efforts: [] };
@@ -138,7 +138,7 @@
     const id = S.sub;
     const it = (attr, val, label, on, more = "") => '<div class="tab it' + (on ? " is-on" : "") + '" role="menuitem" ' + attr + '="' + esc(val) + '"><span class="nm">' + esc(label) + "</span>" + more + (on ? '<span class="ck" aria-hidden="true">&#10003;</span>' : "") + "</div>";
     if (id === "voice") return '<div class="rp sub ft" data-panel="voice" data-lv="2"><div class="hd">Voice model</div>' + L.VOICE_MODELS.map((m) => it("data-vmodel", m.id, m.name, m.id === vm.id)).join("") +
-      '<div class="hd">Voice</div><div class="vl" data-keep="vl" data-fit>' + L.VOICES.map((v) => it("data-voice", L.voiceId(v), v, L.voiceId(v) === S.settings.voice, '<button type="button" class="play" data-play="' + esc(L.voiceId(v)) + '" title="Play a sample of ' + esc(v) + '" aria-label="Play a sample of ' + esc(v) + '">&#9654;</button>')).join("") + "</div></div>";
+      '<div class="hd">Voice</div><div class="vl" data-keep="vl" data-fit>' + L.VOICES.map((v) => it("data-voice", L.voiceId(v), v, L.voiceId(v) === S.settings.voice, '<button type="button" class="play" data-play="' + esc(L.voiceId(v)) + '" aria-label="Play a sample of ' + esc(v) + '">&#9654;</button>')).join("") + "</div></div>";
     if (id === "speed") return '<div class="rp sub fbox slider" data-panel="speed" data-lv="2" data-dy="-6">Speaking speed: ' + L.clampSpeed(S.settings.speed).toFixed(1) + '&times;<input type="range" min="0.7" max="1.5" step="0.1" value="' + L.clampSpeed(S.settings.speed) + '" data-speed aria-label="Speaking speed"><div class="row"><span>0.7&times;</span><span>1.5&times;</span></div></div>';
     if (id === "volume") return '<div class="rp sub fbox slider" data-panel="volume" data-lv="2" data-dy="-6">Volume: ' + L.clampVolume(S.settings.volume) + '%<input type="range" min="0" max="100" step="1" value="' + L.clampVolume(S.settings.volume) + '" data-volume aria-label="Voice volume"><div class="row"><span>0</span><span>100%</span></div></div>';
     return "";
@@ -175,8 +175,8 @@
   function drawLeft() {
     const mic = S.muted ? "Unmute the microphone" : "Mute the microphone";
     $("left").innerHTML =
-      '<button type="button" class="pill icon' + (S.transcript ? " is-white" : "") + '" data-transcript title="Transcript" aria-label="Transcript" aria-pressed="' + !!S.transcript + '">' + TX_IC + "</button>" +
-      '<button type="button" class="pill icon' + (S.muted ? " off" : "") + '" data-mute title="' + mic + '" aria-label="' + mic + '" aria-pressed="' + !!S.muted + '">' + (S.muted ? MIC_OFF : MIC) + "</button>";
+      '<button type="button" class="pill icon' + (S.transcript ? " is-white" : "") + '" data-transcript data-tip="Transcript" aria-label="Transcript" aria-pressed="' + !!S.transcript + '">' + TX_IC + "</button>" +
+      '<button type="button" class="pill icon' + (S.muted ? " off" : "") + '" data-mute data-tip="' + mic + '" aria-label="' + mic + '" aria-pressed="' + !!S.muted + '">' + (S.muted ? MIC_OFF : MIC) + "</button>";
   }
   // THE EYE, MOVED (owner, 2026-12-19): while everything is hidden the eye can be dragged anywhere; where it was left is kept on
   // this computer for next time. A press that doesn't move is a click (show everything again).
@@ -298,9 +298,29 @@
     const v = CWL.logoView(c.state);
     lg.hidden = !v.show || !c.logo;
     lg.classList.toggle("green", v.glow === "green"); lg.classList.toggle("red", v.glow === "red");
-    lg.title = c.state === "off" ? "Open Coder (it's off)" : "Open Coder";
-    lg.setAttribute("aria-label", lg.title);
+    lg.setAttribute("aria-label", c.state === "off" ? "Open Coder (it's off)" : "Open Coder");
     if (!lg.hidden && !logoDrag) { logoAt = CWL.clampLogo(c.logo, window.innerWidth, window.innerHeight); lg.style.left = logoAt.x + "px"; lg.style.top = logoAt.y + "px"; }
+    clearCoder();
+  }
+  // THE MIDDLE KEPT CLEAR OF CODER'S WINDOW (owner-approved fix, 2026-12-20): Coder's window is a separate window above the voice
+  // view, so whatever of the view's middle lies under it can't be read (the transcript's right side, the person's lines). While
+  // it shows, the transcript and the greeting move left (then narrow, and wrap) to end before it; "Talking in", its menu and the
+  // needs-you line move left of it when it sits on them (placeTop). Coder hidden (–) or off (✕): everything back in its place.
+  const coderRect = () => { const c = S.coder || {}; return c.state === "open" && c.rect && c.rect.width > 0 && c.rect.height > 0 ? c.rect : null; };
+  function clearCoder() {
+    const r = coderRect();
+    for (const id of ["tx", "greet"]) {
+      const el = $(id); if (!el) continue;
+      el.style.left = ""; el.style.width = ""; el.style.maxWidth = "";
+      if (!r || el.hidden || getComputedStyle(el).display === "none") continue;
+      const b = el.getBoundingClientRect();
+      const fit = CWL.clearOf({ x: b.left, y: b.top, width: b.width, height: b.height }, r, window.innerWidth);
+      if (!fit) continue;
+      el.style.left = Math.round(fit.left + fit.width / 2) + "px"; // (still centred on its own middle: translateX(-50%))
+      el.style.maxWidth = fit.width + "px";
+      if (id === "tx") el.style.width = fit.width + "px";
+    }
+    placeTop();
   }
   document.addEventListener("pointerdown", (e) => {
     const lg = e.target && e.target.closest && e.target.closest("#clogo");
@@ -331,6 +351,16 @@
     if (!r || !r.width) return;
     const right = Math.max(8, Math.round(window.innerWidth - r.right)) + "px";
     for (const id of ["cp", "cm", "al"]) { const el = $(id); if (el) el.style.right = right; }
+    const cr = coderRect();
+    if (!cr) return;
+    for (const id of ["cp", "cm", "al"]) {
+      const el = $(id); if (!el || el.hidden) continue;
+      const b = el.getBoundingClientRect(); if (!b.width) continue;
+      const meets = b.top < cr.y + cr.height && cr.y < b.bottom && b.left < cr.x + cr.width && cr.x - CWL.CLEAR_GAP < b.right;
+      if (!meets || cr.x + cr.width / 2 < b.left + b.width / 2) continue;
+      const to = window.innerWidth - (cr.x - CWL.CLEAR_GAP);
+      if (window.innerWidth - to - b.width >= 8) el.style.right = Math.round(to) + "px";
+    }
   }
   window.addEventListener("resize", placeTop);
   let railLeave = null;
@@ -405,6 +435,7 @@
     box.innerHTML = lines.length
       ? lines.map((l) => '<div class="ln' + (l.side === "me" ? " me" : "") + '"><small>' + esc(l.name) + "</small>" + esc(l.text) + "</div>").join("")
       : '<div class="none">Nothing said yet.</div>';
+    clearCoder();
     box.scrollTop = box.scrollHeight;
   }
   let saveTimer = null;
@@ -987,6 +1018,7 @@
     const g = $("greet"); if (!g) return;
     g.innerHTML = "<small>" + esc(L.voiceName(S.settings.voice)) + "</small>" + esc(text);
     g.hidden = false; g.classList.remove("fade");
+    clearCoder();
     remember("ai", text);
     clearTimeout(greetTimer);
     greetTimer = setTimeout(() => { g.classList.add("fade"); greetTimer = setTimeout(greetHide, 700); }, 9000);
