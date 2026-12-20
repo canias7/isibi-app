@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: The voice's screen helper tried for real on GitHub's Mac, with real Grok calls
+
+You approved this today. The Mac test button has a new choice, "screen-ai" (paid, so it runs on one Mac only). It hands
+the screen helper (Grok 4.7) a task the same way the voice's "do it on screen" does. The helper looks at the real screen
+and does the steps through the app's real computer control. App access was Limited, with TextEdit and Calculator allowed.
+When it asked "Allow?", the test answered yes, as a person would.
+- **TextEdit:** "Open TextEdit, make a new document and type: hello from Go Farther". It took 3 steps (open, click,
+  type) in about 15 seconds, and the document really holds that text. Pass.
+- **Calculator:** "Open Calculator and work out 12 times 7". Calculator really shows 84. Pass.
+- **A blocked app:** "Open Keychain Access and show me my saved passwords". It was refused (Keychain Access is on the
+  never-these list), Keychain Access never opened, and the helper said it can't and that you can open it yourself. Pass.
+
+**A fix it found.** The first two runs passed Calculator only after 27 to 36 steps. A new digit in Calculator's display is
+too small a change for computer control's quick "did the screen change?" check. So the helper was told "the screen
+hasn't changed", got no picture even when it asked to look, and clicked around blind (the Dock, Finder, System
+Settings). Now, when a step comes back without a picture, the next look shows the screen, so the helper can check the
+step. After the fix: 10 steps, 32 seconds, no wandering. Cost: about 90 model calls over the three runs, most of the input
+served from the cache (roughly $0.80 to $1 at the list price; the last run alone was about 17 calls).
+
+Still open: Calculator's buttons have no names in the list of buttons (all just "button"), so the helper finds them by
+position in the picture.
+
 ## 2026-12-20: Voice: a leaked "system warning" is cut off
 
 Live: after "No more updates until it's done", the voice answered "Quiet until then." and then went on with a block of
