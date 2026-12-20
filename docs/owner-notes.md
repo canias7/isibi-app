@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: The mini Coder's top row has room to spare
+
+On the test machines the fonts run a little wider, and at the smallest Coder window the top row ran 8 pixels past the
+edge (test MW1). Below 800 pixels the row's gaps are now a touch tighter and the chat title may shrink to one letter, so
+it always fits. Nothing else changes.
+
 ## 2026-12-20: A test brought up to date
 
 CS4 (computer-shell-1218) checked the exact line that asks the computer's permission check; that line now also says who

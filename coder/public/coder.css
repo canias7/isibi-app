@@ -234,6 +234,10 @@
   .gf-desktop:not(.gf-pane) .gf-app .cd-head { padding: 12px 10px; gap: 4px; }
   .gf-desktop:not(.gf-pane) #gfApp .cd > .cd-head .cd-hbtn[data-desk]:not(#cdOpenIn) { width: 26px; }
   .gf-desktop:not(.gf-pane) #gfApp .cd > .cd-head #cdOpenIn { padding-left: 8px; padding-right: 8px; }
+  /* (2026-12-20: room to spare when the computer's fonts run wider, as on the test machines: the title may shrink to one
+     letter and the gaps are a little tighter, so the row never runs past the window.) */
+  .gf-desktop:not(.gf-pane) .gf-app .cd-head { padding: 12px 8px; gap: 3px; }
+  .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cd-title-bar { min-width: 1ch; }
 }
 
 /* A long command still running, in the background. */
