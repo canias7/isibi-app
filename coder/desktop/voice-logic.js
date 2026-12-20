@@ -229,6 +229,8 @@
       },
       /** The line dropped by itself (network, the server): the next talking connects again. */
       dropped() { connected = false; },
+      /** The app connected by itself (reconnecting after a drop): the quiet time and the limits count from `now`. */
+      opened(now) { connected = true; last = now; since = now; spoke = now; parked = false; },
       /** The line was lost or couldn't connect (no internet): only talking (or a chat's news) connects again, never "Always
        *  connected" by itself, so a computer offline doesn't ask for a line every moment. 2026-12-18. */
       lost() { connected = false; parked = true; },
@@ -552,6 +554,22 @@
   const HEARD_MS = 8000;
   const PROBE_MS = 4000; // (then a harmless setting is sent; no answer to it within this long is a dead line)
   const NET_LOST = "Connection problem. Check your internet.";
+  // A LINE THAT DROPS MID-CALL (owner-approved, 2026-12-20, from a live test: the network was cut while the voice answered; the
+  // line closed 2 s later, the answer was lost and for 30 s nothing showed). NET_LOST shows at once; reconnecting waits for the
+  // computer to be online and then backs off (RETRY_MS doubling, at most RETRY_MAX_MS), so no paid connection is opened in a loop.
+  const RETRY_MS = 2000, RETRY_MAX_MS = 30_000, RETRY_TRIES = 8; // (after RETRY_TRIES failed tries it waits for talking or 'online')
+  /** How long to wait before reconnect try number `n` (0, 1, 2…): 2 s, 4 s, 8 s, 16 s, then 30 s. */
+  function retryDelay(n) { const k = Math.max(0, Math.floor(Number(n) || 0)); return Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** Math.min(k, 10)); }
+  /** Did this response.done answer the person (finished, and not only a tool call whose answer is still to come)? */
+  function answered(response, toolCall = false) { const st = response && response.status; return !toolCall && (!st || st === "completed"); }
+  /**
+   * THE LOST QUESTION, BROUGHT BACK: the person's last turn got no finished answer because the line dropped. Once it is back,
+   * the voice asks once, in one short line, whether to go on (it answers the person's own question, so it isn't speaking first).
+   */
+  function resumeAsk(text) {
+    const q = String(text || "").replace(/\s+/g, " ").trim().slice(0, 300);
+    return "The line to the person dropped before you finished answering their last request" + (q ? ": \"" + q + "\"" : "") + ". Don't answer it yet. Say one short line: that you lost the connection, what they asked, and whether you should go on, like \"I lost the connection. You asked me to count from one to thirty; should I go on?\" Then wait for their answer. Never repeat this question.";
+  }
   /** The line's address: with ?conversation_id= when the last talk was active less than RESUME_MS ago. */
   function lineUrl(url, conv, now = Date.now()) {
     const u = String(url || "");
@@ -663,5 +681,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, screenRetell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, screenRetell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

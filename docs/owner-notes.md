@@ -35,6 +35,44 @@ status line follows the events, comes first in what the voice reads, and nothing
 computer-control tests were updated: between the voice's steps nothing holds the computer any more.
 Also fixed on the way: the app's profile change called a missing helper (`pageReady`); it is there now.
 
+## 2026-12-20: Voice: a dropped line says so at once, and your unanswered question is brought back
+
+Two fixes you approved, found live: the network was cut while the voice was answering, the line died about 2 s later, the
+answer was lost and for 30 s nothing showed.
+- **A message at once.** When the line drops in the middle of a call (it closes by itself while the voice is answering,
+  you are talking, or your last question isn't answered yet), or the computer goes offline during a call, the voice view
+  shows "Connection problem. Check your internet." right away. A normal quiet hang-up, or the app's own reconnect for time,
+  shows nothing. While the line is down the microphone sends nothing to the network.
+- **No spending while it's down.** Nothing reconnects while the computer is offline. Once it's online again, the app tries
+  after 2 s, then 4, 8, 16 and at most 30 s between tries (8 tries, then it waits for you to talk or for the network to come
+  back), so no paid line is opened in a loop. If nothing needs the line, the message just goes and the next time you talk it
+  connects as usual. The message clears as soon as the line is back.
+- **Your lost question.** If your last question got no finished answer because of the drop, then when the line is back the
+  voice asks once, in one short line, whether to go on, for example: "I lost the connection. You asked me to count from one
+  to thirty; should I go on?" It only does this because it is answering your own question, and never when your question
+  was already answered. If you start talking first, it just answers you.
+Tests (a fake line, a fake clock and a fake online/offline switch; no AI call): the message shows at once and clears when
+the line is back; nothing connects (no token, no line, no audio) while offline; a lost question gets exactly one "should I go
+on?" after the reconnect, and none when it was answered or when you speak first; a quiet hang-up shows nothing; failed
+tries back off (3 to 4 tries in 31 s, not one every moment).
+
+## 2026-12-20: The eye hides Coder's window too; the menu and its panels keep clear of Coder's window
+
+Two fixes in the voice view you approved, both found live:
+- **The eye ("Hide the controls") now hides Coder's window too**, the same as its – button: Coder keeps working, and its green
+  logo stays hidden with everything else, so only the eye shows. Clicking the eye again brings Coder's window back exactly
+  where it was, but only if it was open before: if you had already hidden it with – or closed it with ✕, it stays that way.
+  The voice view asks the app to do it; nothing stops Coder.
+- **The menu and its panels no longer go under Coder's window.** If the eye was left near or over where Coder's window is, the
+  menu, when shown again, moves the least it can to a clear spot (left of Coder, or above or below it, still on the screen).
+  The Voice panel and its boxes (Voice, Speed, Volume) open on the menu's other side, or move up or down, so none of them is
+  behind Coder's window. This is checked again whenever Coder's window moves, resizes, shows or hides. With Coder hidden or
+  closed, everything is placed as before.
+Tests: `coder/desktop/test/voiceeye-1220.test.mjs` (fake app, no AI call): the eye asks the app to hide and show Coder, and
+the app brings it back only if it was open; after parking the eye over Coder's window and showing the menu, the menu and the
+open Voice panel and its Speed, Volume and Voice boxes don't touch Coder's window at 1440x900 and 1280x720; with Coder hidden
+or off they're placed as before.
+
 ## 2026-12-20: "Delete data on this computer" moved to the voice view's Profile; Computer control gone from Coder's Settings
 
 Two app-wide things you approved moving out of Coder's Settings to the voice view (the front of the app):

@@ -233,7 +233,7 @@ test("VF-tag4 the line closing and the app quitting let go; the voice's steps le
   assert.match(src("voice-preload.js"), /lineClosed: \(\) => ipcRenderer\.send\("voice:lineClosed"\),/);
   const ov = src("voice-overlay.js");
   assert.match(ov, /function lineClosed\(\) \{ try \{ if \(app && typeof app\.lineClosed === "function"\) app\.lineClosed\(\);/);
-  assert.match(ov, /W\.line\.dropped\(\); S\.aiBusy = false; lineClosed\(\);/, "dropped");
+  assert.match(ov, /ws\.onclose = \(\) => \{ if \(W\.ws === ws\) \{[^\n]*W\.line\.dropped\(\);[^\n]*lineClosed\(\); \} \};/, "dropped");
   assert.match(ov, /function hangUp\(\) \{[^\n]*if \(ws\) lineClosed\(\); \}/, "hung up");
   assert.match(ov, /W\.line\.lost\(\); S\.aiBusy = false;\n    try \{ if \(ws\) ws\.close\(\); \} catch \(e\) \{ \/\* gone \*\/ \}\n    lineClosed\(\);/, "lost");
   // (While the screen helper's task runs, a voice step doesn't take its hold away.)

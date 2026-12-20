@@ -185,6 +185,14 @@ function coderMinimize() {
   win.hide();
   toVoice("voice:coder", coderView()); trayUpdate();
 }
+/** The voice view's eye: hidden, Coder's window hides too (as –); shown, it opens again only if the eye hid it. */
+let coderByEye = false;
+function coderEye(hide) {
+  const d = CW.eyeToggle(hide, coderState, coderByEye);
+  if (d.action === "minimize") coderMinimize();
+  else if (d.action === "open") coderOpen();
+  coderByEye = d.byEye && coderState === "min";
+}
 /** ✕ : Coder stops. Its window is gone, the chats' runners and Coder's terminals and servers stop (as quitting does); the voice
  *  view and the app stay, with the logo (red glow) where the window was. */
 function coderClose() {
@@ -192,7 +200,7 @@ function coderClose() {
     coderSave();
     if (coderState === "open") coderLogo = CW.logoAt(win.getNormalBounds());
   }
-  coderState = CW.next(coderState, "close"); runHidden = true;
+  coderState = CW.next(coderState, "close"); runHidden = true; coderByEye = false;
   coderStop();
   toVoice("voice:coder", coderView()); trayUpdate();
 }
@@ -220,7 +228,7 @@ function coderOpen(at) {
   const size = win && !win.isDestroyed() ? win.getNormalBounds() : { width: base.width, height: base.height };
   const logo = at || coderLogo;
   const b = logo ? CW.windowAtLogo(logo, size, workAreas()) : null;
-  coderState = CW.next(coderState, "open"); runHidden = false; coderLogo = null;
+  coderState = CW.next(coderState, "open"); runHidden = false; coderLogo = null; coderByEye = false;
   if (!win || win.isDestroyed()) createWindow(b || undefined);
   else {
     if (b && !win.isMaximized()) win.setBounds(b);
@@ -990,6 +998,9 @@ ipcMain.on("voice:quit", (e) => { if (fromVoice(e)) { quitting = true; app.quit(
 const voicePoint = (o) => { const b = voiceWin && !voiceWin.isDestroyed() ? voiceWin.getBounds() : { x: 0, y: 0 }; const x = Number(o && o.x), y = Number(o && o.y); return Number.isFinite(x) && Number.isFinite(y) ? { x: Math.round(b.x + x), y: Math.round(b.y + y) } : null; };
 ipcMain.on("voice:coderOpen", (e, o) => { if (fromVoice(e)) coderOpen(voicePoint(o) || undefined); });
 ipcMain.on("voice:coderLogo", (e, o) => { if (fromVoice(e)) { const p = voicePoint(o); if (p) coderLogo = p; } });
+// (THE EYE HIDES CODER TOO, owner-approved fix 2026-12-20: "Hide the controls" hides Coder's window as – does, Coder keeps
+//  working; showing them again opens it only if the eye hid it. coder-window.js eyeToggle.)
+ipcMain.on("voice:coderEye", (e, hide) => { if (fromVoice(e)) coderEye(hide === true); });
 // (Updates in the voice view's menu: Download, Download from the website, or Restart to update; updater.js does the rest.)
 ipcMain.handle("voice:updateInstall", voiceOnly(() => (upd() ? upd().install() : updateStatus())));
 // (The page's side: its Settings, its answers, and the chats' states.)
