@@ -34,7 +34,7 @@ function grab(head) {
 const PAGE_FNS = new Function([
   grab("const firstTitle = (text) => {"), grab("function noHeard(text) {"), grab("function cleanTitle(t) {"),
   "const VM_NOW_MAX = 160;", grab("function vmNow(evs, running, cards) {"), grab("function vmStepLine(s) {"),
-  grab("function vmAsked(x) {"), grab("function vmSaid(x) {"), grab("function vmTurnAnswer(evs, voiceText) {"),
+  grab("function vmAsked(x) {"), grab("function vmSaid(x) {"), grab("function vmTurnAnswer(evs, voiceText) {"), grab("function vmTurnDid(turn) {"),
   "return { firstTitle, noHeard, cleanTitle, vmNow };",
 ].join("\n"))();
 

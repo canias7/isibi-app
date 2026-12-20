@@ -310,12 +310,12 @@ test("AD-block2 an app that opens and turns out to be blocked is hidden and the 
   // (2026-12-19: a path is refused before anything opens, so another name stands in for one.)
   const out = await r.comp.act("c", "open_app", { name: "kc" });
   assert.equal(out.ok, false);
-  assert.match(out.error, /Keychain Access is on the blocked apps list/);
+  assert.match(out.error, /Keychain Access is on the never-these list \(Screen control → App access\), so Go Farther never uses it\./);
   assert.deepEqual(r.did.filter((d) => d[0] === "open" || d[0] === "hide"), [["open", "kc"], ["hide", 4242]]);
   // By bundle id: refused before anything opens.
   const r2 = rig();
   await r2.comp.act("c", "look", {});
-  assert.match((await r2.comp.act("c", "open_app", { name: "com.apple.keychainaccess" })).error, /blocked/);
+  assert.match((await r2.comp.act("c", "open_app", { name: "com.apple.keychainaccess" })).error, /never-these list/);
   assert.deepEqual(r2.did.filter((d) => d[0] === "open"), []);
   // An app that is fine opens as before.
   const r3 = rig({ onOpen: () => r3.setFront({ name: "Notes", pid: 7 }) });

@@ -48,6 +48,23 @@ function cleanPick(p) {
   return model && effort && mode ? { model, effort, mode } : null;
 }
 /**
+ * A CHAT'S SETTINGS CHANGED BY THE VOICE (change_settings, or start_chat's mode, model and effort, 2026-12-20): `cur` its settings
+ * now, `a` what the voice asked ({ model, effort, mode }: any of them), `models` the page's list. A model is matched on its id or
+ * the start of its name; Auto stays out while the person turned it off. → { pick, modelName } or { error }.
+ */
+function mergePick(cur, a, models, { autoOff = false } = {}) {
+  const c = cur && typeof cur === "object" ? cur : {}, x = a && typeof a === "object" ? a : {};
+  const list = Array.isArray(models) && models.length ? models : [];
+  const m = x.model ? list.find((k) => k.id === x.model || String(k.name).toLowerCase().startsWith(String(x.model).toLowerCase())) : list.find((k) => k.id === c.model) || list[0];
+  if (!m) return { error: "There is no model called " + String(x.model).slice(0, 40) + "." };
+  const effs = m.efforts || [];
+  const effort = x.effort && effs.includes(x.effort) ? x.effort : effs.includes(c.effort) ? c.effort : m.effort || c.effort;
+  const mode = MODES.includes(x.mode) && !(x.mode === "auto" && autoOff) ? x.mode : MODES.includes(c.mode) ? c.mode : "manual";
+  return { pick: { model: m.id, effort, mode }, modelName: m.name };
+}
+/** Whether `a` asks for any setting (start_chat's optional mode, model and effort). */
+const asksPick = (a) => !!a && typeof a === "object" && ["model", "effort", "mode"].some((k) => typeof a[k] === "string" && a[k].trim() !== "");
+/**
  * THE PILLS ARE THE PICKED CHAT'S OWN (owner, 2026-12-17): each chat's model, effort and mode as the voice uses them, and
  * New chat's (what the next chat the voice starts will use). Kept on this computer (userData/voice-picks.json). Nothing here
  * is the message box's, so typing and talking never change each other's settings.
@@ -227,4 +244,4 @@ function overlayOptions(bounds, preload) {
   };
 }
 
-module.exports = { DEFAULTS, cleanSettings, makeSettings, cleanPick, makePicks, PICKS_MAX, makeTranscriptStore, makePastTalks, makePageBridge, makeReports, overlayBounds, overlayOptions, PAGE_MS, REPORTS_MAX };
+module.exports = { DEFAULTS, cleanSettings, makeSettings, cleanPick, mergePick, asksPick, makePicks, PICKS_MAX, makeTranscriptStore, makePastTalks, makePageBridge, makeReports, overlayBounds, overlayOptions, PAGE_MS, REPORTS_MAX };

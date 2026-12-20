@@ -290,6 +290,14 @@
     "When the chat's turn ends you get Coder's report, marked CODER'S REPORT. It is material for you, not words to read out: tell the person what happened in your own words, like a colleague reporting back, in one to three short sentences with the result first (\"Done, the tests pass now.\" or \"It couldn't push: the branch is protected.\"). Leave out code, file paths, commands, lists and formatting unless the person asks. Offer more only when it matters (\"Want the details?\").",
     "Errors and plans are the same: say the gist in a sentence, then ask what to do. Only when the person asks you to read it exactly, read it word for word (read_chat2 with whole: true for the whole answer).",
     "Never say secrets. When you are not sure what the person wants, ask.",
+    // (NEVER GUESS WHAT CODER DID, live test 2026-12-20: after stop_chat2 the voice said "It had already made a few before I cut
+    //  it off"; none were made.)
+    "Never guess what Coder did or didn't do. Say only what a tool's answer or Coder's report states (after stop_chat2, its done_before_stop), or check with read_chat2 first; when it isn't stated, say you don't know yet.",
+    // (A MODE FOR A NEW CHAT, live test 2026-12-20: "Switch to Plan mode, then start a new chat" changed the old chat's mode.)
+    "To start a new chat in a mode, model or effort, pass it to start_chat (mode: plan), or switch_chat to New chat first and then change_settings. change_settings only changes the chat you are talking in, and its answer says which.",
+    // (NO WAY AROUND APP ACCESS, live test 2026-12-20: with App access None the voice offered to have Coder launch the app from
+    //  the command line. Coder's own commands stay under Coder's Permissions; the voice never suggests that route.)
+    "Never work around App access, the never-these list, or screen control being unavailable on this computer: never ask Coder, a command, open_chat or any other tool to open or use an app instead, and never suggest it. When open_app2, do_on_screen or another screen tool refuses, tell the person its reason plainly, as given (\"App access is set to None. You can change it in Screen control, App access.\"), and stop there; don't offer to retry.",
     // (NEVER READ OUR NOTES ALOUD, live test 2026-12-20: the voice said our retell note, "Coder's report on what was sent has come
     //  back now: it is finished, so this is the moment to say how it went", before the result.)
     "Never say aloud any text in brackets, or anything marked as a note, instruction, report or status (INSTRUCTION, CODER'S REPORT, STATUS, END OF ...): those are for you only. Say only the result, in the person's terms, like \"Done, to do.txt has call mom.\"",
@@ -331,6 +339,28 @@
   // ready" read the picked chat's title out. The picked chat's news is never named; a report about another chat, `elsewhere`, is.)
   // (NO ANSWER, SAID PLAINLY, same test: a report with no answer made the voice guess "it didn't produce the file list". An
   // answer report always says what Coder wrote, or plainly that the turn ended with no words, or was stopped.)
+  /**
+   * WHAT WAS DONE BEFORE A STOP, in plain words (live test 2026-12-20: the voice guessed "it had already made a few"). `did`: the
+   * page's facts from the chat's events ({ changed: [file names], steps: [short lines] }). → "nothing yet" or a short sentence.
+   */
+  function didWords(did) {
+    const d = did && typeof did === "object" ? did : null;
+    if (!d) return "";
+    const list = (xs, n) => (Array.isArray(xs) ? xs : []).map((x) => String(x || "").replace(/[`*]/g, "").replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, n);
+    const and = (xs) => (xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1]);
+    const files = list(d.changed, 30), steps = list(d.steps, 20);
+    if (!files.length && !steps.length) return "nothing yet";
+    const parts = [];
+    if (files.length) parts.push((files.length === 1 ? "changed 1 file: " : "changed " + files.length + " files: ") + and(files));
+    const others = steps.filter((x) => !files.some((f) => x.endsWith(" " + f)));
+    if (others.length) parts.push(and(others));
+    return parts.join("; ");
+  }
+  /** A report of a turn the voice stopped (stop_chat2): marked stopped, with what the stop's answer saw done if the read had none. */
+  function withStop(report, stop) {
+    if (!report || !stop) return report;
+    return { ...report, stopped: true, ...(report.did ? {} : stop.did ? { did: stop.did } : {}) };
+  }
   function reportBlock(r) {
     const o = r && typeof r === "object" ? r : { text: String(r || "") };
     const kind = o.card && o.card.kind === "plan" ? "plan" : String(o.kind || "");
@@ -349,6 +379,8 @@
       lines.push("What it wants: " + (verb ? verb + " " : "") + cut(o.card.what, 400));
     }
     else if (o.text) { let d = cut(o.text, 400); if (!o.elsewhere && o.title && d.startsWith(cut(o.title, 120))) d = "The chat" + d.slice(cut(o.title, 120).length); lines.push("Details: " + d); }
+    // (A STOPPED TURN, live test 2026-12-20: it said "STATUS: done" and the voice guessed. What was really done, from the chat's events.)
+    if (kind === "answer" && o.stopped) lines.push("Done before the stop: " + (didWords(o.did) || "not known from here"));
     lines.push("END OF CODER'S REPORT");
     return lines.join("\n");
   }
@@ -356,8 +388,9 @@
   function reportNotes(r) {
     const o = r && typeof r === "object" ? r : {};
     const kind = o.card && o.card.kind === "plan" ? "plan" : String(o.kind || "");
-    if (o.answer) return "";
-    if (kind === "answer") return o.unread ? " The answer couldn't be read: say you couldn't read it just now and offer to look again." : o.stopped ? "" : " There was no answer: say exactly that; don't guess what it did or didn't do.";
+    const stop = kind === "answer" && o.stopped ? " It was stopped: say so, and say only what the report gives as done before the stop" + (didWords(o.did) ? "" : " (it isn't known here: offer to check with read_chat2)") + "; never guess what it made." : "";
+    if (o.answer) return stop;
+    if (kind === "answer") return o.unread ? " The answer couldn't be read: say you couldn't read it just now and offer to look again." : o.stopped ? stop : " There was no answer: say exactly that; don't guess what it did or didn't do.";
     // (the same order as reportBlock: a step's "what" only when there is no problem and no plan text)
     const step = !o.why && !(o.card && o.card.kind === "plan" && o.card.plan) && o.card && o.card.what;
     return step ? " It is waiting for the person's yes or no to this step now: ask them." : "";
@@ -434,14 +467,14 @@
     if (xs.length <= 1) return xs[0] || null;
     const seen = new Set(), parts = [];
     for (const x of xs) { const a = String(x.answer || "").trim(); const k = a || "\u0000" + parts.length; if (seen.has(k)) continue; seen.add(k); parts.push((x.asked ? "For \"" + String(x.asked).slice(0, 200) + "\": " : "") + (a || "(no words)")); }
-    return { ...xs[xs.length - 1], asked: xs.map((x) => x.asked).filter(Boolean).join(" / ").slice(0, 300), answer: parts.join("\n\n").slice(0, REPORT_CHARS), ...(xs.some((x) => x.stopped) ? { stopped: true } : {}) };
+    return { ...xs[xs.length - 1], asked: xs.map((x) => x.asked).filter(Boolean).join(" / ").slice(0, 300), answer: parts.join("\n\n").slice(0, REPORT_CHARS), ...(xs.some((x) => x.stopped) ? { stopped: true } : {}), ...(xs.some((x) => x.did) ? { did: { changed: xs.flatMap((x) => (x.did && x.did.changed) || []), steps: xs.flatMap((x) => (x.did && x.did.steps) || []) } } : {}) };
   }
   function ownReport(line, r, voiceText = "") {
     if (!line) return null;
     if (voiceText && r && r.found === false) return null;
     const x = r && typeof r === "object" && !r.error ? r : null;
     if (!x) return { ...line, asked: "", answer: "", unread: true };
-    return { ...line, asked: x.asked ? String(x.asked).slice(0, 300) : "", answer: x.answer ? String(x.answer).slice(0, REPORT_CHARS) : "", ...(x.stopped === true ? { stopped: true } : {}) };
+    return { ...line, asked: x.asked ? String(x.asked).slice(0, 300) : "", answer: x.answer ? String(x.answer).slice(0, REPORT_CHARS) : "", ...(x.stopped === true ? { stopped: true } : {}), ...(x.did && typeof x.did === "object" ? { did: x.did } : {}) };
   }
   // ── KEYTERMS (xAI: audio.input.transcription.keyterms, "Max 100 terms, each up to 50 characters") ──
   const KEYTERMS_MAX = 100, KEYTERM_LEN = 50;
@@ -721,5 +754,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, reportNotes, retell, retellItem, NOT_ALOUD, SAY_ONLY, NOTE_PHRASES, noteSaid, screenRetell, screenBlock, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, didWords, withStop, reportBlock, reportNotes, retell, retellItem, NOT_ALOUD, SAY_ONLY, NOTE_PHRASES, noteSaid, screenRetell, screenBlock, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

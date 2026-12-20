@@ -175,7 +175,7 @@ function rig({ mode = "limited", apps = ["Notes"], blocked, front = { name: "Not
 test("CU-run1 off by default: no step is done", async () => {
   const { comp, did } = rig({ mode: "none" });
   const r = await comp.act("chat1", "click", { x: 1, y: 1 });
-  assert.equal(r.ok, false); assert.match(r.error, /off/); assert.deepEqual(did, []);
+  assert.equal(r.ok, false); assert.match(r.error, /^App access is set to None\. You can change it in Screen control → App access\.$/); assert.deepEqual(did, []);
 });
 test("CU-run2 the first look covers Go Farther and the blocked apps; a click needs one first and lands where it said", async () => {
   const { comp, did, masks } = rig();
@@ -207,7 +207,7 @@ test("CU-run3 Limited: another app asks; Allow once until the turn ends; Always 
 });
 test("CU-run4 blocked and Go Farther's own window are refused, in Full too", async () => {
   const a = rig({ mode: "full", front: { name: "1Password 7" } });
-  assert.match((await a.comp.act("c", "key", { keys: "cmd+c" })).error, /blocked apps/);
+  assert.match((await a.comp.act("c", "key", { keys: "cmd+c" })).error, /never-these list/);
   const b = rig({ mode: "full", front: { name: "Go Farther" } });
   assert.match((await b.comp.act("c", "type", { text: "yes" })).error, /Go Farther's own window/);
   assert.equal(a.did.length + b.did.length, 0);
@@ -317,7 +317,7 @@ test("CU-voice2 the voice asks out loud, then allow_app; resume_computer; off me
   assert.equal(JSON.parse(await v("resume_computer", {})).ok, true, "nothing paused: carry on (2026-12-18, the owner's Mac: a failure made the voice give up)");
   // Through voice-tools.js: with no computer given, the tools say it is off.
   const t = VT.makeVoiceTools({});
-  assert.match(String(await t.run("click2", { x: 1, y: 1 })), /off/);
+  assert.match(String(await t.run("click2", { x: 1, y: 1 })), /App access is set to None/);
   let got = null;
   const t2 = VT.makeVoiceTools({ computer: async (n, x) => { got = [n, x]; return "{\"ok\":true}"; } });
   assert.equal(await t2.run("look2", {}), "{\"ok\":true}");

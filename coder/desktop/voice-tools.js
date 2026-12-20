@@ -22,9 +22,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { VOICE_COMPUTER_NAMES } = require("./computer-tools");
-const { SCREEN_TOOL_NAMES } = require("./screen-agent");
-const { addPersonWords } = require("./voice-logic");
+const { VOICE_COMPUTER_NAMES, VOICE_COMPUTER_DEFS } = require("./computer-tools");
+const { SCREEN_TOOL_NAMES, SCREEN_TOOL_DEFS } = require("./screen-agent");
+const { addPersonWords, didWords } = require("./voice-logic");
 
 /** Coder's own tool names the voice's would clash with (coder/container: coder-agents.mjs, coder-tools.mjs). */
 const CODER_CLASHES = ["stop_chat", "read_chat", "rename_chat", "Read", "Grep", "Glob"];
@@ -39,23 +39,26 @@ const EFFORTS = ["low", "medium", "high", "xhigh"];
 
 /** The function tools sent in session.update, in the order the voice sees them. */
 const TOOL_DEFS = [
-  fn("start_chat", "While you are talking in New chat, ALWAYS use this for the person's request (never send_to_chat): it starts the chat with New chat's model, effort and mode, and from then on you are talking in it. The answer's where says where it works; it is a new scratch folder only when the answer has scratch: true.", { request: str("What Coder should do, in the person's words."), folder: str("A folder's name or path the person named; leave out for the folder used last (a new scratch folder only when none is trusted yet).") }, ["request"]),
+  // (A MODE ASKED FOR BEFORE A NEW CHAT, live test 2026-12-20: "Switch to Plan mode, then start a new chat ..." changed the old
+  //  chat's mode, and the new chat started in Manual. start_chat takes the mode, model and effort itself.)
+  fn("start_chat", "While you are talking in New chat, ALWAYS use this for the person's request (never send_to_chat): it starts the chat with New chat's model, effort and mode, and from then on you are talking in it. When the person wants the new chat in a mode, model or effort (\"start a new chat in Plan mode\"), pass it here: mode, model and effort set New chat's own settings first. The answer's where says where it works; it is a new scratch folder only when the answer has scratch: true.", { request: str("What Coder should do, in the person's words."), folder: str("A folder's name or path the person named; leave out for the folder used last (a new scratch folder only when none is trusted yet)."), mode: str("The mode the new chat starts in, only when the person said one.", { enum: MODES }), model: str("The model's name, only when the person said one."), effort: str("The effort, only when the person said one.", { enum: EFFORTS }) }, ["request"]),
   fn("send_to_chat", "Only for a chat that already exists (never while you are talking in New chat: use start_chat there). Send your message to the chat you are talking in: what the person wants Coder to do, in clear words. It shows in the chat as a message from Voice; your talk with the person stays between you. Coder's answer comes back to you to retell. It waits in the queue if the chat is busy.", { text: str("Your message to Coder.") }, ["text"]),
   fn("switch_chat", "Talk in another chat: the one the person named, or New chat. Use it before doing anything in another chat.", { chat: str("The chat's name as the person said it, or \"new\" for New chat.") }, ["chat"]),
   fn("mute_chat", "Stop announcing that another chat needs the person, until the voice is closed. Only when the person asks.", { chat: CHAT }, ["chat"]),
   // (SPOKEN PROGRESS, 2026-12-18: the app's short "still on it" updates while Coder works; done by the overlay.)
   fn("stop_updates", "Stop the short progress updates while Coder works on what you sent it, until the next thing you send. Only when the person asks (\"stop updating me\").", {}),
-  fn("stop_chat", "Stop what the chat you are talking in is doing now."),
+  fn("stop_chat", "Stop what the chat you are talking in is doing now. Its answer says what was done before the stop (done_before_stop): say only that, never a guess."),
   fn("rename_chat", "Rename the chat you are talking in.", { title: str("The new name.") }, ["title"]),
   fn("list_chats", "List the person's chats on this computer and how each is doing: running, waiting for the person, done or failed (read-only).", { filter: str("Only these.", { enum: ["all", "running", "waiting", "done", "failed"] }) }),
   fn("read_chat", "Read a chat as a short summary (read-only): its state, what it was asked and the start of its last answer. Leave chat out for the one you are talking in. whole: true gives the whole last answer, only when the person asks for it.", { chat: CHAT, whole: { type: "boolean", description: "The whole last answer." } }),
   // (owner, 2026-12-17: "is yes and no and tell coder what to do different": no "always" by voice.)
   fn("answer_approval", "Answer the waiting approval of the chat you are talking in (asked out loud, in your own short words), only as the person said: yes is allow_once, no is deny, and anything else they say about it is deny_with_instruction with their words as the instruction.", { choice: str("The person's answer.", { enum: ["allow_once", "deny", "deny_with_instruction"] }), instruction: str("With deny_with_instruction: what Coder should do instead, in the person's words.") }, ["choice"]),
   fn("approve_plan", "Accept or reject the plan of the chat you are talking in, only as the person said.", { accept: { type: "boolean", description: "true accepts the plan, false rejects it." }, note: str("Words to send with a rejection.") }, ["accept"]),
-  fn("open_chat", "Bring the app to the front on the chat you are talking in."),
+  // (ONLY CODER'S WINDOW, live test 2026-12-20: with App access None, "open the calculator" made the voice call open_chat twice.)
+  fn("open_chat", "Bring Go Farther's own Coder window to the front, on the chat you are talking in. It opens nothing else: never use it to open another app."),
   // (CODER OFF, owner 2026-12-19: the person closed Coder with its ✕; the voice asks, and opens it only on their yes.)
   fn("open_coder", "Open Coder again after it was closed, only once the person said yes to opening it."),
-  fn("change_settings", "Change the model, effort or mode of the chat you are talking in (for New chat: what it will start with). Other chats and the message box keep theirs.", { model: str("The model's name."), effort: str("The effort.", { enum: EFFORTS }), mode: str("The mode.", { enum: MODES }) }),
+  fn("change_settings", "Change the model, effort or mode of the chat you are talking in only (for New chat: what it will start with); the answer's changed says which. Other chats and the message box keep theirs. To start a new chat in a mode, pass the mode to start_chat, or switch_chat to New chat first and then change_settings; changing it here first changes the chat you are in, not the new one.", { model: str("The model's name."), effort: str("The effort.", { enum: EFFORTS }), mode: str("The mode.", { enum: MODES }) }),
   fn("memory_read", "Read Coder's memory notes for a folder (the Memory page's notes).", { folder: str("A folder's name or path; leave out for the folder used last."), name: str("One note's file name, like MEMORY.md; leave out for the list and MEMORY.md.") }),
   fn("memory_save", "Save a note in Coder's memory for a folder, only when the person asks you to remember something. It shows on the Memory page.", { text: str("What to remember, in a sentence or two."), name: str("A short file name for the note, like voice-notes.md; leave out to add to voice-notes.md."), folder: str("A folder's name or path; leave out for the folder used last.") }, ["text"]),
   fn("Read", "Read a text file in one of the person's trusted folders (read-only).", { path: str("The file's path, or a path inside the folder used last."), offset: { type: "integer", description: "First line (1-based)." }, limit: { type: "integer", description: "How many lines (at most 400)." } }, ["path"]),
@@ -260,6 +263,28 @@ function memoryText(memo, folder, max = 1500) {
   try { const r = memo.list(folder); const t = r && r.ok && r.files && r.files["MEMORY.md"]; return t ? "Coder's memory notes for " + path.basename(folder) + " (MEMORY.md):\n" + String(t).slice(0, max) : ""; } catch { return ""; }
 }
 
+// ── WHEN THE SCREEN CAN'T BE USED (live tests 2026-12-20) ──
+// With App access None the voice had no screen tools, so "open the calculator" went to open_chat (Coder's window) and then a
+// suggestion to have Coder launch it from the command line. On Linux do_on_screen started, then said it couldn't read the
+// screen, and the voice offered a retry. Now the voice keeps open_app2 and do_on_screen, which refuse at once with the reason.
+/** The one place to change App access (the voice view's menu: Screen control, then App access). */
+const SCREEN_PLACE = "Screen control → App access";
+const SCREEN_UNSUPPORTED = "Screen control works on Mac and Windows only.";
+const SCREEN_NONE = "App access is set to None. You can change it in " + SCREEN_PLACE + ".";
+/** Why the voice can't use the screen now, or "" when it can. An unsupported computer first: nothing there can change it. */
+function screenRefusal({ mode, supported } = {}) {
+  if (supported === false) return SCREEN_UNSUPPORTED;
+  if (mode === "none") return SCREEN_NONE;
+  return "";
+}
+/** The voice's screen tools while they can't be used: open_app2 and do_on_screen only, each saying it only answers why. */
+function screenOffDefs(why) {
+  const lead = "Screen control can't be used now (" + String(why || SCREEN_NONE) + "). Calling this only answers why: tell the person that reason plainly, as given, and never suggest another way to open or use the app (not Coder, not a command). ";
+  return [...VOICE_COMPUTER_DEFS.filter((t) => t.name === "open_app2"), ...SCREEN_TOOL_DEFS.filter((t) => t.name === "do_on_screen")].map((t) => ({ ...t, description: lead + t.description }));
+}
+/** The voice's tools: all of them, or with the screen's as screenOffDefs while `why` says it can't be used. */
+function voiceToolDefs(why) { return [...TOOL_DEFS, ...(why ? screenOffDefs(why) : [...VOICE_COMPUTER_DEFS, ...SCREEN_TOOL_DEFS]), ...XAI_TOOLS]; }
+
 /** start_chat's `where`: "a new scratch folder" only when the page made one (scratch: true), else "the folder <its last part>". */
 function whereWords(r) {
   if (r && r.scratch === true) return "a new scratch folder";
@@ -271,7 +296,7 @@ function whereWords(r) {
  * The voice's tool calls. `target()` is the picked chat's id ("" for New chat); `app(name, args)` does switch_chat, mute_chat
  * and change_settings; `match(q)` matches a name on the chats' titles (voice-board.js matchChat).
  */
-function makeVoiceTools({ page, looks, memory = null, match = null, computer = null, screen = null, target = () => "", app = null, coderOff = () => false }) {
+function makeVoiceTools({ page, looks, memory = null, match = null, computer = null, screen = null, target = () => "", app = null, coderOff = () => false, screenGate = () => "" }) {
   const OPS = { start_chat: "start", send_to_chat: "send", stop_chat2: "stop", rename_chat2: "rename", list_chats: "list", read_chat2: "read", answer_approval: "answer", approve_plan: "plan", open_chat: "open" };
   return {
     /** `extra.words`: the person's own words since the voice last sent to the chat (the overlay's), for send_to_chat and start_chat. */
@@ -285,8 +310,11 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
         if (LOCAL_TOOLS.has(name)) return JSON.stringify(looks[name](args)).slice(0, 12000);
         // (COMPUTER CONTROL, 2026-12-17: computer-tools.js, answered by computer-run.js as the caller "voice".)
         // (THE SCREEN HELPER, 2026-12-19: screen-agent.js, a model that sees the screen, working through the same computer control.)
-        if (SCREEN_TOOL_NAMES.includes(name)) return typeof screen === "function" ? String(await screen(name, args)) : JSON.stringify({ error: "Computer control is off. The person can turn it on in Screen control." });
-        if (VOICE_COMPUTER_NAMES.includes(name)) return typeof computer === "function" ? String(await computer(name, args)) : JSON.stringify({ error: "Computer control is off. The person can turn it on in Settings, General, Computer control." });
+        // (REFUSED AT ONCE when the screen can't be used: App access None, or a computer screen control doesn't run on. Before the
+        //  helper starts and before any "Allow?" is asked. screenRefusal.)
+        if (SCREEN_TOOL_NAMES.includes(name) || VOICE_COMPUTER_NAMES.includes(name)) { const why = String((typeof screenGate === "function" && screenGate()) || ""); if (why) return JSON.stringify({ ok: false, error: why }); }
+        if (SCREEN_TOOL_NAMES.includes(name)) return typeof screen === "function" ? String(await screen(name, args)) : JSON.stringify({ ok: false, error: SCREEN_NONE });
+        if (VOICE_COMPUTER_NAMES.includes(name)) return typeof computer === "function" ? String(await computer(name, args)) : JSON.stringify({ ok: false, error: SCREEN_NONE });
         if (MEMORY_TOOLS.has(name)) return JSON.stringify(memory ? memory[name](args) : { error: "Memory isn't available." }).slice(0, 12000);
         if (NEEDS_CODER.has(name) && coderOff()) return JSON.stringify({ error: CODER_OFF, coderOff: true });
         const cur = String(target() || "");
@@ -321,6 +349,8 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
           // (WHERE IT WORKS, plain words the voice can repeat: "a new scratch folder" only with scratch: true. 2026-12-20.)
           if (name === "start_chat" && r && r.ok) r = { ...r, where: r.where || whereWords(r) };
           if (started && r && r.ok) r = { ...r, note: "You were talking in New chat, so this started the chat (as start_chat does); you are talking in it now." };
+          // (WHAT WAS DONE BEFORE THE STOP, live test 2026-12-20: the voice guessed "it had already made a few". The page's facts, in words.)
+          if (name === "stop_chat2" && r && r.ok) { const { did, wasRunning, ...rest } = r; r = { ...rest, ...(wasRunning === false ? { note: "It wasn't working on anything." } : { done_before_stop: didWords(did) || "not known yet: check with read_chat2 before saying anything about it" }) }; }
           // (NOT DONE YET, 2026-12-18, the owner's Mac: a second after send_to_chat the voice said "There it is. Two lines down
           //  now", before Coder had typed anything. A request handed on is only sent: the result says so.)
           //  (Not in the tool's answer, live test 2026-12-18: a note there stayed in the talk, and after the line reconnected the
@@ -334,4 +364,4 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
 }
 
 
-module.exports = { TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, LOCAL_TOOLS, MEMORY_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, NEEDS_CODER, CODER_OFF, makeLooks, makeMemoryTools, memoryText, makeVoiceTools, whereWords, globRe, denyRules, SECRET };
+module.exports = { SCREEN_PLACE, SCREEN_UNSUPPORTED, SCREEN_NONE, screenRefusal, screenOffDefs, voiceToolDefs, TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, LOCAL_TOOLS, MEMORY_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, NEEDS_CODER, CODER_OFF, makeLooks, makeMemoryTools, memoryText, makeVoiceTools, whereWords, globRe, denyRules, SECRET };
