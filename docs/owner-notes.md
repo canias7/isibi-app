@@ -9,6 +9,37 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: A helper's question after Coder answered no longer gets lost
+
+Found live today: a voice chat in Plan ("Plan a small website with a homepage, an about page and a contact page").
+Coder started a helper in the background to look at the folder, then answered "Once that comes back, I'll write a plan".
+The helper then asked to run a command that shows the folder's text files. Nothing showed in the chat, so nobody could
+answer it, the helper never finished, and Coder never came back to write the plan. The chat was stuck for good.
+
+Why: when Coder's answer came, the page ended the turn on screen, but Coder's side on the computer keeps the turn open
+while a helper's question waits. The page then drew the question as "no longer waiting", so it showed nothing.
+
+Fixed:
+- A helper's question that comes (or is still waiting) after Coder answered now shows in the chat and can be answered. Its
+  helper's line keeps counting and "N running tasks" counts it. Once answered, the helper goes on; when it finishes,
+  Coder is woken and carries on (that wake-up already existed and is now tested with this case). This is how Claude Code
+  does it: a background helper's question reaches you after the main answer, and the main agent is told when it ends.
+- The voice now hears what the helper wants ("A helper wants to show contents of all text files. Okay?") instead of "The
+  chat needs you", which made it ask about a plan that did not exist. Its yes or no answers that helper's question.
+- "Read the chat" for the voice now says the chat is waiting on that question, and that a helper is still working, instead
+  of "idle, not waiting on you".
+- In Plan, with "Use Auto's checker in Plan" on (the default), a helper's commands now go to the safety checker the same
+  way Coder's own do, so a harmless read like this one runs without asking. Claude Code checks a helper's every step the
+  same way as the main chat's. With that switch off, the helper still asks you, as before. Nothing else is loosened: in
+  Manual a helper asks as before. (Seen while checking: a helper in an Auto chat is not checked step by step yet, only its
+  task and report; that is left as it was and listed for you to decide.)
+
+To try live: in the desktop app, a new chat in Plan in a folder with a couple of .txt files, ask "Use an Explore helper in
+the background to show me every text file, then plan a small website". The helper's work should run without a question
+(the checker allows it), Coder should come back by itself with the plan. Then the same with "Use Auto's checker in Plan"
+turned off: the helper's question should show in the chat after Coder's first answer, Allow it, and Coder should come
+back with the plan. By voice: it should ask "A helper wants to show contents of the text files. Okay?".
+
 ## 2026-12-20: Live test of today's changes, and 3 fixes
 
 Tested in the real desktop app on test.gofarther.dev, signing in by myself with the code read from Gmail (after the

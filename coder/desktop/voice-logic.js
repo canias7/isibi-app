@@ -367,7 +367,8 @@
       // (What the step is, not only its file or command: live test 2026-12-18, "What it wants: readme.md" right after a plan was
       //  approved was retold as "Approved, Coder is going ahead", and the approval was never asked.)
       const verb = { write: "Create or overwrite the file", edit: "Change the file", multiedit: "Change the file", notebookedit: "Change the notebook", bash: "Run the command", webfetch: "Open the web page", websearch: "Search the web for" }[String(o.card.tool || "").toLowerCase()] || "";
-      lines.push("What it wants: " + (verb ? verb + " " : "") + cut(o.card.what, 400));
+      // (A HELPER'S STEP, live test 2026-12-20: its `what` already says "A helper (…) wants to: …"; no verb before it.)
+      lines.push("What it wants: " + (verb && !o.card.agent ? verb + " " : "") + cut(o.card.what, 400));
     }
     else if (o.text) { let d = cut(o.text, 400); if (!o.elsewhere && o.title && d.startsWith(cut(o.title, 120))) d = "The chat" + d.slice(cut(o.title, 120).length); lines.push("Details: " + d); }
     // (A STOPPED TURN, live test 2026-12-20: it said "STATUS: done" and the voice guessed. What was really done, from the chat's events.)
@@ -391,6 +392,7 @@
     if (!card || !card.what) return "";
     const verb = { write: "create the file", edit: "change the file", multiedit: "change the file", notebookedit: "change the notebook", bash: "run", webfetch: "open", websearch: "search the web for" }[String(card.tool || "").toLowerCase()] || "do this:";
     const what = String(card.what).replace(/[`*_]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (card.agent) { const w = String(card.what).replace(/^A helper \([^)]*\) wants to:\s*/, "").replace(/\s*\(.*$/, "").replace(/[`*_]/g, "").replace(/\s+/g, " ").trim().slice(0, 80); return "\"A helper wants to " + (w ? w.charAt(0).toLowerCase() + w.slice(1) : "use a tool") + ". Okay?\""; }
     return "\"It wants to " + verb + " " + what + ". Okay?\"";
   }
   // ── THE SCREEN HELPER'S NEWS (2026-12-19; screen-agent.js): kind "screen", `screen` says which: progress, needs (an "Allow?"

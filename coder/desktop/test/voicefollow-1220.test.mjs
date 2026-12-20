@@ -33,7 +33,7 @@ function grab(head) {
 }
 const PAGE_FNS = new Function([
   grab("const firstTitle = (text) => {"), grab("function noHeard(text) {"), grab("function cleanTitle(t) {"),
-  "const VM_NOW_MAX = 160;", grab("function vmNow(evs, running, cards) {"), grab("function vmStepLine(s) {"),
+  "const VM_NOW_MAX = 160;", grab("function vmNow(evs, running, cards, helpers) {"), grab("function vmStepLine(s) {"),
   grab("function vmAsked(x) {"), grab("function vmSaid(x) {"), grab("function vmTurnAnswer(evs, voiceText) {"), grab("function vmTurnDid(turn) {"),
   "return { firstTitle, noHeard, cleanTitle, vmNow };",
 ].join("\n"))();
@@ -246,12 +246,12 @@ test("VF-now1 the status line follows the chat's events, no model call, at most 
   assert.ok(long.length <= 160, long.length);
   assert.ok(vmNow([asked, { type: "done", text: "z".repeat(900) }], false, []).length <= 160);
   // (Built here, from events: no call in it.)
-  const body = grab("function vmNow(evs, running, cards) {") + grab("function vmStepLine(s) {");
+  const body = grab("function vmNow(evs, running, cards, helpers) {") + grab("function vmStepLine(s) {");
   assert.doesNotMatch(body, /\bcall\(|\bfetch\(|ltCall|localCall|DESKTOP_VOICE|await /);
 });
 test("VF-now2 read_chat2 gives it first; every chat's state carries it; the voice uses it only when asked", () => {
   assert.match(PAGE, /return \{ now: st\.now, chat: id, title: st\.title, status: st\.status,/);
-  assert.match(PAGE, /title: String\(cleanTitle\(p\.title\) \|\| p\.name \|\| 'Untitled chat'\)\.slice\(0, 120\), now: vmNow\(evs, running, cards\), status,/);
+  assert.match(PAGE, /title: String\(cleanTitle\(p\.title\) \|\| p\.name \|\| 'Untitled chat'\)\.slice\(0, 120\), now: vmNow\(evs, running, cards, helpers\), status,/);
   const read = JSON.parse(JSON.stringify({ now: "Coder is now: running `npm test` (step 12)", chat: "c1", title: "t", status: "working" }));
   assert.equal(Object.keys(read)[0], "now");
   // (2026-12-20: shortened; said only when the person asks.)

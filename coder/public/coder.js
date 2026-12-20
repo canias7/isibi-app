@@ -4918,6 +4918,19 @@
   // ── HELPERS AND WORKFLOWS IN THE CHAT, ONE LINE EACH (2026-11-30; the owner's pick, docs/screens/helper-opt-A.png) ──
   // "◇ Helper  <what it does>  · N tool uses · time", then ✓, failed or running, and "View transcript", which opens the
   // background tasks' panel on its prompt and tool calls. From each agent call's newest "agent" event.
+  // THE TURN IS STILL HELD OPEN AFTER CODER ANSWERED (live test 2026-12-20): the answer ends the turn's look on screen
+  // (S.running goes false as the `done` step comes), but the runner keeps the turn open while a helper's card waits
+  // (server.mjs asksSettled), and only then ends it. Until it does, this chat's helpers still run and a helper's card is
+  // still live: it is drawn, can be answered, and the voice hears of it. Before, the card vanished at the answer, the helper
+  // was never answered and the chat stayed stuck for good.
+  function turnHeld(id) {
+    if (GLOOPY || typeof LT === 'undefined') return false;
+    const cid = id || (S.project && S.project.where === 'local' ? S.project.id : '');
+    const run = cid ? LT.get(cid) : null;
+    return !!(run && run.answered);
+  }
+  /** Whether a helper's card in the chat's steps still waits for the person after Coder answered (turnHeld). */
+  const helperAskHeld = (e) => !!(e && e.agent && e.pid && !e.late && turnHeld());
   function helperLines(evs) {
     const out = {};
     for (const e of evs || []) if (e && e.type === 'agent' && e.id) out[e.id] = { ...(out[e.id] || {}), ...e };
@@ -4929,7 +4942,7 @@
   function helperState(h) {
     const row = helperRow(h);
     if (row) return row.ended ? (row.ended === 'stopped' ? 'stopped' : 'failed') : 'running';
-    if (h.status === 'running' && !S.running) return 'ended';
+    if (h.status === 'running' && !S.running && !turnHeld()) return 'ended';
     return h.status;
   }
   function hlLineHTML(kind, desc, counts, st, ms, tr, tip, steps) {
@@ -10885,7 +10898,7 @@
   function permCardHTML(e) {
     const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice } : null;
     const ans = lateAns || (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null) || (S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null);
-    const live = (S.running || !!e.late || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans;
+    const live = (S.running || !!e.late || helperAskHeld(e) || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans;
     const sent = S.permSent && S.permSent[e.pid];
     // (A CARD THAT IS NO LONGER WAITING, S.permGone above (live test 2026-12-02: a helper's card said so, and its Allow, Always
     // and Deny stayed clickable): drawn as done, "No longer waiting", its buttons gone.)
@@ -11693,7 +11706,7 @@
   // as Deny, with the reply as what Coder should do instead.
   function permWaiting() {
     if (GLOOPY || !S.project || !Array.isArray(S.events)) return null;
-    return [...S.events].reverse().find((x) => x && x.type === 'permission' && x.tool !== 'plan' && x.pid && !(S.permSent && S.permSent[x.pid]) && (S.running || !!(S.project.parked && S.project.parked.pid === x.pid)) && !(typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) || null;
+    return [...S.events].reverse().find((x) => x && x.type === 'permission' && x.tool !== 'plan' && x.pid && !(S.permSent && S.permSent[x.pid]) && (S.running || helperAskHeld(x) || !!(S.project.parked && S.project.parked.pid === x.pid)) && !(typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) || null;
   }
   // A PERMISSIONS CHOICE CHANGED WHILE A CARD WAITS (2026-12-15). The reference app's docs say a rule change applies from the
   // next tool call in the same turn, and say nothing of a prompt already showing. Coder's safe rule:
@@ -14708,11 +14721,22 @@
     return { models: MODELS.map((x) => ({ id: x.id, name: x.name, efforts: x.efforts, effort: x.effort })), model: m.id, effort: (S.pick && S.pick.effort) || m.effort, mode: VM_MODE_OUT[mode] || 'manual', autoOff: !!S.autoOff };
   }
   /** One chat's events as this page has them now: the open chat's, a running one's, or its last copy. */
+  // (`held`: Coder answered but the runner still holds the turn open, a helper's card waiting or a helper still running
+  // (turnHeld). `late`: the open chat's helpers' cards shown after the turn ended (lateCards). Live test 2026-12-20: the voice
+  // read the chat as idle, "not waiting on you", while a helper's card waited.)
   function vmEvents(id) {
     const open = S.project && S.project.id === id && S.project.where === 'local';
-    if (open) return { evs: S.events.filter((x) => x && !x.local), running: !!S.running, open: true };
+    if (open) { const evs = S.events.filter((x) => x && !x.local); return { evs, running: !!S.running, held: turnHeld(id), late: lateCards().filter((e) => !evs.some((x) => x.type === 'permission' && x.pid === e.pid)), open: true }; }
     const run = LT.get(id);
-    return { evs: run ? run.evs : (RC.cache[id] || []), running: !!run, open: false };
+    return { evs: run ? run.evs : (RC.cache[id] || []), running: !!run && !run.answered, held: !!(run && run.answered), late: [], open: false };
+  }
+  /** The cards waiting in a chat, from vmEvents' look: its turn's own, a held turn's helper cards and the late ones. */
+  const vmWaiting = (v) => rcCards(v.evs.concat(v.late || []), v.running, v.held);
+  /** The chat's helpers still working, by what each does: while its turn runs or is held, or (the open chat) on the machine's list. */
+  function vmHelpers(v) {
+    if (GLOOPY || !v) return [];
+    const hs = Object.values(helperLines(v.evs)).filter((h) => h && h.id && (v.open ? helperState(h) === 'running' : (v.running || v.held) && h.status === 'running'));
+    return hs.map((h) => String(h.description || h.name || 'Helper').slice(0, 80)).slice(0, 5);
   }
   /**
    * WHAT CODER IS DOING NOW, IN ONE LINE (owner-approved 2026-12-20): built here from the chat's own events, no model call, always
@@ -14720,7 +14744,7 @@
    * `now`; voice-logic.js INSTRUCTIONS). At most VM_NOW_MAX characters.
    */
   const VM_NOW_MAX = 160;
-  function vmNow(evs, running, cards) {
+  function vmNow(evs, running, cards, helpers) {
     const list = Array.isArray(evs) ? evs.filter(Boolean) : [];
     const cut = (t, n) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
     let i = list.length - 1;
@@ -14733,7 +14757,8 @@
     else if (running) {
       const s = steps[steps.length - 1];
       line = s ? 'Coder is now: ' + vmStepLine(s) + ' (step ' + steps.length + ')' : 'Coder is now: thinking';
-    } else if (i < 0 && !turn.length) line = 'Nothing has been asked in this chat yet';
+    } else if (Array.isArray(helpers) && helpers.length) line = 'Coder answered; ' + (helpers.length === 1 ? 'a helper is still working: ' + cut(helpers[0], 100) : helpers.length + ' helpers are still working');
+    else if (i < 0 && !turn.length) line = 'Nothing has been asked in this chat yet';
     else if (turn.some((x) => x.type === 'stopped')) line = 'Coder was stopped';
     else {
       const err = [...turn].reverse().find((x) => x.type === 'error');
@@ -14762,12 +14787,12 @@
     return verb ? short(verb.toLowerCase() + (file ? ' ' + file : '')) : 'working';
   }
   function vmState(id) {
-    const { evs, running, open } = vmEvents(id);
-    const cards = rcCards(evs, running);
+    const v = vmEvents(id), { evs, running, open } = v;
+    const cards = vmWaiting(v), helpers = vmHelpers(v);
     const last = [...evs].reverse().find((x) => x && ['error', 'text', 'done', 'result', 'stopped', 'user'].includes(x.type));
     const status = cards.length ? 'waiting' : running ? 'working' : last && last.type === 'error' ? 'failed' : 'idle';
     const p = (S.projects || []).find((x) => x.id === id) || (open ? S.project : {}) || {};
-    return { chat: id, title: String(cleanTitle(p.title) || p.name || 'Untitled chat').slice(0, 120), now: vmNow(evs, running, cards), status, open, folder: p.folder || '', card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
+    return { chat: id, title: String(cleanTitle(p.title) || p.name || 'Untitled chat').slice(0, 120), now: vmNow(evs, running, cards, helpers), status, open, folder: p.folder || '', ...(helpers.length ? { helpers } : {}), card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].agent ? { agent: cards[0].agent } : {}), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
   }
   // (Never a private chat, 2026-12-19: the voice keeps chat titles and picks on this computer.)
   const vmChats = () => (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived && !isPrivateId(x.id));
@@ -14936,11 +14961,11 @@
     const ls = [...evs].reverse().find((x) => x && x.type === 'bash' && !x.agent);
     const lastStep = ls ? { tool: String(ls.tool || ''), verb: String(ls.verb || ''), label: String(ls.command || ls.path || '').slice(0, 200) } : null;
     // (WHAT CODER IS DOING NOW, first: the voice answers "what's it doing?" from it at once. vmNow.)
-    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}) };
+    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
   }
   async function vmAnswer(id, choice, wantPlan, comment, pid) {
-    const { evs, running, open } = vmEvents(id);
-    const cards = rcCards(evs, running).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
+    const v = vmEvents(id), open = v.open;
+    const cards = vmWaiting(v).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
     if (!cards.length) return { error: wantPlan ? 'That chat has no plan waiting.' : 'That chat isn’t waiting for an approval.' };
     // (From the voice, only the step whose question the person heard: `pid`, "unheard" when none. Audit + live test 2026-12-18.)
     if (pid === 'unheard') return { error: 'The person hasn’t heard this question yet. Tell them what it wants and ask, then pass their answer.' };
@@ -15081,14 +15106,27 @@
     call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { computer: { mode: v.mode, apps: Array.isArray(v.apps) ? v.apps : [], blocked: Array.isArray(v.blocked) ? v.blocked : [], v: v.v } } }) }).catch(() => {});
   });
   /** A card the phone can answer: permission and plan cards (their choices as this page draws them) and questions. */
-  function rcCards(evs, live) {
-    if (!live) return [];
+  // (`held`: the turn is held open after Coder answered (turnHeld): only its helpers' cards still wait. A late card (a helper's,
+  // after the turn ended) waits whatever the turn. Live test 2026-12-20.)
+  function rcCards(evs, live, held) {
     const answered = new Set(evs.filter((y) => y && y.type === 'permanswer').map((y) => y.pid));
-    return evs.filter((e) => e && e.pid && (e.type === 'permission' || e.type === 'question') && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
+    return evs.filter((e) => e && e.pid && (live || e.late || (held && e.agent)) && (e.type === 'permission' || e.type === 'question') && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
       if (e.type === 'question') return { pid: e.pid, kind: 'question', questions: askQuestions(e).map((q) => ({ text: q.text, header: q.header, multi: q.multi, options: q.options.map((o) => o.label) })) };
       let opts = []; try { opts = permOptions(e).map(([c, label]) => [c, String(label).replace(/<[^>]+>/g, '')]); } catch (er) { opts = [['yes', 'Yes'], ['no', 'No']]; }
-      return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', what: String(e.tool === 'secret_scan' ? 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : e.what || e.command || e.path || e.url || '').slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts };
+      return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', ...(e.agent ? { agent: String(e.agent).slice(0, 120) } : {}), what: String(e.tool === 'secret_scan' ? 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : rcCardWhat(e)).slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts };
     });
+  }
+  /**
+   * WHAT A CARD WANTS, in words (live test 2026-12-20: a helper's command card has no `what` or `command`, only its `desc` and
+   * `lines`, so the voice was told only "The chat needs you" and asked about a plan that did not exist). A helper's says so:
+   * "A helper (“Explore project folder”) wants to: Show contents of all text files (for f in …)".
+   */
+  function rcCardWhat(e) {
+    const lines = Array.isArray(e.lines) ? e.lines.filter((x) => typeof x === 'string' && x.trim()) : [];
+    const cmd = lines.join(' ').replace(/\s+/g, ' ').trim();
+    const desc = String(e.desc || '').trim();
+    const base = e.what || (desc && cmd ? desc + ' (' + (cmd.length > 200 ? cmd.slice(0, 199) + '…' : cmd) + ')' : desc || cmd) || e.command || e.path || e.url || '';
+    return e.agent ? 'A helper (“' + String(e.agent).slice(0, 80) + '”) wants to: ' + (base || 'use ' + String(e.tool || 'a tool')) : String(base);
   }
   /** The chat as the phone sees it now. The open chat from the page; another from its last copy and its running turn. */
   function rcSnap(id) {
@@ -15099,8 +15137,8 @@
     if (open) evs = S.events.filter((x) => x && !x.local);
     else { const base = RC.cache[id] || []; const k = new Set(base.map(evKey).filter(Boolean)); evs = base.concat(run ? run.evs.filter((x) => { const y = evKey(x); return !(y && k.has(y)); }) : []); }
     RC.cache[id] = evs.slice(-4000);
-    const running = open ? !!S.running : !!run;
-    const cards = rcCards(evs, running);
+    const running = open ? !!S.running : !!run && !run.answered;
+    const cards = rcCards(evs, running, turnHeld(id));
     const wt = open && typeof wtNow === 'function' ? wtNow() : null;
     let mode = 'default';
     try { mode = open ? chatMode() : chatPlanKept(e) ? 'plan' : (e.mode === 'auto' ? 'auto' : 'default'); } catch (er) { mode = 'default'; }
