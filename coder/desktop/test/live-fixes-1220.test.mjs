@@ -86,6 +86,8 @@ test("LF8: a command card is asked by its description; the exact command is a se
   // (no description: as before)
   assert.match(L.retellItem({ kind: "needs", card: { kind: "permission", tool: "write", what: "notes.md" } }).item.content[0].text, /What it wants: Create or overwrite the file notes\.md/);
   const js = fs.readFileSync(path.join(here, "..", "..", "public", "coder.js"), "utf8");
+  // (and the chat's state the voice's reports come from carries them too: live, the first fix missed this copy)
+  assert.match(js, /\.\.\.\(cards\[0\]\.desc \? \{ desc: cards\[0\]\.desc \} : \{\}\), \.\.\.\(cards\[0\]\.cmd \? \{ cmd: cards\[0\]\.cmd \} : \{\}\)/);
   assert.match(js, /\.\.\.\(e\.desc \? \{ desc: String\(e\.desc\)\.slice\(0, 300\) \} : \{\}\), \.\.\.\(Array\.isArray\(e\.lines\) && e\.lines\.length \? \{ cmd:/);
 });
 
