@@ -171,12 +171,12 @@ function decide({ settings, app, grants = null, self = false, step = "", who = "
   const s = cleanSettings(settings);
   const asker = askerName(who);
   const name = shownName(app);
-  if (s.mode === "none") return { verdict: "off", app: name, why: "Computer control is off. The person can turn it on in Settings, General, Computer control." };
+  if (s.mode === "none") return { verdict: "off", app: name, why: "App access is set to None. You can change it in Screen control → App access." };
   if (self) return { verdict: "self", app: name, why: "That is Go Farther's own window: computer control never uses it." };
   const hit = s.blocked.find((b) => appMatches(b, namesOf(app)));
   // (The blocked name said as listed when the app goes by another name too: Windows' Credential Manager is a window of "Windows
   // Explorer", which isn't blocked itself. 2026-12-18.)
-  if (hit) return { verdict: "blocked", app: name, why: (appMatches(hit, [name]) ? name : hit) + " is on the blocked apps list (Settings, Computer control), so computer control never uses it." };
+  if (hit) return { verdict: "blocked", app: name, why: (appMatches(hit, [name]) ? name : hit) + " is on the never-these list (Screen control → App access), so Go Farther never uses it." };
   // (A terminal or script runner: never allowed by the mode or the list. Looking and clicking need this turn's answer; typed text
   //  and key presses need an answer for that one step.)
   if (isShell(app)) {

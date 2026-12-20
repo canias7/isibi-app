@@ -247,7 +247,7 @@ test("SH11 the voice's tools: names that clash with nothing; routed by voice-too
   assert.equal(JSON.parse(await vt.run("do_on_screen", '{"task":"Open Figma"}')).ok, true);
   assert.deepEqual(got, ["do_on_screen", { task: "Open Figma" }]);
   const off = VT.makeVoiceTools({ page: async () => null, looks: {} });
-  assert.match(JSON.parse(await off.run("do_on_screen", "{}")).error, /off/);
+  assert.match(JSON.parse(await off.run("do_on_screen", "{}")).error, /App access is set to None/);
   assert.match(VL.retell({ kind: "screen", screen: "progress", text: "Opening Figma…" }), /Never say it is done/);
   assert.match(VL.retell({ kind: "screen", screen: "needs", need: "allow", text: "Coder wants to use Figma. Allow?" }), /allow_app/);
   assert.match(VL.retell({ kind: "screen", screen: "done", text: "Exported." }), /finished/);
@@ -258,11 +258,13 @@ test("SH11 the voice's tools: names that clash with nothing; routed by voice-too
 
 test("SH12 the app's wiring: the tools only while computer control is on, the settings guarded to the voice window, stopped when the app quits", () => {
   const main = read("main.js"), pre = read("voice-preload.js");
-  assert.match(main, /compSet\(\)\.get\(\)\.mode !== "none" \? \[\.\.\.VOICE_COMPUTER_DEFS, \.\.\.SA\.SCREEN_TOOL_DEFS\]/);
+  // (2026-12-20: with App access None, or on a computer screen control doesn't run on, open_app2 and do_on_screen stay and refuse.)
+  assert.match(main, /tools: VT\.voiceToolDefs\(screenWhy\(\)\),/);
+  assert.match(main, /const screenWhy = \(\) => VT\.screenRefusal\(\{ mode: compSet\(\)\.get\(\)\.mode, supported: process\.platform === "darwin" \|\| process\.platform === "win32" \}\);/);
   assert.match(main, /ipcMain\.handle\("voice:screenHelper", voiceOnly\(/);
   assert.match(main, /ipcMain\.handle\("voice:setScreenHelper", voiceOnly\(/);
   assert.match(main, /app\.on\("before-quit", \(\) => \{\n  if \(screenAgentCtl\) screenAgentCtl\.stop\(\);/);
-  assert.match(main, /screen: \(name, args\) => \(compSet\(\)\.get\(\)\.mode === "none" \?/);
+  assert.match(main, /screenGate: \(\) => screenWhy\(\),/);
   // (Stage 2, 2026-12-19: its sign-in is the app's own, account.js, so it works while Coder is closed.)
   assert.match(main, /auth: accountAuth,/);
   assert.match(main, /const accountAuth = async \(\) => \{ const token = await account\(\)\.accessToken\(\); const ps = account\(\)\.pageSession\(\); return token && ps \? \{ token, proof: ps\.proof \} : null; \};/);

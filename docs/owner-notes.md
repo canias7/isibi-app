@@ -26,6 +26,28 @@ its column and each box stay on the screen, above the bottom controls, clear of 
 Tests: delete-group-1220 (new), plus the updated delacct-1219, wipe-voice-1220, voicepanels-1219, twofactor-1219 and
 voicefit-1220.
 
+## 2026-12-20: Five fixes from the live voice and screen-control tests
+
+- **A mode asked for before a new chat now carries over.** "Switch to Plan mode, then start a new chat" used to put Plan
+  on the chat the voice was already in, and the new chat started in Manual. The voice can now start a chat straight in a
+  mode, model or effort, and settings changed while it is on New chat are kept for the chat it starts. When it changes
+  settings, its answer says which chat changed.
+- **After a stop, the voice says what really happened.** Coder's report on a stopped turn now says "stopped" (it said
+  "done") with what was actually done before the stop, read from the chat's own steps: the files changed and the commands
+  run, or "nothing yet". Stopping also answers with that list right away. The voice is told never to guess what Coder did.
+- **App access None: no wrong tool, no way around it.** "Open the calculator" with App access set to None used to open
+  Coder's window instead, then offer to have Coder launch the app from the command line. Now the voice keeps its "open app"
+  and "do on screen" tools, and they answer at once: "App access is set to None. You can change it in Screen control →
+  App access." The voice says that and stops; it never suggests going around your setting. Opening Coder's window is only
+  for Coder's window. (Coder's own commands are still decided by Coder's Permissions, as before.)
+- **The never-these message points to the right place.** It said Settings, Computer control, which no longer exists. It now
+  says, for example: "Keychain Access is on the never-these list (Screen control → App access), so Go Farther never uses it."
+- **On a computer screen control doesn't run on** (anything but Mac and Windows), "open app" and "do on screen" now say
+  "Screen control works on Mac and Windows only." straight away, before asking to use an app or starting the screen helper,
+  and the voice no longer offers to retry.
+
+Tests: voicescreen-fix-1220 (new), plus the tests that matched the old wording.
+
 ## 2026-12-20: Real-Mac and Windows tests green again after today's voice and screen changes
 
 The Mac "both" run and the Windows "all" run failed this morning. What was wrong and what changed:

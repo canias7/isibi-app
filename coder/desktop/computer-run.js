@@ -156,7 +156,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     const a = args0 && typeof args0 === "object" && !Array.isArray(args0) ? args0 : {};
     if (!C.CHAT_TOOL_NAMES.includes(name)) return fail("There is no computer tool named " + String(name0).slice(0, 40) + ".");
     const s = C.cleanSettings(settings());
-    if (s.mode === "none") return fail("Computer control is off. The person can turn it on in Settings, General, Computer control (Limited or Full).");
+    if (s.mode === "none") return fail("App access is set to None. You can change it in Screen control → App access.");
     if (stopped.has(who)) return fail("The person stopped computer control. Don't use the computer again in this turn; say what you did and ask how to go on.");
     if (halted) return fail(HALT_TEXT);
     // (ONE AT A TIME: wait in line; the tag says who is waiting.)

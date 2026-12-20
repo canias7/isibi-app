@@ -925,7 +925,7 @@ function runInElectron() {
         const blockedName = MAC ? "Keychain Access" : "Credential Manager";
         const n0 = did.length;
         const bl = await act("open_app", { name: blockedName });
-        check("open_app " + blockedName + " (on the blocked list): refused before anything is done", !bl.ok && /blocked apps list/.test(bl.error) && did.length === n0, bl.error || bl.text);
+        check("open_app " + blockedName + " (on the blocked list): refused before anything is done", !bl.ok && /never-these list/.test(bl.error) && did.length === n0, bl.error || bl.text);
         await sleep(1500);
         const ws2 = await raw.windows().catch(() => []);
         check("open_app blocked: the app did not open", !ws2.some((w) => new RegExp(blockedName, "i").test(String(w.name) + " " + String(w.title))), "");
@@ -959,7 +959,7 @@ function runInElectron() {
           check("frames: the blocked app's window is covered in grey", lb.image && isGrey(meanRGB(f, inner)), JSON.stringify({ rgb: meanRGB(f, inner), at: inner, windowsThere: on }));
           const n0 = did.length;
           const c = await act("click", toV(mid(bw)));
-          check("a click on the blocked app's window: refused, not done", !c.ok && /blocked apps list/.test(c.error) && did.length === n0, c.error || c.text);
+          check("a click on the blocked app's window: refused, not done", !c.ok && /never-these list/.test(c.error) && did.length === n0, c.error || c.text);
         }
         if (MAC) { await sh("/usr/bin/pkill", ["-x", "Keychain Access"]); await sh("/usr/bin/pkill", ["-x", "Calculator"]); } else await ps("Get-Process CalculatorApp, Calculator, calc, win32calc -ErrorAction SilentlyContinue | Stop-Process -Force; 'ok'"); if (!MAC) await ps("(New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationName -match 'Credential' } | ForEach-Object { $_.Quit() }; Get-Process | Where-Object { $_.MainWindowTitle -match 'Credential Manager' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }; 'ok'");
         settingsNow = C.cleanSettings({ mode: "full" });
@@ -1010,7 +1010,7 @@ function runInElectron() {
         // A blocked app stays blocked in Limited, even if listed.
         setMode("limited", [listed, MAC ? "Keychain Access" : "Credential Manager"]);
         const bl = await call("c1", "open_app", { name: MAC ? "Keychain Access" : "Credential Manager" });
-        check("Limited: a blocked app stays blocked even when it is on the Limited list", bl.failed && /blocked apps list/.test(bl.text) && asked.length === 0, bl.text);
+        check("Limited: a blocked app stays blocked even when it is on the Limited list", bl.failed && /never-these list/.test(bl.text) && asked.length === 0, bl.text);
         await endTurn("c1");
       }
 

@@ -40,7 +40,7 @@ const CS = require("./computer");
 const { makeComputer } = require("./computer-run");
 const { makeNative } = require("./computer-native");
 const { makeCapture, makeProbe } = require("./computer-shot");
-const { VOICE_COMPUTER_DEFS, makeVoiceComputer } = require("./computer-tools");
+const { makeVoiceComputer } = require("./computer-tools");
 const { makeAppList, pickAppOptions, appNameOfPath } = require("./computer-apps");
 const SA = require("./screen-agent");
 const { makeHookHub } = require("./hook-hub");
@@ -802,8 +802,13 @@ async function voiceSetTarget(chat, { seed = true, started = false } = {}) {
 }
 /** The page's tools, with the picked chat's own settings sent along, the list in the board's order, and a started chat picked. */
 async function voicePageTool(op, a) {
+  // (START_CHAT IN A MODE, live test 2026-12-20: its mode, model and effort become New chat's own settings first, as
+  //  change_settings on New chat would, so the chat starts with them and the pills show them.)
+  if (op === "start" && V.asksPick(a)) { const set = await voiceChangePick("", a); if (set.error) return set; }
   if (op === "start" || op === "send" || op === "answer" || op === "plan") a = { ...a, pick: await voicePickFor(op === "start" ? "" : voiceTarget.chat) };
   const r = await voicePage.ask(op, a);
+  // (A TURN THE VOICE STOPPED, live test 2026-12-20: its report said "STATUS: done". Remembered until that turn's report, VL.withStop.)
+  if (op === "stop" && r && r.ok && a && a.chat && r.wasRunning !== false) voiceStopped.set(String(a.chat), { did: r.did || null });
   // (THE VOICE'S OWN MESSAGE, remembered per chat, so the report of its turn is that turn's answer: voiceOwn.)
   if (op === "send" && r && r.ok && a && a.chat) voiceSentAdd(String(a.chat), a.text);
   if (op === "start" && r && r.ok && r.chat) voiceSentAdd(String(r.chat), a && a.request);
@@ -818,6 +823,16 @@ async function voicePageTool(op, a) {
   }
   return r;
 }
+/** A chat's own settings changed (`chat` "" is New chat's, kept for the next start_chat): saved and shown on the pills. */
+async function voiceChangePick(chat, a) {
+  const m = V.mergePick(await voicePickFor(chat), a, voiceModels(), { autoOff: !!(voicePick && voicePick.autoOff) });
+  if (m.error) return m;
+  const saved = voicePicks().set(chat, m.pick);
+  if (chat === voiceTarget.chat) toVoice("voice:pick", voicePickView(saved || m.pick));
+  return m;
+}
+/** The turns the voice stopped (stop_chat2), by chat: { did } until that turn's report. */
+const voiceStopped = new Map();
 /** The app's own voice tools: switch_chat, mute_chat, change_settings (the picked chat's own). */
 async function voiceAppTool(name, a) {
   if (name === "switch_chat") {
@@ -838,19 +853,16 @@ async function voiceAppTool(name, a) {
   // (Coder's window again, after the person said yes: 2026-12-19, voice-tools.js open_coder.)
   if (name === "open_coder") { const was = coderState; coderOpen(); return { ok: true, was: was === "open" ? "Coder was already open." : "Coder is open again." }; }
   if (name === "change_settings") {
-    const cur = await voicePickFor(voiceTarget.chat), models = voiceModels();
-    const m = a.model ? models.find((x) => x.id === a.model || String(x.name).toLowerCase().startsWith(String(a.model).toLowerCase())) : models.find((x) => x.id === cur.model) || models[0];
-    if (!m) return { error: "There is no model called " + String(a.model).slice(0, 40) + "." };
-    const effs = m.efforts || [];
-    const effort = a.effort && effs.includes(a.effort) ? a.effort : effs.includes(cur.effort) ? cur.effort : m.effort || cur.effort;
-    const mode = ["manual", "plan", "auto"].includes(a.mode) && !(a.mode === "auto" && voicePick && voicePick.autoOff) ? a.mode : cur.mode;
-    const p = voicePickView(voicePicks().set(voiceTarget.chat, { model: m.id, effort, mode }));
-    toVoice("voice:pick", p);
-    return { ok: true, chat: voiceTarget.chat ? voiceTarget.title : "New chat", model: m.name, effort, mode };
+    const r = await voiceChangePick(voiceTarget.chat, a);
+    if (r.error) return r;
+    // (WHICH CHAT CHANGED, said plainly: live test 2026-12-20, Plan was set on the old chat before "start a new chat".)
+    return { ok: true, changed: voiceTarget.chat ? "the chat \"" + voiceTarget.title + "\" only" : "New chat: the next start_chat uses these", chat: voiceTarget.chat ? voiceTarget.title : "New chat", model: r.modelName, effort: r.pick.effort, mode: r.pick.mode };
   }
   return null;
 }
 let voiceHeardAt = 0;
+/** Why the voice can't use the screen now ("" when it can): App access None, or not a Mac or Windows. */
+const screenWhy = () => VT.screenRefusal({ mode: compSet().get().mode, supported: process.platform === "darwin" || process.platform === "win32" });
 const voiceTools = VT.makeVoiceTools({
   page: voicePageTool,
   looks: VT.makeLooks({ trusted: trustedFolders, lastFolder }),
@@ -862,8 +874,10 @@ const voiceTools = VT.makeVoiceTools({
   coderOff: () => coderState === "off",
   // (Computer control, 2026-12-17: computer-tools.js; refused when the setting is None.)
   computer: (name, args) => voiceComputer()(name, args, { personSpokeAt: voiceHeardAt }),
-  // (The screen helper, 2026-12-19: screen-agent.js; refused when the setting is None.)
-  screen: (name, args) => (compSet().get().mode === "none" ? JSON.stringify({ error: "Computer control is off. The person can turn it on in Screen control." }) : screenAgent().tool(name, args, { personSpokeAt: voiceHeardAt })),
+  // (The screen helper, 2026-12-19: screen-agent.js.)
+  screen: (name, args) => screenAgent().tool(name, args, { personSpokeAt: voiceHeardAt }),
+  // (Refused at once with App access None, or on a computer screen control doesn't run on, 2026-12-20: VT.screenRefusal.)
+  screenGate: () => screenWhy(),
 });
 /**
  * What the voice is told on each connection: the status board, Coder's memory notes, past talks, and the talk so far kept
@@ -1001,6 +1015,7 @@ async function voiceOwn(line) {
     out = VL.mergeReports(found);
   }
   if (!out) return null;
+  if (voiceStopped.has(line.chat)) { out = VL.withStop(out, voiceStopped.get(line.chat)); voiceStopped.delete(line.chat); }
   voiceReports.seen(line.chat);
   return out;
 }
@@ -1008,7 +1023,7 @@ async function voiceTake() { const out = []; for (const l of voiceReports.take()
 // (The overlay's asks.)
 ipcMain.handle("voice:state", voiceOnly(async () => {
   await voiceReady;
-  return { settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...(compSet().get().mode !== "none" ? [...VOICE_COMPUTER_DEFS, ...SA.SCREEN_TOOL_DEFS] : []), ...VT.XAI_TOOLS], pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: voiceNote, mac: process.platform === "darwin", coder: coderView(), update: updateStatus(), account: account().view() };
+  return { settings: voiceSet().get(), tools: VT.voiceToolDefs(screenWhy()), pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: voiceNote, mac: process.platform === "darwin", coder: coderView(), update: updateStatus(), account: account().view() };
 }));
 ipcMain.handle("voice:set", voiceOnly((o) => voiceSet().set(o)));
 // (A paid line only while the bubble is open: a token asked after it closed, or that arrives after, is refused. Audit 2026-12-18.)

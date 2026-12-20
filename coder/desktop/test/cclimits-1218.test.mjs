@@ -59,7 +59,7 @@ test("L3 a drag's drop point: off the view, Go Farther's own window and blocked 
   await comp.act("c", "look", {});
   assert.match((await comp.act("c", "drag", { x: 10, y: 10, to_x: 5000, to_y: 20 })).error, /The drop point: x 5000, y 20 is off the screen/);
   assert.match((await comp.act("c", "drag", { x: 10, y: 10, to_x: 1300, to_y: 20 })).error, /Go Farther's own window/);
-  assert.match((await comp.act("c", "drag", { x: 10, y: 10, to_x: 900, to_y: 20 })).error, /blocked apps/);
+  assert.match((await comp.act("c", "drag", { x: 10, y: 10, to_x: 900, to_y: 20 })).error, /never-these list/);
   const ask = await comp.act("c", "drag", { x: 10, y: 10, to_x: 600, to_y: 20 });
   assert.equal(ask.ok, false); assert.equal(ask.ask.app, "Microsoft Excel");
   assert.deepEqual(did, [], "nothing dragged");
@@ -114,8 +114,8 @@ test("L7 a blocked app known by its window's title is named as listed; Windows' 
   const C = require("../computer.js");
   const d = C.decide({ settings: { mode: "full" }, app: { name: "Windows Explorer", process: "explorer", title: "Credential Manager" } });
   assert.equal(d.verdict, "blocked");
-  assert.match(d.why, /^Credential Manager is on the blocked apps list/);
-  assert.match(C.decide({ settings: { mode: "full" }, app: { name: "1Password 7" } }).why, /^1Password 7 is on the blocked apps list/);
+  assert.match(d.why, /^Credential Manager is on the never-these list/);
+  assert.match(C.decide({ settings: { mode: "full" }, app: { name: "1Password 7" } }).why, /^1Password 7 is on the never-these list/);
   const { readFileSync } = require("node:fs");
   const ps = readFileSync(new URL("../computer-win.ps1", import.meta.url), "utf8");
   assert.match(ps, /if \(\$list\.Count -lt 3\) \{ Start-Sleep -Milliseconds 600; \$again = \[GfUia\.Uia\]::List/);

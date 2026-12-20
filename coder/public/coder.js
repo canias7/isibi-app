@@ -14927,7 +14927,36 @@
     const fin = [...turn].reverse().find((x) => x && x.type === 'done' && !x.agent);
     const words = [...turn].reverse().find((x) => vmSaid(x));
     const asked = i >= 0 ? list[i] : null;
-    return { found: true, asked: asked ? String(asked.text || '') : '', askedVoice: !!asked && asked.type === 'chatmsg', answer: fin ? String(fin.text || '').trim() : words ? String(words.text).trim() : '', done: !!fin, stopped: turn.some((x) => x && x.type === 'stopped') };
+    // (STOPPED, live test 2026-12-20: Stop on a local chat adds the note "Stopped." to the chat, not a `stopped` step, so the
+    //  voice's report said "done". Either counts; what the turn did is read from its own steps, vmTurnDid.)
+    const stopped = turn.some((x) => x && (x.type === 'stopped' || (x.type === 'note' && x.text === 'Stopped.')));
+    return { found: true, asked: asked ? String(asked.text || '') : '', askedVoice: !!asked && asked.type === 'chatmsg', answer: fin ? String(fin.text || '').trim() : words ? String(words.text).trim() : '', done: !!fin, stopped, did: vmTurnDid(turn) };
+  }
+  /**
+   * WHAT A TURN REALLY DID, from its own steps (live test 2026-12-20: after a stop the voice guessed "it had already made a few";
+   * none were made). Only steps that ran and finished well count (their result has code 0): the files changed, and each step
+   * in a few words ("wrote one.txt", "ran `npm test`"). → { changed: [file names], steps: [lines] }, empty when nothing was done.
+   */
+  function vmTurnDid(turn) {
+    const list = Array.isArray(turn) ? turn.filter((x) => x && !x.agent) : [];
+    const ok = new Set(list.filter((x) => x.type === 'result' && Number(x.code) === 0 && x.ran !== false).map((x) => x.id));
+    const changed = [], steps = [];
+    for (const s of list) {
+      if (s.type !== 'bash' || !ok.has(s.id)) continue;
+      const tool = String(s.tool || '').toLowerCase();
+      const label = String(s.command || s.path || '').replace(/\s+/g, ' ').trim();
+      const file = label.replace(/\s*\(.*\)$/, '').split(/[\\/]/).pop();
+      const short = (t) => (t.length > 70 ? t.slice(0, 69).trimEnd() + '…' : t);
+      if (/^(write|edit|multi_?edit|notebook_?edit|apply_patch)$/.test(tool) && file) {
+        const f = short(file);
+        if (!changed.includes(f)) changed.push(f);
+        steps.push((tool === 'write' ? 'wrote ' : 'edited ') + f);
+      } else if (tool === 'read') steps.push('read ' + short(file || 'a file'));
+      else if (/^(grep|glob|search)$/.test(tool)) steps.push('searched the code');
+      else if (label && (!tool || /^(bash|powershell)$/.test(tool))) steps.push('ran `' + short(label) + '`');
+      else if (tool) steps.push(short(String(s.verb || tool).toLowerCase() + (file ? ' ' + file : '')));
+    }
+    return { changed: changed.slice(0, 30), steps: steps.slice(-20) };
   }
   /** The chat's recent messages for the voice (history seeding): what the person typed and what Coder answered, oldest first. */
   async function vmHistory(id) {
@@ -14958,7 +14987,7 @@
     const ls = [...evs].reverse().find((x) => x && x.type === 'bash' && !x.agent);
     const lastStep = ls ? { tool: String(ls.tool || ''), verb: String(ls.verb || ''), label: String(ls.command || ls.path || '').slice(0, 200) } : null;
     // (WHAT CODER IS DOING NOW, first: the voice answers "what's it doing?" from it at once. vmNow.)
-    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}) };
+    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}) };
   }
   async function vmAnswer(id, choice, wantPlan, comment, pid) {
     const { evs, running, open } = vmEvents(id);
@@ -15017,7 +15046,13 @@
       if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text, voice: true }).catch(() => null); return { ok: true, queued: true }; }
       return (await ltBgTurn(id, { text, ...turn, voice: true }).catch(() => false)) ? { ok: true } : { error: 'The message could not be sent now. Try again in a moment.' };
     }
-    if (op === 'stop') { if (open) { if (S.running) await localStop(false, STOP_APP); return { ok: true }; } if (LT.has(id)) await ltCall(id, 'POST', '/stop', STOP_APP).catch(() => null); return { ok: true }; }
+    // (WHAT WAS DONE BEFORE THE STOP, live test 2026-12-20: the voice guessed. The turn's own steps once it stopped, vmTurnDid;
+    //  wasRunning false when there was nothing to stop.)
+    if (op === 'stop') {
+      const was = open ? !!S.running : LT.has(id);
+      if (open) { if (S.running) await localStop(false, STOP_APP); } else if (LT.has(id)) await ltCall(id, 'POST', '/stop', STOP_APP).catch(() => null);
+      return { ok: true, wasRunning: was, ...(was ? { did: vmTurnAnswer(vmEvents(id).evs, '').did } : {}) };
+    }
     if (op === 'rename') {
       const title = String(a.title || '').trim().slice(0, 120);
       if (!title) return { error: 'Say the new name.' };
