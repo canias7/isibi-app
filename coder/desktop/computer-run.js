@@ -193,7 +193,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       //  in, checked again as for any step, and brought forward by its pid: never opened by a name.)
       const back = lastApp.get(who);
       if (app && isSelf(app) && back) {
-        const bd = C.decide({ settings: s, app: back, grants: grantsOf(who), self: !!isSelf(back) });
+        const bd = C.decide({ settings: s, app: back, grants: grantsOf(who), self: !!isSelf(back), who });
         if (bd.verdict !== "allow" || typeof native.activate !== "function") return fail(SELF_TEXT);
         if (held(who, name, bd.app, ctx)) return gateOf(name, bd.app);
         try { await native.activate(back.pid, back.bundle || ""); } catch { /* looked at again below */ }
@@ -210,7 +210,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       app = await appAt(p);
     }
     if (!app) return fail("Couldn't tell which app is there. Look at the screen and try again.");
-    const d = C.decide({ settings: s, app, grants: grantsOf(who), self: !!isSelf(app), step: name });
+    const d = C.decide({ settings: s, app, grants: grantsOf(who), self: !!isSelf(app), step: name, who });
     if (d.verdict === "off" || d.verdict === "self" || d.verdict === "blocked") return fail(d.why);
     if (d.verdict === "ask") return askOf(who, name, d);
     if (held(who, name, d.app, ctx)) return gateOf(name, d.app);
@@ -226,7 +226,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     if (risky) {
       let now2 = null;
       try { now2 = p ? await appAt(p) : await native.frontApp(); } catch { now2 = null; }
-      const d2 = now2 ? C.decide({ settings: s, app: now2, grants: grantsOf(who), self: !!isSelf(now2), step: "" }) : null;
+      const d2 = now2 ? C.decide({ settings: s, app: now2, grants: grantsOf(who), self: !!isSelf(now2), step: "", who }) : null;
       if (!sameApp(now2, app) || !d2 || d2.verdict !== "allow") return fail("The app in front changed during the countdown; nothing was sent. Look at the screen again.");
     }
     // (The person took the mouse during the pause: the step that sends or deletes is not done. Found on a real Mac, 2026-12-18:
@@ -255,7 +255,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
         //  id or a file name, may still open a blocked app. It is hidden again and the step refused.)
         let opened = null; try { opened = await native.frontApp(); } catch { opened = null; }
         if (opened && !isSelf(opened)) {
-          const od = C.decide({ settings: s, app: opened, grants: grantsOf(who), step: name });
+          const od = C.decide({ settings: s, app: opened, grants: grantsOf(who), step: name, who });
           if (od.verdict === "blocked") {
             try { if (typeof native.hideApp === "function") await native.hideApp(opened.pid); } catch { /* left open */ }
             return fail(od.why);
@@ -290,7 +290,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
         // (Where it is dropped is checked like where it starts, 2026-12-18: Go Farther's own window was not refused there, and an
         // app Limited doesn't list was not asked about.)
         const dropApp = (await appAt(q)) || app;
-        const dd = C.decide({ settings: s, app: dropApp, grants: grantsOf(who), self: !!isSelf(dropApp) });
+        const dd = C.decide({ settings: s, app: dropApp, grants: grantsOf(who), self: !!isSelf(dropApp), who });
         if (dd.verdict === "off" || dd.verdict === "self" || dd.verdict === "blocked") return fail(dd.why);
         if (dd.verdict === "ask") return askOf(who, name, dd);
         if (dd.app !== d.app && held(who, name, dd.app, ctx)) return gateOf(name, dd.app);
@@ -308,7 +308,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     const { pic, front, noPic } = await see(who);
     // (The app to bring back later: the one really in front now, when it may be used.)
     if (C.ACTING_STEPS.includes(name)) {
-      const fd = front && !isSelf(front) ? C.decide({ settings: s, app: front, grants: grantsOf(who), step: "" }) : null;
+      const fd = front && !isSelf(front) ? C.decide({ settings: s, app: front, grants: grantsOf(who), step: "", who }) : null;
       if (fd && fd.verdict === "allow" && Number(front.pid) > 0) lastApp.set(who, { name: String(front.name || ""), pid: Number(front.pid), ...(front.bundle ? { bundle: String(front.bundle) } : {}), ...(front.process ? { process: String(front.process) } : {}) });
       else if (front && !isSelf(front)) lastApp.delete(who);
     }
@@ -317,7 +317,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
 
   return {
     act,
-    /** The person's answer to "Coder wants to use Excel. Allow?": "once" | "chat". */
+    /** The person's answer to "Coder (or, for the voice, Go Farther) wants to use Excel. Allow?": "once" | "chat". */
     grant(who, app, scope) {
       // (A terminal: the answer is for this turn's looking and clicking, and for ONE typed text or key press, never "always".
       //  2026-12-19: the typed text only when the question was asked by a typed text or key press there; an Allow asked by

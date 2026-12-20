@@ -46,6 +46,22 @@
 
   /** How long of quiet hangs up the paid line (the wave stays up). A constant, as the owner asked. */
   const QUIET_MS = 10_000;
+  // ── WAITING ON ITS OWN QUESTION (owner-approved, 2026-12-20: live test, the voice asked "Calculator wants to open. Allow?"
+  // and hung up after QUIET_MS, before the person answered) ──
+  // While the voice waits on a question it asked (an app's "Go Farther wants to use Calculator. Allow?", a Coder approval or
+  // plan read out, any tool result with `ask` or `needs`), the line stays up ANSWER_WAIT_MS of quiet instead. Then it closes,
+  // saying nothing more (no nudges). The question stays in the talk's history, so the next connection still has it.
+  const ANSWER_WAIT_MS = 2 * 60_000;
+  /** The voice's tools that answer such a question: the wait is over once one runs. */
+  const ANSWER_TOOLS = ["allow_app", "answer_approval", "approve_plan"];
+  /** Whether a tool's output (JSON text or object) asks the person something: `ask`, `needs`, or a chat's waiting step. */
+  function awaitsAnswer(out) {
+    let o = out;
+    if (typeof o === "string") { try { o = JSON.parse(o); } catch (e) { return false; } }
+    return !!(o && typeof o === "object" && !Array.isArray(o) && (o.ask || o.needs || (o.waitingOn && typeof o.waitingOn === "object")));
+  }
+  /** The quiet that closes the line now: ANSWER_WAIT_MS while a question waits on the person, else QUIET_MS. */
+  const quietFor = (awaiting) => (awaiting ? ANSWER_WAIT_MS : QUIET_MS);
   // ── NO NUDGES (owner, 2026-12-20: the voice talks only when the person spoke, or when a Coder report or question arrives) ──
   // Live test 2026-12-20: "Sounds like you might've gone quiet. Need anything?", "Still waiting on that folder. Take your
   // time.", "Didn't catch a word there. You still with me?" Each came 10 to 15 s after an answer, right after xAI's
@@ -637,5 +653,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, screenRetell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, screenRetell, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

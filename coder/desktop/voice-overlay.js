@@ -2,7 +2,8 @@
 // voice model (xAI's Grok Voice, speech to speech, over a WebSocket with a token that works for one connection only).
 // The rules with no screen are in voice-logic.js; the app's side in voice.js and main.js.
 //   - The line is connected only while someone talks (VoiceLogic.makeLine): the person starts talking, it connects and sends
-//     what was said from just before; after VoiceLogic.QUIET_MS of quiet it hangs up, and the wave stays. Each new connection
+//     what was said from just before; after VoiceLogic.QUIET_MS of quiet it hangs up, and the wave stays (after
+//     VoiceLogic.ANSWER_WAIT_MS while the voice waits on a question it asked, 2026-12-20). Each new connection
 //     gets a short summary of the talk so far. "Always connected" keeps it up while the bubble is open.
 //   - No nudges (owner, 2026-12-20; replaces the one check-in of 2026-12-18): the voice talks only when the person spoke, or
 //     when a Coder report or question arrives. xAI's idle timer is always off (VoiceLogic.TURN_DETECTION); an answer the app
@@ -71,6 +72,9 @@
     account: { signedIn: true },
     // (The panels' deeper levels (2026-12-19): the tab open a level below S.sub, the + list of apps, the microphone's state.)
     sub2: "", picker: false, mic: "",
+    // (Waiting on its own question, 2026-12-20: the voice asked the person something (an app's "Allow?", Coder's approval or
+    //  plan read out, a tool's `ask` or `needs`), so the line waits L.ANSWER_WAIT_MS of quiet, not QUIET_MS.)
+    awaiting: false,
   };
   const signedIn = () => !S.account || S.account.signedIn !== false;
 
@@ -625,7 +629,7 @@
       return;
     }
     if (/^(conversation\.item\.(added|created|done)|response\.output_item\.(added|done))$/.test(t) && m.item && m.item.type === "force_message" && m.item.id) { S.forced.add(String(m.item.id)); return; }
-    if (t === "input_audio_buffer.speech_started") { S.inSpeech = true; S.spokeSinceDone = true; S.idleHit = false; talkedOver(); return; } // (the person talks over the AI: it stops)
+    if (t === "input_audio_buffer.speech_started") { S.awaiting = false; S.inSpeech = true; S.spokeSinceDone = true; S.idleHit = false; talkedOver(); return; } // (the person talks over the AI: it stops)
     // (NO NUDGES: xAI's idle timer is never turned on, but if its event comes anyway (live test 2026-12-18: it fired after
     //  "off"), the silent turn's answer is cancelled and the timer is said off again.)
     if (t === "input_audio_buffer.timeout_triggered") { S.idleHit = true; W.send(L.idleOff()); return; }
@@ -661,6 +665,9 @@
       const out = m.name === "stop_updates" ? (P.stop(), JSON.stringify({ ok: true, note: "No more updates until it finishes; its answer still comes." })) : app ? await app.tool(m.name, withHeard(m.name, m.arguments || "{}"), S.heardAt || 0, words).catch(() => JSON.stringify({ error: "The app didn't answer." })) : "{}";
       if (sendsTo != null && !/"error"\s*:/.test(String(out))) S.sentAt[sendsTo] = Date.now();
       remember("tool", m.name + " " + String(out).slice(0, 160));
+      // (WAITING ON ITS OWN QUESTION: the answer tool ends the wait; a result that asks the person (ask, needs) starts it.)
+      if (L.ANSWER_TOOLS.includes(m.name)) S.awaiting = false;
+      if (L.awaitsAnswer(out)) S.awaiting = true;
       // (A waiting step the voice read itself (read_chat2) and then asks about counts as heard once that answer is said to the
       //  end, like a retold one. Live test 2026-12-18.)
       if (m.name === "read_chat2") { let rr = null; try { rr = JSON.parse(out); } catch (e) { rr = null; } if (rr && rr.waitingOn && rr.waitingOn.pid && (!rr.chat || rr.chat === S.target.chat)) S.retellCard = { chat: S.target.chat, pid: String(rr.waitingOn.pid) }; }
@@ -757,9 +764,10 @@
     }
     // (SPOKEN PROGRESS: due, and nobody is speaking: what Coder is doing now, in a short line.)
     if (S.open && P.due({ now: Date.now(), busy: A.vad.talking() || busy || S.force.length > 0 || S.reports.length > 0 })) progressUpdate();
-    const act = W.line.step({ now: Date.now(), talking: A.vad.talking(), aiBusy: busy, report: S.reports.length > 0 || S.force.length > 0, muted: S.muted, open: S.open, quiet: L.QUIET_MS });
+    const act = W.line.step({ now: Date.now(), talking: A.vad.talking(), aiBusy: busy, report: S.reports.length > 0 || S.force.length > 0, muted: S.muted, open: S.open, quiet: L.quietFor(S.awaiting) });
     if (act === "connect") connect();
-    else if (act === "disconnect") hangUp();
+    // (Closed after the wait, it says nothing more; the question stays in the history for the next connection.)
+    else if (act === "disconnect") { S.awaiting = false; hangUp(); }
   }, 200);
 
   // SPOKEN PROGRESS: the picked chat's latest step (read_chat2, read-only), said as one short plain line.
@@ -800,6 +808,7 @@
    *  problem, the newest, is what is said then (it waits on the person). Live test 2026-12-18. */
   function newsOf(news) { const xs = news.filter((r) => r && r.kind === "answer"); return xs.length === news.length ? L.mergeReports(xs) : news[news.length - 1]; }
   function askRetell(r) {
+    if (r && r.kind === "needs") S.awaiting = true; // (Coder's approval or plan, read out: the person is asked)
     S.retellCard = r && r.kind === "needs" && r.card && r.card.pid ? { chat: String(r.chat || S.target.chat), pid: String(r.card.pid) } : null;
     W.ask({ type: "response.create", response: { instructions: L.retell(r) } });
   }

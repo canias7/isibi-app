@@ -2,7 +2,7 @@
 // the voice only", and Coder's chats have no screen tools). The steps (computer.js CHAT_TOOL_NAMES), named by the voice's naming
 // rule: each has a 2 (look2, click2, …), the names they had when the chats had the same tools. Two more are
 // the voice's own: resume_computer (the person said to go on after taking the mouse) and allow_app (the person's answer to
-// "Coder wants to use Excel. Allow?", asked out loud).
+// "Go Farther wants to use Excel. Allow?", asked out loud).
 // The screen is seen through the same feed as the chats' (computer-feed.js, "frames" for this model). The voice model hears text:
 // a step's answer is its words, the app in front and, for list_elements2, the buttons and fields with their positions, so it
 // can click by name. Frames are not sent to the voice model yet (VOICE_PICTURES): whether xAI's voice model takes a picture in
@@ -30,7 +30,7 @@ const VOICE_COMPUTER_DEFS = [
   fn("drag2", "Drag from a point to another.", { x: int("Start, from the left."), y: int("Start, from the top."), to_x: int("Drop, from the left."), to_y: int("Drop, from the top.") }, ["x", "y", "to_x", "to_y"]),
   fn("open_app2", "Open an app by its name and bring it to the front.", { name: str("The app's name, like Excel or Notes.") }, ["name"]),
   fn("show_on_screen2", "Draw a circle or an arrow on the person's screen for a few seconds, to show them something.", { ...XY, shape: str("circle or arrow.", { enum: ["circle", "arrow"] }), label: str("A few words beside it.") }),
-  fn("allow_app", "The person's answer when computer control asked to use an app (you asked out loud, \"Coder wants to use Excel. Allow?\"): once (this time), always (for this talk), or deny.", { app: str("The app's name, as asked."), answer: str("What the person said.", { enum: ["once", "always", "deny"] }) }, ["app", "answer"]),
+  fn("allow_app", "The person's answer when computer control asked to use an app (you asked out loud, \"Go Farther wants to use Excel. Allow?\"): once (this time), always (for this talk), or deny.", { app: str("The app's name, as asked."), answer: str("What the person said.", { enum: ["once", "always", "deny"] }) }, ["app", "answer"]),
   fn("resume_computer", "The person took the mouse, and now says to go on: carry on using the computer."),
 ];
 const VOICE_COMPUTER_NAMES = VOICE_COMPUTER_DEFS.map((t) => t.name);
