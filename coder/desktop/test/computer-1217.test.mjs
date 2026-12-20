@@ -300,10 +300,10 @@ test("CU-voice2 the voice asks out loud, then allow_app; resume_computer; off me
   const { comp, did } = rig({ front: { name: "Microsoft Excel" } });
   const v = TT.makeVoiceComputer(comp);
   const a = JSON.parse(await v("type2", { text: "hi" }));
-  assert.equal(a.ask, "Coder wants to use Microsoft Excel. Allow?");
+  assert.equal(a.ask, "Go Farther wants to use Microsoft Excel. Allow?");
   assert.match(JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "deny" })).note, /won't use/);
   // (A deny answers that question: it is asked again before an allow counts. Audit 2026-12-18.)
-  assert.equal(JSON.parse(await v("type2", { text: "hi" })).ask, "Coder wants to use Microsoft Excel. Allow?");
+  assert.equal(JSON.parse(await v("type2", { text: "hi" })).ask, "Go Farther wants to use Microsoft Excel. Allow?");
   JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "once" }));
   assert.equal(JSON.parse(await v("type2", { text: "hi" })).ok, true);
   assert.deepEqual(did.at(-1), ["type", "hi"]);

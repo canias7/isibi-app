@@ -171,7 +171,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       app = await appAt(p);
     }
     if (!app) return fail("Couldn't tell which app is there. Look at the screen and try again.");
-    const d = C.decide({ settings: s, app, grants: grantsOf(who), self: !!isSelf(app), step: name });
+    const d = C.decide({ settings: s, app, grants: grantsOf(who), self: !!isSelf(app), step: name, who });
     if (d.verdict === "off" || d.verdict === "self" || d.verdict === "blocked") return fail(d.why);
     if (d.verdict === "allow" && app && app.name && !isSelf(app)) lastApp.set(who, { name: String(app.name) });
     if (d.verdict === "ask") return { ok: false, ask: { app: d.app, question: d.why, ...(d.shell ? { shell: true } : {}) }, text: "Not done yet: " + d.why };
@@ -205,7 +205,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
         //  id or a file name, may still open a blocked app. It is hidden again and the step refused.)
         let opened = null; try { opened = await native.frontApp(); } catch { opened = null; }
         if (opened && !isSelf(opened)) {
-          const od = C.decide({ settings: s, app: opened, grants: grantsOf(who), step: name });
+          const od = C.decide({ settings: s, app: opened, grants: grantsOf(who), step: name, who });
           if (od.verdict === "blocked") {
             try { if (typeof native.hideApp === "function") await native.hideApp(opened.pid); } catch { /* left open */ }
             return fail(od.why);
@@ -239,7 +239,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
         // (Where it is dropped is checked like where it starts, 2026-12-18: Go Farther's own window was not refused there, and an
         // app Limited doesn't list was not asked about.)
         const dropApp = (await appAt(q)) || app;
-        const dd = C.decide({ settings: s, app: dropApp, grants: grantsOf(who), self: !!isSelf(dropApp) });
+        const dd = C.decide({ settings: s, app: dropApp, grants: grantsOf(who), self: !!isSelf(dropApp), who });
         if (dd.verdict === "off" || dd.verdict === "self" || dd.verdict === "blocked") return fail(dd.why);
         if (dd.verdict === "ask") return { ok: false, ask: { app: dd.app, question: dd.why, ...(dd.shell ? { shell: true } : {}) }, text: "Not done yet: " + dd.why };
         if (dd.app !== d.app && held(who, name, dd.app, ctx)) return gateOf(name, dd.app);
@@ -260,7 +260,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
 
   return {
     act,
-    /** The person's answer to "Coder wants to use Excel. Allow?": "once" | "chat". */
+    /** The person's answer to "Coder (or, for the voice, Go Farther) wants to use Excel. Allow?": "once" | "chat". */
     grant(who, app, scope) {
       // (A terminal: the answer is for this turn's looking and clicking, and for ONE typed text or key press, never "always".)
       if (C.isShell(app)) { grantsOf(who).give(app, "once"); return grantsOf(who).give(app, "step"); }

@@ -100,12 +100,18 @@ const isShell = (app) => !!app && SHELL_APPS.some((a) => appMatches(a, typeof ap
 /** The name to show and ask about. */
 const shownName = (app) => cleanApp(namesOf(app)[0] || "this app");
 
+/** Whose name a question is asked in: the voice is Go Farther's own (owner, 2026-12-20); a chat is Coder. */
+const askerName = (who) => (who === "voice" ? "Go Farther" : "Coder");
+
 /**
  * WHETHER AN APP MAY BE USED: { verdict: "off" | "self" | "blocked" | "allow" | "ask", app, why }.
  * `self`: Coder's own windows are never touched (a click there could answer its own cards). `grants`: this chat's answers.
+ * `who`: who is asking ("voice" is Go Farther's voice, so its questions say "Go Farther wants to use Calculator. Allow?";
+ * a chat's say "Coder wants…". Live voice test 2026-12-20: the voice asked in Coder's name).
  */
-function decide({ settings, app, grants = null, self = false, step = "" }) {
+function decide({ settings, app, grants = null, self = false, step = "", who = "" }) {
   const s = cleanSettings(settings);
+  const asker = askerName(who);
   const name = shownName(app);
   if (s.mode === "none") return { verdict: "off", app: name, why: "Computer control is off. The person can turn it on in Settings, General, Computer control." };
   if (self) return { verdict: "self", app: name, why: "That is Go Farther's own window: computer control never uses it." };
@@ -118,15 +124,15 @@ function decide({ settings, app, grants = null, self = false, step = "" }) {
   if (isShell(app)) {
     if (step === "type" || step === "key") {
       if (grants && grants.useStep && grants.useStep(name)) return { verdict: "allow", app: name, why: "" };
-      return { verdict: "ask", shell: true, app: name, why: "Coder wants to type into " + name + ". Typing there runs commands, and nothing can check what is typed, so you are asked every time. Allow?" };
+      return { verdict: "ask", shell: true, app: name, why: asker + " wants to type into " + name + ". Typing there runs commands, and nothing can check what is typed, so you are asked every time. Allow?" };
     }
     if (grants && grants.has(name)) return { verdict: "allow", app: name, why: "" };
-    return { verdict: "ask", shell: true, app: name, why: "Coder wants to use " + name + ". Typing there runs commands, so computer control asks before each typed text. Allow?" };
+    return { verdict: "ask", shell: true, app: name, why: asker + " wants to use " + name + ". Typing there runs commands, so computer control asks before each typed text. Allow?" };
   }
   if (s.mode === "full") return { verdict: "allow", app: name, why: "" };
   if (s.apps.some((a) => appMatches(a, namesOf(app)))) return { verdict: "allow", app: name, why: "" };
   if (grants && grants.has(name)) return { verdict: "allow", app: name, why: "" };
-  return { verdict: "ask", app: name, why: "Coder wants to use " + name + ". Allow?" };
+  return { verdict: "ask", app: name, why: asker + " wants to use " + name + ". Allow?" };
 }
 
 /**
