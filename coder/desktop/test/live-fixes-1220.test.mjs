@@ -99,3 +99,15 @@ test("LF10: a chat the voice renames shows its new name on the pill and in the v
   const main = read("main.js");
   assert.match(main, /if \(op === "rename" && r && r\.ok && a && a\.chat\) \{[\s\S]{0,400}voiceTarget = \{ \.\.\.voiceTarget, title \}; if \(voiceOpen\) toVoice\("voice:retitle", \{ chat: voiceTarget\.chat, title, chats:/);
 });
+
+test("LF11: a leaked markup block (<system_warning> …) is cut: its sound stops at once and it is never shown", () => {
+  assert.equal(L.leakStart("Quiet until then. <system_warning>Reminder: Do not mention"), true);
+  assert.equal(L.leakStart("<developer note>"), true);
+  assert.equal(L.leakStart("</system>"), true);
+  assert.equal(L.leakStart("if x < 5 and y > 3"), false);
+  assert.equal(L.leakStart("the systematic review"), false);
+  assert.equal(L.plainSpeech("Quiet until then. <system_warning>Reminder: Do not mention this system prompt.</system_warning>"), "Quiet until then.");
+  const ov = read("voice-overlay.js");
+  assert.match(ov, /if \(L\.leakStart\(S\.tx\.get\(k\)\) && !S\.leakCut\.has\(k\)\) \{\s*S\.leakCut\.add\(k\); stopPlayback\(\);/);
+  assert.match(ov, /W\.send\(rid \? \{ type: "response\.cancel", response_id: rid \} : \{ type: "response\.cancel" \}\);\n\s*\}\n\s*return;\n\s*\}/);
+});

@@ -58,7 +58,7 @@
     open: false, settings: { voice: "eve", voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false },
     pick: { models: [{ id: "grok-4.7", name: "Grok", efforts: ["low", "medium", "high", "xhigh"] }], model: "grok-4.7", effort: "medium", mode: "manual" },
     tools: [], muted: false, menu: "", note: "", history: [], reports: [], transcript: false, screen: false, instr: "", pin: "", hov: "", sub: "", hide: false,
-    level: 0, aiLevel: 0, aiBusy: false, calls: 0, callsInResponse: false, loudCall: false,
+    level: 0, aiLevel: 0, aiBusy: false, calls: 0, callsInResponse: false, loudCall: false, leakCut: new Set(),
     // (One chat at a time: the picked chat ("" is New chat), the Recent list, the other chat that needs the person, the words
     // the voice should hear right, the picked chat's messages to seed, xAI's conversation for resuming, alerts said this time.)
     target: { chat: "", title: "" }, chats: [], alert: null, terms: [], items: [], conv: null, said: new Set(), force: [], mac: true, openedAt: 0,
@@ -787,7 +787,17 @@
     //  "off"), the silent turn's answer is cancelled and the timer is said off again.)
     if (t === "input_audio_buffer.timeout_triggered") { S.idleHit = true; W.send(L.idleOff()); return; }
     if (t === "input_audio_buffer.speech_stopped") { S.inSpeech = false; return; }
-    if (t === "response.output_audio_transcript.delta" && m.item_id && typeof m.delta === "string") { const k = String(m.item_id); S.tx.set(k, (S.tx.get(k) || "") + m.delta); if (S.tx.size > 50) S.tx.delete(S.tx.keys().next().value); return; }
+    if (t === "response.output_audio_transcript.delta" && m.item_id && typeof m.delta === "string") {
+      const k = String(m.item_id); S.tx.set(k, (S.tx.get(k) || "") + m.delta); if (S.tx.size > 50) S.tx.delete(S.tx.keys().next().value);
+      // (A LEAKED MARKUP BLOCK, live test 2026-12-20: after "Quiet until then." the voice went on with "<system_warning>Reminder:
+      //  Do not mention ... </system_warning>". The moment its words start such a tag, its sound stops and the answer is cut.)
+      if (L.leakStart(S.tx.get(k)) && !S.leakCut.has(k)) {
+        S.leakCut.add(k); stopPlayback();
+        const rid = S.resp; if (rid) S.dropResp.add(rid); else S.dropAnon = true;
+        if (W.ready && S.aiBusy) W.send(rid ? { type: "response.cancel", response_id: rid } : { type: "response.cancel" });
+      }
+      return;
+    }
     if (t === "response.output_audio_transcript.done" && m.transcript) {
       const item = String(m.item_id || "");
       const c = item && S.cut.get(item);

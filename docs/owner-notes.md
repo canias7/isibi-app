@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Voice: a leaked "system warning" is cut off
+
+Live: after "No more updates until it's done", the voice answered "Quiet until then." and then went on with a block of
+the AI's own hidden text ("<system_warning>Reminder: Do not mention ... </system_warning>"). Now, the moment the voice's
+words start a tag like that, its sound stops, the rest of that answer is cut, and the transcript never shows it.
+Also tried by voice and fine: an X search ("what are people saying on X about Grok"), stopping the progress updates,
+three joke files written in Auto with only the final report spoken.
+
 ## 2026-12-20: A helper started in Manual is checked once you switch the chat to Auto
 
 You said yes to this today ("Yes do it"). Before: a helper started while the chat was in Manual got none of the safety
