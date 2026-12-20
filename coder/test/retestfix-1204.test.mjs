@@ -385,7 +385,7 @@ test("RT1b a question and a plan left waiting by Stop: the question says Stopped
 }));
 
 // ── RT2: A NAME GIVEN BY HAND STAYS ─────────────────────────────────────────────────────────────────────────────────────────
-const headerName = (p) => p.getAttribute(".cd-title-bar", "title"); // (the full name: the bar shows 30 characters since 2026-12-11)
+const headerName = (p) => p.getAttribute(".cd-title-bar", "data-tip"); // (the full name: the bar shows 30 characters since 2026-12-11)
 const sideName = (p, id) => p.textContent('.gf-item[data-chat="' + id + '"] .gf-item-t');
 test("RT2 approving a plan does not rename a chat the owner named by hand: no 'Renamed chat' step, and header and sidebar keep the owner's name; a chat with no name of its own is named after its plan, header and sidebar alike", skip, async () => {
   const c = computer();
@@ -596,7 +596,7 @@ test("RT5 the new-task form says Description is optional; left empty, the task i
   // The other fields are still needed, and say so.
   await p.click("#cdLscNew"); await p.waitForSelector("#cdLscDesc");
   await p.fill("#cdLscName", "no-instructions"); await p.selectOption("#cdLscFolder", FOLDER);
-  assert.equal(await p.getAttribute("[data-lsc-fgo]", "title"), "Needs a name, instructions and a folder");
+  assert.equal(await p.getAttribute("[data-lsc-fgo]", "data-tip"), "Needs a name, instructions and a folder");
   await p.click("[data-lsc-fgo]");
   await p.waitForFunction(() => document.body.textContent.includes("Write the instructions."));
   assert.deepEqual(errors, []);

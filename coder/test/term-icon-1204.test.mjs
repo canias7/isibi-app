@@ -23,7 +23,7 @@ const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"
 test("TI1 the page's code: the Terminal button is the >_ icon with its name and tooltip, no word", () => {
   const head = (ui.match(/function deskHeadHTML[\s\S]*?\n  }\n/) || [""])[0];
   assert.ok(head.length > 500);
-  assert.match(head, /<button type="button" class="cd-hbtn cd-term-btn' \+ \(D\.term && D\.term\.open \? ' is-sel' : ''\) \+ '" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal \(Ctrl\+`\)" aria-pressed="' \+ !!\(D\.term && D\.term\.open\) \+ '">' \+ ICON\.term \+ '<\/button>'/);
+  assert.match(head, /<button type="button" class="cd-hbtn cd-term-btn' \+ \(D\.term && D\.term\.open \? ' is-sel' : ''\) \+ '" data-desk="term" id="cdTermBtn" aria-label="Terminal" data-tip="Terminal \(Ctrl\+`\)" aria-pressed="' \+ !!\(D\.term && D\.term\.open\) \+ '">' \+ ICON\.term \+ '<\/button>'/);
   assert.doesNotMatch(head, />Terminal<\/button>/, "no word on the button");
   assert.match(head, />Open in ▾<\/button>/, "Open in is as it was");
   assert.doesNotMatch(head, />⋮<\/button>/, "no three dots since 2026-12-11");
@@ -114,7 +114,7 @@ async function site(browser, colorScheme = "light") {
   await p.waitForSelector("#cdNlForm");
   await p.click("#cdNlOpenFolder");
   await p.waitForSelector("#cdTrustWrap"); await p.click("#cdTrustYes");
-  await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "my-app"));
+  await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").endsWith("/" + "my-app"));
   await p.fill("#cdNlIn", "The login page sends people back to / instead of where they were. Fix it.");
   await p.press("#cdNlIn", "Enter");
   return { p, errors };
@@ -135,7 +135,7 @@ test("TI2 in the browser: the icon, no word, its name and tooltip, the side-pane
       assert.equal(await p.locator("#cdTermBtn svg").count(), 1, "the icon");
       assert.equal(await p.getAttribute("#cdTermBtn svg", "aria-hidden"), "true");
       assert.equal(await p.getAttribute("#cdTermBtn", "aria-label"), "Terminal");
-      assert.equal(await p.getAttribute("#cdTermBtn", "title"), "Terminal (Ctrl+`)");
+      assert.equal(await p.getAttribute("#cdTermBtn", "data-tip"), "Terminal (Ctrl+`)");
       assert.equal(await p.locator(".cd-head").getByRole("button", { name: "Terminal", exact: true }).count(), 1, "found by its name in the bar");
       const size = (s) => p.locator(s).boundingBox().then((b) => [Math.round(b.width), Math.round(b.height)]);
       assert.deepEqual(await size("#cdTermBtn"), [30, 30]);
@@ -145,7 +145,7 @@ test("TI2 in the browser: the icon, no word, its name and tooltip, the side-pane
       const x = (s) => p.locator(s).boundingBox().then((b) => b.x);
       assert.ok((await x("#cdTermBtn")) < (await x("#cdBrBtn")) && (await x("#cdBrBtn")) < (await x("#cdOpenIn")), "terminal, globe, then Open in (2026-12-11)");
       assert.equal(await p.$("#cdDeskMore"), null);
-      assert.equal(await p.getAttribute("#cdTermBtn", "title"), "Terminal (Ctrl+`)");
+      assert.equal(await p.getAttribute("#cdTermBtn", "data-tip"), "Terminal (Ctrl+`)");
       assert.equal(await p.textContent("#cdOpenIn"), "Open in ▾");
     }
     // A click opens the terminal; the button is pressed.

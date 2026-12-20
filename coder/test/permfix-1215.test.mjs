@@ -265,7 +265,7 @@ test("PF10 a waiting card stays with its chat: not over Settings, Permissions (w
   try {
     const { page, errors, ctx } = await openChat(browser, CREATE);
     // (The chat's sidebar row: the blue "Waiting for you" dot, not the working one.)
-    await page.waitForSelector('.gf-item[data-chat="c1"] .gf-dot.is-wait[title="Waiting for you"]', { timeout: 10000 });
+    await page.waitForSelector('.gf-item[data-chat="c1"] .gf-dot.is-wait[data-tip="Waiting for you"]', { timeout: 10000 });
     assert.equal(await page.locator('.gf-item[data-chat="c2"] .gf-dot').count(), 0);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "fix3-chat-waiting.png") });
     // Settings > Permissions.

@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: No ring on Coder's – when it comes back, and no black system labels in Coder's page
+
+Two fixes you approved, found live:
+- **No white ring on –.** After – or ✕ and then the logo, Coder's window came back with the white keyboard ring on –,
+  though you had used the mouse. Showing the window handed the bar the "first focus", which landed on – as if Tab had been
+  pressed. Now the bar's buttons only take the keyboard after a Tab (in the bar, or in the page just before), anything else
+  lets go at once, and the page keeps the keyboard every time the window opens, comes back or comes to the front. Tab still
+  reaches – with its light ring.
+- **The page's own labels.** Hovering the 5% context circle showed the system's black "Context window" label. No button or
+  control in Coder's page uses the system label any more: after a short wait (under half a second) a small label in the
+  page's own style shows under the control (above it near the bottom), white with grey words in Light, dark in Dark.
+  Icons without words also carry their words for screen readers. Where the full words are already on the button, no label
+  shows. Anything that still sets a system label, in any of the page's files, is turned into the page's own as it appears.
+  Frames keep their name. The website and the desktop app show the same page, so both have it.
+Tests: in a real Electron, Coder's window opened, hidden and shown (–, then the logo) and made again (✕, then the logo):
+nothing in the bar focused and no ring, even when the bar gets the keyboard, and the page has it; Tab from the page
+reaches – with the light ring, the next Tab □. In a browser, Light and Dark: no element in the chat, the sidebar or Settings
+(Profile and General) has a system label; hovering the context circle shows "Context window" in the page's label, not at
+once, inside the window; a label set later by any code becomes the page's own. 44 older test files now look for the new
+label in place of the system one.
+
 ## 2026-12-20: Voice: a dropped line says so at once, and your unanswered question is brought back
 
 Two fixes you approved, found live: the network was cut while the voice was answering, the line died about 2 s later, the

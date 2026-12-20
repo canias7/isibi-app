@@ -124,7 +124,7 @@ test("browser: in the desktop app, Local lists folders, asks to trust a new one,
     await p.waitForSelector("#cdTrustWrap");
     await shot(p, "4-trust");
     await p.click("#cdTrustYes");
-    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.includes("new app"));
+    await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").includes("new app"));
     assert.deepEqual(await p.evaluate(() => window.__trusted), ["/Users/ana/projects/new app"]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

@@ -184,7 +184,7 @@ test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the 
     const { p, errors, api } = await site(browser);
     await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm");
     await openFolder(p, SHOP);
-    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.includes("shop"));
+    await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").includes("shop"));
     assert.equal(await p.$(`.gf-item[data-chat="local-shop1"]`), null, "not listed before its first message");
     // (The first message starts the chat now, 2026-12-03: the empty chat after Start is no longer shown.)
     await p.fill("#cdNlIn", "list the files");
@@ -215,7 +215,7 @@ test("LF2 a first message that can't start comes back to the box with its error;
     await p.evaluate(() => { window.__failStart = true; });
     await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm");
     await openFolder(p, SHOP);
-    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.includes("shop"));
+    await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").includes("shop"));
     await p.fill("#cdNlIn", "make a readme");
     await p.press("#cdNlIn", "Enter");
     await p.waitForSelector(".cd-errbar");

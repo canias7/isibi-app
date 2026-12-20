@@ -84,6 +84,7 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .gf-appwait-msg { color: #bbb7b3 }
 .gf-appwait-msg b { color: #edeceb }
 .cd { background: #2b2a27; color: #ebedef }
+.cd-tipbox { background: #252525; color: #e2e1df; border: 1px solid #4f4d48 }
 .cd-head { border-bottom: 1px solid #494642 }
 .cd-branch { color: #8a919d }
 .cd-bubble { background: #dee1e4; color: #212121 }

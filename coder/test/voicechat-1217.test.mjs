@@ -145,7 +145,7 @@ test("VCP9 the chat draws it as another chat's message is drawn: the purple bubb
   const make = new Function("S", "esc", "relTime", "window", fn + "; return chatMsgHTML;");
   const chatMsgHTML = make(S, esc, relTime, { coderMarkHTML: () => "<svg id=\"coder\"></svg>" });
   const v = chatMsgHTML({ type: "chatmsg", kind: "voice", from: "Voice", chat: "", text: "Run the tests", at: 1 });
-  assert.match(v, /^<div class="cd-peer"><div class="cd-peer-from" title="Voice"><span class="cd-peer-n">Voice<\/span>/);
+  assert.match(v, /^<div class="cd-peer"><div class="cd-peer-from" data-tip="Voice"><span class="cd-peer-n">Voice<\/span>/);
   assert.match(v, /<div class="cd-bubble cd-peer-bubble">Run the tests<\/div>/);
   assert.match(v, /<span class="cd-peer-av cd-peer-av-voice" aria-hidden="true"><svg width="30"/);
   assert.doesNotMatch(v, /id="coder"|data-peer-chat/);

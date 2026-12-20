@@ -367,7 +367,7 @@ test("AX5 browser: a scheduled run's turn is sent in the mode saved with its tas
   };
   assert.equal((await sentMode("acceptEdits", "r1")).mode, "acceptEdits");
   assert.match(await p.textContent("#cdPlanSw"), /Accept edits/, "the pill names the mode the turn goes in");
-  assert.match(await p.getAttribute("#cdPlanSw", "title"), /scheduled task started this chat/);
+  assert.match(await p.getAttribute("#cdPlanSw", "data-tip"), /scheduled task started this chat/);
   await shot(p, "scheduled-chat-mode");
   // A later message in the same chat keeps the task's mode; the Plan switch still works, and switching back returns to it.
   await send(p, "and the lint too");

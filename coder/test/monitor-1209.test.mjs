@@ -154,7 +154,7 @@ test("its stderr file is named only for a watch that expired with no events (and
 test("the chat's monitor row shows each event's caught line, the description as its tooltip and on the end row", () => {
   const js = read("public/coder.js");
   assert.match(js, /<b>Monitor event<\/b> · <span class="cd-monev-caught">' \+ esc\(all\[k\] \|\| ''\)/);
-  assert.match(js, /'<div class="cd-monev-head" title="' \+ esc\(desc\) \+ '">'/);
+  assert.match(js, /'<div class="cd-monev-head" data-tip="' \+ esc\(desc\) \+ '">'/);
   assert.match(read("public/coder.css"), /\.cd-monev-caught \{/);
   // (Its card in the background panel keeps "View output", the latest lines, read again while it runs.)
   assert.match(js, /S\.bgOutTimer = setTimeout\(bgOutTick, BG_OUT_POLL_MS\)/);

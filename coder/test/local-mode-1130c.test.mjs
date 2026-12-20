@@ -79,7 +79,7 @@ test("browser: a local chat in the desktop app: Start, a message through the bri
     await p.waitForSelector("#cdNlForm");
     await p.evaluate(() => { window.__choose = "/Users/ana/projects/shop"; });
     await p.click("#cdNlOpenFolder");
-    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.includes("shop"));
+    await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").includes("shop"));
     // (2026-12-03: the first message, typed on the new-chat screen, starts the chat.)
     await p.fill("#cdNlIn", "run the tests");
     await p.press("#cdNlIn", "Enter");
@@ -163,7 +163,7 @@ test("browser: a folder chat shows its folder under the box on the left, not in 
     assert.equal(await p.$("#cdGhLine"), null);
     assert.equal(await p.evaluate(() => document.querySelector(".cd-picks").firstElementChild.className), "cd-dir-wrap", "first on the left");
     assert.match(await p.textContent("#cdDirChip"), /shop \+1/);
-    assert.equal(await p.getAttribute("#cdDirChip", "title"), "/Users/ana/projects/shop");
+    assert.equal(await p.getAttribute("#cdDirChip", "data-tip"), "/Users/ana/projects/shop");
     assert.ok(await p.$("#cdDirChip svg path[d^='M3 6.5']"), "the folder icon");
     const bg = await p.evaluate(() => getComputedStyle(document.querySelector("#cdDirChip")).backgroundColor);
     assert.match(bg, /rgba\(0, 0, 0, 0\)|transparent/, "plain text");

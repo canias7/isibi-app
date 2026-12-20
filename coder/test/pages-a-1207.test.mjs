@@ -270,7 +270,7 @@ async function site(browser, st) {
   await p.waitForSelector("#cdNlForm");
   await p.evaluate((d) => { window.__choose = d; }, SHOP);
   await p.click("#cdNlOpenFolder");
-  await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "shop"));
+  await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").endsWith("/" + "shop"));
   await p.fill("#cdNlIn", "make a page");
   await p.press("#cdNlIn", "Enter");
   await p.waitForFunction(() => document.body.textContent.includes("Answer 1."));

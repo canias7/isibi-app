@@ -342,7 +342,7 @@ test("PO5 the Sandboxed mark is the folder's setting as it is now: an older chat
     await p.evaluate((f) => { window.__cfg[f].enabled = true; window.__cfg[f].autoAllow = true; }, SHOP);
     assert.equal(await open(p, "local-blog1"), "");
     assert.equal(await open(p, "local-old1"), "Sandboxed");
-    assert.match(await p.evaluate(() => document.querySelector("#cdSbxChip").title), /run inside the sandbox, without asking/);
+    assert.match(await p.evaluate(() => document.querySelector("#cdSbxChip").dataset.tip), /run inside the sandbox, without asking/);
     await p.evaluate((f) => { window.__cfg[f].enabled = false; }, SHOP);
     assert.equal(await open(p, "local-new1"), "", "off again by hand: the mark of a moment ago is not kept");
     // A turn in a chat while the folder is off: still no mark; switched on by hand, the turn's own step marks it.

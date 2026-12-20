@@ -143,7 +143,7 @@ async function site(browser) {
 async function firstMessage(p, text) {
   await p.click("#cdNlOpenFolder");
   await p.waitForSelector("#cdTrustWrap"); await p.click("#cdTrustYes");
-  await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "my-project"));
+  await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").endsWith("/" + "my-project"));
   await p.fill("#cdNlIn", text);
   await p.press("#cdNlIn", "Enter");
 }

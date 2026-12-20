@@ -356,7 +356,7 @@ test("GC7 (2026-11-13) in a real browser: Gloopy's card for a connector tool say
       await page.waitForSelector(G + ".cd-approve", { timeout: 15000 });
       await page.waitForTimeout(400);
     };
-    const buttons = () => page.$$eval(G + ".cd-approve [data-approve]", (bs) => bs.map((b) => [b.textContent.trim(), b.dataset.approve, b.title || ""]));
+    const buttons = () => page.$$eval(G + ".cd-approve [data-approve]", (bs) => bs.map((b) => [b.textContent.trim(), b.dataset.approve, b.dataset.tip || ""]));
     await open();
     const text = (await page.locator(G + ".cd-approve").innerText()).replace(/\s+/g, " ");
     assert.match(text, /Gloopy wants to use Linear: create_issue/);

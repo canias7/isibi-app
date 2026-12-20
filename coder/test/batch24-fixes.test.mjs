@@ -60,7 +60,7 @@ test("M-g-22: a chat Auto mode stopped shows a failed mark and a 'Coder stopped'
   const desktopNews = new Function(src + "; return desktopNews;")();
   const run = { id: "a", title: "Fix", repo: "o/r", status: "running" };
   assert.deepEqual(desktopNews([run], [{ ...run, status: "failed", ran: 1000 }], { decides: true, actions: true }), [{ id: "a", title: "Coder stopped · Fix", body: "Auto mode stopped the job. Open the chat to try again." }]);
-  assert.match(ui, /x\.status === 'failed' \? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">/);
+  assert.match(ui, /x\.status === 'failed' \? '<i class="gf-failed" data-tip="Coder stopped: auto mode could not check its steps">/);
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /status: s\.result\.status === "done" \? "idle" : s\.result\.status/);
 });

@@ -104,7 +104,7 @@ test("TB2 Share is an icon-only button just left of Open in, and opens Share cha
   try {
     const { p, errors } = await site(browser, { init: desktop });
     await p.waitForSelector("#cdOpenIn");
-    const b = await p.$eval("#cdShare", (x) => ({ text: x.textContent.trim(), label: x.getAttribute("aria-label"), tip: x.title, svg: !!x.querySelector("svg") }));
+    const b = await p.$eval("#cdShare", (x) => ({ text: x.textContent.trim(), label: x.getAttribute("aria-label"), tip: x.dataset.tip, svg: !!x.querySelector("svg") }));
     assert.deepEqual(b, { text: "", label: "Share", tip: "Share", svg: true });
     if (SHOTS) await p.screenshot({ path: join(SHOTS, "tb-share.png") });
     // TB3 no ▾ menu; Remote Control is the words and a switch, after Share and before Open in.
@@ -140,7 +140,7 @@ test("TB5 the bar shows at most 30 characters of a long name, then …; the full
     await p.click("#cdTitleBar"); await p.fill("#cdTitleIn", long); await p.press("#cdTitleIn", "Enter");
     await p.waitForFunction(() => /…$/.test((document.querySelector("#cdTitleBar") || {}).textContent || ""));
     assert.equal(await title(p), "Make the checkout page remembe…");
-    assert.equal(await p.getAttribute("#cdTitleBar", "title"), long);
+    assert.equal(await p.getAttribute("#cdTitleBar", "data-tip"), long);
     assert.deepEqual(renames, [long], "the full name is saved");
     await p.click("#cdTitleBar");
     assert.equal(await p.inputValue("#cdTitleIn"), long);
@@ -190,7 +190,7 @@ test("TB7 a chat started from a saved environment: the grey pill before Remote C
     assert.equal(await p.inputValue("#cdEnvName"), "Shop stack");
     await p.keyboard.press("Escape");
     // The globe opens the Browser pane.
-    assert.match(await p.getAttribute("#cdBrBtn", "title"), /^Browser \((Ctrl|Cmd)\+Shift\+B\)$/);
+    assert.match(await p.getAttribute("#cdBrBtn", "data-tip"), /^Browser \((Ctrl|Cmd)\+Shift\+B\)$/);
     await p.click("#cdBrBtn").catch(() => {});
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

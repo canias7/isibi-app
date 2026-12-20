@@ -25,7 +25,7 @@ test("NC1 the new-chat screen's parts are in the page: box first, the chips, bot
   assert.doesNotMatch(PAGE, /cd-nl-paused/); // (2026-12-03: the Cloud group was deleted)
   assert.match(PAGE, /id="cdNlNewEnv"><b aria-hidden="true">\+<\/b><span>New environment<\/span>/);
   assert.doesNotMatch(PAGE, /id="cdNlNoFolder"/);
-  assert.match(PAGE, /id="cdNlOpenFolder" title="' \+ esc\(folderOn \? L\.pick : 'Open a folder on this computer'\) \+ '" aria-label="Open a folder on this computer"/); // (the + folder box beside GitHub repository: picker 2026-12-11)
+  assert.match(PAGE, /id="cdNlOpenFolder" data-tip="' \+ esc\(folderOn \? L\.pick : 'Open a folder on this computer'\) \+ '" aria-label="Open a folder on this computer"/); // (the + folder box beside GitHub repository: picker 2026-12-11)
   assert.equal(/cd-nl[^\n]*SSH/.test(PAGE), false, "no SSH entry");
   assert.equal(/cd-nl-foldmenu[^\n]*Recent/.test(PAGE), false, "no Recent in the folder menu");
   assert.match(PAGE, /if \(DESKTOP_LOCAL && !GLOOPY\) \{ if \(!S\.local\) setTimeout\(loadLocal, 0\); return newLocalHTML\(\) \+ trustHTML\(\); \}/);
@@ -167,10 +167,10 @@ test("NC4 what to work on: one folder box (+ and a folder) beside GitHub reposit
     await p.waitForSelector("#cdTrustWrap");
     assert.equal(await p.textContent(".cd-trust-path"), NEW);
     await p.click("#cdTrustYes");
-    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "my-project"));
+    await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").endsWith("/" + "my-project"));
     assert.deepEqual((await calls(p)).filter((c) => c[0] !== "call").map((c) => c.join(" ")), ["choose", "trust " + NEW]);
     assert.equal(await p.getAttribute("#cdNlOpenFolder", "aria-pressed"), "true");
-    assert.match(await p.getAttribute("#cdNlOpenFolder", "title"), /\/my-project$/); // (the box shows it chosen; its tooltip names the folder)
+    assert.match(await p.getAttribute("#cdNlOpenFolder", "data-tip"), /\/my-project$/); // (the box shows it chosen; its tooltip names the folder)
     await shot(p, "04-folder-chosen");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -202,7 +202,7 @@ test("NC6 the first message starts the local chat (its record, the runner in the
     await p.waitForSelector("#cdNlForm");
     await p.evaluate((d) => { window.__choose = d; }, SHOP);
     await p.click("#cdNlOpenFolder");
-    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "shop"));
+    await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").endsWith("/" + "shop"));
     await p.fill("#cdNlIn", "list the files");
     await p.press("#cdNlIn", "Enter");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."));
@@ -225,7 +225,7 @@ test("NC7 Plan picked on the new chat: the first turn goes in Plan", skip, async
     assert.match(await p.textContent("#cdNlPlan span"), /Plan/);
     await p.evaluate((d) => { window.__choose = d; }, SHOP);
     await p.click("#cdNlOpenFolder");
-    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "shop"));
+    await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").endsWith("/" + "shop"));
     await p.fill("#cdNlIn", "plan it");
     await p.press("#cdNlIn", "Enter");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."));

@@ -340,7 +340,7 @@ const barOf = (fr) => fr.evaluate(() => {
     outside: kids.filter((k) => { const b = k.getBoundingClientRect(); return b.left < r.left + pl - 0.5 || b.right > r.right - pr + 0.5; }).map((k) => k.id || k.className),
     openIn: box(oi), openInText: oi ? oi.textContent : "", openInCut: oi ? oi.scrollWidth - oi.clientWidth : -1,
     title: box(title), titleCut: title ? title.scrollWidth > title.clientWidth : false, titleFont: title ? parseFloat(getComputedStyle(title).fontSize) : 0,
-    rc: box(rc && rc.querySelector(".cd-rc-sw")), rcWords: box(rc && rc.querySelector("span")), rcTip: rc ? rc.getAttribute("title") : "",
+    rc: box(rc && rc.querySelector(".cd-rc-sw")), rcWords: box(rc && rc.querySelector("span")), rcTip: rc ? rc.getAttribute("data-tip") : "",
     fold: hd.classList.contains("cd-head-fold"), more: box(document.getElementById("cdHeadMore")),
     icons: ["cdTermBtn", "cdChgBtn", "cdBrBtn", "cdFlBtn"].map((id) => !!box(document.getElementById(id))),
     parts: kids.map((k) => [k.id || k.className, Math.round(k.getBoundingClientRect().left), Math.round(k.getBoundingClientRect().width)]),

@@ -188,7 +188,7 @@ test("IC2 the card waits in its chat just above the message box: same card, noth
     assert.ok(await hitIs(p, row("local-b"), ".gf-item"), "the sidebar is not covered");
     assert.ok(await hitIs(p, "#gfMeAv", "#gfMeAv, .gf-me, #gfSideWrap"), "the Settings avatar is not covered");
     // (The chat's row says it waits for you.)
-    await p.waitForSelector(row("local-a") + " .gf-dot.is-wait[title='Waiting for you']", { timeout: 10000 });
+    await p.waitForSelector(row("local-a") + " .gf-dot.is-wait[data-tip='Waiting for you']", { timeout: 10000 });
     await shot(p, "inlinecard-1215-chat-card-waiting.png");
     // Enter on the card says Yes.
     await p.locator(CARD).focus();

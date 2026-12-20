@@ -195,7 +195,7 @@ test("SP2 /sandbox opens the panel: off by default, three tabs; picking a mode s
     assert.deepEqual((await calls(p, "POST", "/sandbox")).map((b) => [b.enabled, b.autoAllow, b.project]), [[true, true, "local-shop1"]]);
     assert.equal(await modeNow(p), "auto");
     assert.match(await panelText(p), /✔ On · built into macOS/);
-    assert.match(await until(p, () => { const c = document.querySelector("#cdSbxChip"); return c ? c.textContent + "|" + c.title : false; }), /^Sandboxed\|Commands in this chat run inside the sandbox, without asking\./);
+    assert.match(await until(p, () => { const c = document.querySelector("#cdSbxChip"); return c ? c.textContent + "|" + c.dataset.tip : false; }), /^Sandboxed\|Commands in this chat run inside the sandbox, without asking\./);
     await shot("02-panel-mode-run-without-asking");
     // Ask as usual.
     await p.click('.cd-sbx input[name="cdSbxMode"][value="regular"]');
@@ -208,7 +208,7 @@ test("SP2 /sandbox opens the panel: off by default, three tabs; picking a mode s
     await p.click("#cdSbxStrict");
     await p.waitForFunction(() => /Saved: strict, no retry outside the sandbox/.test((document.querySelector(".cd-sbx-saved") || {}).textContent || "") && document.querySelector("#cdSbxStrict").checked);
     assert.deepEqual((await calls(p, "POST", "/sandbox")).slice(-1).map((b) => b.allowUnsandboxed), [false]);
-    assert.match(await until(p, () => { const c = document.querySelector("#cdSbxChip"); return c && /strict/.test(c.title) ? c.title : false; }), /strict: no retry outside it/);
+    assert.match(await until(p, () => { const c = document.querySelector("#cdSbxChip"); return c && /strict/.test(c.dataset.tip) ? c.dataset.tip : false; }), /strict: no retry outside it/);
     await shot("03-panel-overrides-strict");
     // Config: what is allowed, read from the runner; the Allowed sites list is the one thing changed here.
     await tab(p, "config");
@@ -335,7 +335,7 @@ test("SP5 in the chat: the Sandboxed mark from the runner's event, \"outside the
     await until(p, () => /Both ran\./.test(document.body.textContent) && !!document.querySelector("#cdSbxChip"));
     assert.equal(await p.evaluate(() => document.querySelector("#cdSbxChip").textContent), "Sandboxed");
     await shot("07-chat-sandboxed-mark");
-    const marks = await until(p, () => { const m = [...document.querySelectorAll(".cd-sbx-out")]; return m.length ? m.map((x) => [x.textContent, x.title, (x.closest(".cd-cmd, .cd-group") || {}).textContent || ""]) : false; });
+    const marks = await until(p, () => { const m = [...document.querySelectorAll(".cd-sbx-out")]; return m.length ? m.map((x) => [x.textContent, x.dataset.tip, (x.closest(".cd-cmd, .cd-group") || {}).textContent || ""]) : false; });
     assert.equal(marks.length, 1, "only the command that ran outside");
     assert.equal(marks[0][0], "outside the sandbox"); assert.match(marks[0][1], /Your settings list this command to run outside the sandbox/);
     await shot("08-ran-line-outside-the-sandbox");
@@ -349,7 +349,7 @@ test("SP5 in the chat: the Sandboxed mark from the runner's event, \"outside the
 
     // A NEW SITE: the card. Allow (for this chat) and Deny, nothing else.
     await send(p, "site");
-    const card = await until(p, () => { const c = document.querySelector('.cd-pl.is-live[data-perm="p1"]'); return c ? { t: c.querySelector(".cd-pl-t").textContent, d: c.querySelector(".cd-pl-d").textContent, pills: [...c.querySelectorAll(".cd-pl-btn")].map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.title]) } : false; });
+    const card = await until(p, () => { const c = document.querySelector('.cd-pl.is-live[data-perm="p1"]'); return c ? { t: c.querySelector(".cd-pl-t").textContent, d: c.querySelector(".cd-pl-d").textContent, pills: [...c.querySelectorAll(".cd-pl-btn")].map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.dataset.tip]) } : false; });
     assert.equal(card.t, "Allow this site? registry.yarnpkg.com");
     // (The reason once, on two plain lines with no dots between: 2026-12-05.)
     assert.equal(card.d, "A sandboxed command wants to reach it: npm installIt is not on your allowed sites. Allow is for this chat.");
@@ -371,7 +371,7 @@ test("SP5 in the chat: the Sandboxed mark from the runner's event, \"outside the
     // A RETRY OUTSIDE THE SANDBOX: the failed step says what the sandbox blocked; the card has Allow and Deny only, even
     // though the runner offered a rule to keep.
     await send(p, "retry");
-    const retry = await until(p, () => { const c = document.querySelector('.cd-pl.is-live[data-perm="p2"]'); return c ? { t: c.querySelector(".cd-pl-t").textContent, d: c.querySelector(".cd-pl-d").textContent, pills: [...c.querySelectorAll(".cd-pl-btn")].map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.title]) } : false; });
+    const retry = await until(p, () => { const c = document.querySelector('.cd-pl.is-live[data-perm="p2"]'); return c ? { t: c.querySelector(".cd-pl-t").textContent, d: c.querySelector(".cd-pl-d").textContent, pills: [...c.querySelectorAll(".cd-pl-btn")].map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.dataset.tip]) } : false; });
     assert.equal(retry.t, "Run outside the sandbox? npm install -g pnpm");
     assert.match(retry.d, /Install pnpm for this Mac·It failed inside the sandbox·Outside, it has your full access to this computer/);
     assert.deepEqual(retry.pills, [["yes", "Allow", "Run it once outside the sandbox"], ["no", "Deny", "Deny"]]);
@@ -379,7 +379,7 @@ test("SP5 in the chat: the Sandboxed mark from the runner's event, \"outside the
     await shot("10-card-run-outside-the-sandbox");
     await p.click('.cd-pl.is-live[data-perm="p2"] [data-perm-choice="yes"]');
     await until(p, () => /pnpm is installed\./.test(document.body.textContent));
-    const after = await until(p, () => { const m = [...document.querySelectorAll(".cd-sbx-out")]; const last = m[m.length - 1]; return last && /failed inside the sandbox/.test(last.title) ? [last.textContent, last.title] : false; });
+    const after = await until(p, () => { const m = [...document.querySelectorAll(".cd-sbx-out")]; const last = m[m.length - 1]; return last && /failed inside the sandbox/.test(last.dataset.tip) ? [last.textContent, last.dataset.tip] : false; });
     assert.deepEqual(after, ["outside the sandbox", "It failed inside the sandbox and ran again outside it"]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

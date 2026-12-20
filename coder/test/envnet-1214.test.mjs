@@ -452,7 +452,7 @@ test("N12 Edit environment shows its saved description and sites; the menu shows
     await p.click("#cdNlEnv");
     await p.waitForSelector("#cdNlEnvMenu");
     assert.equal(await p.textContent("[data-nl-env='env-aaaaaaaaaaaa'] .cd-env-desc"), "The payments API and its Postgres database");
-    assert.match(await p.getAttribute("[data-nl-env='env-aaaaaaaaaaaa']", "title"), /^The payments API and its Postgres database\n~\/work\/shop-api$/);
+    assert.match(await p.getAttribute("[data-nl-env='env-aaaaaaaaaaaa']", "data-tip"), /^The payments API and its Postgres database\n~\/work\/shop-api$/);
     assert.equal(await p.$("[data-nl-env='env-bbbbbbbbbbbb'] .cd-env-desc"), null, "no description: one line, as before");
     assert.deepEqual(await p.$$eval("#cdNlEnvMenu .cd-nl-item span", (l) => l.map((x) => x.textContent)), ["This computer", "Shop backend", "Web", "New environment"]);
     await p.hover("[data-nl-env='env-aaaaaaaaaaaa']");

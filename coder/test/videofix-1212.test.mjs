@@ -19,7 +19,7 @@ const grab = (start, end) => { const a = PAGE.indexOf(start); assert.ok(a >= 0, 
 
 test("V1 each Recents row starts with where it runs", () => {
   assert.match(PAGE, /const whereIcon = \(x\) =>/);
-  assert.match(PAGE, /title="' \+ esc\(rowTip\(x\)\) \+ '">' \+ whereIcon\(x\)/);
+  assert.match(PAGE, /data-tip="' \+ esc\(rowTip\(x\)\) \+ '">' \+ whereIcon\(x\)/);
   assert.match(PAGE, /gf-where-' \+ \(gh \? 'github' : 'folder'\)/);
   assert.match(CSS, /\.gf-where \{[^}]*margin-right: 8px/);
 });

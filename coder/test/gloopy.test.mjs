@@ -354,7 +354,7 @@ test("GL13 the chat shows a browser step with its own icon, its words while it w
   assert.match(ui, /\.replace\(\/\^Opened\$\/, 'Opening'\)\.replace\(\/\^Looked at\$\/, 'Looking at'\)\.replace\(\/\^Clicked\$\/, 'Clicking'\)/);
   assert.match(ui, /const said = r && typeof r\.label === 'string' && r\.label \? r\.label : '';/);
   // (A command's description comes first when it has one: Coder's, merged 2026-11-13.)
-  assert.match(ui, /stepIcon\(e\) \+ \(desc \? '<span class="cd-cmd-desc">' \+ esc\(desc\) \+ '<\/span>' : '<span class="cd-cmd-verb">' \+ \(said \? '<span class="cd-cmd-said" title="' \+ esc\(said\) \+ '">' \+ esc\(said\) \+ '<\/span>' : \(who \? esc\(who\[0\]\) : ''\) \+ verb\)/);
+  assert.match(ui, /stepIcon\(e\) \+ \(desc \? '<span class="cd-cmd-desc">' \+ esc\(desc\) \+ '<\/span>' : '<span class="cd-cmd-verb">' \+ \(said \? '<span class="cd-cmd-said" data-tip="' \+ esc\(said\) \+ '">' \+ esc\(said\) \+ '<\/span>' : \(who \? esc\(who\[0\]\) : ''\) \+ verb\)/);
   assert.match(ui, /browser: \['took', 'browser step', 'browser steps', 'browser step'\]/);
 });
 
@@ -4992,7 +4992,7 @@ test("GL102 (2026-11-10) found in the live test: on a short window the live view
   assert.match(css, /\.cd-web-screen img \{ display: block; max-width: 100%; max-height: max\(160px, min\(52vh, calc\(100vh - 410px\)\)\);/);
   assert.match(css, /\.cd-web-screen\.is-you img \{ max-height: max\(160px, min\(52vh, calc\(100vh - 428px\)\)\); \}/, "with control, two more rows of tools (2026-11-12: and the tabs above the page)");
   assert.match(css, /\.cd-cmd-verb:has\(> \.cd-cmd-said\) \{ flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
-  assert.match(ui, /'<span class="cd-cmd-said" title="' \+ esc\(said\) \+ '">' \+ esc\(said\) \+ '<\/span>'/);
+  assert.match(ui, /'<span class="cd-cmd-said" data-tip="' \+ esc\(said\) \+ '">' \+ esc\(said\) \+ '<\/span>'/);
   // On a phone the foot's words take the whole line, its buttons under them (squeezed, they stood one word to a line).
   assert.match(css, /@media \(max-width: 640px\) \{ \.cd-web \{ width: calc\(100% - 20px\); margin-top: 8px; \} \.cd-web-screen img \{ max-height: 40vh; \} \.cd-web-foot \{ flex-wrap: wrap; \} \.cd-web-foot p \{ flex-basis: 100%; \} \.cd-web-foot button \{ flex: 1; \} \}/);
 });
@@ -5796,7 +5796,7 @@ test("GL115 (2026-11-11) Gloopy's browser through the owner's own computer, on t
   assert.equal(words({ on: true, connected: false, opened: 0, blocked: 0 }), "Waiting for Gloopy’s computer (it may be asleep: the link comes back when Gloopy starts work or you take over).");
   // The live view.
   assert.match(ui, /w\.route = d\.route === 'desktop' \|\| d\.route === 'cloud' \? d\.route : '';/);
-  assert.match(ui, /\(w\.route === 'desktop' && !w\.lane \? '<span class="cd-web-route" title="Sites see your computer’s internet connection">Through your computer<\/span>' : ''\)/);
+  assert.match(ui, /\(w\.route === 'desktop' && !w\.lane \? '<span class="cd-web-route" data-tip="Sites see your computer’s internet connection">Through your computer<\/span>' : ''\)/);
   assert.match(ui, /\(w\.lanes \|\| \[\]\)\.map\(\(x\) => x\.id\)\.join\(','\), w\.route \|\| '', w\.key \? w\.key\.site : ''\]\.join\('\|'\)/, "(and a page waiting for your security key: GL119)");
   const css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /\.cd-web-route\{/);
@@ -6289,14 +6289,14 @@ test("GL122 (2026-11-12) the whole computer in Gloopy's live view, as Grok Bot's
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.ok(ui.includes("(w.lane ? '' : webTabsHTML(w)) +\n      (w.lane || S.webTerm ? '' : w.control ? webNavHTML() : '<div class=\"cd-web-tools cd-web-nav cd-web-ro\">"));
   assert.ok(ui.includes("(S.webTerm && !w.lane ? webTermHTML(w) : '<div class=\"cd-web-screen'"));
-  assert.ok(ui.includes("(w.control ? '<button type=\"button\" class=\"cd-web-tabnew\" id=\"cdWebNewTab\" aria-label=\"New tab\" title=\"New tab\">+</button>' : '') +"));
+  assert.ok(ui.includes("(w.control ? '<button type=\"button\" class=\"cd-web-tabnew\" id=\"cdWebNewTab\" aria-label=\"New tab\" data-tip=\"New tab\">+</button>' : '') +"));
   assert.ok(ui.includes("(w.control && many && x.id ? '<button type=\"button\" class=\"cd-web-tabx\" data-web-tabx=\"' + x.id + '\" aria-label=\"Close this tab\">×</button>' : '')"));
   assert.ok(ui.includes("if (w.control && id && t && !t.on) { webInput({ kind: 'tab', id }); return draw(); }"));
   assert.ok(ui.includes("if (!w.control && id && t && !t.on && !was) { const b = webShape(); w.msg = 'Take over to switch Gloopy’s tabs.'; return webPaint(b); }"));
   assert.ok(ui.includes("const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ command }) });"));
   assert.ok(ui.includes("const its = S.events.filter((e) => e.type === 'bash' && (!e.tool || e.tool === 'bash') && typeof e.command === 'string').slice(-30);"), "Gloopy's own commands, not its browser or file steps");
   assert.ok(ui.includes("['cdWebScreen', 'cdWebType', 'cdWebCmd'].includes(document.activeElement.id)"), "a command being typed keeps its place");
-  assert.ok(ui.includes("if (full && full.textContent !== (w.url || '')) { full.textContent = w.url || ''; full.title = w.url || ''; }"), "the address follows the page in place");
+  assert.ok(ui.includes("if (full && full.textContent !== (w.url || '')) { full.textContent = w.url || ''; setTip(full, w.url || ''); }"), "the address follows the page in place");
   if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
   // A real browser: a site's new tab, listed and switched to; closed (never the last); a new one; one that closes itself.
   const pages = {

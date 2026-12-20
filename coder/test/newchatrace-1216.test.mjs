@@ -193,8 +193,8 @@ test("NR5 after a reload, a running chat shows the working dot and a waiting one
   try {
     await p.reload({ waitUntil: "domcontentloaded" });
     await p.waitForFunction(() => { const S = window.CoderView._state; return S.phase === "chat" && S.project && S.project.id === "local-a"; }, null, { timeout: 15000 });
-    await p.waitForSelector(row("local-r") + " .gf-dot:not(.is-wait)[title='Coder is working']", { timeout: 10000 });
-    await p.waitForSelector(row("local-w") + " .gf-dot.is-wait[title='Waiting for you']", { timeout: 10000 });
+    await p.waitForSelector(row("local-r") + " .gf-dot:not(.is-wait)[data-tip='Coder is working']", { timeout: 10000 });
+    await p.waitForSelector(row("local-w") + " .gf-dot.is-wait[data-tip='Waiting for you']", { timeout: 10000 });
     assert.equal(await p.$(row("local-b") + " .gf-dot"), null, "an idle chat has no dot");
     assert.equal(await p.$(row("local-a") + " .gf-dot"), null);
     await p.waitForTimeout(1500);

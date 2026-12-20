@@ -133,7 +133,7 @@ test("CW3 the panel: every row lines up, arrow rows open to their items, deferre
       for (const x of g) assert.ok(Math.abs(x.numRight - g[0].numRight) < 1, x.label + ": numbers in one right-aligned column");
       for (const x of g) assert.ok(Math.abs(x.pctRight - g[0].pctRight) < 1, x.label + ": percents in one right-aligned column");
       // The deferred tools: not counted, and the row says why.
-      const def = await page.$eval('[data-ctx-part="def"]', (b) => { const li = b.closest("li"); return { pct: li.querySelector("em").textContent, title: li.getAttribute("title") || "" }; });
+      const def = await page.$eval('[data-ctx-part="def"]', (b) => { const li = b.closest("li"); return { pct: li.querySelector("em").textContent, title: li.getAttribute("data-tip") || "" }; });
       assert.equal(def.pct, "\u2014");
       assert.match(def.title, /only when needed/i);
       assert.match(def.title, /not counted/i);

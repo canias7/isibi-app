@@ -68,9 +68,9 @@ test("LF2 a finished helper kept from earlier: its description and type, never i
   assert.match(html, /data-bg-etr="earlier-1"/);
   // (Named: name · description; with neither, the prompt's first line; a name alone stands.)
   const named = bgHTMLWith([], { project: P, bgPanel: {}, bgShow: "finished", bgEarlier: [{ ...earlier[0], name: "lister" }], bgEarlierFor: "p1" });
-  assert.match(named, /cd-bgp-name" title="List folder files">lister · List folder files</);
+  assert.match(named, /cd-bgp-name" data-tip="List folder files">lister · List folder files</);
   const bare = bgHTMLWith([], { project: P, bgPanel: {}, bgShow: "finished", bgEarlier: [{ ...earlier[0], desc: "" }], bgEarlierFor: "p1" });
-  assert.match(bare, /cd-bgp-name" title="List the files">List the files</);
+  assert.match(bare, /cd-bgp-name" data-tip="List the files">List the files</);
   const nameOnly = bgHTMLWith([], { project: P, bgPanel: {}, bgShow: "finished", bgEarlier: [{ ...earlier[0], desc: "", name: "lister" }], bgEarlierFor: "p1" });
   assert.match(nameOnly, />lister</);
   assert.doesNotMatch(nameOnly.replace(/<[^>]*>/g, " "), /earlier-1/);

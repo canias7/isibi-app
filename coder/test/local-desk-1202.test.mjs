@@ -100,7 +100,7 @@ async function site(browser) {
   await p.waitForSelector("#cdNlForm");
   await p.click("#cdNlOpenFolder");
   await p.waitForSelector("#cdTrustWrap"); await p.click("#cdTrustYes");
-  await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "my-app"));
+  await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").endsWith("/" + "my-app"));
   await p.fill("#cdNlIn", "The login page sends people back to / instead of where they were. Fix it.");
   await p.press("#cdNlIn", "Enter");
   return { p, errors };
@@ -215,8 +215,8 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), false, "dragging the tab moved it, it didn't close or switch anything");
     // (No side panel, no ⋮ menu since 2026-12-11: the >_ and globe buttons in the bar, their shortcuts in their titles.)
     assert.equal(await p.$("#cdDeskMore"), null); assert.equal(await p.$("#cdRpToggle"), null); assert.equal(await p.$(".cd-rp-panes"), null);
-    assert.equal(await p.getAttribute("#cdTermBtn", "title"), "Terminal (Ctrl+`)");
-    assert.match(await p.getAttribute("#cdBrBtn", "title"), /^Browser \((Ctrl|Cmd)\+Shift\+B\)$/);
+    assert.equal(await p.getAttribute("#cdTermBtn", "data-tip"), "Terminal (Ctrl+`)");
+    assert.match(await p.getAttribute("#cdBrBtn", "data-tip"), /^Browser \((Ctrl|Cmd)\+Shift\+B\)$/);
     await p.click("#cdTermMin");
     await p.waitForSelector("#cdTerm.is-min");
     await p.click("#cdTermBtn");

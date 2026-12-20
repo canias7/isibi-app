@@ -588,7 +588,7 @@ test("EL15 the page: the card names the connector that asks, shows its message a
   assert.match(html, /While using Linear: make_issue/);
   assert.match(html, /<p class="cd-el-msg">Which project\?\nPick one\.<\/p>/);
   assert.match(html, /data-elicit-pid="p1abcdef"/);
-  assert.match(html, /<label class="cd-el-l" for="cdEl1_0">Project key<span class="cd-el-req" title="Required">\*<\/span><\/label><small class="cd-el-desc">Like DOCS<\/small><input id="cdEl1_0" class="cd-el-in" type="text" maxlength="10" value="" data-el-name="project" autocomplete="off"/);
+  assert.match(html, /<label class="cd-el-l" for="cdEl1_0">Project key<span class="cd-el-req" data-tip="Required">\*<\/span><\/label><small class="cd-el-desc">Like DOCS<\/small><input id="cdEl1_0" class="cd-el-in" type="text" maxlength="10" value="" data-el-name="project" autocomplete="off"/);
   assert.match(html, /type="email"/);
   assert.match(html, /type="date"/);
   assert.match(html, /type="number" step="1" min="1" max="5" value="2"/);
@@ -1223,13 +1223,13 @@ test("EL26 (round 6) a display name on the cards, as Claude Code sends its cloud
   const S = { running: true, events: [], permSent: {}, project: null };
   const { permHTML } = new Function("S", "esc", "prose", "ICON", "PERM_TITLE", "blockLeft", "ruleShown", "const GLOOPY = true; /* the full card; Coder's approval line: askcard.test.mjs */" + grab("permOptions") + grab("permDone") + grab("permCapsHTML") + grab("permHTML") + grab("permCardHTML") + "return { permHTML };")(S, esc, (x) => x, { plan: "P", term: "T" }, { connector: "Connector" }, () => "", (r) => r);
   const pc = { type: "permission", pid: "p1", tool: "connector", what: "Use Linear: create_issue", displayName: "Create <Issue>" };
-  assert.match(permHTML(pc), /<b>Connector<\/b><span class="cd-perm-dn" title="Create &lt;Issue&gt;">Create &lt;Issue&gt;<\/span><\/div>/);
+  assert.match(permHTML(pc), /<b>Connector<\/b><span class="cd-perm-dn" data-tip="Create &lt;Issue&gt;">Create &lt;Issue&gt;<\/span><\/div>/);
   assert.doesNotMatch(permHTML({ ...pc, displayName: undefined }), /cd-perm-dn/);
   assert.doesNotMatch(permHTML({ ...pc, tool: "plan", plan: "x", displayName: "X" }), /cd-perm-dn/);
   const from = ui.indexOf("  const EL_FORMATS = "), to = ui.indexOf("  async function answerPerm(pid, choice) {");
   const { elicitHTML } = new Function("S", "esc", "ICON", "CSS", ui.slice(from, to) + "\nreturn { elicitHTML };")({ running: true, events: [] }, esc, { globe: '<svg width="26" height="26"></svg>', term: "<svg></svg>" }, { escape: (v) => v });
   const ev = { type: "elicit", pid: "p2", connector: "Linear", tool: "Linear: make_issue", mode: "form", message: "Which?", requestedSchema: FORM.requestedSchema, title: "Which project?", displayName: "Linear issue", description: "Pick one." };
-  assert.match(elicitHTML(ev, 0), /<b>Which project\?<\/b><span class="cd-perm-dn" title="Linear issue">Linear issue<\/span><\/div><p class="cd-el-sub">Pick one\.<\/p>/);
+  assert.match(elicitHTML(ev, 0), /<b>Which project\?<\/b><span class="cd-perm-dn" data-tip="Linear issue">Linear issue<\/span><\/div><p class="cd-el-sub">Pick one\.<\/p>/);
   assert.doesNotMatch(elicitHTML({ ...ev, displayName: "  " }, 0), /cd-perm-dn/);
   assert.match(readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), /\.cd-perm-dn \{[^}]*margin-left: auto;/);
 });

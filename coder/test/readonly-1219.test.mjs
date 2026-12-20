@@ -204,7 +204,7 @@ test("RO7 browser: three answers, Read only kept; the chat's label, its card, an
     await p.click("#cdTrustRo");
     await p.waitForFunction(() => !document.querySelector("#cdTrustWrap"));
     assert.deepEqual((await calls(p)).filter((c) => c[0] !== "call").map((c) => c.join(" ")), ["choose", "readOnly /Users/ana/projects/payments-api"]);
-    await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { title: "" }).title).endsWith("/payments-api"));
+    await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").endsWith("/payments-api"));
     // (The chat in a read-only folder: the label by its name.)
     await p.waitForSelector('.gf-item[data-chat="local-lib1"]', { timeout: 15000 });
     await p.click('.gf-item[data-chat="local-lib1"]');

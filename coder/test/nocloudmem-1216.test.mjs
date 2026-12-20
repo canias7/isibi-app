@@ -214,7 +214,7 @@ const pick = async (p, folder) => {
   await p.click("#cdMemRepo");
   await p.waitForSelector(".cd-mem-menu [data-folder='" + folder + "']", { timeout: 10000 });
   await p.click(".cd-mem-menu [data-folder='" + folder + "']");
-  await p.waitForFunction((f) => (document.querySelector("#cdMemRepo") || {}).title === f, folder);
+  await p.waitForFunction((f) => ((document.querySelector("#cdMemRepo") || { dataset: {} }).dataset.tip) === f, folder);
 };
 
 test("NCM7 browser, desktop app: Instructions / Rules shows the files on this computer, personal and the folder's; Auto memory lists only this computer; the Worker's /memory is never asked", skip, async () => {

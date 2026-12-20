@@ -63,7 +63,7 @@ test("CX1 the runner pipes a command connector's error output, and the failure u
   assert.match(server, /detached: true, stdio: \["pipe", "pipe", "pipe"\] \};/);
   // The page: the reason, then what it printed in its own box; the label's tooltip has its last lines.
   assert.match(PAGE, /const mcpWhyHTML = \(why, cls\) =>/);
-  assert.match(PAGE, /title="' \+ esc\(mcpWhyTitle\(x\.why\)\) \+ '">Not working<\/span>/);
+  assert.match(PAGE, /data-tip="' \+ esc\(mcpWhyTitle\(x\.why\)\) \+ '">Not working<\/span>/);
   assert.match(PAGE, /\(x\.why && x\.status !== 'connected' \? mcpWhyHTML\(x\.why, 'cx-warnbox'\) : ''\)/);
   assert.match(PAGE, /\(x\.why && x\.status !== 'connected' \? mcpWhyHTML\(x\.why, 'cd-mcp-why'\) : ''\)/);
   assert.match(CSS, /\.cx-printed \{[^}]*max-height: 220px;[^}]*white-space: pre-wrap;/);
@@ -86,7 +86,7 @@ test("CX1 a real command connector that fails: /mcp's status says what it printe
 
 // ── CX2 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 test("CX2 the Connectors page says 'Connected, tools didn’t load' with Reconnect, where it said Running", () => {
-  assert.match(PAGE, /if \(x\.status === 'connected' && x\.toolsFailed\) return '<span class="pgx-st pgx-warn" title="' \+ esc\(String\(x\.toolsFailed\)\.slice\(0, 600\)\) \+ '">Connected, tools didn’t load<\/span><button type="button" class="cx-btn" data-act="lreconnect"/);
+  assert.match(PAGE, /if \(x\.status === 'connected' && x\.toolsFailed\) return '<span class="pgx-st pgx-warn" data-tip="' \+ esc\(String\(x\.toolsFailed\)\.slice\(0, 600\)\) \+ '">Connected, tools didn’t load<\/span><button type="button" class="cx-btn" data-act="lreconnect"/);
   assert.match(PAGE, /<b>Connected, but its tools didn’t load\.<\/b> /);
   // The longer words wrap inside the 250px Status column, so Reconnect stays inside the table (seen in the screenshot).
   assert.match(CSS, /#gfApp \.cx-one \.cx-scol \.pgx-st \{ min-width: 0; line-height: 1\.3; white-space: normal;/);

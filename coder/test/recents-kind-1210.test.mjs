@@ -68,7 +68,7 @@ test("RK2 browser: GitHub rows show their pull request status icon, folder and n
   const b = await chromium.launch();
   try {
     const { p, errors } = await site(b);
-    const kindOf = (id) => p.$eval('.gf-item[data-chat="' + id + '"]', (r) => { const k = r.querySelector(".gf-kind"); return k ? { cls: k.className, tip: k.title, svg: !!k.querySelector("svg"), last: [...r.children].filter((c) => getComputedStyle(c).display !== "none").pop() === k, color: getComputedStyle(k).color } : null; });
+    const kindOf = (id) => p.$eval('.gf-item[data-chat="' + id + '"]', (r) => { const k = r.querySelector(".gf-kind"); return k ? { cls: k.className, tip: k.dataset.tip, svg: !!k.querySelector("svg"), last: [...r.children].filter((c) => getComputedStyle(c).display !== "none").pop() === k, color: getComputedStyle(k).color } : null; });
     const gh = await kindOf("c1");
     assert.match(gh.cls, /gf-kind-github/); assert.equal(gh.tip, "ana/shop · No pull request"); // (the pull request status icon in its place, 2026-12-11) assert.ok(gh.svg); assert.ok(gh.last, "at the row's right end");
     assert.notEqual(gh.color, "rgb(0, 0, 0)");
@@ -76,7 +76,7 @@ test("RK2 browser: GitHub rows show their pull request status icon, folder and n
     assert.equal(fo, null, "folder chats show no icon (owner, 2026-12-11)");
     assert.equal(await kindOf("c3"), null, "no-folder chat: no icon");
     // (The icon hides on hover, so the row's tooltip names the repository or folder.)
-    const rowTip = (id) => p.getAttribute('.gf-item[data-chat="' + id + '"]', "title");
+    const rowTip = (id) => p.getAttribute('.gf-item[data-chat="' + id + '"]', "data-tip");
     assert.equal(await rowTip("c1"), "Fix the cart · ana/shop");
     assert.equal(await rowTip("c2"), "Tidy my notes · notes");
     assert.equal(await rowTip("c6"), "Scratch chat");

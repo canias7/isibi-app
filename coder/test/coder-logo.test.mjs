@@ -81,7 +81,7 @@ async function openPage(browser, { reduced = false, chatHeld = null } = {}) {
 test("TW1 (2026-11-14) Coder's tab on the left shows the typewriter, not the 💻 emoji: drawn into the tab by app.js, as Gloopy's figure is; no teal circle behind it; the page loads the logo's style, and its script before coder.js and app.js", () => {
   const html = read("public/index.html"), app = read("public/app.js"), css = read("public/app.css");
   assert.doesNotMatch(html, /&#x1F4BB;|💻/, "no laptop emoji");
-  assert.match(html, /<button type="button" class="gf-tab" data-agent="coder" title="Coder" aria-label="Coder"><span class="gf-av gf-av-coder" id="gfTabCoder" aria-hidden="true"><\/span><\/button>/);
+  assert.match(html, /<button type="button" class="gf-tab" data-agent="coder" data-tip="Coder" aria-label="Coder"><span class="gf-av gf-av-coder" id="gfTabCoder" aria-hidden="true"><\/span><\/button>/);
   assert.match(app, /\$\('gfTabGloopy'\)\.innerHTML = window\.gloopyHTML\(34\);\n[^\n]*\n\s+if \(window\.coderLogoHTML\) \$\('gfTabCoder'\)\.innerHTML = window\.coderLogoHTML\(34\);/);
   assert.match(css, /\.gf-av-coder \{ border-radius: 0; overflow: visible; \}/);
   assert.doesNotMatch(css, /\.gf-av-coder \{[^}]*background/, "no circle behind it");

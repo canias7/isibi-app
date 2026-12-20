@@ -206,7 +206,7 @@ async function site(browser, { hold = false, seed = "" } = {}) {
   await p.waitForSelector("#cdNlForm");
   await p.click("#cdNlOpenFolder");
   await p.waitForSelector("#cdTrustWrap"); await p.click("#cdTrustYes");
-  await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "my-app"));
+  await p.waitForFunction(() => ((document.querySelector("#cdNlOpenFolder.is-on") || { dataset: {} }).dataset.tip || "").endsWith("/" + "my-app"));
   await p.fill("#cdNlIn", "The login page sends people back to / instead of where they were. Fix it.");
   await p.press("#cdNlIn", "Enter");
   return { p, errors };

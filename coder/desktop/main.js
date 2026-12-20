@@ -135,6 +135,10 @@ function createWindow(at) {
     if (coderState === "open" && !runHidden) { w.show(); try { page.webContents.focus(); } catch { /* gone */ } coderMoved(); }
   });
   bar.webContents.loadFile(path.join(__dirname, "coder-bar.html"));
+  // (No ring on – when the window comes back: the bar lets go of a focus no Tab gave it, coder-bar.js; a Tab in the page just
+  //  before still may reach it. And a window that comes to the front gives the page the keyboard, not the bar. 2026-12-20.)
+  page.webContents.on("before-input-event", (_e, i) => { if (i.type === "keyDown" && i.key === "Tab") w.lastTab = Date.now(); });
+  w.on("focus", () => setTimeout(() => { try { if (!w.isDestroyed() && bar.webContents.isFocused() && !(Date.now() - (w.lastTab || 0) < 1000)) page.webContents.focus(); } catch { /* gone */ } }, 0));
   // CLOSING: ✕ on the bar, the menu's Close, or the system: Coder stops (coderClose). Quitting: the window just closes.
   w.on("close", (e) => {
     coderSave();
@@ -242,6 +246,8 @@ const fromBar = (e) => !!win && !win.isDestroyed() && e.sender === win.coderBar.
 ipcMain.on("coderbar:min", (e) => { if (fromBar(e)) coderMinimize(); });
 ipcMain.on("coderbar:max", (e) => { if (!fromBar(e)) return; if (win.isMaximized()) win.unmaximize(); else win.maximize(); });
 ipcMain.on("coderbar:close", (e) => { if (fromBar(e)) coderClose(); });
+ipcMain.on("coderbar:tabbed", (e) => { e.returnValue = fromBar(e) && Date.now() - (win.lastTab || 0) < 1000; });
+ipcMain.on("coderbar:away", (e) => { if (fromBar(e) && coderState === "open") { try { win.webContents.focus(); } catch { /* gone */ } } });
 
 function buildMenu() {
   const mac = process.platform === "darwin";

@@ -9,6 +9,69 @@
   // frame never gets the desktop app's bridge (preload.js), so the pane uses the window's own, without what only the window
   // does once (wakes, scheduled runs, Remote Control, updates, the security key) and with the Browser pane placed where the
   // frame is. Only at /pane, only inside a page of the same address.
+  // THE PAGE'S OWN LABELS, NEVER THE SYSTEM'S (owner-approved fix, 2026-12-20, found live: hovering the 5% context circle showed
+  // a black system label "Context window"). No `title` on the page's buttons and controls: the words go in `data-tip`, and
+  // the page shows them in a small label of its own (light, or dark with the dark theme) after a short wait on hover. An icon
+  // with no words of its own gets them as its aria-label too; where the words are already on the button, in full, no label
+  // shows. setTip(el, words) sets one; anything that still sets a `title` (other files, the browser's own) is turned into the
+  // same, as it appears. Frames keep their title (it names the frame), and SVG is left alone.
+  const TIP_WAIT = 450;
+  const setTip = (() => {
+    const none = (el) => el;
+    if (typeof document === 'undefined' || !document.addEventListener) return none;
+    const HTML = 'http://www.w3.org/1999/xhtml';
+    const KEEP = /^(IFRAME|FRAME|OBJECT|EMBED|LINK|STYLE|META|ABBR|HTML|BODY)$/;
+    const words = (el) => String(el.textContent || '').replace(/\s+/g, ' ').trim();
+    const set = (el, t) => {
+      if (!el || el.nodeType !== 1) return el;
+      t = String(t == null ? '' : t).trim();
+      if (el.hasAttribute('title')) el.removeAttribute('title');
+      if (!t) { el.removeAttribute('data-tip'); return el; }
+      if (el.getAttribute('data-tip') !== t) el.setAttribute('data-tip', t);
+      if (!el.hasAttribute('aria-label') && !el.hasAttribute('aria-labelledby') && !/[\p{L}\p{N}]/u.test(words(el))) el.setAttribute('aria-label', t);
+      return el;
+    };
+    const fix = (el) => { if (el.nodeType === 1 && el.namespaceURI === HTML && !KEEP.test(el.tagName) && el.hasAttribute('title')) set(el, el.getAttribute('title')); };
+    const sweep = (root) => { fix(root); if (root.querySelectorAll) root.querySelectorAll('[title]').forEach(fix); };
+    if (typeof MutationObserver !== 'undefined') {
+      const start = () => {
+        sweep(document.documentElement);
+        new MutationObserver((list) => { for (const m of list) { if (m.type === 'attributes') fix(m.target); else m.addedNodes.forEach((n) => { if (n.nodeType === 1) sweep(n); }); } })
+          .observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] });
+      };
+      if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
+    }
+    // The label: one for the page, placed under the control (above it when there's no room), inside the window.
+    let box = null, on = null, timer = 0;
+    const hide = () => { clearTimeout(timer); timer = 0; on = null; if (box) box.classList.remove('show'); };
+    const show = (el) => {
+      if (!el.isConnected || !el.matches(':hover')) return;
+      const t = el.getAttribute('data-tip') || '';
+      // (The words are already there, in full: no label.)
+      if (!t || (t === words(el) && el.scrollWidth <= el.clientWidth + 1)) return;
+      if (!box) { box = document.createElement('div'); box.className = 'cd-tipbox'; box.setAttribute('role', 'tooltip'); box.setAttribute('aria-hidden', 'true'); }
+      // (On the body, outside the app's box: showing it redraws nothing in the app.)
+      if (box.parentNode !== document.body) document.body.appendChild(box);
+      box.textContent = t;
+      box.classList.add('show');
+      const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, G = 6;
+      let x = r.left + r.width / 2 - b.width / 2, y = r.bottom + G;
+      if (y + b.height > H - G) y = r.top - G - b.height;
+      x = Math.max(G, Math.min(x, W - G - b.width)); y = Math.max(G, y);
+      box.style.left = Math.round(x) + 'px'; box.style.top = Math.round(y) + 'px';
+    };
+    document.addEventListener('mouseover', (e) => {
+      const el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+      if (el === on) return;
+      hide();
+      if (!el) return;
+      on = el; timer = setTimeout(() => show(el), TIP_WAIT);
+    }, true);
+    for (const ev of ['mousedown', 'keydown', 'wheel', 'scroll', 'blur']) (ev === 'blur' ? window : document).addEventListener(ev, hide, true);
+    document.addEventListener('mouseleave', hide);
+    window.CoderTip = set;
+    return set;
+  })();
   const PANE = (() => { try { return typeof window !== 'undefined' && location.pathname === '/pane' && window.parent !== window && window.parent.location.origin === location.origin; } catch (e) { return false; } })();
   if (PANE) {
     document.documentElement.classList.add('gf-pane');
@@ -32,8 +95,8 @@
     const t = typeof document !== 'undefined' && document.querySelector('.gf-tab[data-agent="gloopy"]');
     if (!t) return;
     t.classList.toggle('needs-you', !!on);
-    t.title = on ? 'Gloopy agent · needs you' : 'Gloopy agent';
-    t.setAttribute('aria-label', t.title);
+    const name = on ? 'Gloopy agent · needs you' : 'Gloopy agent';
+    t.setAttribute('aria-label', name); setTip(t, name);
   }
   // EACH SIDEBAR PANEL ITS OWN PAGE (the owner, 2026-11-29): Tools, Permission rules, Settings, Connectors, Notifications,
   // Plugins, Skills and the other lists open as a full page in the main area, where the chat is, the sidebar still
@@ -1151,12 +1214,12 @@
       const have = types.filter((t) => all.some((p) => p.type === t.id));
       body.innerHTML = '<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
         '<div class="cd-pg-tools">' + (have.length ? '<div class="cd-pg-filter" role="group" aria-label="Show pages of one type"><button type="button" class="cd-pg-chip' + (filter ? '' : ' is-on') + '" data-pg-type="" aria-pressed="' + !filter + '">All</button>' + have.map((t) => '<button type="button" class="cd-pg-chip' + (filter === t.id ? ' is-on' : '') + '" data-pg-type="' + esc(t.id) + '" aria-pressed="' + (filter === t.id) + '">' + esc(t.name) + '</button>').join('') + '</div>' : '<span></span>') +
-        '<span class="cd-pg-acts">' + (all.length ? '<label class="cd-pg-sort">Sort by <select id="cdPgSort" aria-label="Sort pages by">' + SORTS.map((x) => '<option value="' + x[0] + '"' + (sortBy === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' : '') + (all.length ? '<button type="button" class="cd-list-btn cd-pg-pause" id="cdPgPauseAll" aria-pressed="' + pausedAll + '" title="' + (pausedAll ? 'Coder replies to comments sent to it again' : 'Coder stops replying to comments on every page until your next message') + '">' + (pausedAll ? 'Resume all' : 'Pause all') + '</button>' : '') +
+        '<span class="cd-pg-acts">' + (all.length ? '<label class="cd-pg-sort">Sort by <select id="cdPgSort" aria-label="Sort pages by">' + SORTS.map((x) => '<option value="' + x[0] + '"' + (sortBy === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' : '') + (all.length ? '<button type="button" class="cd-list-btn cd-pg-pause" id="cdPgPauseAll" aria-pressed="' + pausedAll + '" data-tip="' + (pausedAll ? 'Coder replies to comments sent to it again' : 'Coder stops replying to comments on every page until your next message') + '">' + (pausedAll ? 'Resume all' : 'Pause all') + '</button>' : '') +
         (types.length ? '<button type="button" class="cd-list-btn cd-pg-new" id="cdPgNew" aria-expanded="' + picking + '">New from template</button>' : '') + '</span></div>' +
         (pausedAll ? '<p class="cd-pg-paused">Replies to comments are paused on every page. They start again after you send your next message.</p>' : '') +
         (picking ? '<div class="cd-pg-templates" role="list" aria-label="Templates">' + types.map((t) => '<button type="button" class="cd-pg-tpl" role="listitem" data-pg-new="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><span>' + esc(t.description) + '</span></button>').join('') + '</div>' : '') +
         (pages.length ? '<div class="cd-pgc-grid">' + pages.map((p) => { const ok = pageLinkOk(p.link); return '<div class="cd-pgc' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"' + (ok ? ' data-pg-win="' + esc(p.link) + '" data-pg-title="' + esc(p.title) + '"' : ' data-pg-open="' + esc(p.id) + '"') + '>' + prevHtml(p.link) +
-          '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" title="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (p.repliesPaused || pausedAll ? ' · Replies paused' : '') + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
+          '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" data-tip="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (p.repliesPaused || pausedAll ? ' · Replies paused' : '') + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
           menuHtml(p.id, (ok ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open in new tab</a>' : '') +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
@@ -1408,12 +1471,12 @@
     const ctHTML = () => {
       if (ct === null) return '';
       const groups = chatTimerGroups(ct, S.projects, Date.now());
-      const row = (r) => '<div class="cd-lsc-cr' + (r.paused ? ' is-paused' : '') + '" data-lsc-ct-row="' + esc(r.key) + '"><div class="cd-lsc-cr-main"><span class="cd-lsc-cr-kind">' + esc(r.kind) + '</span><span class="cd-lsc-cr-text" title="' + esc(r.text) + '">' + esc(r.text) + '</span><span class="cd-lsc-cr-when">' + esc(r.when) + '</span>' +
+      const row = (r) => '<div class="cd-lsc-cr' + (r.paused ? ' is-paused' : '') + '" data-lsc-ct-row="' + esc(r.key) + '"><div class="cd-lsc-cr-main"><span class="cd-lsc-cr-kind">' + esc(r.kind) + '</span><span class="cd-lsc-cr-text" data-tip="' + esc(r.text) + '">' + esc(r.text) + '</span><span class="cd-lsc-cr-when">' + esc(r.when) + '</span>' +
         (ctAsk === r.key ? '<div class="cd-bgp-note">Stop this?<button type="button" class="cd-bgp-link" data-lsc-ct-yes="' + esc(r.key) + '"' + (ctBusy ? ' disabled' : '') + '>Yes</button><button type="button" class="cd-bgp-link" data-lsc-ct-no>No</button></div>' : '') + '</div>' +
-        (ctAsk === r.key || !r.stop ? '' : '<button type="button" class="cd-bgp-stop" data-lsc-ct-stop="' + esc(r.key) + '" aria-label="Stop" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
+        (ctAsk === r.key || !r.stop ? '' : '<button type="button" class="cd-bgp-stop" data-lsc-ct-stop="' + esc(r.key) + '" aria-label="Stop" data-tip="Stop"><span aria-hidden="true"></span></button>') + '</div>';
       return '<div class="cd-lsc-chats" id="cdLscChats"><h3 class="cd-lsc-chats-h">From your chats</h3><p class="cd-lsc-chats-sub">Timers and watched pages a chat set up while it worked. Stop one here or in its chat.</p>' +
         (ctErr ? '<p class="cd-list-err" role="alert">' + esc(ctErr) + '</p>' : '') +
-        (groups.length ? groups.map((g) => '<div class="cd-lsc-chat"><button type="button" class="cd-lsc-chatname" data-lsc-ct-chat="' + esc(g.id) + '" title="Open this chat">' + esc(g.title) + ' <i aria-hidden="true">›</i></button>' + g.rows.map(row).join('') + '</div>').join('') : '<div class="cd-lsc-empty">Nothing scheduled from your chats</div>') + '</div>';
+        (groups.length ? groups.map((g) => '<div class="cd-lsc-chat"><button type="button" class="cd-lsc-chatname" data-lsc-ct-chat="' + esc(g.id) + '" data-tip="Open this chat">' + esc(g.title) + ' <i aria-hidden="true">›</i></button>' + g.rows.map(row).join('') + '</div>').join('') : '<div class="cd-lsc-empty">Nothing scheduled from your chats</div>') + '</div>';
     };
     const loadCt = async () => { const r = await call('/chat-timers').catch(() => null); if (r && r.status === 200 && r.data && Array.isArray(r.data.chats)) ct = r.data.chats; else if (ct === null) ct = []; if (body.isConnected) paint(); };
     // (Stop does what the chat's own Stop did: cancel the timed prompt, end the loop's wake-up, end the goal, pause the page's replies.)
@@ -1435,13 +1498,13 @@
     // ("INCLUDE COMPLETED" (2026-12-15; the reference app: "If a local one-time task that has already run isn't on the Scheduled
     // tasks page, click the sort icon above the list and select Include completed"): off, a one-time task that ran is left out.)
     const shown = () => (lscDoneOn() ? tasks : tasks.filter((t) => !t.completed));
-    const sortBar = () => '<div class="cd-lsc-bar"><button type="button" class="cd-lsc-sort' + (sortOpen ? ' is-open' : '') + '" data-lsc-sort aria-label="Sort and filter" aria-haspopup="true" aria-expanded="' + sortOpen + '" title="Sort and filter"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>' +
+    const sortBar = () => '<div class="cd-lsc-bar"><button type="button" class="cd-lsc-sort' + (sortOpen ? ' is-open' : '') + '" data-lsc-sort aria-label="Sort and filter" aria-haspopup="true" aria-expanded="' + sortOpen + '" data-tip="Sort and filter"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>' +
       (sortOpen ? '<div class="cd-lsc-menu" role="group" aria-label="Filter"><label class="cd-lsc-mi"><input type="checkbox" class="cd-switch" role="switch" id="cdLscDone"' + (lscDoneOn() ? ' checked' : '') + '> Include completed</label></div>' : '') + '</div>';
     const chosen = () => shown().find((t) => t.name === sel) || null;
     const loadFolders = async () => { try { folders = (await DESKTOP_LOCAL.recent() || []).filter((f) => f && f.trusted); } catch (er) { folders = []; } };
     const card = (t) => '<button type="button" class="cd-sc-card' + (t.name === sel ? ' is-sel' : '') + (t.enabled ? '' : ' is-off') + '" data-lsc-pick="' + esc(t.name) + '"><b>' + esc(t.name) + '</b><span class="cd-sc-when">' + esc(lscWhen(t.schedule)) + '</span>' + (lscDelay(t) ? '<span class="cd-sc-when cd-sc-delay">' + esc(lscDelay(t)) + '</span>' : '') + '<span class="cd-sc-meta"><span>' + esc(t.enabled ? (t.running ? 'Running' : t.nextRunAt ? scIn(lscNext(t)) : 'No next run') : t.completed ? 'Completed' : 'Paused') + '</span></span></button>';
     const histRow = (h, now) => now === true ? '<div class="cd-sc-run is-now"><span class="cd-sc-nowdot" aria-hidden="true"></span><span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">Running now</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>'
-      : '<div class="cd-sc-run' + (Array.isArray(h.skippedAsks) && h.skippedAsks.length ? ' has-skips' : '') + '"' + (h.why ? ' title="' + esc(h.why) + '"' : '') + '>' + (h.status === 'needs' ? '<span class="cd-sc-skip" aria-label="Needs your answer">?</span>' : scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok')) + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : h.status === 'needs' ? (h.why || 'Needs your answer') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + (Array.isArray(h.skippedAsks) && h.skippedAsks.length ? '<div class="cd-sc-skips"><b>' + esc(SCHED_SKIPPED_HEAD) + '</b><ul>' + h.skippedAsks.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '') + '</div>';
+      : '<div class="cd-sc-run' + (Array.isArray(h.skippedAsks) && h.skippedAsks.length ? ' has-skips' : '') + '"' + (h.why ? ' data-tip="' + esc(h.why) + '"' : '') + '>' + (h.status === 'needs' ? '<span class="cd-sc-skip" aria-label="Needs your answer">?</span>' : scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok')) + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : h.status === 'needs' ? (h.why || 'Needs your answer') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + (Array.isArray(h.skippedAsks) && h.skippedAsks.length ? '<div class="cd-sc-skips"><b>' + esc(SCHED_SKIPPED_HEAD) + '</b><ul>' + h.skippedAsks.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '') + '</div>';
     // (The cloud tasks' layout: a heading row with Edit, Delete, Run now and Active; its next run; History beside the details.)
     const lscFolderName = (f) => String(f || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(f || '');
     const sec = (h, inner) => '<div class="cd-sc-sec"><h4 class="cd-sc-h4">' + esc(h) + '</h4>' + inner + '</div>';
@@ -1486,7 +1549,7 @@
       (s.kind !== 'manual' && s.kind !== 'github' ? '<span class="cd-sc-hint" id="cdLscDelayHint">A run starts a few minutes after its time, always by the same amount for a task; the task’s page shows when.</span>' : '') +
       (s.kind === 'custom' ? '<span class="cd-sc-hint">In your local time. Days and months as numbers; Sunday is 0. At most once an hour.</span>' : '') +
       (f.err ? '<p class="cd-list-err" role="alert">' + esc(f.err) + '</p>' : '') +
-      '<div class="cd-sc-foot cd-sc-end"><button type="button" class="cd-list-btn" data-lsc-fx>Cancel</button><button type="button" class="cd-sc-new" data-lsc-fgo' + (f.busy ? ' disabled' : '') + (!f.folder || !String(f.prompt).trim() || (!ed && !String(f.name).trim()) ? ' title="Needs a name, instructions and a folder"' : '') + '>' + (ed ? 'Save' : 'Create') + '</button></div></div></div>'; };
+      '<div class="cd-sc-foot cd-sc-end"><button type="button" class="cd-list-btn" data-lsc-fx>Cancel</button><button type="button" class="cd-sc-new" data-lsc-fgo' + (f.busy ? ' disabled' : '') + (!f.folder || !String(f.prompt).trim() || (!ed && !String(f.name).trim()) ? ' data-tip="Needs a name, instructions and a folder"' : '') + '>' + (ed ? 'Save' : 'Create') + '</button></div></div></div>'; };
     const keepForm = () => {
       if (!form) return;
       const v = (id) => { const el = body.querySelector('#' + id); return el ? el.value : undefined; };
@@ -1810,7 +1873,7 @@
     if (!localBr) { if (BB && BB.isConnected) BB.remove(); return; }
     if (!BB) {
       BB = document.createElement('button');
-      BB.type = 'button'; BB.className = 'cd-bb'; BB.setAttribute('aria-label', 'Coder’s browser'); BB.title = 'Browser (' + (/Mac/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl') + '+Shift+B)';
+      BB.type = 'button'; BB.className = 'cd-bb'; BB.setAttribute('aria-label', 'Coder’s browser'); setTip(BB, 'Browser (' + (/Mac/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl') + '+Shift+B)');
       BB.innerHTML = '<span class="cd-bb-c">' + SIDE_ICON.globe.replace('width="18" height="18"', 'width="26" height="26"').replace('stroke-width="2"', 'stroke-width="1.6"') + '<i class="cd-bb-dot"></i></span><span class="cd-bb-t">Browser</span>';
       let at = null;
       const keep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
@@ -2548,9 +2611,9 @@
       return ms || '<p class="cd-mem-none">' + (st.q ? 'No memory matches.' : 'No memories yet in ' + esc(folderName(folder)) + '.') + '</p>';
     };
     const memCount = (n) => (n ? n + (n === 1 ? ' memory' : ' memories') : 'No memories yet');
-    const folderMenu = () => !DESKTOP_LOCAL ? '' : '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"' + (folder ? ' title="' + esc(folder) + '"' : '') + '><span>Folder</span> <b>' + esc(folder ? folderName(folder) : 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
+    const folderMenu = () => !DESKTOP_LOCAL ? '' : '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"' + (folder ? ' data-tip="' + esc(folder) + '"' : '') + '><span>Folder</span> <b>' + esc(folder ? folderName(folder) : 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
       (st.menu ? '<div class="cd-mem-menu" role="listbox">' +
-        (folders.length ? '<div class="cd-mem-group">On this computer</div>' + folders.map((x) => '<button type="button" role="option" data-folder="' + esc(x) + '" title="' + esc(x) + '"' + (x === folder ? ' aria-selected="true"' : '') + '><b>' + esc(folderName(x)) + '</b><span>' + esc(('\n' + x) in counts ? memCount(counts['\n' + x]) : x) + '</span></button>').join('')
+        (folders.length ? '<div class="cd-mem-group">On this computer</div>' + folders.map((x) => '<button type="button" role="option" data-folder="' + esc(x) + '" data-tip="' + esc(x) + '"' + (x === folder ? ' aria-selected="true"' : '') + '><b>' + esc(folderName(x)) + '</b><span>' + esc(('\n' + x) in counts ? memCount(counts['\n' + x]) : x) + '</span></button>').join('')
           : '<p class="cd-mem-none">No folders yet. Start a chat in a folder on this computer; your personal instructions and rules work without one.</p>') + '</div>' : '') + '</div>';
     // ── the right pane: title, one info line, the text as it is ──
     const homeAt = (rest) => '<code>~/.coder/' + esc(rest) + '</code>';
@@ -2662,7 +2725,7 @@
       const sw = (on, dis, label) => '<input type="checkbox" class="cd-switch" role="switch" id="cdMemAuto" aria-label="' + esc(label) + '"' + (on ? ' checked' : '') + (dis ? ' disabled' : '') + '>';
       if (!DESKTOP_LOCAL) return '<div class="cd-mem-bar"><b>Auto memory</b>' + sw(false, true, 'Auto memory') + '<span class="cd-mem-bar-why">Open the desktop app to change this.</span></div>';
       const fx = folder ? forcedBy['\n' + folder] : null, label = folder ? 'Auto memory for ' + folderName(folder) : 'Auto memory';
-      return '<div class="cd-mem-bar"><b title="' + esc(folder || '') + '">' + esc(label) + '</b>' + sw(folder && memOn(folder), !folder || !!fx, label) +
+      return '<div class="cd-mem-bar"><b data-tip="' + esc(folder || '') + '">' + esc(label) + '</b>' + sw(folder && memOn(folder), !folder || !!fx, label) +
         (fx ? '<span class="cd-mem-bar-why">' + esc(fx.why) + '</span>' : !folder ? '<span class="cd-mem-bar-why">Pick a folder above.</span>' : '') +
         '<button type="button" class="cd-mem-bar-all" id="cdMemAll">All folders…</button></div>';
     };
@@ -2682,7 +2745,7 @@
         const n = free.filter((f) => !localAutoMemOff(f)).length;
         const all = free.length ? (n === free.length ? 'on' : n === 0 ? 'off' : 'mixed') : (devGet(AUTOMEM_DEFAULT_KEY) === 'off' ? 'off' : 'on');
         const row = (f) => { const fx = forcedBy['\n' + f], c = counts['\n' + f];
-          return '<label class="cd-am-row"><span class="cd-am-t"><b>' + esc(folderName(f)) + '</b><small title="' + esc(f) + '">' + esc(where(f)) + (typeof c === 'number' ? ' · ' + esc(memCount(c)) : '') + '</small>' + (fx ? '<small class="cd-am-why">' + esc(fx.why) + '</small>' : '') + '</span>' +
+          return '<label class="cd-am-row"><span class="cd-am-t"><b>' + esc(folderName(f)) + '</b><small data-tip="' + esc(f) + '">' + esc(where(f)) + (typeof c === 'number' ? ' · ' + esc(memCount(c)) : '') + '</small>' + (fx ? '<small class="cd-am-why">' + esc(fx.why) + '</small>' : '') + '</span>' +
             '<input type="checkbox" class="cd-switch" role="switch" data-am="' + esc(f) + '" aria-label="' + esc('Auto memory for ' + folderName(f)) + '"' + (memOn(f) ? ' checked' : '') + (fx ? ' disabled' : '') + '></label>'; };
         win.innerHTML = '<div class="cd-sure-title">Auto memory</div><div class="cd-sure-text">What Coder remembers about each folder on this computer. A folder you add later follows All folders.</div>' +
           '<div class="cd-am-list"><label class="cd-am-row cd-am-all"><span class="cd-am-t"><b>All folders</b>' + (all === 'mixed' ? '<small class="cd-am-mixed">Mixed</small>' : '') + '</span>' +
@@ -2805,10 +2868,10 @@
     document.addEventListener('keydown', key);
     const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
     const match = (x) => !st.q || (x.name + ' ' + x.url).toLowerCase().includes(st.q.toLowerCase());
-    const statusCell = (c) => c.status !== 'disabled' && cxHiddenBy(c) ? '<span class="cx-pill" title="A connector on this computer points at the same address">Hidden: using the one on this computer</span>'
+    const statusCell = (c) => c.status !== 'disabled' && cxHiddenBy(c) ? '<span class="cx-pill" data-tip="A connector on this computer points at the same address">Hidden: using the one on this computer</span>'
       : c.status === 'disabled' ? '<span class="cx-pill">Off</span>'
-      : c.status === 'ok' ? '<span class="cx-ok" title="Connected">' + CX_ICON.ok + '</span>' + (c.changes ? '<span class="cx-pill cx-pill-warn" title="Its tools changed since you last looked">Tools changed</span>' : '')
-      : '<span class="cx-warn" title="' + esc(c.status === 'auth' ? 'Needs sign-in' : (c.error || 'Not working')) + '">' + CX_ICON.warn + '</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
+      : c.status === 'ok' ? '<span class="cx-ok" data-tip="Connected">' + CX_ICON.ok + '</span>' + (c.changes ? '<span class="cx-pill cx-pill-warn" data-tip="Its tools changed since you last looked">Tools changed</span>' : '')
+      : '<span class="cx-warn" data-tip="' + esc(c.status === 'auth' ? 'Needs sign-in' : (c.error || 'Not working')) + '">' + CX_ICON.warn + '</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
     // ONE CONNECTOR, TWO PLACES (2026-12-11, the reference app: a server added locally "takes precedence over a web connector
     // that points at the same URL", which /mcp lists as hidden): a web connector at the same URL as one on this computer that
     // is on is hidden; turning the computer's off uses the web one again. Same rule as container/mcp-endpoint.mjs urlKey.
@@ -2819,9 +2882,9 @@
       const open = '<button type="button" class="cx-btn" data-act="open" data-id="' + esc(c.id) + '">Manage</button>';
       if (c.status !== 'disabled' && cxHiddenBy(c)) return statusCell(c);
       if (c.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + open;
-      if (c.status === 'ok') return (c.changes ? '<span class="cx-pill cx-pill-warn" title="Its tools changed since you last looked">Tools changed</span>' : '<span class="pgx-st pgx-ok">Connected</span>') + open;
+      if (c.status === 'ok') return (c.changes ? '<span class="cx-pill cx-pill-warn" data-tip="Its tools changed since you last looked">Tools changed</span>' : '<span class="pgx-st pgx-ok">Connected</span>') + open;
       if (c.status === 'auth') return '<span class="pgx-st pgx-warn">Needs sign-in</span><button type="button" class="cx-btn cx-btn-dark" data-act="check" data-id="' + esc(c.id) + '">Sign in</button>';
-      return '<span class="pgx-st pgx-warn" title="' + esc(c.error || 'Not working') + '">Not working</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
+      return '<span class="pgx-st pgx-warn" data-tip="' + esc(c.error || 'Not working') + '">Not working</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
     };
     const typeCell = (c) => '<span class="cx-type">Web</span>' + (c.custom ? '<span class="cx-pill">Custom</span>' : '');
     // DISCOVER, ONE CARD PER COMPANY (owner, 2026-12-15: "add the 282. make sure they have their logos ... we have like 3
@@ -2919,13 +2982,13 @@
       const man = '<button type="button" class="cx-btn" data-act="lopen" data-li="' + i + '">Manage</button>';
       // (CONNECTED, BUT ITS TOOLS DIDN'T LOAD, 2026-12-15; the reference app's "Connected · tools fetch failed": said here too,
       // with Reconnect, where it read "Running" with no tools.)
-      if (x.status === 'connected' && x.toolsFailed) return '<span class="pgx-st pgx-warn" title="' + esc(String(x.toolsFailed).slice(0, 600)) + '">Connected, tools didn’t load</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
+      if (x.status === 'connected' && x.toolsFailed) return '<span class="pgx-st pgx-warn" data-tip="' + esc(String(x.toolsFailed).slice(0, 600)) + '">Connected, tools didn’t load</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
       if (x.status === 'connected') return '<span class="pgx-st pgx-ok">' + (x.kind === 'web' ? 'Connected' : 'Running') + '</span>' + man;
       if (x.status === 'needs authentication') return '<span class="pgx-st pgx-warn">Needs sign-in</span><button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>';
       if (x.status === 'pending') return '<span class="pgx-st pgx-off">Waiting for approval</span>' + man;
       if (x.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + man;
       if (x.status === 'connecting') return '<span class="pgx-st pgx-off">Connecting…</span>' + man;
-      return '<span class="pgx-st pgx-warn" title="' + esc(mcpWhyTitle(x.why)) + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
+      return '<span class="pgx-st pgx-warn" data-tip="' + esc(mcpWhyTitle(x.why)) + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
     };
     const lmLoad = async (tries = 0) => {
       // (The page opened at its own address reads the chats and this computer a moment later: looked for again.)
@@ -2971,8 +3034,8 @@
           group(c, 'read', 'Read-only tools', c.tools.filter((t) => t.readOnly)) + group(c, 'write', 'Write/delete tools', c.tools.filter((t) => !t.readOnly))
           : '<p class="cx-desc">No tools yet: ' + (x.status === 'connected' ? (x.toolsFailed ? 'its list of tools could not be read. Use Reconnect to try again.' : 'this server offers none.') : 'connect it to see them.') + '</p>');
     };
-    const permRow = (c, t) => '<div class="cx-tool"><span class="cx-tname">' + esc(cxTitle(t)) + (t.description ? '<span class="cx-info" title="' + esc(t.description) + '">i</span>' : '') + '</span>' +
-      '<span class="cx-perms" role="group" aria-label="' + esc(cxTitle(t)) + '">' + ['allow', 'ask', 'block'].map((p) => '<button type="button" class="' + (t.perm === p ? 'on' : '') + '" data-perm="' + p + '" data-tool="' + esc(t.name) + '" title="' + PERM_WORDS[p] + '" aria-pressed="' + (t.perm === p) + '">' + CX_ICON[p] + '</button>').join('') + '</span></div>';
+    const permRow = (c, t) => '<div class="cx-tool"><span class="cx-tname">' + esc(cxTitle(t)) + (t.description ? '<span class="cx-info" data-tip="' + esc(t.description) + '">i</span>' : '') + '</span>' +
+      '<span class="cx-perms" role="group" aria-label="' + esc(cxTitle(t)) + '">' + ['allow', 'ask', 'block'].map((p) => '<button type="button" class="' + (t.perm === p ? 'on' : '') + '" data-perm="' + p + '" data-tool="' + esc(t.name) + '" data-tip="' + PERM_WORDS[p] + '" aria-pressed="' + (t.perm === p) + '">' + CX_ICON[p] + '</button>').join('') + '</span></div>';
     const group = (c, g, label, tools) => {
       if (!tools.length) return '';
       const all = ['allow', 'ask', 'block'].find((p) => tools.every((t) => t.perm === p));
@@ -4859,11 +4922,11 @@
     if (steps) {
       const time = st === 'running' ? (Number(ms) > 0 ? ' · <span data-hl-at="' + Number(ms) + '">' + hlTime(Date.now() - Number(ms)) + '</span>' : '') : ms ? ' · ' + hlTime(ms) : '';
       const bad = st !== 'running' && st !== 'done' ? '<span class="cd-hl-st' + (st === 'failed' ? ' is-bad' : '') + '">' + esc(st) + '</span>' : '';
-      return '<div class="cd-hl"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(desc) + '</span><span class="cd-hl-m">' + (counts ? ' · ' + counts : '') + time + '</span>' + bad +
+      return '<div class="cd-hl"' + (tip ? ' data-tip="' + esc(tip) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(desc) + '</span><span class="cd-hl-m">' + (counts ? ' · ' + counts : '') + time + '</span>' + bad +
         '<button type="button" class="cd-bgp-link cd-hl-v" data-bg-tr="' + esc(tr) + '">View transcript</button></div>';
     }
     const mark = st === 'done' ? '<span class="cd-hl-ok" aria-label="done">✓</span>' : st === 'running' ? '<span class="cd-hl-st">· running' + (Number(ms) > 0 ? ' <span data-hl-at="' + Number(ms) + '">' + hlTime(Date.now() - Number(ms)) + '</span>' : '') + '</span>' : '<span class="cd-hl-st' + (st === 'failed' ? ' is-bad' : '') + '">' + esc(st) + '</span>';
-    return '<div class="cd-hl"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(desc) + '</span><span class="cd-hl-m">' + (counts ? ' · ' + counts : '') + (st !== 'running' && ms ? ' · ' + hlTime(ms) : '') + '</span>' + mark +
+    return '<div class="cd-hl"' + (tip ? ' data-tip="' + esc(tip) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(desc) + '</span><span class="cd-hl-m">' + (counts ? ' · ' + counts : '') + (st !== 'running' && ms ? ' · ' + hlTime(ms) : '') + '</span>' + mark +
       '<button type="button" class="cd-bgp-link cd-hl-v" data-bg-tr="' + esc(tr) + '">View transcript</button></div>';
   }
   // A FINISHED HELPER (2026-12-11, mockup 39): "◇ Helper <task> · 13s" and View transcript, then a small grey line counting its
@@ -4885,7 +4948,7 @@
     const steps = helperDoneSteps(String(h.id)), k = 'hd' + h.id, open = vOpen(k);
     const ms = Number(h.ms) || 0;
     const bad = st !== 'done' && st !== 'ended' ? '<span class="cd-hl-st' + (st === 'failed' ? ' is-bad' : '') + '">' + esc(st) + '</span>' : '';
-    const head = '<div class="cd-hl"' + (h.model ? ' title="' + esc(h.model + (h.effort ? ' · ' + h.effort : '')) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(h.description || h.name || kind) + '</span><span class="cd-hl-m">' + (ms ? ' · ' + hlTime(ms) : '') + '</span>' + bad +
+    const head = '<div class="cd-hl"' + (h.model ? ' data-tip="' + esc(h.model + (h.effort ? ' · ' + h.effort : '')) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(h.description || h.name || kind) + '</span><span class="cd-hl-m">' + (ms ? ' · ' + hlTime(ms) : '') + '</span>' + bad +
       '<button type="button" class="cd-bgp-link cd-hl-v" data-bg-tr="' + esc(row ? row.id : 'ev:' + h.id) + '">View transcript</button></div>';
     if (!steps.length) return '<div class="cd-hd" data-hd="' + esc(h.id) + '">' + head + '</div>';
     const words = groupWords(steps).line;
@@ -4949,10 +5012,10 @@
     const node = (g, i) => (i ? '<span class="cd-wfc-ln' + (g.s !== 'wait' ? ' is-on' : '') + '" aria-hidden="true"></span>' : '') +
       '<div class="cd-wfc-nd is-' + g.s + '" data-phase="' + esc(g.title) + '"><div class="cd-wfc-nt">' + icon(g.s) + '<span>' + esc(g.title) + '</span></div>' +
       '<div class="cd-wfc-nc">' + g.list.length + ' agent' + (g.list.length === 1 ? '' : 's') + ' · ' + g.fin + '/' + g.list.length + (g.fail ? ' · <span class="is-bad">' + g.fail + ' failed</span>' : '') + '</div>' +
-      (g.list.length ? '<div class="cd-wfc-grid">' + g.list.map((a) => '<span class="cd-wfc-sq is-' + (WF_SQ[a.status] || 'w') + '" title="' + esc(String(a.label || '') + ' · ' + (WF_STATUS[a.status] || a.status || '')) + '"></span>').join('') + '</div>' : '') + '</div>';
+      (g.list.length ? '<div class="cd-wfc-grid">' + g.list.map((a) => '<span class="cd-wfc-sq is-' + (WF_SQ[a.status] || 'w') + '" data-tip="' + esc(String(a.label || '') + ' · ' + (WF_STATUS[a.status] || a.status || '')) + '"></span>').join('') + '</div>' : '') + '</div>';
     return '<div class="cd-wfc" data-wf-card="' + esc(run) + '" data-st="' + esc(st) + '"><div class="cd-wfc-hd">' + icon(st === 'running' ? 'run' : st === 'done' ? 'done' : 'bad') +
       '<div class="cd-wfc-tx"><div class="cd-wfc-tt">' + esc(v.name || v.description || run || 'Workflow') + '</div><div class="cd-wfc-sub">' + sub + '</div></div>' +
-      '<button type="button" class="cd-wfc-chev" data-bg-tr="' + esc('wv:' + run) + '" aria-label="Open the workflow" title="Open the workflow">›</button></div>' +
+      '<button type="button" class="cd-wfc-chev" data-bg-tr="' + esc('wv:' + run) + '" aria-label="Open the workflow" data-tip="Open the workflow">›</button></div>' +
       '<div class="cd-wfc-cv"><div class="cd-wfc-flow">' + nodes.map(node).join('') + '</div></div>' + wfRunningHTML(agents, st, run) + '</div>';
   }
   // ONE AGENT OF A RUNNING WORKFLOW STOPPED FROM ITS CARD (batch 8 WR3, 2026-12-09; the reference app: "stop one running agent
@@ -4961,7 +5024,7 @@
     if (st !== 'running' || !run) return '';
     const live = agents.filter((a) => a && a.status === 'running' && Number(a.n) > 0);
     if (!live.length) return '';
-    return '<div class="cd-wfc-run">' + live.slice(0, 20).map((a) => '<div class="cd-wfc-ra"><span class="cd-wfc-sq is-r" aria-hidden="true"></span><span class="cd-wfc-rl">' + esc(String(a.label || 'agent ' + a.n)) + '</span><button type="button" class="cd-wf-skip cd-wf-stop1" data-wf-stop1="' + esc(run + ':' + a.n) + '" title="Stop this agent; the others go on" aria-label="Stop ' + esc(String(a.label || 'agent ' + a.n)) + '"><span class="cd-wf-sq" aria-hidden="true"></span>Stop</button></div>').join('') + (live.length > 20 ? '<div class="cd-wfc-rmore">+ ' + (live.length - 20) + ' more running</div>' : '') + '</div>';
+    return '<div class="cd-wfc-run">' + live.slice(0, 20).map((a) => '<div class="cd-wfc-ra"><span class="cd-wfc-sq is-r" aria-hidden="true"></span><span class="cd-wfc-rl">' + esc(String(a.label || 'agent ' + a.n)) + '</span><button type="button" class="cd-wf-skip cd-wf-stop1" data-wf-stop1="' + esc(run + ':' + a.n) + '" data-tip="Stop this agent; the others go on" aria-label="Stop ' + esc(String(a.label || 'agent ' + a.n)) + '"><span class="cd-wf-sq" aria-hidden="true"></span>Stop</button></div>').join('') + (live.length > 20 ? '<div class="cd-wfc-rmore">+ ' + (live.length - 20) + ' more running</div>' : '') + '</div>';
   }
   // (The panel's transcript for a line's helper or workflow, from the chat itself: its prompt and its tool calls.)
   function localTranscript(want) {
@@ -4989,7 +5052,7 @@
   const wfTime = (a) => { const ms = a.status === 'running' && a.at ? Date.now() - Number(a.at) : Number(a.ms) || 0; const s = Math.round(ms / 1000); return !ms ? '' : s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
   const WF_STATUS = { running: 'Running', done: 'Done', failed: 'Failed', skipped: 'Skipped', cached: 'Cached', stopped: 'Stopped' };
   // (The two save buttons of a workflow run and what its last save said: the panel's transcript and the run's own block.)
-  const wfSaveButtons = (run) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="project" title="Save to .coder/workflows/ in this project: shared with everyone who clones it">Save as command</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="personal" title="Save to your personal workflows: in every project, visible only to you">Save as personal command</button>' + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
+  const wfSaveButtons = (run) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="project" data-tip="Save to .coder/workflows/ in this project: shared with everyone who clones it">Save as command</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="personal" data-tip="Save to your personal workflows: in every project, visible only to you">Save as personal command</button>' + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
   const wfSaveBarHTML = (run) => '<div class="cd-wf-save cd-bgp-wfbar">' + wfSaveButtons(run) + '</div>';
   async function wfControl(run, what, btn) {
     const id = S.project && S.project.id;
@@ -5012,7 +5075,7 @@
       const all = noColor(ev).split('\n');
       const k = Math.max(0, all.findIndex((l) => l.trim()));
       const rest = all.slice(k + 1).join('\n');
-      return '<div class="cd-monev-head" title="' + esc(desc) + '">' + stepIcon({ monitor: true }) + '<span><b>Monitor event</b> · <span class="cd-monev-caught">' + esc(all[k] || '') + '</span></span></div>' +
+      return '<div class="cd-monev-head" data-tip="' + esc(desc) + '">' + stepIcon({ monitor: true }) + '<span><b>Monitor event</b> · <span class="cd-monev-caught">' + esc(all[k] || '') + '</span></span></div>' +
         (rest.trim() ? '<pre class="cd-monev-lines">' + esc(rest) + '</pre>' : '');
     }).join('');
     return '<div class="cd-monev">' + rows + (Number(m.dropped) > 0 ? '<div class="cd-monev-more">(' + esc(String(m.dropped)) + ' more left out)</div>' : '') +
@@ -5130,8 +5193,8 @@
       : rej ? rejMark(REJ_FILE.test(String(e.tool || '')), rej.ans && rej.ans.comment)
       // (Not run because auto mode's check had no usable answer: dim, not an error, as the reference app shows it; Bash docs pass 8.)
       // (A step not run says why, on hover and in a short line beside it: the frontend audit of 2026-11-24.)
-      : state === 'bad' && r && typeof r.notRun === 'string' && r.notRun ? '<span class="cd-st cd-st-notrun" title="' + esc(notRunWhy(r)) + '">not run</span>' + notRunLine(r)
-      : state === 'bad' ? '<span class="cd-st cd-st-bad"' + (r.ran === false && notRunWhy(r) ? ' title="' + esc(notRunWhy(r)) + '"' : '') + '>✕ ' + (r.timedOut ? 'timed out' : autoBlockOf(r) ? 'blocked' : hookBlockOf(r) ? 'blocked by hook' : r.hookDenied === true ? 'denied by hook' : r.denied === true ? 'refused' : r.ran === false ? 'not run' : e.tool ? 'error' : 'exit ' + esc(r.code)) + '</span>' + (r.ran === false && !r.timedOut && !autoBlockOf(r) && !hookBlockOf(r) && r.hookDenied !== true && r.denied !== true ? notRunLine(r) : '')
+      : state === 'bad' && r && typeof r.notRun === 'string' && r.notRun ? '<span class="cd-st cd-st-notrun" data-tip="' + esc(notRunWhy(r)) + '">not run</span>' + notRunLine(r)
+      : state === 'bad' ? '<span class="cd-st cd-st-bad"' + (r.ran === false && notRunWhy(r) ? ' data-tip="' + esc(notRunWhy(r)) + '"' : '') + '>✕ ' + (r.timedOut ? 'timed out' : autoBlockOf(r) ? 'blocked' : hookBlockOf(r) ? 'blocked by hook' : r.hookDenied === true ? 'denied by hook' : r.denied === true ? 'refused' : r.ran === false ? 'not run' : e.tool ? 'error' : 'exit ' + esc(r.code)) + '</span>' + (r.ran === false && !r.timedOut && !autoBlockOf(r) && !hookBlockOf(r) && r.hookDenied !== true && r.denied !== true ? notRunLine(r) : '')
       : state === 'bg' ? '<span class="cd-st cd-st-bg"><i></i>running</span>'
       : state === 'bgend' ? (/^(exit|ended)/.test(String((S.bgEnded[r.job] || {}).label || '')) ? '<span class="cd-st cd-st-bad">✕ ' + esc(S.bgEnded[r.job].label) + '</span>' : '<span class="cd-st cd-st-stopped">' + esc((S.bgEnded[r.job] || {}).label || 'stopped') + '</span>')
       : state === 'ok' ? '<span class="cd-st cd-st-ok" aria-label="done">✓</span>'
@@ -5144,7 +5207,7 @@
     const desc = !rej && !e.tool && typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : '';
     return '<div class="cd-cmd is-' + state + (rej ? ' is-rej' : '') + (open ? ' is-open' : '') + '">' +
       '<button type="button" class="cd-cmd-row" data-step="' + esc(key) + '"' + (r || lost ? '' : ' disabled') + '>' +
-        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" title="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
+        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" data-tip="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
         sbxOutMark(e) +
         changeCounts(r) + tail +
       '</button>' +
@@ -5152,11 +5215,11 @@
       (!GLOOPY && e.tool === 'browser' && S.project && S.project.where === 'local' && DESKTOP_DESK ? '<button type="button" class="cd-bgmove cd-bw-watch" data-bw-watch="1" data-bw-url="' + esc(watchUrl(e, what)) + '">Watch</button>' : '') +
       // A COMMAND STILL RUNNING: how long it has run and its timeout (the reference app 2.1.23), its last lines (1.0.48), and a way to
       // move it to the background (the reference app's Ctrl+B): Coder goes on, and is told when it ends.
-      (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>') : '') +
+      (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" data-tip="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>') : '') +
       // A HELPER CODER WAITS FOR (2026-12-07; the reference's "Run in background" below a subagent's call, and Ctrl+B): it goes
       // on in the background, Coder goes on, and is told when it ends.
       // (NO "Run in background" ON A SKILL STEP, owner 2026-12-11: that button is only for commands.)
-      (state === 'run' && e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
+      (state === 'run' && e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" data-tip="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
       // A STEP AUTO MODE'S CHECKER BLOCKED: why, under the step, without opening it (like the reference app's).
       stepAutoBlock(r) +
       (e.tool === 'agent' ? helperWtLine(e.id) : '') +
@@ -5287,7 +5350,7 @@
   const PM_OFF = ' autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"';
   function secretField(id, label) {
     return '<span class="cd-secret-pw"><input id="' + id + '" class="cd-secret-in' + (MASKS ? ' is-masked' : '') + '" type="' + (MASKS ? 'text' : 'password') + '" name="gf-private-' + id + '"' + PM_OFF + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' +
-      '<button type="button" class="cd-secret-eye" data-eye="' + id + '" aria-label="Show what you typed" aria-pressed="false" title="Show what you typed">' + ICON.eye + '</button></span>';
+      '<button type="button" class="cd-secret-eye" data-eye="' + id + '" aria-label="Show what you typed" aria-pressed="false" data-tip="Show what you typed">' + ICON.eye + '</button></span>';
   }
   // A PASSWORD MANAGER'S EXPORT (owner, 2026-11-12: "do all 5"; Grok Bot's "Import from CSV…": 1Password, Chrome or
   // Edge, Safari or Apple Passwords, Firefox, Bitwarden, LastPass), read on this device: each row's website, username and
@@ -5591,7 +5654,7 @@
     if (open && e.tool === 'agent') body = helperWtLine(e.id) + (body || '');
     // (An opened page's row has "Watch": the Browser pane opens on that page. Mockup 44d, 2026-12-12.)
     const wu = e.tool === 'browser' && !GLOOPY ? brUrl(e) : '';
-    const watch = wu ? '<button type="button" class="cd-sf-watch" data-br-watch="' + esc(wu) + '" title="Open the Browser pane on this page">Watch</button>' : '';
+    const watch = wu ? '<button type="button" class="cd-sf-watch" data-br-watch="' + esc(wu) + '" data-tip="Open the Browser pane on this page">Watch</button>' : '';
     return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + esc(more) + counts + (failed ? ' <span class="cd-sf-fail">Failed</span>' : '') + (watch ? '' : ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span>') + '</button>' + watch + body + '</div>';
   }
   // THE SUMMARY LINE'S WORDS, short counts and no names (owner, 2026-12-11, as the reference app's "Read 2 files ›"): the steps
@@ -5646,9 +5709,9 @@
       '<div class="cd-sf-row is-running" data-sf-running="1"><div class="cd-sf-rh"><span class="cd-sf-sh">' + esc(label) + '</span> <span class="cd-sf-runw">Running</span></div>' +
       (!e.tool && runCmd ? '<div class="cd-sf-out"><div class="cd-sf-c">$ ' + esc(runCmd) + '</div></div>' : '') + '</div></div>' : '';
     return '<div class="cd-sf-live' + (open ? ' is-open' : '') + '" role="status"><button type="button" class="cd-sf-livetog" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(from) || Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' +
-      (!e.tool && !e.noBg && S.running && !waiting ? '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
+      (!e.tool && !e.noBg && S.running && !waiting ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-tip="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
       // (A helper Coder waits for keeps its Run in background on the one line too, as before the fold: 2026-12-07, AB10.)
-      (e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>' + box;
+      (e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" data-tip="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>' + box;
   }
   function stepFoldHTML(steps, results, kindOf, isBad) {
     const k = 'sf' + String(steps[0][0].id || steps[0][1]), open = vOpen(k);
@@ -5736,7 +5799,7 @@
       if (GLOOPY) return '<div class="cd-todo"><b>Plan</b>' + items.map(todoItemHTML).join('') + '</div>';
       const open = todoOpen(items.length);
       const shown = todoShown(items);
-      return '<div class="cd-todo' + (open ? '' : ' is-shut') + '"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="' + open + '" title="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · ' + items.filter((x) => x && x.status === 'done').length + '/' + items.length + ' done</span></b></button>' + (open ? shown.map(todoItemHTML).join('') + (items.length > shown.length ? '<div class="cd-todo-more">+ ' + (items.length - shown.length) + ' more</div>' : '') : '') + '</div>';
+      return '<div class="cd-todo' + (open ? '' : ' is-shut') + '"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="' + open + '" data-tip="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · ' + items.filter((x) => x && x.status === 'done').length + '/' + items.length + ' done</span></b></button>' + (open ? shown.map(todoItemHTML).join('') + (items.length > shown.length ? '<div class="cd-todo-more">+ ' + (items.length - shown.length) + ' more</div>' : '') : '') + '</div>';
     };
     // (A step's kind for the summary line: a saved sign-in or card, a terminal search or listing, a new file "created".)
     const kindOf = (e) => { const r = results[e.id]; if (e.tool === 'sign_in' && r && r.saved === true) return 'sign_in_saved'; if (e.tool === 'pay' && r && (r.saved === true || /^Filled your saved /.test(String(r.label || '')))) return 'pay_saved'; if (e.tool === 'pay' && ((r && r.receipt === true) || /^(Paid|Not paid)$/.test(String(e.verb || '')))) return 'pay_result'; if (!e.tool && e.monitor !== true && typeof bashSearch === 'function' && bashSearch(e.command)) return 'bash_' + bashSearch(e.command).kind; if (!e.tool && e.monitor === true) return 'monitor_start'; return e.tool || ''; };
@@ -5889,7 +5952,7 @@
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
       let ups = null;
-      if (e.type === 'user' && (ups = userPastes(e.text, e.pastes), true)) out.push('<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" title="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' title="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' title="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" title="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
+      if (e.type === 'user' && (ups = userPastes(e.text, e.pastes), true)) out.push('<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
@@ -6042,7 +6105,7 @@
           until(i, e) + gone(i, e) +
           // EXPIRED, IT CAN STILL BECOME A RULE (Grok Bot's "Always allow next time").
           (!live && ruleOffered && !e.byRule && e.kind !== 'connector' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user') ? (S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time Gloopy goes ahead.</p>' : '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button></div>') : '') +
-          (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" title="' + (e.kind === 'connector' ? 'Set this tool to Always allow, on the Connectors page' : 'Allow steps like this from now on (a rule Gloopy’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
+          (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" data-tip="' + (e.kind === 'connector' ? 'Set this tool to Always allow, on the Connectors page' : 'Allow steps like this from now on (a rule Gloopy’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
       }
       else if (e.type === 'key') {
         // YOUR SECURITY KEY FOR GLOOPY'S BROWSER (2026-11-11; Grok Bot's "Use hardware security keys"): a page there asks to
@@ -6069,7 +6132,7 @@
         const choices = Array.isArray(e.saved) ? e.saved.filter((l) => l && typeof l === 'object').slice(0, 10)
           : e.saved ? (S.logins || []).filter((l) => l.site === e.site).slice(-1) : [];
         const msg = S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '';
-        const take = '<button type="button" class="cd-card-no" data-signin-take="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + ' title="Open Gloopy’s browser and do it yourself there">Take over</button>';
+        const take = '<button type="button" class="cd-card-no" data-signin-take="' + esc(e.id) + '"' + (S.webOK ? '' : ' disabled') + ' data-tip="Open Gloopy’s browser and do it yourself there">Take over</button>';
         if (e.code) out.push('<div class="cd-secret cd-signin"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Enter the code for ' + site + '</b>' + warn +
           (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
           '<p class="cd-secret-p">Type the code ' + site + ' sent you (by text message, email or an app). It goes straight into Gloopy’s browser; Gloopy never sees it.</p>' + until(i, e) + gone(i, e) + filledLine(i, e) +
@@ -6359,8 +6422,8 @@
   };
   function userMetaHTML(e, i, mark) {
     return '<div class="cd-meta cd-meta-u"><span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">✓ ' + esc(relTime(e.at)) + '</span>' +
-      '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" title="Copy">' + META_ICON.copy + '</button>' +
-      (mark ? '<button type="button" class="cd-meta-b" data-rewind-to="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' aria-label="Rewind to here" title="Rewind to before this message">' + META_ICON.rewind + '</button>' : '') + '</div>';
+      '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button>' +
+      (mark ? '<button type="button" class="cd-meta-b" data-rewind-to="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' aria-label="Rewind to here" data-tip="Rewind to before this message">' + META_ICON.rewind + '</button>' : '') + '</div>';
   }
   function turnFiles(events, doneIdx) {
     let from = doneIdx;
@@ -6410,9 +6473,9 @@
     const nums = (a, d) => (a ? '<span class="cd-add">+' + a + '</span>' : '') + (d ? '<span class="cd-del">−' + d + '</span>' : '');
     return '<div class="cd-sf-files"><div class="cd-sf-fhead"><span>' + esc(filesCardWords(files)) + '</span>' +
       // (THE COUNTS OPEN CHANGES, 2026-12-11: on a local chat in the desktop app, +N −M by the header opens the Changes pane.)
-      (deskOk(S.project) && (add || del) ? '<button type="button" class="cd-sf-hnums" data-desk="changes" title="Show all changes">' + nums(add, del) + '</button>' : '') +
-      (undo ? '<button type="button" class="cd-fbox-undo" data-files-undo="' + Number(mark.turn) + '" title="' + (files.length > 1 ? 'Put all ' + files.length + ' files back' : 'Put the file back') + ' as before this message">Undo</button>' : '') + '</div><div class="cd-sf-fbody">' +
-      shown.map((f) => { const k = 'sf:' + i + ':' + f.path, open = !!(S.open && S.open[k]); return '<div class="cd-sf-file' + (open ? ' is-open' : '') + '" role="button" tabindex="0" aria-expanded="' + open + '" data-sf-diff="' + esc(k) + '"><span class="cd-sf-fi">' + ICON.doc + '</span><span class="cd-sf-fn" title="' + esc(f.path) + '">' + esc(base(f.path)) + '</span><span class="cd-sf-fc">' +
+      (deskOk(S.project) && (add || del) ? '<button type="button" class="cd-sf-hnums" data-desk="changes" data-tip="Show all changes">' + nums(add, del) + '</button>' : '') +
+      (undo ? '<button type="button" class="cd-fbox-undo" data-files-undo="' + Number(mark.turn) + '" data-tip="' + (files.length > 1 ? 'Put all ' + files.length + ' files back' : 'Put the file back') + ' as before this message">Undo</button>' : '') + '</div><div class="cd-sf-fbody">' +
+      shown.map((f) => { const k = 'sf:' + i + ':' + f.path, open = !!(S.open && S.open[k]); return '<div class="cd-sf-file' + (open ? ' is-open' : '') + '" role="button" tabindex="0" aria-expanded="' + open + '" data-sf-diff="' + esc(k) + '"><span class="cd-sf-fi">' + ICON.doc + '</span><span class="cd-sf-fn" data-tip="' + esc(f.path) + '">' + esc(base(f.path)) + '</span><span class="cd-sf-fc">' +
         nums(f.kind !== 'delete' ? f.add : 0, f.kind !== 'create' ? f.del : 0) + '</span><span class="cd-sf-chev" aria-hidden="true">⌄</span></div>' + (open ? inlineDiffHTML(f, k, true) : ''); }).join('') +
       (files.length > shown.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') +
       '<div class="cd-sf-ftot">Total <span class="cd-sf-fc">' + (nums(add, del) || '<span class="cd-add">+0</span>') + '</span></div></div></div>';
@@ -6439,9 +6502,9 @@
   function aiMetaHTML(e, i) {
     const k = String(e.at || i), t = (S.rated || {})[k] || '';
     return filesRowsHTML(i) + '<div class="cd-meta cd-meta-a">' +
-      '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" title="Copy">' + META_ICON.copy + '</button>' +
-      '<button type="button" class="cd-meta-b" data-rate="up" data-rate-k="' + esc(k) + '" aria-label="Good answer" aria-pressed="' + (t === 'up') + '" title="Good answer">' + META_ICON.up + '</button>' +
-      '<button type="button" class="cd-meta-b" data-rate="down" data-rate-k="' + esc(k) + '" aria-label="Bad answer" aria-pressed="' + (t === 'down') + '" title="Bad answer">' + META_ICON.down + '</button>' +
+      '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button>' +
+      '<button type="button" class="cd-meta-b" data-rate="up" data-rate-k="' + esc(k) + '" aria-label="Good answer" aria-pressed="' + (t === 'up') + '" data-tip="Good answer">' + META_ICON.up + '</button>' +
+      '<button type="button" class="cd-meta-b" data-rate="down" data-rate-k="' + esc(k) + '" aria-label="Bad answer" aria-pressed="' + (t === 'down') + '" data-tip="Bad answer">' + META_ICON.down + '</button>' +
       '<span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>';
   }
   // (Cloud chats' start-up steps, removed 2026-12-03; only an old chat's "Initialized session" list is still drawn.)
@@ -6516,14 +6579,14 @@
     const list = (Array.isArray(e.findings) ? e.findings : []).slice(0, 32);
     const live = !GLOOPY && findingsLatest(i) && !S.running && S.project && S.project.where === 'local';
     const open = list.filter(findingOpen).length;
-    const head = '<div class="cd-findings-h"><b>' + (list.length ? 'Code review · ' + list.length + ' finding' + (list.length === 1 ? '' : 's') : 'Code review found no issues.') + '</b>' + (e.level ? '<span>' + esc(e.level) + ' effort</span>' : '') + (list.length ? '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" title="Copy">' + META_ICON.copy + '</button>' : '') + '</div>';
+    const head = '<div class="cd-findings-h"><b>' + (list.length ? 'Code review · ' + list.length + ' finding' + (list.length === 1 ? '' : 's') : 'Code review found no issues.') + '</b>' + (e.level ? '<span>' + esc(e.level) + ' effort</span>' : '') + (list.length ? '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button>' : '') + '</div>';
     const items = list.map((f, n) => '<li class="cd-finding' + (f.severity ? ' is-' + esc(f.severity) : '') + (f.outcome ? ' is-done' : '') + '"><details><summary class="cd-finding-top">' +
       (f.severity ? '<span class="cd-sev">' + esc(SEV_WORD[f.severity] || f.severity) + '</span>' : '') +
       '<span class="cd-finding-s">' + esc(f.short_summary || f.summary || '') + '</span>' +
       (f.verdict ? '<span class="cd-cat">' + esc(VERDICT_WORD[f.verdict] || f.verdict) + '</span>' : '') +
       (f.category ? '<span class="cd-cat">' + esc(f.category) + '</span>' : '') +
       (f.outcome ? '<span class="cd-cat cd-outcome">' + esc(String(f.outcome).replace(/_/g, ' ')) + '</span>' : '') + '</summary>' +
-      '<button type="button" class="cd-finding-file" data-finding-file="' + esc(f.file || '') + '" title="Open the file">' + esc(f.file || '') + (f.line ? ':' + esc(String(f.line)) : '') + '</button>' +
+      '<button type="button" class="cd-finding-file" data-finding-file="' + esc(f.file || '') + '" data-tip="Open the file">' + esc(f.file || '') + (f.line ? ':' + esc(String(f.line)) : '') + '</button>' +
       '<p>' + esc(f.summary || '') + '</p><p class="cd-finding-why">' + esc(f.failure_scenario || '') + '</p>' +
       (live && findingOpen(f) ? '<button type="button" class="cd-card-no cd-finding-fix" data-finding-fix="' + i + ':' + n + '">Fix this one</button>' : '') + '</details></li>').join('');
     const acts = live && list.length ? '<div class="cd-findings-a"><button type="button" class="cd-card-no" data-findings-walk="' + i + '">Walk through in changes</button>' + (open ? '<button type="button" class="cd-card-yes" data-findings-apply="' + i + '">Apply fixes</button>' : '') + '</div>' : '';
@@ -6591,11 +6654,11 @@
     // (THE LINK BACK, the owner, 2026-12-14; the desktop reference: "a card labeled with the sending session's title and a link
     // back"): the sender's name opens the sending chat, while that chat is still in the list; plain text once it is gone.)
     const from = !plain && typeof e.chat === 'string' && e.chat && (S.projects || []).some((q) => q.id === e.chat && !q.removing) ? e.chat : '';
-    const nameHTML = from ? '<button type="button" class="cd-peer-n cd-peer-link" data-peer-chat="' + esc(from) + '" title="Open the chat “' + esc(who) + '”">' + esc(who) + '</button>' : '<span class="cd-peer-n">' + esc(who) + '</span>';
+    const nameHTML = from ? '<button type="button" class="cd-peer-n cd-peer-link" data-peer-chat="' + esc(from) + '" data-tip="Open the chat “' + esc(who) + '”">' + esc(who) + '</button>' : '<span class="cd-peer-n">' + esc(who) + '</span>';
     // (THE PERSON'S OWN WORDS under the voice's message, 2026-12-19, desktop voice-logic.js addPersonWords: the voice's words in
     // the bubble, then theirs folded under "Your words, as heard"; Coder itself reads both.)
     const vh = e.kind === 'voice' ? voiceHeardOf(e.text) : { text: String(e.text || ''), heard: '' };
-    return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '">' + nameHTML + '<span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(vh.text) + (vh.heard ? '<details class="cd-peer-heard"><summary>Your words, as heard</summary>' + esc(vh.heard) + '</details>' : '') + '</div>' +
+    return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" data-tip="' + esc(name) + '">' + nameHTML + '<span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(vh.text) + (vh.heard ? '<details class="cd-peer-heard"><summary>Your words, as heard</summary>' + esc(vh.heard) + '</details>' : '') + '</div>' +
       (plain ? '' : '<div class="cd-meta cd-meta-p"><span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>' + (e.kind === 'voice' ? '<span class="cd-peer-av cd-peer-av-voice" aria-hidden="true">' + voiceBadge() + '</span>' : window.coderMarkHTML ? '<span class="cd-peer-av" aria-hidden="true">' + window.coderMarkHTML(30) + '</span>' : '')) + '</div>';
   }
   /** A voice message split into the voice's words and the person's own (the marked block at its end), or no words of theirs. */
@@ -6612,9 +6675,9 @@
     // (REWIND WORKING, OR WAITING FOR CODER'S END: a short grey line, audit I65 and M-b-24.)
     const busy = S.rewinding ? '<div class="cd-rewind-line" role="status">' + (S.rewinding === 'summarize' ? 'Summarizing…' : 'Rewinding…') + '</div>' : S.rewindAfter && S.running ? '<div class="cd-rewind-line" role="status">Rewind opens when Coder finishes</div>' : '';
     // (QUEUED, as the reference app's: grey, labelled "Queued", with ✕ to take it back into the box. The owner's option 3, 2026-12-02.)
-    return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" title="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('') +
+    return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('') +
       // (A LOCAL CHAT'S "!" COMMANDS THAT WAIT FOR THE TURN'S END, 2026-12-05: the same grey line; ✕ takes one back.)
-      (GLOOPY ? [] : localBangsWaiting()).map((q) => '<div class="cd-user cd-queued" data-local-bang><div class="cd-queued-label">' + (S.running ? 'Runs when Coder is done' : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this command back" title="Take it back to the message box">✕</button></div><div class="cd-bubble cd-bubble-shell">' + esc(q.text) + '</div></div>').join('');
+      (GLOOPY ? [] : localBangsWaiting()).map((q) => '<div class="cd-user cd-queued" data-local-bang><div class="cd-queued-label">' + (S.running ? 'Runs when Coder is done' : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this command back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble cd-bubble-shell">' + esc(q.text) + '</div></div>').join('');
   }
   // EVERYTHING QUEUED GOES TO CODER NOW (Ctrl+Enter): its running command moves to the background, or the job stops and what
   // waits goes out next (the Worker's /queue {now}).
@@ -6666,7 +6729,7 @@
         if (url && S.project && S.project.id === pid) draw();
       });
     }
-    return got ? '<button type="button" class="cd-filecard-inline" data-file-view="' + esc(id) + '" data-file-name="' + esc(name) + '" title="Open the preview"><img src="' + esc(got) + '" alt="' + esc(name) + '"></button>' : '';
+    return got ? '<button type="button" class="cd-filecard-inline" data-file-view="' + esc(id) + '" data-file-name="' + esc(name) + '" data-tip="Open the preview"><img src="' + esc(got) + '" alt="' + esc(name) + '"></button>' : '';
   }
   // A PREVIEW OF A FILE (the audit, 2026-11-10): a PDF or a picture Gloopy made, shown over the chat at its signed address
   // (10 minutes), with Download; Escape or × closes it.
@@ -6726,7 +6789,7 @@
       const s = st[sentKey(chat, f.path)] || { wait: true };
       if (s.gone) return row(n, 'File no longer there', '');
       if (s.unknown) return row(n, '', '');
-      if (s.url) return '<div class="cd-sentf-pic"><button type="button" class="cd-sentf-img" data-sent-view="' + esc(f.path) + '" data-sent-name="' + esc(n) + '" title="See it full size"><img src="' + esc(s.url) + '" alt="' + esc(n) + '"></button><small>' + esc(n) + ' · tap to see it full size</small></div>';
+      if (s.url) return '<div class="cd-sentf-pic"><button type="button" class="cd-sentf-img" data-sent-view="' + esc(f.path) + '" data-sent-name="' + esc(n) + '" data-tip="See it full size"><img src="' + esc(s.url) + '" alt="' + esc(n) + '"></button><small>' + esc(n) + ' · tap to see it full size</small></div>';
       if (s.wait && SENT_PIC.test(f.path) && f.display !== 'attach') return '<div class="cd-sentf-pic is-wait"><span class="cd-sentf-ph" aria-hidden="true"></span><small>' + esc(n) + '</small></div>';
       const size = (Number(f.pages) > 0 ? f.pages + (Number(f.pages) === 1 ? ' page' : ' pages') + ' · ' : '') + sizeWords(Number(f.size) || 0);
       return row(n, size, '<button type="button" class="cd-sentf-btn" data-sent-open="' + esc(f.path) + '">Open</button><button type="button" class="cd-sentf-btn" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button>');
@@ -6916,22 +6979,22 @@
     // Take over or Hand back, ⤢ and ✕.)
     const tag = w.control ? ['is-you', 'You are driving'] : w.working || S.running || (w.shot && !w.asleep && !w.off) ? ['is-work', 'Live'] : w.asleep ? ['', 'Asleep'] : ['', 'Closed'];
     return '<div class="cd-web cd-bw-web" id="cdWebPanel">' +
-      '<div class="cd-web-bar cd-bw-title"><span class="cd-bw-name">' + SIDE_ICON.globe + 'Browser</span><span class="cd-web-st ' + tag[0] + '" title="' + esc(st[1]) + '"><i></i>' + tag[1] + '</span>' +
+      '<div class="cd-web-bar cd-bw-title"><span class="cd-bw-name">' + SIDE_ICON.globe + 'Browser</span><span class="cd-web-st ' + tag[0] + '" data-tip="' + esc(st[1]) + '"><i></i>' + tag[1] + '</span>' +
         // ITS HELPERS' OWN TABS (2026-11-10: several browsers at once), while they browse: Gloopy's page, or a helper's.
-        (w.lanes && w.lanes.length && !w.control ? '<span class="cd-web-lanes" role="group" aria-label="Whose tab">' + [{ id: 0, title: '' }, ...w.lanes].map((x) => '<button type="button" class="cd-web-lane" data-web-lane="' + x.id + '" aria-pressed="' + ((w.lane || 0) === x.id ? 'true' : 'false') + '"' + (x.title ? ' title="' + esc(x.title) + '"' : '') + '>' + (x.id ? 'Helper ' + x.id : 'Gloopy') + '</button>').join('') + '</span>' : '') +
+        (w.lanes && w.lanes.length && !w.control ? '<span class="cd-web-lanes" role="group" aria-label="Whose tab">' + [{ id: 0, title: '' }, ...w.lanes].map((x) => '<button type="button" class="cd-web-lane" data-web-lane="' + x.id + '" aria-pressed="' + ((w.lane || 0) === x.id ? 'true' : 'false') + '"' + (x.title ? ' data-tip="' + esc(x.title) + '"' : '') + '>' + (x.id ? 'Helper ' + x.id : 'Gloopy') + '</button>').join('') + '</span>' : '') +
         // THROUGH YOUR COMPUTER (2026-11-11): while its new connections go through the owner's computer.
-        (w.route === 'desktop' && !w.lane ? '<span class="cd-web-route" title="Sites see your computer’s internet connection">Through your computer</span>' : '') +
-        '<span class="cd-web-addr" id="cdWebAddr" title="' + esc(w.url || '') + '">' + esc(w.title || '') + (host ? ' · ' + esc(host) : '') + '</span>' +
+        (w.route === 'desktop' && !w.lane ? '<span class="cd-web-route" data-tip="Sites see your computer’s internet connection">Through your computer</span>' : '') +
+        '<span class="cd-web-addr" id="cdWebAddr" data-tip="' + esc(w.url || '') + '">' + esc(w.title || '') + (host ? ' · ' + esc(host) : '') + '</span>' +
         (w.paused ? '<button type="button" class="cd-web-mini" id="cdWebResume">Refresh</button>' : '') +
         // MARK A PART OF THE PAGE (dots' annotations): drag over it, then say what about it.
         (w.shot && !empty && !w.lane && !S.webTerm ? (w.marking ? '<button type="button" class="cd-web-mini" id="cdWebMarkOff">Cancel marking</button>' : '<button type="button" class="cd-web-mini" id="cdWebMarkOn">Mark a part</button>') : '') +
         '<button type="button" class="cd-web-mini cd-br-take" id="cdWebTopTake"' + (w.none ? ' disabled' : '') + '>' + (w.control ? 'Hand back' : 'Take over') + '</button>' +
-        '<button type="button" class="cd-web-x cd-bw-size" id="cdWebSize" aria-label="' + (GW.big ? 'Restore' : 'Expand') + '" title="' + (GW.big ? 'Restore' : 'Expand') + '">⤢</button>' +
+        '<button type="button" class="cd-web-x cd-bw-size" id="cdWebSize" aria-label="' + (GW.big ? 'Restore' : 'Expand') + '" data-tip="' + (GW.big ? 'Restore' : 'Expand') + '">⤢</button>' +
         '<button type="button" class="cd-web-x" id="cdWebClose" aria-label="Close the browser view">✕</button></div>' +
       // THE WHOLE COMPUTER (owner, 2026-11-12: "yes build all four"; Grok Bot's live view is a real browser with its tabs
       // and address bar, and a terminal): Gloopy's tabs and its terminal, then the address row, as a browser has them.
       (w.lane ? '' : webTabsHTML(w)) +
-      (w.lane || S.webTerm ? '' : w.control ? webNavHTML() : '<div class="cd-web-tools cd-web-nav cd-web-ro"><button type="button" disabled aria-label="Back">‹</button><button type="button" disabled aria-label="Forward">›</button><button type="button" disabled aria-label="Reload">↻</button><span class="cd-web-lock" aria-hidden="true">' + (/^https:/.test(w.url || '') ? ICON.lock.replace('width="26" height="26"', 'width="12" height="12"') : 'ⓘ') + '</span><span class="cd-web-full" id="cdWebFull" title="' + esc(w.url || '') + '">' + esc(w.url || '') + '</span></div>') +
+      (w.lane || S.webTerm ? '' : w.control ? webNavHTML() : '<div class="cd-web-tools cd-web-nav cd-web-ro"><button type="button" disabled aria-label="Back">‹</button><button type="button" disabled aria-label="Forward">›</button><button type="button" disabled aria-label="Reload">↻</button><span class="cd-web-lock" aria-hidden="true">' + (/^https:/.test(w.url || '') ? ICON.lock.replace('width="26" height="26"', 'width="12" height="12"') : 'ⓘ') + '</span><span class="cd-web-full" id="cdWebFull" data-tip="' + esc(w.url || '') + '">' + esc(w.url || '') + '</span></div>') +
       (S.webTerm && !w.lane ? webTermHTML(w) : '<div class="cd-web-screen' + (w.control ? ' is-you' : '') + (w.marking ? ' is-marking' : '') + '" id="cdWebScreen"' + (w.control ? ' tabindex="0" aria-label="Gloopy’s browser: click to use it, type to type into it"' : '') + '>' +
         // WHERE GLOOPY JUST ACTED (the second docs check, 2026-11-10: Grok Bot's preview shows "clicks, typing,
         // navigation"): a mark over the element of its last step, for a while.
@@ -6972,10 +7035,10 @@
     return '<div class="cd-web-tabs" role="tablist" aria-label="Gloopy’s tabs">' + list.map((x) => {
       const on = x.on && !S.webTerm;
       const name = x.title || host(x.url) || 'New tab';
-      return '<span class="cd-web-tabwrap' + (on ? ' is-on' : '') + '"><button type="button" class="cd-web-tab" role="tab" data-web-tab="' + x.id + '" aria-selected="' + (on ? 'true' : 'false') + '" title="' + esc(x.url || name) + '"><i aria-hidden="true">' + esc((host(x.url) || name || '·').slice(0, 1).toUpperCase()) + '</i><span>' + esc(name) + '</span></button>' +
+      return '<span class="cd-web-tabwrap' + (on ? ' is-on' : '') + '"><button type="button" class="cd-web-tab" role="tab" data-web-tab="' + x.id + '" aria-selected="' + (on ? 'true' : 'false') + '" data-tip="' + esc(x.url || name) + '"><i aria-hidden="true">' + esc((host(x.url) || name || '·').slice(0, 1).toUpperCase()) + '</i><span>' + esc(name) + '</span></button>' +
         (w.control && many && x.id ? '<button type="button" class="cd-web-tabx" data-web-tabx="' + x.id + '" aria-label="Close this tab">×</button>' : '') + '</span>';
     }).join('') +
-      (w.control ? '<button type="button" class="cd-web-tabnew" id="cdWebNewTab" aria-label="New tab" title="New tab">+</button>' : '') +
+      (w.control ? '<button type="button" class="cd-web-tabnew" id="cdWebNewTab" aria-label="New tab" data-tip="New tab">+</button>' : '') +
       '<button type="button" class="cd-web-tab cd-web-termtab" role="tab" id="cdWebTermTab" aria-selected="' + (S.webTerm ? 'true' : 'false') + '"><i aria-hidden="true">›_</i><span>Terminal</span></button></div>';
   }
   // GLOOPY'S TERMINAL (2026-11-12; Grok Bot's computer has one, and its Bot checked a site from it): the commands Gloopy
@@ -7064,11 +7127,11 @@
       const did = S.root.querySelector('#cdWebDid');
       if (did) did.textContent = w.last ? 'Gloopy: ' + w.last.did : 'You’re watching Gloopy work.';
       const full = S.root.querySelector('#cdWebFull');
-      if (full && full.textContent !== (w.url || '')) { full.textContent = w.url || ''; full.title = w.url || ''; }
+      if (full && full.textContent !== (w.url || '')) { full.textContent = w.url || ''; setTip(full, w.url || ''); }
       const box = S.root.querySelector('#cdWebUrl');
       if (box && box.placeholder !== webAddr()) box.placeholder = webAddr();
       const a = S.root.querySelector('#cdWebAddr');
-      if (a) { let host = ''; try { host = /^https?:/.test(w.url) ? new URL(w.url).host : ''; } catch (e) { host = ''; } a.textContent = (w.title || '') + (host ? ' · ' + host : ''); a.title = w.url || ''; }
+      if (a) { let host = ''; try { host = /^https?:/.test(w.url) ? new URL(w.url).host : ''; } catch (e) { host = ''; } a.textContent = (w.title || '') + (host ? ' · ' + host : ''); setTip(a, w.url || ''); }
       return;
     }
     draw();
@@ -7258,7 +7321,7 @@
   function gloopySide(sd) {
     if (!sd || !sd.tools || !sd.tools.isConnected) return;
     sd.tools.innerHTML = ''; sd.tools._gfHtml = null; sd.recents._gfHtml = null;
-    sd.recents.innerHTML = '<div class="gf-item on" title="Your chat with Gloopy"><span class="gf-item-t">Your chat with Gloopy</span>' + (S.running ? '<i class="gf-dot" title="Gloopy is working"></i>' : '') + '</div>';
+    sd.recents.innerHTML = '<div class="gf-item on" data-tip="Your chat with Gloopy"><span class="gf-item-t">Your chat with Gloopy</span>' + (S.running ? '<i class="gf-dot" data-tip="Gloopy is working"></i>' : '') + '</div>';
   }
   const GLOOPY_STARTS = ['Introduce yourself and ask me about my work', 'Research something for me, with sources', 'Help me plan my week'];
   function gloopyEmptyHTML() {
@@ -7288,10 +7351,10 @@
     const card = S.envCard ? '<div class="cd-envc" id="cdEnvCard" role="dialog" aria-label="Environment ' + esc(e.name) + '">' +
       '<b class="cd-envc-name">' + MONITOR_IC + '<span>' + esc(e.name) + '</span></b>' +
       (e.description ? '<div class="cd-envc-desc">' + esc(e.description) + '</div>' : '') +
-      '<div class="cd-envc-h">Folders</div>' + (e.folders || []).map((f, i) => '<div class="cd-envc-f" title="' + esc(f.path) + '"><span class="cd-ell">' + esc(f.label || f.path) + '</span>' + (i === 0 ? '<i>main</i>' : '') + '</div>').join('') +
+      '<div class="cd-envc-h">Folders</div>' + (e.folders || []).map((f, i) => '<div class="cd-envc-f" data-tip="' + esc(f.path) + '"><span class="cd-ell">' + esc(f.label || f.path) + '</span>' + (i === 0 ? '<i>main</i>' : '') + '</div>').join('') +
       '<div class="cd-envc-h">Environment variables</div>' + ((e.varNames || []).length ? (e.varNames || []).map((n) => '<code class="cd-envc-v">' + esc(n) + '</code>').join('') : '<div class="cd-envc-none">None</div>') +
       '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>Changes apply to new chats</span><button type="button" class="cd-btn-2" id="cdEnvCardEdit">Edit environment</button></div></div>' : '';
-    return '<span class="cd-envp-wrap"><button type="button" class="cd-envpill" id="cdEnvPill" aria-haspopup="dialog" aria-expanded="' + !!S.envCard + '" title="Environment: ' + esc(e.name) + (e.description ? ' · ' + esc(e.description) : '') + '">' + MONITOR_IC + '<span class="cd-ell">' + esc(e.name) + '</span></button>' + card + '</span>';
+    return '<span class="cd-envp-wrap"><button type="button" class="cd-envpill" id="cdEnvPill" aria-haspopup="dialog" aria-expanded="' + !!S.envCard + '" data-tip="Environment: ' + esc(e.name) + (e.description ? ' · ' + esc(e.description) : '') + '">' + MONITOR_IC + '<span class="cd-ell">' + esc(e.name) + '</span></button>' + card + '</span>';
   }
   const LOCK_IC = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   // A LOCAL CHAT IN A FOLDER KEPT AS READ ONLY (owner, 2026-12-19; desktop/folders.js readOnly, container/coder-readonly.mjs).
@@ -7304,7 +7367,7 @@
       '<div class="cd-envc-desc">' + esc(READ_ONLY_TEXT) + '</div>' +
       '<div class="cd-envc-desc">It can read and search the files in <code>' + esc(p.folder) + '</code>. It can’t run commands, edit or write files, fetch or open the web, use the browser or call connectors, and nothing of the folder’s own runs (its hooks, connectors or plugins).</div>' +
       '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>' + esc(TRUST_SHORT) + '</span><button type="button" class="cd-btn-2" id="cdRoTrust">Trust this folder</button></div></div>' : '';
-    return '<span class="cd-ro-wrap"><button type="button" class="cd-envpill cd-ropill" id="cdRoPill" aria-haspopup="dialog" aria-expanded="' + !!S.roCard + '" title="Read only: ' + esc(READ_ONLY_TEXT) + '">' + RO_IC + '<span>Read only</span></button>' + card + '</span>';
+    return '<span class="cd-ro-wrap"><button type="button" class="cd-envpill cd-ropill" id="cdRoPill" aria-haspopup="dialog" aria-expanded="' + !!S.roCard + '" data-tip="Read only: ' + esc(READ_ONLY_TEXT) + '">' + RO_IC + '<span>Read only</span></button>' + card + '</span>';
   }
   /** "Trust this folder" on the Read only label: the folder is trusted, the chat's read-only runner ends, and the next message starts it with everything. */
   async function roTrust() {
@@ -7332,10 +7395,10 @@
         // INLINE RENAME (owner, 2026-12-11): a click on the title turns it into a text box in its place; Enter or a click away saves,
         // Esc cancels, an empty name cancels. A small hint sits under it while editing.
         ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"><span class="cd-title-hint" aria-hidden="true">Enter to save · Esc to cancel</span></span>'
-        : '<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" title="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>') +
+        : '<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" data-tip="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>') +
         // SHARE, AN ICON BUTTON right after the chat's name (owner, 2026-12-11): opens the same Share chat window the menu's Share did.
         // (A PRIVATE CHAT, 2026-12-19: a small "Private" chip where Share is; it can't be shared.)
-        (S.renaming ? '' : isPrivate(p) ? '<span class="cd-priv-chip" id="cdPrivChip" title="' + esc(PRIVATE_NOTE) + '">' + LOCK_IC + 'Private</span>' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" title="Share">' + SHARE_IC + '</button>') +
+        (S.renaming ? '' : isPrivate(p) ? '<span class="cd-priv-chip" id="cdPrivChip" data-tip="' + esc(PRIVATE_NOTE) + '">' + LOCK_IC + 'Private</span>' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" data-tip="Share">' + SHARE_IC + '</button>') +
         // READ ONLY (owner, 2026-12-19): a small grey label by the name, the environment pill's look; a click explains it and
         // offers "Trust this folder".
         roPillHTML(p) +
@@ -7343,20 +7406,20 @@
         // (A local GitHub chat's repository moved under the chat box, owner 2026-12-11.)
         // (A local folder chat's folder moved under the chat box too, owner 2026-12-11: a chat is a repository OR a folder.)
         (p.where === 'local' ? ''
-          : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
+          : '<span class="cd-repo-bar" data-tip="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
         '' /* no Cloud/Local badge (owner, 2026-12-03: nothing from the cloud) */ : '') +
       // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like the reference app's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
-      (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
-        : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
+      (p && wtNow() ? '<span class="cd-branch cd-branch-wt" data-tip="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
+        : p && p.where !== 'local' ? '<span class="cd-branch" data-tip="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
       // (THE RIGHT-HAND GROUP AT THE FAR RIGHT, whatever comes first in it, the owner's approved flow video, 2026-12-12: a
       // spacer takes the room between, so >_, Changes, the globe, the folder and Open in stay right even with no Remote
       // Control switch. Only Share sits by the title.)
       '<span class="cd-head-sp" aria-hidden="true"></span>' +
       envPillHTML(p) +
       // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
-      (p && DESKTOP_REMOTE && p.where === 'local' && localHere(p) && !isPrivate(p) ? '<label class="cd-rc-sw-wrap" title="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
+      (p && DESKTOP_REMOTE && p.where === 'local' && localHere(p) && !isPrivate(p) ? '<label class="cd-rc-sw-wrap" data-tip="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
     '</div>' +
@@ -7442,7 +7505,7 @@
     return null;
   };
   // (2026-12-11: a GitHub chat shows its branch's pull request status instead of the GitHub icon; other chats show nothing.)
-  const kindIcon = (x) => { const k = rowKind(x); if (!k || k.kind !== 'github') return ''; const br = S.project && S.project.id === x.id ? chatBranchNow(S.project) : x.branch || ''; const pr = prOf(k.tip !== 'GitHub' ? k.tip : '', br); return '<span class="gf-kind gf-kind-github" data-pr="' + pr.state + '" title="' + esc(k.tip + (br ? ' · ' + br : '') + ' · ' + PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '" aria-label="' + esc('GitHub: ' + k.tip + ', ' + PR_WORD[pr.state]) + '">' + PR_IC[pr.state] + '</span>'; };
+  const kindIcon = (x) => { const k = rowKind(x); if (!k || k.kind !== 'github') return ''; const br = S.project && S.project.id === x.id ? chatBranchNow(S.project) : x.branch || ''; const pr = prOf(k.tip !== 'GitHub' ? k.tip : '', br); return '<span class="gf-kind gf-kind-github" data-pr="' + pr.state + '" data-tip="' + esc(k.tip + (br ? ' · ' + br : '') + ' · ' + PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '" aria-label="' + esc('GitHub: ' + k.tip + ', ' + PR_WORD[pr.state]) + '">' + PR_IC[pr.state] + '</span>'; };
   // (The icon hides while the row is hovered, for ⋯ and ×, so the row's own tooltip names the repository or folder: live test
   // 2026-12-10, it said only "hi · " for a local chat.)
   // WHERE IT RUNS, AT THE ROW'S START (the owner's approved flow video, 2026-12-12): a GitHub mark for a repository chat, a
@@ -7454,9 +7517,9 @@
   // chat by what its runner last said, LT's `asking`.)
   const chatWaits = (id, curId) => { if (GLOOPY) return false; if (id === curId) return !!permWaiting(); const run = typeof LT !== 'undefined' ? LT.get(id) : null; return !!(run && run.asking); };
   const row = (x) =>
-      '<div class="gf-item' + (x.id === cur || (spl && x.id === spl.shown) ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc(rowTip(x)) + '">' + whereIcon(x) +
+      '<div class="gf-item' + (x.id === cur || (spl && x.id === spl.shown) ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' data-tip="' + esc(rowTip(x)) + '">' + whereIcon(x) +
         (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + String(x.repo || '').split('/').pop()) + (!GLOOPY && VM.voiceChat && x.id === VM.voiceChat ? '<small class="gf-item-voice">Voice chat in progress</small>' : '') + '</span>') +
-        (x.removing ? '<em class="gf-removing">Removing…</em>' : chatWaits(x.id, cur) ? '<i class="gf-dot is-wait" title="Waiting for you"></i>' : (x.id === cur && !GLOOPY ? S.running || S.sending : spl && x.id === spl.shown ? spl.running : x.status === 'running' || (!GLOOPY && LT.has(x.id)) || (!!spl && spl.held.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : '') +
+        (x.removing ? '<em class="gf-removing">Removing…</em>' : chatWaits(x.id, cur) ? '<i class="gf-dot is-wait" data-tip="Waiting for you"></i>' : (x.id === cur && !GLOOPY ? S.running || S.sending : spl && x.id === spl.shown ? spl.running : x.status === 'running' || (!GLOOPY && LT.has(x.id)) || (!!spl && spl.held.has(x.id))) ? '<i class="gf-dot" data-tip="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" data-tip="Coder stopped: auto mode could not check its steps">!</i>' : '') +
         kindIcon(x) +
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
@@ -7473,7 +7536,7 @@
     const pins = pinnedIds(), pinned = S.projects.filter((x) => !x.archived && !x.empty && hit(x) && pins.includes(x.id));
     const live = S.projects.filter((x) => !x.archived && !x.empty && hit(x) && !pins.includes(x.id)), kept = S.projects.filter((x) => x.archived && hit(x));
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
-    const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" title="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" title="Coder is working"></i></div>').join('');
+    const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" data-tip="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" data-tip="Coder is working"></i></div>').join('');
     const recNew = sideSet(sd.recents, rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : S.projectsFailed ? (S.projectsRetrying ? '<span class="gf-loading">Loading your chats…</span>' : '<span id="cdSideListFail">Your chats could not be loaded.</span> <button type="button" id="cdSideListRetry">Try again</button>') : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : ''));
     // PINNED (owner, 2026-12-11): its own group above Recents, made once before the Recents heading.
@@ -7639,7 +7702,7 @@
       const cls = l[0] === '+' ? 'cd-dl-add' : l[0] === '-' ? 'cd-dl-del' : '';
       const c = S.commenting;
       const open = c && c.file === f.path && c.idx === i;
-      return '<span class="cd-dl ' + cls + '" data-file="' + esc(f.path) + '" data-line="' + line + '" data-idx="' + i + '" title="Comment on this line">' + esc(l) + '</span>' +
+      return '<span class="cd-dl ' + cls + '" data-file="' + esc(f.path) + '" data-line="' + line + '" data-idx="' + i + '" data-tip="Comment on this line">' + esc(l) + '</span>' +
         (open ? '<span class="cd-cbox"><input id="cdCommentIn" placeholder="Your comment for Coder…" maxlength="500"><button type="button" id="cdCommentAdd">Add</button><button type="button" id="cdCommentX">Cancel</button></span>' : '');
     }).join('');
   }
@@ -7669,14 +7732,14 @@
   }
   function commentsHTML() {
     if (!S.comments.length) return '';
-    return '<div class="cd-chips">' + S.comments.map((c, i) => '<span class="cd-chip" title="' + esc(c.quote) + '">' + esc(c.file.split('/').pop()) + (c.line ? ':' + c.line : '') + ' — ' + esc(c.text.slice(0, 40)) + '<button type="button" data-uncomment="' + i + '" aria-label="Remove comment">×</button></span>').join('') + '</div>';
+    return '<div class="cd-chips">' + S.comments.map((c, i) => '<span class="cd-chip" data-tip="' + esc(c.quote) + '">' + esc(c.file.split('/').pop()) + (c.line ? ':' + c.line : '') + ' — ' + esc(c.text.slice(0, 40)) + '<button type="button" data-uncomment="' + i + '" aria-label="Remove comment">×</button></span>').join('') + '</div>';
   }
 
   // PICTURES (owner, 2026-11-05, "16"): attached or pasted, made smaller first, sent with the message.
   // ATTACHMENTS IN THE BOX (owner, 2026-12-11): pictures, files and long pastes sit in a row at the top of the message box.
   function picsHTML() {
     if (!S.pics || !S.pics.length) return '';
-    return '<div class="cd-pics">' + S.pics.map((x, i) => '<span class="cd-pic" data-peek="pic:' + i + '" title="Show the picture"><img src="' + x.url + '" alt=""><button type="button" data-unpic="' + i + '" aria-label="Remove picture">×</button></span>').join('') + '</div>';
+    return '<div class="cd-pics">' + S.pics.map((x, i) => '<span class="cd-pic" data-peek="pic:' + i + '" data-tip="Show the picture"><img src="' + x.url + '" alt=""><button type="button" data-unpic="' + i + '" aria-label="Remove picture">×</button></span>').join('') + '</div>';
   }
   function shrink(file) {
     return new Promise((done) => {
@@ -7740,8 +7803,8 @@
   function attachHTML() {
     const files = S.attach || [], pastes = S.pastes || [];
     if (!files.length && !pastes.length) return '';
-    return '<div class="cd-attach-list">' + files.map((f, i) => '<span class="cd-file-chip' + (f.up ? ' is-up' : '') + '"' + (f.up ? '' : ' data-peek="file:' + i + '" title="Show ' + esc(f.name) + '"') + '>' + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + chipSub(f) + '</small>' + (f.up ? '' : '<button type="button" data-unattach="' + i + '" aria-label="Remove ' + esc(f.name) + '">×</button>') + '</span>').join('') +
-      pastes.map((x, i) => '<span class="cd-file-chip cd-paste-chip" data-peek="paste:' + i + '" title="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">' + esc(x.label || 'Pasted text') + '</span><small>' + x.lines + ' line' + (x.lines > 1 ? 's' : '') + '</small><button type="button" data-unpaste="' + i + '" aria-label="Remove the pasted text">×</button></span>').join('') + '</div>';
+    return '<div class="cd-attach-list">' + files.map((f, i) => '<span class="cd-file-chip' + (f.up ? ' is-up' : '') + '"' + (f.up ? '' : ' data-peek="file:' + i + '" data-tip="Show ' + esc(f.name) + '"') + '>' + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + chipSub(f) + '</small>' + (f.up ? '' : '<button type="button" data-unattach="' + i + '" aria-label="Remove ' + esc(f.name) + '">×</button>') + '</span>').join('') +
+      pastes.map((x, i) => '<span class="cd-file-chip cd-paste-chip" data-peek="paste:' + i + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">' + esc(x.label || 'Pasted text') + '</span><small>' + x.lines + ' line' + (x.lines > 1 ? 's' : '') + '</small><button type="button" data-unpaste="' + i + '" aria-label="Remove the pasted text">×</button></span>').join('') + '</div>';
   }
   function boxAttHTML() { const h = picsHTML() + attachHTML(); return h ? '<div class="cd-boxatt">' + h + '</div>' : ''; }
   // A LONG PASTE (over 20 lines or 1000 characters) becomes a "Pasted text" chip; it is sent with the message, after the words.
@@ -8206,7 +8269,7 @@
   function feedbackCardHTML(e, i) {
     const st = (S.fb && S.fb[e.draftId || i]) || {};
     const v = { title: e.title, area: e.area, details: e.details, ...(st.edit || {}) };
-    const head = '<div class="cd-fbcard-h"><b>Feedback draft</b><span>' + (st.sent ? '✓ Sent' + (st.receipt ? ' · receipt ' + esc(st.receipt) : '') : st.discarded ? 'Discarded' : st.dismissed ? 'Dismissed · still queued' : 'Not sent yet') + '</span><button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" title="Copy">' + META_ICON.copy + '</button></div>';
+    const head = '<div class="cd-fbcard-h"><b>Feedback draft</b><span>' + (st.sent ? '✓ Sent' + (st.receipt ? ' · receipt ' + esc(st.receipt) : '') : st.discarded ? 'Discarded' : st.dismissed ? 'Dismissed · still queued' : 'Not sent yet') + '</span><button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button></div>';
     const editing = st.review && !st.sent && !st.discarded && e.draftId;
     const title = editing ? '' : '<div class="cd-fbcard-t">' + esc(v.title || '') + (v.area ? ' <small>' + esc(v.area) + '</small>' : '') + '</div>';
     const body = editing ? '<div class="cd-fbcard-form">' + fbFieldsHTML(i, v) + fbHistoryHTML(i, st) + '</div>' : '';
@@ -8381,7 +8444,7 @@
   function ctxChipHTML() {
     const c = S.project && S.project.context, p = ctxPctUsed(c), r = 5.5, len = 2 * Math.PI * r;
     const ring = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="' + r + '" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><circle cx="7" cy="7" r="' + r + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="' + ((len * p) / 100).toFixed(2) + ' ' + len.toFixed(2) + '" transform="rotate(-90 7 7)"/></svg>';
-    return '<div class="cd-ctxw">' + (S.ctxOpen ? ctxCardHTML(c) : '') + '<button type="button" class="cd-pick cd-ctxchip' + (p >= 80 ? ' is-amber' : '') + '" id="cdCtxChip" aria-haspopup="dialog" aria-expanded="' + (S.ctxOpen ? 'true' : 'false') + '" title="Context window">' + ring + '<span>' + p + '%</span></button></div>';
+    return '<div class="cd-ctxw">' + (S.ctxOpen ? ctxCardHTML(c) : '') + '<button type="button" class="cd-pick cd-ctxchip' + (p >= 80 ? ' is-amber' : '') + '" id="cdCtxChip" aria-haspopup="dialog" aria-expanded="' + (S.ctxOpen ? 'true' : 'false') + '" data-tip="Context window">' + ring + '<span>' + p + '%</span></button></div>';
   }
   function ctxCardHTML(c) {
     const fold = !!S.ctxFolded, has = c && Number(c.window) > 0;
@@ -8412,8 +8475,8 @@
     S.ctxOpenParts = S.ctxOpenParts || {};
     const group = (cls, label, n, pct, kid, why) => {
       const open = !!S.ctxOpenParts[kid.key];
-      const head = '<li class="cd-ctxc-memh' + (why ? ' cd-ctxc-def" title="' + esc(why) + '"' : '"') + '><i class="cd-ctxc-sq ' + cls + '"></i><button type="button" class="cd-ctxc-tog" data-ctx-part="' + kid.key + '" aria-expanded="' + open + '"><span class="cd-ctxc-car">' + (open ? '\u25BE' : '\u25B8') + '</span>' + esc(label) + '</button><b>' + esc(CTX_FMT(n)) + '</b><em>' + pct + '</em></li>';
-      const items = open ? kid.items.map((m) => '<li class="cd-ctxc-memf"><span title="' + esc(m.name) + '">' + esc(short(kid.show(m))) + '</span><b>' + esc(kid.size(m)) + '</b></li>').join('') : '';
+      const head = '<li class="cd-ctxc-memh' + (why ? ' cd-ctxc-def" data-tip="' + esc(why) + '"' : '"') + '><i class="cd-ctxc-sq ' + cls + '"></i><button type="button" class="cd-ctxc-tog" data-ctx-part="' + kid.key + '" aria-expanded="' + open + '"><span class="cd-ctxc-car">' + (open ? '\u25BE' : '\u25B8') + '</span>' + esc(label) + '</button><b>' + esc(CTX_FMT(n)) + '</b><em>' + pct + '</em></li>';
+      const items = open ? kid.items.map((m) => '<li class="cd-ctxc-memf"><span data-tip="' + esc(m.name) + '">' + esc(short(kid.show(m))) + '</span><b>' + esc(kid.size(m)) + '</b></li>').join('') : '';
       return head + (items ? '<li class="cd-ctxc-sub"><ul>' + items + '</ul></li>' : '');
     };
     const memRow = (x) => {
@@ -8853,7 +8916,7 @@
         + (all ? '<div class="cd-mcp-acts">' + all + '</div>' : '') + '</li>';
     };
     const paint = () => {
-      wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-btn cd-mcp-add" data-mcpadd="1">+ Add a connector</button>' + (list.some((x) => x.scope === 'project') ? '<button type="button" class="cd-mcp-btn" data-mcpreset="1" title="Forget your approvals and rejections of this folder’s shared connectors">Reset choices</button>' : '') + '<button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
+      wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-btn cd-mcp-add" data-mcpadd="1">+ Add a connector</button>' + (list.some((x) => x.scope === 'project') ? '<button type="button" class="cd-mcp-btn" data-mcpreset="1" data-tip="Forget your approvals and rejections of this folder’s shared connectors">Reset choices</button>' : '') + '<button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
         + '<p class="cd-mcp-sub">From your MCP settings, this folder\'s .mcp.json, your plugins and your connectors. They run on ' + esc((S.project && S.project.computer) || 'this computer') + '.</p>'
         + (list.length ? '<ul class="cd-mcp-list">' + list.map(rowHtml).join('') + '</ul>' : '<p class="cd-mcp-none">No MCP servers are configured for this folder. + Add a connector runs one here, or type /mcp add &lt;name&gt; &lt;web address or command&gt;.</p>') + '</div>';
     };
@@ -9086,7 +9149,7 @@
   function sbxChipHTML() {
     const st = sbxNow();
     if (!st || !st.on || !st.available) return '';
-    return '<button type="button" class="cd-pick cd-pick-ro cd-pick-sbx" id="cdSbxChip" title="' + esc('Commands in this chat run inside the sandbox' + (st.mode === 'auto' ? ', without asking' : '') + (st.strict ? ' (strict: no retry outside it)' : '') + '. Click to open /sandbox.') + '">' + SBX_LOCK + '<span>Sandboxed</span></button>';
+    return '<button type="button" class="cd-pick cd-pick-ro cd-pick-sbx" id="cdSbxChip" data-tip="' + esc('Commands in this chat run inside the sandbox' + (st.mode === 'auto' ? ', without asking' : '') + (st.strict ? ' (strict: no retry outside it)' : '') + '. Click to open /sandbox.') + '">' + SBX_LOCK + '<span>Sandboxed</span></button>';
   }
   /** A `sandbox` event that says it is switched on and cannot start: said in the chat, with any problems in its settings. */
   function sbxEventHTML(e) {
@@ -9104,7 +9167,7 @@
   function sbxOutMark(e) {
     const o = e && !e.tool ? String(e.outside || '') : '';
     if (o !== 'retry' && o !== 'excluded') return '';
-    return '<span class="cd-sbx-out" title="' + (o === 'retry' ? 'It failed inside the sandbox and ran again outside it' : 'Your settings list this command to run outside the sandbox') + '">outside the sandbox</span>';
+    return '<span class="cd-sbx-out" data-tip="' + (o === 'retry' ? 'It failed inside the sandbox and ran again outside it' : 'Your settings list this command to run outside the sandbox') + '">outside the sandbox</span>';
   }
   /** The third mode's name, the same words on the Settings page and in the /sandbox panel. */
   const SBX_AUTO_NAME = 'On, run sandboxed commands without asking';
@@ -9203,7 +9266,7 @@
       for (const p of paths) { const a = ups.find((u) => p.startsWith(u + sep) && p.length > u.length + 1); if (a === undefined) { rest.push(p); continue; } const name = p.slice(a.length + 1); if (!by.has(name)) by.set(name, []); by.get(name).push(a); }
       const up = [], here = [];
       for (const [name, at] of by) { if (at.includes(F) && at.length > 1) up.push([name, at.length]); else if (at.includes(F)) here.push([name, 1]); else for (const a of at) rest.push(a + sep + name); }
-      const chips = (k, label, list) => (list.length ? '<p class="cd-sbx-lk-h">' + label + '</p><ul class="cd-sbx-chips" data-sbx-lk="' + k + '">' + list.map(([n, c]) => '<li><code title="' + esc(c > 1 ? 'Locked in ' + c + ' folders' : 'Locked in this folder') + '">' + esc(n) + '</code></li>').join('') + '</ul>' : '');
+      const chips = (k, label, list) => (list.length ? '<p class="cd-sbx-lk-h">' + label + '</p><ul class="cd-sbx-chips" data-sbx-lk="' + k + '">' + list.map(([n, c]) => '<li><code data-tip="' + esc(c > 1 ? 'Locked in ' + c + ' folders' : 'Locked in this folder') + '">' + esc(n) + '</code></li>').join('') + '</ul>' : '');
       return '<div class="cd-rules-k" data-sbx-list="locked"><div class="cd-rules-h"><b>Locked</b> <span>not changed even inside the folder: settings, hooks and start-up files</span></div>' +
         (paths.length ? chips('up', 'In this folder and the folders above it', up) + chips('here', 'In this folder', here) + (rest.length ? '<p class="cd-sbx-lk-h">Elsewhere</p><ul data-sbx-lk="rest">' + rest.map((x) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code></span></li>').join('') + '</ul>' : '') : '<p class="cd-rules-none">None yet</p>') + '</div>';
     };
@@ -9350,7 +9413,7 @@
     // (Setting a goal starts a turn at once, with the condition itself as the message.)
     send(a);
   }
-  const goalBarHTML = () => (!GLOOPY && S.project && S.project.goal && typeof S.project.goal.condition === 'string' ? '<div class="cd-goalbar" title="' + esc(S.project.goal.condition) + '">◎ /goal active · ' + goalAge(Date.now() - Number(S.project.goal.at || Date.now())) + '</div>' : '');
+  const goalBarHTML = () => (!GLOOPY && S.project && S.project.goal && typeof S.project.goal.condition === 'string' ? '<div class="cd-goalbar" data-tip="' + esc(S.project.goal.condition) + '">◎ /goal active · ' + goalAge(Date.now() - Number(S.project.goal.at || Date.now())) + '</div>' : '');
   async function autoCompactCmd(arg) {
     if (!S.project) return;
     const id = S.project.id;
@@ -9466,7 +9529,7 @@
     const older = (b.thread || []).filter((x) => !(x.q === b.q && x.a === b.a)).slice(-5);
     // (A helper's /btw says whose transcript it answers from, and has no Fork: the reference's fork is of the main conversation.)
     const sub = b.scope ? 'About helper ' + (b.helperName || 'transcript') + ' · not added to the chat' : 'Side question · not added to the chat';
-    const fork = b.scope ? '' : '<button type="button" class="cd-btw-copy cd-btw-fork" data-btw-fork="1" title="Start a background helper that inherits this chat plus this question and answer, with full tool access (f)">Fork to a helper <kbd>f</kbd></button>';
+    const fork = b.scope ? '' : '<button type="button" class="cd-btw-copy cd-btw-fork" data-btw-fork="1" data-tip="Start a background helper that inherits this chat plus this question and answer, with full tool access (f)">Fork to a helper <kbd>f</kbd></button>';
     return '<div class="cd-btw" role="dialog" aria-label="Side question" tabindex="-1" data-btw-box="1"><div class="cd-btw-h"><b>/btw</b><span>' + esc(sub) + '</span><button type="button" class="cd-btw-x" data-btw-close="1" aria-label="Close">×</button></div>' +
       (older.length ? '<div class="cd-btw-old">' + older.map((x) => '<p>' + esc(x.q) + '</p>').join('') + '</div>' : '') +
       (b.q ? '<p class="cd-btw-q">' + esc(b.q) + '</p>' : '') +
@@ -9861,17 +9924,17 @@
     if (b.sched) {
       const asking = S.bgAsk === b.id;
       return '<div class="cd-bgp-card"><span class="cd-bgp-icon" aria-hidden="true">' + (b.sched === 'goal' ? '&#9678;' : '&#9719;') + '</span><div class="cd-bgp-main">' +
-        '<div class="cd-bgp-name" title="' + esc(b.desc) + '">' + esc(b.desc) + '</div>' +
+        '<div class="cd-bgp-name" data-tip="' + esc(b.desc) + '">' + esc(b.desc) + '</div>' +
         '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span><span class="cd-bgp-when"' + (b.sched === 'goal' && b.at > 0 ? ' data-bg-at="' + b.at + '"' : '') + '>' + esc(bgWhen(b) || '') + '</span></div>' +
         (asking ? '<div class="cd-bgp-note">Stop this? <button type="button" class="cd-bgp-link" data-bg-xyes="' + esc(b.id) + '">Yes</button> <button type="button" class="cd-bgp-link" data-bg-xno="1">No</button></div>' : '') + '</div>' +
-        (asking ? '' : '<button type="button" class="cd-bgp-stop" data-bg-x="' + esc(b.id) + '" aria-label="Stop ' + esc(b.desc) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
+        (asking ? '' : '<button type="button" class="cd-bgp-stop" data-bg-x="' + esc(b.id) + '" aria-label="Stop ' + esc(b.desc) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + '</div>';
     }
     return '<div class="cd-bgp-card' + (b._depth ? ' cd-bgp-nest' : '') + '"' + (b._depth ? ' style="margin-left:' + Math.min(4, b._depth) * 18 + 'px"' : '') + '>' + (b._depth ? '<span class="cd-bgp-branch" aria-hidden="true">└</span>' : '') + '<span class="cd-bgp-icon" aria-hidden="true">' + (bgIsHelper(b) ? '&#9671;' : '&gt;_') + '</span><div class="cd-bgp-main">' +
-      '<div class="cd-bgp-name" title="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
+      '<div class="cd-bgp-name" data-tip="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgType(b)) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(modelEffortLabel(b.model, b.effort)) + '</span>' : '') + (b.by && !bgIsHelper(b) ? '<span class="cd-bgp-type cd-bgp-by">' + esc(bgByWords(b.by)) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
       (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div>' + bgWfAgentsHTML(b) + '<button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
-      (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
+      (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + '</div>';
   }
   // EARLIER IN THIS SESSION (the reference app's changelog: "an 'Earlier in this session' row to /tasks that lists finished
   // subagents, so you can reopen one and message it even after it leaves the list or you restart"): the chat's finished
@@ -9882,12 +9945,12 @@
     const nest = p._depth ? ' style="margin-left:' + Math.min(4, p._depth) * 18 + 'px"' : '', more = p._more > 0 ? ' <span class="cd-bgp-more">(+' + p._more + ')</span>' : '';
     // (A nested helper from the chat's lines: its transcript is the chat's; the machine keeps no Message for it.)
     if (p.kid) return '<div class="cd-bgp-card cd-bgp-nest"' + nest + '><span class="cd-bgp-branch" aria-hidden="true">└</span><span class="cd-bgp-icon" aria-hidden="true">&#9671;</span><div class="cd-bgp-main">' +
-      '<div class="cd-bgp-name" title="' + esc(p.desc) + '">' + esc(p.desc) + more + '</div>' +
+      '<div class="cd-bgp-name" data-tip="' + esc(p.desc) + '">' + esc(p.desc) + more + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.agentType)) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : 'Ended') + '</span></div>' +
       '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(p.id) + '">View transcript</button></div></div>';
     return '<div class="cd-bgp-card"' + nest + '><span class="cd-bgp-icon" aria-hidden="true">&#9671;</span><div class="cd-bgp-main">' +
       // (Its name and description, never the machine's key for it, "earlier-N": live fix 1215.)
-      '<div class="cd-bgp-name" title="' + esc(p.desc || p.prompt || '') + '">' + esc((p.name && p.desc && p.name !== p.desc ? p.name + ' · ' : '') + (p.desc || p.name || String(p.prompt || '').split('\n')[0].slice(0, 80) || 'Helper')) + more + '</div>' +
+      '<div class="cd-bgp-name" data-tip="' + esc(p.desc || p.prompt || '') + '">' + esc((p.name && p.desc && p.name !== p.desc ? p.name + ' · ' : '') + (p.desc || p.name || String(p.prompt || '').split('\n')[0].slice(0, 80) || 'Helper')) + more + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.type)) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : p.status ? 'Ended' : '') + '</span></div>' +
       '<button type="button" class="cd-bgp-link" data-bg-etr="' + esc(p.id) + '">View transcript</button> <button type="button" class="cd-bgp-link" data-bg-emsg="' + esc(p.id) + '">Message</button></div></div>';
   }
@@ -10278,7 +10341,7 @@
     // (A LOCAL CHAT'S THIRD OPTION, AUTO, 2026-12-07: shown unless Settings turn auto mode off, or a scheduled task's own mode
     // is Auto already.)
     if (isLocalChat()) return localSwitchHTML('cdPlanSw', chatMode(), off, smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan. Auto: a safety check reviews each action and blocks risky ones.' : LOCAL_PLAN_TIP);
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" data-cur="' + (on ? 'plan' : 'default') + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" data-cur="' + (on ? 'plan' : 'default') + '" aria-label="Mode: ' + off + ' or Plan" data-tip="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
       '<span class="cd-seg' + (on ? '' : ' is-cur') + '">' + off + '</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
   }
   /** The next mode for Ctrl/Cmd+Shift+M in a local chat: Manual → Plan → Auto → Manual (no Auto when Settings turn it off). */
@@ -10291,7 +10354,7 @@
   function localSwitchHTML(id, cur, offName, tip) {
     const c = cur === 'plan' || (cur === 'auto' && !S.autoOff) ? cur : 'default', isPlan = c === 'plan', open = S.mddOpen === id;
     const label = isPlan ? 'Plan' : c === 'auto' ? 'Auto' : offName || 'Manual';
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn' + (isPlan ? ' is-plan' : '') + '" id="' + id + '" data-cur="' + c + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Mode: ' + esc(label) + '" title="' + esc(tip) + '"><span>' + esc(label) + '</span>' + NL_CARET + '</button>' +
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn' + (isPlan ? ' is-plan' : '') + '" id="' + id + '" data-cur="' + c + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Mode: ' + esc(label) + '" data-tip="' + esc(tip) + '"><span>' + esc(label) + '</span>' + NL_CARET + '</button>' +
       (open ? '<div class="cd-mdd" role="menu" aria-label="Mode">' + LOCAL_MODE_ITEMS.filter(([m]) => !(S.autoOff && m === 'auto')).map(([m, n, d]) => { const on = m === c; return '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" data-sw="' + m + '" data-mdd="' + id + '"><span><b>' + n + '</b><small>' + d + '</small></span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>'; }).join('') + '</div>' : '') +
       '</div>';
   }
@@ -10301,7 +10364,7 @@
   function modelEffortHTML(m) {
     const open = S.mddOpen === 'cdModelEff', eff = m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort;
     const row = (attr, on, label) => '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" ' + attr + '><span>' + label + '</span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>';
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort" title="Model and effort"><span>' + esc(modelEffortLabel(m.id, eff)) + '</span>' + NL_CARET + '</button>' +
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort" data-tip="Model and effort"><span>' + esc(modelEffortLabel(m.id, eff)) + '</span>' + NL_CARET + '</button>' +
       (open ? '<div class="cd-mdd cd-mdd-me" role="menu" aria-label="Model and effort"><div class="cd-mdd-h">Model</div>' +
         MODELS.map((x) => row('data-me-model="' + esc(x.id) + '"', x.id === m.id, esc(x.name))).join('') +
         '<div class="cd-mdd-sep"></div><div class="cd-mdd-h">Effort</div>' +
@@ -10313,7 +10376,7 @@
     if (!GLOOPY) return planSwitchHTML();
     const cur = MODE_LIST.find((x) => x.id === chatMode()) || (isLocalChat() ? MODE_LIST[3] : MODE_LIST[0]);
     return '<div class="cd-mode-wrap">' +
-      '<button type="button" class="cd-mode-btn is-' + cur.id + '" id="cdMode" aria-haspopup="menu" aria-expanded="' + (S.modeMenu ? 'true' : 'false') + '" title="Mode (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M)">' + ICON[cur.icon] + '<span>' + esc(cur.name) + '</span>' + ICON.chev + '</button>' +
+      '<button type="button" class="cd-mode-btn is-' + cur.id + '" id="cdMode" aria-haspopup="menu" aria-expanded="' + (S.modeMenu ? 'true' : 'false') + '" data-tip="Mode (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M)">' + ICON[cur.icon] + '<span>' + esc(cur.name) + '</span>' + ICON.chev + '</button>' +
       (S.modeMenu ? '<div class="cd-modes" role="menu" aria-label="Mode">' + modeList().map((x, k) =>
         '<button type="button" role="menuitemradio" aria-checked="' + (x.id === cur.id) + '" class="cd-mode-row' + (x.id === cur.id ? ' is-on' : '') + '" data-mode="' + x.id + '">' +
           '<span class="cd-mode-ic">' + ICON[x.icon] + '</span><span class="cd-mode-t"><b>' + esc(x.name) + '</b><small>' + esc(x.info) + '</small></span>' +
@@ -10692,7 +10755,7 @@
     // lines that run are seen without asking: the reference app's fix for "multi-line commands whose first line is a comment".)
     const open = S.permOpen && typeof S.permOpen[e.pid] === 'boolean' ? S.permOpen[e.pid] : !!L.openFirst;
     const toggle = L.more ? '<button type="button" class="cd-pl-tog" data-perm-open="' + esc(e.pid) + '" aria-expanded="' + open + '">' + (open ? 'Hide ' : L.view ? 'View ' : 'Show ') + L.more + '</button>' : '';
-    const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + (L.objTitle ? ' title="' + esc(L.objTitle) + '"' : '') + '>' + (L.mono ? seeAll(L.obj) : esc(L.obj)) + '</b>' : '') +
+    const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + (L.objTitle ? ' data-tip="' + esc(L.objTitle) + '"' : '') + '>' + (L.mono ? seeAll(L.obj) : esc(L.obj)) + '</b>' : '') +
       (L.file ? (L.count ? ' <span class="cd-pl-n"><i>·</i> ' + esc(L.count) + '</span>' : '') + (toggle ? ' ' + toggle : '') : '') + '</div>' +
       (L.file && !(L.helper && open) ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
     const detail = L.detail.length || (toggle && !L.file) ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(typeof chatRel === 'function' ? chatRel(d) : d) + '</span>').join(L.stack ? '' : '<i>·</i>') + (L.file ? '' : toggle) + '</div>' : '';
@@ -10712,7 +10775,7 @@
       const wtCard = e.tool === 'exit_worktree' && e.keepRemove;
       const key = c === 'yes' && !wtCard ? '<kbd>↵</kbd>' : c === 'no' ? '<kbd>' + (wtCard ? '↵' : 'esc') + '</kbd>' : '';
       const tip = String(label).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-      return '<button type="button" class="cd-perm-opt cd-pl-btn is-' + c + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '" title="' + esc(tip) + '"' + (sent ? ' disabled' : '') + '><span>' + words + '</span>' + key + '</button>';
+      return '<button type="button" class="cd-perm-opt cd-pl-btn is-' + c + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '" data-tip="' + esc(tip) + '"' + (sent ? ' disabled' : '') + '><span>' + words + '</span>' + key + '</button>';
     };
     return '<div class="cd-perm cd-pl' + fileCls + ' is-live' + (e.tool === 'exit_worktree' && e.keepRemove ? ' cd-pl-wt' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1" aria-label="Coder asks: ' + esc(L.verb + (L.obj ? ' ' + L.obj : '')) + '">' + head + detail + more +
       schedModeHTML(e, sent) +
@@ -10815,7 +10878,7 @@
   }
   /** The grey mark of a No on a step's line: " · Rejected" (a file) or " · Not run · rejected", then your words. */
   function rejMark(file, comment) {
-    return '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>' + (file ? 'Rejected' : 'Not run · rejected') + '</span>' + (comment ? '<small class="cd-st-why" title="' + esc(comment) + '">\u201c' + esc(String(comment).split('\n')[0].slice(0, 200)) + '\u201d</small>' : '');
+    return '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>' + (file ? 'Rejected' : 'Not run · rejected') + '</span>' + (comment ? '<small class="cd-st-why" data-tip="' + esc(comment) + '">\u201c' + esc(String(comment).split('\n')[0].slice(0, 200)) + '\u201d</small>' : '');
   }
   /** An ask you said No to whose tool has no step: one grey line in the steps' style, "Use Pages · Not run · rejected". */
   function rejLineHTML(e, ans) {
@@ -10909,7 +10972,7 @@
     const planShort = {};
     const dn = !plan && typeof e.displayName === 'string' ? e.displayName.trim() : '';
     return '<div class="cd-perm' + (plan ? ' cd-plan' : '') + (live ? ' is-live' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1">' +
-      '<div class="cd-perm-head"><span class="cd-perm-ic">' + (plan ? ICON.plan : ICON.term) + '</span><b>' + (plan ? 'Coder\'s plan' : esc(PERM_TITLE[e.tool] || 'Coder asks')) + '</b>' + (dn ? '<span class="cd-perm-dn" title="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' +
+      '<div class="cd-perm-head"><span class="cd-perm-ic">' + (plan ? ICON.plan : ICON.term) + '</span><b>' + (plan ? 'Coder\'s plan' : esc(PERM_TITLE[e.tool] || 'Coder asks')) + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' +
       body +
       (!plan && e.why ? '<p class="cd-perm-why">' + esc(typeof chatRel === 'function' ? chatRel(e.why) : e.why) + '</p>' : '') +
       (live
@@ -10949,7 +11012,7 @@
   const elLocal = (v) => { const d = new Date(String(v)); if (isNaN(d)) return ''; const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
   function elFieldHTML(name, s, need, k) {
     const id = 'cdEl' + k, kind = elKind(s), title = String(s.title || name);
-    const label = '<label class="cd-el-l" for="' + id + '">' + esc(title) + (need ? '<span class="cd-el-req" title="Required">*</span>' : '') + '</label>';
+    const label = '<label class="cd-el-l" for="' + id + '">' + esc(title) + (need ? '<span class="cd-el-req" data-tip="Required">*</span>' : '') + '</label>';
     const desc = s.description ? '<small class="cd-el-desc">' + esc(String(s.description)) + '</small>' : '';
     const at = ' data-el-name="' + esc(name) + '"';
     let ctl;
@@ -11092,7 +11155,7 @@
       ? '<div class="cd-el-btns"><button type="button" class="cd-secret-no" data-el-decline>Decline</button>' + (link ? '<a class="cd-el-open" href="' + esc(link.href) + '" target="_blank" rel="noopener noreferrer" data-el-open>Open link</a><button type="button" class="cd-secret-save" data-el-accept>I’m done, continue</button>' : '') + '</div>'
       : '<div class="cd-el-btns"><button type="button" class="cd-secret-no" data-el-decline>Decline</button><button type="button" class="cd-secret-save" data-el-accept>Submit</button></div>';
     return '<div class="cd-perm cd-elicit' + (live ? ' is-live' : '') + '"' + (live ? ' data-elicit-pid="' + esc(e.pid) + '"' : '') + ' data-elicit-at="' + i + '">' +
-      '<div class="cd-perm-head"><span class="cd-perm-ic">' + (url ? ICON.globe.replace('width="26" height="26"', 'width="14" height="14"') : ICON.term) + '</span><b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" title="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
+      '<div class="cd-perm-head"><span class="cd-perm-ic">' + (url ? ICON.globe.replace('width="26" height="26"', 'width="14" height="14"') : ICON.term) + '</span><b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" data-tip="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
       (e.tool ? '<p class="cd-el-from">While using ' + esc(String(e.tool)) + '</p>' : '') + body +
       (live ? '<p class="cd-secret-err cd-el-said" hidden></p>' + btns : ans ? '<div class="cd-perm-done">' + elDone(e, ans) + '</div>' : '') +
     '</div>' + (live ? '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>' : '');
@@ -11317,9 +11380,9 @@
     const nowOf = (t) => { const v = choices[keyOf(t.id)], offer = offerOf(t); return v && offer.includes(v) ? v : (t.start && t.start[list]) || t.def || offer[0]; };
     const valOf = (t) => t.fixed || nowOf(t);
     const flash = (what) => { saved = what; clearTimeout(savedT); savedT = setTimeout(() => { saved = ''; const n = box.querySelector('.cd-tl-saved'); if (n) n.textContent = ''; }, 2500); };
-    const tipHTML = (name, tip, id) => (tip ? '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(name) + '" data-tip="' + esc(id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(tip) + '</span></span>' : '');
+    const tipHTML = (name, tip, id) => (tip ? '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(name) + '" data-tip-id="' + esc(id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(tip) + '</span></span>' : '');
     const wasHTML = (w) => (w ? '<span class="cd-pm-was">was in ' + esc(w) + '</span>' : '');
-    const lockedHTML = (name, v) => '<span class="cd-tl-pick cd-tl-locked is-' + esc(v) + '" title="' + esc(name) + ' is always allowed" aria-label="' + esc(name) + ': ' + NAMES[v] + ', locked">' + LOCK + ' ' + NAMES[v] + '</span>';
+    const lockedHTML = (name, v) => '<span class="cd-tl-pick cd-tl-locked is-' + esc(v) + '" data-tip="' + esc(name) + ' is always allowed" aria-label="' + esc(name) + ': ' + NAMES[v] + ', locked">' + LOCK + ' ' + NAMES[v] + '</span>';
     const pickHTML = (attrs, label, offer, now, off, greyed) => '<label class="cd-tl-pick is-' + esc(now) + '"><select ' + attrs + ' aria-label="' + esc(label) + '"' + (off ? ' disabled' : '') + '>' +
       (greyed ? ['allow', ...offer.filter((k) => k !== 'allow')] : offer).map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + (greyed && k === 'allow' ? ' disabled' : '') + '>' + NAMES[k] + '</option>').join('') + '</select></label>';
     // (A row of a list: a tool, a command, a special permission. Data-tool is its id, as on the Tools page before.)
@@ -11579,7 +11642,7 @@
       return (RT.find((t) => t[0] === tool) || RT[0])[2] + '(' + v + ')';
     };
     const pickHTML = (k, x) => '<label class="cd-tl-pick is-' + k + '"><select data-rule-kind="' + k + '" data-rule="' + esc(x) + '" aria-label="' + esc(x) + '">' + DEC.map(([v, n]) => '<option value="' + v + '"' + (v === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>';
-    const delHTML = (k, x, what) => '<button type="button" class="cd-rules-x" data-rule-del="' + k + '" data-rule="' + esc(x) + '" aria-label="Remove ' + esc(what) + '" title="Delete">×</button>';
+    const delHTML = (k, x, what) => '<button type="button" class="cd-rules-x" data-rule-del="' + k + '" data-rule="' + esc(x) + '" aria-label="Remove ' + esc(what) + '" data-tip="Delete">×</button>';
     const change = async (body) => {
       const x = await call('/permissions', { method: 'POST', body: JSON.stringify({ ...who, ...body }) });
       if (x.status === 200 && x.data && x.data.rules) { rules = x.data.rules; notices = x.data.notices || {}; warn = typeof x.data.warning === 'string' ? x.data.warning : ''; err = ''; return true; }
@@ -11878,11 +11941,11 @@
     if (!VOICE) return '';
     const busy = S.voice.phase === 'busy';
     const tip = busy ? 'Transcribing…' : voiceSet().enabled ? 'Dictate (or ' + (voiceSet().mode === 'tap' ? 'tap' : 'hold') + ' Space)' : 'Dictate';
-    return '<button type="button" class="cd-mic cd-vbtn' + (busy ? ' is-busy' : '') + '" id="cdMic" aria-label="' + (busy ? 'Transcribing' : 'Dictate') + '" aria-pressed="false" title="' + tip + '"' + (busy ? ' disabled' : '') + '>' + MIC_SVG + '</button>';
+    return '<button type="button" class="cd-mic cd-vbtn' + (busy ? ' is-busy' : '') + '" id="cdMic" aria-label="' + (busy ? 'Transcribing' : 'Dictate') + '" aria-pressed="false" data-tip="' + tip + '"' + (busy ? ' disabled' : '') + '>' + MIC_SVG + '</button>';
   }
   function vmodeHTML() {
     if (!VOICE) return '';
-    return '<button type="button" class="cd-vmode" id="cdVoiceMode" aria-label="Voice mode" title="Voice mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>';
+    return '<button type="button" class="cd-vmode" id="cdVoiceMode" aria-label="Voice mode" data-tip="Voice mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>';
   }
   function voiceBarsHTML() { return voiceBars.map((l) => '<i style="height:' + Math.round(12 + l * 88) + '%"></i>').join(''); }
   /** While recording: the words heard so far (live, grey) and the recording row, in place of the box's buttons. */
@@ -11890,11 +11953,11 @@
     if (!VOICE || S.voice.phase !== 'rec') return '';
     return '<div class="cd-vghost" id="cdVoiceGhost" aria-live="polite">' + esc(S.voice.live || '') + '</div>' +
       '<div class="cd-vrow" id="cdVoiceRow">' +
-      '<button type="button" class="cd-vbtn cd-vx" id="cdVoiceX" aria-label="Cancel dictation" title="Cancel (Esc)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>' +
+      '<button type="button" class="cd-vbtn cd-vx" id="cdVoiceX" aria-label="Cancel dictation" data-tip="Cancel (Esc)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>' +
       '<div class="cd-vwave" id="cdVoiceWave" aria-hidden="true">' + voiceBarsHTML() + '</div>' +
       '<span class="cd-vtime" id="cdVoiceTime">' + VOICE.clock(voiceRec ? voiceRec.ms : 0) + '</span>' +
-      '<button type="button" class="cd-vbtn cd-vstop" id="cdMic" aria-label="Stop dictating" aria-pressed="true" title="Stop: the words stay in the box"><span aria-hidden="true"></span></button>' +
-      '<button type="button" class="cd-send cd-vsend" id="cdVoiceSend" aria-label="Stop and send" title="Stop and send">' + ICON.send + '</button></div>';
+      '<button type="button" class="cd-vbtn cd-vstop" id="cdMic" aria-label="Stop dictating" aria-pressed="true" data-tip="Stop: the words stay in the box"><span aria-hidden="true"></span></button>' +
+      '<button type="button" class="cd-send cd-vsend" id="cdVoiceSend" aria-label="Stop and send" data-tip="Stop and send">' + ICON.send + '</button></div>';
   }
   function voiceLevelIn(lvl) {
     voiceLevel = lvl;
@@ -12101,20 +12164,20 @@
       turnLineHTML() + permInlineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
         '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
-        '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
+        '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" data-tip="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
         // (The + opens the file picker straight away, in Coder's box as in Gloopy's: Connectors left this menu (owner, 2026-12-13,
         // "remove connectors from here"); they are on the Plugins page's Connectors tab.)
         '<input type="file" id="cdFile" accept="' + (GLOOPY ? 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.ics,.vcf,.eml,.ipynb,.log,.zip,.mp3,.m4a,.wav,.mp4,.mov,.webm,.heic,.svg' : '') + '" multiple hidden>' +
         micHTML() +
         // (And while a card Coder's paused job left open waits, as while its job ran: Stop closes the card. coder-park.mjs.)
         (locked
-          ? '<button type="submit" class="cd-send" aria-label="Reply" title="Answer the question above" disabled>' + ICON.send + '</button>'
+          ? '<button type="submit" class="cd-send" aria-label="Reply" data-tip="Answer the question above" disabled>' + ICON.send + '</button>'
           : waitsOnYou()
-          ? '<button type="submit" class="cd-send" aria-label="Reply" title="Your message is the answer to Coder\'s question"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button>'
+          ? '<button type="submit" class="cd-send" aria-label="Reply" data-tip="Your message is the answer to Coder\'s question"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button>'
           : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (!GLOOPY && S.sending && S.project && S.sendingFor === S.project.id)
           ? // (ONE BUTTON, as the reference app's: Stop while the box is empty, Send ↑ once there is text, which queues it. The form's
           // has-text class picks which shows, as you type.)
-          '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" title="Queue it: it goes to ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
+          '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
           : vmodeHTML() + '<button type="submit" class="cd-send' + (VOICE ? ' cd-main-send' : '') + '" aria-label="Send"' + (S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>'))) +
       '</form>' + voiceLine() +
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
@@ -12129,7 +12192,7 @@
         // (A LOCAL FOLDER CHAT, owner 2026-12-11: the folder in the same spot, plain text, its menu on a click.)
         (S.project && !GLOOPY && !localGhRepo(S.project) ? dirChipHTML() : '') +
         (S.project && !GLOOPY && !(isLocalChat() && localGhRepo(S.project)) && S.project.branch && (S.project.turn || S.running || S.sending)
-          ? '<span class="cd-pick cd-pick-ro cd-pick-branch" title="Coder\'s branch for this chat">' + ICON.branch + '<span>' + esc(S.project.branch) + '</span></span>'
+          ? '<span class="cd-pick cd-pick-ro cd-pick-branch" data-tip="Coder\'s branch for this chat">' + ICON.branch + '<span>' + esc(S.project.branch) + '</span></span>'
           : '') +
         modelEffortHTML(m) +
         
@@ -12180,7 +12243,7 @@
   // (THE ✕ ON A PICKED REPOSITORY OR FOLDER, owner 2026-12-14, as the reference app: it clears the pick, so the chat starts in
   //  a fresh scratch folder. Small and muted, darker on hover; its own button, so it never opens the picker.)
   const NL_X_IC = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  const nlXHTML = (id, label) => '<button type="button" class="cd-nl-x" id="' + id + '" aria-label="' + label + '" title="' + label + '">' + NL_X_IC + '</button>';
+  const nlXHTML = (id, label) => '<button type="button" class="cd-nl-x" id="' + id + '" aria-label="' + label + '" data-tip="' + label + '">' + NL_X_IC + '</button>';
   const NO_FOLDER_TEXT = 'Coder can only work in a folder on this computer. Choose a folder with Open folder… to start this chat.';
   /** A NO-FOLDER CHAT'S FOLDER (2026-12-10): a fresh, empty, trusted folder of its own that the desktop app makes under
    *  ~/.coder/chats/ (desktop/folders.js scratch). One path for the new-chat screen and the voice's start_chat (2026-12-20).
@@ -12240,7 +12303,7 @@
       (envNetOk() ? '<label class="cd-envdlg-lbl" for="cdEnvDesc">Description</label>' +
         '<input id="cdEnvDesc" class="cd-envdlg-in" type="text" maxlength="200" autocomplete="off" placeholder="What this environment is for" value="' + esc(d.desc || '') + '">' : '') +
       '<div class="cd-envdlg-lbl">Folders</div>' +
-      '<div class="cd-envdlg-folders cd-env-folders">' + d.folders.map((f, i) => '<div class="cd-envdlg-folder cd-env-folder" title="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="cd-envdlg-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">✕</button></div>').join('') +
+      '<div class="cd-envdlg-folders cd-env-folders">' + d.folders.map((f, i) => '<div class="cd-envdlg-folder cd-env-folder" data-tip="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="cd-envdlg-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">✕</button></div>').join('') +
         '<button type="button" class="cd-envdlg-add" id="cdEnvAddFolder"><b aria-hidden="true">+</b> Add folder</button></div>' +
       (envNetOk() ? envNetHTML(d) : '') +
       '<label class="cd-envdlg-lbl" for="cdEnvVars">Environment variables</label>' +
@@ -12349,8 +12412,8 @@
       (fit('This computer') ? '<button type="button" role="menuitemradio" aria-checked="' + !cur + '" class="cd-nl-item' + (cur ? '' : ' is-on') + '" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span>' + (cur ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' : '') +
       // (Saved local environments, each with its gear: "hover over the entry and click the gear icon". 2026-12-02.)
       // (Its description under the name, and first in its tooltip. 2026-12-14.)
-      mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + (x.description ? ' has-desc' : '') + '" data-nl-env="' + esc(x.id) + '" title="' + esc((x.description ? x.description + '\n' : '') + x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + (x.description ? '<div class="cd-nl-envtxt"><span>' + esc(x.name) + '</span><small class="cd-env-desc">' + esc(x.description) + '</small></div>' : '<span>' + esc(x.name) + '</span>') + '<small class="cd-env-n">· ' + x.folders.length + (x.folders.length === 1 ? ' folder' : ' folders') + '</small>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" title="Edit environment">' + GEAR_IC + '</button></div>').join('') +
-      '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" title="A saved environment on this computer" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
+      mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + (x.description ? ' has-desc' : '') + '" data-nl-env="' + esc(x.id) + '" data-tip="' + esc((x.description ? x.description + '\n' : '') + x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + (x.description ? '<div class="cd-nl-envtxt"><span>' + esc(x.name) + '</span><small class="cd-env-desc">' + esc(x.description) + '</small></div>' : '<span>' + esc(x.name) + '</span>') + '<small class="cd-env-n">· ' + x.folders.length + (x.folders.length === 1 ? ' folder' : ' folders') + '</small>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" data-tip="Edit environment">' + GEAR_IC + '</button></div>').join('') +
+      '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" data-tip="A saved environment on this computer" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
     '</div>';
   }
   // WHAT TO WORK ON (2026-12-10, the owner's design "option E"): on the empty new local chat, in the middle, a title, a search
@@ -12397,14 +12460,14 @@
     //  "owner/repo · branch", shows under the tabs; a click opens the list again. The clone starts on send.)
     const gp = L.pickGh;
     // (IN THE TAB ITSELF, live test 2026-12-12 against the approved flow: the tab reads "repo · branch", no row of its own.)
-    const sum = gp ? '<span class="cd-nl-ptab-pick" id="cdNlGhPicked" title="Change the repository or branch"><span class="cd-ell">' + esc(gp.repo) + '</span><span class="cd-nl-psum-dot">·</span><span class="cd-ell">' + esc(gp.branch || 'default branch') + '</span></span>' + nlXHTML('cdNlGhX', 'Remove repository') : '';
+    const sum = gp ? '<span class="cd-nl-ptab-pick" id="cdNlGhPicked" data-tip="Change the repository or branch"><span class="cd-ell">' + esc(gp.repo) + '</span><span class="cd-nl-psum-dot">·</span><span class="cd-ell">' + esc(gp.branch || 'default branch') + '</span></span>' + nlXHTML('cdNlGhX', 'Remove repository') : '';
     const closed = (folderOn || gp) && !S.nlShowRepos;
     return '<div class="cd-nl-pick" id="cdNlPick">' +
       '<h2 class="cd-nl-ptitle">What do you want to work on?</h2>' +
       '<p class="cd-nl-psub">Pick a repository, a folder on this computer, or just start typing.</p>' +
       '<div class="cd-nl-ptabs">' +
-        '<span class="cd-nl-ptab is-cur" id="cdNlGhTab" role="button" tabindex="0" title="' + (gp ? esc(gp.repo + ' · ' + (gp.branch || 'default branch')) : 'Your repositories') + '">' + ICON.gh + (sum || '<span>GitHub repository</span>') + '</span>' +
-        '<button type="button" class="cd-nl-pfold' + (folderOn ? ' is-on' : '') + '" aria-pressed="' + folderOn + '" id="cdNlOpenFolder" title="' + esc(folderOn ? L.pick : 'Open a folder on this computer') + '" aria-label="Open a folder on this computer"><span class="cd-nl-pplus" aria-hidden="true">+</span>' + FOLDER_IC + '</button>' +
+        '<span class="cd-nl-ptab is-cur" id="cdNlGhTab" role="button" tabindex="0" data-tip="' + (gp ? esc(gp.repo + ' · ' + (gp.branch || 'default branch')) : 'Your repositories') + '">' + ICON.gh + (sum || '<span>GitHub repository</span>') + '</span>' +
+        '<button type="button" class="cd-nl-pfold' + (folderOn ? ' is-on' : '') + '" aria-pressed="' + folderOn + '" id="cdNlOpenFolder" data-tip="' + esc(folderOn ? L.pick : 'Open a folder on this computer') + '" aria-label="Open a folder on this computer"><span class="cd-nl-pplus" aria-hidden="true">+</span>' + FOLDER_IC + '</button>' +
       '</div>' +
       // (A FOLDER PICKED: the repository list closes; the tab opens it again. Owner, 2026-12-12, from a live test.)
       (body && !closed ? '<div class="cd-nl-pcard' + (clone && ghKnown() && !gh && !S.nlBr ? ' is-ghoff' : '') + '"' + (S.nlBr && S.nlCardH > 0 ? ' style="min-height:' + Math.round(S.nlCardH) + 'px"' : '') + '>' + body + '</div>' : '') +
@@ -12484,16 +12547,16 @@
         // chips inside the box, a long paste as a "Pasted text" chip. They go with the first message.)
         '<div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
         '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
-        '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" title="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
+        '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" data-tip="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
         '<input type="file" id="cdFile" multiple hidden>' +
         '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>' +
       '</form>' +
       '<div class="cd-nl-row">' +
         '<div class="cd-nl-left">' +
-          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
+          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" data-tip="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
           // (A FOLDER PICKED HERE SHOWS UNDER THE BOX, owner 2026-12-12 from a live test: its name with the folder icon, the full
           //  path on hover; a click opens the folder picker again. A repository's pick still shows only in the picker above.)
-          (L.pick && !L.pickRepo && !env ? '<span class="cd-nl-fwrap"><button type="button" class="cd-nl-chip cd-nl-fchip" id="cdNlPickFolder" title="' + esc(L.pick) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(fold) + '</span></button>' + nlXHTML('cdNlFolderX', 'Remove folder') + '</span>' : '') +
+          (L.pick && !L.pickRepo && !env ? '<span class="cd-nl-fwrap"><button type="button" class="cd-nl-chip cd-nl-fchip" id="cdNlPickFolder" data-tip="' + esc(L.pick) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(fold) + '</span></button>' + nlXHTML('cdNlFolderX', 'Remove folder') + '</span>' : '') +
           // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
           // (NO REPO / BRANCH / FOLDER CHIP UNDER THE BOX HERE, owner 2026-12-11: the pick shows only in the picker above, its row ticked;
           //  the ghLine or folder chip shows under the box once the chat is made.)
@@ -13253,7 +13316,7 @@
     const hit = ((S.prs[repo] && S.prs[repo].list) || []).find((x) => x.branch === branch);
     return hit ? { state: hit.state, number: hit.number } : { state: 'none', number: 0 };
   }
-  var prIcon = (repo, branch) => { const pr = prOf(repo, branch); return '<span class="cd-prst" data-pr="' + pr.state + '" title="' + esc(PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '">' + PR_IC[pr.state] + '</span>'; };
+  var prIcon = (repo, branch) => { const pr = prOf(repo, branch); return '<span class="cd-prst" data-pr="' + pr.state + '" data-tip="' + esc(PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '">' + PR_IC[pr.state] + '</span>'; };
   /** The branch a local GitHub chat's copy is on right now (git's answer), else the one it was started on. */
   var chatBranchNow = (p) => (p && S.lpr && S.lpr.id === p.id && S.lpr.changes && S.lpr.changes.branch) || (p && p.branch) || '';
   /** A name that may be cut with "…": a name of 10 characters or fewer is never cut; a longer one keeps at least 10 before the "…" (owner, 2026-12-11). */
@@ -13271,10 +13334,10 @@
     if (!isLocalChat() || !S.project.folder || !DESKTOP_LOCAL) return '';
     const f = S.project.folder, n = localDirs(S.project.id).length;
     const name = String(f).split(/[\\/]/).filter(Boolean).pop() || f;
-    return '<div class="cd-dir-wrap"><button type="button" class="cd-dir-chip cd-dirline" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" title="' + esc(f) + '">' + FOLDER_IC + ellSpan(name, n ? ' +' + n : '') + '</button>' +
+    return '<div class="cd-dir-wrap"><button type="button" class="cd-dir-chip cd-dirline" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" data-tip="' + esc(f) + '">' + FOLDER_IC + ellSpan(name, n ? ' +' + n : '') + '</button>' +
       (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu" id="cdDirMenu" role="menu">' +
         // (THE ADDED FOLDERS, each with ✕, moved here from the side panel when it was removed, 2026-12-11.)
-        (S.project ? localDirs(S.project.id).map((d) => '<span class="cd-dir-row" title="' + esc(d) + '"><span class="cd-ell">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '">✕</button></span>').join('') : '') +
+        (S.project ? localDirs(S.project.id).map((d) => '<span class="cd-dir-row" data-tip="' + esc(d) + '"><span class="cd-ell">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '">✕</button></span>').join('') : '') +
         '<button type="button" role="menuitem" id="cdDirAdd"><b aria-hidden="true">+</b>Add another folder\u2026</button></div>' : '') + '</div>';
   }
   // LOCAL CRONS: A LOCAL CHAT'S SESSION-SCOPED SCHEDULED TASKS (2026-12-07, owner: "we gotta match claude code"; the reference
@@ -14578,7 +14641,7 @@
     if (GLOOPY || !DESKTOP_REMOTE || !p || p.where !== 'local' || !rcIsOn(p.id)) return '';
     const st = RC.st[p.id] || { state: 'connecting' };
     const words = st.state === 'on' ? 'Remote on' : st.state === 'failed' ? 'Remote failed: ' + (st.reason || 'unknown') : 'Connecting…';
-    return '<button type="button" class="cd-rc-pill is-' + esc(st.state) + '" id="cdRcPill" title="Remote Control: ' + esc(words) + '. Click for the QR code and Disconnect.">' + '<i class="cd-rc-dot" aria-hidden="true"></i><span>' + esc(words) + '</span></button>';
+    return '<button type="button" class="cd-rc-pill is-' + esc(st.state) + '" id="cdRcPill" data-tip="Remote Control: ' + esc(words) + '. Click for the QR code and Disconnect.">' + '<i class="cd-rc-dot" aria-hidden="true"></i><span>' + esc(words) + '</span></button>';
   }
   function rcLink(p) {
     const inst = S.local && S.local.info && S.local.info.computerId ? S.local.info.computerId : p.computerId || '';
@@ -15283,10 +15346,10 @@
     const list = RCP.list || [];
     if (!list.length) return '';
     return '<div class="gf-rc" aria-label="Remote Control">' + list.map((c) => '<div class="gf-rc-group" data-rc-install="' + esc(c.install) + '">' +
-      '<div class="gf-rc-comp"><i class="gf-rc-dot' + (c.online ? ' is-on' : '') + '" title="' + (c.online ? 'Online' : 'Offline') + '"></i><b>' + esc(c.computer) + '</b>' + (c.online ? (c.chats.length ? '' : '<em>No chats connected</em>') : '<em>' + esc(c.appClosed ? 'App closed' : (RC_ERRORS[c.reason] || RC_ERRORS.offline)[0]) + '</em>') + '</div>' +
+      '<div class="gf-rc-comp"><i class="gf-rc-dot' + (c.online ? ' is-on' : '') + '" data-tip="' + (c.online ? 'Online' : 'Offline') + '"></i><b>' + esc(c.computer) + '</b>' + (c.online ? (c.chats.length ? '' : '<em>No chats connected</em>') : '<em>' + esc(c.appClosed ? 'App closed' : (RC_ERRORS[c.reason] || RC_ERRORS.offline)[0]) + '</em>') + '</div>' +
       (c.appClosed ? '<button type="button" class="gf-rc-open" data-rc-openapp="' + esc(c.install) + '"' + (c.opening || RCP.opening[c.install] ? ' disabled' : '') + '>' + (c.opening || RCP.opening[c.install] ? 'Opening…' : 'Open the app on my computer') + '</button>' + (RCP.openErr[c.install] ? '<small class="gf-rc-err" role="alert">' + esc(RCP.openErr[c.install]) + '</small>' : '') : '') +
-      c.chats.map((x) => '<div class="gf-item gf-rc-item" role="button" tabindex="0" data-rc-open="' + esc(c.install + '.' + x.chat) + '" title="' + esc(x.title + ' · ' + x.folder) + '"><span class="gf-item-t">' + esc(x.title) + '</span>' +
-        '<small class="gf-rc-where">' + esc(rcFolder(x.folder)) + (x.branch ? ' · ' + esc(x.branch) : '') + '</small>' + (x.waiting ? '<i class="gf-dot is-wait" title="Waiting for you"></i>' : x.status === 'working' ? '<i class="gf-dot" title="Coder is working"></i>' : '') + '</div>').join('') + '</div>').join('') + '</div>';
+      c.chats.map((x) => '<div class="gf-item gf-rc-item" role="button" tabindex="0" data-rc-open="' + esc(c.install + '.' + x.chat) + '" data-tip="' + esc(x.title + ' · ' + x.folder) + '"><span class="gf-item-t">' + esc(x.title) + '</span>' +
+        '<small class="gf-rc-where">' + esc(rcFolder(x.folder)) + (x.branch ? ' · ' + esc(x.branch) : '') + '</small>' + (x.waiting ? '<i class="gf-dot is-wait" data-tip="Waiting for you"></i>' : x.status === 'working' ? '<i class="gf-dot" data-tip="Coder is working"></i>' : '') + '</div>').join('') + '</div>').join('') + '</div>';
   }
   /** The phone app's Remote Control key (<computer>.<chat>) of a chat that has it on, from Recents' list; `online` too. */
   function rcpKeyOf(id) {
@@ -15669,7 +15732,7 @@
     const c = L.changes;
     if (!c.files.length) return '';
     return '<div class="cd-lpr" id="cdLpr">' +
-      (c.files.length ? '<div class="cd-lpr-h"><span>Changes</span><button type="button" class="cd-lpr-counts" data-lpr="diff" title="See the changes">' + lprNum(c.add, c.del) + '</button></div>' +
+      (c.files.length ? '<div class="cd-lpr-h"><span>Changes</span><button type="button" class="cd-lpr-counts" data-lpr="diff" data-tip="See the changes">' + lprNum(c.add, c.del) + '</button></div>' +
       '<ul class="cd-lpr-files">' + c.files.slice(0, 50).map((f) => '<li><button type="button" data-lpr="diff" data-lpr-file="' + esc(f.path) + '"><code>' + esc(f.path) + '</code></button><span>' + lprNum(f.add, f.del) + '</span></li>').join('') + (c.files.length > 50 ? '<li class="cd-lpr-more">and ' + (c.files.length - 50) + ' more</li>' : '') + '</ul>' : '') +
       (L.waiting ? '<p class="cd-lpr-wait" id="cdLprWait" role="status">Your comments will be sent when Coder finishes.</p>' : '') +
     '</div>';
@@ -15697,7 +15760,7 @@
       const all = L.comments || [];
       const mine = all.filter((c) => c.file === f.path && c.idx === i);
       const open = L.open && L.open.file === f.path && L.open.idx === i;
-      return '<div class="cd-lpr-dl' + cls + '" data-lpr="line" data-lpr-file="' + esc(f.path) + '" data-lpr-idx="' + i + '" data-lpr-line="' + line + '" title="Comment on this line"><span class="cd-lpr-ln"><span class="cd-lpr-plus">+</span>' + (line || '') + '</span><span class="cd-lpr-code">' + esc(l) + '</span></div>' +
+      return '<div class="cd-lpr-dl' + cls + '" data-lpr="line" data-lpr-file="' + esc(f.path) + '" data-lpr-idx="' + i + '" data-lpr-line="' + line + '" data-tip="Comment on this line"><span class="cd-lpr-ln"><span class="cd-lpr-plus">+</span>' + (line || '') + '</span><span class="cd-lpr-code">' + esc(l) + '</span></div>' +
         mine.map((c) => '<div class="cd-lpr-cbox done"><div class="t">' + esc(c.text) + '</div><button type="button" class="cd-lpr-cx" data-lpr="uncomment" data-lpr-c="' + all.indexOf(c) + '" aria-label="Remove comment">×</button></div>').join('') +
         (open ? '<div class="cd-lpr-cbox"><textarea id="cdLprIn" rows="2" maxlength="1000" placeholder="Comment for Coder…"></textarea><div class="hint"><span>Enter to add · ' + (/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+') + 'Enter to send all · Esc to cancel</span><span>' + (all.length ? all.length + ' comment' + (all.length === 1 ? '' : 's') + ' ' : '') + '<button type="button" class="cd-lpr-cancel" data-lpr="cancel">Cancel</button></span></div></div>' : '');
     }).join('');
@@ -15709,7 +15772,7 @@
     const cur = files && files.length ? files.find((f) => f.path === L.file) || files[0] : null;
     const n = (L.comments || []).length;
     return '<div class="cd-lpr-diff" id="cdLprDiff" role="dialog" aria-label="Changes" tabindex="-1">' +
-      '<div class="cd-lpr-tabs">' + (files ? files.map((f) => '<button type="button" class="cd-lpr-tab' + (cur && f.path === cur.path ? ' on' : '') + '" data-lpr="tab" data-lpr-file="' + esc(f.path) + '" title="' + esc(f.path) + '">' + esc(f.path.split('/').pop()) + '</button>').join('') : '') +
+      '<div class="cd-lpr-tabs">' + (files ? files.map((f) => '<button type="button" class="cd-lpr-tab' + (cur && f.path === cur.path ? ' on' : '') + '" data-lpr="tab" data-lpr-file="' + esc(f.path) + '" data-tip="' + esc(f.path) + '">' + esc(f.path.split('/').pop()) + '</button>').join('') : '') +
         '<span class="cd-lpr-sp"></span>' + (files && cur ? '<span class="cd-lpr-of">File ' + (files.indexOf(cur) + 1) + ' of ' + files.length + '</span>' : '') +
         (n ? '<button type="button" class="cd-lpr-send" data-lpr="send">Send ' + n + ' comment' + (n === 1 ? '' : 's') + '</button>' : '') +
         '<button type="button" class="cd-lpr-x" data-lpr="close" aria-label="Close">×</button></div>' +
@@ -15748,7 +15811,7 @@
     const L = S.lpr, br = L && L.id === p.id && L.changes && L.changes.branch;
     const row = (icon, text) => '<span class="cd-rp-row">' + icon + '<span class="cd-ell">' + esc(text) + '</span></span>';
     return '<aside class="cd-rpanel cd-rp-local" aria-label="Session details">' +
-      '<div class="cd-rp-sec"><span class="cd-rp-h">Environment</span>' + row(ICON.term, 'Local' + (p.computer ? ' · ' + p.computer : '')) + row(ICON.doc, p.folder || p.name || '') + localDirs(p.id).map((d) => '<span class="cd-rp-row cd-rp-dir">' + ICON.doc + '<span class="cd-ell" title="' + esc(d) + '">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '" title="Remove this folder from the chat">\u2715</button></span>').join('') + (br ? row(ICON.branch, br) : '') + '</div>' +
+      '<div class="cd-rp-sec"><span class="cd-rp-h">Environment</span>' + row(ICON.term, 'Local' + (p.computer ? ' · ' + p.computer : '')) + row(ICON.doc, p.folder || p.name || '') + localDirs(p.id).map((d) => '<span class="cd-rp-row cd-rp-dir">' + ICON.doc + '<span class="cd-ell" data-tip="' + esc(d) + '">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '" data-tip="Remove this folder from the chat">\u2715</button></span>').join('') + (br ? row(ICON.branch, br) : '') + '</div>' +
       (card ? '<div class="cd-rp-sec cd-rp-ch">' + card + '</div>' : '') +
       // PANES (the docs: "Show side panel … then pick a pane from the panel's list or + menu").
       (desk ? deskPanesCardHTML() : '') +
@@ -15759,8 +15822,8 @@
     const D = S.desk || {}, T = D.term, B = D.br;
     const st = (o, min) => o && o.open ? (min ? 'Minimized' : 'Open') : '';
     const tip = { term: 'Terminal (Ctrl+`)', browser: 'Browser (' + (MAC ? 'Cmd' : 'Ctrl') + '+Shift+B)' };
-    const row = (a, l, s) => '<button type="button" class="cd-rp-pane" data-desk="' + a + '" title="' + tip[a] + '"><span>' + l + '</span>' + (s ? '<i>' + s + '</i>' : '') + '</button>';
-    return '<div class="cd-rp-sec cd-rp-panes"><span class="cd-rp-h">Panes<span class="cd-desk-wrap cd-rp-add"><button type="button" data-desk="menu-rp" id="cdRpAdd" aria-label="Open a pane" title="Open a pane" aria-haspopup="menu" aria-expanded="' + (D.menu === 'rp') + '">+</button>' +
+    const row = (a, l, s) => '<button type="button" class="cd-rp-pane" data-desk="' + a + '" data-tip="' + tip[a] + '"><span>' + l + '</span>' + (s ? '<i>' + s + '</i>' : '') + '</button>';
+    return '<div class="cd-rp-sec cd-rp-panes"><span class="cd-rp-h">Panes<span class="cd-desk-wrap cd-rp-add"><button type="button" data-desk="menu-rp" id="cdRpAdd" aria-label="Open a pane" data-tip="Open a pane" aria-haspopup="menu" aria-expanded="' + (D.menu === 'rp') + '">+</button>' +
       (D.menu === 'rp' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + deskPaneItems() + '</span>' : '') + '</span></span>' +
       row('term', 'Terminal', st(T, T && T.min)) + row('browser', 'Browser', st(B)) + '</div>';
   }
@@ -15777,17 +15840,17 @@
     const D = S.desk || {};
     const apps = D.apps || [];
     // THE TERMINAL BUTTON IS ITS ICON (owner, 2026-12-04: no word, "just have the logo there"); the word stays in the panes' list.
-    return '<button type="button" class="cd-hbtn cd-term-btn' + (D.term && D.term.open ? ' is-sel' : '') + '" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">' + ICON.term + '</button>' +
+    return '<button type="button" class="cd-hbtn cd-term-btn' + (D.term && D.term.open ? ' is-sel' : '') + '" data-desk="term" id="cdTermBtn" aria-label="Terminal" data-tip="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">' + ICON.term + '</button>' +
       // CHANGES, after the terminal (owner, 2026-12-11, mockup 49chg): what changed in the chat's folder, in a floating pane.
-      '<button type="button" class="cd-hbtn cd-term-btn cd-chg-btn' + (D.chg && D.chg.open ? ' is-sel' : '') + '" data-desk="changes" id="cdChgBtn" aria-label="Changes" title="Changes (' + (MAC ? 'Cmd' : 'Ctrl') + '+Shift+D)" aria-pressed="' + !!(D.chg && D.chg.open) + '">' + DESK_ICON.changes + '</button>' +
+      '<button type="button" class="cd-hbtn cd-term-btn cd-chg-btn' + (D.chg && D.chg.open ? ' is-sel' : '') + '" data-desk="changes" id="cdChgBtn" aria-label="Changes" data-tip="Changes (' + (MAC ? 'Cmd' : 'Ctrl') + '+Shift+D)" aria-pressed="' + !!(D.chg && D.chg.open) + '">' + DESK_ICON.changes + '</button>' +
       // THE BROWSER BUTTON, a globe after the terminal's (owner, 2026-12-11): opens the Browser pane as the side panel's entry did.
-      '<button type="button" class="cd-hbtn cd-term-btn cd-br-btn' + (D.br && D.br.open ? ' is-sel' : '') + '" data-desk="browser" id="cdBrBtn" aria-label="Browser" title="Browser (' + (/Mac/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl') + '+Shift+B)" aria-pressed="' + !!(D.br && D.br.open) + '">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
+      '<button type="button" class="cd-hbtn cd-term-btn cd-br-btn' + (D.br && D.br.open ? ' is-sel' : '') + '" data-desk="browser" id="cdBrBtn" aria-label="Browser" data-tip="Browser (' + (/Mac/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl') + '+Shift+B)" aria-pressed="' + !!(D.br && D.br.open) + '">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
       // FILES, after the globe (owner, 2026-12-11, mockups 48A, 48B): the folder as a tree, one file whole below it. View only.
-      '<button type="button" class="cd-hbtn cd-term-btn cd-fl-btn' + (D.fl && D.fl.open ? ' is-sel' : '') + '" data-desk="files" id="cdFlBtn" aria-label="Files" title="Files (' + (MAC ? 'Cmd' : 'Ctrl') + '+Shift+F)" aria-pressed="' + !!(D.fl && D.fl.open) + '">' + SIDE_ICON.folder.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
+      '<button type="button" class="cd-hbtn cd-term-btn cd-fl-btn' + (D.fl && D.fl.open ? ' is-sel' : '') + '" data-desk="files" id="cdFlBtn" aria-label="Files" data-tip="Files (' + (MAC ? 'Cmd' : 'Ctrl') + '+Shift+F)" aria-pressed="' + !!(D.fl && D.fl.open) + '">' + SIDE_ICON.folder.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
       // (No ⋮ menu any more, owner 2026-12-11: Terminal, Browser and the side panel each have their own button; shortcuts are in their hover titles.)
       // "⋯", ONLY IN SPLIT VIEW WHEN THE BAR HAS NO ROOM (owner-approved 2026-12-15, headFit): the four icons above fold into
       // it; hidden otherwise, so a single chat's bar is as it was.
-      '<span class="cd-desk-wrap cd-head-more"><button type="button" class="cd-hbtn cd-more-btn" data-desk="menu-more" id="cdHeadMore" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="' + (D.menu === 'more') + '">' + SIDE_ICON.more.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
+      '<span class="cd-desk-wrap cd-head-more"><button type="button" class="cd-hbtn cd-more-btn" data-desk="menu-more" id="cdHeadMore" aria-label="More" data-tip="More" aria-haspopup="menu" aria-expanded="' + (D.menu === 'more') + '">' + SIDE_ICON.more.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
       (D.menu === 'more' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (S.headFold >= 2 && splitHere() ? '<button type="button" role="menuitem" data-desk="share"><span>Share</span></button>' : '') + [['term', 'Terminal', 'Ctrl+`', D.term && D.term.open], ['changes', 'Changes', (MAC ? '⌘⇧D' : 'Ctrl+Shift+D'), D.chg && D.chg.open], ['browser', 'Browser', (MAC ? '⌘⇧B' : 'Ctrl+Shift+B'), D.br && D.br.open], ['files', 'Files', (MAC ? '⌘⇧F' : 'Ctrl+Shift+F'), D.fl && D.fl.open]].map(([a, l, k, on]) => '<button type="button" role="menuitem" data-desk="' + a + '"' + (on ? ' aria-checked="true"' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join('') + '</span>' : '') + '</span>' +
       // OPEN IN ▾ LAST, after the globe (owner, 2026-12-11).
       '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
@@ -15801,7 +15864,7 @@
     const run = ((S.desk && S.desk.servers && S.desk.servers[p.folder]) || []).filter((c) => c.running);
     // (THE PREVIEW ROW, owner-approved 2026-12-12: the globe in a soft square, "<name> is running" over its address, "Open ›";
     // the whole row opens the browser pane at that address.)
-    return run.length ? '<div class="cd-desk-cards">' + run.map((c) => '<button type="button" class="cd-desk-card cd-pvrow" data-desk="pv-open" data-desk-name="' + esc(c.name) + '" title="Open in the browser"><span class="cd-pvrow-ic" aria-hidden="true">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</span><span class="cd-pvrow-t"><b>' + esc(c.name) + ' is running</b><span class="cd-ell">' + esc(c.url.replace(/^https?:\/\//, '')) + '</span></span><span class="cd-pvrow-go">Open ›</span></button>').join('') + '</div>' : '';
+    return run.length ? '<div class="cd-desk-cards">' + run.map((c) => '<button type="button" class="cd-desk-card cd-pvrow" data-desk="pv-open" data-desk-name="' + esc(c.name) + '" data-tip="Open in the browser"><span class="cd-pvrow-ic" aria-hidden="true">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</span><span class="cd-pvrow-t"><b>' + esc(c.name) + ' is running</b><span class="cd-ell">' + esc(c.url.replace(/^https?:\/\//, '')) + '</span></span><span class="cd-pvrow-go">Open ›</span></button>').join('') + '</div>' : '';
   }
   async function deskServers(folder) {
     try { const l = await DESKTOP_DESK.previewList({ folder }); S.desk.launch = { ...l, folder }; S.desk.servers = { ...(S.desk.servers || {}), [folder]: l.configurations }; }
@@ -15894,7 +15957,7 @@
     let pane = document.getElementById('cdTerm');
     if (pane) return pane;
     pane = document.createElement('div'); pane.id = 'cdTerm'; pane.className = 'cd-tp'; pane.setAttribute('role', 'region'); pane.setAttribute('aria-label', 'Terminal');
-    pane.innerHTML = '<div class="cd-tp-head"><span class="cd-tp-ic" aria-hidden="true">&gt;_</span><span class="cd-tp-tabs" id="cdTermTabs" role="tablist"></span><button type="button" class="cd-tp-ib" id="cdTermAdd" aria-label="New terminal" title="New terminal">+</button><span class="cd-tp-sp"></span><button type="button" class="cd-tp-ib" id="cdTermMore" aria-label="More" title="More" aria-expanded="false">⋯</button><button type="button" class="cd-tp-ib" id="cdTermMin" aria-label="Minimize" title="Minimize">–</button><button type="button" class="cd-tp-ib" id="cdTermBig" aria-label="Make the terminal wider" title="Wider">⤢</button><button type="button" class="cd-tp-ib cd-tp-exp" id="cdTermExp" aria-label="Expand" title="Expand">⤢</button><button type="button" class="cd-tp-ib" id="cdTermClose" aria-label="Close the terminal pane" title="Close">✕</button><div class="cd-tp-menu" id="cdTermMenu" hidden><button type="button" id="cdTermPop">Pop out into its own window</button></div></div><div class="cd-tp-body" id="cdTermBody"></div><div class="cd-tp-edge" id="cdTermEdge" role="separator" aria-orientation="vertical" aria-label="Drag to resize the terminal"></div><div class="cd-tp-grip" id="cdTermGrip" aria-label="Drag to resize"></div>';
+    pane.innerHTML = '<div class="cd-tp-head"><span class="cd-tp-ic" aria-hidden="true">&gt;_</span><span class="cd-tp-tabs" id="cdTermTabs" role="tablist"></span><button type="button" class="cd-tp-ib" id="cdTermAdd" aria-label="New terminal" data-tip="New terminal">+</button><span class="cd-tp-sp"></span><button type="button" class="cd-tp-ib" id="cdTermMore" aria-label="More" data-tip="More" aria-expanded="false">⋯</button><button type="button" class="cd-tp-ib" id="cdTermMin" aria-label="Minimize" data-tip="Minimize">–</button><button type="button" class="cd-tp-ib" id="cdTermBig" aria-label="Make the terminal wider" data-tip="Wider">⤢</button><button type="button" class="cd-tp-ib cd-tp-exp" id="cdTermExp" aria-label="Expand" data-tip="Expand">⤢</button><button type="button" class="cd-tp-ib" id="cdTermClose" aria-label="Close the terminal pane" data-tip="Close">✕</button><div class="cd-tp-menu" id="cdTermMenu" hidden><button type="button" id="cdTermPop">Pop out into its own window</button></div></div><div class="cd-tp-body" id="cdTermBody"></div><div class="cd-tp-edge" id="cdTermEdge" role="separator" aria-orientation="vertical" aria-label="Drag to resize the terminal"></div><div class="cd-tp-grip" id="cdTermGrip" aria-label="Drag to resize"></div>';
     document.body.append(pane);
     pane.querySelector('#cdTermAdd').onclick = () => deskTermNew();
     pane.querySelector('#cdTermClose').onclick = () => deskTerm(false);
@@ -16139,7 +16202,7 @@
     const B = S.desk && S.desk.br, pane = document.getElementById('cdBrowser'); if (!B || !pane) return;
     B.big = on == null ? !B.big : !!on;
     const b = pane.querySelector('#cdBrwBig');
-    if (b) { b.innerHTML = B.big ? BRW_SMALL : BRW_BIG; b.setAttribute('aria-pressed', String(B.big)); b.setAttribute('aria-label', B.big ? 'Make the browser smaller' : 'Expand the browser'); b.title = B.big ? 'Back to the side (Esc)' : 'Expand'; }
+    if (b) { b.innerHTML = B.big ? BRW_SMALL : BRW_BIG; b.setAttribute('aria-pressed', String(B.big)); b.setAttribute('aria-label', B.big ? 'Make the browser smaller' : 'Expand the browser'); setTip(b, B.big ? 'Back to the side (Esc)' : 'Expand'); }
     deskLayout();
   }
   function deskBrowserPane() {
@@ -16156,10 +16219,10 @@
       (BRW_TABS ? '<div class="cd-brw-tabs" id="cdBrwTabs" role="tablist" aria-label="Browser tabs"></div>' : '') +
       '<div class="cd-web-bar cd-bw-title cd-brw-head"><span class="cd-brw-globe" aria-hidden="true">' + SIDE_ICON.globe + '</span>' +
         '<form class="cd-brw-url" id="cdBrwForm"><input class="cd-web-in" id="cdBrwUrl" type="text" inputmode="url" placeholder="No page yet" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address">' +
-          '<button type="button" class="cd-brw-live" id="cdBrwMore" aria-label="Dev servers" title="Dev servers" aria-expanded="false"><span class="cd-web-st" id="cdBrwSt"><i></i>Closed</span></button></form>' +
-        '<button type="button" class="cd-web-x" data-bn="reload" aria-label="Reload" title="Reload">↻</button>' +
-        '<button type="button" class="cd-web-x cd-brw-big" id="cdBrwBig" aria-label="Expand the browser" title="Expand" aria-pressed="false">' + BRW_BIG + '</button>' +
-        '<button type="button" class="cd-web-x" id="cdBrwClose" aria-label="Close the browser" title="Close">✕</button></div>' +
+          '<button type="button" class="cd-brw-live" id="cdBrwMore" aria-label="Dev servers" data-tip="Dev servers" aria-expanded="false"><span class="cd-web-st" id="cdBrwSt"><i></i>Closed</span></button></form>' +
+        '<button type="button" class="cd-web-x" data-bn="reload" aria-label="Reload" data-tip="Reload">↻</button>' +
+        '<button type="button" class="cd-web-x cd-brw-big" id="cdBrwBig" aria-label="Expand the browser" data-tip="Expand" aria-pressed="false">' + BRW_BIG + '</button>' +
+        '<button type="button" class="cd-web-x" id="cdBrwClose" aria-label="Close the browser" data-tip="Close">✕</button></div>' +
       '<div class="cd-brw-menu" id="cdBrwMenu" hidden></div>' +
       '<div class="cd-web-screen cd-brw-view" id="cdBrwView"><p class="cd-web-empty" id="cdBrwEmpty">Coder hasn’t opened a page in this chat yet. Type an address, start a dev server from “Live”, or ask Coder to preview your app.</p></div>' +
       '</div>';
@@ -16205,8 +16268,8 @@
     const url = pane.querySelector('#cdBrwUrl'); if (document.activeElement !== url) url.value = B.url || '';
     pane.querySelector('#cdBrwEmpty').hidden = !!B.url;
     const strip = pane.querySelector('#cdBrwTabs');
-    if (strip) strip.innerHTML = (B.tabs || []).map((t) => { const on = t.id === B.sel, name = brTabName(t); return '<span class="cd-brw-tab' + (on ? ' on' : '') + '" role="presentation"><button type="button" role="tab" aria-selected="' + on + '" data-btab="' + t.id + '" title="' + esc(t.title || t.url || 'New tab') + '"><span class="cd-ell">' + esc(name) + '</span></button><button type="button" class="cd-brw-tx" data-btabx="' + t.id + '" aria-label="Close ' + esc(name) + '" title="Close tab">×</button></span>'; }).join('') +
-      '<button type="button" class="cd-brw-tnew" data-btabnew aria-label="New tab" title="New tab (' + (IS_MAC ? '⌘' : 'Ctrl+') + 'T)">+</button>';
+    if (strip) strip.innerHTML = (B.tabs || []).map((t) => { const on = t.id === B.sel, name = brTabName(t); return '<span class="cd-brw-tab' + (on ? ' on' : '') + '" role="presentation"><button type="button" role="tab" aria-selected="' + on + '" data-btab="' + t.id + '" data-tip="' + esc(t.title || t.url || 'New tab') + '"><span class="cd-ell">' + esc(name) + '</span></button><button type="button" class="cd-brw-tx" data-btabx="' + t.id + '" aria-label="Close ' + esc(name) + '" data-tip="Close tab">×</button></span>'; }).join('') +
+      '<button type="button" class="cd-brw-tnew" data-btabnew aria-label="New tab" data-tip="New tab (' + (IS_MAC ? '⌘' : 'Ctrl+') + 'T)">+</button>';
     pane.querySelector('#cdBrwMore').setAttribute('aria-expanded', B.menu === 'more');
     const st = pane.querySelector('#cdBrwSt'); st.className = 'cd-web-st' + (B.url ? ' is-work' : ''); st.innerHTML = '<i></i>' + (B.url ? 'Live' : 'Closed');
     const m = pane.querySelector('#cdBrwMenu'), L = S.desk.launch && S.desk.launch.folder === B.folder ? S.desk.launch : null;
@@ -16354,7 +16417,7 @@
     const name = (d && d.repo) || p.repo || '', branch = (d && d.branch) || p.branch || '', base = (d && d.base) || p.base || 'main';
     const second = d && d.git
       ? '<div class="cd-sp-sub">' + (name ? ICON.gh + '<span class="cd-sp-repo">' + esc(name.split('/').pop()) + '</span>' : SIDE_ICON.folder + '<span class="cd-sp-repo">' + esc(String(p.folder).split(/[\\/]/).pop()) + '</span>') +
-        '<span class="cd-desk-wrap"><button type="button" class="cd-sp-base" data-dk="base-menu" aria-haspopup="menu" aria-expanded="' + !!C.menu + '" title="Compare against">' + (C.base === 'chat' ? 'This chat only' : esc(base) + ' → ' + esc(branch)) + ' ▾</button>' +
+        '<span class="cd-desk-wrap"><button type="button" class="cd-sp-base" data-dk="base-menu" aria-haspopup="menu" aria-expanded="' + !!C.menu + '" data-tip="Compare against">' + (C.base === 'chat' ? 'This chat only' : esc(base) + ' → ' + esc(branch)) + ' ▾</button>' +
         (C.menu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu"><span class="cd-sp-mh">Compare against</span><button type="button" role="menuitem" data-dk="base" data-dk-v="default"' + (C.base !== 'chat' ? ' aria-checked="true"' : '') + '><span>' + esc(base) + ' (default branch)</span></button><button type="button" role="menuitem" data-dk="base" data-dk-v="chat"' + (C.base === 'chat' ? ' aria-checked="true"' : '') + '><span>This chat only</span></button></span>' : '') + '</span></div>'
       : '<div class="cd-sp-sub">' + SIDE_ICON.folder + '<span class="cd-sp-repo">' + esc(String(p.folder || '').split(/[\\/]/).pop()) + '</span><span class="cd-sp-grey">Changed in this chat</span></div>';
     const body = !d ? '<p class="cd-sp-empty">Loading changes…</p>' : !files.length ? '<p class="cd-sp-empty">' + (d.error ? esc(d.error) : 'No changes yet.') + '</p>'
@@ -16363,7 +16426,7 @@
         return '<div class="cd-chg-row' + (open ? ' is-open' : '') + '"><div class="cd-chg-h"><button type="button" class="cd-chg-tog" data-dk="row" data-dk-f="' + esc(f.path) + '" aria-expanded="' + open + '"><span class="cd-chg-ch">' + (open ? '⌄' : '›') + '</span>' +
           '<span class="cd-chg-n' + (f.status === 'A' ? ' is-new' : '') + '">' + esc(nm) + '</span>' + (dir ? '<span class="cd-chg-d">' + esc(dir) + '</span>' : '') + '</button>' +
           '<span class="cd-chg-c">' + (f.status === 'A' ? '<span class="cd-chg-a">A</span>' : '') + '<span class="cd-add">+' + f.add + '</span>' + (f.del ? '<span class="cd-del">−' + f.del + '</span>' : '') + '</span>' +
-          '<button type="button" class="cd-chg-go" data-dk="to-file" data-dk-f="' + esc(f.path) + '" aria-label="Open ' + esc(nm) + ' in Files" title="Open in Files">↗</button></div>' +
+          '<button type="button" class="cd-chg-go" data-dk="to-file" data-dk-f="' + esc(f.path) + '" aria-label="Open ' + esc(nm) + ' in Files" data-tip="Open in Files">↗</button></div>' +
           (open ? inlineDiffHTML(f, 'chg:' + f.path) : '') + '</div>';
       }).join('');
     return '<div class="cd-sp-head"><b>Changes</b>' + (d ? '<span class="cd-sp-grey">' + files.length + ' file' + (files.length === 1 ? '' : 's') + '</span><span class="cd-sp-nums"><span class="cd-add">+' + add + '</span><span class="cd-del">−' + del + '</span></span>' : '') +
@@ -16436,7 +16499,7 @@
   function deskFilesHTML() {
     const p = S.project, F = S.desk.fl, gh = !!p.repo, changed = deskChangedMap();
     const branch = p.branch || (S.desk.chg && S.desk.chg.data && S.desk.chg.data.branch) || p.base || 'main';
-    const head = '<div class="cd-sp-head"><b>Files</b>' + (gh ? '' : '<span class="cd-sp-grey cd-sp-path" title="' + esc(p.folder) + '">· ' + esc(deskShort(p.folder)) + '</span>') + '<button type="button" class="cd-sp-x" data-dk="close" aria-label="Close Files">×</button></div>' +
+    const head = '<div class="cd-sp-head"><b>Files</b>' + (gh ? '' : '<span class="cd-sp-grey cd-sp-path" data-tip="' + esc(p.folder) + '">· ' + esc(deskShort(p.folder)) + '</span>') + '<button type="button" class="cd-sp-x" data-dk="close" aria-label="Close Files">×</button></div>' +
       (gh ? '<div class="cd-sp-sub">' + ICON.gh + '<span class="cd-sp-repo">' + esc(p.repo.split('/').pop()) + '</span><span class="cd-sp-grey">· ' + esc(branch) + '</span></div>' : '');
     const search = '<label class="cd-ft-search">' + SIDE_ICON.search + '<input type="search" id="cdFtQ" placeholder="Search files" autocomplete="off" spellcheck="false" value="' + esc(F.q) + '" aria-label="Search files"></label>';
     const tree = !F.list ? '<p class="cd-sp-empty">Loading files…</p>' : F.err ? '<p class="cd-sp-empty">' + esc(F.err) + '</p>' : filesTreeHTML(F.list, F, changed) + (F.cutList ? '<p class="cd-sp-empty">Showing the first 5000 files.</p>' : '');

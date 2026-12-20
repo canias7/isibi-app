@@ -350,7 +350,7 @@ test("TK8 the page: in Coder's chat a checklist update doesn't split a run of co
   // Coder's task list titled as Claude Code 2.1.325 titles its own ("Tasks", then " · 1/3 done"; the docs: "Task list");
   // Gloopy's checklist keeps "Plan".
   const make = (g) => new Function("esc", "GLOOPY", "todoOpen", "todoShown", "return " + src)(esc, g, () => true, (x) => x);
-  assert.equal(make(false)({ items }), '<div class="cd-todo"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="true" title="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · 1/3 done</span></b></button>' + rows);
+  assert.equal(make(false)({ items }), '<div class="cd-todo"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="true" data-tip="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · 1/3 done</span></b></button>' + rows);
   assert.equal(make(true)({ items }), '<div class="cd-todo"><b>Plan</b>' + rows);
   assert.match(read("public/coder.css"), /\n\.cd-todo-n\{font-weight:400;text-transform:none;letter-spacing:0\}\n/);
 });

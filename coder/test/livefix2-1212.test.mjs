@@ -165,7 +165,7 @@ test("LF4 the Files pane's folder outside your home folder: its name only, on on
     const { p, errors } = await site(browser, { folder: long });
     await p.click("#cdFlBtn"); await p.waitForSelector(".cd-ft-row[data-dk]");
     assert.equal(await p.textContent(".cd-sp-head"), "Files· tourrepo×");
-    assert.equal(await p.getAttribute(".cd-sp-path", "title"), long);
+    assert.equal(await p.getAttribute(".cd-sp-path", "data-tip"), long);
     const h = await p.$eval(".cd-sp-path", (e) => [e.getClientRects().length, getComputedStyle(e).whiteSpace, getComputedStyle(e).textOverflow]);
     assert.deepEqual(h, [1, "nowrap", "ellipsis"]);
     await shot(p, "lf4-files-header.png");
@@ -182,7 +182,7 @@ test("LF5 a folder trusted on the new-chat page: the list closes and the folder'
     await p.waitForSelector("#cdTrustWrap #cdTrustYes:not([disabled])"); await p.click("#cdTrustYes");
     await p.waitForSelector("#cdNlPickFolder");
     assert.equal(await p.textContent("#cdNlPickFolder"), "new-app");
-    assert.equal(await p.getAttribute("#cdNlPickFolder", "title"), "/Users/ana/code/new-app");
+    assert.equal(await p.getAttribute("#cdNlPickFolder", "data-tip"), "/Users/ana/code/new-app");
     assert.ok(await p.$("#cdNlPickFolder svg"), "the folder icon");
     assert.equal(await p.$(".cd-nl-pcard"), null, "the list closed");
     assert.equal(await p.$eval("#cdNlOpenFolder", (b) => b.classList.contains("is-on")), true);

@@ -4,6 +4,12 @@
 .cd { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #faf9f7; color: #0d1b2a; font: 14px/1.55 Inter, -apple-system, system-ui, sans-serif; }
 .cd code, .cd pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
 
+/* THE PAGE'S OWN LABEL ON HOVER (owner-approved fix, 2026-12-20: no black system labels; coder.js setTip). Small, in the
+   page's own look: light here, made dark with the dark theme by make-dark-css.mjs. On the page's body, outside the app's box,
+   so showing it changes nothing in the app. */
+.cd-tipbox { position: fixed; left: 0; top: 0; z-index: 2147483000; max-width: 280px; padding: 5px 9px; border-radius: 8px; background: #ffffff; color: #2b2a27; border: 1px solid #e3e0da; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08); font: 500 12px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; white-space: normal; overflow-wrap: anywhere; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .12s ease; }
+.cd-tipbox.show { opacity: 1; visibility: visible; }
+
 /* The bar on top: the repository, its branch, the pull request. */
 .cd-head { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 96px; padding: 10px 20px; border-bottom: 1px solid #ece8e1; flex-wrap: wrap; }
 .cd-branch { display: inline-flex; align-items: center; gap: 5px; color: #6b7280; font: 12px "Geist Mono", ui-monospace, Menlo, monospace; }

@@ -261,13 +261,13 @@ test("NW7 the indicator stays: an older chat started in a worktree, and a chat w
     assert.deepEqual((await calls(p)).find((c) => c[0] === "start"), ["start", "local-old1", SHOP, "", "undefined"]);
     await p.waitForSelector(".cd-branch-wt");
     assert.match(await p.textContent(".cd-branch-wt"), /worktree-local-old1worktree/);
-    assert.match(await p.getAttribute(".cd-branch-wt", "title"), /\/Users\/ana\/projects\/shop\/\.coder\/worktrees\/local-old1, on branch worktree-local-old1/);
+    assert.match(await p.getAttribute(".cd-branch-wt", "data-tip"), /\/Users\/ana\/projects\/shop\/\.coder\/worktrees\/local-old1, on branch worktree-local-old1/);
     // The AI's own: its worktree event.
     await openChat(p, "local-ai1");
     await say(p, "fix the nav in a worktree");
     await p.waitForSelector(".cd-branch-wt");
     assert.match(await p.textContent(".cd-branch-wt"), /worktree-fix-navworktree/);
-    assert.match(await p.getAttribute(".cd-branch-wt", "title"), /Worktree fix-nav at \/Users\/ana\/projects\/shop\/\.coder\/worktrees\/fix-nav, on branch worktree-fix-nav/);
+    assert.match(await p.getAttribute(".cd-branch-wt", "data-tip"), /Worktree fix-nav at \/Users\/ana\/projects\/shop\/\.coder\/worktrees\/fix-nav, on branch worktree-fix-nav/);
     await shot(p, "after-chat-in-worktree");
     // A plain chat: none.
     await openChat(p, "local-plain1");

@@ -436,7 +436,7 @@ test("E12 a chat the app starts in a worktree (an older one) shows its branch an
     await p.waitForFunction(() => (window.__calls || []).some((c) => c[0] === "start"));
     await p.waitForSelector(".cd-branch-wt");
     assert.match(await p.textContent(".cd-branch-wt"), /ana\/worktree-local-shop1worktree/);
-    assert.match(await p.getAttribute(".cd-branch-wt", "title"), /\/Users\/ana\/projects\/shop\/\.coder\/worktrees\/local-shop1, on branch ana\/worktree-local-shop1/);
+    assert.match(await p.getAttribute(".cd-branch-wt", "data-tip"), /\/Users\/ana\/projects\/shop\/\.coder\/worktrees\/local-shop1, on branch ana\/worktree-local-shop1/);
     await p.waitForSelector("text=Done here.");
     await shot(p, "06-chat-worktree-branch");
     await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
