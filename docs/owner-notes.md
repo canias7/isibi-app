@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-20: Coder's small window shows Coder zoomed out, not the phone layout
+
+You approved ("50 is fine, that way when its working user can see it"). Coder's small window at the bottom right now shows the
+same desktop Coder, sidebar and all, just smaller, so you can watch it work.
+- **Half size when small.** At the default size (420 wide) the page is at 50%. Make the window bigger and it grows evenly, up
+  to full size at about 1100 wide; maximized or full screen is always full size. It never goes under 50%.
+- **Your own zoom.** With Coder's window in front, Ctrl + and Ctrl − (Cmd on a Mac) make it a step bigger or smaller, and
+  Ctrl 0 puts it back to automatic. Your step is kept with the window's place and size for next time.
+- **The bar isn't zoomed.** "Coder" and – □ ✕ stay their normal size.
+- The least width went from 360 to 384, so even the narrowest window is wide enough for the desktop layout at half size.
+- The Browser pane still sits exactly where the page draws it, at any zoom.
+- Tests: `coder/desktop/test/zoom-1220.test.mjs` (the zoom for each width, the keys, the steps, main.js setting it on every
+  resize, maximize and page, and a real Electron at the default size showing the desktop layout, 840 page pixels wide).
+
 ## 2026-12-20: Voice: a dropped line says so at once, and your unanswered question is brought back
 
 Two fixes you approved, found live: the network was cut while the voice was answering, the line died about 2 s later, the

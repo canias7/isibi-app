@@ -76,12 +76,50 @@ let coderSaved = null;
 /** Coder's place and size, kept for the next time (and the next start). */
 function coderSave() {
   if (!win || win.isDestroyed()) return;
-  try { coderSaved = { ...win.getNormalBounds(), maximized: win.isMaximized() }; fs.writeFileSync(stateFile(), JSON.stringify(coderSaved)); } catch { /* not saved */ }
+  try { coderSaved = { ...win.getNormalBounds(), maximized: win.isMaximized(), zoomOffset: coderZoomOffset }; fs.writeFileSync(stateFile(), JSON.stringify(coderSaved)); } catch { /* not saved */ }
 }
 
 /** A message box over Coder's window, or on its own while Coder is hidden or off. */
 const msgBox = (o) => (win && !win.isDestroyed() && win.isVisible() ? dialog.showMessageBox(win, o) : dialog.showMessageBox(o));
 function openOutside(url) { if (isSafeOutside(url)) shell.openExternal(url); }
+
+// CODER ZOOMED OUT IN ITS SMALL WINDOW (owner-approved, 2026-12-20; coder-window.js pageZoom): the page is zoomed by the
+// window's width (0.5 at the default size, 1.0 from 1100 wide and maximized), so the small window shows the same desktop Coder,
+// smaller, never the phone layout. The bar is never zoomed. The person's own Ctrl/Cmd + − 0 add to it, kept with the place.
+let coderZoomOffset = 0;
+/** The page's zoom now. */
+function coderZoomNow(w) {
+  if (!w || w.isDestroyed()) return 1;
+  const [cw] = w.getContentSize();
+  return CW.pageZoom(cw, coderZoomOffset, w.isMaximized() || w.isFullScreen());
+}
+/** The page's zoom set for the window's size (only on web pages: the app's own offline page keeps its size). */
+function coderZoom(w) {
+  if (!w || w.isDestroyed() || !w.pageView) return;
+  try {
+    const wc = w.pageView.webContents;
+    if (wc.isDestroyed() || !/^https?:/i.test(wc.getURL() || "")) return;
+    const z = coderZoomNow(w);
+    if (Math.abs(wc.getZoomFactor() - z) > 0.001) wc.setZoomFactor(z);
+  } catch { /* gone */ }
+}
+/** Ctrl/Cmd +, − or 0 in Coder's window: one step bigger or smaller, or back to the automatic zoom. */
+function coderZoomStep(action, onlyFocused) {
+  if (!win || win.isDestroyed() || (onlyFocused && !win.isFocused())) return;
+  const [cw] = win.getContentSize();
+  coderZoomOffset = CW.zoomAfter(coderZoomOffset, action, cw, win.isMaximized() || win.isFullScreen());
+  coderZoom(win);
+  coderSave();
+}
+/** The zoom keys, from the page or the bar, while Coder's window has the keyboard. */
+function coderZoomKeys(wc) {
+  wc.on("before-input-event", (e, input) => {
+    const a = CW.zoomKey(input, process.platform === "darwin");
+    if (!a) return;
+    e.preventDefault();
+    coderZoomStep(a);
+  });
+}
 
 /** Lays out the bar and the page in Coder's window. */
 function coderLayout(w) {
@@ -91,10 +129,12 @@ function coderLayout(w) {
   w.coderBar.setBounds({ x: 0, y: 0, width: cw, height: top });
   w.pageBox.setBounds({ x: 0, y: top, width: cw, height: h });
   w.pageView.setBounds({ x: 0, y: 0, width: cw, height: h });
+  coderZoom(w);
   if (paneTools) paneTools.place();
 }
 function createWindow(at) {
   const st = coderSaved || readState();
+  coderZoomOffset = CW.zoomOffsetOf(st.zoomOffset);
   const b = at || CW.coderBounds(st, workAreas());
   const mac = process.platform === "darwin";
   const w = new BaseWindow({ ...b, minWidth: CW.MIN_W, minHeight: CW.MIN_H, title: "Coder", backgroundColor: "#faf9f7", show: false, frame: false, ...(mac ? { titleBarStyle: "hidden" } : {}) });
@@ -119,6 +159,9 @@ function createWindow(at) {
   w.loadFile = (f) => page.webContents.loadFile(f);
   w.paneHost = { contentView: box, getContentSize: () => { const r = box.getBounds(); return [r.width, r.height]; }, isDestroyed: () => w.isDestroyed() };
   win = w;
+  // (The zoom again on each page: Chromium keeps it per site, so a new site, GitHub's sign-in say, starts at its own.)
+  page.webContents.on("did-navigate", () => coderZoom(w));
+  coderZoomKeys(page.webContents); coderZoomKeys(bar.webContents);
   coderLayout(w);
   w.on("resize", () => { coderLayout(w); coderMoved(); });
   w.on("move", () => coderMoved());
@@ -128,6 +171,8 @@ function createWindow(at) {
   const barState = () => { try { bar.webContents.send("coderbar:state", { maximized: w.isMaximized() }); } catch { /* gone */ } };
   w.on("maximize", () => { coderLayout(w); barState(); });
   w.on("unmaximize", () => { coderLayout(w); barState(); });
+  w.on("enter-full-screen", () => coderLayout(w));
+  w.on("leave-full-screen", () => coderLayout(w));
   bar.webContents.once("did-finish-load", () => {
     if (st.maximized && !at) w.maximize();
     barState();
@@ -255,7 +300,7 @@ function buildMenu() {
     // Copy, paste and the rest only work on a Mac when the menu has them.
     { role: "editMenu" },
     // (Coder's page is a view in its window since 2026-12-19, so these act on it by name.)
-    { label: "View", submenu: [{ label: "Reload", accelerator: "CmdOrCtrl+R", click: () => win && win.webContents.reload() }, { type: "separator" }, { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => win && win.webContents.setZoomLevel(0) }, { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => win && win.webContents.setZoomLevel(win.webContents.getZoomLevel() + 0.5) }, { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => win && win.webContents.setZoomLevel(win.webContents.getZoomLevel() - 0.5) }, { type: "separator" }, { label: "Toggle Full Screen", accelerator: mac ? "Ctrl+Cmd+F" : "F11", click: () => win && win.setFullScreen(!win.isFullScreen()) }] },
+    { label: "View", submenu: [{ label: "Reload", accelerator: "CmdOrCtrl+R", click: () => win && win.webContents.reload() }, { type: "separator" }, { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => coderZoomStep("reset", true) }, { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => coderZoomStep("in", true) }, { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => coderZoomStep("out", true) }, { type: "separator" }, { label: "Toggle Full Screen", accelerator: mac ? "Ctrl+Cmd+F" : "F11", click: () => win && win.setFullScreen(!win.isFullScreen()) }] },
     { label: "History", submenu: [{ label: "Back", accelerator: mac ? "Cmd+[" : "Alt+Left", click: () => win && win.webContents.navigationHistory.canGoBack() && win.webContents.navigationHistory.goBack() }, { label: "Forward", accelerator: mac ? "Cmd+]" : "Alt+Right", click: () => win && win.webContents.navigationHistory.canGoForward() && win.webContents.navigationHistory.goForward() }] },
     mac ? { role: "windowMenu" } : { label: "Window", submenu: [{ label: "Minimize Coder", click: () => coderMinimize() }, { label: "Close Coder", accelerator: "Ctrl+Shift+W", click: () => coderClose() }] },
     { role: "help", submenu: [{ label: "Go Farther on the web", click: () => shell.openExternal(HOME) }, ...(mac ? [] : [checkItem])] },
@@ -532,7 +577,7 @@ ipcMain.handle("desk:previewStart", allowed((o) => desk().previewStart(o || {}))
 ipcMain.handle("desk:previewStop", allowed((o) => desk().previewStop(o || {})));
 ipcMain.handle("desk:previewLog", allowed((o) => desk().previewLog(o || {})));
 // THE BROWSER PANE: where the page draws it (or hidden), its address bar and buttons, a file Coder mentions, clearing its data.
-ipcMain.handle("desk:paneBounds", allowed((o) => { const f = String((o && o.folder) || ""); if (f && !fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); return pane().setBounds({ ...(o || {}), folder: f }); }));
+ipcMain.handle("desk:paneBounds", allowed((o) => { const f = String((o && o.folder) || ""); if (f && !fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); const z = win && !win.isDestroyed() ? win.pageView.webContents.getZoomFactor() : 1; const sc = (v) => (Number(v) || 0) * z; return pane().setBounds({ ...(o || {}), x: sc(o && o.x), y: sc(o && o.y), width: sc(o && o.width), height: sc(o && o.height), folder: f }); }));
 ipcMain.handle("desk:paneNav", allowed(async (o) => {
   const f = String((o && o.folder) || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used.");
   const a = String((o && o.action) || ""), chat = String((o && o.chat) || "");

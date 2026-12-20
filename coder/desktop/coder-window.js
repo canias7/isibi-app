@@ -17,7 +17,9 @@
   /** The default size (owner: small, bottom right) and the least size. (Taller by default since 2026-12-20, 400 from 320: at
    *  320 the new-chat screen's message box was cut off at the bottom; the page now also keeps its box whole down to the least
    *  size, coder.css "THE NEW-CHAT SCREEN IN A SHORT WINDOW".) */
-  const DEFAULT_W = 420, DEFAULT_H = 400, MIN_W = 360, MIN_H = 240;
+  const DEFAULT_W = 420, DEFAULT_H = 400, MIN_W = 384, MIN_H = 240;
+  // (The least width went from 360 to 384 on 2026-12-20, with the zoom below: at half size 384 points are 768 page pixels, wide
+  //  enough for the page's desktop layout, which starts at 761.)
   /** Its default place: this far from the screen's right edge, and its bottom this far above the screen's bottom (above the
    *  voice view's "Talking in" and the chat's model, effort and mode, which sit about 200 px up). */
   const RIGHT_GAP = 24, BOTTOM_GAP = 260;
@@ -161,8 +163,58 @@
     return byEye && state === "min" ? { action: "open", byEye: false } : { action: "", byEye: false };
   }
 
+  /**
+   * CODER ZOOMED OUT IN ITS SMALL WINDOW (owner-approved, 2026-12-20: "50 is fine, that way when its working user can see it").
+   * The page is the same desktop Coder at every size, only smaller: its zoom follows the window's width, half size (0.5) at the
+   * default 420 and below, rising evenly to full size (1.0) at 1100 and wider, and 1.0 when maximized. The page then sees a
+   * width of `width / zoom`, at least 768 page pixels (the least width, 384, at half size), so it keeps its sidebar. (Electron's
+   * own zoom, not CSS zoom: the page's media queries see the wider width.)
+   * The person can make it bigger or smaller (Ctrl/Cmd +, Ctrl/Cmd −, back with Ctrl/Cmd 0): a step of 0.1 added to the
+   * automatic zoom at every size, kept with the window's place (`zoomOffset`).
+   */
+  const ZOOM_MIN = 0.5, ZOOM_MAX = 2, ZOOM_FULL_W = 1100, ZOOM_STEP = 0.1;
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const clampZoom = (z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+  /** The automatic zoom for a window `width` points wide (its content). */
+  function autoZoom(width, maximized) {
+    if (maximized) return 1;
+    const w = Number(width);
+    if (!Number.isFinite(w) || w <= DEFAULT_W) return ZOOM_MIN;
+    if (w >= ZOOM_FULL_W) return 1;
+    return r2(ZOOM_MIN + (1 - ZOOM_MIN) * (w - DEFAULT_W) / (ZOOM_FULL_W - DEFAULT_W));
+  }
+  /** A saved offset made sane (a number of steps, at most ±1.5). */
+  function zoomOffsetOf(v) { const n = Number(v); return Number.isFinite(n) ? r2(Math.max(-1.5, Math.min(1.5, n))) : 0; }
+  /** The page's zoom: the automatic one plus the person's offset, never under 0.5 nor over 2. */
+  function pageZoom(width, offset, maximized) { return r2(clampZoom(autoZoom(width, maximized) + zoomOffsetOf(offset))); }
+  /**
+   * The zoom key in a keyboard event (Electron's `input`, from before-input-event): "in", "out", "reset" or "". The Mac's Cmd,
+   * Ctrl elsewhere; + is also = (the same key without Shift) and the number pad's.
+   */
+  function zoomKey(input, mac) {
+    const i = input || {};
+    if (i.type !== "keyDown" || i.alt || !(mac ? i.meta && !i.control : i.control && !i.meta)) return "";
+    const k = String(i.key || ""), c = String(i.code || "");
+    if (k === "+" || k === "=" || c === "NumpadAdd") return "in";
+    if (k === "-" || k === "_" || c === "NumpadSubtract") return "out";
+    if ((k === "0" || c === "Digit0" || c === "Numpad0") && !i.shift) return "reset";
+    return "";
+  }
+  /**
+   * The offset after the person's zoom `action` ("in", "out", "reset") at this size: one step, stopping where the zoom stops
+   * (so a step back from the edge always changes it).
+   */
+  function zoomAfter(offset, action, width, maximized) {
+    const off = zoomOffsetOf(offset);
+    if (action === "reset") return 0;
+    if (action !== "in" && action !== "out") return off;
+    const a = autoZoom(width, maximized);
+    const want = clampZoom(r2(clampZoom(a + off) + (action === "in" ? ZOOM_STEP : -ZOOM_STEP)));
+    return zoomOffsetOf(want - a);
+  }
+
   /** What the voice hears when it needs Coder while Coder is off. */
   const CODER_OFF = "Coder is off. Ask the person if they want it opened.";
 
-  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF, CLEAR_GAP, CLEAR_EDGE, CLEAR_MIN_W, clearOf, clearPlace, eyeToggle };
+  return { BAR_H, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H, RIGHT_GAP, BOTTOM_GAP, LOGO, CLICK_PX, keepInside, keepOnScreen, defaultBounds, coderBounds, logoAt, windowAtLogo, clampLogo, isClick, STATES, next, logoView, CODER_OFF, CLEAR_GAP, CLEAR_EDGE, CLEAR_MIN_W, clearOf, clearPlace, eyeToggle, ZOOM_MIN, ZOOM_MAX, ZOOM_FULL_W, ZOOM_STEP, autoZoom, zoomOffsetOf, pageZoom, zoomKey, zoomAfter };
 });
