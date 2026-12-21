@@ -503,7 +503,7 @@
     let b = {}; try { b = init && init.body ? JSON.parse(init.body) : {}; } catch (er) { b = {}; }
     if (!act && method === 'GET') return ok({ project: c.meta, events: c.events, messages: c.messages, queue: [] });
     if (!act && method === 'DELETE') { privForget(id); return ok({}); }
-    if (!act && method === 'POST' && typeof b.title === 'string') { c.meta = { ...c.meta, title: b.title.trim().slice(0, 80), titleCustom: true }; return ok({ project: c.meta }); }
+    if (!act && method === 'POST' && typeof b.title === 'string') { c.meta = { ...c.meta, title: [...b.title.trim()].slice(0, 80).join(''), titleCustom: true }; return ok({ project: c.meta }); }
     if (act === 'local-save' && method === 'POST') return ok({ project: privSave(c, b) });
     if (act === 'archive' && method === 'POST') { privForget(id); return ok({ project: { ...c.meta, archived: Date.now() } }); }
     return Promise.resolve({ status: 409, data: { error: PRIVATE_NOT_HERE, local: true } });
@@ -7638,7 +7638,8 @@
   }
   async function saveChatTitle(id, v, o = {}) {
     const x = (S.projects || []).find((q) => q.id === id); if (!x) return;
-    const t = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    // (80 characters, not UTF-16 units: an emoji is one. OC7 of 2026-12-21.)
+    const t = [...String(v || '').replace(/\s+/g, ' ').trim()].slice(0, 80).join('');
     if (!t || (t === (x.title || '') && !o.now)) return;
     // (A NAME ANOTHER CHAT GAVE IT, rename_peer_chat (helper bugs 1217): on this page at once, so the sidebar, split view's list
     // and the title the chat's next turn sends all have it before the save comes back.)
@@ -12815,7 +12816,8 @@
     const a = await authPair();
     if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await DESKTOP_LOCAL.signin(a).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); if (S.local && S.local.info) S.local.info.signedIn = true; }
     const how = S.localStartHow && S.localStartHow.chat === p.id ? S.localStartHow : null;
-    const st = await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a, ...(how ? { env: how.env, worktree: how.worktree } : {}) });
+    // (`archived`: a chat opened from the Archived list stays out of the other chats' reach: OC2 of 2026-12-21, desktop/local.js.)
+    const st = await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a, archived: !!p.archived, ...(how ? { env: how.env, worktree: how.worktree } : {}) });
     if (how) S.localStartHow = null;
     if (st && st.worktree && st.worktree.path) { S.localWt = { ...(S.localWt || {}), [p.id]: st.worktree }; draw(); }
     if (!(st && st.again)) peerMetaGive(p, S.project && S.project.id === p.id ? S.localMsgs : null);
@@ -14327,7 +14329,7 @@
       if (!p || p.where !== 'local' || !localHere(p) || ltOn(id) || LT.has(id)) return false;
       const a = await authPair();
       // (A scheduled task with its Worktree switch on: the run's chat starts in its own worktree. 2026-12-15.)
-      await DESKTOP_LOCAL.start({ chat: id, folder: p.folder, ...a, ...(o.worktree === true ? { worktree: true } : {}) });
+      await DESKTOP_LOCAL.start({ chat: id, folder: p.folder, ...a, archived: !!p.archived, ...(o.worktree === true ? { worktree: true } : {}) });
       // (No setup, no turn: localSetup. The caller keeps what it wanted to send. 2026-12-13.)
       const setup = await localSetup(id, '');
       if (!setup || setup.status !== 200 || !setup.data) return false;
@@ -18563,13 +18565,14 @@
     let w = 0; try { w = PANE ? window.parent.innerWidth : window.innerWidth; } catch (e) { w = 0; }
     return w >= SPLIT_MIN_W ? '' : 'narrow';
   }
-  const splitAskChats = (self) => (S.projects || []).filter((x) => x && x.id && x.id !== self && x.where === 'local' && !x.archived && localHere(x)).slice(0, 200)
-    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 120), ...(x.from ? { from: String(x.from) } : {}) }));
+  // (Never a private chat: the other chats can't see one, OC1 of 2026-12-21. Titles whole, 240 UTF-16 units: OC3 and OC7.)
+  const splitAskChats = (self) => (S.projects || []).filter((x) => x && x.id && x.id !== self && x.where === 'local' && !x.archived && !isPrivateId(x.id) && localHere(x)).slice(0, 200)
+    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 240), ...(x.from ? { from: String(x.from) } : {}) }));
   function splitAskOpen(asker, id) {
     const p = (S.projects || []).find((x) => x && x.id === id);
-    if (!p || p.archived || !localHere(p)) return { ok: false, why: 'gone' };
+    if (!p || p.archived || isPrivateId(p.id) || !localHere(p)) return { ok: false, why: 'gone' };
     if (id === asker) return { ok: false, why: 'self' };
-    const title = String(p.title || p.name || '').slice(0, 120);
+    const title = String(p.title || p.name || '').slice(0, 240);
     if (PANE) {
       // (This chat is the second pane's: the other chat opens in the window's own pane, beside it.)
       try { const v = window.parent.CoderView; if (!v || !v.split || !v.split.on()) return { ok: false, why: 'noapp' }; v.split.focus('left'); v.split.open(id); return { ok: true, title }; } catch (e) { return { ok: false, why: 'noapp' }; }
@@ -18600,10 +18603,12 @@
   // background (localWake) and is saved. Only the same person's local chats on this computer. Answered through the runner's
   // /answer, choice "chatpeer". Each question once, and only while new.
   const CHAT_PEER_ASKED = new Set();
-  const chatPeerList = (self) => (S.projects || []).filter((x) => x && x.id && x.id !== self && x.where === 'local' && !x.archived && localHere(x)).slice(0, 200)
-    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 120), where: String(x.folder || '').split(/[\\/]/).filter(Boolean).pop() || '' }));
+  // (A PRIVATE CHAT IS NEVER ONE OF THEM, OC1 of 2026-12-21: it was listed, and read from this page's memory (privCall), its
+  // conversation shown to the other chat. Titles whole, 240 UTF-16 units: OC3 and OC7.)
+  const chatPeerList = (self) => (S.projects || []).filter((x) => x && x.id && x.id !== self && x.where === 'local' && !x.archived && !isPrivateId(x.id) && localHere(x)).slice(0, 200)
+    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 240), where: String(x.folder || '').split(/[\\/]/).filter(Boolean).pop() || '' }));
   async function chatPeerOne(self, id) {
-    if (!id || id === self) return null;
+    if (!id || id === self || isPrivateId(id)) return null;
     const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null);
     const p = g && g.status === 200 && g.data ? g.data.project : null;
     if (!p || p.id !== id || p.where !== 'local' || p.archived || !localHere(p)) return null;
@@ -18616,12 +18621,12 @@
     if (e.op !== 'read' && e.op !== 'start') return null;
     const one = await chatPeerOne(run.id, id);
     if (!one) return { ok: false, why: 'that chat is not one of your chats on this computer' };
-    if (e.op === 'read') return { ok: true, title: String(one.p.title || '').slice(0, 120), messages: peerMetaMsgs(one.msgs) };
+    if (e.op === 'read') return { ok: true, title: String(one.p.title || '').slice(0, 240), messages: peerMetaMsgs(one.msgs) };
     try {
       await DESKTOP_LOCAL.start({ chat: id, folder: one.p.folder, ...(await authPair()) });
     } catch (er) { return { ok: false, why: ipcWhy(er).slice(0, 300) }; }
     peerMetaGive(one.p, one.msgs);
-    return { ok: true, title: String(one.p.title || '').slice(0, 120) };
+    return { ok: true, title: String(one.p.title || '').slice(0, 240) };
   }
   function chatPeerAnswer(run, e) {
     const sid = String(e.sid || '');

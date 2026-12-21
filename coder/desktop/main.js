@@ -496,7 +496,8 @@ ipcMain.handle("local:pluginValidate", plugCall(async (p, o) => (await import(re
 const actMod = () => import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "coder-activity.mjs")).href);
 const actDays = (o, m) => { const n = Number(o && o.days); return Number.isInteger(n) && n >= 1 && n <= 3650 ? n : m.activityDays(os.homedir()); };
 ipcMain.handle("local:activity", allowed(async (o) => { try { const m = await actMod(); return m.readActivity(m.activityPath(os.homedir()), { days: actDays(o, m), limit: 2000 }); } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; } }));
-ipcMain.handle("local:archived", allowed((o) => envList().archived(String((o && o.chat) || ""), !!(o && o.archived))));
+// (And the other chats' tools stop reaching it, or reach it again: local.js archived, OC2 of 2026-12-21.)
+ipcMain.handle("local:archived", allowed((o) => { const chat = String((o && o.chat) || ""), yes = !!(o && o.archived); try { loc().archived(chat, yes); } catch { /* the worktree's part still runs */ } return envList().archived(chat, yes); }));
 // (The worktree a chat is in, if any: the page's remove window says it stays on disk. Read only. 2026-12-05.)
 ipcMain.handle("local:chatWorktree", allowed((chat) => envList().worktreeOf(String(chat || ""))));
 // (Archived chats' worktrees past their 30 days, removed as the app starts.)

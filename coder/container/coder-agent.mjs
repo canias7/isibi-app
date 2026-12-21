@@ -4253,8 +4253,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // runMcpToolHook. Fix round 4, CL4.)
     if (h.type === "mcp_tool") return runMcpToolHook(h, input, { call: typeof deps.mcpHook === "function" ? deps.mcpHook : null });
     const mark = hookMark();
+    // (AN INTERRUPT HOOK RUNS AFTER THE STOP, `afterStop`: the turn's Stop ends every command the turn starts once it came, so
+    // the hook was ended as it started (exit 137) and never ran: OC6 of 2026-12-21. Coder's machine leaves this one alone.)
     let r;
-    try { r = await deps.exec({ command: hookCommand(h, mark), hookSpec: h, hookMark: mark, payload: JSON.stringify(input), timeoutS: h.timeout || 600, tool: true, here: true, hook: true, noPrefix: Array.isArray(h.args) || h.shell === "powershell", hookEnv: envKind(event), hookGate: GATING_EVENTS.has(event) }); }
+    try { r = await deps.exec({ command: hookCommand(h, mark), hookSpec: h, hookMark: mark, payload: JSON.stringify(input), timeoutS: h.timeout || 600, tool: true, here: true, hook: true, noPrefix: Array.isArray(h.args) || h.shell === "powershell", hookEnv: envKind(event), hookGate: GATING_EVENTS.has(event), ...(event === "Interrupt" ? { afterStop: true } : {}) }); }
     catch (e) { return { code: -1, stdout: "", stderr: String((e && e.message) || e).slice(0, 500) }; }
     return { code: r && Number.isInteger(r.code) ? r.code : -1, ...splitHookOut(String((r && r.output) || ""), mark), timedOut: !!(r && r.timedOut), ...(r && r.quiet ? { quiet: true } : {}) };
   };

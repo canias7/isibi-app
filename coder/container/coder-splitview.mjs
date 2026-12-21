@@ -86,8 +86,9 @@ export function splitAckValue(v) {
   const o = v && typeof v === "object" ? v : {};
   const s = (x, n) => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, n);
   const out = { ok: o.ok === true, why: Object.hasOwn(SPLIT_WHY, String(o.why || "")) ? String(o.why) : "" };
-  if (o.self && typeof o.self === "object") out.self = { id: s(o.self.id, 80), title: s(o.self.title, 120) };
-  if (Array.isArray(o.chats)) out.chats = o.chats.slice(0, LIST_MAX).filter((x) => x && typeof x === "object" && x.id).map((x) => ({ id: s(x.id, 80), title: s(x.title, 120), ...(x.from ? { from: s(x.from, 80) } : {}) }));
+  // (Titles whole: 240 UTF-16 units, 80 emoji or 120 characters. OC3 and OC7 of 2026-12-21.)
+  if (o.self && typeof o.self === "object") out.self = { id: s(o.self.id, 80), title: s(o.self.title, 240) };
+  if (Array.isArray(o.chats)) out.chats = o.chats.slice(0, LIST_MAX).filter((x) => x && typeof x === "object" && x.id).map((x) => ({ id: s(x.id, 80), title: s(x.title, 240), ...(x.from ? { from: s(x.from, 80) } : {}) }));
   if (o.title) out.title = s(o.title, 120);
   return out;
 }

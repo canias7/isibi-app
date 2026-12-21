@@ -105,7 +105,7 @@ import { secretsIn } from "./coder-secretscan.mjs";
 import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, runIn as gitRunIn } from "./local-git.mjs";
 import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
 import { isPrivateChat } from "./coder-private.mjs";
-import { chatRows } from "./coder-chatmsg.mjs";
+import { chatRows, TITLE_MAX, titleChars, NAME_UNITS } from "./coder-chatmsg.mjs";
 import { voiceNote, VOICE_NAME, makeChatInbox, makeStreak, chatRef, tooBig, resolveChat, peerNote, STREAK_REFUSAL, sendMaxOf, selfLine, chatMentionsOf, chatMentionNote, chatLogFrom, chatLogAdd, readChatText, stoppedByNote, stoppedByChatNote, CHAT_ASK_SID, CHAT_ASK_MS, chatAskValue, chatsWithPage } from "./coder-chatmsg.mjs";
 // (Open in split view's answers from the page, 2026-12-15.)
 import { SPLIT_SID, splitAckValue } from "./coder-splitview.mjs";
@@ -1250,9 +1250,9 @@ export function chatNameFrom(was, body, peerTitle = null) {
   // and its older title put the old name back, so the new one was "no open chat on this computer". Until the page's title is
   // the new one, a title the chat had before does not count; one it never had (the owner renamed it since) does.)
   if (peerTitle && typeof peerTitle.title === "string" && peerTitle.title) {
-    if (!t || t === peerTitle.title || peerTitleStale(peerTitle, t)) return peerTitle.title.slice(0, 120);
+    if (!t || t === peerTitle.title || peerTitleStale(peerTitle, t)) return peerTitle.title.slice(0, NAME_UNITS);
   }
-  if (t) return t.slice(0, 120);
+  if (t) return t.slice(0, NAME_UNITS);
   if (was) return was;
   const first = String((typeof body.shown === "string" && body.shown.trim() ? body.shown : body.text) || "").trim();
   return body.wake === true || !first ? "" : first.slice(0, 80);
@@ -1349,16 +1349,24 @@ export function chatTools(project, t, { known = null, startWaitMs = CHAT_START_W
   if (!CHAT_PEER) return null;
   const ask = chatAsker(t);
   const running = async () => { const v = await CHAT_PEER("list", {}); return (Array.isArray(v) ? v : []).filter((p) => p && p.chat && p.chat !== project).map((p) => ({ ...p, ref: chatRef(p.chat) })); };
+  // (A PAGE THAT DID NOT ANSWER is not asked again in this turn (OC4, 2026-12-21): a name a running chat has is now looked for
+  // among the chats not running too, and with no page following the turn each such call would wait out CHAT_ASK_MS.list.)
+  let pageSilent = false;
   const pageChats = async () => {
     if (Array.isArray(known)) return chatAskValue({ ok: true, chats: known }).chats || [];
-    const a = ask ? chatAskValue(await ask("list")) : null;
+    if (pageSilent || !ask) return [];
+    const got = await ask("list");
+    if (!got) { pageSilent = true; return []; }
+    const a = chatAskValue(got);
     return a && a.ok && Array.isArray(a.chats) ? a.chats : [];
   };
   const peers = async () => chatsWithPage(await running(), await pageChats(), project);
-  // (The chat `to` names: among the running chats first, without asking the page; else among them all.)
+  // (The chat `to` names: by its ref among the running chats first, without asking the page; else among them all. A NAME a
+  // running chat has is looked for among the others too (OC4, 2026-12-21): a chat not running may have it as well, and then
+  // the name is two chats, refused with their refs as two running chats' is, not the running one picked.)
   const find = async (to) => {
     const r = resolveChat(await running(), to);
-    if (r.peer || r.error) return r;
+    if (r.error || (r.peer && r.byRef)) return r;
     return resolveChat(await peers(), to);
   };
   // (A chat that is not running, started through the page; then reachable through the desktop app.)
@@ -1447,7 +1455,8 @@ export function chatReadOf(project, t) {
  */
 export function chatRenamedBy(project, body) {
   const title = String((body && body.title) || "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
-  if (!title || title.length > 80) return { ok: false, status: "refused", why: "Not renamed: give a title of 1 to 80 characters." };
+  // (Characters, not UTF-16 units: OC7, 2026-12-21.)
+  if (!title || titleChars(title) > TITLE_MAX) return { ok: false, status: "refused", why: "Not renamed: give a title of 1 to 80 characters." };
   const m = CHAT_META.get(project) || {};
   // (Every name it had before, for a second rename before the page has the first: helper bugs 1217's "Peer test chat", then
   // "Peer chat renamed".)
@@ -8151,7 +8160,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         },
         // (How a chat with no bash runs a PowerShell tool: coder-agent.mjs asks before it words the tool.)
         shellsNow: () => ({ direct: !!t.direct, plan: t.plan || null, ps: t.psExe || null }),
-        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, longSleep = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
+        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, longSleep = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", afterStop = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
           if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) { workRoots.push(rp); rootsToLm(); } }
           // NOT WITHOUT THE ADMIN SANDBOX (fix 7): a command, the AI's or the owner's `!`, is not started; Coder's own helpers
@@ -8168,8 +8177,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             // (The folder is made again when it is gone: a job's end removes it when no background command keeps it (tidyBg), and
             // the chat's SessionEnd hooks run after that, when its machine is stopped. Round 6's retest, 2026-11-12: the hook
             // failed at once, "ENOENT: no such file or directory, open '…/req-….json'", and never ran.)
-            await mkdir(bgDir, { recursive: true });
-            const f = join(bgDir, "req-" + randomUUID() + ".json");
+            // (AN INTERRUPT HOOK'S REQUEST, `afterStop` (OC6, 2026-12-21): the hook starts as its stopped turn ends, and the turn's
+            // end empties the background folder (tidyBg), so its request was gone before the hook read it. It goes in a folder of
+            // its own beside that one, and is removed once the hook's time limit has passed.)
+            const reqDir = afterStop && hook ? bgDir + "-interrupt" : bgDir;
+            await mkdir(reqDir, { recursive: true });
+            const f = join(reqDir, "req-" + randomUUID() + ".json");
             // (Owner-only, 0600: the request can hold a hook's headers or a file's whole text. On a machine where Coder's server runs
             //  as root and the tool as the AI's user, the file is given to that user so the tool can still read it. 2026-12-18.)
             const fh = await open(f, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, REQUEST_FILE_MODE);
@@ -8181,6 +8194,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             // a space, the person's name. Inside a hook's own quotes it goes as it is. 2026-12-05.)
             command = command.includes("'@REQUEST'") ? command.replace("@REQUEST", "@" + f) : command.replace("@REQUEST", shArg("@" + (WIN ? f.replace(/\\/g, "/") : f)));
             requestFile = f;
+            if (reqDir !== bgDir) { const gone = setTimeout(() => { rm(f, { force: true }).catch(() => {}); }, (Math.max(1, Number(timeoutS) || 30) + 10) * 1000); if (typeof gone.unref === "function") gone.unref(); }
           }
           // THE FOLDER IT STARTS IN, checked again first: one that is gone (a rewind, a command in the background) or is
           // no longer inside the project sends the command back to the project's folder, and its answer says so.
@@ -8214,7 +8228,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // The turn's own commands, while they run (the owner's Stop ends them; its background ones go on).
           // (A Stop that came while it was still being started ends it as it starts: fgStarted, and a stopped helper's cutW.started.)
           let leader = 0, cutW = null;
-          const onStart = (pid) => { leader = pid; if (!fgStarted(t, pid, { mark }) && cutW) cutW.started(pid); };
+          // (An Interrupt hook, `afterStop` (OC6, 2026-12-21): it runs because the turn was stopped, so the Stop that already came
+          // does not end it, and it is none of the turn's commands that a later Stop ends: its own time limit holds it.)
+          const onStart = (pid) => { if (afterStop && hook) return; leader = pid; if (!fgStarted(t, pid, { mark }) && cutW) cutW.started(pid); };
           // The page's "Run in background" (Claude Code's Ctrl+B) moves this one, while it runs; so does the turn's end by the
           // auto mode check's denial, every one still running (t.movers, moveRunning: round 6).
           // (`mover`, from coder-agent.mjs subExec: a helper's own list, so a message sent to it moves this command, deliverMidRun.)

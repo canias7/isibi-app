@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: six problems with the "Other chats" tools fixed (private and archived chats, long names, shared names, Interrupt hooks, emoji names)
+
+- **Private chats stay private.** Your other chats can no longer list, read, message, rename, stop or open a private chat in
+  split view. Before, the page's list of chats included it and its conversation could be read.
+- **Archived chats are skipped**, as in Claude Code: a chat you archived is no longer listed or reachable by your other chats,
+  even while it is still running. Archiving still doesn't stop a chat that is running.
+- **Long names work.** A chat whose name is longer than 80 characters can be reached by its full name.
+- **Shared names are asked about.** When a running chat and a closed chat have the same name, Coder now says "2 chats are
+  named …" and lists each one's ref, instead of quietly picking the running one.
+- **Interrupt hooks run.** A hook set for "Interrupt" in your Coder settings now runs when a turn is stopped: by your own
+  Stop (it is told `user`) or by another chat (it is told `session`), during a command or while Coder is answering. The cause:
+  Coder's own stop ended the hook the moment it started, and the turn's cleanup removed the file the hook reads.
+- **Names count characters.** A new name's 80-character limit counts an emoji as one character, everywhere a chat is
+  renamed.
+- **Checked:** the full scripted test on this machine, a real Mac (run RUNMAC) and a real Windows machine (run RUNWIN), all
+  free (no AI calls); new tests in `coder/test/chats-fix-1221.test.mjs`, including the page in a real browser. Details in
+  `docs/tool-by-tool.md`, section 13. Still open there: typed deny rules for these tools (fixed separately for every tool)
+  and your four calls.
+
 ## 2026-12-21: Pages (artifact, page comments, page data) tested at every setting and limit
 
 - **How:** Coder's real runner in temp folders, talking to the Worker's own code for local chats on storage of its own, so

@@ -3988,7 +3988,8 @@ export async function handleCoder(request, env, ctx, deps) {
   if (!action && request.method === "POST") {
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     const title = typeof body.title === "string" ? body.title.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim() : "";
-    if (!title || title.length > 80) return json({ error: "a chat's name is 1 to 80 characters" }, 400);
+    // (Characters, not UTF-16 units: an emoji is one. OC7 of 2026-12-21, as rename_peer_chat counts them.)
+    if (!title || [...title].length > 80) return json({ error: "a chat's name is 1 to 80 characters" }, 400);
     const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, title, titleCustom: true }));
     if (res) return res;
     return json({ ok: true, project: next });

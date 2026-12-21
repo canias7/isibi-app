@@ -77,13 +77,29 @@ export function chatRows(peers = []) {
   });
 }
 
-/** The chat `to` names among `peers`: chat:<ref>, a ref, or a name that one chat answers to. → { peer } | { error }. */
+/**
+ * A CHAT'S NAME, MEASURED IN CHARACTERS (OC7, 2026-12-21): rename_peer_chat's 80 were counted in UTF-16 units, so 41 emoji
+ * (41 characters) were refused. Characters are code points here: an emoji is one.
+ */
+export const TITLE_MAX = 80;
+export const titleChars = (s) => [...String(s ?? "")].length;
+/**
+ * HOW MUCH OF A CHAT'S NAME IS KEPT WHERE IT IS PASSED ALONG (UTF-16 units; OC3 and OC7, 2026-12-21): titles keep up to 120
+ * characters, and a name of 80 emoji is 160 units, so 240 units never cut one; `to` may add " [ref abcdef]".
+ */
+export const NAME_UNITS = 240;
+export const TO_UNITS = 300;
+
+/**
+ * The chat `to` names among `peers`: chat:<ref>, a ref, or a name that one chat answers to. → { peer, byRef? } | { error }.
+ * (`byRef`: found by its ref, which no other chat shares.)
+ */
 export function resolveChat(peers = [], to = "") {
   const t = String(to || "").trim().replace(/^@/, "").replace(/^"(.*)"$/, "$1");
   const m = /^(?:chat:)?([0-9a-f]{6})$/.exec(t);
-  if (m) { const p = peers.find((x) => x.ref === m[1]); if (p) return { peer: p }; }
+  if (m) { const p = peers.find((x) => x.ref === m[1]); if (p) return { peer: p, byRef: true }; }
   const hash = /^(.*)\s*\[ref ([0-9a-f]{6})\]$/.exec(t) || /^(.*)#([0-9a-f]{6})$/.exec(t);
-  if (hash) { const p = peers.find((x) => x.ref === hash[2]); if (p) return { peer: p }; }
+  if (hash) { const p = peers.find((x) => x.ref === hash[2]); if (p) return { peer: p, byRef: true }; }
   const named = peers.filter((x) => String(x.name || "").toLowerCase() === t.toLowerCase());
   if (named.length === 1) return { peer: named[0] };
   if (named.length > 1) return { error: "error: " + named.length + " chats are named " + t + "; use one's ref from list_agents as to (chat:<ref>)." };
@@ -221,8 +237,8 @@ export function chatAskValue(v) {
   const o = v && typeof v === "object" ? v : {};
   const s = (x, n) => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, n);
   const out = { ok: o.ok === true, why: s(o.why, 300) };
-  if (Array.isArray(o.chats)) out.chats = o.chats.filter((x) => x && typeof x === "object" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(String(x.id || ""))).slice(0, PAGE_CHATS_MAX).map((x) => ({ id: String(x.id), title: s(x.title, 120), where: s(x.where, 120) }));
-  if (o.title) out.title = s(o.title, 120);
+  if (Array.isArray(o.chats)) out.chats = o.chats.filter((x) => x && typeof x === "object" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(String(x.id || ""))).slice(0, PAGE_CHATS_MAX).map((x) => ({ id: String(x.id), title: s(x.title, NAME_UNITS), where: s(x.where, 120) }));
+  if (o.title) out.title = s(o.title, NAME_UNITS);
   if (Array.isArray(o.messages)) out.messages = o.messages.slice(-READ_TURNS * 4).filter((m) => m && (m.role === "user" || m.role === "assistant")).map((m) => ({ role: m.role, content: textOf(m.content).slice(0, READ_ONE) }));
   return out;
 }
