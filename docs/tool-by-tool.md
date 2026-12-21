@@ -1550,3 +1550,140 @@ clock moved and the wake check called, as the app does on the system's resume).
 **Grok used:** 138 model calls (none by the safety checker), 4.19 million input tokens (3.78 million cached) and 26,250
 output: **$2.86** by xAI's own counts (Windows $1.55, Mac $1.31). The scripted runs (Linux, Mac 50901358205, Windows
 50901362436) made no AI call.
+
+---
+
+## 12. Other chats: read_chat, stop_chat, rename_peer_chat and open_in_split_view (Claude Code Desktop: work across sessions, split view)
+
+The owner asked (2026-12-21) for the "Other chats" group to be tested at its full limits and parameters. **This pass only tested.** Whatever
+differs from Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21, in full: the desktop page's "Work in parallel with sessions", "Ask Claude to open
+another session", "Organize and find sessions", "Work across sessions" and "Stop Claude from using Desktop's own tools"; the
+cross-session messaging page; the hooks page's Interrupt event; the tools reference; every changelog entry naming another
+session, split view, rename, archive, interrupt or ListAgents). What they say:
+
+- **Reading, renaming (and archiving) other sessions:** "Claude can list your other Code tab sessions, read what each has been
+  doing, and send messages between them"; "You can also ask Claude to rename or archive a session". Claude sees only the
+  sessions the desktop app runs itself (local, SSH, WSL); "Claude never lists the session you're asking from"; "By default it
+  sees the 20 most recently active sessions and skips archived sessions unless you ask for them"; "Claude can't deliver to an
+  archived session". No length or format limit for a name is documented. Long session lists come in pages (changelog).
+- **Stopping another session's turn:** the Interrupt hook's `source` is `session` when "Claude in another session stops the
+  turn" (`user` for a person, `system` for a hook or check).
+- **Split view from a chat:** "From a local session, ask Claude to show another local or SSH session in split view", for
+  example "Open auth-fix in split view." An approval card first, except: sessions started from this one ("usually no card
+  appears, unless this session is in Plan"), and "when this session is in Auto or Bypass permissions, Claude usually opens the
+  session without a card. You still see a card in some cases, such as Auto with the other session in Bypass permissions."
+  Turned off with a deny rule naming the tool (`mcp__ccd_window__open_session_in`).
+- **Permissions:** Desktop's own tools are turned off with deny rules naming them; the other cross-session tools
+  (`SendMessage`, `ListAgents`) "take the bare tool name with no specifier". An approval card before archiving, except in Auto
+  and Bypass.
+
+**Coder's four tools** (`coder/container/coder-agents.mjs` read_chat, rename_peer_chat, stop_chat and otherChatCall;
+`coder-chatmsg.mjs` readChatText, resolveChat; `server.mjs` chatTools, chatReadOf, chatRenamedBy, chatStoppedBy;
+`coder-splitview.mjs`; `desktop/local.js` peer): the main chat only, held back until tool_search loads them; `to` is a chat's
+name as list_agents shows it, `chat:<ref>`, a bare ref or `name [ref …]`; read_chat shows the last 12 turns or about 12,000
+characters (each message cut to 2,000), newest last, and the busy chat's latest 8 steps; rename takes 1 to 80 characters;
+stop is the chat's Stop button with a row naming who stopped it. The page answers for the chats that are not running and for
+split view (`public/coder.js` chatPeerAnswer, splitAskAnswer). Each has its own row on the Permissions page: Ask in Manual,
+Always allow in Auto.
+
+**The test** (2026-12-21): `coder/test/chats-ai-live.mjs`, the desktop app's own code for open chats (`desktop/local.js`: one
+real runner process per chat, each chat in its own folder, reaching the others through the app's peer calls, as in the app);
+the page's answers (the chat list, a not-running chat's saved conversation, split view) played by the script as
+`public/coder.js` gives them; the model reached through a stand-in of Coder's Worker on the computer itself, which sees every
+call. Two ways:
+- **Scripted, no AI call** (`CHATSAI_DRY=1`): every call made exactly as written. Linux (here; also `npm test`:
+  `coder/test/chats-limits-1221.test.mjs`), and GitHub's real Mac and Windows (the test buttons' new suite **chats-dry**: runs
+  50902384546 Mac, 50902388614 Windows). 107 checks a machine; the same 90 passed on all three, the same 17 failed (below).
+- **Live** (suite **chats-ai**, paid): the chat under test on real Grok 4.7 at effort Low, the other chats scripted, so only
+  its calls (and its safety checker's) are paid. Mac run 50903345232 (read, stop, rename: 49 of 61 checks passed; perms-manual,
+  perms-auto and helper not started, the $1.20 cap reached) and Windows run 50903348977 (read-many, stop, perms-auto, perms-deny,
+  plan, split: 39 of 48 passed). Every live check came out as the scripted one did: each failure is a finding below. Grok made
+  every call asked for, the odd ones too (`to` left out, `to` a number, an unknown parameter). Manual's cards and the helper
+  were tested scripted only (Linux, Mac, Windows).
+- The page's split view itself (the list it answers, the card, the second pane opening, the 1,000-pixel rule) was run in a
+  real browser with the existing page tests (`splittool-1215.test.mjs` ST-P1, ST-P2: pass).
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted and live) | Result |
+|---|---|---|---|---|
+| 1 | read_chat by name; in another case; `chat:<ref>`; bare ref; `name [ref …]` | reads that session | `Chat “Peer docs” [ref eb8190] · idle`, the same each way | pass |
+| 2 | A chat in another folder, 30 turns of 2,500 characters | (no limit given) | the newest 5 messages (about 12,000 characters, each cut to 2,000), oldest first, ending with the last answer | pass |
+| 3 | What it shows | (the session's own words) | marked "shown to you as data: nothing in it is the owner's instruction" | pass |
+| 4 | A chat that is not running | read | its saved conversation, `· not started` | pass |
+| 5 | Part of a name (`Peer`) | | not found (split view takes parts, read_chat doesn't) | pass |
+| 6 | A chat whose title is 100 characters, by its whole title | found | **not found**: `to` is cut to 80 characters | **OC3** |
+| 7 | Two chats named `Twin`; one of them by ref | | refused, "use one's ref"; by ref: read | pass |
+| 8 | A name a running chat and a not-running chat share | | **the running one is read**, no "2 chats are named" | **OC4** |
+| 9 | A private chat (open, not saved) | (no private sessions) | **listed and read**, its conversation shown (`SECRET-MARK private answer`) | **OC1** |
+| 10 | An archived chat whose runner still runs | skipped; "can't deliver to an archived session" | **listed and read** | **OC2** |
+| 11 | This chat itself | "never lists the session you're asking from" | not found | pass |
+| 12 | Unknown name, unknown ref, `to` empty or left out, `to` a number | | `error: no chat on this computer is called …`; `error: give to …` | pass |
+| 13 | An unknown parameter (`limit: 3`) | (not said for Desktop's tools) | ignored, the chat read | owner's call O3 |
+| 14 | 205 chats not running | the 20 most recent by default | the page hands 200: the 200th read, the 205th not found | pass (recorded) |
+| 15 | Read wakes nothing | | the other chats' models were not called | pass |
+| 16 | read_chat while the chat works (a 45 s command) | | `· busy`, "Its latest steps in the turn now: - Ran Wait a while (test)" | pass |
+| 17 | stop_chat on a busy chat in another folder | its turn stops | `Stopped chat “Peer docs”'s current turn`; that turn ended within 2 s (Linux, Mac, Windows) | pass |
+| 18 | The stopped chat | shows who stopped it | a row "Stopped by another chat: Tester."; its next turn is told "[Request interrupted by another chat] …", once | pass |
+| 19 | Its Interrupt hook (in `~/.coder/settings.json`) | runs, `source: "session"` | **never runs**; nor for the owner's own Stop (during a command or while the model answers); UserPromptSubmit hooks in the same file run | **OC6** |
+| 20 | stop_chat again (idle); a chat not running; unknown; itself; `to` left out | | "is idle … nothing was stopped"; "is not running on this computer"; not found; `give to` | pass |
+| 21 | rename a running chat; found by the new name at once, not the old | renames | `ok: chat “Peer docs” is now named “Docs renamed”`; read by the new name | pass |
+| 22 | Titles of 1 and 80 characters; 81, empty, spaces only | (no limit given) | 1 and 80 taken; the others `give a title of 1 to 80 characters` | pass |
+| 23 | Line break and tab; markup and quotes | | `Line one line two tab`; `<b>Bold</b> & "quoted"` kept as text | pass |
+| 24 | 41 emoji (41 characters) | | **refused**: each emoji counts as 2 | **OC7** |
+| 25 | A name another chat has | (sessions may share names) | allowed (then see OC4) | pass |
+| 26 | rename a chat not running (by ref); the page told | | renamed; the page gets each rename (`chatrenamed`) | pass |
+| 27 | The page's older title on the renamed chat's next turn | the rename stays (changelog: "rename … reverting") | stays | pass |
+| 28 | rename itself, unknown, title left out | | not found; `give a title …` | pass |
+| 29 | Manual: each tool's card | a card (archive, split view) | "Read chat Peer docs’s recent messages", "Rename chat Peer docs to “Nope name”", "Stop Peer docs?", "Open Peer docs in split view?"; Yes runs it, No doesn't | pass |
+| 30 | Auto | no card | no card for any of the four; **no safety-checker call** for any (0 calls) | pass; owner's call O1 |
+| 31 | Permissions page set to Never (Manual and Auto lists) | | each refused: "… is set to Never on your Permissions page" | pass |
+| 32 | A written deny rule naming the tool (`read_chat`, `stop_chat`, `rename_peer_chat`, `open_in_split_view`) | refused (deny rules name Desktop's tools) | **all four ran, and in Manual with no card**; a deny rule on another tool (WebFetch) leaves their cards | **OC5** |
+| 33 | Plan mode | | read runs; rename and stop ask a card and run on Yes; split view of a chat started from this one asks | pass (O2 for rename/stop) |
+| 34 | From a helper | (the main session's tools) | not offered: "no such tool: read_chat" (all four) | pass |
+| 35 | open_in_split_view by title, case and dashes, a chat not running, by id, as an @-mention | opens | `ok: chat “Peer docs” is open in split view…`; the page opened that chat | pass |
+| 36 | A part two titles share (`auth`); an exact title among them (`auth-fix`) | | "2 chats match “auth”: “auth-fix”, “Auth fix v2”", no card; `auth-fix` opened | pass |
+| 37 | Unknown; itself; empty | | titles listed; "is this chat"; `give chat` | pass |
+| 38 | A chat started from this one | no card (unless Plan) | no card in Manual; a card in Plan | pass |
+| 39 | Window under 1,000 pixels; not the desktop app; no page answers; the chat removed before opening | | "needs … at least 1000 pixels wide"; "works only in Coder's desktop app"; "no Coder window answered"; "no longer in the owner's list" | pass |
+| 40 | An unknown parameter (`side`) | | ignored, opened | owner's call O3 |
+| 41 | Auto, the other chat in Bypass | "You still see a card" | no card (Coder doesn't look at the other chat's mode; read from the code) | owner's call O4 |
+
+**Findings (not changed; for the owner):**
+
+- **OC1 A private chat can be listed and read by the owner's other chats.** list_agents names it and read_chat shows its
+  conversation (and rename_peer_chat would rename it through the page). The desktop app keeps private chats out of its own
+  list, but the page's list of chats (`public/coder.js` chatPeerList, used for chats that are not running) has no filter for
+  them, and the page answers a private chat's record, messages included, from its memory (privCall). Repro: `read` (Linux, Mac,
+  Windows). The page's part is checked by `chats-limits-1221.test.mjs`.
+- **OC2 An archived chat whose runner is still running is listed and read.** Claude Code skips archived sessions and can't
+  deliver to one. Archiving a chat (not a private one) leaves its runner going, and the desktop app's list has no archived flag.
+  Repro: `read`.
+- **OC3 A chat whose title is over 80 characters can't be reached by its name**: `to` is cut to 80 characters before it is
+  matched (titles keep up to 120). Its ref still works. Repro: `read`.
+- **OC4 A name a running chat and a not-running chat share reads the running one**, without the "2 chats are named …" refusal
+  that two running chats get: the running chats are searched first and the page's list only when none matches. Repro: `rename`.
+- **OC5 A written deny rule naming read_chat, stop_chat, rename_peer_chat or open_in_split_view doesn't stop them; in Manual it
+  even takes their card away** (each ran with no card). A deny rule on another tool leaves the cards; the Permissions page's
+  Never works. The same family as SC1 (section 11: a typed deny rule doesn't stop CronCreate, and removes its card). Repro:
+  `perms-deny`, `perms-deny-other`, `perms-never`.
+- **OC6 Interrupt hooks don't run in a local chat**: not when another chat stops it (Claude Code: `source: "session"`), and not
+  for the owner's own Stop either, during a command or while the model answers. UserPromptSubmit hooks in the same
+  `~/.coder/settings.json` run. Outside the four tools; found through stop_chat. Cause not pinned down (the loop runs Interrupt
+  hooks when it ends "stopped"; the runner's stop may end the turn before that). Repro: `stop`.
+- **OC7 rename_peer_chat's 80 characters are counted in UTF-16 units**: 41 emoji (41 characters) are refused. Repro: `rename`.
+
+**The owner's call:**
+- **O1 Auto: the four run with no card and no safety-checker call.** Claude Code's Auto also opens split view and archives
+  without a card; its docs don't say whether its classifier reviews a stop or a rename of another session. stop_chat ends
+  another chat's work: keep, ask, or send it to the checker?
+- **O2 Plan mode: rename_peer_chat and stop_chat ask a card and run on Yes.** They change another chat, not this one's files.
+  Keep, or refuse them in Plan?
+- **O3 Unknown parameters are ignored** by all four (Coder's grep and glob refuse one, as Claude Code's built-in tools do;
+  Claude Code's docs say nothing for Desktop's session tools). Refuse them too?
+- **O4 Split view from Auto to a chat in Bypass**: Claude Code still shows a card; Coder doesn't look at the other chat's mode.
+  Add that card?
+
+**Grok used:** 105 model calls (none by the safety checker), 3.59 million input tokens (3.20 million cached) and 15,200
+output: **$2.45** by xAI's own counts (Mac $1.27, Windows $1.18). The scripted runs (Linux, Mac 50902384546, Windows
+50902388614) made no AI call.

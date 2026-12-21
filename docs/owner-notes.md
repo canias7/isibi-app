@@ -9,6 +9,32 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: the "Other chats" tools tested at every setting and limit (read_chat, stop_chat, rename_peer_chat, open_in_split_view)
+
+- **How:** the desktop app's own code for open chats, each chat a real Coder runner in its own folder, reaching the others the
+  way they do in the app; the page's part (the chat list, split view's answers) played by the test. Every way of naming a
+  chat, long histories (30 turns), 205 chats, a busy chat stopped mid-command, titles of 0 to 81 characters, emoji, line
+  breaks, private and archived chats, Manual, Auto and Plan, the Permissions page's Never and typed deny rules, helpers, split
+  view's narrow window and missing page. Once with a scripted model on Linux, a real Mac and a real Windows machine (free; new
+  suites "chats-dry" and "chats-ai" on the test buttons), then with real Grok on the Mac and Windows buttons. Nothing in Coder
+  was changed: this was testing only.
+- **Result:** most of it matches Claude Code (90 of 107 checks on each machine; real Grok got the same results). What doesn't,
+  left for you to decide (details in `docs/tool-by-tool.md`, section 12):
+  1. A private chat can be listed and read by your other chats (its conversation shows). The page's chat list doesn't leave
+     private chats out.
+  2. An archived chat that is still running can be listed and read (Claude Code skips archived ones).
+  3. A chat whose name is over 80 characters can't be found by its name (its ref still works).
+  4. When a running chat and a closed chat share a name, the running one is picked without asking which.
+  5. A typed deny rule naming one of these four tools doesn't stop it, and in Manual it even removes the card. The
+     Permissions page's Never works. (The same problem as the scheduling tools' SC1.)
+  6. Interrupt hooks never run in a local chat: not when another chat stops it, and not for your own Stop either.
+  7. A new name's 80-character limit counts an emoji as two.
+- **Your call:** in Auto the four run with no card and no safety check (stopping another chat's work included); in Plan,
+  rename and stop ask a card and then run; unknown settings are ignored (grep refuses them); split view from Auto to a chat
+  in Bypass gets no card (Claude Code shows one).
+- **Grok cost:** $2.45 (Mac run 50903345232, Windows run 50903348977). Free scripted runs: Mac 50902384546, Windows
+  50902388614.
+
 ## 2026-12-21: The scheduling tools tested at every setting and limit (the tool-by-tool program: every parameter and limit)
 
 - **What:** a chat's own timers (cron_create, cron_list, cron_delete), the self-paced loop's wake-up (schedule_wakeup), the

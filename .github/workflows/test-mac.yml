@@ -514,7 +514,7 @@ jobs:
           if-no-files-found: warn
 
   # THE OTHER-CHAT TOOLS AT THEIR FULL PARAMETERS AND LIMITS ON MAC (2026-12-21; the tool-by-tool group "Other chats":
-  # read_chat, stop_chat, rename_peer_chat and open_in_split_view, tested "at its full limits and parameters"). The desktop app's
+  # read_chat, stop_chat, rename_peer_chat and open_in_split_view, tested at their full limits and parameters). The desktop app's
   # own code for open chats (desktop/local.js: one real runner process per chat, each in its own temp folder, reaching each other
   # through the app's peer calls), the page's answers played by the script: coder/test/chats-ai-live.mjs. chats-ai: the chat
   # under test on real Grok at effort Low, the other chats scripted (PAID, stops starting scenarios past CHATSAI_MAX_USD);
