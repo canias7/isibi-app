@@ -9,6 +9,33 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: Pages (artifact, page comments, page data) tested at every setting and limit
+
+- **How:** Coder's real runner in temp folders, talking to the Worker's own code for local chats on storage of its own, so
+  only test pages were made and nothing on gofarther.dev or any account was touched. Every setting of publishing (file
+  types, encodings, sizes, titles, icons, labels, updates, conflicts with another chat, one-step edits, extra files,
+  preflight.js, capabilities, public links, pins), listing, reading, deleting, comments (reply, resolve, duplicates, the
+  hourly cap, public pages) and page data (every action, version pins, levels, private rows, the 1,000-document and 1 MB
+  limits), in Manual, Plan and Auto, with allow and deny rules. Once with a scripted model on Linux, a real Mac and a real
+  Windows machine (free), then with real Grok on the Mac and Windows buttons (new suites "pages-ai" and "pages-dry").
+  Nothing in Coder was changed: this was testing only.
+- **Result:** most of it matches Claude Code (180 of 198 checks on each machine, the same 18 failing everywhere). What
+  doesn't, left for you to decide (details in `docs/tool-by-tool.md`, section 11):
+  1. Pages over 16 MB are refused; Claude Code now takes up to 32 MB.
+  2. An unknown setting on a publish is ignored instead of refused.
+  3. A page database with access rules is refused, though Coder's own instructions give that example.
+  4. The page list has no search by title.
+  5. The page list doesn't say when each page was last opened.
+  6. A setting a call doesn't use (a label on a list, a limit on a read) fails the call instead of being ignored.
+  7. In Manual, some calls show two cards in a row for one action, and one card says "ArtifactData" instead of "Page data".
+  8. In Manual and Plan, even reading your own pages or their data asks; in Plan every publish asks, not just the first.
+  9. Typed rules that block "ArtifactData" or "ArtifactComments" do nothing (the Permissions page's Deny does work).
+  10. In Auto, only the first change to a public page is checked; later changes go through unchecked.
+  11. Coder can't answer a comment on a public page from a desktop chat: it is refused every time, with no card.
+- **Your call:** should Pages and Page data ask before every action in Manual (reads included), or only before publishing,
+  writing and deleting? And should the Pages list show each page's icon and description?
+- **Grok cost:** $3.45, a little over the $3 aimed for (Mac run 50903325588 $1.89, Windows run 50903329604 $1.55).
+
 ## 2026-12-21: plan mode and its two tools tested at every setting and limit (group 3, "Plans")
 
 - **How:** Coder's real runner in temp folders: entering plan mode, what it lets run and what it blocks, the plan file, every
