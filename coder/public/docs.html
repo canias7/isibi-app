@@ -279,7 +279,7 @@
         <ul>
           <li><b>2 minutes</b> by default. Coder can give a command up to <b>10 minutes</b>.</li>
           <li>A command still running then isn't lost: it moves to the background and keeps going, and Coder is told where its output is. (A command that starts with <code>sleep</code> is stopped instead.)</li>
-          <li>Coder doesn't wait by sleeping: a <code>sleep</code> of 25 seconds or more is refused, and Coder waits with a monitor instead.</li>
+          <li>Coder doesn't wait by sleeping: it waits with a monitor instead. A long <code>sleep</code> still runs, and moves to the background at its time limit, or as soon as you send a message.</li>
         </ul>
 
         <h3 id="bash-bg">Background commands</h3>

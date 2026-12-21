@@ -187,7 +187,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - A command still running then isn't lost: it moves to the background and keeps going, and Coder is told where its output is. (A command that starts with sleep is stopped instead.)
 
-- Coder doesn't wait by sleeping: a sleep of 25 seconds or more is refused, and Coder waits with a monitor instead.
+- Coder doesn't wait by sleeping: it waits with a monitor instead. A long sleep still runs, and moves to the background at its time limit, or as soon as you send a message.
 
 ### Background commands
 

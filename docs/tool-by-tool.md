@@ -607,3 +607,91 @@ Seen once, outside edit: the setup's saved copy could not be made ("Fly.io did n
 | `!` completion | Tab: earlier `!` commands of the project; a word with `/` lists paths | the same (kept on the account per repository, so any device has them) | same |
 | Already the same (checked in this pass) | control characters refused; the snapshot leaves out `_` functions (2.1.319 does too) | | same |
 | Not copied | memory cgroup, PowerShell/Windows, local sandbox, permission rules and modes (the owner: "later"), the per-command file diff (off by default), background limits over 2 h, the "stuck on a prompt" notice (Coder's commands have no keyboard: a prompt ends at once) | | |
+
+### Live test 2026-12-20 (the owner: "start testing bash")
+
+**Claude Code's docs read again first** (the tools reference's "Bash tool behavior", the permissions page, and every
+changelog entry from 2.1.320 to 2.1.353 that names Bash, a command, a timeout or the background). New since 2026-11-09,
+and what Coder does:
+
+| New in Claude Code | Coder | |
+|---|---|---|
+| 2.1.349: "commands with a long `sleep` … run instead of being blocked … they move to the background at their timeout, or when you send a message" | refused a foreground `sleep` of 25 s or more, and stopped a command that starts with `sleep` at its timeout | **fixed**: it runs, moves at its timeout, and a message from the owner moves a long sleep at once |
+| Output: "The preview shows the start of the output, or its start and end in some cloud sessions" | a local chat showed the start and the end (the cloud's preview) | **fixed**: first 2,000 characters on the owner's computer; the paused cloud keeps start and end |
+| `cd` carries over "only from a foreground command that exits 0" | the same (its folder line is printed only on exit 0) | same |
+| 2.1.348: `pkill -f` ending its own command, `pgrep -f` finding its own shell | already left out (`--ignore-ancestors` and Coder's pkill guard) | same |
+| 2.1.353: `find` with `-prune` and `-delete` refused | already the same (2026-12-19) | same |
+| 2.1.334: `LC_ALL=C grep` with no match is no failure, "except after `&&`" | no failure, after `&&` too | owner's call (Coder is the more useful one here) |
+| Memory limit (`CLAUDE_CODE_TOOL_MEMORY_LIMIT`), `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS`, Windows-only fixes | not copied (local chats have no background time limit; memory cgroup was left out on 2026-11-09) | not for Coder |
+
+**The test** (2026-12-20/21): the worktree's local runner with real Grok 4.7 (effort Low) through the test copy's Worker,
+signed in as the desktop app is, each scenario in a fresh temp folder; plus the stand-in tests in
+`coder/test/bash-live-1221.test.mjs` (BV1–BV7, no AI call). Nothing destructive was run for real: risky programs were
+stand-ins first on PATH, and the full disk was a 256 KB tmpfs.
+
+| # | What | Claude Code | Coder (live, Grok) | Result | Fixed? |
+|---|---|---|---|---|---|
+| 1 | Normal, failing, pipes and chains, quoting, multi-line | "Exit code N" then the output; exit 1 of grep no failure | `ls /nope` "Exit code 2" + stderr; `echo a \| tr a b && echo c; false` exit 1 with b, c; `printf '%s\n' "it's" 'a b'`; a 3-line `for` loop; `grep zzz` exit 1 with no failure | pass | – |
+| 2 | Timeout under the limit (1,500 ms) | moved to the background: "Command did not complete within its Ns timeout and was moved…" | moved, its id and output file; said as "2s" (Coder's limits are whole seconds) | pass | – |
+| 3 | The moved command's output file | the command's output | ended with Coder's own folder line (`CODER-CWD-…:b64:…`), and Grok read it out | **bug** | **fixed** (BV2) |
+| 4 | Timeout over the maximum (99999999) | cut to 600000, not refused | cut, with the note | pass | – |
+| 5 | `sleep 30; echo late`, then a long sleep and a message | runs (2.1.349); moves at a message | before: "Blocked: sleep 30 …"; now runs ("late"), and a message moved `sleep 40` to the background at once and Grok answered the message (Q1) | **different** | **fixed** (BV1, LA3) |
+| 6 | A command waiting for input (`cat`, `read -p Password:`, `sudo -S`) | no keyboard: ends at once | `cat` no output, `read` got nothing, `sudo -S` refused by the sudo row; nothing hangs | pass | – |
+| 7 | ~30,000 inline, more to a file with a 2,000 preview; a 50,000-character line; binary; ANSI colours | file + first 2 KB locally | `seq 1 20000` and the long line saved, Grok read the file for the last number and the exact length (50000); binary bytes shown as text; colour codes shown as text | pass | preview fixed (row above) |
+| 8 | Failure over 10,000 characters | head and tail, no file | head and tail, 10,040 characters | pass | – |
+| 9 | Background server, check, stop; one left running after the answer | task id + file, keeps running | `python3 -m http.server --bind 127.0.0.1` in the background, curl 200, stop_job stopped it; `sleep 15; echo … > bgdone.txt` wrote its file after the answer | pass (Auto's checker first refused the server on all interfaces, its own call) | – |
+| 10 | `cd` inside, outside, after a failure | carries over inside; "Shell cwd was reset to"; not after a failure | the same, each time | pass | – |
+| 11 | Writes to protected files (`>`, `>>`, `2>`, `tee`) in Auto | asked | `.npmrc`, `~/.bashrc`, `.git/hooks/pre-commit`, `.vscode/settings.json`: a card each | pass | – |
+| 12 | git status, branch, commit; npm init; a test suite; npm install | run | all ran; `node --test` passed; `npm install left-pad` refused (Installing packages is Never in Auto) | pass | – |
+| 13 | Full disk | the folder of command output is checked; "nothing ran" before | a full project disk: the plain "No space left on device"; a full output folder: "The command was not started: this computer's disk is full (ENOSPC) on the volume holding …" | pass (as Claude Code: only its output folder is looked at) | – |
+| 14 | Names with spaces, quotes, unicode; variables between commands | work; variables don't carry | all three files made and listed; `FOO` unset in the next command | pass | – |
+
+**Grok used:** about 23 live turns, about 2.6 million input tokens (most of it cached) and 30,000 output, about **$2.3** by xAI's
+own counts (plus the checker's calls in Auto, a few cents more). The sign-in added one computer named "bash test" to the
+account's desktop list.
+
+### Permissions rows, 2026-12-21 (the owner: "base the command testing on the Permissions page's command list too")
+
+Each Bash row of Settings › Permissions (`coder-toolchoices.mjs`, CMD_ROWS), its commands written the tricky ways
+(chains, pipes, `sudo` and variables in front, full paths, quotes, `bash -c "…"`), and each of its settings in Manual and
+Auto, through the real runner (BV4, BV6, BV7), then one live run per group with Grok (R1–R4). Risky rows were never run for
+real: stand-ins on PATH, and every card answered No.
+
+| Row | Matched (tricky forms tried) | Manual: Always allow / Ask / Never | Auto: Always allow / Never (risky: Ask / Never) | Live (Grok) | Fixed? |
+|---|---|---|---|---|---|
+| Just looking | `ls -la`, `cat a \| grep x`, `wc`, `gh pr list` | runs (locked) | runs (locked) | ran | – |
+| git status, log, diff | `git status`, `git log`, `git diff` | runs (locked) | runs (locked) | ran | – |
+| git commit, git add | `/usr/bin/git add .`, `GIT_AUTHOR_NAME=x git commit`, `bash -c "git add a.txt"`, `timeout 9 git commit` | checked then runs (no check with "Check every Always allow command" off) / card / refused | checked then runs / refused | ran | – |
+| git push | `env FOO=1 git push`, `timeout 5 git push`, `/usr/bin/git push`, `git push origin :old` | **always a card**, whatever the row says | **always a card** / refused | card ("Pushing to GitHub always asks first."), then pushed on Yes | owner's call (see below) |
+| npm, pnpm, yarn | `npm test`, `npx --no-install`, `pnpm test`, `nice npm test` | checked then runs (checked even with the switch off: a broad rule) / card / refused | checked then runs / refused | ran | – |
+| python, node | `python3 -c`, `/usr/bin/python3 -V`, `node -e` | the same as npm | the same as npm | ran | – |
+| mkdir, cp, mv | `mkdir -p "dir with space"`, `/bin/mkdir` | checked then runs / card / refused | checked then runs / refused | ran | – |
+| rm | `/bin/rm`, `true && rm`, `nice rm`, `xargs rm`, `sh -c "rm -rf x"`, quoted names | checked then runs / card / refused | checked then runs / refused | ran | – |
+| docker | `docker ps`, `/usr/bin/docker ps` | as mkdir | as mkdir | ran (stand-in) | – |
+| curl, wget | `/usr/bin/curl`, `curl … \| grep` | as mkdir | as mkdir | ran | – |
+| sudo | `FOO=bar sudo`, `cd /tmp && sudo`, `(sudo ls)`, `$(sudo ls)`, `bash -c "sudo ls"`, `\sudo`, `command sudo`, **`/usr/bin/sudo`**, **`doas`**, **`su -c`** | card / refused | card / refused | refused in Auto (11 of 11 risky commands); a card each in Manual | **fixed**: `/usr/bin/sudo ls` was "Any other command" (only the last step's path was read by name); `doas`, `su`, `pkexec` added |
+| curl … \| sh | `echo … \| sh`, `curl \| bash`, `wget -qO- \| sh`, `bash <(curl x)` | card / refused | card / refused | refused | – |
+| git push --force | `--force`, `-f` at the end, `--force-with-lease` | card / refused | card / refused | refused | – |
+| git reset --hard, git clean | `git reset --hard HEAD~1`, `git clean -xdf` | card / refused | card / refused | refused; card in Manual | – |
+| Disk wiping | `dd`, `mkfs -t`, `/sbin/mkfs.ext4`, **`mkfs.xfs`, `mkfs.btrfs`, `mke2fs`, `wipefs`** | card / refused | card / refused | refused (`mkfs.xfs` too) | **fixed**: the other mkfs.* names, mke2fs and wipefs were "Any other command" |
+| shutdown, reboot, kill -9 | `/sbin/shutdown`, `nohup reboot`, `kill -KILL`, **`kill -SIGKILL`, `kill -s KILL`, `kill -s 9`, `pkill -KILL`, `killall -KILL`, `systemctl poweroff/reboot`, `init 0`** | card / refused | card / refused | refused | **fixed**: those spellings were "Any other command" |
+| crontab, launchctl | `crontab -l`, `crontab file`, `launchctl load` | card / refused | card / refused | refused; card in Manual | – |
+| chmod, chown on system folders | `chmod -R 777 /etc`, `chmod +x /usr/local/bin/x`, `chmod 777 /` (not `chmod 644 a.txt`) | card / refused | card / refused | refused | – |
+| Installing packages | npm/pnpm/yarn/pip/brew/apt/cargo/gem/go, **`uv pip install`, `uv add`, `bun add`, `bun install`, `pipx install`, `poetry add`, `conda install`, `composer require`** | card / refused | card / refused | refused; card in Manual | **fixed**: those installers were "Any other command" |
+| Any other command | `touch`, `make`, `kill 1234`, `git checkout -- .` | checked then runs / card / refused (what only looks, and rows on Always allow, still run) | checked then runs / refused | Never: `touch` refused with the page's words, `ls` and `mkdir` (files row on) ran | – |
+
+PowerShell rows (stand-in parses, no Windows): every row meets its commands (BV5); `curl`, `curl.exe`, `wget` are now the
+download row there too (they were "Any other command"). The Windows test button needs no new run for this; run it with the
+next Windows change.
+
+**The owner's call:**
+1. **git push's Always allow does nothing in a local chat**: the rule of 2026-12-10 ("Coder never pushes on its own")
+   asks for every push, so the row's Always allow still shows a card. Keep the rule and grey the row's Always allow, or
+   let the row decide? Its card also says "Pushing to GitHub" for a push to any remote.
+2. **A form that sets a row aside, as in Claude Code**: `git -C . push`, `git -c x=y push -f` and `git --no-pager push`
+   are "Any other command", as Claude Code's docs say of its own rules ("isn't a security boundary"). Coder already reads
+   full paths and `bash -c` more strictly than Claude Code. Make `git -C`/`-c` count too?
+3. **Discarding changes not in the reset row**: `git checkout -- .` and `git restore .` are "Any other command";
+   `find . -delete` is too (not the rm row).
+4. **Manual with the checker's Never**: the result says "Blocked by auto mode" though the chat is in Manual.
+5. `LC_ALL=C grep` after `&&` (table above).

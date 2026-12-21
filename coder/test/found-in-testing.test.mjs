@@ -1545,7 +1545,9 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   const SV = await import("../container/server.mjs");
   assert.ok(page.includes("<b>" + CK.DEFAULT_TIMEOUT_S / 60 + " minutes</b> by default") && page.includes("up to <b>" + CK.MAX_TIMEOUT_S / 60 + " minutes</b>"));
   assert.ok(page.includes("Output over <b>" + n(CK.BASH_INLINE_MAX) + " characters</b>") && page.includes("the first " + n(CK.BASH_PREVIEW) + " characters"));
-  assert.ok(page.includes("a <code>sleep</code> of " + BC.SLEEP_BLOCK_S + " seconds or more is refused"));
+  // (A long sleep runs since 2026-12-20, the reference app's 2.1.349: the guide says so, not the old refusal.)
+  assert.ok(!page.includes("a <code>sleep</code> of " + BC.SLEEP_BLOCK_S + " seconds or more is refused"));
+  assert.ok(page.includes("A long <code>sleep</code> still runs, and moves to the background at its time limit, or as soon as you send a message."));
   assert.ok(page.includes("One may run <b>" + SV.BG_LIMIT_MS / 60000 + " minutes</b>, or up to <b>" + SV.BG_LIMIT_MAX_MS / 3600000 + " hours</b>"));
   assert.ok(page.includes("after " + SV.STALL_QUIET_MS / 1000 + " quiet seconds") && page.includes("passes <b>" + SV.OUTPUT_KILL / 1024 ** 3 + " GB</b>"));
   assert.ok(page.includes("<b>" + A.MONITOR_MS / 60000 + " minutes</b> by default, up to <b>" + A.MONITOR_MAX_MS / 60000 + "</b>"));

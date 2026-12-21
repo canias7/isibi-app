@@ -9,6 +9,45 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: Bash tested at its full limits, and every command row of the Permissions page (your words: "start testing bash", then "base the command testing on the Permissions page's command list too")
+
+Tested with real Grok (effort Low, about 23 short chats, about $2.30) through the test copy's server, each in a fresh temp
+folder, plus new automatic tests that need no AI call. Nothing dangerous was run for real: sudo, crontab, pip and the like
+were stand-in programs, and the full disk was a tiny 256 KB disk made for the test.
+
+**What works as it should:** normal and failing commands, pipes and chains, quoting, multi-line commands; the 2-minute
+default and 10-minute top (a bigger timeout is cut, not refused); a hung command moves to the background; output past
+30,000 characters goes to a file that Coder then reads; a server in the background, checked and stopped; a background job
+that finishes after Coder's answer; `cd` carrying over inside the folder and resetting outside it; writes to `.npmrc`,
+`~/.bashrc`, `.git/hooks` and `.vscode` asking first; git, npm and a test suite; a full disk; names with spaces, quotes and
+unicode; a password prompt never hangs.
+
+**Fixed:**
+1. **A long `sleep` runs again.** The reference app changed this on 2026-12-18 (2.1.349): a `sleep` of 25 seconds or more
+   is no longer refused; it runs, moves to the background at its time limit, and moves at once when you send a message, so
+   Coder answers you without waiting it out. Coder refused it before.
+2. **A command moved to the background no longer shows Coder's own folder line.** Its output file ended with a line like
+   `CODER-CWD-…`, and Coder read it out to you in the test.
+3. **A long output's preview on your computer is its start only** (the first 2,000 characters), as the reference app shows it
+   on a person's own computer; Coder showed the start and the end, which is the reference app's cloud preview.
+4. **Permissions page rows that missed commands:** `/usr/bin/sudo …` (written with its full path) counted as "Any other
+   command"; so did `doas` and `su`, `mkfs.xfs` and the other disk formatters, `wipefs`, `kill -SIGKILL` and `kill -s KILL`,
+   `systemctl poweroff`/`reboot`, and the installers `uv`, `bun`, `pipx`, `poetry`, `conda` and `composer`. Each is now in its
+   row (so in Auto they are refused by default, and in Manual they ask). On Windows, `curl` and `wget` are now in the
+   download row.
+
+**For you to decide:**
+1. The **git push** row's "Always allow" does nothing: your rule from 2026-12-10 makes every push ask. Keep the rule (and grey
+   out that choice), or let the row decide? The card also says "Pushing to GitHub" for any remote.
+2. `git -C . push` or `git -c x=y push -f` count as "Any other command" (the reference app's rules miss them too). Make them
+   count as push / force push?
+3. `git checkout -- .`, `git restore .` and `find . -delete` throw work away but are "Any other command". Put them in the
+   "git reset --hard" and "rm" rows?
+4. In Manual, when the safety checker's Never refuses something, the message says "Blocked by auto mode".
+
+Details: docs/tool-by-tool.md, "Live test 2026-12-20" and "Permissions rows, 2026-12-21" under "4. bash". Tests:
+`coder/test/bash-live-1221.test.mjs` (new), and the updated sleep tests. On a branch; not deployed.
+
 ## 2026-12-20: Desktop 0.1.80 built and published (your words: "ok do the build and publish it")
 
 The first build (run 79) was stopped at your word before it finished, so this build is 0.1.80; its notes are
