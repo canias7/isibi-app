@@ -1403,7 +1403,155 @@ code, not driven in the desktop app.
 **$2.02** by xAI's own counts (Windows $1.02, Mac $0.99). The scripted runs (Linux, Mac 50900639781, Windows 50901735619;
 the first Windows run 50900644708 used an earlier script) made no AI call.
 
-## 11. The task list: task_create, task_get, task_list, task_update and todo_write (Claude Code: TaskCreate, TaskGet, TaskList, TaskUpdate and TodoWrite)
+## 11. Scheduling: cron_create, cron_list, cron_delete, schedule_wakeup, remote_trigger and the Schedule page's tasks (Claude Code: CronCreate, CronList, CronDelete, ScheduleWakeup, RemoteTrigger, Desktop scheduled tasks)
+
+Tool group 6 of the 2026-12-21 test program: every parameter and limit. **This pass only tested.** Whatever
+differs from Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read in full 2026-12-21: scheduled-tasks, desktop-scheduled-tasks, routines, the tools reference's
+rows for CronCreate, CronDelete, CronList, RemoteTrigger and ScheduleWakeup, the Agent SDK's input and output types for them,
+env-vars `CLAUDE_CODE_DISABLE_CRON` and `CLAUDE_CODE_LOOP_KEEPALIVE`, permissions, and every changelog entry naming cron, `/loop`,
+ScheduleWakeup, RemoteTrigger or scheduled tasks). What they say:
+
+- **Session timers (CronCreate, CronList, CronDelete):** `cron` (5 fields in local time; `*`, values, steps, ranges, lists;
+  Sunday 0 or 7; no `L`, `W`, `?` or names such as `MON` or `JAN`; with both day fields set, either one matching is enough),
+  `prompt`, `recurring` (default true; false fires once and deletes itself), `durable` (asks to keep the job in
+  `.claude/scheduled_tasks.json` across restarts). 8-character ids, at most 50 a session, 1 minute at the shortest, recurring
+  jobs end after 30 days with one final run. CronCreate answers `id`, `humanSchedule`, `recurring`, `durable`, `nextFireAt`
+  (jitter included), `maxAgeMs`, and, for a new one-shot, `otherOneShots` (up to 10 other one-shots not yet fired). CronList's
+  `nextFireAt` is never before the call. Jobs fire between turns, once when Claude is idle (no catch-up). Jitter: a recurring
+  job late by up to half the gap (30 minutes at most), `*/5` 15 seconds early; a one-shot "on the hour or at 15, 30, or 45
+  minutes past can run up to 5 minutes early". Times are the machine's zone. `CLAUDE_CODE_DISABLE_CRON=1`: CronCreate and
+  `/loop` go; list and delete stay while tasks are held. Jobs fire only while the session runs; `--resume` restores unexpired
+  ones. Changelog fixes: a cron step over 59 minutes or 23 hours no longer listed with an interval it doesn't run at; no double
+  runs in the repeated hour when daylight saving ends; wake-ups no longer lost "when Claude left a field out of its request".
+- **ScheduleWakeup:** `delaySeconds` (clamped to 60-3600), `reason`, `prompt`, `noop` (required unless `stop`), `stop: true`
+  cancels the pending wake-up; answers `scheduledFor`, `clampedDelaySeconds`, `wasClamped`, `stopped`, `cancelledWakeups`. A
+  self-paced loop expires 30 days after it starts.
+- **RemoteTrigger:** cloud scheduled tasks on claude.ai (1 hour at the shortest; creating, changing or running one asks).
+  Coder is local only, so it is not a local chat's tool.
+- **Desktop scheduled tasks** (Coder's Schedule page): Hourly, Daily, Weekdays, Weekly, Manual, Custom cron (local time,
+  numbers only, "Sunday is 0, not 7"; the form refuses anything more often than hourly; Claude, from a chat, is not held to
+  that and can set one run at a future time); a fixed delay of a few minutes per task; runs only while the app is open and the
+  computer awake; on start or wake, exactly one catch-up run for the latest missed time in the last 7 days, with a
+  notification; History shows skipped runs (asleep, previous run still going, other tasks already running); Delete keeps the
+  task's `SKILL.md` folder; a chat can list, create, edit, pause and resume tasks, not delete them. No count limit is named.
+- **Permissions:** rules by tool name (`CronCreate`, `ScheduleWakeup` …); a deny rule always wins.
+
+**Coder's code:** `coder/container/coder-schedule.mjs` (the four session tools and `remote_trigger`, answered by the runner;
+what a turn changed goes back with its result), `coder/public/coder.js` "LOCAL CRONS" (the open app keeps each chat's timers and
+fires them), `coder/container/coder-schedtasks.mjs` and `coder/desktop/scheduled.js` (the Schedule page's tasks), the
+Permissions page rows in `coder-toolchoices.mjs` (Manual: CronCreate, ScheduleWakeup, create and change scheduled task Ask;
+CronList, CronDelete and list Always allow; Auto: all Always allow).
+
+**The test** (2026-12-21): `coder/test/sched-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home, the desktop app's own Schedule-page scheduler answering the task tools (not started, so nothing
+fires on its own; every task and timer made lives in the temp folder and is deleted with it); and
+`coder/test/sched-limits-1221.test.mjs` (in `npm test`) for what happens when things come due: the page's own timer code on a
+fake clock, the Schedule page's scheduler (one real run after a 2-second wait, sleep and catch-up, its limits), and daylight
+saving in a child process at `TZ=America/New_York`. Two ways:
+- **Scripted, no AI call** (`SCHEDAI_DRY=1`): every call exactly as written. Linux (here; also `npm test`) and GitHub's real Mac
+  and Windows (the test buttons' new suite **sched-dry**: runs 50901358205 Mac, 50901362436 Windows): 81 of 89 checks pass on
+  all three, the same 8 failing (the findings below). The operating system makes no difference to these tools; only time-zone
+  handling could (SL4, on Linux and Mac).
+- **Live, real Grok 4.7 at effort Low** (suite **sched-ai**, paid; checked from what the tool returned, the turn's result and
+  the disk, never Grok's words). Mac run 50902113759 (cron-params, cron-cap, wakeup, sched-manual, sched-deny: 38 of 52; xAI
+  failed ten times in a row with "Internal error during token generation" when Grok had to write the 4,500-character prompt,
+  so cron-params' last 6 calls were never made live). Windows run 50902118523 (wakeup-expired, sched-deny, sched-never,
+  cron-off, sched-tasks: 29 of 38; remote-off not started, the $1.20 cap reached). Every other failure is a finding below or
+  Grok changing a call: it never leaves out a required field (it wrote a prompt for "no prompt"), it swapped
+  `mode: "bypassPermissions"` for `auto` (the tool's own list), and it repeated some calls; with Never on the Permissions page
+  it found no such tool, which is the right outcome. The safety checker was never called.
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted and live) | Result |
+|---|---|---|---|---|
+| 1 | `*/5`, `* * * * *` (1 minute at the shortest), `0 9 * * 7`, lists, ranges and steps in every field | accepted | `Scheduled 1a2b3c4d (every 5 minutes, session-only)` and so on | pass |
+| 2 | `MON`, `JAN`, `L`, `?`, `@hourly`, 4 or 6 fields, minute 60, `10-5`, Feb 30 | refused | each refused, saying what is wrong (`cron: day of week has “MON”`, `… never matches in the next year`) | pass |
+| 3 | No prompt | refused | `prompt: give the prompt to run each time` | pass |
+| 4 | The answer's fields | id, humanSchedule, recurring, durable, nextFireAt, maxAgeMs | all six | pass |
+| 5 | `recurring: false` | fires once, deletes itself | `…, once, session-only). … It deletes itself after running.`, no maxAgeMs | pass |
+| 6 | A second one-shot | `otherOneShots` lists the first | not in the answer | **SC3** |
+| 7 | `durable: true` | kept across restarts | kept past `/clear` only; ends when the app closes (its tool text says so) | owner's call O1 |
+| 8 | `*/90 * * * *` (runs hourly at :00), `0 */30 * * *` (runs daily) | named by when they run (fixed) | "every 90 minutes", "every 30 hours at :00" | **SC2** |
+| 9 | The answer's words in a local chat | (no cost caps on session timers) | "at effort low; at most 100 scheduled runs an hour here" | **SC4** |
+| 10 | A 4,500-character prompt | (no limit named) | kept as 4,000 characters, nothing said | **SC6** |
+| 11 | `cron_list` | every job, its prompt, nextFireAt not before now; the pending wake-up | the same (the wake-up as a line of text) | pass |
+| 12 | `cron_delete` by id; the same id again; an unknown id | deleted; refused | `Cancelled job a1b2c3d4.`; `Error: no scheduled job with id …` | pass |
+| 13 | 50 at most | the 51st refused | refused ("already has 50 scheduled tasks"); after one delete one more fits; the page keeps 50 even when sent 70 | pass |
+| 14 | Recurring end | 30 days, one final run | `maxAgeMs` 2592000000; the page runs it a final time, then drops it | pass |
+| 15 | Firing (the page's code, fake clock) | between turns; busy → once when free; no catch-up | the same; every minute late by the same amount each run | pass |
+| 16 | Jitter, recurring | ≤ half the gap, ≤ 30 min; `*/5` 15 s early | every 10 min: 0-5 min late; every 30: 0-15; hourly and daily: 0-30; `*/5`: 15 s early | pass |
+| 17 | Jitter, one-shot | :00, :15, :30, :45 up to 5 min early | :00 and :30 up to 90 s early; :15 and :45 on time | **SC7** |
+| 18 | Daylight saving ends (01:00-01:59 twice) | runs once | runs once (runner, page and Schedule page) | pass |
+| 19 | Daylight saving starts (`30 2 * * *` on a day 2:30 doesn't exist) | (not documented) | the chat is told 01:30, the page fires at 03:30, the Schedule page skips the day | **SC8** |
+| 20 | `schedule_wakeup` 10 s, 0 s, 99,999 s, 1,200 s | 60, 60, 3600, 1200 | the same, `wasClamped` right | pass |
+| 21 | `noop` or `reason` left out | scheduled anyway (fixed) | refused (`noop: required unless stop is true`) | **SC5** |
+| 22 | `delaySeconds` left out | (required) | refused | pass |
+| 23 | `stop: true` with one pending; again | cancelledWakeups 1, then 0 | the same, "Pending wakeup cancelled" | pass |
+| 24 | A loop started over 30 days ago | expired | `This loop started more than 30 days ago and has expired` | pass |
+| 25 | Manual: cron_list, cron_delete, list_scheduled_tasks | no card | no card | pass |
+| 26 | Manual: cron_create, schedule_wakeup, create and update_scheduled_task | asked | a card each ("Your Permissions page says to ask before Coder uses CronCreate."); No → nothing scheduled or made | pass |
+| 27 | A typed deny rule `CronCreate` or `ScheduleWakeup` (Manual) | refused | **run with no card at all**, and still offered to Grok (live, Mac and Windows). `cron_create` as a rule: the usual card | **SC1** |
+| 28 | The Permissions page set to Never | refused | not offered; `Permission to use CronCreate has been denied` | pass |
+| 29 | Auto: cron_create, schedule_wakeup, create and update_scheduled_task | (auto mode's classifier) | no card and no safety-checker call (live) | owner's call O2 |
+| 30 | `CODER_DISABLE_CRON=1` | create and wake-up go; list and delete stay while held | the same; the turn's result says `cronOff` | pass |
+| 31 | `remote_trigger` in a local chat | (cloud only) | `No such tool available` | pass |
+| 32 | Schedule page from a chat: `*/5 * * * *` | allowed (not held to hourly) | created, its `SKILL.md` written | pass |
+| 33 | `fireAt` in local time; with `Z`; neither (Run now only); a name like `Daily Review!` | one-time; that moment; Manual; kebab-case | the same (`daily-review`) | pass |
+| 34 | A taken name, cron and fireAt together, a past time, not ISO 8601, names, `7`, 4 fields, mode bypass, an untrusted folder, a worktree outside Git, no prompt | refused | each refused in plain words, nothing made | pass |
+| 35 | Pause, resume, empty cron (Run now only), a new prompt, nothing to change, an unknown task | | each done as asked (the prompt into `SKILL.md`); resume catches nothing up | pass |
+| 36 | Schedule page: a one-time run 2 s ahead (real wait) | runs once, turns itself off | ran at the next check, once, then off | pass |
+| 37 | The form: more often than hourly; Sunday as `7` | refused | refused | pass |
+| 38 | The app closed or asleep for 3 days | one catch-up run (latest missed, within 7 days), a notification | the same; the older ones noted as skipped (the last 20) | pass |
+| 39 | Closed 8 days, a one-time task | not run | skipped, "Your computer was asleep or the app was closed" | pass |
+| 40 | A run still going; a 4th at once | skipped, saying why | "The previous run was still in progress"; "Other scheduled tasks were already running" (3 at once) | pass |
+| 41 | Delete; editing `SKILL.md` | folder stays; next run uses it | the same | pass |
+| 42 | How many tasks | (no limit named) | 250 made, no cap | pass |
+| 43 | Closing the app with timers set | the session ends; `--resume` restores unexpired ones | gone for good (kept only in the open page) | owner's call O1 |
+
+**Findings (not changed; for the owner):**
+
+- **SC1 A typed deny rule doesn't stop CronCreate or ScheduleWakeup, and in Manual it even removes their card.** With
+  `CronCreate` and `ScheduleWakeup` in the deny rules, both ran with no card (Linux, Mac and Windows; live on Mac and Windows:
+  Grok found them, loaded them and they ran). Coder's own name (`cron_create`) as a rule: the usual card. The Permissions
+  page's Never works. Repro: `sched-deny`. Likely cause: a rule written with the row's own name is taken as the Permissions
+  page's rule for that row (so its Ask goes), while the scheduling tools' calls never check deny rules themselves.
+- **SC2 A cron step over 59 minutes or 23 hours is named by its step, not by when it runs**: `*/90 * * * *` is "every 90
+  minutes" but runs hourly at :00; `0 */30 * * *` is "every 30 hours" but runs daily. Claude Code fixed this. Repro:
+  `cron-params`, SL2.
+- **SC3 No `otherOneShots` in cron_create's answer** for a new one-shot (Claude Code's SDK: "up to 10 other session-only
+  one-shot jobs that haven't fired"). Repro: `cron-params`.
+- **SC4 A local chat's cron_create and schedule_wakeup answers state the paused cloud version's caps** ("at effort low; at
+  most 100 scheduled runs an hour here"). In a local chat each run goes as the chat's own message at its own effort, and no
+  hourly count is kept (only the 50). Repro: `cron-params`.
+- **SC5 schedule_wakeup refuses a call that leaves out `noop` or `reason`**, so the loop stops; Claude Code fixed wake-ups
+  "not being scheduled when Claude left a field out of its request". Repro: `wakeup`.
+- **SC6 A scheduled prompt over 4,000 characters is cut to 4,000 without a word** (cron_create and schedule_wakeup; Claude
+  Code names no limit). Repro: `cron-params`.
+- **SC7 One-shot timing differs from Claude Code's docs**: one-shots on :00, :15, :30 or :45 can run up to 5 minutes early
+  there; Coder runs :00 and :30 up to 90 seconds early and :15 and :45 on time. Repro: SL2.
+- **SC8 A daily time that doesn't exist on the day daylight saving starts** (`30 2 * * *` on 2026-03-08 in New York): the chat
+  is told 01:30 (an hour early), the page fires it at 03:30, and a Schedule page task skips that day. Claude Code's docs don't
+  say; standard cron runs it just after the jump. Repro: SL4.
+
+**The owner's call:**
+- **O1 Closing the app ends a chat's timers for good.** Claude Code restores unexpired ones on `--resume`, and `durable: true`
+  keeps a job across restarts; Coder's `durable` only outlives `/clear`, and its tool text says so. Keep, or bring them back
+  when the app opens again?
+- **O2 Auto: cron_create, schedule_wakeup and create/update_scheduled_task run with no card and no safety-checker call**
+  (live, Mac and Windows). Each sets up future paid runs, and a Schedule page task can be made to run in Auto unattended.
+  Claude Code asks before creating, changing or running a cloud scheduled task (v2.1.317) and its auto mode hands other
+  actions to its classifier. Keep, ask, or send them to the checker?
+
+**Not tested here:** Plan mode with these tools; a timer firing inside the real desktop app with real Grok (the page's timer
+code ran on a fake clock, the Schedule page's scheduler for real with a 2-second wait); the computer really sleeping (the
+clock moved and the wake check called, as the app does on the system's resume).
+
+**Grok used:** 138 model calls (none by the safety checker), 4.19 million input tokens (3.78 million cached) and 26,250
+output: **$2.86** by xAI's own counts (Windows $1.55, Mac $1.31). The scripted runs (Linux, Mac 50901358205, Windows
+50901362436) made no AI call.
+
+## 12. The task list: task_create, task_get, task_list, task_update and todo_write (Claude Code: TaskCreate, TaskGet, TaskList, TaskUpdate and TodoWrite)
 
 Tool group 5 of the 2026-12-21 test program: every parameter and limit. **This pass only tested.** Whatever
 differs from Claude Code is listed under "Findings" (IDs TL…) for the owner to decide; nothing in the product was changed.

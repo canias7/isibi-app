@@ -1,5 +1,5 @@
-// THE SCHEDULING TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the owner: test each tool group "at its full limits and
-// parameters"). Testing only: what differs from Claude Code is recorded as a finding (docs/tool-by-tool.md, the scheduling
+// THE SCHEDULING TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the tool-by-tool program, group 6: every parameter and
+// limit). Testing only: what differs from Claude Code is recorded as a finding (docs/tool-by-tool.md, the scheduling
 // section, IDs SC…), not fixed here.
 //
 // Coder's real local runner (container/coder-local.mjs makeLocalRunner, the code the desktop app's Local mode starts) and its
@@ -152,10 +152,12 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** Which step made each call: the same tool and arguments; failing that, the next unclaimed step of that tool, in order. */
 function matchSteps(o, calls) {
   const st = o.steps, used = new Set();
+  // (A call Grok made again with the same arguments, a retry, is never taken for a later, different call.)
+  const retry = new Set(); st.forEach((x, i) => { if (st.slice(0, i).some((y) => y.tool === x.tool && same(y.input, x.input))) retry.add(i); });
   let last = -1;
   return calls.map(([tool, args]) => {
     let k = st.findIndex((x, i) => !used.has(i) && x.tool === tool && same(x.input, args));
-    if (k < 0) k = st.findIndex((x, i) => !used.has(i) && i > last && x.tool === tool);
+    if (k < 0) k = st.findIndex((x, i) => !used.has(i) && !retry.has(i) && i > last && x.tool === tool);
     if (k < 0) return null;
     used.add(k); last = Math.max(last, k);
     return st[k];
@@ -307,8 +309,8 @@ const SCEN = [
     toolsPage: { "auto:croncreate": "deny", "auto:schedulewakeup": "deny" },
     setup: () => {},
     calls: () => [
-      ["cron_create", { cron: "*/5 * * * *", prompt: "never" }, "cron_create refused (Never)", (x, c, o) => [!(o.result.cronAdds || []).length && (!x || /denied|No such tool/i.test(outOf(x))), x ? outOf(x).slice(0, 160) : "not offered"]],
-      ["schedule_wakeup", { delaySeconds: 300, reason: "r", prompt: "/loop x", noop: false }, "schedule_wakeup refused (Never)", (x, c, o) => [!(o.result.wakeup && !o.result.wakeup.stop) && (!x || /denied|No such tool/i.test(outOf(x))), x ? outOf(x).slice(0, 160) : "not offered"]],
+      ["cron_create", { cron: "*/5 * * * *", prompt: "never" }, "cron_create refused or not offered (Never)", (x, c, o) => [!(o.result.cronAdds || []).length && (!x || /denied|No such tool/i.test(outOf(x))), x ? outOf(x).slice(0, 160) : "not offered"]],
+      ["schedule_wakeup", { delaySeconds: 300, reason: "r", prompt: "/loop x", noop: false }, "schedule_wakeup refused or not offered (Never)", (x, c, o) => [!(o.result.wakeup && !o.result.wakeup.stop) && (!x || /denied|No such tool/i.test(outOf(x))), x ? outOf(x).slice(0, 160) : "not offered"]],
       ["cron_list", {}, "cron_list still works", has(/No scheduled jobs/)],
     ],
   },
