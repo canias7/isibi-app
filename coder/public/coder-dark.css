@@ -211,6 +211,7 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cd-todo-i.is-done .cd-todo-dot { background: #4f4f4f; border-color: #666666 }
 .cd-todo-i.is-in_progress { color: #e7e7e7 }
 .cd-todo-i.is-in_progress .cd-todo-dot { background: #dedede; border-color: #dddddd }
+.cd-todo-b { color: #808080 }
 .cd-ask-q { color: #ecebeb }
 .cd-ask-h { color: #cbc6bf; background: #393835 }
 .cd-ask-multi { color: #a3a29e }

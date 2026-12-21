@@ -1,6 +1,6 @@
 // THE TASK LIST'S TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; tool group 5 of the test program: task_create, task_get,
-// task_list, task_update and todo_write at every parameter and limit). Testing only: what differs from Claude Code is
-// recorded as a finding (docs/tool-by-tool.md, the task list's section), not fixed here.
+// task_list, task_update and todo_write at every parameter and limit). What differed from Claude Code was recorded as a finding
+// (docs/tool-by-tool.md, the task list's section); TL1 to TL7 were fixed on 2026-12-21 and their checks now pass.
 //
 // Coder's real local runner (container/coder-local.mjs makeLocalRunner, the code the desktop app's Local mode starts) and its
 // agent loop, each scenario in a fresh temp folder with its own home. Two ways to run, as test/files-ai-live.mjs:
@@ -292,7 +292,16 @@ const SCEN = [
         ["task_get", { taskId: "4" }, "its id taken off the other tasks' links", lacks(/#1\b/)],
       ],
       // (Claude Code's agent-teams page: a task with open blockers "shows as blocked in the task list until they're completed".)
-      after: (o) => [chk("the page's checklist marks a blocked task as blocked", o.ev.some((e) => e.type === "todo" && e.items.some((i) => i.blocked || /blocked/i.test(i.text) || i.status === "blocked")), "items carry only: " + [...new Set(o.ev.filter((e) => e.type === "todo").flatMap((e) => e.items.flatMap((i) => Object.keys(i))))].join(", "))],
+      // (Fixed 2026-12-21, TL7: each item not done carries `blockedBy`, its open blockers' ids, and the page marks it "› blocked by #1".)
+      after: (o) => {
+        const evs = o.ev.filter((e) => e.type === "todo");
+        const linked = evs.find((e) => e.items.length === 4 && e.items[1].blockedBy);
+        const last = evs.length ? evs[evs.length - 1].items : [];
+        return [
+          chk("the page's checklist marks a blocked task as blocked", !!linked && JSON.stringify(linked.items.map((i) => i.blockedBy || null)) === JSON.stringify([null, ["1"], null, null]), linked ? JSON.stringify(linked.items) : "items carry only: " + [...new Set(evs.flatMap((e) => e.items.flatMap((i) => Object.keys(i))))].join(", ")),
+          chk("a completed blocker no longer marks the task it blocked", evs.some((e) => e.items.length === 4 && e.items[0].status === "done" && !e.items[1].blockedBy), JSON.stringify(last).slice(0, 300)),
+        ];
+      },
     }],
   },
   {

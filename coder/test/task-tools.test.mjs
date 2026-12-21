@@ -141,7 +141,7 @@ test("TK2 a call's input as Claude Code takes it, before any hook: TaskCreate's 
   assert.deepEqual(K.checkTaskInput("bash", { command: "ls" }), { args: { command: "ls" } }, "only the task tools");
 });
 
-test("TK3 the list's rules and Claude Code's answers: ids from 1, never used twice; TaskUpdate's fields in its order; deleting takes the id off other tasks' links; TaskList hides _internal tasks and completed blockers; TaskGet shows them all", async () => {
+test("TK3 the list's rules and Claude Code's answers: ids from 1, never used twice; TaskUpdate's fields in its order; deleting takes the id off other tasks' links; TaskList and TaskGet hide completed blockers (TaskGet since 2026-12-21, TL2); TaskList hides _internal tasks", async () => {
   const st = K.emptyTasks();
   const t1 = K.createTask(st, { subject: "Add tests", description: "Cart tests", activeForm: "Adding tests" });
   const t2 = K.createTask(st, { subject: "Run them", description: "npm test" });
@@ -170,14 +170,17 @@ test("TK3 the list's rules and Claude Code's answers: ids from 1, never used twi
   assert.deepEqual(K.getFacts(K.findTask(st, "1")), { task: { id: "1", subject: "Add tests", description: "Cart tests", status: "in_progress", blocks: ["2"], blockedBy: [] } });
   assert.deepEqual(K.getFacts(null), { task: null });
   assert.equal(K.listText(K.listTasks(st)), "#1 [in_progress] Add tests\n#2 [pending] Run the tests (alice) [blocked by #1]", "no _internal task");
-  // A completed blocker no longer blocks, in TaskList; TaskGet still shows it.
+  // A completed blocker no longer blocks, in TaskList, and in TaskGet given the list (Claude Code 2.1.332; TL2, 2026-12-21).
   await up({ taskId: "1", status: "completed" });
   assert.deepEqual(K.listTasks(st)[1], { id: "2", subject: "Run the tests", status: "pending", owner: "alice", blockedBy: [] });
-  assert.match(K.getText(K.findTask(st, "2")), /\nBlocked by: #1$/);
-  // A TaskCompleted hook that blocks: nothing changes, its words are the answer.
+  assert.equal(K.getText(K.findTask(st, "2"), st), "Task #2: Run the tests\nStatus: pending\nDescription: npm test -- cart");
+  assert.deepEqual(K.getFacts(K.findTask(st, "2"), st).task.blockedBy, []);
+  // A TaskCompleted hook that blocks: nothing changes, its words are the answer. It sees the update's new subject (Claude Code
+  // 2.1.334; TL3, 2026-12-21).
   r = await up({ taskId: "2", status: "completed", subject: "Other" }, { beforeComplete: async (t) => [K.taskHookFeedback("TaskCompleted", "[command hook]: tests fail on " + t.subject)] });
-  assert.deepEqual(r, { data: { success: false, taskId: "2", updatedFields: [], error: "TaskCompleted hook feedback:\n[command hook]: tests fail on Run the tests" }, changed: false });
-  assert.equal(K.updateText(r.data), "TaskCompleted hook feedback:\n[command hook]: tests fail on Run the tests");
+  assert.deepEqual(r, { data: { success: false, taskId: "2", updatedFields: [], error: "TaskCompleted hook feedback:\n[command hook]: tests fail on Other" }, changed: false });
+  assert.equal(K.updateText(r.data), "TaskCompleted hook feedback:\n[command hook]: tests fail on Other");
+  assert.equal(K.findTask(st, "2").subject, "Run the tests", "a blocked update changes nothing");
   assert.equal(K.findTask(st, "2").subject, "Run the tests");
   // Deleted: gone, its id off the others' links, and never given again.
   r = await up({ taskId: "1", status: "deleted", subject: "ignored" });
@@ -206,7 +209,7 @@ test("TK4 in a job: each tool answers in Claude Code's words; the chat's checkli
   ]), say("Started.")], { store });
   assert.deepEqual(["c1", "c2", "u1", "u2", "l1", "g1"].map(t.told), ["Task #1 created successfully: Add tests", "Task #2 created successfully: Run them", "Updated task #1 status", "Updated task #2 blockedBy", "#1 [in_progress] Add tests\n#2 [pending] Run them [blocked by #1]", "Task #2: Run them\nStatus: pending\nDescription: Run them\nBlocked by: #1"]);
   assert.equal(t.events.filter((e) => e.type === "bash").length, 0, "no step: Claude Code shows none for these tools");
-  assert.deepEqual(t.events.filter((e) => e.type === "todo").pop().items, [{ text: "Adding tests", status: "in_progress" }, { text: "Run them", status: "pending" }]);
+  assert.deepEqual(t.events.filter((e) => e.type === "todo").pop().items, [{ text: "Adding tests", status: "in_progress" }, { text: "Run them", status: "pending", blockedBy: ["1"] }], "a blocked task carries its open blockers (TL7)");
   assert.deepEqual(store.now().tasks.map((x) => [x.id, x.status]), [["1", "in_progress"], ["2", "pending"]]);
   // The next message: the same list.
   t = await job([say("", [call("task_update", { taskId: "1", status: "completed" }, "u3"), call("task_create", { subject: "Ship", description: "Push" }, "c3"), call("task_list", {}, "l2")]), say("ok")], { store });
@@ -251,7 +254,7 @@ test("TK5 hooks see the calls as Claude Code's: TaskCreate and the rest by name,
   const created = t.hookCalls.find((h) => h.hook_event_name === "TaskCreated");
   assert.deepEqual([created.task_id, created.task_subject, created.task_description, "permission_mode" in created, created.session_id], ["1", "Add tests", "d", false, "shop-tk"]);
   const done = t.hookCalls.find((h) => h.hook_event_name === "TaskCompleted");
-  assert.deepEqual([done.task_id, done.task_subject, done.task_description, "permission_mode" in done], ["2", "[T-1] Add tests", "d", true]);
+  assert.deepEqual([done.task_id, done.task_subject, done.task_description, "permission_mode" in done], ["2", "New", "d", true], "the update's new subject (Claude Code 2.1.334; TL3)");
   const failed = t.hookCalls.filter((h) => h.hook_event_name === "PostToolUseFailure");
   assert.deepEqual(failed.map((h) => [h.tool_name, h.tool_use_id, h.error]), [["TaskCreate", "c1", "error: TaskCreated hook feedback:\n[command hook]: Task subject must start with a ticket number, e.g. '[TICKET-123] Add feature'"]]);
   assert.deepEqual(t.hookCalls.filter((h) => h.hook_event_name === "PostToolUse").map((h) => h.tool_use_id), ["c2"], "the rolled-back call is a failure, not a success");
@@ -302,7 +305,7 @@ test("TK6 Claude Code's reminder: after 10 steps (each text and each tool call) 
   assert.ok(!offered(t.seen[0]).includes("task_update") && offered(t.seen[0]).includes("task_create"));
 });
 
-test("TK7 the chat's list on the machine: root's own file beside the chat's memory, written whole through a new file, never read through a link; the checklist the page shows is capped", async () => {
+test("TK7 the chat's list on the machine: root's own file beside the chat's memory, written whole through a new file, never read through a link; the checklist the page shows has every task", async () => {
   const dir = mkdtempSync(join(tmpdir(), "coder-tasks-"));
   try {
     const file = join(dir, "chat-1.tasks.json");
@@ -325,11 +328,11 @@ test("TK7 the chat's list on the machine: root's own file beside the chat's memo
   // (Or the list CODER_TASK_LIST_ID names, Claude Code's CLAUDE_CODE_TASK_LIST_ID: taskFileFor, TK9.)
   assert.match(read("container/server.mjs"), /tasks: taskStore\(taskFileFor\(memRoot, project, rawVars\.CODER_TASK_LIST_ID\)\),/);
   assert.equal(K.taskFileFor("/data/memory", "chat-1"), "/data/memory/chat-1.tasks.json");
-  // The page's checklist: at most 100, each line at most 200 characters on one line, no _internal task.
+  // The page's checklist: every task (no cap since 2026-12-21, TL6), each line at most 200 characters on one line, no _internal task.
   const st = K.emptyTasks();
   for (let k = 0; k < 105; k++) K.createTask(st, { subject: "t" + k + "\n  " + "x".repeat(300), description: "d", ...(k === 0 ? { metadata: { _internal: 1 } } : {}) });
   const items = K.pageItems(st);
-  assert.equal(items.length, 100);
+  assert.equal(items.length, 104);
   assert.equal(items[0].text, "t1 " + "x".repeat(197));
 });
 
@@ -349,9 +352,15 @@ test("TK8 the page: in Coder's chat a checklist update doesn't split a run of co
   const rows = '<div class="cd-todo-i is-done"><span class="cd-todo-dot"></span><span class="cd-todo-t">Add &lt;tests&gt;</span></div><div class="cd-todo-i is-in_progress"><span class="cd-todo-dot"></span><span class="cd-todo-t">Running tests</span></div><div class="cd-todo-i is-pending"><span class="cd-todo-dot"></span><span class="cd-todo-t">Ship</span></div></div>';
   // Coder's task list titled as Claude Code 2.1.325 titles its own ("Tasks", then " · 1/3 done"; the docs: "Task list");
   // Gloopy's checklist keeps "Plan".
-  const make = (g) => new Function("esc", "GLOOPY", "todoOpen", "todoShown", "return " + src)(esc, g, () => true, (x) => x);
+  // (todoBlockers, the page's own: an item's open blockers, TL7 2026-12-21.)
+  const bStart = ui.indexOf("  function todoBlockers(x) {");
+  const todoBlockers = new Function("return " + ui.slice(bStart, ui.indexOf("\n", bStart)).trim())();
+  const make = (g) => new Function("esc", "GLOOPY", "todoOpen", "todoShown", "todoBlockers", "return " + src)(esc, g, () => true, (x) => x, todoBlockers);
   assert.equal(make(false)({ items }), '<div class="cd-todo"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="true" data-tip="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · 1/3 done</span></b></button>' + rows);
   assert.equal(make(true)({ items }), '<div class="cd-todo"><b>Plan</b>' + rows);
+  // A task waiting on others is marked as the reference app marks it, "› blocked by #1, #3"; a done one never (TL7, 2026-12-21).
+  assert.equal(make(false)({ items: [{ text: "Ship", status: "pending", blockedBy: ["1", "3"] }, { text: "Old", status: "done", blockedBy: ["1"] }] }), '<div class="cd-todo"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="true" data-tip="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · 1/2 done</span></b></button><div class="cd-todo-i is-pending is-blocked"><span class="cd-todo-dot"></span><span class="cd-todo-t">Ship<span class="cd-todo-b"> \u203a blocked by #1, #3</span></span></div><div class="cd-todo-i is-done"><span class="cd-todo-dot"></span><span class="cd-todo-t">Old</span></div></div>');
+  assert.match(read("public/coder.css"), /\n\.cd-todo-b\{color:#999;font-weight:400\}\n/);
   assert.match(read("public/coder.css"), /\n\.cd-todo-n\{font-weight:400;text-transform:none;letter-spacing:0\}\n/);
 });
 
