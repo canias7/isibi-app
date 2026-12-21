@@ -2638,6 +2638,15 @@ export function endAllCommands(signal = "SIGKILL") {
   if (signal === "SIGKILL") SPAWNED.clear();
   return n;
 }
+/** On Windows, a command longer than this is run from a file, not given on Git Bash's command line (HLW1). */
+export const WIN_INLINE_MAX = 4000;
+/** A command written to a new file in `dir` (owner-only), and the short command that runs it whole in the same shell. */
+export function commandViaFile(command, dir) {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "cmd-" + randomUUID().replace(/-/g, "").slice(0, 12) + ".sh");
+  writeFileSync(file, String(command), { mode: 0o600, flag: "wx" });
+  return { file, command: "\\builtin . " + shellWord(file.replace(/\\/g, "/")) };
+}
 export function execIn(dir, command, timeoutS = 120, opts = {}) {
   if (PAUSED && !(opts && opts.uid === null)) return PAUSED.done.then(() => execIn(dir, command, timeoutS, opts));
   return execNow(dir, command, timeoutS, opts);
@@ -2691,6 +2700,15 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     if (merge) command = (errFile ? "exec 2> >(exec tee -a -- " + shellWord(errFile) + ")\n" : "exec 2>&1\n") + command;
     // THE OWNER'S COMMAND PREFIX (shellPrefixOf): the whole of it, as one quoted word after the prefix.
     if (typeof shellPrefix === "string" && shellPrefix) command = shellPrefix + " " + shellWord(command);
+    // ON WINDOWS A LONG COMMAND GOES IN A FILE (HLW1, 2026-12-21). Git Bash takes its arguments from the Windows command line
+    // through Cygwin's quoting and globbing, which keeps only about the first 8,000 characters of a long quoted argument, so a
+    // longer `-c` script was cut short ("unexpected EOF while looking for matching `''"): every worktree helper failed there,
+    // and so would any command that long. The script goes in a file in the command's own folder, read whole with `.`, which
+    // runs it as `-c` would; the file goes when the command has answered (one moved to the background: with its folder).
+    let cmdFile = "";
+    if (WIN && !direct && typeof command === "string" && command.length > WIN_INLINE_MAX) {
+      try { const v = commandViaFile(command, bgDir); cmdFile = v.file; command = v.command; } catch { /* on the command line, as before */ }
+    }
     // IN THE JOB'S ADMIN SANDBOX (coder-sandbox.mjs: as `dev`, with sudo for anything, in the room),
     // else in the room: started by this service (root) in the room's network, then made the AI's user (setpriv) before the command runs.
     // IN THE CHAT'S MEMORY CGROUP when it has one (`memCg`, see toolMemoryCgroup): started through CG_WRAP, by root, before
@@ -2795,7 +2813,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     let directErr = "";
     const splitMark = direct && typeof direct.splitMark === "string" ? direct.splitMark : "";
     p.stdout.on("data", (b) => take(b, "out")); p.stderr.on("data", (b) => { if (splitMark) { if (directErr.length < 1_000_000) directErr += b.toString("utf8"); } else take(b, "err"); });
-    const directTidy = () => { for (const x of (direct && Array.isArray(direct.tidy) ? direct.tidy : [])) { try { unlinkSync(x); } catch { /* none */ } } };
+    const directTidy = () => { for (const x of [...(direct && Array.isArray(direct.tidy) ? direct.tidy : []), ...(cmdFile ? [cmdFile] : [])]) { try { unlinkSync(x); } catch { /* none */ } } };
     let answered = false;
     const answer = (r) => { if (progTimer) { clearInterval(progTimer); progTimer = null; } if (!answered) { answered = true; if (!(r && r.background)) directTidy(); done(r); } };
     // Into the background: at its timeout, or when the owner asks (`byUser`: the page's "Run in background", Claude Code's

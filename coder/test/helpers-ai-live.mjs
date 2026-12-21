@@ -1,7 +1,7 @@
 // THE HELPER TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the owner's tool group "Helpers": agent, workflow,
-// monitor, send_message, list_agents, subagent_handback, each at every parameter and limit). Testing only: what differs from
-// Claude Code (Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback) is recorded as a finding in
-// docs/tool-by-tool.md (section "Helpers"), not fixed here.
+// monitor, send_message, list_agents, subagent_handback, each at every parameter and limit). What differs from Claude Code
+// (Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback) is recorded as a finding in docs/tool-by-tool.md (section
+// "Helpers"); HL2 to HL10 and HLW1 were fixed the same day, and their checks expect Claude Code's behaviour.
 //
 // Coder's real local runner (container/coder-local.mjs makeLocalRunner, the code the desktop app's Local mode starts) and its
 // agent loop, each scenario in a fresh temp folder with its own home. Two ways to run:
@@ -528,7 +528,7 @@ const SCEN = [
         ["each stdout line reaches the chat as an event (TICK1..3)", () => [/TICK1/.test(n) && /TICK3/.test(n), (/[^\n]{0,80}TICK1[\s\S]{0,120}/.exec(n) || ["no TICK in the chat's notes"])[0]]],
         ["timeout_ms 1500: the watch ends at its deadline and the chat is told once", () => { const k = (n.match(/expires soon[\s\S]{0,300}?(deadline|timed out|time limit|expired)/gi) || []).length; return [k >= 1, (/expires soon[\s\S]{0,200}/.exec(n) || ["no notice"])[0].slice(0, 200)]; }],
         ["timeout_ms 99999999: refused, naming the 30-minute cap (Claude Code: at most 30 minutes)", () => { const x = byDesc("over the cap"); return [!!x && /1800000|1,800,000|30 ?min|30m\b/i.test(outOf(x)), outOf(x).slice(0, 200)]; }],
-        ["timeout_ms 2400000 (40 minutes, over Claude Code's 30): refused or cut to 30 minutes", () => { const x = byDesc("forty minutes"); return [!!x && (/^error/.test(outOf(x)) || /1800000|30 ?min|expires in 30m\b/.test(outOf(x))), outOf(x).slice(0, 200)]; }],
+        ["timeout_ms 2400000 (40 minutes, over Claude Code's 30): refused, naming the cap (HL5: no longer cut without a word)", () => { const x = byDesc("forty minutes"); return [!!x && /^timeout_ms must be \u2264 1800000$/.test(outOf(x)), outOf(x).slice(0, 200)]; }],
         ["stop_job with its task id: stopped", () => { const x = find("main", "stop_job"); return [!!x && /stop|kill|ended/i.test(outOf(x)) && !/No task found|^error/.test(outOf(x)), outOf(x).slice(0, 200)]; }],
         ["ws to a private address: refused", () => has(byDesc("private ws"), /private|local|denied|not allowed|refus/i)],
         ["ws with a non-ws URL: refused", () => has(byDesc("not a ws url"), /ws:\/\/|wss:\/\/|error/i)],

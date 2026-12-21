@@ -2,8 +2,8 @@
 // monitor, send_message, list_agents, subagent_handback). Runs test/helpers-ai-live.mjs with its scripted model
 // (HELPERSAI_DRY=1): Coder's real local runner, every conversation (the chat, each helper, each workflow agent) making its calls
 // exactly as written, every check read from what the tools returned, the tools each was offered, the chat's events and the disk.
-// The checks that fail today are the findings in docs/tool-by-tool.md (section "Helpers"), left for the owner to decide: they
-// are listed here so a change to any of them (fixed, or a new failure) shows.
+// The checks that fail today are the findings in docs/tool-by-tool.md (section "Helpers") still open: they are listed here so a
+// change to any of them (fixed, or a new failure) shows.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,26 +13,13 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// (scenario | check name) of today's findings; HL = the finding's number in docs/tool-by-tool.md.
+// (scenario | check name) of the findings still open; HL = the finding's number in docs/tool-by-tool.md. HL2 to HL10 and HLW1
+// were fixed on 2026-12-21 (helpers-fix-1221.test.mjs), so their checks must pass everywhere now.
 const KNOWN = new Set([
-  "agent-params|no description (Claude Code: required, an input error)", // HL7
-  "agent-params|the page: a fork's row shows only its own steps (Claude Code: a fork's tool calls are its own; the chat's earlier ones are not)", // HL8
-  "agent-worktree-nogit|the refusal is the tool's own error, not framed as a helper's report", // HL9
-  "agent-limit|two launched, one refused with \"Concurrent subagent limit reached\"", // HL2
-  "agent-limit|the refused one never ran", // HL2
-  "agent-limit|the refusal says not to retry and that nothing queues it", // HL2
-  "agent-limit|the default limit at once (Claude Code 2.1.349: 64, or 32 with 4 GB of memory or less)", // HL1
-  "handback|the chat itself is not offered subagent_handback (Claude Code: helpers only)", // HL3
-  "monitor|timeout_ms 99999999: refused, naming the 30-minute cap (Claude Code: at most 30 minutes)", // HL5
-  "monitor|no description: refused (Claude Code: description is required, an input error)", // HL7
+  "agent-limit|the default limit at once (Claude Code 2.1.349: 64, or 32 with 4 GB of memory or less)", // HL1 (the owner's call, O2)
 ]);
-// (Today's findings that show on one system only; and HL4 and HL6, which depend on timing (which agent of parallel() ends
-// first; whether other news happens to wake the chat), so they are not held to either result.)
-const MAC_ONLY = new Set(["agent-worktree|no change: no worktree left for it"]); // HL10
-const EITHER = new Set([
-  "workflow|the same inside parallel() (the failed agent's slot null): resumed, the completed first agent returns its saved result", // HL4
-  "monitor|its stop is told to the chat: it wakes the chat, as a deadline does", // HL6 (told when other news happens to wake the chat)
-]);
+const MAC_ONLY = new Set();
+const EITHER = new Set();
 
 test("HL1221: agent, workflow, monitor, send_message, list_agents and subagent_handback at every parameter and limit, through the real runner (scripted model)", { timeout: 900_000, skip: process.platform === "win32" ? "the Windows button runs it (suite helpers-dry)" : false }, () => {
   const out = mkdtempSync(join(tmpdir(), "helpers-dry-"));
