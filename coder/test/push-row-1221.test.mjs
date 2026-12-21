@@ -27,12 +27,12 @@ after(() => { for (const d of made) rmSync(d, { recursive: true, force: true });
 const GENV = { ...process.env, GIT_AUTHOR_NAME: "Ana", GIT_AUTHOR_EMAIL: "ana@x.y", GIT_COMMITTER_NAME: "Ana", GIT_COMMITTER_EMAIL: "ana@x.y", GIT_CONFIG_NOSYSTEM: "1" };
 const git = (cwd, ...a) => execFileSync("git", a, { cwd, env: GENV, stdio: ["ignore", "pipe", "pipe"] }).toString().trim();
 
-test("PR1 git push starts at Ask in both lists, offers Ask in Auto, and its value reaches the machine", () => {
+test("PR1 git push starts at Ask in Manual and Always allow in Auto (Auto: Always allow or Never only, owner 2026-12-21), and its value reaches the machine", () => {
   for (const shell of ["bash", "powershell"]) {
     const row = CMD_ROWS.find((r) => r.id === "cmd:" + shell + ":git-push");
-    assert.equal(rowDefault(row, "manual"), "ask"); assert.equal(rowDefault(row, "auto"), "ask");
+    assert.equal(rowDefault(row, "manual"), "ask"); assert.equal(rowDefault(row, "auto"), "allow");
     assert.deepEqual(rowChoices(row, "manual"), ["allow", "ask", "deny"]);
-    assert.deepEqual(rowChoices(row, "auto"), ["allow", "ask", "deny"]);
+    assert.deepEqual(rowChoices(row, "auto"), ["allow", "deny"]);
     const force = CMD_ROWS.find((r) => r.id === "cmd:" + shell + ":force-push");
     assert.deepEqual(rowChoices(force, "auto"), ["ask", "deny"], "force push unchanged");
     assert.equal(rowDefault(force, "auto"), "deny");

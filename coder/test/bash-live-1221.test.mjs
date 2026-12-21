@@ -255,8 +255,8 @@ test("BV7 the git push row decides: Always allow pushes with no card (Manual and
   const git = (...a) => spawnSync("git", a, { cwd: c.proj, encoding: "utf8" });
   const pushed = () => git("ls-remote", "origin", "refs/heads/main").stdout.trim();
   try {
-    // Ask (the default in both lists): a card, its host unknown for a remote on this computer.
-    for (const [mode, page] of [["default", {}], ["auto", {}], ["default", { "cmd:bash:git-push": "ask" }], ["auto", { "auto:cmd:bash:git-push": "ask" }]]) {
+    // Ask (Manual's default; Auto has no Ask for this row, owner 2026-12-21): a card, its host unknown for a remote on this computer.
+    for (const [mode, page] of [["default", {}], ["default", { "cmd:bash:git-push": "ask" }]]) {
       const t = await c.turn(mode, [callTool("bash", { command: "git push origin main" })], { page });
       assert.deepEqual(t.cards, ["Pushing asks first."], mode + " " + JSON.stringify(page));
     }
