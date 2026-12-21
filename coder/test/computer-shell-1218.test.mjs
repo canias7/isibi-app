@@ -65,11 +65,13 @@ test("CS5 the voice's answer for a terminal: \"always\" still allows one typed s
   let t = 0;
   const v0 = TT.makeVoiceComputer(comp);
   const v = async (n, a) => { t = Date.now() + 5; await new Promise((r) => setTimeout(r, 10)); return JSON.parse(await v0(n, a, { personSpokeAt: t })); };
-  const a = await v("type2", { text: "ls" });
-  assert.match(String(a.ask || ""), /Terminal/, "asked first");
+  // (2026-12-20: the voice types nothing itself; the screen Model's step asks, as the caller "voice", and the voice answers.)
+  const a = await comp.act("voice", "type", { text: "ls" });
+  assert.match(String((a.ask && a.ask.question) || ""), /Terminal/, "asked first");
+  v0.expectAllow(a.ask.app, { then: "continue_screen_task" });
   assert.equal((await v("allow_app", { app: "Terminal", answer: "always" })).ok, true);
-  const one = await v("type2", { text: "ls" });
+  const one = await comp.act("voice", "type", { text: "ls" });
   assert.equal(one.ok, true, JSON.stringify(one));
-  assert.ok((await v("type2", { text: "rm -rf ~" })).ask, "the next typed text asks again: 'always' is one step in a terminal");
+  assert.ok((await comp.act("voice", "type", { text: "rm -rf ~" })).ask, "the next typed text asks again: 'always' is one step in a terminal");
   assert.match(read("../public/coder.js"), /e\.shell \? \[\['yes', 'Allow this step'\], \['no', 'Deny'\]\] : \[\['yes', 'Allow once'\], \['always', 'Always in this chat'\], \['no', 'Deny'\]\]/);
 });

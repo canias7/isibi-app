@@ -24,7 +24,7 @@ const fakes = () => {
   const noop = () => {};
   window.__log = []; window.__cb = null;
   window.voiceApp = {
-    state: async () => ({ tools: [{ name: "type2" }] }), set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop, token: async () => null, tool: async () => "{}", tts: async () => null, sample: async () => null,
+    state: async () => ({ tools: [{ name: "stop_screen_task" }] }), set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop, token: async () => null, tool: async () => "{}", tts: async () => null, sample: async () => null,
     history: async () => [], saveHistory: async () => true, reports: async () => [], onOpen: noop, onClosing: noop, onPick: noop, onReport: noop, onSettings: noop, onTarget: noop, onAlert: noop, chats: async () => ({ chats: [] }), switchTo: async () => ({}), accessAnswer: async () => ({}),
     computerSettings: async () => ({ mode: "limited", apps: [], blocked: [], platform: "darwin", access: true, screen: "granted" }), computerSave: async (o) => o, computerApps: async () => ({ apps: [] }), computerIcon: async () => ({ icon: "" }),
     screenHelper: async () => ({ model: "grok-4.7", effort: "medium", models: [] }), setScreenHelper: async (o) => o,
@@ -45,7 +45,7 @@ async function open(b, w = 1440, h = 900, eye = null) {
   if (eye) await p.addInitScript((e) => localStorage.setItem("gf-voice-eye", JSON.stringify(e)), eye);
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await p.waitForFunction(() => !!window.VoiceOverlay);
-  await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, history: [], target: { chat: "c1", title: "T" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 }, mic: "allowed", account: { signedIn: true } }), PICK);
+  await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "stop_screen_task" }], pick, history: [], target: { chat: "c1", title: "T" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 }, mic: "allowed", account: { signedIn: true } }), PICK);
   await p.waitForTimeout(500); // (past the slide-in)
   return p;
 }

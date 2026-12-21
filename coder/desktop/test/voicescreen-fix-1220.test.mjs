@@ -3,8 +3,9 @@
 //         next start_chat; change_settings says which chat it changed
 //   VS-B  a stopped turn: its report says STATUS: stopped with what was really done (from the chat's steps); stop_chat2's answer
 //         says what was done before the stop, or "nothing yet"; the voice never guesses
-//   VS-C  App access None: open_app2 and do_on_screen stay and refuse with the Screen control wording; the voice never suggests a
-//         way around it; open_chat only opens Coder's window
+//   VS-C  App access None: do_on_screen stays and refuses with the Screen control wording (changed 2026-12-20: the voice's own
+//         open_app2 is gone; opening an app is do_on_screen); the voice never suggests a way around it; open_coder only opens
+//         Coder's window
 //   VS-D  no outdated place names ("Settings, Computer control" …); the never-these list's wording
 //   VS-E  a computer screen control doesn't run on: refused at once, before the helper starts and before any "Allow?"
 // No network, no paid call, no Electron: fakes only, and the page's functions taken from coder.js.
@@ -65,7 +66,7 @@ test("VS-A2 start_chat takes mode, model and effort; they go to the page's start
   assert.deepEqual(def.parameters.required, ["request"]);
   assert.match(def.description, /pass it here/);
   const seen = [];
-  const tools = VT.makeVoiceTools({ page: async (op, a) => { seen.push([op, a]); return { ok: true, chat: "c9", folder: "/f/proj" }; }, looks: {}, target: () => "" });
+  const tools = VT.makeVoiceTools({ page: async (op, a) => { seen.push([op, a]); return { ok: true, chat: "c9", folder: "/f/proj" }; }, target: () => "" });
   const r = JSON.parse(await tools.run("start_chat", JSON.stringify({ request: "Plan adding goodbye.txt", mode: "plan" })));
   assert.equal(r.ok, true);
   assert.deepEqual(seen[0], ["start", { request: "Plan adding goodbye.txt", mode: "plan" }]);
@@ -78,7 +79,9 @@ test("VS-A3 change_settings says which chat it changed; the instructions and des
   assert.match(MAIN, /changed: voiceTarget\.chat \? "the chat \\"" \+ voiceTarget\.title \+ "\\" only" : "New chat: the next start_chat uses these"/);
   const cs = VT.TOOL_DEFS.find((t) => t.name === "change_settings").description;
   assert.match(cs, /To start a new chat in a mode, pass the mode to start_chat, or switch_chat to New chat first and then change_settings/);
-  assert.match(L.INSTRUCTIONS, /To start a new chat in a mode, model or effort, pass it to start_chat \(mode: plan\), or switch_chat to New chat first and then change_settings\. change_settings only changes the chat you are talking in, and its answer says which\./);
+  // (2026-12-20: shortened with the rest of the instructions.)
+  assert.match(L.INSTRUCTIONS, /the person's request always goes to start_chat \(with the mode, model or effort they said\)/);
+  assert.match(L.INSTRUCTIONS, /change_settings only changes the chat you are talking in\./);
 });
 
 // ── VS-B ──
@@ -124,43 +127,47 @@ test("VS-B2 the stopped turn's report says STATUS: stopped with the real list, n
   assert.match(L.reportBlock(marked), /STATUS: stopped[\s\S]*Done before the stop: nothing yet/);
   assert.match(L.reportBlock(L.withStop(plain, { did: null })), /Done before the stop: not known from here/);
   assert.match(MAIN, /if \(op === "stop" && r && r\.ok && a && a\.chat && r\.wasRunning !== false\) voiceStopped\.set\(String\(a\.chat\), \{ did: r\.did \|\| null \}\);/);
-  assert.match(MAIN, /if \(voiceStopped\.has\(line\.chat\)\) \{ out = VL\.withStop\(out, voiceStopped\.get\(line\.chat\)\); voiceStopped\.delete\(line\.chat\); \}/);
+  // (Since 2026-12-20 the stopped turn's report is not retold when stop_chat2's answer already said it: stopsaid-1220.)
+  assert.match(MAIN, /const st = voiceStopped\.get\(line\.chat\); voiceStopped\.delete\(line\.chat\);[\s\S]{0,200}out = VL\.withStop\(out, st\);/);
 });
 
 test("VS-B3 stop_chat2's answer says what was done before the stop, or nothing yet; the instructions forbid guessing", async () => {
   const answers = [{ ok: true, wasRunning: true, did: { changed: [], steps: [] } }, { ok: true, wasRunning: true, did: { changed: ["one.txt"], steps: ["wrote one.txt"] } }, { ok: true, wasRunning: false }, { ok: true, wasRunning: true }];
-  const tools = VT.makeVoiceTools({ page: async () => answers.shift(), looks: {}, target: () => "c1" });
+  const tools = VT.makeVoiceTools({ page: async () => answers.shift(), target: () => "c1" });
   assert.deepEqual(JSON.parse(await tools.run("stop_chat2", "{}")), { ok: true, done_before_stop: "nothing yet" });
   assert.deepEqual(JSON.parse(await tools.run("stop_chat2", "{}")), { ok: true, done_before_stop: "changed 1 file: one.txt" });
   assert.deepEqual(JSON.parse(await tools.run("stop_chat2", "{}")), { ok: true, note: "It wasn't working on anything." });
   assert.match(JSON.parse(await tools.run("stop_chat2", "{}")).done_before_stop, /^not known yet: check with read_chat2/);
   assert.match(VT.TOOL_DEFS.find((t) => t.name === "stop_chat2").description, /done_before_stop/);
-  assert.match(L.INSTRUCTIONS, /Never guess what Coder did or didn't do\. Say only what a tool's answer or Coder's report states \(after stop_chat2, its done_before_stop\), or check with read_chat2 first/);
+  assert.match(L.INSTRUCTIONS, /Never guess what Coder or the screen Model did: say only what a tool's answer or report states \(after stop_chat2, its done_before_stop\)/);
+  // (2026-12-20, live: after an approval the voice checked read_chat2 twice by itself; it waits for the report now.)
+  assert.match(L.INSTRUCTIONS, /wait quietly for its report: it comes by itself\. Call read_chat2 only when the person asks\./);
 });
 
 // ── VS-C ──
-test("VS-C1 App access None: open_app2 and do_on_screen are still there and refuse at once with the Screen control wording", async () => {
+test("VS-C1 App access None: do_on_screen alone stays and refuses at once with the Screen control wording", async () => {
   const why = VT.screenRefusal({ mode: "none", supported: true });
   assert.equal(why, "App access is set to None. You can change it in Screen control → App access.");
   assert.equal(VT.screenRefusal({ mode: "limited", supported: true }), "");
   const defs = VT.voiceToolDefs(why).map((t) => t.name).filter(Boolean);
-  assert.ok(defs.includes("open_app2") && defs.includes("do_on_screen"), "the tools the person's words point to are there");
-  for (const n of ["click2", "type2", "look2", "allow_app", "continue_screen_task"]) assert.ok(!defs.includes(n), n + " stays out");
+  assert.deepEqual(VT.screenOffDefs(why).map((t) => t.name), ["do_on_screen"], "the tool the person's words point to is there");
+  for (const n of ["answer_screen_task", "allow_app", "resume_computer", "continue_screen_task", "stop_screen_task", "open_app2"]) assert.ok(!defs.includes(n), n + " stays out");
   for (const d of VT.screenOffDefs(why)) assert.match(d.description, /^Screen control can't be used now \(App access is set to None\. You can change it in Screen control → App access\.\)\. Calling this only answers why/);
   // With screen control usable, all of them.
   const on = VT.voiceToolDefs("").map((t) => t.name);
-  for (const n of [...TT.VOICE_COMPUTER_NAMES, ...SA.SCREEN_TOOL_NAMES]) assert.ok(on.includes(n), n);
+  for (const n of SA.SCREEN_TOOL_NAMES) assert.ok(on.includes(n), n);
   // The calls: refused at once, nothing reaches computer control or the screen helper.
   const calls = [];
-  const tools = VT.makeVoiceTools({ page: async () => null, looks: {}, computer: async (n) => { calls.push(n); return "{}"; }, screen: async (n) => { calls.push(n); return "{}"; }, screenGate: () => why });
-  for (const n of ["open_app2", "do_on_screen", "click2"]) assert.deepEqual(JSON.parse(await tools.run(n, '{"name":"Calculator","task":"open it"}')), { ok: false, error: why });
+  const tools = VT.makeVoiceTools({ page: async () => null, computer: async (n) => { calls.push(n); return "{}"; }, screen: async (n) => { calls.push(n); return "{}"; }, screenGate: () => why });
+  for (const n of ["do_on_screen", "answer_screen_task"]) assert.deepEqual(JSON.parse(await tools.run(n, '{"name":"Calculator","task":"open it"}')), { ok: false, error: why });
+  for (const n of ["open_app2", "click2"]) assert.match(JSON.parse(await tools.run(n, '{"name":"Calculator"}')).error, /no tool named/);
   assert.deepEqual(calls, []);
 });
 
-test("VS-C2 the voice never works around App access, and open_chat only opens Coder's window", () => {
-  assert.match(L.INSTRUCTIONS, /Never work around App access, the never-these list, or screen control being unavailable on this computer: never ask Coder, a command, open_chat or any other tool to open or use an app instead, and never suggest it\./);
-  assert.match(L.INSTRUCTIONS, /don't offer to retry/);
-  assert.match(VT.TOOL_DEFS.find((t) => t.name === "open_chat").description, /^Bring Go Farther's own Coder window to the front, on the chat you are talking in\. It opens nothing else: never use it to open another app\.$/);
+test("VS-C2 the voice never works around App access, and open_coder only opens Coder's window", () => {
+  assert.match(L.INSTRUCTIONS, /Never work around App access or screen control: never ask Coder, a command or open_coder to open or use an app, never suggest it, and don't offer to retry\./);
+  assert.match(L.INSTRUCTIONS, /When do_on_screen refuses, say its reason as given and stop there\./);
+  assert.match(VT.TOOL_DEFS.find((t) => t.name === "open_coder").description, /^Bring Go Farther's own Coder window to the front, on the chat you are talking in\..*It opens nothing else: never use it to open another app \(that is do_on_screen\)\.$/);
 });
 
 // ── VS-D ──
@@ -191,8 +198,8 @@ test("VS-E1 a computer screen control doesn't run on: refused at once, before th
   const asked = [], started = [];
   const native = { supported: false, frontApp: async () => { throw new Error("computer control works on Mac and Windows only"); } };
   const comp = { act: async (who, name, a) => { asked.push(name); return { ask: { app: "Calculator", question: "Go Farther wants to use Calculator. Allow?" } }; }, letGo: () => true };
-  const tools = VT.makeVoiceTools({ page: async () => null, looks: {}, computer: (n, a) => TT.makeVoiceComputer(comp)(n, a), screen: async (n, a) => { started.push(n); return JSON.stringify({ ok: true, started: true }); }, screenGate: () => VT.screenRefusal({ mode: "limited", supported: native.supported }) });
-  assert.deepEqual(JSON.parse(await tools.run("open_app2", '{"name":"Calculator"}')), { ok: false, error: why });
+  const tools = VT.makeVoiceTools({ page: async () => null, computer: (n, a) => TT.makeVoiceComputer(comp)(n, a), screen: async (n, a) => { started.push(n); return JSON.stringify({ ok: true, started: true }); }, screenGate: () => VT.screenRefusal({ mode: "limited", supported: native.supported }) });
+  assert.deepEqual(JSON.parse(await tools.run("answer_screen_task", '{"app":"Calculator","allow":"once"}')), { ok: false, error: why });
   assert.deepEqual(JSON.parse(await tools.run("do_on_screen", '{"task":"Open TextEdit and type hello world"}')), { ok: false, error: why });
   assert.deepEqual(asked, [], "no Allow? before the refusal");
   assert.deepEqual(started, [], "the screen helper never started");

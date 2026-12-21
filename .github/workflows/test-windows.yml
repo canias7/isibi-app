@@ -2,7 +2,8 @@
 # written on Linux, where it could only be tried with stand-ins. This runs it on a real Windows machine.
 #
 # It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
-# It deploys nothing, changes nothing and makes no AI call (the model in these tests is a script).
+# It deploys nothing and changes nothing. Only the suite "screen-ai" makes AI calls (paid, real Grok; 2026-12-20); every other
+# test makes none (the model in them is a script).
 #
 # Three set-ups, each running real commands through the real local runner
 # (coder/test/win-real-1205.wintest.mjs):
@@ -29,11 +30,11 @@ on:
         type: choice
         options: [all, computer]
       suite:
-        description: "Computer control: basic (Notepad), limits (every action and safety rule at its limits), both, or rules (how each safety rule behaves on this screen)"
+        description: "Computer control: basic (Notepad), limits (every action and safety rule at its limits), both, rules (how each safety rule behaves on this screen), or screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs; PAID, the owner's approval each time; runs computer control only)"
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules]
+        options: [basic, limits, both, rules, screen-ai]
 
 permissions:
   contents: read
@@ -41,7 +42,7 @@ permissions:
 jobs:
   shells:
     name: "Commands on Windows (${{ matrix.setup }})"
-    if: ${{ inputs.only != 'computer' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -95,7 +96,7 @@ jobs:
 
   desktop:
     name: "The desktop app's unit tests on Windows"
-    if: ${{ inputs.only != 'computer' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -177,6 +178,15 @@ jobs:
         env:
           CCRULES_OUT: ${{ runner.temp }}/wincc/rules
         run: node test/computer-rules-live.mjs
+      # (THE SCREEN MODEL ON REAL GROK CALLS, 2026-12-20: the voice's do_on_screen hand-off end to end on Notepad, Calculator and
+      #  Credential Manager, test/screen-ai-live.mjs, as on the Mac. Paid: a few small tasks. The key goes in as an environment
+      #  variable of this step only; nothing prints it.)
+      - name: The voice's screen Model on this Windows machine (real Grok calls)
+        if: ${{ !cancelled() && inputs.suite == 'screen-ai' }}
+        env:
+          SCREENAI_OUT: ${{ runner.temp }}/wincc/screen-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/screen-ai-live.mjs
       - name: The page's card and settings (screenshots)
         if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
         continue-on-error: true

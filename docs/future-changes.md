@@ -3,6 +3,15 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## SSO (single sign-on) for teams (owner, 2026-12-20)
+
+**Status:** later, when Go Farther is sold to companies and teams.
+
+- A company's staff sign in through the company's own login system (Okta, Microsoft Entra, Google Workspace) with
+  "Sign in with SSO", instead of their own email, Google or GitHub.
+- The company adds and removes people in one place, and its own rules (like two-factor) apply.
+- Usually part of a business plan, as Claude, Slack and Notion do it. Not needed for personal accounts today.
+
 ## Fully remove a deleted account's sign-in (owner, 2026-12-19)
 
 **Status:** later, before the app opens to the public (owner agreed to leave it for now).

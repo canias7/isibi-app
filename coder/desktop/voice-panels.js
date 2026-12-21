@@ -17,6 +17,10 @@
 //     TWO-FACTOR (2026-12-19, mock-up p3), between Plan and Sign out: "Off ›" or "On ›". Off, its box sets up an authenticator
 //     app: "Turn on two-factor", the QR code Supabase makes, "Can't scan?" with the key, six boxes and Turn on. On, its box offers
 //     Turn off, which asks for a current code first (account.js twoFactor).
+//   - SETTINGS (owner, 2026-12-20: "the language and the colors ... in the settings in command center"; the gear above Profile):
+//     "Appearance  Light ›" opens a column Light, Dark (the one in use ✓): the theme Coder's window uses. "Language  English ›"
+//     opens a column of the dictation languages (it scrolls): the language Space dictation in Coder uses. Both moved here from
+//     Coder's Settings (look.js keeps them and tells Coder's page at once).
 (function () {
   "use strict";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -29,6 +33,7 @@
     { id: "high", name: "High", line: "Thinks more, slower" },
     { id: "xhigh", name: "Extra high", line: "Thinks the most, slowest" },
   ];
+  const THEMES = [{ id: "light", name: "Light" }, { id: "dark", name: "Dark" }];
   const MODES = [["none", "None"], ["limited", "Limited"], ["full", "Full"]];
   const MODE_NAME = { none: "None", limited: "Limited", full: "Full" };
   const PLAN = "Free while testing";
@@ -67,6 +72,7 @@
       tfSetup: null, // (a new authenticator being set up: { factorId, qr, secret } or { error })
       tfBoxes: Array(TF_N).fill(""), // (the six digits typed)
       tfOff: false, // (Turn off was pressed: a current code is asked)
+      look: null, // (Settings: { theme, language, themes, langs })
       err: "",
       busy: "",
     };
@@ -89,10 +95,15 @@
       if (t && typeof t === "object") P.tf = t.error ? { error: t.error } : { on: t.on === true };
       ctx.redraw();
     }
-    /** When the view opens: the avatar for the menu, and Screen control's settings. */
-    function opened() { loadProfile(); loadScreen(); }
+    async function loadLook() {
+      if (!app || !app.look) return;
+      const r = await app.look().catch(() => null);
+      if (r && typeof r === "object" && r.theme) { P.look = r; ctx.redraw(); }
+    }
+    /** When the view opens: the avatar for the menu, Screen control's settings and Settings' two values. */
+    function opened() { loadProfile(); loadScreen(); loadLook(); }
     /** A panel was shown (pointed at or clicked): its data read again. */
-    function shown(id) { if (id === "screen") loadScreen(); if (id === "profile") loadProfile(); }
+    function shown(id) { if (id === "screen") loadScreen(); if (id === "profile") loadProfile(); if (id === "settings") loadLook(); }
 
     // ── ICONS ──
     function iconHTML(name, cls) {
@@ -309,7 +320,25 @@
       if (d) tfFill(d.length >= TF_N ? 0 : Number(b.dataset.tfcb), d);
     });
     document.addEventListener("focusin", (e) => { if (e.target && e.target.matches && e.target.matches("#rail [data-tfcb]")) { try { e.target.select(); } catch (er) { /* fine */ } } });
-    function panel(id) { return id === "screen" ? screenPanel() : id === "profile" ? profilePanel() : ""; }
+    /** SETTINGS (2026-12-20): Appearance › (Light, Dark) and Language › (the dictation languages, a list that scrolls). */
+    function settingsPanel() {
+      const lk = P.look || { theme: "light", language: "en", themes: THEMES, langs: [{ id: "en", name: "English" }] };
+      const themes = lk.themes && lk.themes.length ? lk.themes : THEMES;
+      const langs = lk.langs && lk.langs.length ? lk.langs : [{ id: "en", name: "English" }];
+      const tName = (themes.find((t) => t.id === lk.theme) || themes[0]).name;
+      const lName = (langs.find((l) => l.id === lk.language) || { name: "English" }).name;
+      const one = '<div class="rp rs ft" data-panel="settings" data-lv="1" data-dy="-24" role="menu" aria-label="Settings">' +
+        tab('data-sub="appearance" aria-haspopup="true"', '<span class="nm">Appearance</span><span class="v">' + esc(tName) + " " + GT + "</span>", S.sub === "appearance") +
+        tab('data-sub="language" aria-haspopup="true"', '<span class="nm">Language</span><span class="v">' + esc(lName) + " " + GT + "</span>", S.sub === "language") +
+        "</div>";
+      let two = "";
+      const pick = (attr, id, name, on) => tab(attr + '="' + esc(id) + '" role="menuitemradio" aria-checked="' + on + '"', '<span class="nm">' + esc(name) + "</span>" + (on ? CK : ""));
+      if (S.sub === "appearance") two = '<div class="rp sub ft" data-panel="appearance" data-lv="2" role="menu" aria-label="Appearance">' + themes.map((t) => pick("data-theme", t.id, t.name, t.id === lk.theme)).join("") + "</div>";
+      if (S.sub === "language") two = '<div class="rp sub ft" data-panel="language" data-lv="2" role="menu" aria-label="Dictation language">' +
+        '<div class="vl" data-keep="ll" data-fit>' + langs.map((l) => pick("data-lang", l.id, l.name, l.id === lk.language)).join("") + "</div></div>";
+      return one + two;
+    }
+    function panel(id) { return id === "screen" ? screenPanel() : id === "profile" ? profilePanel() : id === "settings" ? settingsPanel() : ""; }
 
     // ── DOING ──
     async function saveCC(patch) {
@@ -435,8 +464,19 @@
       if (el.closest("#rail [data-tfoff]")) { P.tfOff = true; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); ctx.redraw(); focusBox(0); return true; }
       if (el.closest("#rail [data-tfno]")) { if (!P.busy) { P.tfOff = false; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); ctx.redraw(); } return true; }
       if (el.closest("#rail [data-tfcb], #rail [data-tfkey]")) return true;
+      if ((x = el.closest("#rail [data-theme]"))) { if (!P.look || P.look.theme !== x.dataset.theme) setLook({ theme: x.dataset.theme }); return true; }
+      if ((x = el.closest("#rail [data-lang]"))) { if (!P.look || P.look.language !== x.dataset.lang) setLook({ language: x.dataset.lang }); return true; }
       if (el.closest("#rail .fbox")) return true; // (inside a box: nothing else)
       return false;
+    }
+    /** Light or Dark, or a language: shown at once, then as the app kept it (Coder's window changes at the same time). */
+    async function setLook(o) {
+      const was = P.look;
+      P.look = { ...(P.look || {}), ...o };
+      ctx.redraw();
+      const r = app && app.setLook ? await app.setLook(o).catch(() => null) : null;
+      P.look = r && r.theme && !r.error ? r : was;
+      ctx.redraw();
     }
     async function setHelper(o) {
       const was = P.helper;
@@ -476,7 +516,7 @@
         if (e.key === "ArrowLeft") { e.preventDefault(); focusBox(i - 1); return true; }
         if (e.key === "ArrowRight") { e.preventDefault(); focusBox(i + 1); return true; }
       }
-      if (e.key === "Enter" && t.matches && t.matches("[data-addname], [data-pickapp], [data-pphoto], [data-prmphoto]")) { e.preventDefault(); t.click(); return true; }
+      if (e.key === "Enter" && t.matches && t.matches("[data-addname], [data-pickapp], [data-pphoto], [data-prmphoto], [data-theme], [data-lang]")) { e.preventDefault(); t.click(); return true; }
       return false;
     }
     /** The mouse wheel over an app row scrolls it left and right. */
@@ -489,7 +529,7 @@
     }
     /** Closed (Esc, or another menu): the deeper boxes and the typing are forgotten. */
     function closed() { S.sub2 = ""; S.picker = false; P.q = ""; P.name = null; P.del = ""; P.wipe = ""; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); P.tfOff = false; }
-    return { panel, avatar, opened, shown, click, input, change, key, wheel, closed, loadScreen, loadProfile, EFFORTS };
+    return { panel, avatar, opened, shown, click, input, change, key, wheel, closed, loadScreen, loadProfile, loadLook, EFFORTS };
   }
   window.VoicePanels = { make, EFFORTS, PLAN, DEL_TEXT, WIPE_TEXT, delReady, keyGroups };
 })();

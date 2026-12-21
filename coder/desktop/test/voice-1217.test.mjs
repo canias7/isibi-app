@@ -116,64 +116,31 @@ function coderToolNames() {
 }
 test("V-tools1 the naming rule: a voice tool never has the name of one of Coder's tools", () => {
   const coder = coderToolNames();
-  for (const n of ["stop_chat", "read_chat", "rename_chat", "Read", "Grep", "Glob"]) assert.ok(coder.has(n), "Coder has " + n);
+  for (const n of ["stop_chat", "read_chat", "rename_chat"]) assert.ok(coder.has(n), "Coder has " + n);
   for (const n of T.toolNames()) assert.ok(!coder.has(n), n + " clashes with a Coder tool");
   // (One chat at a time, 2026-12-17: switch_chat and mute_chat added; the acting tools take no chat. voicechat-1217.test.mjs.)
   // (open_coder: changed 2026-12-19: the voice view is the app, voicefirst-1219.test.mjs.)
-  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "switch_chat", "mute_chat", "stop_updates", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_chat", "open_coder", "change_settings", "memory_read", "memory_save", "Read2", "Grep2", "Glob2", "git_info"]);
+  // (2026-12-20, the middleman: no file reads or git looks; mute_chat is stop_updates with a chat; open_chat is open_coder.
+  //  voicemiddle-1220.test.mjs.)
+  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "switch_chat", "stop_updates", "stop_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_coder", "change_settings"]);
   assert.deepEqual(T.XAI_TOOLS, [{ type: "web_search" }, { type: "x_search" }]);
   for (const t of T.TOOL_DEFS) { assert.equal(t.type, "function"); assert.equal(t.parameters.type, "object"); assert.ok(t.description.length > 10); }
   // Nothing that edits, writes, runs commands or pushes.
   assert.ok(!T.toolNames().some((n) => /write|edit|bash|powershell|push|run_command|delete/i.test(n)));
 });
 
-function folderWith() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "vtools-")));
-  const proj = join(root, "proj"), other = join(root, "other");
-  mkdirSync(join(proj, "src"), { recursive: true }); mkdirSync(join(proj, ".coder")); mkdirSync(join(proj, "node_modules", "x"), { recursive: true }); mkdirSync(other);
-  writeFileSync(join(proj, "src", "a.js"), "const x = 1;\nfunction signIn() {}\n");
-  writeFileSync(join(proj, "src", "b.ts"), "signIn();\n");
-  writeFileSync(join(proj, ".env"), "TOKEN=nope\n");
-  writeFileSync(join(proj, "private.txt"), "hidden\n");
-  writeFileSync(join(proj, "node_modules", "x", "i.js"), "signIn\n");
-  writeFileSync(join(proj, ".coder", "settings.json"), JSON.stringify({ permissions: { deny: ["Read(private.txt)"] } }));
-  writeFileSync(join(other, "x.txt"), "outside\n");
-  return { root, proj, other };
-}
-test("V-tools2 the read-only looks stay in trusted folders and the folder's rules", () => {
-  const { proj, other } = folderWith();
-  const calls = [];
-  const looks = T.makeLooks({ trusted: () => [proj], lastFolder: () => proj, git: (args, cwd) => { calls.push([args, cwd]); return { status: 0, stdout: "## main\n M src/a.js\n" }; } });
-  assert.match(looks.Read2({ path: "src/a.js" }).text, /signIn/);
-  assert.equal(looks.Read2({ path: "src/a.js", offset: 2, limit: 1 }).text, "function signIn() {}");
-  assert.match(looks.Read2({ path: join(other, "x.txt") }).error, /outside your trusted folders/);
-  assert.match(looks.Read2({ path: ".env" }).error, /secrets/);
-  assert.match(looks.Read2({ path: "private.txt" }).error, /permission rules/);
-  assert.match(looks.Read2({ path: "../other/x.txt" }).error, /outside/);
-  const g = looks.Grep2({ pattern: "signIn" });
-  assert.equal(g.matches, 2, "node_modules and .env skipped");
-  assert.equal(looks.Grep2({ pattern: "signIn", glob: "*.ts" }).matches, 1);
-  assert.match(looks.Grep2({ pattern: "(" }).error, /valid/);
-  assert.deepEqual(looks.Glob2({ pattern: "**/*.js" }).files, ["src/a.js"]);
-  assert.ok(!looks.Glob2({ pattern: "**/*" }).files.some((f) => f.includes(".env") || f.includes("private")));
-  const gi = looks.git_info({ what: "status" });
-  assert.match(gi.text, /main/);
-  assert.deepEqual(calls[0][0].slice(-3), ["status", "--short", "--branch"]);
-  looks.git_info({ what: "push" }); assert.deepEqual(calls[1][0].slice(-3), ["status", "--short", "--branch"], "only fixed read-only commands");
-  assert.match(T.makeLooks({ trusted: () => [] }).Read2({ path: "a" }).error, /No folder is trusted/);
+test("V-tools2 the voice reads no files and looks at no git itself (2026-12-20: that is Coder's)", async () => {
+  for (const n of ["Read2", "Grep2", "Glob2", "git_info"]) {
+    assert.ok(!T.voiceToolNames().includes(n), n);
+    assert.match(JSON.parse(await T.makeVoiceTools({}).run(n, "{}")).error, /no tool named/, n);
+  }
+  assert.equal(T.makeLooks, undefined);
 });
-test("V-tools3 memory: reads Coder's notes, saves a note the Memory page shows, listed in MEMORY.md", () => {
+test("V-tools3 memory is Coder's own (2026-12-20): the voice has no memory tools; its instructions still get MEMORY.md as context", () => {
   const files = { "MEMORY.md": "- [user](user.md) - who\n" };
-  const memo = { list: (f) => (f === "/p/app" ? { ok: true, files: { ...files } } : { ok: false, why: "no" }), save: (f, n, t) => { files[n] = t; return { ok: true }; } };
-  const m = T.makeMemoryTools({ memo, trusted: () => ["/p/app"], lastFolder: () => "/p/app", now: () => new Date("2026-12-17T10:00:00Z") });
-  assert.deepEqual(m.memory_read({}).notes, ["MEMORY.md"]);
-  assert.match(m.memory_read({ folder: "app" })["MEMORY.md"], /user/);
-  assert.match(m.memory_read({ folder: "nope" }).error, /No trusted folder/);
-  assert.equal(m.memory_save({ text: "Prefers short answers" }).ok, true);
-  assert.match(files["voice-notes.md"], /^---\nname: voice-notes/); assert.match(files["voice-notes.md"], /2026-12-17: Prefers short answers/);
-  assert.match(files["MEMORY.md"], /\[voice-notes\]\(voice-notes\.md\)/);
-  m.memory_save({ text: "Second" }); assert.equal((files["MEMORY.md"].match(/voice-notes\.md/g) || []).length, 1);
-  assert.match(m.memory_save({ text: "x", name: "MEMORY.md" }).error, /its own note/);
+  const memo = { list: (f) => (f === "/p/app" ? { ok: true, files: { ...files } } : { ok: false, why: "no" }) };
+  assert.equal(T.makeMemoryTools, undefined);
+  assert.equal(T.MEMORY_TOOLS, undefined);
   assert.match(T.memoryText(memo, "/p/app"), /MEMORY\.md/);
 });
 test("V-tools4 the tool calls: the page's ops on the picked chat, looks matched on titles, bad arguments said plainly", async () => {
@@ -182,7 +149,6 @@ test("V-tools4 the tool calls: the page's ops on the picked chat, looks matched 
   let target = "c-bbb";
   const tools = T.makeVoiceTools({
     page: async (op, a) => { asked.push([op, a]); return { ok: true }; },
-    looks: { Read2: () => ({ text: "x" }) },
     match: async (q) => B.matchChat(chats, q, target),
     target: () => target,
   });
@@ -198,7 +164,7 @@ test("V-tools4 the tool calls: the page's ops on the picked chat, looks matched 
   await tools.run("send_to_chat", '{"text":"x"}'); assert.deepEqual(asked.at(-1), ["start", { request: "x" }]);
   assert.match(JSON.parse(await tools.run("list_chats", "{bad")).error, /valid JSON/);
   assert.match(JSON.parse(await tools.run("bash", "{}")).error, /no tool named/);
-  const none = T.makeVoiceTools({ page: async () => null, looks: {} });
+  const none = T.makeVoiceTools({ page: async () => null });
   assert.match(JSON.parse(await none.run("list_chats", "{}")).error, /window didn't answer/);
 });
 
@@ -300,7 +266,7 @@ test("V-app3 main.js: the overlay, the key, the tray, the page's routes; preload
   assert.match(main, /showInactive\(\)/, "never takes the focus");
   assert.match(main, /setIgnoreMouseEvents\(true, \{ forward: true \}\)/, "clicks go through");
   assert.match(main, /permission === "media" && w === wc/, "the overlay's microphone only");
-  for (const ch of ["voice:state", "voice:token", "voice:tool", "voice:tts", "voice:sample", "voice:history", "voice:saveHistory"]) assert.match(main, new RegExp('"' + ch + '", voiceOnly|"' + ch + '", \\(e'), ch);
+  for (const ch of ["voice:state", "voice:token", "voice:tool", "voice:sample", "voice:history", "voice:saveHistory"]) assert.match(main, new RegExp('"' + ch + '", voiceOnly|"' + ch + '", \\(e'), ch);
   for (const ch of ["voice:settings", "voice:setSettings", "voice:reply", "voice:event"]) // (changed 2026-12-19: the voice view is the app) no voice:toggle
   assert.match(main, new RegExp('"' + ch + '", allowed'), ch);
   assert.match(pre, /voice: \{[\s\S]*onCmd/);
@@ -331,8 +297,8 @@ test("V-card approvals in voice are spoken, never shown: Yes (once), No, or No w
   assert.match(L.INSTRUCTIONS, /nothing is shown on screen/);
   assert.match(L.INSTRUCTIONS, /never the request word for word/);
   assert.match(L.INSTRUCTIONS, /give the exact command or path only if the person asks/);
-  assert.match(L.INSTRUCTIONS, /yes is allow_once, no is deny, and anything else they say about it is deny_with_instruction/);
-  assert.match(L.INSTRUCTIONS, /There is no always-allow by voice/);
+  assert.match(L.INSTRUCTIONS, /yes is allow_once, no is deny, anything else is deny_with_instruction with their words/);
+  assert.match(L.INSTRUCTIONS, /there is no always-allow by voice/);
   // No card on the overlay, and no way for it to answer one by click.
   const ov = read("voice-overlay.js"), html = read("voice.html"), pre = read("voice-preload.js"), main = read("main.js");
   assert.doesNotMatch(ov, /data-card|drawCards|onCards|answerCard/);

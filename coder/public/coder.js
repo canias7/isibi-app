@@ -82,7 +82,7 @@
         const local = D.local ? { ...D.local, onWake: undefined } : undefined;
         const scheduled = D.scheduled ? { ...D.scheduled, onRun: undefined, ready: undefined } : undefined;
         const desk = D.desk ? { ...D.desk, paneBounds: (o) => { const r = at(); return D.desk.paneBounds(o && o.folder ? { ...o, x: (Number(o.x) || 0) + r.left, y: (Number(o.y) || 0) + r.top } : o); } } : undefined;
-        window.gofartherDesktop = { ...D, local, scheduled, desk, route: undefined, securityKey: undefined, update: undefined, whatsNew: undefined, remote: undefined };
+        window.gofartherDesktop = { ...D, local, scheduled, desk, route: undefined, securityKey: undefined, update: undefined, remote: undefined };
       }
     } catch (e) { /* the pane works as a page alone */ }
   }
@@ -869,8 +869,6 @@
   // FILES CODER SENT YOU IN A LOCAL CHAT (2026-12-17; coder/desktop/sent-files.js): a picture's bytes, Open, Show in Finder,
   // and whether each is still there, for the paths that chat's send_user_file sent only. Not on the phone or in a browser.
   const DESKTOP_SENT = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.sentFiles ? window.gofartherDesktop.sentFiles : null;
-  // WHAT'S NEW AFTER AN UPDATE (2026-12-15; coder/desktop/whats-new.js): only the desktop app has it, never a plain browser.
-  const DESKTOP_NEWS = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.whatsNew ? window.gofartherDesktop.whatsNew : null;
   // What became of the app's try, in words.
   // (`q`, the request: one that names no key, as a passkey's, is one the app can't pick a key for on every computer: live
   // test, 2026-11-11, the app's own window refused it at once where a key named by the site signed.)
@@ -2332,7 +2330,7 @@
       const $ = (id) => box.querySelector('#' + id);
       setCards(box.querySelector('.cd-set-genpart'));
       if (nst) notifyWire(box, nst, paint);
-      $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); paint(); };
+      if ($('cdSetTheme')) $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); paint(); };
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
@@ -3389,7 +3387,12 @@
     };
   }
   // APPEARANCE, A SECTION OF GENERAL (2026-12-13): the theme row, saved on this device.
+  // (MOVED TO THE VOICE VIEW in the desktop app, owner 2026-12-20: "the language and the colors ... in the settings in command
+  //  center". An app new enough to have that Settings panel (gofartherDesktop.voice.look) shows no Theme row and no Dictation
+  //  language row here; the website in a browser keeps both.)
+  const lookInApp = () => !!(window.gofartherDesktop && window.gofartherDesktop.voice && typeof window.gofartherDesktop.voice.look === 'function');
   function appearRowsHTML() {
+    if (lookInApp()) return '';
     const T = window.gfTheme, now = T ? T.get() : 'light';
     return '<div class="cd-set-head" id="cdSetAppearHead">Appearance</div>' +
       '<label class="cd-set-row"><span><b>Theme</b><br>' + esc((THEMES.find((t) => t[0] === now) || THEMES[0])[2] || 'Saved on this device.') + '</span>' +
@@ -4250,8 +4253,6 @@
     if (!GLOOPY && /^\/(?:bug|share)(?:\s|$)/i.test(text)) { boxEmpty(); feedbackForm(text.replace(/^\/(?:bug|share)\s*/i, '')); return; }
     // /rc and /remote-control [name] (Remote Control, 2026-12-10): connect this local chat to the phone app.
     if (!GLOOPY && /^\/(rc|remote-control)(?:\s|$)/i.test(text)) { boxEmpty(); rcCmd(text); return; }
-    // /changelog and /release-notes (2026-12-15, the reference app's): every update's notes, in the desktop app; no AI turn.
-    if (!GLOOPY && DESKTOP_NEWS && NEWS_CMD.test(text)) { boxEmpty(); draw(); showNewsAll(); return; }
     voiceOnSend();
     // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local') return localSlash(text);
@@ -4917,6 +4918,19 @@
   // ── HELPERS AND WORKFLOWS IN THE CHAT, ONE LINE EACH (2026-11-30; the owner's pick, docs/screens/helper-opt-A.png) ──
   // "◇ Helper  <what it does>  · N tool uses · time", then ✓, failed or running, and "View transcript", which opens the
   // background tasks' panel on its prompt and tool calls. From each agent call's newest "agent" event.
+  // THE TURN IS STILL HELD OPEN AFTER CODER ANSWERED (live test 2026-12-20): the answer ends the turn's look on screen
+  // (S.running goes false as the `done` step comes), but the runner keeps the turn open while a helper's card waits
+  // (server.mjs asksSettled), and only then ends it. Until it does, this chat's helpers still run and a helper's card is
+  // still live: it is drawn, can be answered, and the voice hears of it. Before, the card vanished at the answer, the helper
+  // was never answered and the chat stayed stuck for good.
+  function turnHeld(id) {
+    if (GLOOPY || typeof LT === 'undefined') return false;
+    const cid = id || (S.project && S.project.where === 'local' ? S.project.id : '');
+    const run = cid ? LT.get(cid) : null;
+    return !!(run && run.answered);
+  }
+  /** Whether a helper's card in the chat's steps still waits for the person after Coder answered (turnHeld). */
+  const helperAskHeld = (e) => !!(e && e.agent && e.pid && !e.late && turnHeld());
   function helperLines(evs) {
     const out = {};
     for (const e of evs || []) if (e && e.type === 'agent' && e.id) out[e.id] = { ...(out[e.id] || {}), ...e };
@@ -4928,7 +4942,7 @@
   function helperState(h) {
     const row = helperRow(h);
     if (row) return row.ended ? (row.ended === 'stopped' ? 'stopped' : 'failed') : 'running';
-    if (h.status === 'running' && !S.running) return 'ended';
+    if (h.status === 'running' && !S.running && !turnHeld()) return 'ended';
     return h.status;
   }
   function hlLineHTML(kind, desc, counts, st, ms, tr, tip, steps) {
@@ -7533,7 +7547,7 @@
   const chatWaits = (id, curId) => { if (GLOOPY) return false; if (id === curId) return !!permWaiting(); const run = typeof LT !== 'undefined' ? LT.get(id) : null; return !!(run && run.asking); };
   const row = (x) =>
       '<div class="gf-item' + (x.id === cur || (spl && x.id === spl.shown) ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' data-tip="' + esc(rowTip(x)) + '">' + whereIcon(x) +
-        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + String(x.repo || '').split('/').pop()) + (!GLOOPY && VM.voiceChat && x.id === VM.voiceChat ? '<small class="gf-item-voice">Voice chat in progress</small>' : '') + '</span>') +
+        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + String(x.repo || '').split('/').pop()) + (!GLOOPY && VM.voiceChat && x.id === VM.voiceChat ? ' <small class="gf-item-voice">Voice chat in progress</small>' : '') + '</span>') +
         (x.removing ? '<em class="gf-removing">Removing…</em>' : chatWaits(x.id, cur) ? '<i class="gf-dot is-wait" data-tip="Waiting for you"></i>' : (x.id === cur && !GLOOPY ? S.running || S.sending : spl && x.id === spl.shown ? spl.running : x.status === 'running' || (!GLOOPY && LT.has(x.id)) || (!!spl && spl.held.has(x.id))) ? '<i class="gf-dot" data-tip="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" data-tip="Coder stopped: auto mode could not check its steps">!</i>' : '') +
         kindIcon(x) +
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
@@ -8131,8 +8145,8 @@
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
   const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity (add an area to focus on)'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
-  // (/changelog, alias /release-notes, the reference app's "View release notes": in the desktop app only, which carries them. 2026-12-15.)
-  if (typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.whatsNew) SLASH.splice(SLASH.findIndex(([c]) => c === '/clear'), 0, ['/changelog', 'See what changed in each update of the app', ['release-notes']]);
+  // (No /changelog or /release-notes since 2026-12-20, owner: "the release notes gotta go in the control center not coder":
+  //  every update's notes are in the desktop app's voice view, What's new › See all updates.)
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/security-scan': 'Scan this whole folder for security risks, read-only, and report them by severity (add an area to focus on)', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -8996,59 +9010,6 @@
     if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+Shift+S', 'Select an element in the browser'], [M + '+Shift+D', 'Show or hide Changes'], [M + '+Shift+F', 'Show or hide Files'], [M + '+\\', 'Close the terminal or browser that has the focus']]]);
     out.push(['Windows like this one', [['Esc', 'Close it']]]);
     return out;
-  }
-  // WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15: mockup A, "but the card a bit bigger"). A centered card over the dimmed
-  // page: the version, "What's new in Coder", the notes grouped as Fixed and New, ✕, "See all updates" and Got it. It shows
-  // once, after the desktop app itself updated (the app decides and saves it as seen; coder/desktop/whats-new.js). "See all
-  // updates" and /changelog list every version the app carries, newest first. Escape, ✕, Got it or a click outside close it.
-  const NEWS_CMD = /^\/(changelog|release-notes)(?:\s|$)/i;
-  const newsLists = (n) => [['Fixed', n.fixed], ['New', n.new]].filter(([, l]) => Array.isArray(l) && l.length).map(([t, l]) =>
-    '<section class="cd-news-sec"><h3>' + t + '</h3><ul>' + l.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></section>').join('');
-  function newsCard(inner, label) {
-    const old = document.querySelector('.cd-news-wrap'); if (old && typeof old.cdClose === 'function') old.cdClose();
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-news-wrap';
-    const back = document.activeElement;
-    const opened = performance.now();
-    let keeper = null;
-    const close = () => {
-      if (keeper) keeper.disconnect(); keeper = null; document.removeEventListener('keydown', key); wrap.remove();
-      const box = S.root && S.root.querySelector('#cdIn, #cdNlIn'); if (box) box.focus(); else if (back && back.focus) back.focus();
-    };
-    wrap.cdClose = close;
-    const key = (e) => { if (e.timeStamp && e.timeStamp < opened) return; if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); close(); } };
-    document.addEventListener('keydown', key);
-    const fill = (html, lab) => {
-      wrap.innerHTML = '<div class="cd-sure-box cd-news" role="dialog" aria-modal="true" aria-label="' + esc(lab) + '"><button type="button" class="cd-news-x" aria-label="Close">✕</button>' + html + '</div>';
-      const ok = wrap.querySelector('.cd-news-ok'); if (ok) ok.focus();
-    };
-    wrap.addEventListener('click', (e) => {
-      if (e.target === wrap || e.target.closest('.cd-news-x') || e.target.closest('.cd-news-ok')) return close();
-      if (e.target.closest('.cd-news-all')) { e.preventDefault(); newsAllHtml().then((h) => { if (wrap.isConnected) fill(h, 'All updates'); }); }
-    });
-    fill(inner, label);
-    // (Kept on the page when the chat redraws #gfApp, as /help is.)
-    const host = document.getElementById('gfApp') || document.body;
-    host.append(wrap);
-    if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) host.append(wrap); }); keeper.observe(host, { childList: true }); }
-    return wrap;
-  }
-  const newsFoot = (all) => '<div class="cd-news-foot">' + (all ? '<button type="button" class="cd-news-all">See all updates</button>' : '<span></span>') + '<button type="button" class="cd-news-ok">Got it</button></div>';
-  async function newsAllHtml() {
-    const r = await Promise.resolve(DESKTOP_NEWS && DESKTOP_NEWS.all()).catch(() => null);
-    const vs = r && Array.isArray(r.versions) ? r.versions.filter((v) => v && typeof v.version === 'string') : [];
-    return '<div class="cd-news-head"><h2 class="cd-news-t">All updates</h2><p class="cd-news-sub">' + (r && r.version ? 'You have version ' + esc(r.version) + '. ' : '') + 'What changed in each update, newest first.</p></div>' +
-      '<div class="cd-news-body">' + (vs.length ? vs.map((v) => '<div class="cd-news-ver"><span class="cd-news-pill">Version ' + esc(v.version) + '</span>' + newsLists(v) + '</div>').join('') : '<p class="cd-news-sub">No update notes yet.</p>') + '</div>' + newsFoot(false);
-  }
-  function showNewsCard(n) {
-    return newsCard('<div class="cd-news-head"><span class="cd-news-pill">Version ' + esc(n.version) + '</span><h2 class="cd-news-t">What’s new in Coder</h2><p class="cd-news-sub">The app updated while it was closed. Here’s what changed.</p></div>' +
-      '<div class="cd-news-body">' + newsLists(n) + '</div>' + newsFoot(true), 'What’s new in Coder');
-  }
-  async function showNewsAll() { if (DESKTOP_NEWS) newsCard(await newsAllHtml(), 'All updates'); }
-  async function newsOnLaunch() {
-    const n = await Promise.resolve(DESKTOP_NEWS.pending()).catch(() => null);
-    if (!n || typeof n.version !== 'string' || !((n.fixed || []).length || (n.new || []).length)) return;
-    showNewsCard(n);
-    Promise.resolve(DESKTOP_NEWS.shown()).catch(() => {});
   }
   // (Cmd+/ opens the same window with only the keyboard shortcuts, as the reference app's "Show keyboard shortcuts"; pressed
   // again, it closes. 2026-12-15.)
@@ -10937,7 +10898,7 @@
   function permCardHTML(e) {
     const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice } : null;
     const ans = lateAns || (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null) || (S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null);
-    const live = (S.running || !!e.late || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans;
+    const live = (S.running || !!e.late || helperAskHeld(e) || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans;
     const sent = S.permSent && S.permSent[e.pid];
     // (A CARD THAT IS NO LONGER WAITING, S.permGone above (live test 2026-12-02: a helper's card said so, and its Allow, Always
     // and Deny stayed clickable): drawn as done, "No longer waiting", its buttons gone.)
@@ -11745,7 +11706,7 @@
   // as Deny, with the reply as what Coder should do instead.
   function permWaiting() {
     if (GLOOPY || !S.project || !Array.isArray(S.events)) return null;
-    return [...S.events].reverse().find((x) => x && x.type === 'permission' && x.tool !== 'plan' && x.pid && !(S.permSent && S.permSent[x.pid]) && (S.running || !!(S.project.parked && S.project.parked.pid === x.pid)) && !(typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) || null;
+    return [...S.events].reverse().find((x) => x && x.type === 'permission' && x.tool !== 'plan' && x.pid && !(S.permSent && S.permSent[x.pid]) && (S.running || helperAskHeld(x) || !!(S.project.parked && S.project.parked.pid === x.pid)) && !(typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) || null;
   }
   // A PERMISSIONS CHOICE CHANGED WHILE A CARD WAITS (2026-12-15). The reference app's docs say a rule change applies from the
   // next tool call in the same turn, and say nothing of a prompt already showing. Coder's safe rule:
@@ -12127,7 +12088,7 @@
       '<label class="cd-set-row"><span><b>Mode</b><br>Hold: records while Space is held. Tap: tap to start, tap again to send.</span><select data-voice-set="mode" aria-label="Voice mode"><option value="hold"' + (st.mode === 'hold' ? ' selected' : '') + '>Hold (default)</option><option value="tap"' + (st.mode === 'tap' ? ' selected' : '') + '>Tap</option></select></label>' +
       '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" data-voice-set="autoSubmit"' + (st.autoSubmit ? ' checked' : '') + '><span><b>Send when I let go</b><br>Hold mode: sends the message when you release Space, if it is three words or more.</span></label>' +
       '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" data-voice-set="live"' + (VOICE.liveOn() ? ' checked' : '') + '><span><b>Show words while I talk</b><br>The words appear in the box as you speak. Each update is another transcription request.</span></label>' +
-      '<label class="cd-set-row"><span><b>Dictation language</b><br>The language you speak in.</span><select data-voice-set="language" aria-label="Dictation language">' + VOICE.LANGS.map(([c, n]) => '<option value="' + c + '"' + (st.language === c ? ' selected' : '') + '>' + esc(n) + (c === 'en' ? ' (default)' : '') + '</option>').join('') + '</select></label>';
+      (lookInApp() ? '' : '<label class="cd-set-row"><span><b>Dictation language</b><br>The language you speak in.</span><select data-voice-set="language" aria-label="Dictation language">' + VOICE.LANGS.map(([c, n]) => '<option value="' + c + '"' + (st.language === c ? ' selected' : '') + '>' + esc(n) + (c === 'en' ? ' (default)' : '') + '</option>').join('') + '</select></label>');
   }
   function wireVoiceSet(box) {
     if (!VOICE || box.dataset.voiceWired) return;
@@ -12600,7 +12561,6 @@
     // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
     const nlEmpty = () => { S.draft = ''; S.slashSel = 0; if (box) box.value = ''; draw(); };
     if (/^\/(config|settings|skills|hooks|help)(?:\s|$)/i.test(text)) { nlEmpty(); pageCmd(text); return; }
-    if (DESKTOP_NEWS && NEWS_CMD.test(text)) { nlEmpty(); showNewsAll(); return; }
     if (/^\/plan(?:\s|$)/i.test(text)) {
       S.nlPlan = true;
       text = text.replace(/^\/plan\s*/i, '').trim();
@@ -14761,11 +14721,22 @@
     return { models: MODELS.map((x) => ({ id: x.id, name: x.name, efforts: x.efforts, effort: x.effort })), model: m.id, effort: (S.pick && S.pick.effort) || m.effort, mode: VM_MODE_OUT[mode] || 'manual', autoOff: !!S.autoOff };
   }
   /** One chat's events as this page has them now: the open chat's, a running one's, or its last copy. */
+  // (`held`: Coder answered but the runner still holds the turn open, a helper's card waiting or a helper still running
+  // (turnHeld). `late`: the open chat's helpers' cards shown after the turn ended (lateCards). Live test 2026-12-20: the voice
+  // read the chat as idle, "not waiting on you", while a helper's card waited.)
   function vmEvents(id) {
     const open = S.project && S.project.id === id && S.project.where === 'local';
-    if (open) return { evs: S.events.filter((x) => x && !x.local), running: !!S.running, open: true };
+    if (open) { const evs = S.events.filter((x) => x && !x.local); return { evs, running: !!S.running, held: turnHeld(id), late: lateCards().filter((e) => !evs.some((x) => x.type === 'permission' && x.pid === e.pid)), open: true }; }
     const run = LT.get(id);
-    return { evs: run ? run.evs : (RC.cache[id] || []), running: !!run, open: false };
+    return { evs: run ? run.evs : (RC.cache[id] || []), running: !!run && !run.answered, held: !!(run && run.answered), late: [], open: false };
+  }
+  /** The cards waiting in a chat, from vmEvents' look: its turn's own, a held turn's helper cards and the late ones. */
+  const vmWaiting = (v) => rcCards(v.evs.concat(v.late || []), v.running, v.held);
+  /** The chat's helpers still working, by what each does: while its turn runs or is held, or (the open chat) on the machine's list. */
+  function vmHelpers(v) {
+    if (GLOOPY || !v) return [];
+    const hs = Object.values(helperLines(v.evs)).filter((h) => h && h.id && (v.open ? helperState(h) === 'running' : (v.running || v.held) && h.status === 'running'));
+    return hs.map((h) => String(h.description || h.name || 'Helper').slice(0, 80)).slice(0, 5);
   }
   /**
    * WHAT CODER IS DOING NOW, IN ONE LINE (owner-approved 2026-12-20): built here from the chat's own events, no model call, always
@@ -14773,7 +14744,7 @@
    * `now`; voice-logic.js INSTRUCTIONS). At most VM_NOW_MAX characters.
    */
   const VM_NOW_MAX = 160;
-  function vmNow(evs, running, cards) {
+  function vmNow(evs, running, cards, helpers) {
     const list = Array.isArray(evs) ? evs.filter(Boolean) : [];
     const cut = (t, n) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
     let i = list.length - 1;
@@ -14785,8 +14756,9 @@
     if (card) line = card.kind === 'plan' ? 'Coder is waiting for your OK on its plan' : 'Coder is waiting for your OK: ' + cut(card.what || card.tool || 'a step', 110);
     else if (running) {
       const s = steps[steps.length - 1];
-      line = s ? 'Coder is now: ' + vmStepLine(s) + ' (step ' + steps.length + ')' : 'Coder is now: thinking';
-    } else if (i < 0 && !turn.length) line = 'Nothing has been asked in this chat yet';
+      line = s ? 'Coder is now: ' + vmStepLine(s) + ' (' + steps.length + (steps.length === 1 ? ' step' : ' steps') + ' so far)' : 'Coder is now: thinking';
+    } else if (Array.isArray(helpers) && helpers.length) line = 'Coder answered; ' + (helpers.length === 1 ? 'a helper is still working: ' + cut(helpers[0], 100) : helpers.length + ' helpers are still working');
+    else if (i < 0 && !turn.length) line = 'Nothing has been asked in this chat yet';
     else if (turn.some((x) => x.type === 'stopped')) line = 'Coder was stopped';
     else {
       const err = [...turn].reverse().find((x) => x.type === 'error');
@@ -14801,7 +14773,9 @@
   function vmStepLine(s) {
     const tool = String(s.tool || '').toLowerCase(), verb = String(s.verb || '');
     const label = String(s.command || s.path || '').replace(/\s+/g, ' ').trim();
-    const file = label.replace(/\s*\(.*\)$/, '').split(/[\\/]/).pop();
+    // (A plan file is "the plan", never its made-up name: live test 2026-12-20, "writing create-a-file-named-composed-pinwheel.md".)
+    const plan = /(^|[\\/])(\.?[^\\/]*\.plans|plans)[\\/][^\\/]+\.md$/i.test(label.replace(/\s*\(.*\)$/, ''));
+    const file = plan ? 'the plan' : label.replace(/\s*\(.*\)$/, '').split(/[\\/]/).pop();
     const short = (t) => (t.length > 70 ? t.slice(0, 69).trimEnd() + '…' : t);
     if (/^(edit|multi_?edit|notebook_?edit|apply_patch)$/.test(tool) || /^(Edited|Changed)/.test(verb)) return 'editing ' + short(file || 'a file');
     if (/^write$/.test(tool) || /^Wrote/.test(verb)) return 'writing ' + short(file || 'a file');
@@ -14813,12 +14787,12 @@
     return verb ? short(verb.toLowerCase() + (file ? ' ' + file : '')) : 'working';
   }
   function vmState(id) {
-    const { evs, running, open } = vmEvents(id);
-    const cards = rcCards(evs, running);
+    const v = vmEvents(id), { evs, running, open } = v;
+    const cards = vmWaiting(v), helpers = vmHelpers(v);
     const last = [...evs].reverse().find((x) => x && ['error', 'text', 'done', 'result', 'stopped', 'user'].includes(x.type));
     const status = cards.length ? 'waiting' : running ? 'working' : last && last.type === 'error' ? 'failed' : 'idle';
     const p = (S.projects || []).find((x) => x.id === id) || (open ? S.project : {}) || {};
-    return { chat: id, title: String(cleanTitle(p.title) || p.name || 'Untitled chat').slice(0, 120), now: vmNow(evs, running, cards), status, open, folder: p.folder || '', card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
+    return { chat: id, title: String(cleanTitle(p.title) || p.name || 'Untitled chat').slice(0, 120), now: vmNow(evs, running, cards, helpers), status, open, folder: p.folder || '', ...(helpers.length ? { helpers } : {}), card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].agent ? { agent: cards[0].agent } : {}), ...(cards[0].desc ? { desc: cards[0].desc } : {}), ...(cards[0].cmd ? { cmd: cards[0].cmd } : {}), ...(cards[0].change ? { change: cards[0].change } : {}), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
   }
   // (Never a private chat, 2026-12-19: the voice keeps chat titles and picks on this computer.)
   const vmChats = () => (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived && !isPrivateId(x.id));
@@ -14833,7 +14807,8 @@
       const ids = new Set([...vmChats().map((x) => x.id), ...LT.keys(), ...(openId ? [openId] : [])]);
       for (const id of ids) {
         const st = vmState(id);
-        const h = st.status + '|' + (st.card ? st.card.pid : '');
+        // (The title too, 2026-12-20: a chat Coder renamed, asked by the voice, shows its new name on "Talking in" at once.)
+        const h = st.status + '|' + (st.card ? st.card.pid : '') + '|' + st.title;
         if (VM.sent[id] !== h) { VM.sent[id] = h; DESKTOP_VOICE.event({ kind: 'chat', ...st }).catch(() => {}); }
       }
     } catch (er) { /* next look */ }
@@ -14987,12 +14962,14 @@
     const ls = [...evs].reverse().find((x) => x && x.type === 'bash' && !x.agent);
     const lastStep = ls ? { tool: String(ls.tool || ''), verb: String(ls.verb || ''), label: String(ls.command || ls.path || '').slice(0, 200) } : null;
     // (WHAT CODER IS DOING NOW, first: the voice answers "what's it doing?" from it at once. vmNow.)
-    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}) };
+    return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
   }
   async function vmAnswer(id, choice, wantPlan, comment, pid) {
-    const { evs, running, open } = vmEvents(id);
-    const cards = rcCards(evs, running).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
-    if (!cards.length) return { error: wantPlan ? 'That chat has no plan waiting.' : 'That chat isn’t waiting for an approval.' };
+    const v = vmEvents(id), open = v.open;
+    const cards = vmWaiting(v).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
+    // (ANOTHER CHAT'S QUESTION, live test 2026-12-20: "X needs you", "what does it need?", "yes" went to the chat the voice was
+    //  talking in, which wasn't waiting. The answer names the chats that are, so the voice switches there first.)
+    if (!cards.length) { const w = vmChats().filter((x) => x.id !== id && vmState(x.id).status === 'waiting').map((x) => String(cleanTitle(x.title) || x.name || '').slice(0, 80)).filter(Boolean).slice(0, 3); return { error: (wantPlan ? 'That chat has no plan waiting.' : 'That chat isn’t waiting for an approval.') + (w.length ? ' Waiting for the person: ' + w.map((t) => '"' + t + '"').join(', ') + '. To answer one, switch_chat to it first, then answer.' : '') }; }
     // (From the voice, only the step whose question the person heard: `pid`, "unheard" when none. Audit + live test 2026-12-18.)
     if (pid === 'unheard') return { error: 'The person hasn’t heard this question yet. Tell them what it wants and ask, then pass their answer.' };
     const c = pid ? cards.find((x) => x.pid === pid) : cards[0];
@@ -15023,6 +15000,8 @@
     if (op === 'auth') return authPair();
     // (THE VOICE VIEW'S PROFILE, 2026-12-19: changed there (desktop/voice-profile.js), the sidebar's name and picture are read
     //  again; Settings > Profile is not in the desktop app any more.)
+    // (The voice view's Settings, 2026-12-20: this page's own theme and dictation language, until one is chosen there.)
+    if (op === 'look') return { theme: window.gfTheme ? window.gfTheme.get() : 'light', language: voiceSet().language };
     if (op === 'profileReload') { if (window.gfProfile) await window.gfProfile.load(true).catch(() => null); return { ok: true }; }
     if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
     if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
@@ -15053,14 +15032,7 @@
       if (open) { if (S.running) await localStop(false, STOP_APP); } else if (LT.has(id)) await ltCall(id, 'POST', '/stop', STOP_APP).catch(() => null);
       return { ok: true, wasRunning: was, ...(was ? { did: vmTurnAnswer(vmEvents(id).evs, '').did } : {}) };
     }
-    if (op === 'rename') {
-      const title = String(a.title || '').trim().slice(0, 120);
-      if (!title) return { error: 'Say the new name.' };
-      if (open) { await renameCmd(title); return { ok: true }; }
-      const r = await call('/projects/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ title }) });
-      if (r.status === 200) { S.projects = (S.projects || []).map((x) => (x.id === id ? { ...x, title, titleCustom: true } : x)); drawSide(); return { ok: true }; }
-      return { error: 'It could not be renamed.' };
-    }
+    // (No 'rename' op since 2026-12-20: the voice asks Coder to rename the chat, and Coder uses its own rename_chat.)
     if (op === 'answer') {
       // (From the voice's tool, or a card clicked above the wave: Yes (allow once), No, or No with what to do instead, sent
       // as the chat card's "No, and tell Coder what to do differently" does; accept or reject a plan. No "always" by voice.)
@@ -15083,6 +15055,18 @@
       return { ok: true };
     }
     return { error: 'Unknown request.' };
+  }
+  // THE THEME AND THE DICTATION LANGUAGE FROM THE VOICE VIEW'S SETTINGS (owner, 2026-12-20; desktop/look.js): what was chosen
+  // there is taken when the page opens, and each change at once, so this window turns dark or light and Space dictation uses
+  // the language. Saved the page's usual way (gf_theme, gf_voice), so the two agree after a restart.
+  function lookApply(v) {
+    if (!v || typeof v !== 'object') return;
+    if ((v.theme === 'light' || v.theme === 'dark') && window.gfTheme && window.gfTheme.get() !== v.theme) window.gfTheme.set(v.theme);
+    if (VOICE && typeof v.language === 'string' && v.language && VOICE.langCode(v.language) === v.language && voiceSet().language !== v.language) VOICE.save({ language: v.language });
+  }
+  if (DESKTOP_VOICE && typeof DESKTOP_VOICE.look === 'function') {
+    DESKTOP_VOICE.look().then(lookApply, () => {});
+    if (DESKTOP_VOICE.onLook) DESKTOP_VOICE.onLook(lookApply);
   }
   if (DESKTOP_VOICE && !GLOOPY) {
     DESKTOP_VOICE.onCmd((c) => { Promise.resolve().then(() => vmDo(c)).then((v) => DESKTOP_VOICE.reply(c.id, v), (er) => DESKTOP_VOICE.reply(c.id, { error: String((er && er.message) || er).slice(0, 200) })).catch(() => {}); });
@@ -15118,14 +15102,27 @@
     call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { computer: { mode: v.mode, apps: Array.isArray(v.apps) ? v.apps : [], blocked: Array.isArray(v.blocked) ? v.blocked : [], v: v.v } } }) }).catch(() => {});
   });
   /** A card the phone can answer: permission and plan cards (their choices as this page draws them) and questions. */
-  function rcCards(evs, live) {
-    if (!live) return [];
+  // (`held`: the turn is held open after Coder answered (turnHeld): only its helpers' cards still wait. A late card (a helper's,
+  // after the turn ended) waits whatever the turn. Live test 2026-12-20.)
+  function rcCards(evs, live, held) {
     const answered = new Set(evs.filter((y) => y && y.type === 'permanswer').map((y) => y.pid));
-    return evs.filter((e) => e && e.pid && (e.type === 'permission' || e.type === 'question') && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
+    return evs.filter((e) => e && e.pid && (live || e.late || (held && e.agent)) && (e.type === 'permission' || e.type === 'question') && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
       if (e.type === 'question') return { pid: e.pid, kind: 'question', questions: askQuestions(e).map((q) => ({ text: q.text, header: q.header, multi: q.multi, options: q.options.map((o) => o.label) })) };
       let opts = []; try { opts = permOptions(e).map(([c, label]) => [c, String(label).replace(/<[^>]+>/g, '')]); } catch (er) { opts = [['yes', 'Yes'], ['no', 'No']]; }
-      return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', what: String(e.tool === 'secret_scan' ? 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : e.what || e.command || e.path || e.url || '').slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts };
+      return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', ...(e.agent ? { agent: String(e.agent).slice(0, 120) } : {}), ...(e.desc ? { desc: String(e.desc).slice(0, 300) } : {}), ...(Array.isArray(e.lines) && e.lines.length ? { cmd: e.lines.filter((x) => typeof x === 'string').join(' ').replace(/\s+/g, ' ').trim().slice(0, 400) } : {}), what: String(e.tool === 'secret_scan' ? 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : rcCardWhat(e)).slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts, ...(e.change && typeof e.change === 'object' && (e.change.add || e.change.del) ? { change: { add: Number(e.change.add) || 0, del: Number(e.change.del) || 0 } } : {}) };
     });
+  }
+  /**
+   * WHAT A CARD WANTS, in words (live test 2026-12-20: a helper's command card has no `what` or `command`, only its `desc` and
+   * `lines`, so the voice was told only "The chat needs you" and asked about a plan that did not exist). A helper's says so:
+   * "A helper (“Explore project folder”) wants to: Show contents of all text files (for f in …)".
+   */
+  function rcCardWhat(e) {
+    const lines = Array.isArray(e.lines) ? e.lines.filter((x) => typeof x === 'string' && x.trim()) : [];
+    const cmd = lines.join(' ').replace(/\s+/g, ' ').trim();
+    const desc = String(e.desc || '').trim();
+    const base = e.what || (desc && cmd ? desc + ' (' + (cmd.length > 200 ? cmd.slice(0, 199) + '…' : cmd) + ')' : desc || cmd) || e.command || e.path || e.url || '';
+    return e.agent ? 'A helper (“' + String(e.agent).slice(0, 80) + '”) wants to: ' + (base || 'use ' + String(e.tool || 'a tool')) : String(base);
   }
   /** The chat as the phone sees it now. The open chat from the page; another from its last copy and its running turn. */
   function rcSnap(id) {
@@ -15136,8 +15133,8 @@
     if (open) evs = S.events.filter((x) => x && !x.local);
     else { const base = RC.cache[id] || []; const k = new Set(base.map(evKey).filter(Boolean)); evs = base.concat(run ? run.evs.filter((x) => { const y = evKey(x); return !(y && k.has(y)); }) : []); }
     RC.cache[id] = evs.slice(-4000);
-    const running = open ? !!S.running : !!run;
-    const cards = rcCards(evs, running);
+    const running = open ? !!S.running : !!run && !run.answered;
+    const cards = rcCards(evs, running, turnHeld(id));
     const wt = open && typeof wtNow === 'function' ? wtNow() : null;
     let mode = 'default';
     try { mode = open ? chatMode() : chatPlanKept(e) ? 'plan' : (e.mode === 'auto' ? 'auto' : 'default'); } catch (er) { mode = 'default'; }
@@ -18641,8 +18638,8 @@
     mount(el, side) {
       const first = !S.root;
       S.root = el;
-      // (The app updated while it was closed: its notes, once, a moment after the first draw. 2026-12-15.)
-      if (first && !GLOOPY && DESKTOP_NEWS) setTimeout(newsOnLaunch, 700);
+      // (What's new after the app updated is shown in the desktop app's voice view, not here: owner 2026-12-20, "the release
+      //  notes gotta go in the control center not coder". coder/desktop/voice-overlay.js.)
       if (side) S.side = side;
       pressRepair();
       if (!GLOOPY) splitInit();

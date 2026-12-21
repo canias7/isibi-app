@@ -3773,35 +3773,6 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
   #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after, input.cd-switch[type="checkbox"]:checked::after, .cx-switch input:checked + span::after { background: #252525; }
 }
 
-/* WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15: mockup A, "but the card a bit bigger"): the desktop app's card over the
-   dimmed page, and the same card for "See all updates" and /changelog. Scrolls inside when the list is long. */
-#gfApp .cd-news-wrap { padding: 16px; }
-#gfApp .cd-sure-box.cd-news { position: relative; box-sizing: border-box; max-width: 600px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; padding: 36px 40px 28px; border-radius: 20px; background: #fff; color: #1f1e1d; }
-#gfApp .cd-news-x { position: absolute; top: 20px; right: 20px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: none; color: #3d3c3a; font: inherit; font-size: 19px; cursor: pointer; }
-#gfApp .cd-news-x:hover { background: #f0ede7; }
-#gfApp .cd-news-head { flex: none; padding-right: 32px; }
-#gfApp .cd-news-pill { display: inline-block; font-size: 14px; color: #6b6a68; background: #f0ede7; border-radius: 999px; padding: 5px 12px; margin-bottom: 14px; }
-#gfApp .cd-news-t { margin: 0 0 8px; font-size: 26px; line-height: 1.25; font-weight: 700; color: #1f1e1d; }
-#gfApp .cd-news-sub { margin: 0; font-size: 16.5px; line-height: 1.5; color: #6b6a68; }
-#gfApp .cd-news-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 6px -8px 0 0; padding-right: 8px; }
-#gfApp .cd-news-sec h3 { margin: 22px 0 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #8a8884; }
-#gfApp .cd-news-sec ul { margin: 0; padding: 0 0 0 22px; }
-#gfApp .cd-news-sec li { margin: 0 0 12px; padding-left: 4px; font-size: 17px; line-height: 1.5; color: #1f1e1d; }
-#gfApp .cd-news-sec li::marker { color: #a8a6a1; }
-#gfApp .cd-news-ver { padding: 18px 0 6px; border-bottom: 1px solid #f0ede7; }
-#gfApp .cd-news-ver:last-child { border-bottom: 0; }
-#gfApp .cd-news-ver .cd-news-pill { margin-bottom: 0; }
-#gfApp .cd-news-ver .cd-news-sec h3 { margin-top: 16px; }
-#gfApp .cd-news-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; }
-#gfApp .cd-news-all { border: 0; background: none; padding: 0; font: inherit; font-size: 16px; color: #3d3c3a; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-#gfApp .cd-news-all:hover { color: #1f1e1d; }
-#gfApp .cd-news-ok { border: 1px solid #1f1e1d; background: #1f1e1d; color: #fff; font: inherit; font-size: 16px; font-weight: 500; border-radius: 12px; padding: 12px 26px; cursor: pointer; }
-#gfApp .cd-news-ok:hover { filter: brightness(1.15); }
-@media (max-width: 560px) {
-  #gfApp .cd-sure-box.cd-news { padding: 28px 22px 22px; border-radius: 18px; }
-  #gfApp .cd-news-t { font-size: 22px; }
-  #gfApp .cd-news-sec li { font-size: 16px; }
-}
 /* A new scheduled task's card (the owner, 2026-12-15): its mode, Manual, Plan or Auto, as a small row of choices the owner may
    change before Create. */
 #gfApp .cd-pl-smode { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; font: 500 12.5px Inter, system-ui, sans-serif; }
@@ -3849,7 +3820,7 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 @media (max-width: 560px) { #gfApp .cd-sentf-row { flex-wrap: wrap; } #gfApp .cd-sentf-btns { width: 100%; padding-left: 46px; } }
 /* VOICE MODE, ONE CHAT AT A TIME (owner, 2026-12-17): the picked chat's sidebar line while the voice talks in it. The talk
    itself is not added to the chat (owner, 2026-12-17). */
-#gfApp .gf-item-voice { display: inline-block; margin-left: 8px; font-size: 11px; color: #8a8884; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+#gfApp .gf-item-voice { display: inline-block; margin-left: 5px; font-size: 11px; color: #8a8884; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
 /* THE NEW-CHAT SCREEN IN A SHORT WINDOW (2026-12-20, found live in the desktop app: Coder's small window, bottom right, cut the
    message box off under the "Connect your GitHub account" card, the send button half hidden). "safe center": centred while
    it all fits, from the top when it doesn't (plain centring pushed the title above the top, out of reach), and the screen

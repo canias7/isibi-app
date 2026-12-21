@@ -72,14 +72,16 @@ test("CR-voice1 allow_app counts only when the person spoke after the question",
   let t = 1000;
   const r = rig({ mode: "limited", front: { name: "TextEdit", pid: 3 } });
   const v = TT.makeVoiceComputer(r.comp, { now: () => t });
-  assert.ok(JSON.parse(await v("type2", { text: "hi" })).ask);
+  // (2026-12-20: the question is the screen Model's step; the voice is handed it with expectAllow.)
+  const q = await r.comp.act("voice", "type", { text: "hi" });
+  assert.ok(q.ask); v.expectAllow(q.ask.app, { then: "continue_screen_task" });
   assert.equal(JSON.parse(await v("allow_app", { app: "TextEdit", answer: "once" })).error, TT.SPOKE_TEXT, "no word from the person");
   assert.equal(JSON.parse(await v("allow_app", { app: "TextEdit", answer: "once", _personSpokeAt: t + 5 })).error, TT.SPOKE_TEXT, "the model can't say when the person spoke");
   assert.equal(JSON.parse(await v("allow_app", { app: "TextEdit", answer: "once" }, { personSpokeAt: t - 5 })).error, TT.SPOKE_TEXT, "spoke before the question");
   assert.equal(JSON.parse(await v("allow_app", { app: "TextEdit", answer: "once" }, { personSpokeAt: t + 60_000 })).error, TT.SPOKE_TEXT, "a time in the future");
   t += 2000;
   assert.equal(JSON.parse(await v("allow_app", { app: "TextEdit", answer: "once" }, { personSpokeAt: t - 500 })).ok, true);
-  assert.equal(JSON.parse(await v("type2", { text: "hi" })).ok, true);
+  assert.equal((await r.comp.act("voice", "type", { text: "hi" })).ok, true);
 });
 test("CR-voice2 resume_computer counts only when the person spoke after the pause", async () => {
   let t = 100_000;
@@ -91,29 +93,34 @@ test("CR-voice2 resume_computer counts only when the person spoke after the paus
   r.tick(400);
   r.comp.mouse(10, 10, r.now()); assert.equal(r.comp.mouse(80, 80, r.tick(50)), true);
   assert.equal(JSON.parse(await v("resume_computer", {})).error, TT.SPOKE_TEXT);
-  assert.equal(JSON.parse(await v("look2", {})).ok, false, "still paused");
+  assert.equal((await r.comp.act("voice", "look", {})).ok, false, "still paused");
   t = r.tick(1000);
   assert.equal(JSON.parse(await v("resume_computer", {}, { personSpokeAt: t - 10 })).ok, true);
-  assert.equal(JSON.parse(await v("look2", {})).ok, true);
+  assert.equal((await r.comp.act("voice", "look", {})).ok, true);
 });
 test("CR-voice3 the voice's stop ends when the person speaks to it again, or with Resume on the tag", async () => {
   const r = rig();
   const v = TT.makeVoiceComputer(r.comp, { now: () => r.now() });
-  // (2026-12-20: Stop works while a step holds the computer; the voice's own steps let go when they end.)
+  // (2026-12-20: Stop works while a step holds the computer. The voice has no steps of its own: its screen calls wake it
+  //  (v.wake, as do_on_screen and answer_screen_task do), and the screen Model's steps act as the caller "voice".)
+  const look = async (meta) => { if (meta) v.wake(meta); return r.comp.act("voice", "look", {}); };
   assert.equal((await r.comp.act("voice", "look", {})).ok, true);
   assert.equal(r.comp.stop(), true);
   const stopAt = r.now();
-  assert.equal(JSON.parse(await v("look2", {})).ok, false);
-  assert.equal(JSON.parse(await v("look2", {}, { personSpokeAt: stopAt - 1 })).ok, false, "words from before the stop don't count");
+  assert.equal((await look()).ok, false);
+  assert.equal((await look({ personSpokeAt: stopAt - 1 })).ok, false, "words from before the stop don't count");
   r.tick(500);
-  assert.equal(JSON.parse(await v("look2", {}, { personSpokeAt: r.now() })).ok, true, "the person spoke after the stop");
+  assert.equal((await look({ personSpokeAt: r.now() })).ok, true, "the person spoke after the stop");
+  r.comp.letGo("voice");
   assert.equal(r.comp.stop(), false, "nothing to stop between steps: the tag is gone");
   assert.equal((await r.comp.act("voice", "look", {})).ok, true);
   assert.equal(r.comp.stop(), true);
-  assert.equal(JSON.parse(await v("look2", {})).ok, false);
+  assert.equal((await look()).ok, false);
   assert.equal(r.comp.resume(), true, "Resume on the tag");
-  assert.equal(JSON.parse(await v("look2", {})).ok, true);
-  assert.match(src("main.js"), /computer: \(name, args\) => voiceComputer\(\)\(name, args, \{ personSpokeAt: voiceHeardAt \}\)/);
+  assert.equal((await look()).ok, true);
+  // (2026-12-20: the person's answers go through answer_screen_task: the screen helper calls the voice's computer answers with the same proof.)
+  assert.match(src("main.js"), /screen: \(name, args\) => screenAgent\(\)\.tool\(name, args, \{ personSpokeAt: voiceHeardAt \}\)/);
+  assert.match(src("main.js"), /voice: voiceComputer\(\),/);
 });
 
 // ── CR-win ──

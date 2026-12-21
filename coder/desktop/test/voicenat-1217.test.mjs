@@ -17,10 +17,9 @@ const SAID = "Coder finished its turn. This folder has six items: a couple of hi
 
 test("VN-1 the instructions forbid status words, ask for a varied coworker opener and no code marks", () => {
   const t = L.instructionsFor({});
-  assert.match(t, /Never announce status: don't say "Coder finished its turn"/);
-  assert.match(t, /Lead with the result, like a coworker: "Done\.", "Got it,", "Okay, so"/);
-  assert.match(t, /vary it; don't start the same way every time/);
-  assert.match(t, /No code marks in what you say or write: no backticks, asterisks, markdown or code formatting\. Say file and folder names as plain words/);
+  // (2026-12-20: shortened with the rest of the instructions.)
+  assert.match(t, /Never announce status \("Coder finished its turn"\); lead with the result, and vary it\./);
+  assert.match(t, /no markdown, code marks or labels; file names as plain words\./);
   const r = L.retell({ kind: "answer", answer: "Six items." });
   assert.match(r, /no backticks or asterisks/);
   assert.match(r, /don't announce status \(never "Coder finished its turn" or the STATUS label\); lead with the result/);

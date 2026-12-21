@@ -12,7 +12,6 @@ contextBridge.exposeInMainWorld("voiceApp", {
   token: (history, resume) => ipcRenderer.invoke("voice:token", { history: Array.isArray(history) ? history.slice(-200) : [], resume: resume === true }),
   // (words: the person's own words since the voice last sent to the chat, with send_to_chat and start_chat; 2026-12-19.)
   tool: (name, args, heardAt, words) => ipcRenderer.invoke("voice:tool", { name: String(name || ""), args: typeof args === "string" ? args : JSON.stringify(args || {}), heardAt: Number(heardAt) || 0, ...(words ? { words: String(words).slice(0, 2100) } : {}) }),
-  tts: (text) => ipcRenderer.invoke("voice:tts", { text: String(text || "").slice(0, 600) }),
   sample: (voice) => ipcRenderer.invoke("voice:sample", { voice: String(voice || "") }),
   setPick: (o) => ipcRenderer.invoke("voice:setPick", o && typeof o === "object" ? { ...o } : {}),
   chats: () => ipcRenderer.invoke("voice:chats"),
@@ -36,6 +35,9 @@ contextBridge.exposeInMainWorld("voiceApp", {
   profileSetName: (name) => ipcRenderer.invoke("voice:profileSetName", { name: String(name == null ? "" : name).slice(0, 80) }),
   profileSetPhoto: (o) => ipcRenderer.invoke("voice:profileSetPhoto", { data: String((o && o.data) || ""), type: String((o && o.type) || "") }),
   profileRemovePhoto: () => ipcRenderer.invoke("voice:profileRemovePhoto"),
+  // (THE SETTINGS PANEL, 2026-12-20: { theme, language, themes, langs }; a change is { theme } or { language }; look.js.)
+  look: () => ipcRenderer.invoke("voice:look"),
+  setLook: (o) => ipcRenderer.invoke("voice:setLook", { ...(o && o.theme !== undefined ? { theme: String(o.theme) } : {}), ...(o && o.language !== undefined ? { language: String(o.language) } : {}) }),
   // (PROFILE → DELETE DATA ON THIS COMPUTER, 2026-12-20: only with DELETE typed, checked again by the app, which then restarts and
   //  deletes; wipe.js.)
   wipe: (confirm) => ipcRenderer.invoke("voice:wipe", { confirm: String(confirm || "").slice(0, 20) }),
@@ -57,6 +59,10 @@ contextBridge.exposeInMainWorld("voiceApp", {
   coderLogo: (p) => ipcRenderer.send("voice:coderLogo", { x: Number(p && p.x), y: Number(p && p.y) }),
   coderEye: (hide) => ipcRenderer.send("voice:coderEye", hide === true),
   updateInstall: () => ipcRenderer.invoke("voice:updateInstall"),
+  // (What's new in Go Farther, 2026-12-20: opened by itself once, Got it, See all updates.)
+  newsOpened: () => ipcRenderer.invoke("voice:newsOpened"),
+  newsSeen: () => ipcRenderer.invoke("voice:newsSeen"),
+  newsAll: () => ipcRenderer.invoke("voice:newsAll"),
   // (SIGN-IN IN THE VOICE VIEW, stage 2 2026-12-19: the card's steps, done by the main process, account.js; never a token here.)
   account: {
     sendCode: (email) => ipcRenderer.invoke("account:sendCode", { email: String(email || "").slice(0, 300) }),
@@ -83,6 +89,7 @@ contextBridge.exposeInMainWorld("voiceApp", {
   onReport: on("voice:report"),
   onTarget: on("voice:target"),
   onAlert: on("voice:alert"),
+  onRetitle: on("voice:retitle"),
   onSettings: on("voice:settings"),
   onScreenChanged: on("voice:screenChanged"),
 });

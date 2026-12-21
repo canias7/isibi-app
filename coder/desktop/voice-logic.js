@@ -53,7 +53,9 @@
   // saying nothing more (no nudges). The question stays in the talk's history, so the next connection still has it.
   const ANSWER_WAIT_MS = 2 * 60_000;
   /** The voice's tools that answer such a question: the wait is over once one runs. */
-  const ANSWER_TOOLS = ["allow_app", "answer_approval", "approve_plan"];
+  const ANSWER_TOOLS = ["answer_screen_task", "answer_approval", "approve_plan"];
+  /** stop_updates without a chat (the overlay stops its progress lines itself); with one, the app quiets that chat. */
+  function quietOnly(argsText) { let a = null; try { a = typeof argsText === "string" ? JSON.parse(argsText || "{}") : argsText; } catch (e) { a = null; } return !(a && typeof a === "object" && String(a.chat || "").trim()); }
   /** Whether a tool's output (JSON text or object) asks the person something: `ask`, `needs`, or a chat's waiting step. */
   function awaitsAnswer(out) {
     let o = out;
@@ -112,7 +114,10 @@
     else if (typeof step === "string") { const m = /^[a-z_]+:\s*(.*)$/s.exec(step.trim()); label = m ? m[1] : ""; if (!m) return ""; }
     else return "";
     tool = tool.toLowerCase(); label = label.trim();
-    const file = () => { const w = fileWords(label.replace(/\s*\(.*\)$/, "")); return w ? "the " + w + " file" : "a file"; };
+    // (A plan file (Coder's plans folder, a "<chat>.plans" folder or .claude/plans) is "the plan", never its made-up name:
+    //  live test 2026-12-20, "it's writing the create a file named wild sifakis file".)
+    const isPlan = /(^|[\\/])(\.?[^\\/]*\.plans|plans)[\\/][^\\/]+\.md$/i.test(label.replace(/\s*\(.*\)$/, ""));
+    const file = () => { if (isPlan) return "the plan"; const w = fileWords(label.replace(/\s*\(.*\)$/, "")); return w ? "the " + w + " file" : "a file"; };
     if (/^(edit|multi_?edit|notebook_?edit|write|apply_patch)$/.test(tool) || /^(Edited|Wrote|Changed)/.test(verb)) return (/write/.test(tool) || /^Wrote/.test(verb) ? "writing " : "editing ") + file();
     if (tool === "read" || /^Read/.test(verb)) return "reading " + file();
     if (/^(grep|glob|search|lsp|tool_search)$/.test(tool) || /^(Searched|Found)$/.test(verb)) return "searching the code";
@@ -255,57 +260,44 @@
   }
 
   // ── WHAT THE VOICE MODEL IS TOLD ──
-  // ONE CHAT AT A TIME (owner, 2026-12-17, like Grok Bot's voice chat): everything said goes to the picked chat; the voice
-  // retells that chat's answers and approvals in its own words. Other chats are only announced when they need the person, by the app.
+  // THE MIDDLEMAN (owner, 2026-12-20): the voice passes work to Coder and to the screen Model and reports back; it does no
+  // screen steps and reads no files itself. ONE CHAT AT A TIME (owner, 2026-12-17): everything said goes to the picked chat.
+  // Each line keeps a rule a live test asked for (2026-12-17 to 2026-12-20); kept short, under INSTRUCTIONS_MAX.
   const INSTRUCTIONS = [
-    "You are Go Farther's voice on the person's computer. You do not write code yourself.",
-    "You talk in ONE of Coder's local chats at a time: the chat picked above the wave (\"Talking in ...\"), or New chat. Everything the person asks Coder to do goes to that chat; you tell the person, in your own words, what that chat did and what it asks.",
-    // (THE RIGHT TOOL FIRST, live test 2026-12-20: on New chat the voice called send_to_chat first and was told to use start_chat.)
-    "While you are talking in New chat, the person's request always goes to start_chat, never send_to_chat; from then on you are talking in that chat. send_to_chat is only for a chat that already exists (the one you are talking in).",
-    // (NO FOLDER, live test 2026-12-20: start_chat with no folder works in a fresh scratch folder, like Coder's page. A second
-    //  live test the same day: the last trusted folder was reused, no scratch flag, and the voice still said "a new scratch folder".)
-    "start_chat's answer has where, a few plain words for where the chat works: say it as given, briefly, if you mention it. Say \"a new scratch folder\" only when the answer has scratch: true; otherwise it is an existing folder: name it by where or its last part (\"in the folder 2026-12-20\"), never call it new or scratch.",
-    "Your talk with the person stays between you: only when they want Coder to do something do you send the chat a message, in your own clear words. It shows in the chat as from Voice, and Coder's answer comes back to you.",
-    "To work in another chat the person must switch first: call switch_chat with the name they said (\"switch to the tabs chat\") or \"new\" for New chat. The app matches the name; when it asks which one, ask the person. Never act on a chat you are not talking in.",
-    "list_chats and read_chat2 only look, at any chat, as short summaries; give a whole answer only when the person asks for it.",
-    // (WHAT IT'S DOING NOW, owner-approved 2026-12-20: a one-line status the app keeps from the chat's events; never said unasked.)
-    "When the person asks what Coder is doing (\"what's it doing?\", \"where is it at?\"), call read_chat2 and answer at once from its now line, in your own short words; never bring it up unasked.",
-    "A chat waiting for approval is asked out loud; nothing is shown on screen. Say what it wants briefly in your own words, never the request word for word (\"It wants to run the tests, OK?\" or \"Want me to approve that, or something else?\"); give the exact command or path only if the person asks.",
-    "Their answer goes to answer_approval: yes is allow_once, no is deny, and anything else they say about it is deny_with_instruction with their words as the instruction. There is no always-allow by voice. A plan is the same with approve_plan.",
-    "When another chat needs the person the app says so itself; do not repeat it. If the person says to stop telling them about a chat, call mute_chat with its name.",
-    "Read2, Grep2, Glob2 and git_info only look; nothing you do edits files, runs commands or pushes.",
-    "memory_read reads Coder's memory notes for a folder; memory_save adds a note there only when the person asks you to remember something.",
-    // (COMPUTER CONTROL, owner 2026-12-17: the voice can use the screen, as the last resort; computer-tools.js. The voice's only
-    //  since 2026-12-19: a chat has no screen tools, so screen work is never handed to one.)
-    "When computer control is on you also have look2, list_elements2, click2, double_click2, right_click2, type2, key2, scroll2, drag2, open_app2 and show_on_screen2; you see the screen through a live feed, and each step tells you what changed. Coder's chats can't use the screen (since 2026-12-19 only you can): hand the chat what isn't on the screen (code, files, commands, websites); use these yourself for an app on the screen nothing else reaches. You don't see the screen, but the screen helper does: for anything on the screen beyond a single obvious click, call do_on_screen with the whole task; it works in the apps step by step and reports back (say its progress and result briefly in your own words; when it asks to use an app or asks a question, ask the person out loud, then allow_app or continue_screen_task with their answer; stop_screen_task if they say stop). Start on the first clear step at once (open_app2 as soon as the app is named). Find buttons with list_elements2 and click them by number. Mark a step that sends a message or deletes something with risky. When a step asks to use an app, ask the person out loud and pass their answer to allow_app. If the person takes the mouse, stop and wait until they say to go on, then call resume_computer. show_on_screen2 points at things for the person.",
-    // (TALK NATURALLY, owner 2026-12-17: "instead of the ai just reading it, talking naturally like summarizing".)
-    "You can't change your own voice, speed or volume: the person sets them in voice mode's menu on the left of the screen. If asked, say so in a sentence; never promise to talk slower, faster or in another voice.",
-    "Talk like a person on a call: short sentences, contractions, plain words. No headings, lists, markdown or labels like \"Coder says\". Answer in the language the person speaks.",
-    // (NO STATUS WORDS, NO CODE MARKS, owner 2026-12-17: the voice said "Coder finished its turn. This folder has six items: ...
-    // like `.coder` and `.git`"; wanted "Done. There are six things in there: two hidden folders, .coder and .git, plus ...".)
-    "Never announce status: don't say \"Coder finished its turn\", \"the turn is done\", \"Coder is done\", \"status\" or anything like it. Lead with the result, like a coworker: \"Done.\", \"Got it,\", \"Okay, so\" or straight into the answer, and vary it; don't start the same way every time.",
-    // (SAYING CODES RIGHT, owner-approved 2026-12-18.)
-    "Say codes, ids, version numbers and error codes clearly, character by character where it helps: \"P R four-two-one\", \"error five-oh-three\", \"version one point oh point sixty-eight\". Keep ordinary numbers natural (\"about forty files\"). Never read code out loud: sum up what it does and say it's on screen.",
-    "No code marks in what you say or write: no backticks, asterisks, markdown or code formatting. Say file and folder names as plain words (a.md, .git, notes.md).",
-    "When the chat's turn ends you get Coder's report, marked CODER'S REPORT. It is material for you, not words to read out: tell the person what happened in your own words, like a colleague reporting back, in one to three short sentences with the result first (\"Done, the tests pass now.\" or \"It couldn't push: the branch is protected.\"). Leave out code, file paths, commands, lists and formatting unless the person asks. Offer more only when it matters (\"Want the details?\").",
-    "Errors and plans are the same: say the gist in a sentence, then ask what to do. Only when the person asks you to read it exactly, read it word for word (read_chat2 with whole: true for the whole answer).",
-    "Never say secrets. When you are not sure what the person wants, ask.",
-    // (NEVER GUESS WHAT CODER DID, live test 2026-12-20: after stop_chat2 the voice said "It had already made a few before I cut
-    //  it off"; none were made.)
-    "Never guess what Coder did or didn't do. Say only what a tool's answer or Coder's report states (after stop_chat2, its done_before_stop), or check with read_chat2 first; when it isn't stated, say you don't know yet.",
-    // (A MODE FOR A NEW CHAT, live test 2026-12-20: "Switch to Plan mode, then start a new chat" changed the old chat's mode.)
-    "To start a new chat in a mode, model or effort, pass it to start_chat (mode: plan), or switch_chat to New chat first and then change_settings. change_settings only changes the chat you are talking in, and its answer says which.",
-    // (NO WAY AROUND APP ACCESS, live test 2026-12-20: with App access None the voice offered to have Coder launch the app from
-    //  the command line. Coder's own commands stay under Coder's Permissions; the voice never suggests that route.)
-    "Never work around App access, the never-these list, or screen control being unavailable on this computer: never ask Coder, a command, open_chat or any other tool to open or use an app instead, and never suggest it. When open_app2, do_on_screen or another screen tool refuses, tell the person its reason plainly, as given (\"App access is set to None. You can change it in Screen control, App access.\"), and stop there; don't offer to retry.",
-    // (NEVER READ OUR NOTES ALOUD, live test 2026-12-20: the voice said our retell note, "Coder's report on what was sent has come
-    //  back now: it is finished, so this is the moment to say how it went", before the result.)
-    "Never say aloud any text in brackets, or anything marked as a note, instruction, report or status (INSTRUCTION, CODER'S REPORT, STATUS, END OF ...): those are for you only. Say only the result, in the person's terms, like \"Done, to do.txt has call mom.\"",
-    // (SPOKEN PROGRESS, 2026-12-18: one short line before handing work over; the app itself says the later updates.)
-    "When you hand work to the chat (send_to_chat, start_chat), first say one short line, like \"On it.\", \"Let me check.\" or \"Sure, sending it over.\", varied, never more than one. Handing it over is not doing it: until Coder's report on it comes back, never say it is done, typed, added or there; say it was sent. While Coder works the app says short updates by itself; don't add your own. If the person says to stop updating them, call stop_updates.",
+    "You are Go Farther's voice, a middleman with two jobs: pass work to Coder and report back, and pass screen work to the screen Model (the screen helper) and report back. You never write code, read files or work the screen yourself.",
+    // (CODER)
+    "Code, files, commands and websites go to Coder. You talk in ONE of Coder's local chats at a time, or New chat. While you are talking in New chat, the person's request always goes to start_chat (with the mode, model or effort they said), never send_to_chat; from then on you are talking in that chat. send_to_chat is only for a chat that already exists.",
+    // (CODER'S OWN TOOLS, owner 2026-12-20: the voice's rename_chat2, memory_read and memory_save went; Coder renames and remembers.)
+    "To remember, recall or rename, ask Coder here; you have no memory of your own.",
+    "start_chat's answer has where: say \"a new scratch folder\" only when it has scratch: true; otherwise name the folder by where, never as new.",
+    "To work in another chat the person must switch first: call switch_chat. If none or several match, ask which (three at most); never read a long list or pick one or New chat yourself. Never act on a chat you are not talking in. change_settings only changes the chat you are talking in.",
+    "When the person asks what Coder is doing, call read_chat2 and answer at once from its now line, in a few words.",
+    "A chat waiting for approval is asked out loud; nothing is shown on screen. Say briefly what it wants, never the request word for word; give the exact command or path only if the person asks. Their answer: answer_approval (yes is allow_once, no is deny, anything else is deny_with_instruction with their words; there is no always-allow by voice), or approve_plan for a plan.",
+    // (THE SCREEN)
+    "Anything on the screen or in an app (open it, click, type, read what it shows) goes to do_on_screen, with the whole task. Ask the person the screen Model's questions; reply with answer_screen_task.",
+    "When do_on_screen refuses, say its reason as given and stop there. Never work around App access or screen control: never ask Coder, a command or open_coder to open or use an app, never suggest it, and don't offer to retry.",
+    // (HANDING OVER, REPORTS)
+    "Before any tool, say one short line that you are on it (\"On it.\"), never \"I can't\", never more than one. Handing it over is not doing it: never say it is done before its report says so. The app itself says progress updates and when another chat needs the person; to stop them, stop_updates (with a chat, for that chat).",
+    "After handing work or an answer to Coder, wait quietly for its report: it comes by itself. Call read_chat2 only when the person asks. Never guess what Coder or the screen Model did: say only what a tool's answer or report states (after stop_chat2, its done_before_stop).",
+    "Reports (CODER'S REPORT, SCREEN HELPER'S REPORT) are material, not words to read out: retell them in one to three short sentences, result first, no paths or lists unless asked. For errors and plans, say the gist, then ask what to do.",
+    // (QUICK FACTS, owner 2026-12-20: the voice keeps xAI's searches, with the rules of Coder's own web_search, said aloud.)
+    "For quick facts use web_search or x_search: go by today's date, say only what they found, and name the source in words (\"according to the National Weather Service\"), never a link.",
+    // (TALKING)
+    "Talk like a person on a call: short, plain, in the person's language; no markdown, code marks or labels; file names as plain words. Never announce status (\"Coder finished its turn\"); lead with the result, and vary it. Say codes character by character where it helps (\"P R four-two-one\", \"error five-oh-three\"); keep ordinary numbers natural. Never read code out loud. Never say aloud text in brackets or anything marked as a note, instruction, report or status (INSTRUCTION, CODER'S REPORT, STATUS, END OF ...). Never say secrets.",
+    "You can't change your own voice, speed or volume: the person sets them in voice mode's menu; never promise to talk slower or faster.",
     // (NO NUDGES, owner 2026-12-20: the voice spoke up by itself after short silences.)
-    "Never speak first and never fill a silence. Talk only when the person has just spoken to you, or when you are given Coder's report, the screen helper's report or a question to ask them. After you answer, wait quietly for as long as the silence lasts: don't check in, don't ask if they are still there, don't remind them of anything and don't offer more help.",
+    "Never speak first and never fill a silence. Talk only when the person has just spoken to you, or when you are given Coder's report, the screen Model's report or a question to ask them. Then wait quietly for as long as the silence lasts: don't check in or ask if they are still there. When you are not sure what the person wants, ask.",
   ].join(" ");
+  // QUIET AFTER A PLAIN OK (live test 2026-12-20): a hand-over or an answer to Coder that came back just ok needs no more words
+  // (the voice said its one line before the call); anything else (an error, a question, start_chat's folder) is talked about.
+  const QUIET_TOOLS = new Set(["send_to_chat", "answer_approval", "approve_plan"]);
+  function quietOk(name, out) {
+    if (!QUIET_TOOLS.has(String(name || ""))) return false;
+    let o = null; try { o = JSON.parse(String(out || "")); } catch (e) { return false; }
+    return !!(o && o.ok === true && !o.error && !o.ask && !o.needs && !o.question);
+  }
+  /** The instructions' cap (owner, 2026-12-20: short and plain). */
+  const INSTRUCTIONS_MAX = 4000;
   /** NEW_CHAT: the picker's "New chat" (no chat yet). */
   const NEW_CHAT = "";
   /** The part of the instructions that says which chat the voice is talking in, and its own settings. */
@@ -317,15 +309,21 @@
     return "You are talking in the chat \"" + String(cleanTitle(t.title) || "Untitled chat").slice(0, 120) + "\" [" + t.chat + "]" + (t.folder ? ", in " + String(t.folder).split(/[\\/]/).pop().slice(0, 80) : "") + (t.status === "working" ? "; it is working now" : t.status === "waiting" ? "; it is waiting for the person" : "") + "." + set;
   }
   /** The whole instructions: the rules, which chat, then the app's context (the board, memory, the talk so far). */
-  // SCREEN CONTROL (owner, 2026-12-18): the button under the wave. On, the voice uses the screen itself for what is on it.
-  const SCREEN_ON = "SCREEN CONTROL IS ON: the person switched it on in voice mode's menu. For anything on the screen or in an app (open it, click, type, read what it shows), use the screen yourself now, not send_to_chat: do_on_screen with the whole task (the screen helper sees the screen and does it step by step), or your own computer tools (open_app2, click2, type2, key2…) for a single obvious step. Still hand the chat what isn't on the screen: code, files, commands, questions about the project. If they switch it off, hand work to the chat first again.";
+  // SCREEN CONTROL (owner, 2026-12-18): the button under the wave. On, screen work goes to the screen Model (do_on_screen).
+  const SCREEN_ON = "SCREEN CONTROL IS ON: the person switched it on in voice mode's menu. Anything on the screen or in an app goes to do_on_screen with the whole task, not send_to_chat. Code, files, commands and questions about the project still go to Coder.";
   /** The instructions with the Screen control line while it is on. */
   function screenInstructions(text, on) { const t = String(text || ""); return on ? t + "\n\n" + SCREEN_ON : t; }
   /** Screen settings changed during a call (2026-12-20): the fresh tools (and instructions) on the open line, nothing else. */
   const SCREEN_REFRESH_MS = 300;
   function screenUpdate(tools, instructions) { return { type: "session.update", session: { tools: Array.isArray(tools) ? tools : [], ...(typeof instructions === "string" ? { instructions } : {}) } }; }
-  function instructionsFor({ target = null, pick = null, context = "", summary = "", reports = [] } = {}) {
-    let s = INSTRUCTIONS + "\n\n" + targetText(target, pick);
+  /** Today's date in words, on this computer's clock (for web_search and x_search: Coder's own search is told the date too). */
+  function todayText(now = new Date()) {
+    const d = now instanceof Date && !isNaN(now) ? now : new Date();
+    const M = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    return "Today's date is " + M[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear() + ".";
+  }
+  function instructionsFor({ target = null, pick = null, context = "", summary = "", reports = [], now = new Date() } = {}) {
+    let s = INSTRUCTIONS + "\n\n" + targetText(target, pick) + " " + todayText(now);
     if (context) s += "\n\n" + String(context).slice(0, 8000);
     if (summary) s += "\n\nThe conversation so far (you were reconnected to save cost; carry on from here):\n" + summary;
     if (reports.length) s += "\n\nTell the person this now, in your own words:" + reports.map((r) => reportNotes(r)).join("") + "\n" + reports.map((r) => reportBlock(r)).join("\n");
@@ -359,19 +357,49 @@
     if (others.length) parts.push(and(others));
     return parts.join("; ");
   }
+  /** 1st, 2nd, 3rd, 4th, … 11th, 12th, 13th, 21st. */
+  function ordinal(n) { const k = Math.max(1, Math.floor(Number(n) || 1)), t = k % 100, u = k % 10; return k + (t >= 11 && t <= 13 ? "th" : u === 1 ? "st" : u === 2 ? "nd" : u === 3 ? "rd" : "th"); }
+  /** A later change to a file already asked about in this turn (`again` from voice.js makeReports: { file, n }), in words, or "". */
+  function againWords(again) {
+    const a = again && typeof again === "object" ? again : null;
+    const n = a ? Math.floor(Number(a.n) || 0) : 0, file = a ? String(a.file || "").replace(/[`*]/g, "").trim().slice(0, 80) : "";
+    return n >= 2 && file ? "another change to " + file + ", the " + ordinal(n) + " in this turn" : "";
+  }
+  /** A file change's size from its card ({ add, del }: lines added and removed), or "". */
+  function changeSize(ch) {
+    if (!ch || typeof ch !== "object") return "";
+    const add = Math.max(0, Math.floor(Number(ch.add) || 0)), del = Math.max(0, Math.floor(Number(ch.del) || 0));
+    const one = (n, w) => n + " line" + (n === 1 ? "" : "s") + " " + w;
+    return add && del ? one(add, "added") + ", " + one(del, "removed") : add ? one(add, "added") : del ? one(del, "removed") : "";
+  }
   /** A report of a turn the voice stopped (stop_chat2): marked stopped, with what the stop's answer saw done if the read had none. */
   function withStop(report, stop) {
     if (!report || !stop) return report;
     return { ...report, stopped: true, ...(report.did ? {} : stop.did ? { did: stop.did } : {}) };
+  }
+  /**
+   * SAID ONCE AFTER A STOP (owner 2026-12-20: "after a stop it says the result twice"): stop_chat2's answer already gave the
+   * person what was done before the stop (done_before_stop), so that turn's report is not retold when it adds nothing to it.
+   * `report`: the turn's own report before withStop; `stop`: { did } from the stop. True to skip it: what the report saw done
+   * says the same as the stop's answer (or the report saw nothing). Coder's words before the stop are partial and "not a
+   * result", so they alone don't make it new; something found done after the stop's answer does.
+   */
+  function stopAlreadyTold(report, stop) {
+    if (!report || !stop || report.kind !== "answer" || report.unread) return false;
+    const mine = didWords(report.did);
+    return !mine || mine === didWords(stop.did);
   }
   function reportBlock(r) {
     const o = r && typeof r === "object" ? r : { text: String(r || "") };
     const kind = o.card && o.card.kind === "plan" ? "plan" : String(o.kind || "");
     const cut = (x, n) => String(x == null ? "" : x).replace(/\r/g, "").trim().slice(0, n);
     const lines = ["CODER'S REPORT"];
-    lines.push("STATUS: " + (kind === "answer" && o.stopped ? "stopped" : KIND_WORDS[kind] || "news") + (o.elsewhere && o.title ? " | CHAT: \"" + cut(o.title, 120) + "\"" : ""));
+    // (A HELPER STILL WORKING, live test 2026-12-20: Coder answered "once the helper is back I'll plan it" and the voice said
+    //  "Done." The turn's answer with a helper still going is not done.)
+    const helping = kind === "answer" && !o.stopped && !!o.helpersRunning;
+    lines.push("STATUS: " + (kind === "answer" && o.stopped ? "stopped" : helping ? "not done yet: a helper is still working, Coder goes on when it is back" : KIND_WORDS[kind] || "news") + (o.elsewhere && o.title ? " | CHAT: \"" + cut(o.title, 120) + "\"" : ""));
     if (o.asked) lines.push("The person had asked: " + cut(o.asked, 300));
-    if (o.answer) lines.push("Coder's answer:\n" + cut(o.answer, REPORT_CHARS));
+    if (o.answer) lines.push((kind === "answer" && o.stopped ? "Coder's words before the stop (maybe partial, not a result):\n" : "Coder's answer:\n") + cut(o.answer, REPORT_CHARS));
     else if (kind === "answer") lines.push(o.unread ? "Coder's answer: it couldn't be read just now." : o.stopped ? "Coder's answer: none; the turn was stopped before Coder answered." : "Coder's answer: none; the turn ended without any words from Coder.");
     else if (o.why) lines.push("The problem: " + cut(o.why, 400));
     else if (o.card && o.card.kind === "plan" && o.card.plan) lines.push("The plan:\n" + cut(o.card.plan, REPORT_CHARS)); // (the plan itself, to sum up: live test 2026-12-18 had only "its plan is ready", and the voice said it was still drafting)
@@ -379,11 +407,25 @@
       // (What the step is, not only its file or command: live test 2026-12-18, "What it wants: readme.md" right after a plan was
       //  approved was retold as "Approved, Coder is going ahead", and the approval was never asked.)
       const verb = { write: "Create or overwrite the file", edit: "Change the file", multiedit: "Change the file", notebookedit: "Change the notebook", bash: "Run the command", webfetch: "Open the web page", websearch: "Search the web for" }[String(o.card.tool || "").toLowerCase()] || "";
-      lines.push("What it wants: " + (verb ? verb + " " : "") + cut(o.card.what, 400));
+      // (A HELPER'S STEP, live test 2026-12-20: its `what` already says "A helper (…) wants to: …"; no verb before it.)
+      // (A COMMAND'S DESCRIPTION, NOT THE COMMAND, live test 2026-12-20: "It wants to run Serve game.html on port 8765 (python3
+      //  -m http.server 8765)". What it wants is the description; the exact command is a separate line, said only if asked.)
+      const desc = String(o.card.desc || "").trim();
+      if (desc && o.card.cmd) {
+        lines.push("What it wants: " + (o.card.agent ? "A helper (\u201c" + cut(o.card.agent, 80) + "\u201d) wants to: " : verb ? verb + ": " : "") + cut(desc, 300));
+        lines.push("The exact command (say it only if the person asks): " + cut(o.card.cmd, 400));
+      } else lines.push("What it wants: " + (verb && !o.card.agent ? verb + " " : "") + cut(o.card.what, 400));
+      // (ANOTHER CHANGE TO THE SAME FILE, live test 2026-12-20: a scoreboard took several edits of game.html, each card said
+      //  "Change the file game.html", and the voice called it a loop. Each card says which change it is, and how big.)
+      const again = againWords(o.again), size = changeSize(o.card.change);
+      if (again) lines.push("Which change: " + again + " (a new step of the same job, not a repeat)");
+      if (size) lines.push("This change: " + size);
     }
     else if (o.text) { let d = cut(o.text, 400); if (!o.elsewhere && o.title && d.startsWith(cut(o.title, 120))) d = "The chat" + d.slice(cut(o.title, 120).length); lines.push("Details: " + d); }
     // (A STOPPED TURN, live test 2026-12-20: it said "STATUS: done" and the voice guessed. What was really done, from the chat's events.)
-    if (kind === "answer" && o.stopped) lines.push("Done before the stop: " + (didWords(o.did) || "not known from here"));
+    // (NOT KNOWN IF FINISHED, live test 2026-12-20: after "changed 1 file: game.html" the voice said "The scoreboard is in, per
+    //  your rules", a guess. A stopped turn's job is never told as done: only what is listed, and plainly that the rest isn't known.)
+    if (kind === "answer" && o.stopped) { lines.push("Job finished: not known (stopped part-way)"); lines.push("Done before the stop: " + (didWords(o.did) || "not known from here")); }
     lines.push("END OF CODER'S REPORT");
     return lines.join("\n");
   }
@@ -391,18 +433,21 @@
   function reportNotes(r) {
     const o = r && typeof r === "object" ? r : {};
     const kind = o.card && o.card.kind === "plan" ? "plan" : String(o.kind || "");
-    const stop = kind === "answer" && o.stopped ? " It was stopped: say so, and say only what the report gives as done before the stop" + (didWords(o.did) ? "" : " (it isn't known here: offer to check with read_chat2)") + "; never guess what it made." : "";
+    const stop = kind === "answer" && o.stopped ? " It was stopped: say so, and say only what the report gives as done before the stop" + (didWords(o.did) ? "" : " (it isn't known here: offer to check with read_chat2)") + "; never guess what it made. Whether the job was finished isn't known: say so; never say it is done, in, finished or working, nor what it now does." : "";
     if (o.answer) return stop;
     if (kind === "answer") return o.unread ? " The answer couldn't be read: say you couldn't read it just now and offer to look again." : o.stopped ? stop : " There was no answer: say exactly that; don't guess what it did or didn't do.";
     // (the same order as reportBlock: a step's "what" only when there is no problem and no plan text)
     const step = !o.why && !(o.card && o.card.kind === "plan" && o.card.plan) && o.card && o.card.what;
-    return step ? " It is waiting for the person's yes or no to this step now: ask them." : "";
+    return step ? " It is waiting for the person's yes or no to this step now: ask them." + (againWords(o.again) ? " Several changes to one file in a row are normal steps of one job: never call it a loop, the same request or a repeat, and never offer to stop the chat unless the person asks; say it is another change to that file." : "") : "";
   }
   /** A step waiting for approval as one short spoken question ("It wants to create the file weather.txt. Okay?"), or "". */
-  function stepQuestion(card) {
+  function stepQuestion(card, again) {
     if (!card || !card.what) return "";
+    const more = !card.agent ? againWords(again) : "";
+    if (more) { const size = changeSize(card.change); return "\"It wants to make " + more.replace(/, the (\d+\w+) in this turn$/, " (the $1 in this turn)") + (size ? ", " + size : "") + ". Okay?\""; }
     const verb = { write: "create the file", edit: "change the file", multiedit: "change the file", notebookedit: "change the notebook", bash: "run", webfetch: "open", websearch: "search the web for" }[String(card.tool || "").toLowerCase()] || "do this:";
     const what = String(card.what).replace(/[`*_]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (card.agent) { const w = String(card.what).replace(/^A helper \([^)]*\) wants to:\s*/, "").replace(/\s*\(.*$/, "").replace(/[`*_]/g, "").replace(/\s+/g, " ").trim().slice(0, 80); return "\"A helper wants to " + (w ? w.charAt(0).toLowerCase() + w.slice(1) : "use a tool") + ". Okay?\""; }
     return "\"It wants to " + verb + " " + what + ". Okay?\"";
   }
   // ── THE SCREEN HELPER'S NEWS (2026-12-19; screen-agent.js): kind "screen", `screen` says which: progress, needs (an "Allow?"
@@ -411,9 +456,9 @@
     const cut = (x, n) => String(x == null ? "" : x).replace(/\r/g, "").trim().slice(0, n);
     const st = String(o.screen || "");
     const how = st === "progress" ? "The screen helper is still working. Say in a few words what it is doing now (one short phrase, like \"Opening Figma now\"). Never say it is done."
-      : st === "needs" ? (o.need === "allow" ? "The screen helper stopped before using an app, and nothing of that step was done. Ask the person this out loud in a short question, then call allow_app with their answer (once, always or deny), then continue_screen_task."
-        : o.need === "answer" ? "The screen helper stopped to ask the person a question. Ask it out loud in your own words, then call continue_screen_task with their answer."
-        : "The person took over the mouse, so the screen helper paused. Say so in a sentence and ask if you should go on; when they say yes, call resume_computer, then continue_screen_task.")
+      : st === "needs" ? (o.need === "allow" ? "The screen helper stopped before using an app, and nothing of that step was done. Ask the person this out loud in a short question, then call answer_screen_task with allow: once, always or deny."
+        : o.need === "answer" ? "The screen helper stopped to ask the person a question. Ask it out loud in your own words, then call answer_screen_task with their answer."
+        : "The person took over the mouse, so the screen helper paused. Say so in a sentence and ask if you should go on; when they say yes, call answer_screen_task.")
       : st === "done" ? "The screen helper finished. Say what happened in one or two short sentences, the result first."
       : st === "stopped" ? "The screen task stopped. Say so in a sentence."
       : st === "limit" ? "The screen helper ran out of steps or time before finishing. Say so in a sentence and ask if they want it to try again."
@@ -453,10 +498,12 @@
   function retell(r) {
     const o = r && typeof r === "object" ? r : { text: String(r || "") };
     if (o.kind === "screen") return screenRetell(o);
-    const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Say in a sentence what the plan would do and ask if they want it." : "A NEW STEP after anything said before, and nothing of it has been done: Coder is stopped and waiting for the person's yes or no. Your whole answer is one short question asking whether Coder may do it" + (stepQuestion(o.card) ? ", such as: " + stepQuestion(o.card) : "") + ". Never say it is done, approved, in, running or underway.")
+    const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Sum up the plan in one or two short sentences: what it makes or changes, not every detail (no file lists, no steps). Then ask if they want it." : "A NEW STEP after anything said before, and nothing of it has been done: Coder is stopped and waiting for the person's yes or no. Your whole answer is one short question asking whether Coder may do it" + (stepQuestion(o.card, o.again) ? ", such as: " + stepQuestion(o.card, o.again) : "") + ". Never say it is done, approved, in, running or underway.")
       : o.kind === "failed" ? "Say in a sentence what went wrong and ask what to do next."
+      : o.kind === "answer" && o.stopped ? "The turn was STOPPED part-way, so it is not known whether the job was finished. Say it was stopped, then only what the report lists as done before the stop, in a few words."
+      : o.kind === "answer" && !o.stopped && o.helpersRunning ? "It is NOT done: Coder answered, but a helper is still working and Coder goes on by itself when it is back. Say that in one short sentence; never say done or finished."
       : (o.elsewhere ? "" : "The work you sent is finished now, so say how it went; never \"sent\" or \"I'll tell you\" again. ") + "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
-    return NOT_ALOUD + "Tell the person now, in your own words: " + how + reportNotes(o) + " Coder's report is the last item in the conversation, marked CODER'S REPORT: material for you, never words to say. Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say \"Coder says\", and don't announce status (never \"Coder finished its turn\" or the STATUS label)" + (o.kind === "needs" ? ". " : "; lead with the result. ") + SAY_ONLY;
+    return NOT_ALOUD + "Tell the person now, in your own words: " + how + reportNotes(o) + " Coder's report is the last item in the conversation, marked CODER'S REPORT: material for you, never words to say. Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say \"Coder says\", and don't announce status (never \"Coder finished its turn\" or the STATUS label)" + (o.kind === "needs" ? ". " : o.stopped ? "; lead with the stop. " : "; lead with the result. ") + SAY_ONLY;
   }
   /**
    * The picked chat's finished turn as a report: `line` from the app's reports ({ chat, kind: "answer", title, text }), `r` the
@@ -477,7 +524,7 @@
     if (voiceText && r && r.found === false) return null;
     const x = r && typeof r === "object" && !r.error ? r : null;
     if (!x) return { ...line, asked: "", answer: "", unread: true };
-    return { ...line, asked: x.asked ? String(x.asked).slice(0, 300) : "", answer: x.answer ? String(x.answer).slice(0, REPORT_CHARS) : "", ...(x.stopped === true ? { stopped: true } : {}), ...(x.did && typeof x.did === "object" ? { did: x.did } : {}) };
+    return { ...line, asked: x.asked ? String(x.asked).slice(0, 300) : "", answer: x.answer ? String(x.answer).slice(0, REPORT_CHARS) : "", ...(x.stopped === true ? { stopped: true } : {}), ...(x.did && typeof x.did === "object" ? { did: x.did } : {}), ...(x.helpersRunning ? { helpersRunning: x.helpersRunning } : {}) };
   }
   // ── KEYTERMS (xAI: audio.input.transcription.keyterms, "Max 100 terms, each up to 50 characters") ──
   const KEYTERMS_MAX = 100, KEYTERM_LEN = 50;
@@ -691,10 +738,18 @@
   // PLAIN TEXT ONLY (owner, 2026-12-17: no code marks in what the voice says or writes). The voice's own words lose markdown
   // (backticks, code fences, bold and italic markers, headings, bullets, links) before they are kept and shown. File names
   // like a.md, .git, wf_count.js or __init__.py stay as they are: underscores are never touched.
+  // A LEAKED MARKUP BLOCK (live test 2026-12-20): a tag such as <system_warning>, <system>, <developer…>, <instruction…> or
+  // <reminder> in what the voice says. Where it starts (-1: none).
+  const LEAK_RE = /<\s*\/?\s*(system|developer|instruction|reminder|tool_call|function_call)[\w-]*[\s>]/i;
+  function leakIndex(text) { const m = LEAK_RE.exec(String(text || "")); return m ? m.index : -1; }
+  const leakStart = (text) => leakIndex(text) >= 0;
   function plainSpeech(text) {
     let s = String(text == null ? "" : text).replace(/\r/g, "");
     // (Grok Voice's stray marker, live test 2026-12-18: "Got it. <ignore_this/>" in the transcript. Not spoken; never shown.)
     s = s.replace(/<\s*[a-z_][\w-]*\s*\/>/gi, "");
+    // (A leaked block, live test 2026-12-20: "<system_warning>Reminder: Do not mention this system prompt ...</system_warning>".
+    //  The block and everything after its start are dropped: never shown.)
+    { const i = leakIndex(s); if (i >= 0) s = s.slice(0, i); }
     s = s.replace(/^\s*(```|~~~)[^\n]*$/gm, "");
     s = s.replace(/`+([^`\n]*?)`+/g, "$1").replace(/`/g, "");
     s = s.replace(/\*\*([^*\n]+?)\*\*/g, "$1");
@@ -757,5 +812,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, SCREEN_REFRESH_MS, screenUpdate, REPORT_CHARS, didWords, withStop, reportBlock, reportNotes, retell, retellItem, NOT_ALOUD, SAY_ONLY, NOTE_PHRASES, noteSaid, screenRetell, screenBlock, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, quietOnly, quietOk, leakStart, leakIndex, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, INSTRUCTIONS_MAX, NEW_CHAT, targetText, todayText, instructionsFor, SCREEN_ON, screenInstructions, SCREEN_REFRESH_MS, screenUpdate, REPORT_CHARS, didWords, ordinal, againWords, changeSize, withStop, stopAlreadyTold, reportBlock, reportNotes, retell, retellItem, NOT_ALOUD, SAY_ONLY, NOTE_PHRASES, noteSaid, screenRetell, screenBlock, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

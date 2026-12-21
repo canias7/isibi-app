@@ -3,11 +3,15 @@
 // folder into the app (package.json build.files) and, when publishing, stops if the notes for that version are missing
 // (`node whats-new.js --check <version>`, .github/workflows/build-desktop.yml).
 // On launch the app compares the version it runs (app.getVersion(), never package.json's 0.1.0, which only the build
-// changes) with lastVersionSeen in the app's own data folder (whats-new.json). It went up: the page shows the card once,
-// and lastVersionSeen is saved when it shows. No saved version (a first install): it is saved quietly, no card. The agent's
-// over-the-air updates (agent-ota.js) never change app.getVersion(), so they never show it.
-// The same notes, every bundled version newest first, are the card's "See all updates" and the /changelog command (the
-// reference app's /changelog, alias /release-notes).
+// changes) with lastVersionSeen in the app's own data folder (whats-new.json). No saved version (a first install): it is
+// saved quietly, nothing shown. The agent's over-the-air updates (agent-ota.js) never change app.getVersion(), so they never
+// show it.
+// IN THE VOICE VIEW, NOT CODER (owner, 2026-12-20: "the release notes gotta go in the control center not coder"): the version
+// went up, so the voice view's update icon shows its dot and its panel a "What's new" tab, and the box opens once by itself
+// (opened() saves `opened`, so a restart doesn't open it again); it stays under the update icon until Got it (shown(), which
+// saves lastVersionSeen). Coder's page no longer shows it.
+// ALL UPDATES (owner-approved mock-up, 2026-12-20): "See all updates" turns the same box into every bundled version's notes,
+// newest first (all()); nothing opens in the browser. Coder's page has no /changelog or /release-notes any more.
 "use strict";
 
 const fs = require("node:fs");
@@ -69,21 +73,23 @@ function checkNotes(dir, version) {
 
 /**
  * file: whats-new.json in the app's data folder; version: the running app's version; dir: the bundled notes.
- * pending() -> { version, fixed, new } once after the version went up (null otherwise); shown() saves lastVersionSeen.
+ * pending() -> { version, fixed, new, auto } while this version's notes are unseen (null otherwise); `auto` is true until the
+ * box has opened by itself once (opened()). shown() is Got it: saves lastVersionSeen, so pending() is null from then on.
  */
 function makeWhatsNew({ file, version, dir }) {
   const v = String(version || "");
   const read = () => { try { const j = JSON.parse(fs.readFileSync(file, "utf8")); return j && typeof j === "object" ? j : {}; } catch { return null; } };
-  const save = () => {
-    try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ lastVersionSeen: v }) + "\n"); return true; } catch { return false; }
+  const write = (o) => {
+    try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(o) + "\n"); return true; } catch { return false; }
   };
+  const save = () => write({ lastVersionSeen: v });
   let decided = null; // the launch's answer, worked out once
   function decide() {
     if (decided) return decided;
     if (!VERSION_RE.test(v)) return (decided = { show: false });
     const saved = read();
     const last = saved && typeof saved.lastVersionSeen === "string" ? saved.lastVersionSeen : "";
-    // First install (nothing saved yet): no card, just remember this version.
+    // First install (nothing saved yet): nothing shown, just remember this version.
     if (!VERSION_RE.test(last)) { save(); return (decided = { show: false }); }
     if (compareVersions(v, last) <= 0) {
       if (last !== v) save(); // an older version put back: remember it, so the next update compares with it
@@ -91,10 +97,12 @@ function makeWhatsNew({ file, version, dir }) {
     }
     const mine = loadNotes(dir).find((x) => x.version === v);
     if (!mine) { save(); return (decided = { show: false }); } // a build without notes (never published): nothing to show
-    return (decided = { show: true, notes: mine });
+    return (decided = { show: true, notes: mine, last, auto: saved.opened !== v });
   }
   return {
-    pending: () => { const d = decide(); return d.show ? { version: d.notes.version, fixed: d.notes.fixed.slice(), new: d.notes.new.slice() } : null; },
+    pending: () => { const d = decide(); return d.show ? { version: d.notes.version, fixed: d.notes.fixed.slice(), new: d.notes.new.slice(), auto: d.auto } : null; },
+    /** The box opened by itself: not again on the next start, but still under the update icon until Got it. */
+    opened: () => { const d = decide(); if (d.show && d.auto) { d.auto = false; write({ lastVersionSeen: d.last, opened: v }); } return { ok: true }; },
     shown: () => { const d = decide(); if (d.show) { d.show = false; save(); } return { ok: true }; },
     all: () => ({ version: v, versions: loadNotes(dir) }),
   };

@@ -269,7 +269,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
     }
     return { error: "Something went wrong. Try again." };
   }
-  /** The name for the greeting: the profile's own (Settings, Profile), else the one the provider gave. Kept with the session. */
+  /** The person's name: the profile's own (Settings, Profile), else the one the provider gave. Kept with the session. */
   async function loadName() {
     if (!session) return "";
     const d = await call("/api/coder/profile", null, { method: "GET" }).catch(() => null);

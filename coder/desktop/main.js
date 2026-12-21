@@ -333,15 +333,12 @@ ipcMain.handle("route:status", allowed(() => route.status()));
 // chose "Use my security key": your key, plugged into this computer, signs that very request for that page's site only.
 const keys = makeKeys({ BrowserWindow, session, parent: () => win });
 ipcMain.handle("key:get", allowed((o) => keys.get(o)));
-// WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): the card once after the app's own version went up (app.getVersion(),
-// never the agent's over-the-air version), saved as seen when the page shows it; every bundled version's notes for
-// "See all updates" and /changelog.
+// WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): after the app's own version went up (app.getVersion(), never the
+// agent's over-the-air version). Since 2026-12-20 (owner: "the release notes gotta go in the control center not coder") it is
+// shown in the voice view only (voice:news* below), and so are All updates (every bundled version's notes, 2026-12-20).
 const { makeWhatsNew, NOTES_DIR } = require("./whats-new");
 let whatsNewCtl = null;
 const whatsNew = () => whatsNewCtl || (whatsNewCtl = makeWhatsNew({ file: path.join(app.getPath("userData"), "whats-new.json"), version: app.getVersion(), dir: NOTES_DIR }));
-ipcMain.handle("news:pending", allowed(() => whatsNew().pending()));
-ipcMain.handle("news:shown", allowed(() => whatsNew().shown()));
-ipcMain.handle("news:all", allowed(() => whatsNew().all()));
 // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER: asked for in the voice view's Profile panel since 2026-12-20, voice:wipe below.
 //  What the start deleted is said once the app is ready.)
 app.whenReady().then(() => {
@@ -747,7 +744,6 @@ async function voiceRecent() {
 let voiceTermStore = null;
 const voiceTermsKept = () => voiceTermStore || (voiceTermStore = VTR.makeTermStore(path.join(app.getPath("userData"), "voice-terms.json")));
 /** An app computer control opened (by the voice or a chat), learned as a term. */
-const voiceAppUsed = (name, a) => { if (/^open_app\d?$/.test(String(name || "")) && a && a.name) try { voiceTermsKept().seen([String(a.name)], "app"); } catch { /* not kept */ } };
 function voiceTerms() {
   const st = voiceTermsKept(), here = voiceTarget.folder || lastFolder();
   try {
@@ -833,7 +829,7 @@ async function voiceChangePick(chat, a) {
 }
 /** The turns the voice stopped (stop_chat2), by chat: { did } until that turn's report. */
 const voiceStopped = new Map();
-/** The app's own voice tools: switch_chat, mute_chat, change_settings (the picked chat's own). */
+/** The app's own voice tools: switch_chat, mute_chat (stop_updates with a chat), open_coder, change_settings (the picked chat's own). */
 async function voiceAppTool(name, a) {
   if (name === "switch_chat") {
     const q = String(a.chat || "").trim();
@@ -850,7 +846,8 @@ async function voiceAppTool(name, a) {
     voiceReports.mute(a.chat); voiceAlertPush();
     return { ok: true, muted: (voiceChats.find((c) => c.chat === a.chat) || {}).title || a.chat, until: "the voice is closed" };
   }
-  // (Coder's window again, after the person said yes: 2026-12-19, voice-tools.js open_coder.)
+  // (Coder's window again, after the person said yes: 2026-12-19, voice-tools.js open_coder. Since 2026-12-20 open_coder is
+  //  also the old open_chat: with Coder open and a chat picked, voice-tools.js asks the page to show that chat instead.)
   if (name === "open_coder") { const was = coderState; coderOpen(); return { ok: true, was: was === "open" ? "Coder was already open." : "Coder is open again." }; }
   if (name === "change_settings") {
     const r = await voiceChangePick(voiceTarget.chat, a);
@@ -865,15 +862,11 @@ let voiceHeardAt = 0;
 const screenWhy = () => VT.screenRefusal({ mode: compSet().get().mode, supported: process.platform === "darwin" || process.platform === "win32" });
 const voiceTools = VT.makeVoiceTools({
   page: voicePageTool,
-  looks: VT.makeLooks({ trusted: trustedFolders, lastFolder }),
-  memory: VT.makeMemoryTools({ memo: { list: (f) => memo().list(f), save: (f, n, t) => memo().save(f, n, t) }, trusted: trustedFolders, lastFolder }),
   match: async (q) => { await voiceRecent(); return VB.matchChat(voiceChats, q, voiceTarget.chat || voiceOpenChat); },
   target: () => voiceTarget.chat,
   app: voiceAppTool,
   // (Coder off, 2026-12-19: what needs it answers "Coder is off. Ask the person if they want it opened.")
   coderOff: () => coderState === "off",
-  // (Computer control, 2026-12-17: computer-tools.js; refused when the setting is None.)
-  computer: (name, args) => voiceComputer()(name, args, { personSpokeAt: voiceHeardAt }),
   // (The screen helper, 2026-12-19: screen-agent.js.)
   screen: (name, args) => screenAgent().tool(name, args, { personSpokeAt: voiceHeardAt }),
   // (Refused at once with App access None, or on a computer screen control doesn't run on, 2026-12-20: VT.screenRefusal.)
@@ -938,13 +931,14 @@ function accountChanged(kind) {
   //  folders on this computer are left alone.)
   if (kind === "deleted") { coderSignedOut(); toVoice("voice:account", { ...account().view(), deleted: true }); }
   // (TWO-FACTOR, 2026-12-19: the session waits for its code. Coder's window goes, as when signed out, and the card asks for the
-  //  code; the voice doesn't greet and Coder doesn't open until it is right.)
+  //  code; Coder doesn't open until it is right.)
   if (kind === "mfa") { coderSignedOut(); toVoice("voice:account", account().view()); }
 }
-/** Signed in by the card: the voice view is told, with the one greeting (by first name when known), and Coder opens. */
+/** Signed in by the card: the voice view is told and Coder opens. No greeting (owner, 2026-12-20: "i dont want it"): the voice
+ *  says and shows nothing at sign-in. */
 async function accountIn() {
-  const name = await account().loadName().catch(() => "");
-  toVoice("voice:account", { ...account().view(), greet: SI.greeting(SI.firstName(name)) });
+  await account().loadName().catch(() => "");
+  toVoice("voice:account", account().view());
   runHidden = false; coderState = "open";
   coderOpen();
 }
@@ -962,7 +956,7 @@ ipcMain.handle("account:verify", accountOnly(signsIn((o) => account().verify(Str
 ipcMain.handle("account:oauth", accountOnly((o) => { const r = account().oauthStart(String(o.provider || "")); if (r.url) { shell.openExternal(r.url); return { ok: true, waiting: true, provider: r.provider }; } return r; }));
 ipcMain.handle("account:cancel", accountOnly(() => account().oauthCancel()));
 // (TWO-FACTOR's step on the card, 2026-12-19: the authenticator app's code, and "Trust this computer for 30 days"; "Cancel and
-//  sign out". Right, the voice greets the person and Coder opens.)
+//  sign out". Right, Coder opens (no greeting).)
 ipcMain.handle("account:mfaVerify", accountOnly(signsIn((o) => account().mfaVerify(String(o.code || "").slice(0, 20), o.trust === true))));
 ipcMain.handle("account:mfaCancel", accountOnly(() => account().signOut()));
 ipcMain.handle("account:signOut", accountOnly(() => account().signOut()));
@@ -1003,7 +997,7 @@ async function voiceOwn(line) {
   // finds that turn by the voice's words and waits a moment for its final answer, VL.ownReport.)
   const read = (voiceText) => voicePage.ask("read", { chat: line.chat, whole: true, wait: true, ...(voiceText ? { voiceText } : {}) }).catch(() => null);
   const pend = voiceSent.get(line.chat) || [];
-  let out = null;
+  let out = null, many = false;
   if (!pend.length) out = VL.ownReport(line, await read(""), "");
   else {
     // (Each message the voice sent, oldest first: the ones whose turn has ended are told together; one still waiting in the
@@ -1013,9 +1007,16 @@ async function voiceOwn(line) {
     if (!found.length && left.length === pend.length) left.pop();
     if (left.length) voiceSent.set(line.chat, left); else voiceSent.delete(line.chat);
     out = VL.mergeReports(found);
+    many = found.length > 1;
   }
   if (!out) return null;
-  if (voiceStopped.has(line.chat)) { out = VL.withStop(out, voiceStopped.get(line.chat)); voiceStopped.delete(line.chat); }
+  // (SAID ONCE AFTER A STOP, owner 2026-12-20: stop_chat2's answer already told what was done before the stop, so the stopped
+  //  turn's own report is marked seen and not retold, unless it saw more done, or other turns' reports came with it.)
+  if (voiceStopped.has(line.chat)) {
+    const st = voiceStopped.get(line.chat); voiceStopped.delete(line.chat);
+    if (!many && VL.stopAlreadyTold(out, st)) { voiceReports.seen(line.chat); return null; }
+    out = VL.withStop(out, st);
+  }
   voiceReports.seen(line.chat);
   return out;
 }
@@ -1023,7 +1024,7 @@ async function voiceTake() { const out = []; for (const l of voiceReports.take()
 // (The overlay's asks.)
 ipcMain.handle("voice:state", voiceOnly(async () => {
   await voiceReady;
-  return { settings: voiceSet().get(), tools: VT.voiceToolDefs(screenWhy()), pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: voiceNote, mac: process.platform === "darwin", coder: coderView(), update: updateStatus(), account: account().view() };
+  return { settings: voiceSet().get(), tools: VT.voiceToolDefs(screenWhy()), pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: voiceNote, mac: process.platform === "darwin", coder: coderView(), update: updateStatus(), news: whatsNew().pending(), account: account().view() };
 }));
 ipcMain.handle("voice:set", voiceOnly((o) => voiceSet().set(o)));
 // (A paid line only while the bubble is open: a token asked after it closed, or that arrives after, is refused. Audit 2026-12-18.)
@@ -1040,13 +1041,10 @@ ipcMain.handle("voice:token", voiceOnly(async (o) => {
   if (!t || !t.token) { let online = true; try { online = require("electron").net.isOnline(); } catch { /* unknown */ } return online && !(t && t.offline) ? { error: (t && t.error) || "Voice couldn't connect. Try again." } : { error: VL.NET_LOST }; }
   return { token: t.token, expiresAt: t.expiresAt, url: t.url, model: t.model, ...(t.maxSeconds ? { maxSeconds: t.maxSeconds } : {}), context: voiceContext(Array.isArray(o.history) ? o.history : voiceTx().get(), { resume: o.resume === true }), terms: voiceTerms() };
 }));
-// (heardAt: when the overlay last heard the person finish speaking, for computer control's allow_app and resume_computer:
+// (heardAt: when the overlay last heard the person finish speaking, for answer_screen_task (computer control's allow and resume):
 // computer-tools.js makeVoiceComputer. 2026-12-19.)
-// (An app the voice opens with computer control is learned as a term: voiceAppUsed.)
-const voiceArgs = (t) => { try { const a = JSON.parse(String(t || "{}")); return a && typeof a === "object" ? a : {}; } catch { return {}; } };
-ipcMain.handle("voice:tool", voiceOnly((o) => { voiceHeardAt = Number(o && o.heardAt) || 0; voiceAppUsed(String(o.name || ""), voiceArgs(o.args)); return voiceOpen ? voiceTools.run(String(o.name || ""), String(o.args || "{}"), { words: String((o && o.words) || "").slice(0, VL.WORDS_MAX + 10) }) : JSON.stringify(VOICE_CLOSED); }));
-// (A spoken line and a voice's ▶ sample: from Coder's Worker with the app's sign-in too, stage 2.)
-ipcMain.handle("voice:tts", voiceOnly((o) => account().call("/api/coder/voice/tts", { text: String(o.text || "").slice(0, 600), voice: voiceSet().get().voice, speed: voiceSet().get().speed })));
+ipcMain.handle("voice:tool", voiceOnly((o) => { voiceHeardAt = Number(o && o.heardAt) || 0; return voiceOpen ? voiceTools.run(String(o.name || ""), String(o.args || "{}"), { words: String((o && o.words) || "").slice(0, VL.WORDS_MAX + 10) }) : JSON.stringify(VOICE_CLOSED); }));
+// (A voice's ▶ sample: from Coder's Worker with the app's sign-in too, stage 2. The spoken line went with the greeting, 2026-12-20.)
 ipcMain.handle("voice:sample", voiceOnly((o) => account().call("/api/coder/voice/sample", { voice: String(o.voice || "") })));
 // (A right-side pill changed: the picked chat's own setting, nobody else's.)
 ipcMain.handle("voice:setPick", voiceOnly(async (o) => { const r = await voiceAppTool("change_settings", { model: o.model, effort: o.effort, mode: o.mode }); return r && r.ok ? voicePickView(await voicePickFor(voiceTarget.chat)) : r; }));
@@ -1069,6 +1067,11 @@ ipcMain.on("voice:coderLogo", (e, o) => { if (fromVoice(e)) { const p = voicePoi
 ipcMain.on("voice:coderEye", (e, hide) => { if (fromVoice(e)) coderEye(hide === true); });
 // (Updates in the voice view's menu: Download, Download from the website, or Restart to update; updater.js does the rest.)
 ipcMain.handle("voice:updateInstall", voiceOnly(() => (upd() ? upd().install() : updateStatus())));
+// (WHAT'S NEW IN GO FARTHER in the voice view, 2026-12-20: the box opened by itself once; Got it; See all updates turns the
+//  box into All updates, every bundled version's notes newest first (nothing opens in the browser).)
+ipcMain.handle("voice:newsOpened", voiceOnly(() => whatsNew().opened()));
+ipcMain.handle("voice:newsSeen", voiceOnly(() => whatsNew().shown()));
+ipcMain.handle("voice:newsAll", voiceOnly(() => whatsNew().all()));
 // (The page's side: its Settings, its answers, and the chats' states.)
 const voiceView = () => ({ ...voiceSet().get(), platform: process.platform });
 ipcMain.handle("voice:settings", allowed(() => voiceView()));
@@ -1084,8 +1087,12 @@ ipcMain.handle("voice:event", allowed((o) => {
   if (o.kind === "chat") {
     const line = voiceReports.note(o);
     const i = voiceChats.findIndex((c) => c.chat === o.chat);
-    if (i >= 0) voiceChats[i] = { ...voiceChats[i], status: String(o.status || ""), title: String(o.title || voiceChats[i].title) };
+    if (i >= 0) voiceChats[i] = { ...voiceChats[i], status: String(o.status || ""), title: VL.cleanTitle(String(o.title || voiceChats[i].title)) };
+    const before = voiceTarget.title;
     if (o.chat === voiceTarget.chat) voiceTarget = { ...voiceTarget, status: String(o.status || ""), title: VL.cleanTitle(String(o.title || voiceTarget.title)) };
+    // (A chat renamed (live, 2026-12-20: "Talking in" kept the old title after Coder renamed the chat): the pill and the
+    //  menu get the new title at once, nothing said.)
+    if (o.chat === voiceTarget.chat && voiceTarget.title !== before && voiceOpen) toVoice("voice:retitle", { chat: voiceTarget.chat, title: voiceTarget.title, chats: voiceChats.slice(0, VL.RECENT_MAX) });
     // (Another chat that needs the person: the line above the bubble, said once. The picked chat's own news: read back now.)
     voiceAlertPush();
     if (line && line.kind !== "alert" && voiceOpen) voiceTake().then((xs) => xs.forEach((r) => toVoice("voice:report", r))).catch(() => {});
@@ -1155,7 +1162,7 @@ function comp() {
   return compCtl;
 }
 const screenRunning = () => { const st = screenAgentCtl ? screenAgentCtl.status() : null; return !!st && st.state === "running"; };
-const voiceComputer = () => voiceComp || (voiceComp = makeVoiceComputer(comp(), { helperRunning: screenRunning }));
+const voiceComputer = () => voiceComp || (voiceComp = makeVoiceComputer(comp()));
 /** The voice lets go of the computer (the "using your computer" tag and edge go), unless the screen helper's task runs. */
 function voiceLetGo() { if (compCtl && !screenRunning()) { try { compCtl.letGo("voice"); } catch { /* let go */ } } }
 // ── THE SCREEN HELPER (owner, 2026-12-19; screen-agent.js) ──
@@ -1277,6 +1284,19 @@ ipcMain.handle("voice:profile", voiceOnly(() => profile().get()));
 ipcMain.handle("voice:profileSetName", voiceOnly(async (o) => profileTold(await profile().setName(String(o.name == null ? "" : o.name).slice(0, 80)))));
 ipcMain.handle("voice:profileSetPhoto", voiceOnly(async (o) => profileTold(await profile().setPhoto({ data: String(o.data || ""), type: String(o.type || "") }))));
 ipcMain.handle("voice:profileRemovePhoto", voiceOnly(async () => profileTold(await profile().removePhoto())));
+// THE VOICE VIEW'S SETTINGS (owner, 2026-12-20; look.js): Appearance (Light, Dark) and Language (the dictation language), moved
+// out of Coder's Settings. Chosen in the voice view, kept here and sent to Coder's page at once (voice:look), so its window
+// turns dark or light and Space dictation uses the language; a page opened later takes them (voice:pageLook).
+const LK = require("./look");
+let lookCtl = null;
+const look = () => lookCtl || (lookCtl = LK.makeLook({
+  file: path.join(app.getPath("userData"), "look.json"),
+  ask: () => (pageReady() ? voicePage.ask("look", {}) : null),
+  push: (v) => { if (!win || win.isDestroyed()) return false; win.webContents.send("voice:look", v); return true; },
+}));
+ipcMain.handle("voice:look", voiceOnly(() => look().get()));
+ipcMain.handle("voice:setLook", voiceOnly((o) => look().set({ theme: o.theme, language: o.language })));
+ipcMain.handle("voice:pageLook", allowed(() => look().saved()));
 // (The first time Limited or Full is chosen on a Mac: the two permissions asked, and their System Settings panes.)
 ipcMain.handle("computer:askAccess", allowed(() => compAskAccess()));
 async function compAskAccess() {

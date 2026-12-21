@@ -31,7 +31,7 @@ async function open(b) {
   await p.addInitScript(fakes);
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await p.waitForFunction(() => !!window.VoiceOverlay);
-  await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Label test" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 } }), PICK);
+  await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "stop_screen_task" }], pick, target: { chat: "c1", title: "Label test" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 } }), PICK);
   return p;
 }
 // The label's box (the ::after) as the page draws it, or null when it isn't shown.
@@ -53,7 +53,7 @@ const withPw = (name, fn) => test(name, { skip: !pw && "playwright not installed
 withPw("VL1 the menu's icons have no native title tooltip; each keeps its aria-label", async (b) => {
   const p = await open(b);
   const rows = await p.evaluate(() => [...document.querySelectorAll("#rail [data-rail]")].map((e) => [e.dataset.rail, e.hasAttribute("title"), e.getAttribute("aria-label")]));
-  assert.deepEqual(rows, [["eye", false, "Hide the controls"], ["voice", false, "Voice"], ["screen", false, "Screen control"], ["profile", false, "Profile"]]);
+  assert.deepEqual(rows, [["eye", false, "Hide the controls"], ["voice", false, "Voice"], ["screen", false, "Screen control"], ["settings", false, "Settings"], ["profile", false, "Profile"]]);
   assert.deepEqual(p.errors, []);
 });
 

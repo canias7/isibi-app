@@ -87,7 +87,7 @@
     C.busy = true; C.err = ""; C.ok = ""; render(null);
     const r = acc && acc.mfaVerify ? await acc.mfaVerify(code, C.trust).catch(() => null) : null;
     C.busy = false;
-    if (r && r.ok) return; // (the app says signed in: the card goes, the voice greets, Coder opens)
+    if (r && r.ok) return; // (the app says signed in: the card goes, Coder opens)
     C.boxes = Array(N).fill("");
     if (r && r.restart) go("restart");
     C.err = (r && r.error) || "Something went wrong. Try again."; render();

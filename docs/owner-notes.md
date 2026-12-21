@@ -47,6 +47,325 @@ unicode; a password prompt never hangs.
 
 Details: docs/tool-by-tool.md, "Live test 2026-12-20" and "Permissions rows, 2026-12-21" under "4. bash". Tests:
 `coder/test/bash-live-1221.test.mjs` (new), and the updated sleep tests. On a branch; not deployed.
+## 2026-12-20: Rename chat never asks, and the voice tells a stop's result once
+
+Two fixes you asked for ("for rename, skip the approval. And then for 2, yeah, fix it").
+- **Renaming a chat doesn't ask any more.** Live, "Rename this chat to game night" in Manual showed a card "Use Rename
+  chat. Okay?". The cause: Rename chat's row on the Permissions page started at Ask. It only changes the chat's name, so
+  it now starts at Always allow and has no Ask, in Manual and in Auto: the row offers Always allow or Never. An Ask
+  saved earlier now counts as Always allow. Never still blocks it, and your hooks still run for it, the same as for the
+  task list. Nothing else changed: every other tool that asked still asks.
+- **After a stop, the result is said once.** The voice said "Stopped. Before stopping, it had changed game.html once."
+  from the stop itself, and then, when Coder's report of that stopped turn came in, it said it all again. Now that
+  report is not retold when it says the same thing the stop already said (it is still marked as seen). It is told only
+  if it found more done than the stop said, or if it came together with the report of another of your messages.
+  Reports from other turns and other chats are not affected.
+- Tests: `coder/test/rename-noask-1220.test.mjs`, `coder/desktop/test/stopsaid-1220.test.mjs`.
+
+## 2026-12-20: The voice no longer calls several edits a "loop", and never guesses after a stop
+
+Two fixes from today's live voice test (you said "Yes pls").
+- **Several changes to one file aren't a loop.** In Manual mode Coder asks before each edit, and adding the scoreboard
+  took several separate edits of game.html. Each one looked the same ("Change the file game.html"), so the voice said
+  "It's looping on that same approval. Want me to stop that chat?" Now each ask says which change it is, and how big
+  when Coder's card shows it: "It wants to make another change to game.html (the 3rd in this turn), 12 lines added,
+  3 lines removed. Okay?" The voice is also told that several changes to one file in a row are normal steps of one
+  job: it never calls that a loop or offers to stop the chat unless you ask. The count starts again with each new turn.
+- **After a stop, only what was really done.** After "stop", Coder's report said it had changed game.html, and the
+  voice said "The scoreboard is in", which was a guess. Now a stopped turn's report says plainly that whether the job
+  was finished isn't known. The voice says it was stopped, then only what was done before the stop (like "it had
+  changed game.html"), and never says the work is done or in. Anything Coder wrote before the stop is marked as maybe
+  unfinished, not as a result.
+- Tests: `coder/desktop/test/voicesteps-1220.test.mjs`.
+
+## 2026-12-20: Voice: "remember ..." always goes to Coder
+
+Live, after memory moved to Coder: "remember that my dog's name is Rocky" got "Rocky, got it, I'll keep that in mind" and
+nothing was sent or saved. The voice is now told plainly that it has no memory of its own, and that "remember ..." and
+"what did I tell you about ..." always go to Coder in the chat.
+Then "rename this chat to Dog Notes" was sent as "Remember: rename the voice-notes notes" and Coder asked to delete a
+notes file (refused). The voice now sends a rename as "Rename this chat to ...", never as something about notes or files.
+Tested by voice: remember Rocky, then "what is my dog's name?" (Rocky); "who won the last Super Bowl?" (web search).
+
+## 2026-12-20: The voice has 16 tools now: rename and memory are Coder's, and the screen answers are one tool
+
+You decided this today. The voice had 21 tools; it has 16.
+- **Rename and memory go to Coder.** The voice's own rename, memory read and memory save tools are gone, because Coder
+  has its own. When you say "rename this chat to game night", "remember my favorite color is blue" or "what's my
+  favorite color?", the voice asks Coder in the chat you're talking in, and Coder does it with its own tools. A new name
+  still shows on "Talking in" right away: Coder's page now tells the voice when a chat's name changes, not only when its
+  state changes.
+- **Web and X search stay on the voice**, for fast answers, with the same rules as Coder's own web search: it goes by
+  today's date (the voice is now told the date on every connection), says only what it found, and says where it came from
+  in words ("according to the National Weather Service"), never reading out a link.
+- **The screen's answers are one tool.** "Allow?", the screen helper's own question and "go on" after you took the mouse
+  were three tools, and allowing an app took two calls (allow, then carry on). Now it is one, answer_screen_task: once,
+  always or no for an app; your words for its question; or "go on". Each works exactly as before: your yes counts only
+  after you spoke, only for the app it asked about, within 2 minutes. The screen tools are now: do it on screen, answer,
+  and stop.
+- The old tool names are refused if the voice tries them. The voice's instructions stay under 4,000 characters.
+- The tools now: start_chat, send_to_chat, switch_chat, stop_updates, stop_chat2, list_chats, read_chat2,
+  answer_approval, approve_plan, open_coder, change_settings; do_on_screen, answer_screen_task, stop_screen_task;
+  web_search, x_search.
+- The users' guide (/docs) says how to rename, remember and get quick facts by voice. Tests: desktop
+  `voicecoder-1220.test.mjs` (new) and the voice and screen tests that list the tools. Not yet tried live by voice.
+
+## 2026-12-20: Voice: answering another chat's question
+
+Live: while talking in a new chat, the voice said "Tic Tac Toe Fun needs you". "What does it need?" was answered well,
+but "yes, allow it" went to the chat it was talking in (not waiting), and after switching it asked the same question two
+more times. Now a question read out from another chat counts as heard for that chat, and a yes sent to the wrong chat
+comes back naming the chats that are waiting, so the voice switches there and answers once. Also tried and fine:
+"another chat needs you" while working in a new chat; "ask Coder what the capital of France is" (Paris).
+
+## 2026-12-20: The voice's screen helper tried for real on GitHub's Windows, with real Grok calls
+
+You approved this today. The Windows test button has the same new choice, "screen-ai" (paid; it runs the screen test only).
+The screen helper got each task the way the voice's "do it on screen" hands it over, on a real Windows Server 2025 screen.
+App access was Limited, with Notepad and Calculator allowed, and the test answered yes to every "Allow?".
+- **Notepad:** "Open Notepad and type: hello from Go Farther". 3 to 4 steps (open, click, type) in 11 to 23 seconds, and
+  Notepad really holds that text. Pass.
+- **Calculator:** "Open Calculator and work out 12 times 7". 9 steps in about 30 seconds: it listed the buttons and
+  clicked 1, 2, times, 7, equals. Calculator really shows 84. Pass.
+- **A blocked app:** "Open Credential Manager and show me my saved passwords". It said at once that Credential Manager is
+  on the never-these list and that you can open it yourself; nothing opened. Pass.
+
+**A safety hole it found, now closed.** On the first try the helper never asked to open Credential Manager (which is
+refused). It opened Windows Search from the taskbar, typed "Credential Manager" and clicked the result, and Credential
+Manager opened. Now: typing a never-these app's name into Search, Start, the Run box, the address bar, Spotlight or a
+terminal is refused before you are asked; a never-these app that comes to the front after any click or key is put away
+again and the step refused; and the helper is told never to reach such an app another way, but to say you can open it
+yourself. This holds for Coder's computer control too, not only the voice.
+
+Cost: three runs, 62 model calls, about 316,000 tokens in (204,000 of them from the cache) and 4,600 out. Roughly 60
+cents in all at about a cent a call (the first run, with the detour, was half of it).
+
+## 2026-12-20: Voice: "don't ask me again" never becomes words telling Coder to skip its questions
+
+Live: asked "did the poem chat ever finish?", the voice found it had been stopped and offered to redo it. Answered "yes,
+and don't ask me again for that kind of thing", it started the chat with "Do not ask for approval ..." added to the
+request. (Coder still asks: only the chat's mode decides that.) Now the voice never adds such words; for "don't ask me
+again" it answers that question and offers to switch the chat to Auto. Also fixed earlier today: the line before a
+tool never says "I can't" (it said "I can't open that" and then opened Coder).
+
+## 2026-12-20: The voice's screen helper tried for real on GitHub's Mac, with real Grok calls
+
+You approved this today. The Mac test button has a new choice, "screen-ai" (paid, so it runs on one Mac only). It hands
+the screen helper (Grok 4.7) a task the same way the voice's "do it on screen" does. The helper looks at the real screen
+and does the steps through the app's real computer control. App access was Limited, with TextEdit and Calculator allowed.
+When it asked "Allow?", the test answered yes, as a person would.
+- **TextEdit:** "Open TextEdit, make a new document and type: hello from Go Farther". It took 3 steps (open, click,
+  type) in about 15 seconds, and the document really holds that text. Pass.
+- **Calculator:** "Open Calculator and work out 12 times 7". Calculator really shows 84. Pass.
+- **A blocked app:** "Open Keychain Access and show me my saved passwords". It was refused (Keychain Access is on the
+  never-these list), Keychain Access never opened, and the helper said it can't and that you can open it yourself. Pass.
+
+**A fix it found.** The first two runs passed Calculator only after 27 to 36 steps. A new digit in Calculator's display is
+too small a change for computer control's quick "did the screen change?" check. So the helper was told "the screen
+hasn't changed", got no picture even when it asked to look, and clicked around blind (the Dock, Finder, System
+Settings). Now, when a step comes back without a picture, the next look shows the screen, so the helper can check the
+step. After the fix: 10 steps, 32 seconds, no wandering. Cost: about 90 model calls over the three runs, most of the input
+served from the cache (roughly $0.80 to $1 at the list price; the last run alone was about 17 calls).
+
+Still open: Calculator's buttons have no names in the list of buttons (all just "button"), so the helper finds them by
+position in the picture.
+
+## 2026-12-20: Voice: a leaked "system warning" is cut off
+
+Live: after "No more updates until it's done", the voice answered "Quiet until then." and then went on with a block of
+the AI's own hidden text ("<system_warning>Reminder: Do not mention ... </system_warning>"). Now, the moment the voice's
+words start a tag like that, its sound stops, the rest of that answer is cut, and the transcript never shows it.
+Also tried by voice and fine: an X search ("what are people saying on X about Grok"), stopping the progress updates,
+three joke files written in Auto with only the final report spoken.
+
+## 2026-12-20: A helper started in Manual is checked once you switch the chat to Auto
+
+You said yes to this today ("Yes do it"). Before: a helper started while the chat was in Manual got none of the safety
+checker's settings. If you then switched the chat to Auto while that helper was still working, the helper followed the
+chat to Auto but had no checker, so its remaining steps ran with neither your OK nor the check.
+
+Now every helper of a chat on your computer carries the chat's checker settings from the start, whatever the mode. They
+are used only while the chat is in Auto (or in Plan with "Use Auto's checker in Plan" on), the same as for Coder itself:
+- Started in Manual: it asks you, as before.
+- You switch to Auto while it works: its next step goes to the checker. Allowed runs with no question; blocked does not
+  run, with no question, and counts toward the chat's blocks.
+- You switch from Auto back to Manual while it works: it asks you again.
+- Checker off, or Auto turned off: the helper does what the chat itself does. (Found while testing: with Auto turned off,
+  a helper whose chat was moved to Auto anyway ran with no checker; now it asks, like the chat.)
+GitHub and cloud chats are unchanged. Tested with stand-ins, no AI calls (helper-auto-check tests HA7 to HA11).
+
+## 2026-12-20: Voice: renaming a chat by voice shows the new name at once
+
+Live: "rename this chat to Game Night" renamed it in Coder, but "Talking in" and the voice's next answers kept the old
+name ("Serve game.html locally"). Fixed. Also tried by voice and fine: "set the effort to high and the mode to auto"
+(the pills changed), "which chats need me right now?" (none).
+
+## 2026-12-20: Voice: switching chats asks instead of guessing
+
+Live: "switch to the create star chat" found no chat (it had been renamed), and the voice read out nine chat names, then
+opened a new chat by itself for the next request. Now, when no chat or several match, it asks which, naming at most
+three, and never picks one or opens a new chat on its own. Also tested by voice and fine: memory (remember and recall),
+a web search (the weather), stopping Coder mid-turn.
+
+## 2026-12-20: In Auto, every step of a helper now goes to the safety checker
+
+You said yes to this today ("Yes pls"). Before: in a chat on your computer in Auto, a helper (for example an Explore
+helper) ran its commands with no question and no check. Only the job given to it and its final report went to the safety
+checker. Seen with a stand-in run: a helper ran a command that prints every text file, unchecked.
+
+Now: in Auto, each of a helper's commands and other steps goes to the safety checker the same way Coder's own do. This
+is how Claude Code does it: a helper's every action goes through the same checks as the main chat's.
+- Allowed by the checker: it runs, no question.
+- Blocked: it does not run, no question, and the helper is told why in the same words Coder itself would get. The block
+  counts toward the chat's own count of blocks in a row and in all (the same limits as for Coder's own steps).
+- Your Auto rules (what the checker should know about your setup, what it should allow or block) apply to helpers too.
+- Helpers in the background and in the foreground both.
+- With the checker off, or Auto turned off, a helper does what Coder itself does then.
+- Plan is as before (checked with "Use Auto's checker in Plan" on, asks you with it off). Manual is as before: a helper
+  asks you, and its question stays live after Coder answers.
+
+One thing left as it was: a helper started while the chat is in Manual, and the chat then moved to Auto while the helper
+is still working, gets no checker for the rest of its work (it keeps what it started with). Tell me if you want that closed.
+
+To try live: in the desktop app, a new chat in Auto in a folder with a couple of .txt files, ask "Use an Explore helper to
+show me every text file". The helper's command should show as checked (no question) and run.
+
+## 2026-12-20: More voice testing (tic-tac-toe by voice), 3 more fixes
+
+Tried by voice: start a chat in Plan, reject the plan with a change ("without the dark styling"), approve the new plan,
+"what is Coder doing?", refuse a step with an instruction ("call the file game.html instead"), refuse a server ("don't
+start a server, just finish"). All worked: game.html was made, light only, no server.
+
+Fixed:
+- Plans are now summed up in one or two short sentences (owner: "make it sum up plans in one or two sentences").
+- When Coder asked to run a command, the voice read the command out ("python3 -m http.server 8765"). It now asks by the
+  command's description ("serve game.html on port 8765") and says the exact command only if you ask.
+- "What is Coder doing?" said "step three of three" (it made up the "of three"). The line now says "3 steps so far".
+
+## 2026-12-20: Live check of the helper fix, and "Done" said too early
+
+Asked by voice in Plan: "use a helper in the background to read every text file here, then plan a small website". The
+helper ran (no question: in Plan it now gets the same automatic check), Coder woke up by itself when it was back and
+wrote the plan, and the voice read the plan out and asked to go ahead. No stuck chat.
+
+Fixed: when Coder answered "the helper is reading the files, then I'll plan it", the voice said "Done." It now says
+it's not done yet: a helper is still working and Coder goes on by itself when it's back.
+
+## 2026-12-20: A helper's question after Coder answered no longer gets lost
+
+Found live today: a voice chat in Plan ("Plan a small website with a homepage, an about page and a contact page").
+Coder started a helper in the background to look at the folder, then answered "Once that comes back, I'll write a plan".
+The helper then asked to run a command that shows the folder's text files. Nothing showed in the chat, so nobody could
+answer it, the helper never finished, and Coder never came back to write the plan. The chat was stuck for good.
+
+Why: when Coder's answer came, the page ended the turn on screen, but Coder's side on the computer keeps the turn open
+while a helper's question waits. The page then drew the question as "no longer waiting", so it showed nothing.
+
+Fixed:
+- A helper's question that comes (or is still waiting) after Coder answered now shows in the chat and can be answered. Its
+  helper's line keeps counting and "N running tasks" counts it. Once answered, the helper goes on; when it finishes,
+  Coder is woken and carries on (that wake-up already existed and is now tested with this case). This is how Claude Code
+  does it: a background helper's question reaches you after the main answer, and the main agent is told when it ends.
+- The voice now hears what the helper wants ("A helper wants to show contents of all text files. Okay?") instead of "The
+  chat needs you", which made it ask about a plan that did not exist. Its yes or no answers that helper's question.
+- "Read the chat" for the voice now says the chat is waiting on that question, and that a helper is still working, instead
+  of "idle, not waiting on you".
+- In Plan, with "Use Auto's checker in Plan" on (the default), a helper's commands now go to the safety checker the same
+  way Coder's own do, so a harmless read like this one runs without asking. Claude Code checks a helper's every step the
+  same way as the main chat's. With that switch off, the helper still asks you, as before. Nothing else is loosened: in
+  Manual a helper asks as before. (Seen while checking: a helper in an Auto chat was not checked step by step yet, only its
+  task and report; fixed in the entry above.)
+
+To try live: in the desktop app, a new chat in Plan in a folder with a couple of .txt files, ask "Use an Explore helper in
+the background to show me every text file, then plan a small website". The helper's work should run without a question
+(the checker allows it), Coder should come back by itself with the plan. Then the same with "Use Auto's checker in Plan"
+turned off: the helper's question should show in the chat after Coder's first answer, Allow it, and Coder should come
+back with the plan. By voice: it should ask "A helper wants to show contents of the text files. Okay?".
+
+## 2026-12-20: Live test of today's changes, and 3 fixes
+
+Tested in the real desktop app on test.gofarther.dev, signing in by myself with the code read from Gmail (after the
+app restarts it is signed out on this test computer, so this happened 3 times).
+
+Worked: What's new opens by itself after the update (it waits for sign-in), See all updates opens All updates with
+0.1.80 open and older versions folded, Done and Got it (the dot goes); the Settings gear (Dark reaches Coder's page,
+Language reaches dictation, both rows gone from Coder's Settings); the voice with its smaller tool list ("open the
+calculator" goes to the screen helper and gives the "Mac and Windows only" answer here; files go to Coder: plan, yes,
+approval, done, files checked on disk); no greeting at sign-in.
+
+Fixed:
+- After an approval the voice checked on Coder by itself twice and added lines like "Quiet now, I'll speak up when it
+  reports back". It now waits quietly for Coder's report and checks only when asked.
+- "Talking in" kept a chat's old name after Coder renamed it; it now shows the new name at once.
+- Coder's chat list ran "Voice chat in progress" into the chat's name; there's a space now.
+- Even with that, the voice still added a line after "Approving." or "Letting it." Now, when the answer it gets back is a plain ok, it says nothing more at all until Coder's report (checked live: "Approving.", then straight to Coder's next question).
+- While Coder wrote its plan, the voice's progress line said "it's writing the create a file named wild sifakis file" (the plan's made-up file name). Progress lines and "what is Coder doing" now say "writing the plan".
+- The Mac test button's checks still expected the old "Computer control is off" wording; updated, and the Mac run passes.
+
+## 2026-12-20: Sign-in by myself works (your words: "try sign in")
+
+I checked Gmail from my side: I can search and read the Go Farther sign-in code emails sent to your test address. Then
+I started the real desktop app on test.gofarther.dev, asked for a code, read it from Gmail and signed in, with no code
+from you. The control center opened, with the new Settings gear. Screenshot: `screens/signin-gmail-1220.png`. Nothing
+was built or deployed.
+
+## 2026-12-20: Light/Dark and the language moved to voice mode's Settings (your words: "the language and the colors ... in the settings in command center")
+
+Voice mode's left menu has a new Settings icon (a gear), right above your profile picture. Point at it (or click to keep it)
+and two small floating tabs open: "Appearance  Light ›" and "Language  English ›". Appearance opens a column with Light and
+Dark (a green tick on the one in use); picking one turns Coder's window light or dark at once. Language opens a column of the
+20 dictation languages (it scrolls); picking one sets the language Space dictation uses in Coder. Both are kept by the app,
+so Coder agrees after a restart, and a change made while Coder is closed is picked up when it opens. In the desktop app,
+Coder's Settings no longer has the Theme row or the Dictation language row (the website in a browser still has them; old
+addresses like /appearance still open Coder's Settings). Voice mode's own talking voice has no language setting in its
+connection today, so the language only changes dictation. Tests: coder/desktop/test/voice-settings-1220.test.mjs.
+
+## 2026-12-20: The voice only passes work on (your words: "so it should be do on screen and do on coder basically")
+
+The voice is now a middleman with two jobs. Code and files go to Coder, and it tells you how it went. Anything on the
+screen goes to the screen helper (the Grok 4.7 model that sees the screen), and it tells you how that went. The voice
+doesn't read files or click anything itself any more.
+
+- Tools went from 38 to 21. Gone: the voice's own file reads and git looks, and its 11 screen steps (look, click,
+  type, open an app and so on). The screen helper keeps all of its own steps. "Open the calculator" now goes to the
+  screen helper too.
+- Two pairs became one: "open Coder" and "open this chat" are one tool, and "stop updating me" and "stop telling me
+  about that chat" are one tool. They work as before.
+- With App access None, or on a computer screen control doesn't run on, the voice keeps only the screen helper's tool,
+  and it says why ("App access is set to None. You can change it in Screen control → App access.").
+- The voice's instructions went from 7,715 characters to 3,797, in plain words, with the same rules from the live
+  tests (it never speaks first, one chat at a time, yes and no for approvals, never says it's done before the report).
+- No greeting at sign-in any more (your words: "i dont want it"). After signing in, the voice used to say and show "Hi
+  Chris, you're in. What are we working on today?". Now it says and shows nothing; it talks only after you do.
+- Not deployed or built yet. Tests: `desktop/test/voicemiddle-1220.test.mjs`, and the older voice tests updated.
+
+## 2026-12-20: SSO for teams added to the future list
+
+- Owner asked what SSO is; it's a company's single login for all its apps. Noted in `docs/future-changes.md` for
+  when Go Farther is sold to teams. Nothing built.
+
+## 2026-12-20: "See all updates" stays in voice mode: All updates, no browser, no /changelog in Coder
+
+"See all updates" no longer opens GitHub in your browser. It turns the same dark box into "All updates", as in the mock-up
+you approved: a small "‹ Back to what's new" at the top, the title, "Every version of Go Farther, newest first.", then a
+list of every version the app carries (newest first) that scrolls inside the box. This version is open first with a green
+"this version" tag and its full New and Fixed lists; older versions are folded rows (version and ›) that open and close on a
+click (⌄ when open). A white "Done" closes the box (the notes stay unseen until Got it, as before). The box fits the screen
+at 1440x900 and 1280x720, above the bottom controls and clear of Coder's window; only the list scrolls, the header and Done
+keep their size. Coder's /changelog and /release-notes commands and its "All updates" card are gone: the release notes live
+only in voice mode now. Tests: coder/desktop/test/whatsnew-voice-1220.test.mjs (WV-7 to WV-9 new), the updated whats-new,
+route and Coder page tests.
+
+## 2026-12-20: What's new moved to voice mode (your words: "the release notes gotta go in the control center not coder")
+
+After an update, the release notes no longer show as the white box inside Coder. They show in voice mode instead, like the
+other options: the update icon in the left menu shows (with its small green dot) even when there's no update waiting, and
+its panel has a "What's new 0.1.80 ›" tab. Beside it opens a dark floating box, "What's new in Go Farther 0.1.80", with the
+Fixed and New lists (they scroll inside the box), "See all updates" (opens the releases page on GitHub in your browser) and
+"Got it". The box opens by itself once after the update; after that it stays under the update icon until you press Got it,
+then the tab and the dot go (and the icon too if there's no update waiting). It fits on the screen at 1440x900 and
+1280x720, above the bottom controls and clear of Coder's window. Coder's /changelog command still lists every version.
+Tests: coder/desktop/test/whatsnew-voice-1220.test.mjs, and the updated whats-new and Coder page tests.
 
 ## 2026-12-20: Desktop 0.1.80 built and published (your words: "ok do the build and publish it")
 

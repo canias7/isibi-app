@@ -153,6 +153,17 @@ const appNames = (app) => (!app ? [] : typeof app === "string" ? [app] : [app.na
 const isShell = (app) => !!app && SHELL_APPS.some((a) => appMatches(a, appNames(app)));
 /** Whether typed text there can run programs though it is no terminal (TYPE_ASK_APPS). */
 const typeAsks = (app) => !!app && TYPE_ASK_APPS.some((a) => appMatches(a, appNames(app)));
+/**
+ * A NEVER-THESE APP'S NAME TYPED WHERE TEXT STARTS PROGRAMS (2026-12-20): into Windows' Search, Start, Run box or address bar
+ * (TYPE_ASK_APPS), a terminal or the Mac's Spotlight. → the blocked name as listed, or "". Elsewhere (a document, a message)
+ * a blocked app's name is only words.
+ */
+function launcherBlockedName(app, text, settings) {
+  if (!app || !(typeAsks(app) || isShell(app) || appNames(app).some((n) => appMatches("Spotlight", [n])))) return "";
+  const t = String(text == null ? "" : text);
+  if (!t.trim()) return "";
+  return cleanSettings(settings).blocked.find((b) => appMatches(b, [t])) || "";
+}
 /** Whether it is one of the Mac's own parts on the screen (SYSTEM_PARTS). */
 const isSystemPart = (app) => !!app && SYSTEM_PARTS.some((a) => appMatches(a, appNames(app)));
 /** The name to show and ask about. */
@@ -435,4 +446,4 @@ const ACTING_STEPS = Object.freeze(["click", "double_click", "right_click", "typ
 const VOICE_EXTRA = Object.freeze(["resume_computer"]);
 const base = (n) => String(n || "").replace(/2$/, "");
 
-module.exports = { MODES, DEFAULT_MODE, DEFAULTS_VERSION, DEFAULT_BLOCKED_V1, BLOCKED_ADDED_V2, ACTING_STEPS, SHELL_APPS, TYPE_ASK_APPS, SYSTEM_PARTS, isShell, typeAsks, isSystemPart, appNames, returnSends, keyRefused, appNameRefused, DEFAULT_BLOCKED, MAX_APPS, SHOT_MAX_W, SHOT_MAX_H, IDLE_MS, WAIT_MS, RISKY_PAUSE_MS, ESC_GAP_MS, cleanApp, cleanApps, cleanSettings, migrateSettings, makeSettingsStore, words, appMatches, namesOf, shownName, decide, makeGrants, makeLine, makeTakeover, makeEscTwice, riskyStep, shotSize, toScreen, toShot, rectToShot, parseKeys, typedCheck, FIELD_SHOWN_MAX, CHAT_TOOL_NAMES, VOICE_EXTRA, base };
+module.exports = { MODES, DEFAULT_MODE, DEFAULTS_VERSION, DEFAULT_BLOCKED_V1, BLOCKED_ADDED_V2, ACTING_STEPS, SHELL_APPS, TYPE_ASK_APPS, SYSTEM_PARTS, isShell, typeAsks, launcherBlockedName, isSystemPart, appNames, returnSends, keyRefused, appNameRefused, DEFAULT_BLOCKED, MAX_APPS, SHOT_MAX_W, SHOT_MAX_H, IDLE_MS, WAIT_MS, RISKY_PAUSE_MS, ESC_GAP_MS, cleanApp, cleanApps, cleanSettings, migrateSettings, makeSettingsStore, words, appMatches, namesOf, shownName, decide, makeGrants, makeLine, makeTakeover, makeEscTwice, riskyStep, shotSize, toScreen, toShot, rectToShot, parseKeys, typedCheck, FIELD_SHOWN_MAX, CHAT_TOOL_NAMES, VOICE_EXTRA, base };

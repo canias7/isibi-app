@@ -1,5 +1,5 @@
 // VOICE FIRST, STAGE 2 (owner, 2026-12-19: "the sign in will be through the voice, not through Coder"; docs/owner-notes.md):
-//   SG-1  The card's rules: the email, the six boxes (typing, pasting), the steps, the greeting by first name.
+//   SG-1  The card's rules: the email, the six boxes (typing, pasting), the steps, the first name (no greeting since 2026-12-20).
 //   SG-2  The email and its code → signed in; the session kept encrypted (a fake safeStorage), loaded again, never in the
 //         clear; the voice view and the page get only what they need.
 //   SG-3  The system can't encrypt: the session stays in memory only, nothing written.
@@ -12,7 +12,7 @@
 //         longer through Coder's page; no Coder while signed out; the deep link taken here; the bridges; packaged files.
 //   SG-9  Coder's page in the app (auth.js with a fake bridge): the app's session in memory only, renewals and signing out
 //         through the app, a change reloads; the web keeps its own sign-in.
-//   SG-10 The card in the overlay (playwright): signed out → email → code → signed in (greeting); errors; Send a new code; Use
+//   SG-10 The card in the overlay (playwright): signed out → email → code → signed in (no greeting); errors; Send a new code; Use
 //         another email; Google waiting and Cancel; a browser sign-in that didn't finish; signed out again.
 // No network, no AI call.
 import test from "node:test";
@@ -63,7 +63,7 @@ const signinRoutes = (extra = {}) => ({
   ...extra,
 });
 
-test("SG-1 the card's rules: a valid email, the six boxes, the steps, the greeting", () => {
+test("SG-1 the card's rules: a valid email, the six boxes, the steps, the first name", () => {
   assert.equal(SI.cleanEmail("  Chris@Example.com "), "chris@example.com");
   for (const bad of ["", "chris", "chris@", "@example.com", "chris@example", "a b@example.com", "x".repeat(65) + "@example.com"]) assert.equal(SI.cleanEmail(bad), "", bad);
   assert.equal(SI.digitsOf("Code: 482 913"), "482913");
@@ -88,8 +88,8 @@ test("SG-1 the card's rules: a valid email, the six boxes, the steps, the greeti
   assert.equal(SI.firstName("Chris Smith"), "Chris");
   assert.equal(SI.firstName("  "), "");
   assert.equal(SI.firstName("me@example.com"), "", "never a name made from the email");
-  assert.equal(SI.greeting("Chris"), "Hi Chris, you're in. What are we working on today?");
-  assert.equal(SI.greeting(""), "Hi, you're in. What are we working on today?");
+  // (No greeting since 2026-12-20, owner: "i dont want it".)
+  assert.equal(SI.greeting, undefined);
   assert.deepEqual([...SI.PROVIDERS], ["google", "github"]);
 });
 
@@ -273,7 +273,7 @@ test("SG-8 the app's wiring: guarded IPC; the voice no longer goes through Coder
   assert.match(main, /makeAccount\(\{ server: HOME, file: path\.join\(app\.getPath\("userData"\), "account\.bin"\), fs, safeStorage: require\("electron"\)\.safeStorage/);
   assert.match(main, /if \(!account\(\)\.signedIn\(\)\) return \{ error: VOICE_SIGNED_OUT, signin: true \};/);
   assert.match(main, /account\(\)\.call\("\/api\/coder\/voice\/session"/);
-  assert.match(main, /account\(\)\.call\("\/api\/coder\/voice\/tts"/);
+  assert.doesNotMatch(main, /voice\/tts/, "no spoken line any more: it went with the greeting, 2026-12-20");
   assert.match(main, /account\(\)\.call\("\/api\/coder\/voice\/sample"/);
   assert.doesNotMatch(main, /voicePage\.ask\("(session|tts|sample|auth)"/, "no longer through Coder's page");
   assert.match(main, /auth: accountAuth,/, "the screen helper's model calls use the app's sign-in too");
@@ -282,7 +282,9 @@ test("SG-8 the app's wiring: guarded IPC; the voice no longer goes through Coder
   assert.match(main, /function coderOpen\(at\) \{\n  \/\/ [^\n]*\n  if \(!account\(\)\.signedIn\(\)\) \{ voiceShow\(\); return; \}/);
   assert.match(main, /if \(kind === "out"\) \{ coderSignedOut\(\); toVoice\("voice:account", account\(\)\.view\(\)\); \}/);
   assert.match(main, /coderLogo = null; coderState = "open";/);
-  assert.match(main, /toVoice\("voice:account", \{ \.\.\.account\(\)\.view\(\), greet: SI\.greeting\(SI\.firstName\(name\)\) \}\);/);
+  // (No greeting since 2026-12-20: the voice view is told the account only.)
+  assert.match(main, /async function accountIn\(\) \{\n  await account\(\)\.loadName\(\)\.catch\(\(\) => ""\);\n  toVoice\("voice:account", account\(\)\.view\(\)\);/);
+  assert.doesNotMatch(main, /greet:|SI\.greeting|"voice:tts"/);
   assert.match(main, /if \(account\(\)\.oauthWaiting\(\)\) \{ voiceShow\(\); accountClaim\(id\); return; \}/);
   assert.match(main, /if \(r\.url\) \{ shell\.openExternal\(r\.url\); return \{ ok: true, waiting: true, provider: r\.provider \}; \}/);
   assert.match(main, /account: account\(\)\.view\(\) \};/, "the overlay learns who is signed in, never a token");
@@ -413,7 +415,7 @@ withPw("SG-10a signed out: the card (Welcome, Google, GitHub, or, the email, the
   assert.ok((await p.evaluate(() => window.__log.focus)) >= 1, "pressing the card gives the voice view the keyboard");
 });
 
-withPw("SG-10b email → code → signed in: a bad email said plainly; the six boxes fill as typed and send at once; a wrong code; the greeting", async (b) => {
+withPw("SG-10b email → code → signed in: a bad email said plainly; the six boxes fill as typed and send at once; a wrong code; no greeting", async (b) => {
   const p = await open(b);
   await p.click("#sicard [data-si-go]");
   assert.equal((await cardText(p)).err, "Enter a valid email.");
@@ -448,17 +450,19 @@ withPw("SG-10b email → code → signed in: a bad email said plainly; the six b
   await p.keyboard.type("3");
   await p.waitForFunction(() => window.__log.verify.length === 2);
   assert.deepEqual(await p.evaluate(() => window.__log.verify), ["111111", "482913"], "sent at once when full");
+  // (No greeting, 2026-12-20: even a greet from an older app is neither shown nor said.)
   await p.evaluate(() => window.__emit("account", { signedIn: true, email: "chris@example.com", name: "Chris", first: "Chris", greet: "Hi Chris, you're in. What are we working on today?" }));
   await p.waitForFunction(() => document.getElementById("sicard").hidden);
   assert.equal(await p.evaluate(() => document.body.classList.contains("signin")), false);
   assert.deepEqual(await shown(p), ["visible", "visible", "visible", "visible"], "the controls come back");
-  assert.equal(await p.locator("#greet").innerText(), "Ara\nHi Chris, you're in. What are we working on today?");
-  assert.deepEqual(await p.evaluate(() => window.__log.tts), ["Hi Chris, you're in. What are we working on today?"], "said once");
+  assert.equal(await p.locator("#greet").count(), 0, "nothing shown");
+  assert.deepEqual(await p.evaluate(() => window.__log.tts || []), [], "nothing said");
+  assert.doesNotMatch(await p.evaluate(() => document.body.innerText), /you're in|What are we working on/);
   await p.waitForFunction(() => window.__log.reports === 1);
   await p.evaluate(() => window.__emit("account", { signedIn: false }));
   await p.waitForSelector("#sicard:not([hidden])");
   assert.equal((await cardText(p)).step, "start", "signed out again: the card at its first step");
-  assert.equal(await p.locator("#greet").isVisible(), false);
+  assert.equal(await p.locator("#greet").count(), 0);
 });
 
 withPw("SG-10c Send a new code; Use another email; a pasted code; a code whose time ran out goes back to the email", async (b) => {

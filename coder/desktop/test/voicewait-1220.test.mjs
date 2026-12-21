@@ -1,5 +1,5 @@
 // VOICE MODE, TWO FIXES FROM A LIVE TEST (owner-approved, 2026-12-20).
-//   1. The voice's app question is asked in Go Farther's name: open_app2 for an app not on the Limited list said "Coder wants
+//   1. The voice's app question is asked in Go Farther's name: opening an app not on the Limited list said "Coder wants
 //      to use Calculator. Allow?". The voice is Go Farther's screen control, so it says "Go Farther wants to use Calculator.
 //      Allow?"; a chat's own question keeps "Coder wants…".
 //   2. The voice no longer hangs up while waiting on its own question: after a tool result with `ask` or `needs` (or a Coder
@@ -26,12 +26,13 @@ test("VW-1 the ask is in Go Farther's name for the voice, Coder's for a chat", (
     assert.match(C.decide({ settings: limited, app: { name: "Terminal" }, step: "type", who }).why, new RegExp("^" + name + " wants to type into Terminal\\."));
     assert.match(C.decide({ settings: limited, app: { name: "Terminal" }, who }).why, new RegExp("^" + name + " wants to use Terminal\\."));
   }
-  const allow = TT.VOICE_COMPUTER_DEFS.find((t) => t.name === "allow_app");
+  // (2026-12-20: the person's answer is answer_screen_task, screen-agent.js.)
+  const allow = require("../screen-agent.js").SCREEN_TOOL_DEFS.find((t) => t.name === "answer_screen_task");
   assert.match(allow.description, /Go Farther wants to use Excel\. Allow\?/);
   assert.doesNotMatch(allow.description, /Coder wants/);
 });
 
-test("VW-2 open_app2 by voice: the question says Go Farther wants to use the app", async () => {
+test("VW-2 opening an app for the voice (the screen Model's step, caller voice): the question says Go Farther wants to use the app", async () => {
   let front = { name: "Finder" };
   const native = {
     available: () => ({ ok: true }), frontApp: async () => front, appAt: async () => front,
@@ -42,11 +43,11 @@ test("VW-2 open_app2 by voice: the question says Go Farther wants to use the app
   let comp;
   try { comp = makeComputer({ native, settings: () => limited, isSelf: () => false, sleep: async () => {}, overlay: { show() {}, hide() {} } }); }
   catch (e) { assert.fail("makeComputer: " + e.message); }
-  const v = TT.makeVoiceComputer(comp);
-  const r = JSON.parse(await v("open_app2", { name: "Calculator" }));
+  // (2026-12-20: the voice has no open_app2; the screen Model opens apps as the caller "voice".)
+  const r = await comp.act("voice", "open_app", { name: "Calculator" });
   const ask = typeof r.ask === "string" ? r.ask : r.ask && r.ask.question;
   assert.equal(ask, "Go Farther wants to use Calculator. Allow?", JSON.stringify(r));
-  assert.ok(L.awaitsAnswer(r), "the voice now waits on that question");
+  assert.ok(L.awaitsAnswer({ ask }), "the voice now waits on that question");
 });
 
 test("VW-3 the waiting rules: ask / needs / a waiting step wait ANSWER_WAIT_MS; anything else QUIET_MS", () => {
@@ -60,7 +61,7 @@ test("VW-3 the waiting rules: ask / needs / a waiting step wait ANSWER_WAIT_MS; 
   assert.equal(L.awaitsAnswer(JSON.stringify({ ok: true })), false);
   assert.equal(L.awaitsAnswer("not json"), false);
   assert.equal(L.awaitsAnswer(null), false);
-  assert.deepEqual(L.ANSWER_TOOLS, ["allow_app", "answer_approval", "approve_plan"]);
+  assert.deepEqual(L.ANSWER_TOOLS, ["answer_screen_task", "answer_approval", "approve_plan"]);
   // The line itself, with a fake clock: the longer quiet keeps it up past QUIET_MS, then closes it.
   for (const [awaiting, closesAt] of [[true, L.ANSWER_WAIT_MS], [false, L.QUIET_MS]]) {
     const line = L.makeLine();
@@ -80,7 +81,7 @@ async function until(p, fn, arg, tries = 400) { for (let i = 0; i < tries; i++) 
 function fakes() {
   const log = { sent: [], closed: 0, tools: [], sources: 0 };
   window.__log = log;
-  window.__toolOut = { open_app2: JSON.stringify({ ok: false, ask: "Go Farther wants to use Calculator. Allow?", text: "Not done yet: Go Farther wants to use Calculator. Allow?" }) };
+  window.__toolOut = { do_on_screen: JSON.stringify({ ok: false, ask: "Go Farther wants to use Calculator. Allow?", text: "Not done yet: Go Farther wants to use Calculator. Allow?" }) };
   const noop = () => {};
   window.voiceApp = {
     state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: false }, tools: [], pick: { model: "grok", effort: "medium", mode: "manual" }, target: { chat: "c1", title: "Tabs test" } }),
@@ -141,7 +142,7 @@ test("VW-ov1 a pending ask keeps the line open past QUIET_MS, then closes after 
   try { b = await chromium.launch(); } catch (e) { return; } // (no browser on this machine)
   try {
     const p = await page(b);
-    await callTool(p, "open_app2");
+    await callTool(p, "do_on_screen");
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.awaiting), true, "the voice waits on its question");
     const n = await p.evaluate(() => window.__log.sent.length);
     await p.clock.runFor(L.QUIET_MS + 5_000);
@@ -178,7 +179,7 @@ test("VW-ov2 no pending ask: the line closes at QUIET_MS as before; the person s
     await p.evaluate(() => window.__ev({ type: "input_audio_buffer.speech_started" }));
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.awaiting), false, "the person spoke");
     // An ask, then the answer tool: the wait ends.
-    await callTool(p, "open_app2");
+    await callTool(p, "do_on_screen");
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.awaiting), true);
     await callTool(p, "allow_app");
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.awaiting), false, "allow_app answered it");

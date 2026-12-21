@@ -42,11 +42,11 @@ test("WN3 first install: no card, the version is saved", () => {
   assert.deepEqual(JSON.parse(readFileSync(f, "utf8")), { lastVersionSeen: "0.1.52" });
 });
 
-test("WN4 the version went up: the card once, saved as seen when shown; never again", () => {
+test("WN4 the version went up: pending (auto, the voice view opens it once) until shown (Got it); never again", () => {
   const f = dataFile(), dir = notesDir();
   writeFileSync(f, JSON.stringify({ lastVersionSeen: "0.1.51" }));
   const w = makeWhatsNew({ file: f, version: "0.1.52", dir });
-  assert.deepEqual(w.pending(), { version: "0.1.52", fixed: ["Faster answers", "Commands ask"], new: ["This card"] });
+  assert.deepEqual(w.pending(), { version: "0.1.52", fixed: ["Faster answers", "Commands ask"], new: ["This card"], auto: true });
   assert.equal(JSON.parse(readFileSync(f, "utf8")).lastVersionSeen, "0.1.51", "not saved until it is shown");
   w.shown();
   assert.equal(JSON.parse(readFileSync(f, "utf8")).lastVersionSeen, "0.1.52");
@@ -114,8 +114,8 @@ test("WN9 the build bundles the notes, the repository's notes are well formed, a
   const n52 = loadNotes(NOTES_DIR).find((x) => x.version === "0.1.65");
   assert.ok(n52.fixed.length + n52.new.length >= 1 && n52.fixed.length + n52.new.length <= 6);
   for (const t of [...n52.fixed, ...n52.new]) assert.doesNotMatch(t, /Claude|Anthropic|\p{Extended_Pictographic}/u);
-  const pre = read("preload.js");
-  assert.match(pre, /whatsNew: \{\n\s+pending: \(\) => ipcRenderer\.invoke\("news:pending"\),\n\s+shown: \(\) => ipcRenderer\.invoke\("news:shown"\),\n\s+all: \(\) => ipcRenderer\.invoke\("news:all"\),/);
-  const main = read("main.js");
-  for (const c of ["pending", "shown", "all"]) assert.match(main, new RegExp('ipcMain\\.handle\\("news:' + c + '", allowed\\('));
+  // (Since 2026-12-20 the page gets nothing of them, no /changelog: What's new and All updates are the voice view's,
+  //  whatsnew-voice-1220.test.mjs.)
+  assert.doesNotMatch(read("preload.js"), /whatsNew|news:all/);
+  assert.doesNotMatch(read("main.js"), /"news:all"/);
 });

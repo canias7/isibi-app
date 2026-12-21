@@ -17,7 +17,7 @@ test("SC1 the instructions get the Screen control line only while it is on", () 
   assert.equal(L.screenInstructions("base", false), "base");
   const on = L.screenInstructions("base", true);
   assert.ok(on.startsWith("base\n\n"));
-  assert.match(on, /SCREEN CONTROL IS ON/); assert.match(on, /not send_to_chat/); assert.match(on, /type2/);
+  assert.match(on, /SCREEN CONTROL IS ON/); assert.match(on, /not send_to_chat/); assert.match(on, /do_on_screen/);
 });
 
 test("SC2 the overlay: every instructions it sends carries the line while on; a press sends the change at once; off at each opening", () => {
@@ -58,7 +58,7 @@ test("SC3 the Screen control switch, the first tab of its panel in the menu on t
     assert.match(await sw.getAttribute("class"), /\bdis\b/, "App access None: no screen tools");
     await sw.click();
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.screen), false, "can't be turned on");
-    await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "send_to_chat" }, { name: "type2" }], pick, screen: false, pin: "screen" }), pick);
+    await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "send_to_chat" }, { name: "stop_screen_task" }], pick, screen: false, pin: "screen" }), pick);
     assert.equal(await p.locator(".rp[data-panel=screen] [data-screen] .sw").getAttribute("aria-checked"), "false");
     await p.click(".rp[data-panel=screen] [data-screen]");
     assert.equal(await p.evaluate(() => window.VoiceOverlay.S.screen), true);

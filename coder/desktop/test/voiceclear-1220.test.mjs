@@ -1,6 +1,6 @@
 // Two owner-approved fixes in the voice view (2026-12-20, found live at 1440x900):
 // 1. The transcript went under Coder's window (a separate window above the voice view, bottom right), cutting off the person's
-//    lines. While Coder's window shows, the transcript (and the greeting, "Talking in", its menu and the needs-you line) keep
+//    lines. While Coder's window shows, the transcript (and "Talking in", its menu and the needs-you line) keep
 //    clear of it; Coder hidden (–) or off (✕): the full width again. The main process tells the view on show, hide, move,
 //    resize, minimize and restore.
 // 2. The bottom buttons' black native name labels: no element in the voice view has a title; Transcript and the microphone
@@ -78,7 +78,7 @@ async function open(b, w, h) {
   await p.addInitScript(fakes);
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await p.waitForFunction(() => !!window.VoiceOverlay);
-  await p.evaluate(([pick, history]) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, history, target: { chat: "", title: "" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 } }), [PICK, HISTORY]);
+  await p.evaluate(([pick, history]) => window.VoiceOverlay.show({ tools: [{ name: "stop_screen_task" }], pick, history, target: { chat: "", title: "" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 } }), [PICK, HISTORY]);
   await p.click("[data-transcript]");
   await p.mouse.move(w / 2, 10);
   return p;
@@ -113,7 +113,7 @@ for (const [w, h] of [[1440, 900], [1280, 720]]) {
     assert.ok(tx.w >= CW.CLEAR_MIN_W && tx.x >= CW.CLEAR_EDGE - 1, "still readable, past the menu");
     for (const l of await lines(p)) assert.ok(!overlaps(l, cb), "no line under Coder's window");
     // The other things in the middle: none under Coder's window.
-    for (const sel of ["#cp", "#al", "#cm", "#greet"]) { const r = await box(p, sel); if (r) assert.ok(!overlaps(r, cb), sel); }
+    for (const sel of ["#cp", "#al", "#cm"]) { const r = await box(p, sel); if (r) assert.ok(!overlaps(r, cb), sel); }
     if (SHOTS) {
       // (Coder's real window is another window: a stand-in where it sits, for the picture only.)
       mkdirSync(SHOTS, { recursive: true });

@@ -27,7 +27,7 @@ const fakes = ([ICONS, LIM, NEV, ALL, platform]) => {
   let helper = { model: "grok-4.7", effort: "medium", models: [{ id: "grok-4.7", name: "Grok 4.7", efforts: [{ id: "low", name: "Low" }, { id: "medium", name: "Medium" }, { id: "high", name: "High" }, { id: "xhigh", name: "Extra high" }] }] };
   let prof = { name: "chris", email: "chris@example.com", photo: "", plan: "Free while testing", letter: "C" };
   window.voiceApp = {
-    state: async () => ({ tools: cc.mode === "none" ? [] : [{ name: "type2" }] }), set: async () => ({}), setPick: async () => ({}), interactive: noop, token: async () => null, tool: async () => "{}", tts: async () => null, sample: async () => null,
+    state: async () => ({ tools: cc.mode === "none" ? [] : [{ name: "stop_screen_task" }] }), set: async () => ({}), setPick: async () => ({}), interactive: noop, token: async () => null, tool: async () => "{}", tts: async () => null, sample: async () => null,
     history: async () => [], saveHistory: async () => true, reports: async () => [], onOpen: noop, onClosing: noop, onPick: noop, onReport: noop, onSettings: noop, onTarget: noop, onAlert: noop, chats: async () => ({ chats: [] }), switchTo: async () => ({}),
     computerSettings: async () => cc,
     computerSave: async (o) => { window.__log.push(["save", JSON.parse(JSON.stringify(o))]); cc = { ...cc, ...o }; return cc; },
@@ -55,7 +55,7 @@ async function open(b, { platform = "darwin", patch = {} } = {}) {
   p.errors = errors;
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await p.waitForFunction(() => !!window.VoiceOverlay);
-  await p.evaluate(([pick, patch]) => { localStorage.clear(); window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, target: { chat: "c1", title: "Tabs test" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1.5, volume: 80 }, mic: "allowed", ...patch }); }, [PICK, patch]);
+  await p.evaluate(([pick, patch]) => { localStorage.clear(); window.VoiceOverlay.show({ tools: [{ name: "stop_screen_task" }], pick, target: { chat: "c1", title: "Tabs test" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1.5, volume: 80 }, mic: "allowed", ...patch }); }, [PICK, patch]);
   await p.waitForTimeout(150);
   return p;
 }
@@ -73,9 +73,9 @@ const withPw = (name, fn) => test(name, { skip: !pw && "playwright not installed
 withPw("VP3-1 the menu: the eye, a line, Voice, Screen control, the update icon when there is one, a line, Profile (the picture, or the first letter on a light circle)", async (b) => {
   const p = await open(b);
   const items = () => p.evaluate(() => [...document.querySelectorAll("#rail .rc > *")].map((e) => (e.classList.contains("sep") ? "|" : e.dataset.rail)));
-  assert.deepEqual(await items(), ["eye", "|", "voice", "screen", "|", "profile"]);
+  assert.deepEqual(await items(), ["eye", "|", "voice", "screen", "|", "settings", "profile"]);
   await p.evaluate(() => { window.VoiceOverlay.S.update = { state: "available", version: "0.1.99" }; window.VoiceOverlay.show({}); });
-  assert.deepEqual(await items(), ["eye", "|", "voice", "screen", "update", "|", "profile"]);
+  assert.deepEqual(await items(), ["eye", "|", "voice", "screen", "update", "|", "settings", "profile"]);
   assert.equal(await p.locator("[data-rail=profile]").getAttribute("aria-label"), "Profile");
   assert.equal((await p.locator("[data-rail=profile] .av").innerText()).trim(), "C", "the first letter");
   const bg = await p.locator("[data-rail=profile] .av").evaluate((e) => getComputedStyle(e).backgroundColor);
@@ -353,7 +353,7 @@ withPw("VP3-11 near the right edge the columns and boxes open to the left; near 
   const q = await open(b);
   await q.evaluate(() => { localStorage.setItem("gf-voice-eye", JSON.stringify({ x: 1220, y: 640 })); });
   await q.reload(); await q.waitForFunction(() => !!window.VoiceOverlay);
-  await q.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, mic: "allowed" }), PICK);
+  await q.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "stop_screen_task" }], pick, mic: "allowed" }), PICK);
   await q.click("[data-rail=screen]");
   await q.hover('.rp [data-sub="access"]'); await q.hover('.rp [data-sub2="limited"]');
   await q.click('.rp[data-panel="limited"] [data-addapp]');
@@ -452,7 +452,7 @@ test("VP3-14 the profile with the app's own sign-in: read (with the photo), the 
 
 test("VP3-15 the panels' code: Esc closes every level; a redraw keeps a row's scroll and the field being typed in; the wheel is taken over an app row only", () => {
   const ov = src("voice-overlay.js"), vp = src("voice-panels.js");
-  assert.match(ov, /const RAIL_PANELS = new Set\(\["voice", "screen", "update", "profile"\]\);/);
+  assert.match(ov, /const RAIL_PANELS = new Set\(\["voice", "screen", "update", "settings", "profile"\]\);/);
   assert.match(ov, /S\.sub = ""; Panels\.closed\(\); drawControls\(\); \} return; \}/);
   assert.match(ov, /for \(const el of \$\("rail"\)\.querySelectorAll\("\[data-keep\]"\)\) kept\[el\.dataset\.keep\] = \[el\.scrollLeft, el\.scrollTop\];/);
   assert.match(ov, /document\.addEventListener\("wheel", \(e\) => \{ Panels\.wheel\(e\); \}, \{ passive: false \}\);/);

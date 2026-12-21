@@ -132,8 +132,9 @@ test("VF1-5 no voice key: no file, no Double Shift, Esc doesn't close the voice,
 
 test("VF1-6 the voice while Coder is off: what needs Coder says so; open_coder opens it", async () => {
   let off = true, opened = 0, asked = 0;
-  const t = VT.makeVoiceTools({ page: async () => { asked++; return { ok: true }; }, looks: {}, target: () => "c1", coderOff: () => off, app: async (n) => (n === "open_coder" ? (opened++, { ok: true }) : null) });
-  for (const n of ["list_chats", "send_to_chat", "read_chat2", "start_chat", "switch_chat", "change_settings", "open_chat"]) {
+  const pageOps = [];
+  const t = VT.makeVoiceTools({ page: async (op, a) => { asked++; pageOps.push([op, a]); return { ok: true }; }, target: () => "c1", coderOff: () => off, app: async (n) => (n === "open_coder" ? (opened++, { ok: true }) : null) });
+  for (const n of ["list_chats", "send_to_chat", "read_chat2", "start_chat", "switch_chat", "change_settings"]) {
     const r = JSON.parse(await t.run(n, "{}"));
     assert.equal(r.error, "Coder is off. Ask the person if they want it opened.", n);
   }
@@ -142,6 +143,11 @@ test("VF1-6 the voice while Coder is off: what needs Coder says so; open_coder o
   assert.equal(opened, 1);
   off = false;
   assert.deepEqual(JSON.parse(await t.run("list_chats", "{}")), { ok: true });
+  // (2026-12-20: open_coder is also the old open_chat: Coder open and a chat picked, the page shows that chat.)
+  assert.deepEqual(JSON.parse(await t.run("open_coder", "{}")), { ok: true });
+  assert.deepEqual(pageOps.at(-1), ["open", { chat: "c1" }]);
+  assert.equal(opened, 1, "the app's open is for Coder off or New chat");
+  assert.match(JSON.parse(await t.run("open_chat", "{}")).error, /no tool named open_chat/);
   assert.equal(VT.CODER_OFF, CW.CODER_OFF);
   const def = VT.TOOL_DEFS.find((d) => d.name === "open_coder");
   assert.match(def.description, /only once the person said yes/);
@@ -158,7 +164,7 @@ test("VF1-7 updates are Go Farther's: the page gets no update bridge (its item s
   assert.doesNotMatch(pre, /update: \{/);
   assert.match(vpre, /updateInstall: \(\) => ipcRenderer\.invoke\("voice:updateInstall"\)/);
   assert.match(vpre, /onUpdate: on\("voice:update"\)/);
-  assert.match(main, /coder: coderView\(\), update: updateStatus\(\), account: account\(\)\.view\(\) \};/);
+  assert.match(main, /coder: coderView\(\), update: updateStatus\(\), news: whatsNew\(\)\.pending\(\), account: account\(\)\.view\(\) \};/);
   // The page's item draws nothing with no bridge.
   const box = { hidden: false, innerHTML: "x", addEventListener() {} };
   const g = { document: { readyState: "complete", getElementById: () => null }, window: {} };
@@ -204,10 +210,10 @@ const railIds = (p) => p.evaluate(() => [...document.querySelectorAll("#rail .rc
 withPw("VF1-8a the update icon only while there is an update; its panel per state; Download, then Restart to update", async (b) => {
   const p = await open(b);
   // (changed 2026-12-19, stage 3: Screen control is always in the menu, Profile at its end.)
-  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "profile"], "no update: no icon");
+  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "settings", "profile"], "no update: no icon");
   for (const [st, words] of [["available", "Download"], ["downloading", "Downloading\u2026 45%"], ["ready", "Restart to update"]]) {
     await p.evaluate((st) => window.__emit("update", { state: st, version: "0.1.99", percent: 45, manual: false }), st);
-    assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "update", "profile"], st);
+    assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "update", "settings", "profile"], st);
     await p.hover("[data-rail=update]");
     await p.waitForTimeout(50);
     assert.equal(await p.locator(".rp[data-panel=update] .uh").innerText(), "Go Farther 0.1.99 is ready", st);
@@ -226,7 +232,7 @@ withPw("VF1-8a the update icon only while there is an update; its panel per stat
   assert.equal(await p.evaluate(() => window.__log.install), 1);
   assert.equal((await p.locator(".rp[data-panel=update] .ub").innerText()).trim(), "Downloading\u2026 0%", "the answer shows at once");
   await p.evaluate(() => window.__emit("update", { state: "none" }));
-  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "profile"], "gone again");
+  assert.deepEqual(await railIds(p), ["eye", "voice", "screen", "settings", "profile"], "gone again");
   assert.equal(await p.locator(".rp[data-panel=update]").count(), 0);
 });
 

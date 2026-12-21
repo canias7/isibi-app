@@ -45,13 +45,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   },
   // (UPDATES moved to the voice view's menu, owner 2026-12-19: they belong to Go Farther, not Coder. With no `update` here the
   //  page's own update item, update-item.js, stays hidden in the app.)
-  // WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): pending() is { version, fixed, new } once after the app's version
-  // went up (else null); shown() saves it as seen; all() is { version, versions: [{ version, fixed, new }] }, newest first.
-  whatsNew: {
-    pending: () => ipcRenderer.invoke("news:pending"),
-    shown: () => ipcRenderer.invoke("news:shown"),
-    all: () => ipcRenderer.invoke("news:all"),
-  },
+  // (WHAT'S NEW AND ALL UPDATES live only in the voice view since 2026-12-20, owner: "the release notes gotta go in the control
+  //  center not coder"; the page gets nothing of them: no /changelog.)
   // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER moved to the voice view, 2026-12-20: voice-preload.js wipe.)
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
   // REMOTE CONTROL (2026-12-10; remote.js): connect a local chat, the settings, and the relay's one call (outbound only).
@@ -195,6 +190,10 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     reply: (id, value) => ipcRenderer.invoke("voice:reply", { id: String(id || ""), value: JSON.parse(JSON.stringify(value === undefined ? null : value)) }),
     event: (o) => ipcRenderer.invoke("voice:event", JSON.parse(JSON.stringify(o || {}))),
     onCmd: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, c) => fn(JSON.parse(JSON.stringify(c))); ipcRenderer.on("voice:cmd", h); return () => ipcRenderer.removeListener("voice:cmd", h); },
+    // (THE THEME AND THE DICTATION LANGUAGE, chosen in the voice view's Settings since 2026-12-20 (look.js): what was chosen
+    //  there, { theme?, language? }, and each change as it is made.)
+    look: () => ipcRenderer.invoke("voice:pageLook"),
+    onLook: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, v) => fn(JSON.parse(JSON.stringify(v || {}))); ipcRenderer.on("voice:look", h); return () => ipcRenderer.removeListener("voice:look", h); },
   },
   // COMPUTER CONTROL (2026-12-17; computer.js): Settings, General's section (None, Limited, Full, the apps and the blocked
   // apps, kept with the account and handed to the app, which enforces it), and the Mac's two permissions.

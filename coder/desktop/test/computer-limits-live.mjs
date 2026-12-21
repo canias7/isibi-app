@@ -368,7 +368,7 @@ function runInElectron() {
         const tools = [["look", {}], ["list_elements", {}], ["click", { x: 5, y: 5 }], ["double_click", { x: 5, y: 5 }], ["right_click", { x: 5, y: 5 }], ["type", { text: "x" }], ["key", { keys: "Return" }], ["scroll", { direction: "down" }], ["drag", { x: 1, y: 1, to_x: 9, to_y: 9 }], ["open_app", { name: "Calculator" }], ["show_on_screen", { x: 5, y: 5 }]];
         const out = [];
         for (const [n, a] of tools) out.push([n, await call("none", n, a)]);
-        check("None: all 11 tools are refused with \"Computer control is off\"", out.every(([, r]) => r.failed && /Computer control is off/.test(r.text)), out.filter(([, r]) => !/Computer control is off/.test(r.text)).map(([n, r]) => n + ": " + r.text).join(" | "));
+        check("None: all 11 tools are refused with \"App access is set to None\"", out.every(([, r]) => r.failed && /App access is set to None/.test(r.text)), out.filter(([, r]) => !/App access is set to None/.test(r.text)).map(([n, r]) => n + ": " + r.text).join(" | "));
         check("None: the helper did nothing and nothing holds the computer", did.length === before && !comp.holder(), "steps " + (did.length - before));
         check("None: nothing was asked", asked.length === 0, JSON.stringify(asked));
       }
@@ -1021,7 +1021,7 @@ function runInElectron() {
         setMode("none");
         if (comp.holder()) comp.stop(); // (main.js computer:save does this when the mode becomes none)
         const r = await act("look", {});
-        check("switched to None while working: the next step is refused", !r.ok && /off|stopped/.test(r.error), r.error || r.text);
+        check("switched to None while working: the next step is refused", !r.ok && /off|stopped|App access is set to None/.test(r.error), r.error || r.text);
         comp.endTurn("lim");
       }
       check("no pause nobody asked for: the app's own pointer moves were never taken for the person's", unexpectedPauses.length === 0, JSON.stringify(unexpectedPauses));

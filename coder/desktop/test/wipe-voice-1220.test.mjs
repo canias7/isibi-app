@@ -77,7 +77,7 @@ const fakes = () => {
   window.__log = [];
   window.__fail = false;
   window.voiceApp = {
-    state: async () => ({ tools: [{ name: "type2" }] }), set: async () => ({}), setPick: async () => ({}), interactive: noop, token: async () => null, tool: async () => "{}", tts: async () => null, sample: async () => null,
+    state: async () => ({ tools: [{ name: "stop_screen_task" }] }), set: async () => ({}), setPick: async () => ({}), interactive: noop, token: async () => null, tool: async () => "{}", tts: async () => null, sample: async () => null,
     history: async () => [], saveHistory: async () => true, reports: async () => [], onOpen: noop, onClosing: noop, onPick: noop, onReport: noop, onSettings: noop, onTarget: noop, onAlert: noop, chats: async () => ({ chats: [] }), switchTo: async () => ({}),
     computerSettings: async () => ({ mode: "limited", apps: [], blocked: [], platform: "darwin", access: true, screen: "granted" }), computerSave: async (o) => o, computerApps: async () => ({ apps: [] }), computerIcon: async () => ({ icon: "" }),
     screenHelper: async () => ({ model: "grok-4.7", effort: "medium", models: [] }), setScreenHelper: async (o) => o,
@@ -96,7 +96,7 @@ async function open(b, size = { width: 1280, height: 800 }) {
   p.errors = errors;
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await p.waitForFunction(() => !!window.VoiceOverlay);
-  await p.evaluate(() => { localStorage.clear(); window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick: { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium"] }] }, target: { chat: "c1", title: "T" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 }, mic: "allowed", account: { signedIn: true } }); });
+  await p.evaluate(() => { localStorage.clear(); window.VoiceOverlay.show({ tools: [{ name: "stop_screen_task" }], pick: { model: "grok", effort: "medium", mode: "auto", models: [{ id: "grok", name: "Grok 4.7", efforts: ["low", "medium"] }] }, target: { chat: "c1", title: "T" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 }, mic: "allowed", account: { signedIn: true } }); });
   await p.waitForTimeout(150);
   await p.click("[data-rail=profile]");
   await p.waitForTimeout(150);

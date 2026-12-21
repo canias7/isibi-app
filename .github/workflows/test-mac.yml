@@ -4,7 +4,7 @@
 # "Computer control on a real Windows screen" job.
 #
 # It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
-# It deploys nothing, changes nothing outside the runner and makes no AI call.
+# It deploys nothing and changes nothing outside the runner. Only the suite "screen-ai" makes AI calls (paid, real Grok; 2026-12-20).
 #
 # Steps: the macOS version, the screen's size and scale (Retina or not); the permissions (Accessibility, Screen Recording,
 # Automation) for the processes involved, and an attempt to grant them in the runner's own TCC databases (GitHub's Mac images
@@ -22,11 +22,11 @@ on:
         required: true
         default: "main"
       suite:
-        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, or rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs)"
+        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), or screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs; PAID, the owner's approval each time)"
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules]
+        options: [basic, limits, both, rules, screen-ai]
 
 permissions:
   contents: read
@@ -41,11 +41,10 @@ jobs:
       matrix:
         # (macos-14 is retired on GitHub: "not supported", 2026-12-18.)
         # tcc: "granted" adds our rows to the TCC databases; "as-the-image-comes" leaves the image's own (to see if they suffice).
-        os: [macos-latest, macos-15]
+        # (screen-ai makes paid model calls, so it runs on one Mac only, 2026-12-20.)
+        os: ${{ fromJSON(inputs.suite == 'screen-ai' && '["macos-latest"]' || '["macos-latest","macos-15"]') }}
         tcc: [granted]
-        include:
-          - os: macos-15
-            tcc: as-the-image-comes
+        include: ${{ fromJSON(inputs.suite == 'screen-ai' && '[]' || '[{"os":"macos-15","tcc":"as-the-image-comes"}]') }}
     defaults:
       run:
         shell: bash
@@ -140,6 +139,14 @@ jobs:
         env:
           CCRULES_OUT: ${{ runner.temp }}/maccc/rules
         run: node test/computer-rules-live.mjs
+      # (THE SCREEN MODEL ON REAL GROK CALLS, 2026-12-20: the voice's do_on_screen hand-off end to end, test/screen-ai-live.mjs.
+      #  Paid: a few small tasks. The key goes in as an environment variable only; nothing prints it.)
+      - name: The voice's screen Model on this Mac (real Grok calls)
+        if: ${{ !cancelled() && inputs.suite == 'screen-ai' }}
+        env:
+          SCREENAI_OUT: ${{ runner.temp }}/maccc/screen-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/screen-ai-live.mjs
       - name: The page's card and settings (screenshots)
         if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
         continue-on-error: true

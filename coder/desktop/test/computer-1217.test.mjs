@@ -287,41 +287,48 @@ test("CU-native1 Mac and Windows have a helper; other systems say so; the script
 });
 
 // ── THE VOICE ──
-// (Changed 2026-12-19: only the voice uses the screen. The chats' copies are gone from container/, so their names are free there.)
-test("CU-voice1 the voice's copies follow the naming rule: the steps' names with a 2, plus allow_app and resume_computer", () => {
+// (Changed 2026-12-19: only the voice uses the screen. The chats' copies are gone from container/, so their names are free there.
+//  Changed 2026-12-20: the voice is the middleman; the screen Model does the steps, and the voice keeps only the person's
+//  answers for it: allow_app and resume_computer.)
+test("CU-voice1 the person's two answers for computer control (allow_app, resume_computer) are computer-tools.js's ops, reached through answer_screen_task; no steps", () => {
   const chat = C.CHAT_TOOL_NAMES;
-  assert.deepEqual(TT.VOICE_COMPUTER_NAMES, [...chat.map((n) => n + "2"), "allow_app", "resume_computer"]);
+  // (2026-12-20: no longer the voice's tools; answer_screen_task calls them, screen-agent.js.)
+  assert.deepEqual(TT.VOICE_COMPUTER_OPS, ["allow_app", "resume_computer"]);
+  assert.equal(TT.VOICE_COMPUTER_DEFS, undefined);
   // Never the name of one of Coder's own tools (container/*.mjs), nor of the voice's other tools.
   const dir = new URL("../../container/", import.meta.url), coder = new Set();
   for (const f of readdirSync(dir)) if (/\.mjs$/.test(f)) for (const m of readFileSync(new URL(f, dir), "utf8").matchAll(/\bname:\s*["']([A-Za-z_][A-Za-z0-9_]*)["']|fn\(\s*"([a-z_0-9]+)"/g)) coder.add(m[1] || m[2]);
   for (const n of chat) assert.ok(!coder.has(n), "Coder's chats no longer have " + n);
-  for (const n of TT.VOICE_COMPUTER_NAMES) { assert.ok(!coder.has(n), n + " clashes"); assert.ok(!VT.toolNames().includes(n), n); }
-  for (const t of TT.VOICE_COMPUTER_DEFS) { assert.equal(t.type, "function"); assert.equal(t.parameters.type, "object"); }
-  assert.equal(TT.VOICE_PICTURES, false, "no pictures to the voice model until checked");
+  for (const n of TT.VOICE_COMPUTER_OPS) { assert.ok(!coder.has(n), n + " clashes"); assert.ok(!VT.voiceToolNames().includes(n), n); }
+  for (const n of chat) assert.ok(!VT.voiceToolNames().includes(n + "2"), n + "2 is not the voice's");
 });
-test("CU-voice2 the voice asks out loud, then allow_app; resume_computer; off means no step", async () => {
+test("CU-voice2 the screen Model's question is asked out loud, then the allow answer; the resume answer; a step name is no tool", async () => {
   const { comp, did } = rig({ front: { name: "Microsoft Excel" } });
   const v0 = TT.makeVoiceComputer(comp);
   // (2026-12-19: the person's answer counts when they spoke after the question: the overlay's heardAt, handed in by main.js.)
   const v = async (n, a) => { await new Promise((r) => setTimeout(r, 2)); return v0(n, a, { personSpokeAt: Date.now() }); };
-  const a = JSON.parse(await v("type2", { text: "hi" }));
-  assert.equal(a.ask, "Go Farther wants to use Microsoft Excel. Allow?");
+  const a = await comp.act("voice", "type", { text: "hi" });
+  assert.equal(a.ask.question, "Go Farther wants to use Microsoft Excel. Allow?");
+  v0.expectAllow(a.ask.app, { then: "continue_screen_task" });
   assert.match(JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "deny" })).note, /won't use/);
   // (A deny answers that question: it is asked again before an allow counts. Audit 2026-12-18.)
-  assert.equal(JSON.parse(await v("type2", { text: "hi" })).ask, "Go Farther wants to use Microsoft Excel. Allow?");
+  assert.match(JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "once" })).error, /No app is waiting/);
+  v0.expectAllow("Microsoft Excel", { then: "continue_screen_task" });
   JSON.parse(await v("allow_app", { app: "Microsoft Excel", answer: "once" }));
-  assert.equal(JSON.parse(await v("type2", { text: "hi" })).ok, true);
+  assert.equal((await comp.act("voice", "type", { text: "hi" })).ok, true);
   assert.deepEqual(did.at(-1), ["type", "hi"]);
-  // (2026-12-20: the step ended, so the voice let go of the computer: no "using your computer" tag between steps.)
-  assert.equal(comp.holder(), null);
-  assert.equal(JSON.parse(await v("resume_computer", {})).ok, true, "nothing paused: carry on (2026-12-18, the owner's Mac: a failure made the voice give up)");
-  // Through voice-tools.js: with no computer given, the tools say it is off.
+  assert.equal(JSON.parse(await v("resume_computer", {})).ok, true, "nothing paused: an ok (2026-12-18, the owner's Mac: a failure made the voice give up)");
+  assert.match(JSON.parse(await v("click2", { x: 1, y: 1 })).error, /no tool named click2/);
+  // Through voice-tools.js (2026-12-20): the old answer names are no tools; answer_screen_task goes to the screen helper.
   const t = VT.makeVoiceTools({});
-  assert.match(String(await t.run("click2", { x: 1, y: 1 })), /App access is set to None/);
+  for (const n of ["allow_app", "resume_computer", "continue_screen_task"]) assert.match(String(await t.run(n, { app: "x", answer: "once" })), /no tool named/, n);
+  assert.match(String(await t.run("answer_screen_task", { allow: "once" })), /App access is set to None/);
+  assert.match(String(await t.run("click2", { x: 1, y: 1 })), /no tool named click2/);
   let got = null;
-  const t2 = VT.makeVoiceTools({ computer: async (n, x) => { got = [n, x]; return "{\"ok\":true}"; } });
-  assert.equal(await t2.run("look2", {}), "{\"ok\":true}");
-  assert.deepEqual(got, ["look2", {}]);
+  const t2 = VT.makeVoiceTools({ screen: async (n, x) => { got = [n, x]; return "{\"ok\":true}"; } });
+  assert.equal(await t2.run("answer_screen_task", {}), "{\"ok\":true}");
+  assert.deepEqual(got, ["answer_screen_task", {}]);
+  assert.match(String(await t2.run("look2", {})), /no tool named look2/);
 });
 
 // ── THE KEY WATCHER, SHARED ──

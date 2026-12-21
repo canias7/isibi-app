@@ -63,7 +63,7 @@ test("VCP3 the page: the voice's ops on the picked chat with its own settings; h
   assert.match(js, /\.\.\.\(o\.mode \? \{ mode: o\.mode \} : \{\}\), \.\.\.\(o\.voice === true \? \{ voice: true \} : \{\}\), (?:\.\.\.\(o\.skipAsks === true \? \{ skipAsks: true \} : \{\}\), )?messages: msgs,/);
   assert.match(js, /opts && opts\.voicePick && typeof opts\.voicePick === 'object' \? \{ model: String\(opts\.voicePick\.model/);
   // The sidebar's line stays; no Voice chat item: one an earlier build saved is not shown.
-  assert.match(js, /VM\.voiceChat && x\.id === VM\.voiceChat \? '<small class="gf-item-voice">Voice chat in progress<\/small>'/);
+  assert.match(js, /VM\.voiceChat && x\.id === VM\.voiceChat \? ' <small class="gf-item-voice">Voice chat in progress<\/small>'/);
   assert.match(js, /else if \(e\.type === 'voicechat'\) \{ \/\* not shown \*\/ \}/);
   assert.doesNotMatch(js, /voiceChatHTML|cd-voicechat|cd-vc-line/);
   assert.doesNotMatch(read("public/coder.css") + read("public/coder-dark.css"), /cd-voicechat|cd-vc-line/);

@@ -114,7 +114,8 @@ test("TW-2 in a browser: the two-factor step after the email code; a wrong code;
     assert.match(verify.trust.key, /^[A-Za-z0-9_-]{80,}$/, "only the public key is sent");
     assert.equal(await p.evaluate(() => window.Auth.isSignedIn()), true);
     // Signed out, then in again in this browser: no code (its own key signs the new session).
-    await p.evaluate(() => window.Auth.signOut());
+    // (Sign-out may reload the page itself: that ends evaluate's page, which is fine here. It failed CI now and then.)
+    await p.evaluate(() => window.Auth.signOut()).catch((e) => { if (!/context was destroyed|navigation/i.test(String(e && e.message))) throw e; });
     await p.goto("https://gofarther.test/");
     await emailCode(p);
     await p.waitForFunction(() => !document.getElementById("gfShell").hidden);

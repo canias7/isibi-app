@@ -37,13 +37,15 @@ test("VO-chat1 a chat's step, answer, watch or resume is refused: \"Screen contr
   assert.equal(fn({ chat: "c1", op: "endTurn" }), true); assert.equal(fn({ chat: "c1", op: "forget" }), true); assert.equal(fn({ chat: "c1", op: "unwatch" }), true);
   assert.deepEqual(did, [["endTurn", "c1"], ["forget", "c1"]]);
 });
-test("VO-chat2 the voice's own computer is wired as before; the voice is told the chats can't use the screen", () => {
+test("VO-chat2 the voice's answers for the screen are wired as before; screen work goes to the screen Model, never to Coder's chats", () => {
   const main = read("main.js");
-  assert.match(main, /computer: \(name, args\) => voiceComputer\(\)\(name, args, \{ personSpokeAt: voiceHeardAt \}\)/);
-  assert.match(main, /const voiceComputer = \(\) => voiceComp \|\| \(voiceComp = makeVoiceComputer\(comp\(\), \{ helperRunning: screenRunning \}\)\);/);
-  const t = VL.instructions ? VL.instructions({}) : "";
-  const all = typeof t === "string" && t ? t : read("voice-logic.js");
-  assert.match(all, /Coder's chats can't use the screen/);
+  // (2026-12-20: the person's answers are answer_screen_task, a screen tool: the screen helper gets the proof and calls the voice's computer answers.)
+  assert.match(main, /screen: \(name, args\) => screenAgent\(\)\.tool\(name, args, \{ personSpokeAt: voiceHeardAt \}\)/);
+  assert.match(main, /voice: voiceComputer\(\),/);
+  // (2026-12-20: the voice has no steps of its own, so nothing for it to let go of while the screen Model runs.)
+  assert.match(main, /const voiceComputer = \(\) => voiceComp \|\| \(voiceComp = makeVoiceComputer\(comp\(\)\)\);/);
+  assert.match(VL.INSTRUCTIONS, /Anything on the screen or in an app \(open it, click, type, read what it shows\) goes to do_on_screen/);
+  assert.match(VL.INSTRUCTIONS, /never ask Coder, a command or open_coder to open or use an app/);
   assert.doesNotMatch(read("voice-logic.js"), /hand work to the chat first; use them for an app/);
 });
 

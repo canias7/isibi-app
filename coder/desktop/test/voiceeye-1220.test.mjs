@@ -94,7 +94,7 @@ async function open(b, w, h, eye) {
   if (eye) await p.addInitScript((e) => localStorage.setItem("gf-voice-eye", JSON.stringify(e)), eye);
   await p.goto(pathToFileURL(join(here, "..", "voice.html")).href);
   await p.waitForFunction(() => !!window.VoiceOverlay);
-  await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "type2" }], pick, history: [], target: { chat: "", title: "" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 } }), PICK);
+  await p.evaluate((pick) => window.VoiceOverlay.show({ tools: [{ name: "stop_screen_task" }], pick, history: [], target: { chat: "", title: "" }, settings: { voice: "ara", voiceModel: "grok-voice-3.0", speed: 1, volume: 80 } }), PICK);
   await p.waitForTimeout(450); // (the slide-in)
   return p;
 }
