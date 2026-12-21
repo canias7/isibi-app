@@ -58,7 +58,22 @@ export async function artifactCommentsCall(c, h) {
   if (typeof deps.envApi !== "function") return done(1, "error: Coder's server could not be reached");
   let r;
   const sent = { action: "artifact_comments", op: args.action, ...(pageRefOf(args.url) || {}), ...(args.thread ? { thread: args.thread } : {}), ...(args.text !== undefined ? { text: typeof h.scrub === "function" ? h.scrub(String(args.text)) : String(args.text) } : {}), ...(args.resolved === true ? { resolved: true } : {}), ...(args.acknowledge_duplicate === true ? { acknowledge_duplicate: true } : {}) };
-  try { r = (await deps.envApi(sent)) || {}; }
+  // (THE PERMISSIONS PAGE'S PAGE COMMENTS ROW ON ASK, 2026-12-21, PG7/PG8: the chat's loop shows no "Use Page comments" card
+  // for it (c.rowAsk, coder-agent.mjs); a reply, resolve or reopen asks on this one card instead, and reading comments or
+  // watching a page asks nothing, as Claude Code doesn't ask to read your own artifact. A yes here also covers a reply on a
+  // public page, so one call never shows two cards.)
+  let rowYes = false;
+  if (c.rowAsk === true && ["reply", "resolve", "reopen"].includes(args.action) && typeof h.askOwner === "function") {
+    const cd = { tool: "artifact", hookTool: ARTIFACT_COMMENTS_CC, id: c.id, what: { reply: "Reply in comment thread ", resolve: "Resolve comment thread ", reopen: "Reopen comment thread " }[args.action] + args.thread + " on the page " + String(args.url || "").slice(0, 80), why: "Your Permissions page says to ask before Coder uses Page comments." };
+    const a = (!h.canAsk || h.canAsk()) ? await h.askOwner(cd) : (typeof h.noOneHooks === "function" ? await h.noOneHooks(cd) : null);
+    if (!a) return done(-1, "The owner was not asked, so nothing was posted.", { ran: false });
+    const o = typeof h.answerOutcome === "function" ? h.answerOutcome(a) : "go";
+    if (o === "stop") return { end: "stop" };
+    if (o === "said" && typeof h.saidReply === "function") return done(-1, h.saidReply(a), { ran: false });
+    if (o !== "go") return done(-1, "The owner said no. Nothing was posted.", { ran: false });
+    rowYes = true;
+  }
+  try { r = (await deps.envApi(rowYes && args.action === "reply" ? { ...sent, approved: true } : sent)) || {}; }
   catch { r = { error: "error: Coder's server could not be reached" }; }
   // (A public page: the owner is asked before each reply to a comment on it, 2026-12-01; the server says so with ask: true.)
   if (!r.ok && r.ask === true && args.action === "reply") {

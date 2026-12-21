@@ -31,6 +31,26 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Checked:** Linux (`npm test`), and the free scripted suites on a real Mac and Windows: Mac 83 of 83 and Windows 82 of 83 for Asking you (runs 50908300528, 50908413391), Mac 85 of 85 and Windows 75 of 85 for Plans (runs 50910631924, 50910647683); every check left failing on Windows is AY3 or PW1. Details and run numbers in
   `docs/tool-by-tool.md` (sections 9 and 10). The Windows-only issues AY3 and PW1 are being fixed separately.
 
+## 2026-12-21: Pages: the problems the tests found are fixed (all but the deny rules)
+
+- **What changed** (each matched to Claude Code; details in `docs/tool-by-tool.md`, section 14):
+  1. Pages can be up to 32 MB (was 16), as Claude Code now allows.
+  2. A setting the tool doesn't have is refused with a clear message, instead of being quietly ignored.
+  3. A page database with access rules (the example in Coder's own instructions) now publishes.
+  4. The page list can search by title, ignoring capitals, a page of results at a time.
+  5. The page list says when you last opened each page.
+  6. A setting a call doesn't use (a label on a list, a limit on a read) is ignored instead of failing the call.
+  7. One card per action: with Pages, Page comments or Page data set to Ask, the extra "Use Pages" card is gone. The one
+     card left names the page and what will happen, and cards say "Page data" and "Page comments", as the Permissions page does.
+  8. Reading your own pages, their comments and their data no longer asks. With Pages on Ask, Manual still asks before
+     every publish; Plan asks only before the first publish of each page.
+  10. In Auto, every change to a public page goes to the safety checker, not just the first.
+  11. Replying to a comment on a public page from the desktop app now shows the card (it used to be refused every time).
+- **Not in this change:** deny rules on Page data and Page comments (another fix covers deny rules for every tool), and
+  your call on showing icons and descriptions in the Pages list.
+- **Checked:** the whole Pages run again with a scripted model (no AI call) on Linux, a real Mac and a real Windows machine:
+  RESULT_SUMMARY. New tests for each fix. No paid run, nothing deployed.
+
 ## 2026-12-21: the helper tools (agent, workflow, monitor, send_message, list_agents, subagent_handback) tested at every setting and limit
 
 - **How:** Coder's real runner in temp folders, with real helpers, workflow agents and monitors; when a turn left something
@@ -102,7 +122,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   tool can open as pages. A picture is named as an image saved at its path, never handed over as bytes. The file is still
   saved either way.
 - **Checked:** new unit tests (with a real PDF of known text), and the whole free scripted web test now passes every check on Linux (it listed the five
-  problems as known failures before). Real Mac and Windows (free "web-dry" suite): RUNS_PLACEHOLDER. No paid run.
+  problems as known failures before). Real Mac and Windows (free "web-dry" suite): every check passed, 97 of 97 on each (Windows run 50909027853, Mac run
+  50907375382, on the commit before the last; GitHub had no free Mac for the last one, whose change only touches Windows). One problem found on the way and fixed: on Windows the PDF text reader missed a fetched PDF
+  because its path was written without the drive. No paid run.
   Details: `docs/tool-by-tool.md`, section 8, "The fixes".
 
 ## 2026-12-21: Pages (artifact, page comments, page data) tested at every setting and limit

@@ -2868,8 +2868,8 @@ export async function toolSaveAt({ path, data }) {
   await writeFile(abs, Buffer.from(data, "base64"));
   return relative(ROOT, abs) || rel;
 }
-/** The most a file read this way can be (an artifact's page, as Claude Code's: 16 MiB). */
-export const FILE_READ_MAX = 16 * 1024 * 1024;
+/** The most a file read this way can be (an artifact's page, as Claude Code's: 32 MiB since its 2.1.352; 2026-12-21, PG1). */
+export const FILE_READ_MAX = 32 * 1024 * 1024;
 export async function toolSendFile({ path, max }) {
   // (tool "read": a path outside the working folders the owner allowed on a card is read too, an artifact's file_path: OUTSIDE_OK.)
   const { abs, rel } = await inside(path, { mustExist: true, tool: "read" });
