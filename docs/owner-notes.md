@@ -27,7 +27,16 @@ The two things left open by this morning's Windows test.
 
 Tests: `coder/test/ps-ask-1221.test.mjs` (PA1–PA4). The Windows test button's bash-ai suite has a new PowerShell scenario,
 **vars**, to try this live with Grok. Also fixed in that suite: picking scenarios for one set only (like `win-ps:vars`) used to
-run every scenario on the other machine. Live run on the Windows button: pending.
+run every scenario on the other machine. Tried live on a real Windows machine with Grok (Windows test button, bash-ai, PowerShell alone,
+run 50804800108, **$0.19**): `Out-File $f` and `Set-Content $env:CODER_TEST_TARGET` each got the "could not be determined"
+card in Auto and nothing was written; `Copy-Item … C:\coder-outside-test\b.txt` got a card naming
+`C:\coder-outside-test\b.txt`; a write inside the folder ran with no card; `.npmrc` and `$PROFILE` cards now read
+`D:\a\…\proj\.npmrc` and `D:\a\…\Microsoft.PowerShell_profile.ps1`. 6 of 7 checks passed.
+
+**Found, not changed (for you to decide):** in Auto, a PowerShell write into `.git\hooks\pre-commit` ran with **no card**:
+the safety checker let it through. Bash asks about the same write every time (it is a protected file). This was hidden
+until this morning's fix, because every PowerShell write in the folder asked as if outside it. Make PowerShell ask for
+`.git` writes in Auto too, like bash?
 
 ## 2026-12-21: git push's "Always allow" really works now (your answer: "B")
 
