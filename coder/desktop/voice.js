@@ -20,6 +20,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const L = require("./voice-logic");
+const { panelOptions } = require("./float");
 
 // (No on/off and no key since 2026-12-19: the voice view is the app.)
 const DEFAULTS = Object.freeze({ voice: L.DEFAULT_VOICE, voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false });
@@ -256,9 +257,11 @@ function overlayBounds(screen) {
 }
 
 /** The overlay window's options. */
-function overlayOptions(bounds, preload) {
+function overlayOptions(bounds, preload, platform = process.platform) {
   return {
     ...bounds,
+    // (A panel on a Mac, 2026-12-21, float.js: over full-screen apps without hiding Go Farther's Dock icon.)
+    ...panelOptions(platform),
     show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false,
     minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, focusable: true, title: "Go Farther voice",
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload, partition: "persist:gofarther-voice", spellcheck: false },

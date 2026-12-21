@@ -23,11 +23,11 @@ on:
         required: true
         default: "main"
       suite:
-        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs), bash-ai (the bash tool at its limits in zsh on real Grok calls, coder/test/bash-ai-live.mjs), or icons (the apps' icons for Screen control's App access, test/app-icons-live.mjs); screen-ai and bash-ai are PAID, the owner's approval each time"
+        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs), bash-ai (the bash tool at its limits in zsh on real Grok calls, coder/test/bash-ai-live.mjs), icons (the apps' icons for Screen control's App access, test/app-icons-live.mjs), or dock (the Dock icon stays while the voice view and computer control's border float over everything, test/dock-icon-live.mjs); screen-ai and bash-ai are PAID, the owner's approval each time"
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai, bash-ai, icons]
+        options: [basic, limits, both, rules, screen-ai, bash-ai, icons, dock]
       scenarios:
         description: "bash-ai only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
@@ -162,6 +162,15 @@ jobs:
         run: |
           node --test test/app-icons-1221.test.mjs
           node test/app-icons-live.mjs
+      # (THE DOCK ICON, 2026-12-21: the owner's Mac app had no Dock icon while open. The 0.1.84 way is run for evidence; the fix
+      #  (float.js) and the real app (main.js) must stay Foreground, on all Spaces and over an app in full screen.)
+      - name: The Dock icon stays (voice view and computer control's border)
+        if: ${{ !cancelled() && inputs.suite == 'dock' }}
+        env:
+          DOCK_OUT: ${{ runner.temp }}/maccc/dock
+        run: |
+          node --test test/dock-icon-1221.test.mjs
+          node test/dock-icon-live.mjs
       - name: The page's card and settings (screenshots)
         if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
         continue-on-error: true

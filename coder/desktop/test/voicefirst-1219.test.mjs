@@ -104,7 +104,8 @@ test("VF1-4 the voice view's ✕ quits at once; nothing hides itself instead; Co
   assert.match(main, /for \(const v of \[page, bar\]\) \{ try \{ if \(!v\.webContents\.isDestroyed\(\)\) v\.webContents\.close\(\); \}/, "the page is really gone");
   // The voice view at start and on activation; the tray.
   assert.match(main, /createWindow\(\);\n  voiceShow\(\);\n  trayUpdate\(\);/);
-  assert.match(main, /app\.on\("activate", \(\) => \{ voiceShow\(\);/);
+  // (2026-12-21: the Dock icon kept first, float.js keepDock.)
+  assert.match(main, /app\.on\("activate", \(\) => \{ keepDock\(app\); voiceShow\(\);/);
   assert.match(main, /\{ label: "Open Go Farther", click: \(\) => voiceShow\(\) \}, \{ label: "Open Coder", click: \(\) => showWin\(\) \}, \{ type: "separator" \}, \.\.\.quitItems\("Quit Go Farther"\)/);
   // The updater's restart still marks quitting first (0.1.76).
   assert.match(main, /onQuit: \(\) => \{ quitting = true; \}/);

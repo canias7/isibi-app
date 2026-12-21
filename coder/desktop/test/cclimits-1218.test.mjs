@@ -85,8 +85,10 @@ test("L4 the frame's covers: Go Farther's windows as the app names them, never i
 test("L5 the app's wiring: the overlay covers the whole screen on a Mac; every window of Go Farther but the overlays is covered", () => {
   const { readFileSync } = require("node:fs");
   const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
-  const ov = main.slice(main.indexOf("compWin = new BrowserWindow("), main.indexOf("compWin = new BrowserWindow(") + 600);
-  assert.match(ov, /enableLargerThanScreen: true/, "else a Mac pushes it below the menu bar and its bottom edge off the screen");
+  // (Its options moved to float.js compOverlayOptions, 2026-12-21.)
+  assert.match(main, /compWin = new BrowserWindow\(compOverlayOptions\(b, /);
+  const F = require("../float.js");
+  assert.equal(F.compOverlayOptions({ x: 0, y: 0, width: 10, height: 10 }, "p").enableLargerThanScreen, true, "else a Mac pushes it below the menu bar and its bottom edge off the screen");
   const jxa = readFileSync(new URL("../computer-mac.jxa", import.meta.url), "utf8");
   assert.match(jxa, /se\.keystroke\("a", \{ using: \["command down"\] \}\); pause\(0\.15\); se\.keyCode\(51\)/, "clear waits for select-all");
   // (changed 2026-12-19: the voice view is the app) Coder's window is a BaseWindow; BaseWindow.getAllWindows lists it with the rest.

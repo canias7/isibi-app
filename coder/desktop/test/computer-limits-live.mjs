@@ -195,9 +195,10 @@ function runInElectron() {
       const hookHub = makeHookHub(() => require("uiohook-napi"));
       function compOverlayWin() {
         if (compWin && !compWin.isDestroyed()) return compWin;
-        compWin = new BrowserWindow({ ...B, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, enableLargerThanScreen: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: "Go Farther computer control",
-          webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload: join(DESK, "computer-preload.js"), partition: "gofarther-computer", spellcheck: false } });
-        try { compWin.setAlwaysOnTop(true, "screen-saver"); compWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* not here */ }
+        // (Made as main.js makes it since 2026-12-21: float.js, a panel on a Mac, and the Dock icon kept.)
+        const F = require(join(DESK, "float.js"));
+        compWin = new BrowserWindow(F.compOverlayOptions(B, join(DESK, "computer-preload.js")));
+        F.floatEverywhere(compWin, { app });
         try { compWin.setContentProtection(true); } catch { /* not here */ }
         compWin.setIgnoreMouseEvents(true, { forward: true });
         compWin.loadFile(join(DESK, "computer-overlay.html"));

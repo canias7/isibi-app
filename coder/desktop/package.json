@@ -148,6 +148,7 @@
       "computer-mac.jxa",
       "computer-win.ps1",
       "hook-hub.js",
+      "float.js",
       "wipe.js",
       "look.js",
       "release-notes/*.md",

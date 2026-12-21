@@ -43,6 +43,7 @@ const { makeCapture, makeProbe } = require("./computer-shot");
 const { makeVoiceComputer } = require("./computer-tools");
 const { makeAppList, pickAppOptions, appNameOfPath } = require("./computer-apps");
 const SA = require("./screen-agent");
+const { floatEverywhere, compOverlayOptions, keepDock } = require("./float");
 // (A STAND-IN SCREEN FOR TESTS ONLY, 2026-12-21: screen-fake.js, never in a packaged app; GOFARTHER_FAKE_SCREEN=1 from source.)
 const FAKE_SCREEN = !app.isPackaged && process.env.GOFARTHER_FAKE_SCREEN === "1" && require("./screen-fake.js").fakeScreenOn({ packaged: app.isPackaged, env: process.env });
 const SF = FAKE_SCREEN ? require("./screen-fake.js") : null;
@@ -680,7 +681,8 @@ app.whenReady().then(() => {
   // (The computer woke: each task's missed runs are looked for, scheduled.js.)
   powerMonitor.on("resume", () => { if (sched) sched.woke(); });
   // (The Dock or taskbar: the voice view, as it was; Coder stays as the person left it.)
-  app.on("activate", () => { voiceShow(); if (coderState === "open" && win && !win.isDestroyed() && !win.isVisible()) win.show(); });
+  // (2026-12-21: the Dock icon is kept (float.js keepDock), and a minimized Coder comes back too.)
+  app.on("activate", () => { keepDock(app); voiceShow(); if (coderState === "open" && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); if (!win.isVisible()) win.show(); } });
 });
 // THE SIGN-IN COMES BACK (2026-12-11): gofarther://signin?id=… from the computer's browser. Only that exact form is read; the
 // page then takes the sign-in with the secret it kept (coder-oauth.mjs), so a link from anywhere else signs nobody in.
@@ -892,7 +894,9 @@ function voiceContext(history, { resume = false } = {}) {
 function voiceWindow() {
   if (voiceWin && !voiceWin.isDestroyed()) return voiceWin;
   voiceWin = new BrowserWindow(V.overlayOptions(V.overlayBounds(screen), path.join(__dirname, "voice-preload.js")));
-  try { voiceWin.setAlwaysOnTop(true, "screen-saver"); voiceWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* not on this system */ }
+  // (Every Space and over full-screen apps, and the Dock icon kept: float.js, 2026-12-21. Before, visibleOnFullScreen without
+  //  skipTransformProcessType made the whole app a UIElement app on a Mac, with no Dock icon and no app menu.)
+  floatEverywhere(voiceWin, { app });
   voiceWin.setIgnoreMouseEvents(true, { forward: true });
   // (Its own session: the microphone for this window only, nothing else; it loads only its own file.)
   const wc = voiceWin.webContents;
@@ -1121,9 +1125,8 @@ const isGoFarther = (a) => !!a && (Number(a.pid) === process.pid || /^(go ?farth
 function compOverlayWin() {
   if (compWin && !compWin.isDestroyed()) return compWin;
   const b = screen.getPrimaryDisplay().bounds;
-  compWin = new BrowserWindow({ ...b, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, enableLargerThanScreen: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: "Go Farther computer control",
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload: path.join(__dirname, "computer-preload.js"), partition: "gofarther-computer", spellcheck: false } });
-  try { compWin.setAlwaysOnTop(true, "screen-saver"); compWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* not on this system */ }
+  compWin = new BrowserWindow(compOverlayOptions(b, path.join(__dirname, "computer-preload.js")));
+  floatEverywhere(compWin, { app });
   // (enableLargerThanScreen, 2026-12-18: without it a Mac moves the window down below the menu bar, so the border's bottom
   // edge went off the screen and its top sat under the menu bar; GitHub's real Mac showed it.)
   // (Left out of screenshots, its own and screen sharing's; clicks go through it except on the tag.)

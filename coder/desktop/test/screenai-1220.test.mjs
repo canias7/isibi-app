@@ -11,7 +11,7 @@ const desk = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 test("SCREENAI-1 the suite is a choice of the Mac button, on one Mac only, and the key reaches only its step", () => {
   const y = root(".github/workflows/test-mac.yml");
   // (2026-12-21: the bash-ai suite after it, its own job and step with the key: bashai-1221.test.mjs.)
-  assert.match(y, /options: \[basic, limits, both, rules, screen-ai, bash-ai, icons\]/);
+  assert.match(y, /options: \[basic, limits, both, rules, screen-ai, bash-ai, icons, dock\]/);
   assert.match(y, /inputs\.suite == 'screen-ai' && '\["macos-latest"\]'/);
   assert.match(y, /inputs\.suite == 'screen-ai' && '\[\]'/);
   assert.equal(y.split("secrets.").length - 1, 2, "one secret in the file, on two steps (screen-ai's and bash-ai's)");
