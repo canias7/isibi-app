@@ -246,14 +246,14 @@ function transcript() {
 const has = (x, re) => [!!x && re.test(outOf(x)), x ? outOf(x).slice(0, 220) : "no such call"];
 const lacks = (x, re) => [!!x && x.out !== null && !re.test(outOf(x)), x ? outOf(x).slice(0, 220) : "no such call"];
 const tag = (label, words, steps) => "[[A:" + label + "]] " + words + (DRY && steps ? mark(steps) : "");
-const sh = (cmd) => (WIN ? "powershell" : "bash");
-const TICKS = WIN ? "1..3 | % { \"TICK$_\"; Start-Sleep -Milliseconds 1500 }" : "for i in 1 2 3; do sleep 1.5; echo TICK$i; done";
+// (Monitor commands are bash on every system: on Windows Coder runs them in Git Bash, as Claude Code's Monitor needs it there.)
+const TICKS = "for i in 1 2 3; do sleep 1.5; echo TICK$i; done";
 // (A run whose second agent fails: its answer never meets the schema, so the awaited agent() throws and the run fails.)
 const FAILING = "export const meta = { name: 'fails-second', description: 'The second agent fails' }\nconst a = await agent('[[A:r1]] Say R1.')\nconst b = await agent('[[A:r2]] Answer with JSON {\"n\": \"not a number\"}.', { schema: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] } })\nreturn { a, b }";
 // (The same inside parallel(): the second agent's slot is null and the run completes.)
 const PARFAIL = "export const meta = { name: 'parallel-fails', description: 'One of two fails' }\nreturn await parallel([() => agent('[[A:p1]] Say P1.'), () => agent('[[A:p2]] Answer with JSON {\"n\": \"not a number\"}.', { schema: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] } })])";
 // (Claude Code: "One that prints too many lines is stopped". Coder stops a watch that floods for 30 s.)
-const FLOOD = WIN ? "while ($true) { 'FLOODLINE' }" : "while true; do echo FLOODLINE; done";
+const FLOOD = "while true; do echo FLOODLINE; done";
 const AGENT_LAUNCHED = /^Async agent launched successfully\.\nagentId: (a[0-9a-f]{16})/;
 
 // ── The scenarios ──
@@ -488,10 +488,10 @@ const SCEN = [
     steps: (c) => [
       ["tool_search", { query: "select:monitor,stop_job" }],
       ["monitor", { command: TICKS, description: "three ticks" }],
-      ["monitor", { command: WIN ? "Start-Sleep 30" : "sleep 30", description: "expires soon", timeout_ms: 1500 }],
+      ["monitor", { command: "sleep 30", description: "expires soon", timeout_ms: 1500 }],
       ["monitor", { command: "echo CAP", description: "over the cap", timeout_ms: 99999999 }],
-      ["monitor", { command: WIN ? "Start-Sleep 5; 'FORTY'" : "sleep 5; echo FORTY", description: "forty minutes", timeout_ms: 2400000 }],
-      ["monitor", { command: WIN ? "Start-Sleep 60" : "sleep 60", description: "to stop" }],
+      ["monitor", { command: "sleep 5; echo FORTY", description: "forty minutes", timeout_ms: 2400000 }],
+      ["monitor", { command: "sleep 60", description: "to stop" }],
       (ctx) => { const out = ctx.calls.filter((x) => x.name === "monitor")[4]; const m = /\((job\d+|[\w-]+)\)/.exec(outOf(out)) || /task_id[:\s]+([\w-]+)/i.exec(outOf(out)) || /\b(job\d+)\b/.exec(outOf(out)); return ["stop_job", { task_id: m ? m[1] : "none" }]; },
       ["monitor", { ws: { url: "ws://127.0.0.1:9/feed" }, description: "private ws" }],
       ["monitor", { ws: { url: "http://example.com/feed" }, description: "not a ws url" }],
@@ -504,10 +504,10 @@ const SCEN = [
     ],
     prompt: (c) => "Tool test of the monitor tool. First load it: tool_search {\"query\":\"select:monitor,stop_job\"}. Then make exactly these calls, one at a time, in this order (don't retry one that is refused):\n" + [
       ["monitor", { command: TICKS, description: "three ticks" }],
-      ["monitor", { command: WIN ? "Start-Sleep 30" : "sleep 30", description: "expires soon", timeout_ms: 1500 }],
+      ["monitor", { command: "sleep 30", description: "expires soon", timeout_ms: 1500 }],
       ["monitor", { command: "echo CAP", description: "over the cap", timeout_ms: 99999999 }],
-      ["monitor", { command: WIN ? "Start-Sleep 5; 'FORTY'" : "sleep 5; echo FORTY", description: "forty minutes", timeout_ms: 2400000 }],
-      ["monitor", { command: WIN ? "Start-Sleep 60" : "sleep 60", description: "to stop" }],
+      ["monitor", { command: "sleep 5; echo FORTY", description: "forty minutes", timeout_ms: 2400000 }],
+      ["monitor", { command: "sleep 60", description: "to stop" }],
     ].map(([t, a], k) => "(" + (k + 1) + ") " + t + " " + JSON.stringify(a)).join("\n") + "\n(6) stop_job with the task id that (5) gave\n" + [
       ["monitor", { ws: { url: "ws://127.0.0.1:9/feed" }, description: "private ws" }],
       ["monitor", { ws: { url: "http://example.com/feed" }, description: "not a ws url" }],
