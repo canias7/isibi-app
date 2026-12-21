@@ -10,7 +10,7 @@
 // as node), with none of the agent's variables, and stopped when it takes too long: a PDF is someone else's file.
 import { spawn } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import zlib from "node:zlib";
@@ -135,7 +135,7 @@ export function pdfPages({ file, first = 0, last = 0, asked = false, free = 10, 
     const env = { ELECTRON_RUN_AS_NODE: "1" };
     for (const k of ["TMPDIR", "TEMP", "TMP", "SystemRoot", "windir"]) if (process.env[k]) env[k] = process.env[k];
     let p, slow = false;
-    try { p = spawn(node, [fileURLToPath(import.meta.url), "pdf-pages", JSON.stringify({ file, first, last, asked, free, max, dir, cap })], { stdio: ["ignore", "pipe", "pipe"], cwd: tmpdir(), env }); } catch (e) { return done({ ok: false, why: "error", detail: String((e && e.message) || e) }); }
+    try { p = spawn(node, [fileURLToPath(import.meta.url), "pdf-pages", JSON.stringify({ file: resolve(String(file)), first, last, asked, free, max, dir, cap })], { stdio: ["ignore", "pipe", "pipe"], cwd: tmpdir(), env }); } catch (e) { return done({ ok: false, why: "error", detail: String((e && e.message) || e) }); }
     const out = [], err = []; let size = 0;
     const timer = setTimeout(() => { slow = true; try { p.kill("SIGKILL"); } catch { /* gone */ } }, timeoutMs);
     p.stdout.on("data", (b) => { size += b.length; if (size <= 64 * 1024 * 1024) out.push(b); });

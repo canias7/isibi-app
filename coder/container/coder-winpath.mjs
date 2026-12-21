@@ -87,3 +87,9 @@ export function winShown(p, dirs) {
   const m = /^\/(?:cygdrive\/)?([A-Za-z])(?:\/(.*))?$/s.exec(p);
   return m ? m[1].toUpperCase() + ":\\" + String(m[2] || "").replace(/\/+/g, "\\") : p;
 }
+/**
+ * A FULL PATH IN POSIX FORM, or "" for any other (2026-12-21, PW1): `/x` as it is; a Windows drive path, `D:\a\x` or `D:/a/x`,
+ * as Git Bash spells it, `/d/a/x`, so a check that took only a path starting with "/" (the chat's plan file) works on
+ * Windows too. Two spellings of one Windows file give the same text.
+ */
+export const posixFull = (p) => (typeof p !== "string" || !p ? "" : p.startsWith("/") ? p : driveMsys(p));

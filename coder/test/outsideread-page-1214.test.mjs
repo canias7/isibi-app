@@ -127,7 +127,7 @@ test("OP1 page: General no longer has the switch; it points to Permissions (in t
   } finally { await browser.close(); }
 });
 
-test("OP2 page: the Folders row on Permissions is Ask in Manual and Always allow in Auto; a change saves the row in that list, not a setting", skip, async () => {
+test("OP2 page: the Folders row on Permissions is Ask in Manual and Always allow in Auto (Ask offered there too); a change saves the row in that list, not a setting", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors, posted, choicePosts } = await site(browser, 1280, 900);
@@ -142,7 +142,13 @@ test("OP2 page: the Folders row on Permissions is Ask in Manual and Always allow
     assert.deepEqual(choicePosts, [{ id: "folder:outsideRead", value: "allow", list: "manual" }]);
     await p.click('[data-pm-list="auto"]');
     assert.equal(await p.$eval(rd, (x) => x.value), "allow");
-    assert.deepEqual(await p.$$eval(rd + " option", (o) => o.map((x) => x.value).sort()), ["allow", "deny"]);
+    // (Auto offers Ask too since 2026-12-21, the owner: "yes add ask to auto too"; Ask there is saved in the Auto list.)
+    assert.deepEqual(await p.$$eval(rd + " option", (o) => o.map((x) => x.value).sort()), ["allow", "ask", "deny"]);
+    // (The Auto list draws its groups folded: open Folders again.)
+    if (!(await p.locator(rd).isVisible())) await p.click('.cd-pm-fold[data-pm-fold="folders"] > .cd-pm-fh');
+    await p.selectOption(rd, "ask");
+    for (let k = 0; k < 100 && choicePosts.length < 2; k++) await p.waitForTimeout(50);
+    assert.deepEqual(choicePosts[1], { id: "folder:outsideRead", value: "ask", list: "auto" });
     assert.ok(!posted.some((b) => b.prefs && "outsideReadsAsk" in b.prefs), "no setting is saved");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
