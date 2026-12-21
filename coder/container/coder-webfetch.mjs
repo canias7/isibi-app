@@ -1196,7 +1196,7 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
 export const PDF_TEXT_PAGES_MAX = 2000;
 export async function pdfText(file, { pages = pdfPages, timeoutMs = 60_000 } = {}) {
   const r = await pages({ file, first: 0, last: 0, asked: true, free: PDF_TEXT_PAGES_MAX, max: PDF_TEXT_PAGES_MAX, dir: "", timeoutMs });
-  if (!r || !r.ok) return { ok: false, why: String((r && r.why) || "error") };
+  if (!r || !r.ok) return { ok: false, why: String((r && r.why) || "error"), detail: String((r && r.detail) || "").replace(/\s+/g, " ").trim().slice(0, 160) };
   if (!Array.isArray(r.pages)) return { ok: false, why: "pages", total: r.total };
   const parts = r.pages.filter((p) => p && String(p.text || "").trim());
   const text = parts.length === 0 ? "" : r.pages.length === 1 ? String(r.pages[0].text).trim() : parts.map((p) => "--- Page " + p.n + " ---\n" + String(p.text).trim()).join("\n\n");
@@ -1204,7 +1204,7 @@ export async function pdfText(file, { pages = pdfPages, timeoutMs = 60_000 } = {
 }
 const PDF_WHY = { password: "it is locked with a password", invalid: "it is not a PDF that could be opened", slow: "reading it took too long", pages: "it has more than " + PDF_TEXT_PAGES_MAX + " pages", error: "the PDF reader failed" };
 export const PDF_NO_TEXT = (size, path, total) => "[This PDF (" + sizeShown(size) + (total ? ", " + total + (total === 1 ? " page" : " pages") : "") + ") has no text layer: it is likely scanned pages or pictures. It was saved to " + path + "; the read tool can open it as pages to look at them.]";
-export const PDF_NOT_READ = (size, path, why) => "[This PDF (" + sizeShown(size) + ") could not be read as text: " + (PDF_WHY[why] || PDF_WHY.error) + ". It was saved to " + path + "; the read tool can open it as pages.]";
+export const PDF_NOT_READ = (size, path, why, detail = "") => "[This PDF (" + sizeShown(size) + ") could not be read as text: " + (PDF_WHY[why] || PDF_WHY.error) + (detail && (why === "invalid" || why === "error") ? " (" + String(detail).replace(/\.+$/, "") + ")" : "") + ". It was saved to " + path + "; the read tool can open it as pages.]";
 export const PDF_NOT_SAVED = (size) => "[This PDF (" + sizeShown(size) + ") could not be saved, so its text could not be read.]";
 export const IMAGE_SAVED = (type, size, path) => "[This is an image (" + typeShown(type) + ", " + sizeShown(size) + "), not text. " + (path ? "It was saved to " + path + "; the read tool can open it to look at it." : "It could not be saved.") + "]";
 export const BINARY_SAVED = (type, size, path) => "[This is binary content (" + typeShown(type) + ", " + sizeShown(size) + "), not text, so it is not shown here. " + (path ? "It was saved to " + path + "." : "It could not be saved.") + "]";
@@ -1216,7 +1216,7 @@ export async function binaryText({ contentType = "", size = 0, path = "", readPd
     try { r = await readPdf(path); } catch { r = { ok: false, why: "error" }; }
     if (r && r.ok && String(r.text || "").trim()) return { text: String(r.text), extracted: true };
     if (r && r.ok) return { text: PDF_NO_TEXT(size, path, r.total) };
-    return { text: PDF_NOT_READ(size, path, r && r.why) };
+    return { text: PDF_NOT_READ(size, path, r && r.why, r && r.detail) };
   }
   if (kind.startsWith("image/")) return { text: IMAGE_SAVED(contentType, size, path) };
   return { text: BINARY_SAVED(contentType, size, path) };
