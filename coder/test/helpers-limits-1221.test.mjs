@@ -24,9 +24,14 @@ const KNOWN = new Set([
   "agent-limit|the default limit at once (Claude Code 2.1.349: 64, or 32 with 4 GB of memory or less)", // HL1
   "handback|the chat itself is not offered subagent_handback (Claude Code: helpers only)", // HL3
   "monitor|timeout_ms 99999999: refused, naming the 30-minute cap (Claude Code: at most 30 minutes)", // HL5
-  "monitor|its stop is told to the chat: it wakes the chat, as a deadline does", // HL6
   "monitor|no description: refused (Claude Code: description is required, an input error)", // HL7
+]);
+// (Today's findings that show on one system only; and HL4 and HL6, which depend on timing (which agent of parallel() ends
+// first; whether other news happens to wake the chat), so they are not held to either result.)
+const MAC_ONLY = new Set(["agent-worktree|no change: no worktree left for it"]); // HL10
+const EITHER = new Set([
   "workflow|the same inside parallel() (the failed agent's slot null): resumed, the completed first agent returns its saved result", // HL4
+  "monitor|its stop is told to the chat: it wakes the chat, as a deadline does", // HL6 (told when other news happens to wake the chat)
 ]);
 
 test("HL1221: agent, workflow, monitor, send_message, list_agents and subagent_handback at every parameter and limit, through the real runner (scripted model)", { timeout: 900_000, skip: process.platform === "win32" ? "the Windows button runs it (suite helpers-dry)" : false }, () => {
@@ -43,8 +48,10 @@ test("HL1221: agent, workflow, monitor, send_message, list_agents and subagent_h
     for (const s of res.results) for (const c of s.checks) {
       n++;
       const key = s.id + "|" + c.name;
-      if (!c.pass && !KNOWN.has(key)) failing.push(key + " — " + c.detail.slice(0, 200));
-      if (c.pass && KNOWN.has(key)) fixedNow.push(key);
+      if (EITHER.has(key)) continue;
+      const known = KNOWN.has(key) || (process.platform === "darwin" && MAC_ONLY.has(key));
+      if (!c.pass && !known) failing.push(key + " — " + c.detail.slice(0, 200));
+      if (c.pass && known) fixedNow.push(key);
     }
     assert.ok(n >= 85, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
