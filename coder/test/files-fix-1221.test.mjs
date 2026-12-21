@@ -248,3 +248,28 @@ test("PW1 Windows: the chat's plan file (D:\\…) is written in Plan with no car
   assert.equal(ca("echo x > .coder/plans/p.md", "").kind, "protected");
   assert.equal(ca("echo x > .coder/plans/o.md", IN).kind, "protected");
 });
+
+// ── O-AY2: send_user_file outside the folders follows the outside-read row in every mode ──
+test("O-AY2 send_user_file of a file outside the chat's folders: Always allow sends, Ask shows the card, Never refuses, in Manual and Auto alike", async () => {
+  const c = await computer();
+  const steps = () => [say("", [call("send_user_file", { files: [join(c.out, "o.txt")], status: "normal" }, "s1")]), say("Done.")];
+  const seen = {};
+  for (const mode of ["default", "auto"]) {
+    const list = mode === "auto" ? "auto:" : "";
+    for (const v of ["allow", "ask", "deny"]) {
+      let carded = 0;
+      const t = await loop(c.proj, steps(), { mode, home: c.home, rules: pageRules({ [list + TC.OUTSIDE_READ]: v }), ask: async () => { carded++; return { choice: "no", comment: "No to this one. Go on." }; } });
+      const out = t.told("s1");
+      seen[mode + "/" + v] = [carded, /^sent: /.test(out), /not sent/.test(out)];
+      if (v === "ask") assert.equal(t.cards[0] && t.cards[0].why, "Coder wants to read " + join(c.out, "o.txt") + ", which is outside the working folders.", mode);
+    }
+  }
+  assert.deepEqual(seen, {
+    "default/allow": [0, true, false], "default/ask": [1, false, true], "default/deny": [0, false, true],
+    "auto/allow": [0, true, false], "auto/ask": [1, false, true], "auto/deny": [0, false, true],
+  });
+  // (The starting lists: Manual asks, Auto sends.)
+  let n = 0;
+  await loop(c.proj, steps(), { mode: "auto", home: c.home, ask: async () => { n++; return { choice: "no" }; } });
+  assert.equal(n, 0);
+});

@@ -1273,8 +1273,8 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 | 6 | A 3-page PDF, `proactive` | sent, a push | 3 pages counted; a notify "Coder sent you “doc.pdf”: the report" | pass |
 | 7 | A 30 MB file | (no limit in the docs) | sent (nothing uploaded) | pass |
 | 8 | 11 files in one call; a 12th later in the turn | (no limit in the docs) | 10 sent, then `at most 10 files in one message` | see O-AY3 |
-| 9 | `Read(secret/**)` deny rule | refused | Linux and Mac: `File is in a directory that is denied by your permission settings.` **Windows: sent** | **AY3** |
-| 10 | Outside the folder in Auto; a link inside leading outside | (auto's classifier) | sent with no card; a link's real path sent | O-AY2 |
+| 9 | `Read(secret/**)` deny rule | refused | `File is in a directory that is denied by your permission settings.` on Linux, Mac and (since the fix) Windows (had been sent) | **AY3 fixed** 2026-12-21 |
+| 10 | Outside the folder in Auto; a link inside leading outside | (auto's classifier) | follows the Permissions row "Reading files outside this chat's folders" in every mode: Always allow sends (Auto's default), Ask shows the card, Never refuses | **O-AY2 done** 2026-12-21 |
 | 11 | Outside the folder in Manual | asked | a card "Send you …"; No → not sent | pass |
 | 12 | `~/.ssh/…` | — | refused by the password and key folders' permission | pass |
 | 13 | What the page may open (`sent-files.js`) | — | a sent picture drawn; a text file a line only; a path not sent, another chat's, a relative one, a 21 MB picture and a link swapped in later all refused | pass |
@@ -1288,7 +1288,7 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 - **AY2 send_user_file takes inputs Claude Code's schema refuses:** `files` as one string (not a list), no `status` (required),
   a `status` other than normal/proactive, a `display` other than render/attach (dropped quietly). Repro: `send-file`. Cause:
   no input check for it either.
-- **AY3 Windows: a `Read(...)` deny rule doesn't stop send_user_file** (`Read(secret/**)`: `secret\s.txt` was sent); Linux
+- **AY3 (fixed 2026-12-21: the permission rules now match Windows paths, FW2/FW3's fix; Windows askyou-dry run 50905642564, send-file-2 passes; the 7 left are AY1 and AY2) Windows: a `Read(...)` deny rule doesn't stop send_user_file** (`Read(secret/**)`: `secret\s.txt` was sent); Linux
   and Mac refuse it. Repro: `send-file-2` on the Windows button. The same family as FW2 (grep into a Read-denied folder on
   Windows): the rule written with `/` is not matched against the Windows spelling of the path.
 
@@ -1297,7 +1297,9 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
   Claude Code's terminal. Claude Code's desktop app ignores that setting ("the timeout doesn't apply, so a question from Claude
   stays open"). Coder is a desktop app: keep the setting, or drop it as Claude Code's desktop app does?
 - **O-AY2 Auto: send_user_file of a file outside the working folders** sends it with no card and no safety-checker call, as
-  read does in Auto (the same question as O1 for grep and glob). Manual asks.
+  read does in Auto (the same question as O1 for grep and glob). Manual asks. **Done 2026-12-21 (the owner's decision):** it
+  follows the Permissions row "Reading files outside this chat's folders" in every mode: Always allow sends, Ask shows the
+  card (Auto now offers Ask), Never refuses; the password and key folders keep their own refusal. Test: files-fix-1221 O-AY2.
 - **O-AY3 Limits Claude Code doesn't document:** at most 10 files a turn for send_user_file, notify cut to 200 characters,
   captions to 300; the page's Other and notes boxes take 2,000 characters (the runner accepts Claude Code's 32,768 and 8,192).
   Keep as they are?
@@ -1366,7 +1368,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
 | 2 | enter_plan_mode `{}` from Auto; again while in plan | enters, no prompt | `Entered plan mode. You should now focus on exploring …`; the chat shows "Entered plan mode / Coder is now exploring …"; mode event plan; again: the same, no error | pass |
 | 3 | Reads and read-only commands while planning | run | `read`, `ls`, `cat` ran, no card | pass |
 | 4 | A project write or edit while planning (from Auto, Manual) | blocked until approved | a card "Cannot write to …\new.txt while in plan mode." (No: not written) | pass |
-| 5 | The plan file | outside the project, named after the prompt, free to write and edit | `~/.coder/projects/<folder>/<chat>.plans/tool-test-make-exactly-<adjective>-<noun>.md`; write and edit with no card on Linux and Mac. **Windows: "Your Permissions page says to ask before Coder uses Write/Edit."** | pass / **PW1** |
+| 5 | The plan file | outside the project, named after the prompt, free to write and edit | `~/.coder/projects/<folder>/<chat>.plans/tool-test-make-exactly-<adjective>-<noun>.md`; write and edit with no card on Linux, Mac and (since the fix) Windows (had asked: "Your Permissions page says to ask before Coder uses Write/Edit.") | pass (**PW1 fixed** 2026-12-21) |
 | 6 | Another file in the plans folder | not free | "Coder wants to edit …\other-plan.md, which is outside the working folders." | pass |
 | 7 | A changing command, Plan's checker on (default) | the classifier decides | no card, one safety-checker call (`touch` judged) | pass |
 | 8 | `useAutoModeDuringPlan: false` in `~/.coder/settings.json`; in the folder's `.coder/settings.local.json`; Settings' switch off | prompts | a card "touch in '…/made.txt' needs approval …" (No: not run); no checker call | pass |
@@ -1400,7 +1402,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
   only end with ask_user or exit_plan_mode". Coder's own words for this case ("give your plan … in your reply; only the
   owner can end plan mode") are used only when there is no plan file. Repro: `pm-deny`. Cause: `planModeNote` and
   `planModeSparse` in coder-plan.mjs ignore `exitOffered` when `file` is set.
-- **PW1 Windows: the chat's own plan file is not free to write in plan mode.** Every write or edit of the plan file gets "Your
+- **PW1 (fixed 2026-12-21: the three plan-file checks take a Windows drive path too, compared in POSIX form, coder-winpath.mjs posixFull; Windows plan-dry run 50905660538: 78 of 80, the 2 left are PM1 and PM2) Windows: the chat's own plan file is not free to write in plan mode.** Every write or edit of the plan file gets "Your
   Permissions page says to ask before Coder uses Write." (Edit too), so the owner sees an extra card before each plan. On
   Linux and Mac it is written with no card. Repro: every scenario that writes a plan on the Windows button (scripted and live).
   Cause: `fileToolDecision` (coder-perms.mjs) and `commandAsk` (coder-agent.mjs), and the plan-file check near coder-perms.mjs

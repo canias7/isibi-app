@@ -24,11 +24,18 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
      was shared: permission rules never matched a Windows path. They now read it the way Claude Code does (`D:\a\x` as
      `/d/a/x`), so every file tool's Read and Edit rules work on Windows.
 - **Notebook errors:** a wrong edit mode or cell type is now refused in Claude Code's exact words.
+- **Two more Windows fixes from the same cause:** a Read rule now stops sending a blocked file with send_user_file, and the
+  chat's own plan file is written in Plan mode with no extra card, as on Mac and Linux.
+- **Sending a file from outside the chat's folders** (send_user_file) now follows the same Permissions row in every mode:
+  Always allow sends, Ask shows the card, Never refuses (before, Auto always sent it). Password and key folders still have
+  their own rule.
 - **Permissions page:** "Reading files outside this chat's folders" now offers Ask in the Auto list too (Always allow /
   Ask / Never, still starting on Always allow). On Ask, reading, grep and glob outside the chat's folders show the same
   card as in Manual. Manual is unchanged.
 - **Checked:** new tests (`coder/test/files-fix-1221.test.mjs`), the scripted suite passes every check on Linux (141 of
-  141); real Windows run 50899348196 (141 of 141 checks passed) and Mac run 50899352788 (141 of 141 passed), scripted, no AI cost. Not deployed.
+  141); real Windows runs 50899348196 and 50905627834 and Mac runs 50899352788 and 50905673153 (141 of 141 checks each); Windows's
+  Asking-you run 50905642564 and Plan run 50905660538 pass these fixes (what still fails there is other open items). Scripted, no
+  AI cost. Not deployed.
 
 ## 2026-12-21: the task list's tools tested at every setting and limit (task_create, task_get, task_list, task_update, todo_write)
 
