@@ -106,7 +106,9 @@ test("DP4 the other chats can't reach a private chat; Remote Control refuses it;
       assert.equal(r.status, "refused", op);
     }
     const LS = readFileSync(join(here, "..", "local.js"), "utf8");
-    assert.match(LS, /\.filter\(\(c\) => c !== from && !isPrivate\(c\)\)/, "never listed");
+    // (Since 2026-12-21 through reachable(), which also leaves out archived chats: OC2.)
+    assert.match(LS, /\.filter\(\(c\) => c !== from && reachable\(c\)\)/, "never listed");
+    assert.match(LS, /const reachable = \(chat\) => !isPrivate\(chat\) && !archivedChats\.has\(chat\);/);
     assert.match(LS, /else if \(m\.type === "sent" && typeof onSent === "function" && !priv\)/);
     assert.deepEqual(sent, []);
   } finally { local.stopAll(); }

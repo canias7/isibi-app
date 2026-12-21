@@ -93,6 +93,11 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   // WHY A CHAT'S RUNNER IS GONE (live test 2026-12-03 e: a new chat's first message said only "not running", twice): its start
   // that failed, or its exit with the last thing it printed, so a later call says that instead.
   const gone = new Map();
+  // ARCHIVED CHATS (OC2, 2026-12-21): Claude Code's other sessions "skip archived sessions" and it "can't deliver to an archived
+  // session". Archiving leaves a chat's runner going, so the page tells this process (archived(), main.js "local:archived";
+  // and start() with `archived` for a chat opened from the Archived list): the other chats' tools neither list, read, message,
+  // rename nor stop one, as for a private chat.
+  const archivedChats = new Set();
   const lastLine = (log) => String(log || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() || "";
   let credential = "";
   const install = installId(installFile);
@@ -123,9 +128,10 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     return j && typeof j.error === "string" ? { error: j.error } : null;
   }
 
-  function start({ chat, folder, token, proof, env, worktree }) {
+  function start({ chat, folder, token, proof, env, worktree, archived }) {
     chat = String(chat || ""); folder = String(folder || "");
     if (!CHAT_ID.test(chat)) throw new Error("bad chat");
+    if (typeof archived === "boolean") markArchived(chat, archived);
     // A SAVED ENVIRONMENT (2026-12-02): its first folder is the chat's folder, the others extra folders Coder may use; its
     // variables go to the chat's commands; its Worktree default unless the new-chat row said otherwise. Remembered per chat,
     // so the runner starts the same way after the app restarts.
@@ -291,14 +297,19 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     });
   }
   /** `from` lists the other open chats ("list") or hands one a message ("deliver", { to, text, notify, kind, fromName }). */
+  /** A chat archived (`yes`) or not any more, as the page says: archivedChats. */
+  function markArchived(chat, yes) { chat = String(chat || ""); if (!CHAT_ID.test(chat)) return false; if (yes) archivedChats.add(chat); else archivedChats.delete(chat); return true; }
+  /** Whether the other chats' tools may reach `chat`: not a private chat, not an archived one. */
+  const reachable = (chat) => !isPrivate(chat) && !archivedChats.has(chat);
   async function peer(from, op, args) {
     if (op === "list") {
-      const rows = await Promise.all([...runners.keys()].filter((c) => c !== from && !isPrivate(c)).map((c) => peerCall(c, "GET", "/peerinfo?project=" + encodeURIComponent(c))));
-      return rows.filter((x) => x && x.ok && CHAT_ID.test(String(x.chat || ""))).map((x) => ({ chat: x.chat, name: String(x.name || "").slice(0, 120), busy: x.busy === true, where: String(x.where || "").slice(0, 120) }));
+      const rows = await Promise.all([...runners.keys()].filter((c) => c !== from && reachable(c)).map((c) => peerCall(c, "GET", "/peerinfo?project=" + encodeURIComponent(c))));
+      // (A name of up to 120 characters, emoji too, whole: 240 UTF-16 units. OC3 and OC7, 2026-12-21.)
+      return rows.filter((x) => x && x.ok && CHAT_ID.test(String(x.chat || "")) && reachable(String(x.chat))).map((x) => ({ chat: x.chat, name: String(x.name || "").slice(0, 240), busy: x.busy === true, where: String(x.where || "").slice(0, 120) }));
     }
     if (op === "deliver") {
       const to = String(args.to || "");
-      if (!CHAT_ID.test(to) || to === from || !runners.has(to) || isPrivate(to)) return { ok: false, status: "refused", why: "Not delivered: that chat is not open on this computer." };
+      if (!CHAT_ID.test(to) || to === from || !runners.has(to) || !reachable(to)) return { ok: false, status: "refused", why: "Not delivered: that chat is not open on this computer." };
       const got = await peerCall(to, "POST", "/peerin", { project: to, from, text: typeof args.text === "string" ? args.text : "", notify: args.notify === true, kind: args.kind === "notice" ? "notice" : "message", fromName: String(args.fromName || "").slice(0, 120) });
       return got || { ok: false, status: "refused", why: "Not delivered: that chat did not answer." };
     }
@@ -311,7 +322,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     // (READ, RENAME OR STOP ANOTHER OPEN CHAT, 2026-12-14: read_chat, rename_peer_chat, stop_chat. Read wakes nothing there.)
     if (op === "read" || op === "rename" || op === "stop") {
       const to = String(args.to || "");
-      if (!CHAT_ID.test(to) || to === from || !runners.has(to) || isPrivate(to)) return { ok: false, status: "refused", why: "Not done: that chat is not open on this computer." };
+      if (!CHAT_ID.test(to) || to === from || !runners.has(to) || !reachable(to)) return { ok: false, status: "refused", why: "Not done: that chat is not open on this computer." };
       const got = op === "read" ? await peerCall(to, "GET", "/peerread?project=" + encodeURIComponent(to))
         : await peerCall(to, "POST", op === "rename" ? "/peerrename" : "/peerstop", { project: to, from, title: String(args.title || "").slice(0, 200), fromName: String(args.fromName || "").slice(0, 120) });
       return got || { ok: false, status: "refused", why: "Not done: that chat did not answer." };
@@ -333,7 +344,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   /** Every private chat ended and its folders deleted (the page was loaded again, so the chats it held in memory are gone). */
   const dropAllPrivate = () => { for (const chat of [...runners.keys()]) if (isPrivate(chat)) stop({ chat }); return sweepPrivate({ keep: [...runners.keys()], platform }); };
   // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
-  return { signin, gitToken, start, call, stop, stopAll, dropAllPrivate, peer, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
+  return { signin, gitToken, start, call, stop, stopAll, dropAllPrivate, peer, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
 module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS, PRIVATE_CHAT, isPrivate, privateDirs, dropPrivate, sweepPrivate };

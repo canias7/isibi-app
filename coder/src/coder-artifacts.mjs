@@ -554,10 +554,12 @@ async function pagesWithLinks(env, bucket, uid) {
   const pinned = new Set(all.filter((p) => p.pinned === true).map((p) => p.id));
   const types = new Map(all.filter((p) => p.type).map((p) => [p.id, p.type]));
   const opened = new Map(all.filter((p) => Number(p.opened) > 0).map((p) => [p.id, Number(p.opened)]));
+  // (The icon word and the one-line description, for each card on the Pages page: the owner's call O-PG2, 2026-12-21.)
+  const looks = new Map(all.map((p) => [p.id, { ...(typeof p.icon === "string" && p.icon ? { icon: p.icon } : {}), ...(typeof p.description === "string" && p.description ? { description: p.description } : {}) }]));
   const comments = new Map(await Promise.all(all.map(async (p) => [p.id, await openComments(bucket, uid, p.id)])));
   // (Round 3, 2026-11-30: who each page is shared with, so the card's "Shared" label shows; it read p.sharedWith, never sent.)
   const people = new Map(await Promise.all(all.map(async (p) => [p.id, (await readShare(bucket, uid, p.id).catch(() => [])).map((x) => ({ name: x.name || nameOf(x.email), role: x.role }))])));
-  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, comments: comments.get(p.id) || 0, ...((people.get(p.id) || []).length ? { sharedWith: people.get(p.id) } : {}), ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(opened.get(p.id) ? { opened: opened.get(p.id) } : {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
+  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, comments: comments.get(p.id) || 0, ...((people.get(p.id) || []).length ? { sharedWith: people.get(p.id) } : {}), ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(opened.get(p.id) ? { opened: opened.get(p.id) } : {}), ...(looks.get(p.id) || {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
 }
 export async function artifactPages(request, env, bucket, uid, { cloudPaused = false } = {}) {
   // (And the pages other people shared with this account, group B 2026-11-30.)

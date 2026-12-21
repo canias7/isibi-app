@@ -211,6 +211,7 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cd-todo-i.is-done .cd-todo-dot { background: #4f4f4f; border-color: #666666 }
 .cd-todo-i.is-in_progress { color: #e7e7e7 }
 .cd-todo-i.is-in_progress .cd-todo-dot { background: #dedede; border-color: #dddddd }
+.cd-todo-b { color: #808080 }
 .cd-ask-q { color: #ecebeb }
 .cd-ask-h { color: #cbc6bf; background: #393835 }
 .cd-ask-multi { color: #a3a29e }
@@ -1019,6 +1020,8 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-pgc-frame { background: #252525 }
 #gfApp .cd-pgc-name { color: #ebedef }
 #gfApp .cd-pgc-meta { color: #a1a09e }
+#gfApp .cd-pgc-ic { background: #2f2e2b; color: #abb1ba }
+#gfApp .cd-pgc-desc { color: #e1e0df }
 #gfApp .cd-pgc-more { color: #abb1ba; background: #252525; border: 1px solid #4e4b46 }
 #gfApp .cd-pgc-more:hover { background: #2f2e2b }
 #gfApp .cd-pgc-menu { background: #252525; border: 1px solid #4e4b46 }

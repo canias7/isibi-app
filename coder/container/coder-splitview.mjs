@@ -41,6 +41,14 @@ export const splitAskWhat = (title) => "Open " + (String(title || "").trim() || 
  * row is Always allow unless the owner set it to Never. The owner's own written ask rules and hooks still ask.
  */
 export const splitSkipsCard = ({ mode = "", fromThis = false } = {}) => fromThis === true && mode !== "plan";
+/**
+ * WHETHER THIS CALL ASKS ALTHOUGH AUTO WOULD NOT (O4, 2026-12-21; the reference app: "when this session is in Auto or Bypass
+ * permissions, Claude usually opens the session without a card. You still see a card in some cases, such as Auto with the other
+ * session in Bypass permissions"): this chat in Auto, the other in Bypass. `other`: the other chat's mode, as the page knows it.
+ */
+export const splitBypassAsks = ({ mode = "", other = "" } = {}) => mode === "auto" && other === "bypassPermissions";
+/** Why that card asks. */
+export const SPLIT_BYPASS_WHY = "The other chat is in Bypass permissions mode, so opening it in split view asks first, even in Auto.";
 
 const norm = (s) => String(s || "").toLowerCase().replace(/[‘’“”"'`]+/g, "").replace(/[\s\-_.:/]+/g, " ").trim();
 const quoted = (xs) => xs.map((x) => "“" + (x.title || "(untitled chat)") + "”").join(", ");
@@ -86,8 +94,9 @@ export function splitAckValue(v) {
   const o = v && typeof v === "object" ? v : {};
   const s = (x, n) => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, n);
   const out = { ok: o.ok === true, why: Object.hasOwn(SPLIT_WHY, String(o.why || "")) ? String(o.why) : "" };
-  if (o.self && typeof o.self === "object") out.self = { id: s(o.self.id, 80), title: s(o.self.title, 120) };
-  if (Array.isArray(o.chats)) out.chats = o.chats.slice(0, LIST_MAX).filter((x) => x && typeof x === "object" && x.id).map((x) => ({ id: s(x.id, 80), title: s(x.title, 120), ...(x.from ? { from: s(x.from, 80) } : {}) }));
+  // (Titles whole: 240 UTF-16 units, 80 emoji or 120 characters. OC3 and OC7 of 2026-12-21.)
+  if (o.self && typeof o.self === "object") out.self = { id: s(o.self.id, 80), title: s(o.self.title, 240) };
+  if (Array.isArray(o.chats)) out.chats = o.chats.slice(0, LIST_MAX).filter((x) => x && typeof x === "object" && x.id).map((x) => ({ id: s(x.id, 80), title: s(x.title, 240), ...(x.from ? { from: s(x.from, 80) } : {}), ...(x.mode === "bypassPermissions" ? { mode: "bypassPermissions" } : {}) }));
   if (o.title) out.title = s(o.title, 120);
   return out;
 }

@@ -245,13 +245,15 @@ test("13c: a background helper that answered wakes when its last own background 
 test("13d: task updates run in parallel lose nothing", async () => {
   let saved = null, loads = 0;
   const store = {
-    load: async () => { loads++; await new Promise((r) => setTimeout(r, 20)); return { mark: 2, tasks: [{ id: "1", subject: "a", description: "a", status: "pending", blocks: [], blockedBy: [] }, { id: "2", subject: "b", description: "b", status: "pending", blocks: [], blockedBy: [] }] }; },
+    // (A file: what was saved last is read back. Since 2026-12-21, TL4, the list is read fresh at each call, one call after
+    // another, so the chat and its helpers share it.)
+    load: async () => { loads++; await new Promise((r) => setTimeout(r, 20)); return saved ? JSON.parse(JSON.stringify(saved)) : { mark: 2, tasks: [{ id: "1", subject: "a", description: "a", status: "pending", blocks: [], blockedBy: [] }, { id: "2", subject: "b", description: "b", status: "pending", blocks: [], blockedBy: [] }] }; },
     save: async (st) => { await new Promise((r) => setTimeout(r, Math.random() * 10)); saved = JSON.parse(JSON.stringify(st)); },
   };
   const steps = [say("", [call("task_update", { taskId: "1", status: "in_progress" }, "u1"), call("task_update", { taskId: "2", metadata: { owner: "x" } }, "u2"), call("task_update", { taskId: "2", addBlockedBy: ["1"] }, "u3")]), say("Done.")];
   let n = 0;
   await A.runCoder(base(async () => steps[Math.min(n++, steps.length - 1)], { tasks: store, env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" } }), opts("go", { model: "grok-4" }));
-  assert.equal(loads, 1, "the list is read once");
+  assert.equal(loads, 3, "read fresh at each of the three calls, one after another (TL4)");
   const t1 = saved.tasks.find((t) => t.id === "1"), t2 = saved.tasks.find((t) => t.id === "2");
   assert.equal(t1.status, "in_progress");
   assert.deepEqual(t2.metadata, { owner: "x" });

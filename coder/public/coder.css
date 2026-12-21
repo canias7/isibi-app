@@ -324,6 +324,7 @@
 .cd-todo-i.is-done .cd-todo-dot{background:#bbb;border-color:#bbb}
 .cd-todo-i.is-in_progress{color:#222;font-weight:600}
 .cd-todo-i.is-in_progress .cd-todo-dot{background:#222;border-color:#222}
+.cd-todo-b{color:#999;font-weight:400}
 
 /* Coder's question (ask_user): the options are buttons. */
 /* CODER'S QUESTION, LIKE THE REFERENCE APP'S (owner, 2026-11-06, "2"): the question on
@@ -1984,6 +1985,10 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-pgc-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 #gfApp .cd-pgc-name { font: 600 14px Inter, system-ui, sans-serif; color: #0d1b2a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-pgc-meta { font: 12.5px Inter, system-ui, sans-serif; color: #6b6a68; }
+/* The page's icon and one-line description on its card (the owner's call O-PG2, 2026-12-21). */
+#gfApp .cd-pgc-ic { flex: none; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #f5f3ef; color: #4b5563; align-self: center; }
+#gfApp .cd-pgc-ic svg { width: 16px; height: 16px; }
+#gfApp .cd-pgc-desc { font: 13px Inter, system-ui, sans-serif; color: #2b2a28; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-pgc-more { flex: none; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font: 16px Inter, system-ui, sans-serif; color: #4b5563; background: #fff; border: 1px solid #e6e2db; border-radius: 8px; cursor: pointer; padding: 0; }
 #gfApp .cd-pgc-more:hover { background: #f5f3ef; }
 #gfApp .cd-pgc-menu { position: absolute; right: 12px; top: calc(100% - 6px); z-index: 20; min-width: 170px; display: flex; flex-direction: column; padding: 4px; background: #fff; border: 1px solid #e6e2db; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); }

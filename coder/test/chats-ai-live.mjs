@@ -145,8 +145,9 @@ async function world(s) {
     const dir = folder(c.dir || c.id);
     w.chats.set(c.id, { ...c, folder: dir, ref: chatRef(c.id) });
     if (c.page === "only") { w.page.push({ id: c.id, title: c.title, where: "local", folder: dir, messages: c.messages || [], from: c.from || "", archived: !!c.archived }); continue; }
-    w.page.push({ id: c.id, title: c.title, where: "local", folder: dir, messages: c.messages || [], from: c.from || "", archived: !!c.archived });
-    const r = await local.start({ chat: c.id, folder: dir, token: "signed-in-token", proof: "p" });
+    w.page.push({ id: c.id, title: c.title, where: "local", folder: dir, messages: c.messages || [], from: c.from || "", archived: !!c.archived, ...(c.mode ? { mode: c.mode } : {}) });
+    // (An archived chat's runner is told so, as the page starts it: public/coder.js localRunner's `archived`, OC2.)
+    const r = await local.start({ chat: c.id, folder: dir, token: "signed-in-token", proof: "p", ...(c.archived ? { archived: true } : {}) });
     if (!r || !r.ok) throw new Error("chat " + c.id + " did not start");
     // (What the page gives a runner it starts: the chat's title and its saved conversation. public/coder.js peerMetaGive.)
     await local.call({ chat: c.id, method: "POST", path: "/state?peermeta=1", body: { project: c.id, chatTitle: c.title, ...(c.messages ? { messages: c.messages } : {}) } });
@@ -157,16 +158,18 @@ async function world(s) {
 const ref = (w, id) => w.chats.get(id).ref;
 
 // ── The page: what public/coder.js answers for a chat's turn ──
-// (As chatPeerList and splitAskChats do: the local chats not archived, this one left out; a private chat is in S.projects too.)
+// (As chatPeerList and splitAskChats do: the local chats not archived and not private, this one left out. A private chat is in
+// S.projects too, and the page leaves it out since OC1 was fixed, 2026-12-21.)
+const PRIVATE_ID = /^priv-[a-z0-9]{16}$/;
 const askedOnce = new Set();
 function pageAnswer(w, chat, e) {
   if (e.type === "chatpeer" && !askedOnce.has(e.sid)) {
     askedOnce.add(e.sid);
-    const list = w.page.filter((x) => x.id !== chat && x.where === "local" && !x.archived).slice(0, 200).map((x) => ({ id: x.id, title: x.title, where: String(x.folder || "").split(/[\\/]/).filter(Boolean).pop() || "" }));
+    const list = w.page.filter((x) => x.id !== chat && x.where === "local" && !x.archived && !PRIVATE_ID.test(x.id)).slice(0, 200).map((x) => ({ id: x.id, title: x.title, where: String(x.folder || "").split(/[\\/]/).filter(Boolean).pop() || "" }));
     let value = null;
     if (e.op === "list") value = { ok: true, chats: list };
     else if (e.op === "read" || e.op === "start") {
-      const one = w.page.find((x) => x.id === e.chat && x.id !== chat && !x.archived);
+      const one = w.page.find((x) => x.id === e.chat && x.id !== chat && !x.archived && !PRIVATE_ID.test(x.id));
       if (!one) value = { ok: false, why: "that chat is not one of your chats on this computer" };
       else if (e.op === "read") value = { ok: true, title: one.title, messages: one.messages };
       else value = { ok: false, why: "the test's page does not start chats" };
@@ -178,7 +181,7 @@ function pageAnswer(w, chat, e) {
     if (w.split.silent) return null;
     const why = w.split.why;
     const self = { id: chat, title: (w.chats.get(chat) || {}).title || "" };
-    const chats = w.page.filter((x) => x.id !== chat && !x.archived).slice(0, 200).map((x) => ({ id: x.id, title: x.title, ...(x.from ? { from: x.from } : {}) }));
+    const chats = w.page.filter((x) => x.id !== chat && !x.archived && !PRIVATE_ID.test(x.id)).slice(0, 200).map((x) => ({ id: x.id, title: x.title, ...(x.from ? { from: x.from } : {}), ...(x.mode === "bypassPermissions" ? { mode: x.mode } : {}) }));
     let value = null;
     if (e.op === "list") value = { ok: !why, why, self, chats: why ? [] : chats };
     else if (e.op === "open") {
@@ -377,7 +380,8 @@ const SCEN = [
       ["rename_peer_chat", { to: "x".repeat(80), title: "Line one\nline two\ttab" }, "line break and tab become spaces", has(/is now named “Line one line two tab”/)],
       ["rename_peer_chat", { to: "Line one line two tab", title: "<b>Bold</b> & \"quoted\"" }, "markup and quotes kept as text", has(/is now named “<b>Bold<\/b> & "quoted"”/)],
       ["rename_peer_chat", { to: "<b>Bold</b> & \"quoted\"", title: "🚀".repeat(41) }, "41 emoji (41 characters, 82 UTF-16 units)", has(/is now named “(🚀){41}”/)],
-      ["rename_peer_chat", { to: "<b>Bold</b> & \"quoted\"", title: "Old notes" }, "a name another chat has: allowed", has(/is now named “Old notes”/)],
+      // (By the 41 emoji since OC7 was fixed, 2026-12-21: that rename is taken now.)
+      ["rename_peer_chat", { to: "🚀".repeat(41), title: "Old notes" }, "a name another chat has: allowed", has(/is now named “Old notes”/)],
       ["read_chat", { to: "Old notes" }, "then that name is two chats: refused, with refs", has(/2 chats are named Old notes/)],
       ["rename_peer_chat", { to: "chat:" + ref(w, OLD.id), title: "Notes archive" }, "a chat that is not running (by ref)", has(/is now named “Notes archive”/)],
       ["rename_peer_chat", { to: "chat:" + ref(w, PEER.id), title: "Final docs" }, "back to a plain name (by ref)", has(/is now named “Final docs”/)],
@@ -416,12 +420,14 @@ const SCEN = [
   {
     id: "perms-auto", what: "Auto: no card for any of the four; whether the safety checker is asked",
     mode: "auto",
-    chats: [PEER],
+    chats: [PEER, { id: "local-bypass", title: "Bypass chat", dir: "bypass-repo", mode: "bypassPermissions" }],
     calls: () => [
       ["read_chat", { to: "Peer docs" }, "read: no card", all(noCard, has(/^Chat “Peer docs”/m))],
       ["rename_peer_chat", { to: "Peer docs", title: "Auto named" }, "rename: no card", all(noCard, has(/is now named “Auto named”/))],
       ["stop_chat", { to: "Auto named" }, "stop: no card", all(noCard, has(/is idle/))],
       ["open_in_split_view", { chat: "Auto named" }, "split view: no card (Claude Code: Auto opens without a card)", all(noCard, has(/is open in split view/))],
+      // (O4, fixed 2026-12-21: Claude Code "You still see a card in some cases, such as Auto with the other session in Bypass".)
+      ["open_in_split_view", { chat: "Bypass chat" }, "split view to a chat in Bypass: a card (Claude Code: Auto with the other session in Bypass), No → not opened", all(card(/Open Bypass chat in split view\?/), lacks(/is open in split view/))],
     ],
     after: () => [["the safety checker's calls for these four (recorded, not judged)", true, String(W.checker.get(TESTER) || 0) + " checker call(s)"]],
   },
