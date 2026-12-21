@@ -1723,8 +1723,8 @@ next, the page's list from the chat's checklist events, and the list from its fi
 | 39 | todo_write: all completed; 150 items; empty | kept as empty; no cap | kept as empty; 150 items: the page gets 150 (was 100); empty kept | pass / **TL6 fixed** |
 | 40 | todo_write kept between messages and restarts | kept | kept | pass |
 
-**Findings** (all seven fixed on 2026-12-21. The scripted runs after the fix: 155 checks a machine, one more than before,
-and all pass on Linux, Mac (run RUNMAC) and Windows (run RUNWIN). Unit tests: `coder/test/tasks-fixes-1221.test.mjs`; the
+**Findings** (all seven fixed on 2026-12-21, and OT1 done. The scripted runs after the fix: 155 checks a machine, one more than before,
+and all pass on Linux, Mac (run 50918252519) and Windows (run 50918263857). Unit tests: `coder/test/tasks-fixes-1221.test.mjs`; the
 page's TL6 and TL7 tests are in `coder/test/batch8-1209.test.mjs`):
 
 - **TL1 task_update says a dependency was added when the other task doesn't exist** (`addBlockedBy: ["99"]` answers

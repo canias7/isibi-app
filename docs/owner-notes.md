@@ -25,7 +25,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   waiting on each other, or a longer ring like 2 → 3 → 4 → 2) is refused with a plain reason, for example "Task #2 can't
   wait on #3: #3 already waits on #2, so neither could start.", and nothing changes. A normal chain still works.
 - **Tested:** the task list's whole test again with a scripted model (no AI call): every check passes on Linux, a real Mac
-  (run RUNMAC) and a real Windows machine (run RUNWIN). New checks for each fix, and the page checked in a browser.
+  (run 50918252519) and a real Windows machine (run 50918263857). New checks for each fix, and the page checked in a browser.
 - **Screens:** `docs/screens/tasks-1221-blocked.png` (a blocked task), `docs/screens/tasks-1221-141-fixed.png` (141 tasks).
 - **Not yet live:** this needs a deploy before it reaches the app.
 
