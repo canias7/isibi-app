@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: grep, glob and notebook_edit tested at every setting and limit (you: "just test them at their full limit and parameters")
+
+- **How:** Coder's real runner in temp folders, every setting of each tool and its limits (5,000 files, 3,000 matches,
+  paging, huge results, long lines, binary files, links and loops, odd names, Windows paths, broken notebooks, Manual and
+  Auto). Once with a scripted model on Linux, a real Mac and a real Windows machine (free), then with real Grok on the Mac
+  and Windows buttons (new suites "files-ai" and "files-dry"). Nothing in Coder was changed: this was testing only.
+- **Result:** almost everything matches Claude Code (135 of 140 checks on Linux and Mac, 131 on Windows). What doesn't,
+  left for you to decide (details in `docs/tool-by-tool.md`, sections 5 to 7):
+  1. Grep: a file filter like `*.{js,ts},*.md` finds nothing.
+  2. Grep: `hello$` doesn't match in a file with Windows line endings.
+  3. Glob: a pattern starting with `./` finds nothing.
+  4. Glob: turning off hidden or ignored files in a settings file does nothing (it works when set before Coder starts).
+  5. Windows: Glob with a full `D:\...` path in the pattern finds nothing.
+  6. Windows: Grep pointed straight at a folder you blocked with a Read rule still searches it.
+  7. Windows: a rule blocking edits to a folder doesn't stop notebook edits there (you get the usual card instead).
+- **Your call:** in Auto, Grep and Glob search outside the project folder with no card and no safety check (Manual asks).
+  Keep, ask, or check? And should a wrong notebook setting be refused in Claude Code's exact words?
+- **Grok cost:** $3.35 (Windows run 50890862573, Mac run 50890858549).
+
 ## 2026-12-21: Screen control on hold
 
 You decided to wait on screen control and move it to an OpenAI model later (Skydive-style: live video of the screen

@@ -802,3 +802,192 @@ disk, not from Grok's words. The scenario `scenarios` box re-runs only some (`wi
 **Grok used:** 381 model calls (113 of them the safety checker) over the three presses; 8.38 million input tokens (6.78
 million cached) and 82,000 output; **$7.09** by xAI's own counts (run 1 $3.94 for all three sets, run 2 $2.24, run 3 $0.92).
 More than planned: each set's first press ran every scenario, and the cap stops only before a scenario starts.
+
+---
+
+## 5. grep (Claude Code: Grep)
+
+The owner, 2026-12-21: "do this next grep, glob, notebook_edit", then "just test them at their full limit and parameters".
+**This pass only tested.** Whatever differs from Claude Code is listed under "Findings" for the owner to decide; nothing in
+the product was changed.
+
+**Claude Code's docs** (read 2026-12-21: the tools reference's "Grep tool behavior", "Glob tool behavior" and "NotebookEdit
+tool behavior", the permissions page's Read and Edit rules, env-vars, errors, and every changelog entry naming Grep, Glob,
+NotebookEdit or ripgrep, 1.0.45 to 2.1.353). What Grep must do:
+
+- **Inputs:** `pattern`, `path`, `glob`, `type`, `output_mode` (`files_with_matches` default, `content`, `count`), `-A`,
+  `-B`, `-C`/`context`, `-n` (default true), `-i`, `-o`, `multiline`, `head_limit` (default 250, 0 for all), `offset`.
+  `file_path` is taken for `path` (2.1.292); `-l`, `-c`, `-r` are read as their mode (2.1.295); a null byte is refused.
+- **Results:** ripgrep's regex; a pattern, glob or type ripgrep rejects returns its diagnostic (never "no matches");
+  `content` and `count` sorted by file path so paging carries on (2.1.327); past the last match "No entries at this
+  offset"; `count` ends with a total; a multiline count counts matches; `.gitignore`'d files skipped, a path named
+  directly searched; hidden files searched; `.git`, `.svn`, `.hg`, `.bzr`, `.jj`, `.sl` left out; a zero `-C` keeps
+  `-A`/`-B` (2.1.332); a line break without `multiline` is refused, named (2.1.330); CRLF lines match at their end
+  (2.1.346); a glob list like `*.{ts,tsx},*.js` works (2.1.334); a search at its time limit says it is partial (2.1.317);
+  20 MB output cap; 20 s time limit (`CLAUDE_CODE_GLOB_TIMEOUT_SECONDS`).
+- **Permissions:** a read: free inside the working folders, asked outside them (decided before the path is checked);
+  `Read(...)` deny rules hide files and refuse a denied path. On Mac and Linux Grep and Glob are offered only where Bash
+  can't run (a deny rule on Bash); on Windows always.
+
+**Coder's grep** (`coder/container/coder-search.mjs`, run by `coder-tools.mjs`): a close copy of Claude Code 2.1.323's own
+program (same inputs, words, sorting, paging, notes and errors), on the bundled ripgrep or the one on PATH; offered as in
+Claude Code (Windows always; Mac and Linux when Bash is denied: the owner's decision of 2026-12-15).
+
+**The test** (2026-12-21): `coder/test/files-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home, Bash denied on Mac and Linux so Grep and Glob are offered. Two ways:
+- **Scripted, no AI call** (`FILESAI_DRY=1`): every call made exactly as written, so every parameter and limit is reached.
+  Linux (here; also `npm test`: `coder/test/files-limits-1221.test.mjs`), and GitHub's real Mac and Windows (the test
+  buttons' new suite **files-dry**: runs 50889990459 Mac, 50889985613 Windows). 140 checks a machine.
+- **Live, real Grok 4.7 at effort Low** (suite **files-ai**, paid): Grok told to make the same calls; checked from what the
+  tool returned and the disk, never Grok's words. Windows run 50890862573 (grep-files, glob, search-perms, nb-edit,
+  nb-perms: 57 of 70 checks passed, every failure a finding below or Grok changing a call); Mac run 50890858549 (grep-params,
+  grep-paging, grep-regex, grep-files, glob: 67 of 75 passed; nb-edit and nb-auto not started, the $1.50 cap reached, so
+  notebook_edit was live on Windows only). Grok's own misses, not Coder's: it never sends an invalid value (an unknown
+  parameter, `edit_mode: move`, `cell_type: raw`, a null byte): it swaps in a valid one or leaves it out, so those refusals
+  are checked by the scripted runs.
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted and live) | Result |
+|---|---|---|---|---|
+| 1 | Default mode `files_with_matches`, case-sensitive | "Found N files" | `Found 3 files` (not the upper-case one) | pass |
+| 2 | `output_mode: content` | `path:line:text` | `src/a.js:2:foo();` | pass |
+| 3 | `output_mode: count` | per file, then a total | `src/a.js:2` … `Found 4 total occurrences across 3 files.` | pass |
+| 4 | `-i` | case-insensitive | 4 files with `b.py` | pass |
+| 5 | `-n: false` | no line numbers | `foo bar` | pass |
+| 6 | `-o` | only the match | `1:foo` | pass |
+| 7 | `type: py` | ripgrep's type | `b.py` only | pass |
+| 8 | `glob: *.{js,ts}`; `*.js *.md` (space) | braces; split at spaces | 2 files each | pass |
+| 9 | `glob: *.{js,ts},*.md` | works (2.1.334) | **No files found** | **FG1** |
+| 10 | `path`: a folder; one file | the folder; lines without a file name | `src` only; `1:const foo = 1;` | pass |
+| 11 | `-A 1`, `-B 2`, `-C 1`, `context 2`, `--` between groups | ripgrep's context | exact lines and `--` | pass |
+| 12 | `-C 0` beside `-A 1` | `-A` kept (2.1.332) | kept | pass |
+| 13 | `-A` outside content mode | ignored | ignored | pass |
+| 14 | `multiline: true`; without it; count with it | across lines; no match; counts matches | `1:start here 2:middle 3:end here`; no match; `Found 1 total occurrence` | pass |
+| 15 | 5,000 files, 3,000 matching: default `head_limit` 250 | 250 and `limit: 250` | `Found 250 files limit: 250`, newest first | pass |
+| 16 | `count` over 3,000 files | the whole total, 250 entries | `Found 3000 total occurrences across 3000 files. with pagination = limit: 250` | pass |
+| 17 | `head_limit: 0` (all) over 20,000 characters | saved to a file with a preview | `Output too large (55.7KB). Full output saved to: … Preview (first 2KB)` | pass |
+| 18 | `offset: 10, head_limit: 5` in content | lines 11–15, by path | `big/d00/f010.txt:1:…` to `f014`, `[Showing results with pagination = limit: 5, offset: 10]` | pass |
+| 19 | `offset` near the end; past the end | the rest; "No entries at this offset" | `Found 10 files offset: 2990`; `No entries at this offset` | pass |
+| 20 | `head_limit: -1`; `head_limit: "3"` | refused; taken as 3 | `head_limit must be a whole number of 0 or more`; 3 files | pass |
+| 21 | A matching line over 500 characters | `[Omitted long matching line]` | the same | pass |
+| 22 | `interface\{\}`; unescaped `interface{}` | matches; ripgrep's diagnostic | matches; `ripgrep rejected the pattern … regex parse error` | pass |
+| 23 | `\$\d+`, `a\.b`, `\bcat\b`, unicode `文件`, `-i` on `NAÏVE`, a pattern starting with `-` | ripgrep's regex | all matched as ripgrep does (`-x` sent as `-e -x`) | pass |
+| 24 | Invalid regex `foo(`; a line break without multiline; a null byte | diagnostics; refused | each refused in its words | pass |
+| 25 | `hello$` in a CRLF file | matches (2.1.346) | **No matches found** | **FG2** |
+| 26 | Empty pattern | every file | every file | pass |
+| 27 | `.gitignore`'d files; one named as `path`; hidden; `.git` | skipped; searched; searched; left out unless named | the same | pass |
+| 28 | A binary file | "binary file matches" | `binary file matches (found "\0" byte around offset 11)` | pass |
+| 29 | Paths with spaces, unicode names (`ünï 文件/名.txt`), Windows paths (`dir with space\s p.txt`) | found | found | pass |
+| 30 | A symlink loop | no hang | `No files found` (links not followed, as ripgrep) | pass |
+| 31 | A missing path | "Path does not exist … Note: your current working directory is …" | the same | pass |
+| 32 | `file_path` for `path`; `-l: true` | fixed, with a note | fixed, the note to Grok | pass |
+| 33 | An unknown parameter (`include`) | InputValidationError | `An unexpected parameter \`include\` was provided` (scripted). Live, Grok sent `glob` instead | pass |
+| 34 | Time limit (`CODER_GLOB_TIMEOUT_SECONDS=0.001`) | an error saying it timed out, not "no matches" | `Ripgrep search timed out after 0.001 seconds…` | pass |
+| 35 | Manual: inside no card; a folder outside; a link leading outside | free; asked | free; a card "Coder wants to search …, which is outside the working folders." (No → not run) | pass |
+| 36 | `Read(secret/**)` deny: a search of the folder; `path: secret` | hidden; refused | Linux and Mac: hidden; "Permission to read …/secret has been denied." **Windows: `path: secret` searched it (`Found 1 file s.txt`)** | **FW2** |
+| 37 | Auto: a folder outside, or a link leading outside | (auto mode's classifier reviews actions) | searched with no card and no safety-checker call (live, Mac and Windows) | owner's call O1 |
+
+## 6. glob (Claude Code: Glob)
+
+**Claude Code's docs:** `pattern` and `path`; `**`, braces, `?`, classes; "Results are sorted by modification time and
+capped. If the cap is hit, Claude sees a truncation flag"; the tool text says oldest first; the cap is 100; `.gitignore`'d
+files found ("Glob doesn't respect .gitignore by default"), hidden files found; `CLAUDE_CODE_GLOB_NO_IGNORE=false` and
+`CLAUDE_CODE_GLOB_HIDDEN=false` turn them off; `./` at the start works (2.1.334); a folder-named pattern searches only that
+folder (2.1.336, speed); "Directory does not exist" / "Path is not a directory"; a null byte refused; permission before the
+path is checked; on Windows absolute and backslash paths work (2.1.352).
+
+**Coder's glob** (`coder-search.mjs` globTool): ripgrep `--files --sort=modified`, `--no-ignore` and `--hidden` unless turned
+off, the 100 cap with Claude Code's note, its errors.
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | `**/*.ts` | any depth, hidden and ignored too | all six, `.hidden/` and `ignored/` included | pass |
+| 2 | `src/**/*.ts`; `*.{json,yaml}`; `**/[ab].ts`; `src/*.?s` | glob syntax | exact files | pass |
+| 3 | Sorting | modification time, oldest first | `old.md`, `mid.md`, `new.md` | pass |
+| 4 | 150 files | 100 and a note | 100 and `(Showing 100 of 150 matching files; 50 more are not listed. …)` | pass |
+| 5 | 8,000 files, 4,000 matching | the cap with the count | `(Showing 100 of 4000 matching files; 3900 more …)` in 0.7 s | pass |
+| 6 | `path`: relative, absolute, with spaces, a missing folder, a file | | found; `Directory does not exist: nope. Note: …`; `Path is not a directory: plain.txt` | pass |
+| 7 | `./src/*.ts` | works (2.1.334) | **No files found** | **FL1** |
+| 8 | An absolute pattern (`/…/proj/src/*.js`) | works | Linux and Mac: found. **Windows (`D:\…\proj\src\*.js`): No files found** | **FW1** |
+| 9 | A symlink loop | no hang | `No files found` | pass |
+| 10 | An unknown parameter | InputValidationError | the same (scripted); live, Grok left it out | pass |
+| 11 | `CLAUDE_CODE_GLOB_HIDDEN=false`, `CLAUDE_CODE_GLOB_NO_IGNORE=false` in the environment Coder starts with | hidden and ignored left out | left out | pass |
+| 12 | The same in the project's `.claude/settings.json` (trusted folder) or `~/.claude/settings.json` | left out (settings files' `env` apply) | **still listed** | **FL2** |
+| 13 | Time limit | timed out, said so | `Ripgrep search timed out after 0.001 seconds…` | pass |
+| 14 | `Read(secret/**)` deny | hidden | hidden | pass |
+| 15 | Manual: a folder outside; an absolute pattern outside | asked | a card. **Windows, an absolute pattern outside: no card, "No files found"** (part of FW1) | pass / **FW1** |
+| 16 | Auto: a folder outside | (classifier) | listed with no card and no checker call (live, Mac and Windows) | owner's call O1 |
+
+## 7. notebook_edit (Claude Code: NotebookEdit)
+
+**Claude Code's docs:** `notebook_path` (absolute), `cell_id` (or `cell-N`), `new_source`, `cell_type` (`code`/`markdown`,
+needed to insert), `edit_mode` (`replace` default, `insert` after the cell or at the start with no id, `delete`); read the
+notebook first ("Some files require the read on every model, such as Jupyter notebooks"); replacing a code cell clears its
+execution count and outputs; a type change keeps the notebook valid, a cell with attachments can't become code (2.1.332);
+BOM kept (2.1.330), last newline kept (2.1.327); non-UTF-8 refused; `Edit(...)` rules cover it; protected paths and
+writes outside the folders asked; a symlink refused.
+
+**Coder's notebook_edit** (`coder-tools.mjs` toolNotebookEdit): Claude Code 2.1.330's checks and words; ids of 8 characters
+in nbformat 4.5+; JSON written with one-space indent as Jupyter does; BOM, CRLF and last newline kept.
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Edit before a read | refused | `File has not been read yet. Read it first before writing to it.` | pass |
+| 2 | `replace` a code cell by id | outputs and run number cleared | `execution_count: null`, `outputs: []`, `Updated cell load with …` | pass |
+| 3 | `replace` by `cell-0` (markdown) | keeps its type | the same | pass |
+| 4 | `cell_type` code → markdown | valid notebook | `outputs` and `execution_count` removed | pass |
+| 5 | markdown with attachments → code | refused | `Cannot change a markdown cell with attachments into a code cell…` | pass |
+| 6 | `insert` after a cell (markdown); with no `cell_id` (code) | after it; at the start | after it, id `512ec768`; first, `outputs: []`, `execution_count: null` | pass |
+| 7 | `insert` without `cell_type` | refused | `Cell type is required when using edit_mode=insert.` | pass |
+| 8 | `delete` by id; `cell-99`; an unknown id; `replace` with no id | | `Deleted cell pic`; `Cell with index 99 does not exist…`; `Cell with ID "nope" not found…`; `Cell ID must be specified…` | pass |
+| 9 | `edit_mode: move`; `cell_type: raw` | InputValidationError | refused in Coder's own words (`edit_mode must be "replace", "insert" or "delete"`). Live, Grok sent `replace` and `markdown` instead and the edit ran | pass (wording: O2) |
+| 10 | Not `.ipynb`; invalid JSON; cells without a source; a missing notebook; nbformat 3 | refused | each refused in Claude Code's words; nbformat 3 "not a valid Jupyter notebook" (unchanged) | pass |
+| 11 | A relative `notebook_path` | the tool text asks for an absolute one | resolved from the folder and edited | pass |
+| 12 | nbformat 4.4 | `cell-0`; an inserted cell gets no id | the same | pass |
+| 13 | BOM + CRLF notebook | kept | kept | pass |
+| 14 | Changed on disk since the read | refused | refused | pass |
+| 15 | Not UTF-8 (Latin-1) | refused, unchanged | refused, unchanged | pass |
+| 16 | A notebook that is a symlink | refused | `Refusing to write link.ipynb: it is a symbolic link…` | pass |
+| 17 | After all edits | valid nbformat 4.5, one-space indent, last newline | the same | pass |
+| 18 | Manual: inside | a card | "Do you want to make this edit to …?" (Yes → edited) | pass |
+| 19 | Outside the folder (Manual and Auto) | asked | "Coder wants to edit …, which is outside the working folders." (No → unchanged) | pass |
+| 20 | `.vscode/` (protected) | asked | "Coder requested permissions to edit … which is a sensitive file." | pass |
+| 21 | `Edit(locked/**)` deny rule | refused | Linux and Mac: refused before any card. **Windows: a card, and on Yes the notebook was edited** | **FW3** |
+| 22 | Auto: inside | no card | no card, edited | pass |
+
+**Findings (not changed; for the owner):**
+
+- **FG1 Grep's `glob` with a brace list and a comma** (`*.{js,ts},*.md`) finds nothing; Claude Code 2.1.334 fixed this.
+  Repro: the scenario `grep-params`. Cause: `coder-search.mjs` keeps a glob that holds `{` and `}` whole, so the comma after
+  the braces reaches ripgrep inside one glob.
+- **FG2 `$` at the end of a CRLF line** (`hello$` in a Windows-made file) finds nothing; Claude Code 2.1.346 fixed this.
+  Repro: `grep-regex`. Cause: ripgrep is not given `--crlf`.
+- **FL1 Glob pattern starting with `./`** finds nothing; Claude Code 2.1.334 fixed this. Repro: `glob`. Cause: the pattern
+  goes to ripgrep's `--glob` as written, and ripgrep's globs never match a leading `./`.
+- **FL2 Glob's two switches set in a settings file are ignored**: `CLAUDE_CODE_GLOB_HIDDEN` and `CLAUDE_CODE_GLOB_NO_IGNORE`
+  in a trusted project's `.claude/settings.json` or in `~/.claude/settings.json`; they work from the environment Coder
+  starts with. Repro: `glob-env`, `glob-env-home`, `glob-env-launch`. Cause not pinned down: `server.mjs` maps them
+  (REPO_OWN_ENV) but a local chat's search settings don't get them (only `searchSettingsFrom` is unit-tested, not the way
+  from the file).
+- **FW1 Windows: a Glob pattern with a full Windows path** (`D:\…\proj\src\*.js`) finds nothing, and one outside the folder
+  gets no card (it finds nothing either, so nothing leaks). Repro: `glob`, `search-perms` on the Windows button. Cause:
+  `splitPattern` looks only for `/`, so the folder in front is never split off.
+- **FW2 Windows: Grep with `path` into a folder a `Read(...)` deny rule covers searches it** (`Found 1 file s.txt`); a
+  search of the whole project still hides it. Repro: `search-perms` on Windows. Likely cause: the rule, written with `/`,
+  is not matched against the Windows spelling of the search folder (on Linux and Mac: "Permission to read … has been
+  denied.").
+- **FW3 Windows: an `Edit(locked/**)` deny rule doesn't stop notebook_edit**: Manual showed its usual card and Yes edited the
+  notebook. On Linux and Mac it is refused before any card. Repro: `nb-perms` on Windows. The same family as the bash
+  section's open item (a typed `Edit(.git/**)` deny rule on a Windows folder shows the card instead).
+
+**The owner's call:**
+- **O1 Auto: Grep and Glob outside the working folders run with no card and no safety-checker call** (live on Mac and Windows: a
+  folder outside, a link leading outside, a Glob of the folder above). Manual asks. The read tool does the same in Auto. Claude
+  Code's auto mode hands actions to its classifier; its docs don't say plainly whether a plain read outside is reviewed.
+  Keep it, ask, or send it to the checker?
+- **O2 Invalid `edit_mode`/`cell_type`** are refused in Coder's own words, not Claude Code's "InputValidationError …". Live,
+  Grok never sends such values (it swapped in a valid one, which then ran: `cell_type: raw` became `markdown` and changed a
+  code cell into markdown). Copy Claude Code's words?
+
+**Grok used:** 176 model calls (none by the safety checker), 5.14 million input tokens (4.72 million cached) and 23,500
+output: **$3.35** by xAI's own counts (Windows $1.65, Mac $1.70). The scripted runs (Linux, Mac 50889990459, Windows
+50889985613) made no AI call.
