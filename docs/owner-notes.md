@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: Fixed: no Go Farther icon in the Dock while the app is open on a Mac (you: "when i open the app , doesnt show on the bottom")
+
+- **What happened:** the voice view (and computer control's orange border) are made to float on every desktop and over apps
+  in full screen. The way the app asked for that also tells the Mac "this app has no Dock icon and no menu bar". That is
+  how Electron (the engine the desktop app is built on) works unless it is told to skip it. The voice view opens at every
+  start, so the icon went away every time.
+- **The fix:** on a Mac both windows are now "panels", the kind of window an ordinary app can float over a full-screen app,
+  and the app tells Electron to keep it an ordinary app. If anything hides the icon anyway, it is shown again. Clicking the
+  Dock icon brings the voice view back, and Coder too (even if it was minimized). Quit from the Dock's menu quits, as ✕ does.
+- **Proof on GitHub's real Mac (macOS 15, run 50867921191):** the old way made the app a "UIElement" app (no Dock icon). The
+  new way and the real app stay a normal app with its Dock icon, on the desktop and while another app is in full screen,
+  and both windows show over the full-screen app. Changing only the one setting without panels kept the icon but the
+  windows didn't show over full screen, which is why panels are needed.
+- **One difference you may notice (not tried by hand yet):** a panel doesn't bring its app to the front when clicked, so
+  clicking the voice view may leave the app you were in at the front. Typing into the voice view should still work; please
+  try it once on the new build.
+- New on the Mac test button: the suite "dock". Tests: `dock-icon-1221`. You need a new desktop build to get it; I haven't
+  built or deployed one.
+
 ## 2026-12-21: Fixed: the app crashed and restarted when you put App access on Full (your words: "when im about to clikc the permission to put it in full , the app glitches")
 
 - **What happened:** opening Full shows the "never these" apps with their icons. To get an icon, the app asked Electron
