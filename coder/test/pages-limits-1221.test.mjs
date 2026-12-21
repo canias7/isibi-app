@@ -4,7 +4,7 @@
 // exactly as written, every check read from the tool's answer, the cards and the Worker's storage.
 // The checks that fail today are the findings in docs/tool-by-tool.md (section 14, the Pages section, PG…) not fixed yet: they are
 // listed here so a change to any of them (fixed, or a new failure) shows. PG1 to PG8, PG10 and PG11 were fixed on 2026-12-21 and
-// left this list; PG9 (deny rules on ArtifactData and ArtifactComments) is left to the fix of the deny rules of every tool.
+// left this list; PG9 (deny rules on ArtifactData and ArtifactComments) left it with the fix of typed rules for every tool (SC1).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -16,27 +16,6 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 // (scenario | check name) of today's findings; PG = the finding's number in docs/tool-by-tool.md, section 14.
 const KNOWN = new Set([
-<<<<<<< HEAD
-  "pub-params|artifact: an unknown parameter (note): refused", // PG2
-  "pub-params|artifact: a 17 MiB page: published (Claude Code 2.1.352: up to 32 MiB)", // PG1
-  "pub-caps|artifact: Manual: one card for one publish (Claude Code shows one prompt)", // PG7
-  "pub-caps|artifact: db with rules (the description's own example): published", // PG3
-  "pub-caps|artifact: Manual: listing the owner's own pages asks nothing (Claude Code: no ask to read your own artifact)", // PG8
-  "pub-caps|artifact: Manual: reading the owner's own page asks nothing", // PG8
-  "list-read|artifact: search by title (Claude Code 2.1.347)", // PG4
-  "list-read|artifact: list with label: ignored (Claude Code ignores prompt, limit and label where unused)", // PG6
-  "list-read|artifact: each row says when it was last opened (Claude Code 2.1.336)", // PG5
-  "list-read|artifact: read with limit: ignored (Claude Code ignores it)", // PG6
-  "pub-modes|artifact: Plan: its next publish doesn't ask again", // PG8
-  "pub-public-auto|artifact: the next change to the public page: reviewed again", // PG10
-  "comments|page_comments: reply on a public page: the owner is asked first (Yes → posted)", // PG11
-  "data-limits|page_data: Manual: a write asks on one card (its own); No → nothing written", // PG7
-  "data-limits|page_data: Manual: a read of the owner's own page data asks nothing (Claude Code: no ask to read your own artifact or its data); 100 by default and next_cursor", // PG8
-=======
-  "data-deny|page_data: deny ArtifactData: a read refused", // PG9
-  "data-deny|page_data: deny ArtifactData: a write refused, nothing written", // PG9
-  "comments-deny|page_comments: deny ArtifactComments: refused", // PG9
->>>>>>> 42990978f67b9371bf7331e558fe1057a01b2541
 ]);
 
 test("PG1221: artifact, page_comments and page_data at every parameter and limit, through the real runner and Worker (scripted model)", { timeout: 900_000, skip: process.platform === "win32" ? "the Windows button runs it (suite pages-dry)" : false }, () => {
