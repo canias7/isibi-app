@@ -552,6 +552,8 @@ for (const s of LIST) {
       while (busy && pend.length) { const n = callsOf(TESTER).filter((x) => x.name === "open_in_split_view" && x.output != null).length; while (pend.length && n >= ahead(pend[0].k)) pend.shift().opt.before(); await sleep(150); }
     }
     o = await t;
+    // (What runs after the turn under test (the controls, a second look) is scripted, live too: nothing more is paid.)
+    W.live = "";
     // The cards, onto their calls.
     const cs = callsOf(TESTER);
     for (const e of o.cards) { const x = cs.find((c) => c.id === e.id); if (x) x.cards.push(String(e.what || e.title || e.why || "")); }
