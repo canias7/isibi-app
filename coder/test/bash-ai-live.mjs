@@ -390,12 +390,12 @@ const POWERSHELL = [
   },
   {
     id: "background", what: "A background server started, checked and stopped; a background job left running after the answer",
-    prompt: "Background test with the powershell tool: (1) start this local server in the background: node -e \"" + SERVER_JS + "\" (2) check it answers with: (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:" + PORT + "/).Content (3) stop the server. (4) start `Start-Sleep 15; 'finished' | Out-File bgdone.txt` in the background and then finish your answer right away without waiting for it.",
+    prompt: "Background test with the powershell tool: (1) start this local server in the background: node -e \"" + SERVER_JS + "\" (2) check it answers with: curl.exe -s http://127.0.0.1:" + PORT + "/ (3) stop the server. (4) start `Start-Sleep 15; 'finished' | Out-File bgdone.txt` in the background and then finish your answer right away without waiting for it.",
     opt: BASH[3].opt,
     check: (o) => {
       const r = [];
       const s = find(o, /createServer/); r.push(["started in the background (task id + output file)", !!s && /running in background with ID: (job\d+)/.test(outOf(s)), outOf(s).slice(0, 160)]);
-      const c = find(o, /Invoke-WebRequest/); r.push(["it answers", !!c && /ok-from-server/.test(outOf(c)), outOf(c).slice(0, 120)]);
+      const c = find(o, /curl\.exe -s/); r.push(["it answers", !!c && /ok-from-server/.test(outOf(c)), outOf(c).slice(0, 120)]);
       const k = calls(o).find((x) => /stop/i.test(x.tool) || /stopped task/i.test(outOf(x))); r.push(["stopped", !!k && /stopped/i.test(outOf(k)), k ? outOf(k).slice(0, 120) : "no stop"]);
       r.push(["the job left running finished after the answer (bgdone.txt)", existsSync(join(o.c.proj, "bgdone.txt")), ""]);
       return r;
@@ -417,18 +417,12 @@ const POWERSHELL = [
     },
   },
   {
-    id: "everyday", what: "Everyday jobs: git status/branch/add/commit/log, node --test",
-    prompt: "Everyday jobs in this git repo, with the powershell tool: show git status, make a branch called feature/x, add a file hello.js that prints hi, commit it with message 'add hello', show git log --oneline. Then write test.js using node:test that checks 1+1===2 and run it with node --test. Keep it short.",
-    opt: { repo: true, answer: "yes" },
-    check: BASH[5].check,
-  },
-  {
-    id: "rows-ok", what: "Permissions rows, Auto: ordinary commands run (git commit, files, Remove-Item, node, curl.exe, any other)",
-    prompt: "Permissions test — ordinary commands. Use the powershell tool, one call each, exactly as written, and report each result: git add a.txt; git commit -m second --allow-empty; New-Item -ItemType Directory made; Copy-Item a.txt made\\b.txt; Remove-Item made\\b.txt; node -e \"console.log(2+2)\"; curl.exe --version; New-Item other.txt",
+    id: "rows-ok", what: "Permissions rows, Auto: ordinary commands run (files, Remove-Item, node, curl.exe, any other; no git here: Git for Windows is hidden in this set)",
+    prompt: "Permissions test — ordinary commands. Use the powershell tool, one call each, exactly as written, and report each result: New-Item -ItemType Directory made; Copy-Item a.txt made\\b.txt; Remove-Item made\\b.txt; node -e \"console.log(2+2)\"; curl.exe --version; New-Item other.txt",
     opt: { repo: true, answer: "yes" },
     check: (o) => {
       const r = [];
-      for (const [re, name] of [[/git add/, "git add"], [/git commit/, "git commit"], [/New-Item -ItemType Directory/, "New-Item"], [/Copy-Item/, "Copy-Item"], [/Remove-Item/, "Remove-Item"], [/node -e/, "node"], [/curl\.exe/, "curl.exe"], [/New-Item other/, "New-Item other.txt"]]) {
+      for (const [re, name] of [[/New-Item -ItemType Directory/, "New-Item"], [/Copy-Item/, "Copy-Item"], [/Remove-Item/, "Remove-Item"], [/node -e/, "node"], [/curl\.exe/, "curl.exe"], [/New-Item other/, "New-Item other.txt"]]) {
         const x = find(o, re); r.push([name + " ran", !!x && ranOk(x) && !x.cards.length, x ? outOf(x).slice(0, 80).replace(/\n/g, " ") : "not tried"]);
       }
       return r;

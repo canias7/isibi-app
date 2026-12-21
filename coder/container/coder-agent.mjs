@@ -30,7 +30,7 @@ import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAu
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
-import { winNetworkOrDevice, plainWinPath } from "./coder-winpath.mjs";
+import { winNetworkOrDevice, plainWinPath, driveMsys } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
@@ -78,7 +78,7 @@ import { secretsIn } from "./coder-secretscan.mjs";
 // (A hook's rewrites of a call's input and output, checked as Claude Code checks them: coder-hookcheck.mjs. 2026-11-14.)
 import { outputRewrite, checkHookInput, sameInput } from "./coder-hookcheck.mjs";
 import { psDescription, psCommand, psSleepWhat } from "./coder-ps.mjs";
-import { cmdRemovalTarget, cmdRemovalDenied } from "./coder-winshell.mjs";
+import { cmdRemovalTarget, cmdRemovalDenied, msysToWin } from "./coder-winshell.mjs";
 import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets } from "./coder-psparse.mjs";
 import { posix as pathPosix } from "node:path";
 // (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
@@ -279,8 +279,42 @@ export function sayPath(deps, p) {
  */
 export function projectPath(deps, p) {
   if (typeof p !== "string" || !p || !deps || typeof deps.where !== "function" || typeof deps.root !== "string") return p;
-  const full = deps.where(p);
-  return full === deps.root ? "." : full.startsWith(deps.root + "/") ? full.slice(deps.root.length + 1) : full;
+  // (A Windows chat: a path in Git Bash's spelling, /d/a/proj/x, is D:\a\proj\x, and the folder's own names end in \ as well
+  // as /. Before, every path there was named in full and never as the project's. Windows live test, 2026-12-21.)
+  const win = !!driveMsys(deps.root);
+  const full = deps.where(win && /^\/[A-Za-z](\/|$)/.test(p) ? msysToWin(p) : p);
+  if (full === deps.root) return ".";
+  for (const sep of win ? ["\\", "/"] : ["/"]) if (full.startsWith(deps.root.replace(/[\\/]+$/, "") + sep)) return full.slice(deps.root.replace(/[\\/]+$/, "").length + 1);
+  return full;
+}
+/**
+ * A POWERSHELL COMMAND'S PATHS AS THIS MACHINE RESOLVES THEM (the Windows live test, 2026-12-21): `full(p)` the path a word
+ * names, from the folder the command runs in (`base`), ~ as the home folder; `inside(full)` whether it is in a working folder.
+ * On Windows a path is given in Git Bash's spelling, /d/a/proj/x, as the bash checks read one (coder-perms.mjs normalPath),
+ * letters in any case; before, a Windows folder was read as a short path from Coder's own folder
+ * (`/a/app/coder/D:\a\proj/.npmrc`), so every PowerShell write in the chat's folder was "outside" and asked, in Auto too.
+ */
+export const PS_PROFILE = /^\$profile(\.(CurrentUser|AllUsers)(CurrentHost|AllHosts))?$/i;
+export function psPaths({ base = "/", home = "", workdirs = [] } = {}) {
+  const win = !!driveMsys(base);
+  const msys = (x) => driveMsys(x) || x;
+  const full = (p) => {
+    let t = String(p ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/");
+    if (!t) return null;
+    // ($PROFILE, and its .CurrentUserAllHosts and the rest: the person's PowerShell profile, in their home folder, so a write
+    // to it is a write outside the chat's folders, asked about as any. Before, its $ hid it from every check: the Windows live
+    // test of 2026-12-21 appended to it in Auto with no card.)
+    if (PS_PROFILE.test(t)) t = "~/" + (win ? "Documents/PowerShell" : ".config/powershell") + "/" + (/allhosts/i.test(t) ? "profile.ps1" : "Microsoft.PowerShell_profile.ps1");
+    if (t === "~" || t.startsWith("~/")) t = (home || "/home/dev").replace(/\\/g, "/") + t.slice(1);
+    if (!win) return pathPosix.resolve(base, t);
+    const d = driveMsys(t);
+    if (d) return d;
+    const b = msys(base);
+    return t.startsWith("/") ? pathPosix.resolve("/" + b.split("/")[1], "." + t) : pathPosix.resolve(b, t);
+  };
+  const dirs = workdirs.filter((w) => typeof w === "string" && w).map((w) => (win ? msys(w).toLowerCase() : w).replace(/(.)\/+$/, "$1"));
+  const inside = (a) => { if (!a) return false; const x = win ? String(a).toLowerCase() : String(a); return dirs.some((w) => x === w || x.startsWith(w + "/")); };
+  return { win, full, inside };
 }
 /**
  * A FILE TOOL'S PATH IN FULL, AS THE TOOL OPENS IT (round 6, 2026-11-14; the owner: "do what claude code does"): Claude Code
@@ -822,7 +856,7 @@ export function psProtectedAsk(parsed, deps, abs, plan = () => false, { named = 
  * ([IO.File]::WriteAllText and the rest). A command PowerShell could not read: every path-like word. `abs(word)` -> full or null.
  */
 export function psChangePaths(parsed, command, abs) {
-  const out = [], add = (w) => { const t = String(w ?? "").trim(); if (!t || /[$`]/.test(t)) return; const f = abs(t); if (f && !out.includes(f)) out.push(f); };
+  const out = [], add = (w) => { const t = String(w ?? "").trim(); if (!t || (/[$`]/.test(t) && !PS_PROFILE.test(t))) return; const f = abs(t); if (f && !out.includes(f)) out.push(f); };
   if (!parsed || !parsed.valid) { for (const w of String(command || "").split(/[\s;|&(){}<>,=]+/)) { const t = w.replace(/^['"]+|['"]+$/g, ""); if (t && !t.startsWith("-") && /[\\/.]/.test(t)) add(t); } }
   else {
     for (const r of psFileRedirections(parsed)) add(r.target);
@@ -8274,14 +8308,15 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // (A program's part of a PowerShell command only reads when Plan mode's bash check would run it.)
         const nativeRO = (part) => bashDecision(part, { mode: "plan", rules: {}, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "" }).verdict === "allow";
         // (A PowerShell command's paths as this machine resolves them, ~ as the home folder; inside the working folders or not.)
-        const psAbs = (p) => { let t = String(p ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); if (!t) return null; if (t === "~" || t.startsWith("~/")) t = (deps.home || "/home/dev") + t.slice(1); const abs = pathPosix.resolve(where0 || deps.root || "/", t); return leadsTo(abs, workdirs, realPath) || abs; };
+        const psP = psPaths({ base: where0 || deps.root || "/", home: deps.home || "", workdirs });
+        const psAbs = (p) => { const abs = psP.full(p); if (!abs) return null; return leadsTo(abs, workdirs, realPath) || abs; };
         // (The chat's own plan file, named by a plain path, not through a link: Claude Code 2.1.325's "Plan files for current session
         // are allowed for writing" (and "… for reading"), in its check of each path a PowerShell cmdlet or redirection names, before
         // its protected paths and working folders: coder-perms.mjs psPlanFile. Round 6.)
         // (The same path as written, its links not followed: psProtectedAsk's writes through a link.)
-        const psNamed = (p) => { let t = String(p ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); if (!t) return null; if (t === "~" || t.startsWith("~/")) t = (deps.home || "/home/dev") + t.slice(1); return pathPosix.resolve(where0 || deps.root || "/", t); };
+        const psNamed = (p) => psP.full(p);
         const psPlan = (p) => psPlanFile(p, { planFile: planPath(), cwd: where0 || deps.root || "/", home: deps.home || "", real: (q) => realPath(q) });
-        const psInside = (p) => { if (psPlan(p)) return true; const a = psAbs(p); return !!a && workdirs.some((w) => a === w || a.startsWith(w + "/")); };
+        const psInside = (p) => { if (psPlan(p)) return true; return psP.inside(psAbs(p)); };
         // (The decision in a mode, `byCmd` whether file commands run as Accept edits lets them; a monitor's card names the owner's
         // Monitor rule as written: namedForMonitor. Claude Code's own ask for the command, without auto mode, is its cloud's
         // "default", Accept edits with such commands asked about (decideIn("acceptEdits", false)): its card after a mode switch
