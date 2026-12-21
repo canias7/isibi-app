@@ -9,7 +9,7 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-21: the five web_search and web_fetch problems fixed
+## 2026-12-21: the five web_search and web_fetch problems fixed, and fetched PDFs read as text
 
 - **web_fetch, capitals:** a page whose type is written in capitals (`TEXT/HTML`) is now turned into text like any other web
   page, as in Claude Code.
@@ -20,7 +20,11 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **web_search, site lists:** a site written as a full address (`https://docs.python.org/3/`) or as `*.python.org` is now
   sent to Grok's search as the plain site name, so the search no longer fails with "invalid domains". A site listed twice
   is sent once.
-- **Checked:** new unit tests, and the whole free scripted web test now passes every check on Linux (it listed the five
+- **web_fetch, PDFs and pictures (your decision: match Claude Code):** a fetched PDF's text now goes to the page reader,
+  page by page, instead of its raw bytes. A scanned PDF with no text says so and points to the saved file, which the read
+  tool can open as pages. A picture is named as an image saved at its path, never handed over as bytes. The file is still
+  saved either way.
+- **Checked:** new unit tests (with a real PDF of known text), and the whole free scripted web test now passes every check on Linux (it listed the five
   problems as known failures before). Real Mac and Windows (free "web-dry" suite): RUNS_PLACEHOLDER. No paid run.
   Details: `docs/tool-by-tool.md`, section 8, "The fixes".
 

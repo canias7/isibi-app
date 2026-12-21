@@ -74,3 +74,55 @@ test("WS1 and WS2 web_search's domain lists reach Grok's search as bare domains,
   assert.equal(S.hostCovered("docs.python.org", ["https://docs.python.org/3/"]), true);
   assert.equal(S.hostCovered("www.python.org", ["*.python.org"]), true);
 });
+
+// ── O3 (the owner's decision, 2026-12-21: match Claude Code, whose reader gets "a PDF's text"): the reader gets a PDF's text,
+// never a PDF's or a picture's bytes; the file is still saved and named in the note.
+const { textPdf } = await import("./fixtures/text-pdf.mjs");
+const { mkdtemp, rm, readFile } = await import("node:fs/promises");
+const { tmpdir } = await import("node:os");
+const { join } = await import("node:path");
+
+test("O3 a fetched PDF: its text goes to the reader, page by page; the file is saved; one with no text layer says so and points at the saved file", { timeout: 60_000 }, async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "o3-"));
+  try {
+    const pdf = textPdf(["PDFTEXT=kiwi (one)", "second page"]);
+    const r = await W.fetchPage({ url: "https://docs.example/a.pdf" }, { request: page("application/pdf", pdf), scratch, platform: "linux" });
+    assert.equal(r.text, "--- Page 1 ---\nPDFTEXT=kiwi (one)\n\n--- Page 2 ---\nsecond page");
+    assert.equal(r.facts.binary, true);
+    assert.equal(r.facts.extracted, true);
+    assert.match(r.facts.persistedPath, /\.pdf$/);
+    assert.deepEqual(await readFile(r.facts.persistedPath), pdf);
+    // One page: its text alone. Sent as octet-stream: the same.
+    const one = await W.fetchPage({ url: "https://docs.example/b" }, { request: page("application/octet-stream", textPdf(["only page"])), scratch, platform: "linux" });
+    assert.equal(one.text, "only page");
+    // No text layer.
+    const scan = await W.fetchPage({ url: "https://docs.example/scan.pdf" }, { request: page("application/pdf", textPdf([null, null])), scratch, platform: "linux" });
+    assert.equal(scan.text, W.PDF_NO_TEXT(scan.facts.bytes, scan.facts.persistedPath, 2));
+    assert.match(scan.text, /^\[This PDF \(\d+ bytes, 2 pages\) has no text layer: .* saved to .*\.pdf; the read tool can open it as pages to look at them\.\]$/);
+    assert.equal(scan.facts.extracted, undefined);
+    // Not a PDF that opens: said so, never its bytes.
+    const bad = await W.fetchPage({ url: "https://docs.example/bad.pdf" }, { request: page("application/pdf", "%PDF-1.4 garbage endobj"), scratch, platform: "linux" });
+    assert.match(bad.text, /^\[This PDF \(\d+ bytes\) could not be read as text: .*saved to .*\.pdf; the read tool can open it as pages\.\]$/);
+    assert.doesNotMatch(bad.text, /garbage/);
+  } finally { await rm(scratch, { recursive: true, force: true }); }
+});
+
+test("O3 a picture or other binary kind: named with where it was saved, never its bytes as text", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "o3-"));
+  try {
+    const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
+    const r = await W.fetchPage({ url: "https://img.example/x.png" }, { request: page("image/png", png), scratch, platform: "linux" });
+    assert.equal(r.text, W.IMAGE_SAVED("image/png", png.length, r.facts.persistedPath));
+    assert.match(r.text, /^\[This is an image \(image\/png, 29 bytes\), not text\. It was saved to .*\.png; the read tool can open it to look at it\.\]$/);
+    assert.doesNotMatch(r.text, /IHDR/);
+    const z = await W.fetchPage({ url: "https://img.example/x.zip" }, { request: page("application/zip", "PK\u0003\u0004zzz"), scratch, platform: "linux" });
+    assert.match(z.text, /^\[This is binary content \(application\/zip, 7 bytes\), not text, so it is not shown here\. It was saved to .*\.zip\.\]$/);
+    // Text kinds are untouched.
+    assert.equal((await W.fetchPage({ url: "https://img.example/j" }, { request: page("application/json", "{\"a\":1}"), scratch })).text, "{\"a\":1}");
+  } finally { await rm(scratch, { recursive: true, force: true }); }
+  // A PDF that could not be saved, and the PDF reader's refusals.
+  assert.equal((await W.binaryText({ contentType: "application/pdf", size: 10, path: "" })).text, W.PDF_NOT_SAVED(10));
+  for (const why of ["password", "slow", "pages", "invalid", "error", "other"]) assert.match((await W.binaryText({ contentType: "application/pdf", size: 10, path: "/x.pdf", readPdf: async () => ({ ok: false, why }) })).text, /could not be read as text: .+\. It was saved to \/x\.pdf/);
+  assert.match((await W.binaryText({ contentType: "application/pdf", size: 10, path: "/x.pdf", readPdf: async () => { throw new Error("boom"); } })).text, /the PDF reader failed/);
+  assert.equal((await W.binaryText({ contentType: "image/gif", size: 10, path: "" })).text, "[This is an image (image/gif, 10 bytes), not text. It could not be saved.]");
+});

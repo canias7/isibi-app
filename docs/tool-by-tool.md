@@ -1145,7 +1145,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
   name in its ASCII form; an entry that is no domain left out), then keeps each domain once. Five or fewer after that are sent
   to Grok; more are kept by Coder's own filter as before. Gloopy's limit of five counts each domain once too.
 - **Tests:** `coder/test/web-fixes-1221.test.mjs` (new, unit), `coder/test/web-limits-1221.test.mjs` (the whole runner,
-  scripted: its list of known failures is now empty, all 91 checks pass on Linux), `coder/test/batch8-1209.test.mjs` (the
+  scripted: its list of known failures is now empty; all 94 checks pass on Linux, the 91 of the first pass and three new ones for PDFs and pictures), `coder/test/batch8-1209.test.mjs` (the
   silence words). `web-ai-live.mjs`: the WF2 check now asks for the switch sentence; the WF1 check took only `# Caps` as Markdown,
   but Coder's Markdown (like Claude Code's) writes a heading as `Caps` over `====`, so it now takes either.
 - **Real Mac and Windows (web-dry, free):** RUNS_PLACEHOLDER
@@ -1153,7 +1153,15 @@ log says what was really requested. On the buttons, one scenario also fetches re
 **The owner's call:**
 - **O3 A PDF or picture's bytes go to the reader as text** (besides being saved and named in the note): the reader gets
   `%PDF-1.4 …`. Claude Code's notes speak of "a PDF's text" in its cloud sessions; its docs don't say what local WebFetch hands its
-  reader. Keep, or read a PDF's text out first?
+  reader. Keep, or read a PDF's text out first? **Decided 2026-12-21: match Claude Code. Done the same day:** a fetched PDF's
+  text goes to the reader, page by page (`--- Page n ---` when it has more than one), pulled out by the PDF reader that comes
+  with Coder (pdf.js, the read tool's own, in a process of its own; nothing installed, nothing paid). A PDF with no text layer:
+  `[This PDF (…, n pages) has no text layer: it is likely scanned pages or pictures. It was saved to <path>; the read tool can open
+  it as pages to look at them.]`; one that won't open says why. A picture: `[This is an image (image/png, …), not text. It was
+  saved to <path>; the read tool can open it to look at it.]`; any other binary kind is named the same way. The file is still
+  saved and named in the result's note. A PDF's text is read on with `offset` like a page's. Tests: `web-fixes-1221.test.mjs`
+  (a real PDF with known text, one with none, one that won't open, a PNG, a zip) and `web-ai-live.mjs` (`fetch-limits`: three
+  new checks, in web-dry on every machine).
 - **O4 Cost of the safety checker on web tools in Auto:** each fetch and search is checked (about a third of the model calls in
   the live runs). This matches Claude Code's auto mode, which reviews fetches; noted only because it is the main cost of a chat
   that fetches a lot.

@@ -23,6 +23,7 @@ import { execFile } from "node:child_process";
 import { docSitePath, domainRuleMatches } from "./coder-webfetch-sites.mjs";
 import { siteCategory } from "./coder-browser-safety.mjs";
 import { issuesText, typeIssue, keysIssue } from "./coder-issues.mjs";
+import { pdfPages } from "./coder-pdf.mjs";
 
 // ── LIMITS ───────────────────────────────────────────────────────────────────
 // Claude Code 2.1.323's own: a URL of at most 2,000 characters; a download of at most 10,485,760 bytes; 60 seconds for each
@@ -1108,7 +1109,7 @@ export async function markDownloaded(file, { platform = process.platform, mark =
  * facts.kind "page" ({ bytes, code, codeText, contentType, cacheBytes, persistedPath?, persistedSize?, binary }),
  * "redirect" ({ originalUrl, redirectUrl, statusCode }) or "http_error" ({ statusCode, retryAfter? }); a failure throws.
  */
-export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLINE_MS, silence_ms: silenceMs = WEBFETCH_SILENCE_MS } = {}, { request = requestOnce, isPrivate = () => false, lookup = undefined, proxy = "", scratch = "/tmp/coder-scratch", now = Date.now, allowDomains = [], platform = process.platform, mark = undefined } = {}) {
+export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLINE_MS, silence_ms: silenceMs = WEBFETCH_SILENCE_MS } = {}, { request = requestOnce, isPrivate = () => false, lookup = undefined, proxy = "", scratch = "/tmp/coder-scratch", now = Date.now, allowDomains = [], platform = process.platform, mark = undefined, readPdf = pdfText } = {}) {
   const asked = String(url ?? "");
   const problem = urlProblem(asked);
   if (problem) throw requestError(problem);
@@ -1154,7 +1155,9 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
           try { await mkdir(scratch, { recursive: true, mode: 0o700 }); await writeFile(file, body, { flag: "wx", mode: 0o600 }); persistedPath = file; persistedSize = body.length; } catch { /* not saved */ }
           if (persistedPath) await markDownloaded(persistedPath, { platform, ...(mark ? { mark } : {}), now });
         }
-        const raw = body.toString("utf-8");
+        // (A PDF's TEXT, a picture or other binary kind named, never its bytes as text: the owner's O3, 2026-12-21; binaryText.)
+        const bin = binary ? await binaryText({ contentType, size: body.length, path: persistedPath, readPdf }) : null;
+        const raw = bin ? bin.text : body.toString("utf-8");
         // (A content type in capitals, "TEXT/HTML", is HTML too: finding WF1, Claude Code 2.1.334.)
         const html = isHtmlType(contentType);
         let text = html ? htmlToMarkdown(raw) : raw;
@@ -1162,7 +1165,7 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
         // (Coder's tools script hands back at most WEBFETCH_CARRY_CHARS of it.)
         let cut = false;
         if (text.length > WEBFETCH_CARRY_CHARS) { text = text.slice(0, WEBFETCH_CARRY_CHARS) + CONTENT_TRUNCATED; cut = true; }
-        return { text, facts: { kind: "page", bytes: body.length, code: status, codeText: res.statusText || "", contentType, cacheBytes, binary, ...(persistedPath ? { persistedPath, persistedSize } : {}), ...(cut ? { cut: true } : {}) } };
+        return { text, facts: { kind: "page", bytes: body.length, code: status, codeText: res.statusText || "", contentType, cacheBytes, binary, ...(bin && bin.extracted ? { extracted: true } : {}), ...(persistedPath ? { persistedPath, persistedSize } : {}), ...(cut ? { cut: true } : {}) } };
       }
       if ([301, 302, 303, 307, 308].includes(status)) {
         const loc = h.location;
@@ -1180,6 +1183,43 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
       return { text: "", facts: { kind: "http_error", statusCode: status, ...(typeof ra === "string" && /^[0-9]{1,6}$/.test(ra) ? { retryAfter: ra } : {}) } };
     }
   } finally { if (timer) clearTimeout(timer); }
+}
+
+/**
+ * WHAT THE PAGE READER IS GIVEN FOR A BINARY ANSWER (the owner's decision O3, 2026-12-21: match Claude Code, whose WebFetch
+ * hands its reader "a PDF's text"): a PDF's text, page by page, pulled out by the PDF reader that comes with Coder (pdf.js,
+ * coder-pdf.mjs, the read tool's own, in a process of its own; nothing paid, nothing installed); a PDF with no text layer
+ * (a scan) said so, with where it was saved for the read tool to open as pages; a picture or any other binary kind named
+ * with where it was saved, never its bytes as text. The file is saved and named in the result's note either way.
+ * → { text, extracted? } (extracted: the text is the PDF's own).
+ */
+export const PDF_TEXT_PAGES_MAX = 2000;
+export async function pdfText(file, { pages = pdfPages, timeoutMs = 60_000 } = {}) {
+  const r = await pages({ file, first: 0, last: 0, asked: true, free: PDF_TEXT_PAGES_MAX, max: PDF_TEXT_PAGES_MAX, dir: "", timeoutMs });
+  if (!r || !r.ok) return { ok: false, why: String((r && r.why) || "error") };
+  if (!Array.isArray(r.pages)) return { ok: false, why: "pages", total: r.total };
+  const parts = r.pages.filter((p) => p && String(p.text || "").trim());
+  const text = parts.length === 0 ? "" : r.pages.length === 1 ? String(r.pages[0].text).trim() : parts.map((p) => "--- Page " + p.n + " ---\n" + String(p.text).trim()).join("\n\n");
+  return { ok: true, total: r.total, text };
+}
+const PDF_WHY = { password: "it is locked with a password", invalid: "it is not a PDF that could be opened", slow: "reading it took too long", pages: "it has more than " + PDF_TEXT_PAGES_MAX + " pages", error: "the PDF reader failed" };
+export const PDF_NO_TEXT = (size, path, total) => "[This PDF (" + sizeShown(size) + (total ? ", " + total + (total === 1 ? " page" : " pages") : "") + ") has no text layer: it is likely scanned pages or pictures. It was saved to " + path + "; the read tool can open it as pages to look at them.]";
+export const PDF_NOT_READ = (size, path, why) => "[This PDF (" + sizeShown(size) + ") could not be read as text: " + (PDF_WHY[why] || PDF_WHY.error) + ". It was saved to " + path + "; the read tool can open it as pages.]";
+export const PDF_NOT_SAVED = (size) => "[This PDF (" + sizeShown(size) + ") could not be saved, so its text could not be read.]";
+export const IMAGE_SAVED = (type, size, path) => "[This is an image (" + typeShown(type) + ", " + sizeShown(size) + "), not text. " + (path ? "It was saved to " + path + "; the read tool can open it to look at it." : "It could not be saved.") + "]";
+export const BINARY_SAVED = (type, size, path) => "[This is binary content (" + typeShown(type) + ", " + sizeShown(size) + "), not text, so it is not shown here. " + (path ? "It was saved to " + path + "." : "It could not be saved.") + "]";
+export async function binaryText({ contentType = "", size = 0, path = "", readPdf = pdfText } = {}) {
+  const kind = String(contentType).split(";")[0].trim().toLowerCase();
+  if (kind === "application/pdf") {
+    if (!path) return { text: PDF_NOT_SAVED(size) };
+    let r;
+    try { r = await readPdf(path); } catch { r = { ok: false, why: "error" }; }
+    if (r && r.ok && String(r.text || "").trim()) return { text: String(r.text), extracted: true };
+    if (r && r.ok) return { text: PDF_NO_TEXT(size, path, r.total) };
+    return { text: PDF_NOT_READ(size, path, r && r.why) };
+  }
+  if (kind.startsWith("image/")) return { text: IMAGE_SAVED(contentType, size, path) };
+  return { text: BINARY_SAVED(contentType, size, path) };
 }
 
 /** A response's Set-Cookie values kept for its host (name=value only); → whether one was new or changed. */

@@ -2966,7 +2966,7 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
       const text = httpErrorText(f);
       return { code: 0, out: text, facts: { bytes: 0, code: f.statusCode, codeText: statusText(f.statusCode), result: text, durationMs: now() - t0, url } };
     }
-    page = { content: fa.text, bytes: Number(f.bytes) || 0, code: Number(f.code) || 200, codeText: String(f.codeText ?? ""), contentType: String(f.contentType || ""), binary: f.binary === true, ...(f.persistedPath ? { persistedPath: String(f.persistedPath), persistedSize: Number(f.persistedSize) || 0 } : {}) };
+    page = { content: fa.text, bytes: Number(f.bytes) || 0, code: Number(f.code) || 200, codeText: String(f.codeText ?? ""), contentType: String(f.contentType || ""), binary: f.binary === true, ...(f.extracted === true ? { extracted: true } : {}), ...(f.persistedPath ? { persistedPath: String(f.persistedPath), persistedSize: Number(f.persistedSize) || 0 } : {}) };
     pageCache.set(key, page, Number(f.cacheBytes) || Buffer.byteLength(page.content), ttl, t0);
   }
   const total = page.content.length;
@@ -2978,7 +2978,7 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   else if (rawChars > 0) {
     text = firstChars(rest, rawChars);
     const from = total - rest.length, to = from + text.length;
-    if (to < total && !page.binary) text += readOnNote(from, to, total);
+    if (to < total && (!page.binary || page.extracted)) text += readOnNote(from, to, total);
   }
   else if (docSite(url) && isMarkdownType(page.contentType) && rest.length < WEBFETCH_READ_CHARS) text = rest;
   else {
@@ -2987,7 +2987,7 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
     if (!rd.ok) return { code: 1, out: rd.error, usage };
     text = rd.text;
     const from = total - rest.length, to = from + firstChars(rest, WEBFETCH_READ_CHARS).length;
-    if (to < total && !page.binary) text += readOnNote(from, to, total);
+    if (to < total && (!page.binary || page.extracted)) text += readOnNote(from, to, total);
   }
   if (page.persistedPath) text += binaryNote(page.contentType, page.persistedSize || page.bytes, page.persistedPath);
   // (Claude Code's artifactRead: a read of one of the owner's artifacts, its version when this job recorded one.)
