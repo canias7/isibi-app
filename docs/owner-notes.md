@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: more icons on the Pages cards
+
+- **What changed:** the Pages list's cards can now show 17 more line icons, drawn in the same style as Coder's others (16 px, the same line width, the text colour): chart, list, bug, calendar, table, image, star, folder, mail, book, game, map, clock, home, cart, music and heart. Common words lead to them too: "graph", "dashboard" and "analytics" show the chart; "todo", "checklist" and "tasks" the list; "issues" the bug; "schedule" the calendar; "grid" and "spreadsheet" the table; "photo" and "gallery" the image; "email" the mail; "guide" the book; "puzzle" and "quiz" the game; "travel" the map, and more. A plural ("puzzles") or a two-word icon ("bar chart") finds its icon too. Any other word still shows the page icon.
+- **Where:** `coder/public/coder.js` (the icons and the word table, next to the Pages list).
+- **Tests:** `coder/test/pages-looks-1221.test.mjs` (the word table, each icon's style, and the cards in the browser, light and dark).
+- **Pictures:** `docs/screens/pages-looks-1221-light.png` and `docs/screens/pages-looks-1221-dark.png` (Sales report: chart, Launch checklist: list, Bug tracker: bug, Team calendar: calendar, Trip plan: map, Word puzzle: game, an unknown word: the page icon).
+
 ## 2026-12-21: the task list's seven problems fixed (TL1 to TL7), and loops refused (OT1)
 
 - **What changed:** the seven things the task list's test found are fixed, each the way Claude Code does it:

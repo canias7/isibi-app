@@ -39,6 +39,27 @@ test("OPG2 the Worker's Pages list carries each page's icon and description", as
   assert.equal(bare.description, undefined);
 });
 
+// (More icons, 2026-12-21: the word-to-icon table, read from coder.js and run here.)
+const SRC = readFileSync(PUB + "coder.js", "utf8");
+const ICON_CODE = SRC.slice(SRC.indexOf("  const PAGE_ICONS = {"), SRC.indexOf("  const pageLooks = "));
+const STUB = { page: "<svg>page</svg>", doc: "<svg>doc</svg>", globe: "<svg>globe</svg>", check: "<svg>check</svg>", term: "<svg>term</svg>", lock: "<svg>lock</svg>", person: "<svg>person</svg>", branch: "<svg>branch</svg>" };
+const { PAGE_ICONS, pageIconKey, pageIconOf } = new Function("ICON", ICON_CODE + " return { PAGE_ICONS, pageIconKey, pageIconOf };")(STUB);
+const ICONS = { ...PAGE_ICONS, page: (() => { const i = SRC.indexOf("    page: '<svg"); return SRC.slice(i + 11, SRC.indexOf("',", i)); })() };
+
+test("OPG2 more icons: each new icon is a 16px line icon in the set's style, and common words map to it", () => {
+  const need = ["chart", "list", "bug", "calendar", "table", "image", "star", "folder", "mail", "book", "game", "map"];
+  for (const k of need) {
+    assert.ok(PAGE_ICONS[k], k);
+    assert.match(PAGE_ICONS[k], /^<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">.+<\/svg>$/, k);
+  }
+  const cases = { chart: "chart", graph: "chart", dashboard: "chart", analytics: "chart", todo: "list", checklist: "list", tasks: "list", list: "list", bug: "bug", issues: "bug", calendar: "calendar", schedule: "calendar", table: "table", grid: "table", spreadsheet: "table", image: "image", photo: "image", gallery: "image", star: "star", favorite: "star", folder: "folder", files: "folder", mail: "mail", email: "mail", book: "book", guide: "book", game: "game", puzzle: "game", quiz: "game", map: "map", travel: "map", recipe: "doc", code: "term", web: "globe", team: "person", " Chart ": "chart", "BUG": "bug", "puzzles": "game", "boxes": "", "bar chart": "chart", "sales-dashboard": "chart", "": "", "acme": "" };
+  for (const [w, k] of Object.entries(cases)) assert.equal(pageIconKey(w), k, JSON.stringify(w));
+  assert.equal(pageIconOf("graph"), PAGE_ICONS.chart);
+  assert.equal(pageIconOf("recipe"), STUB.doc, "the older words keep Coder's own icons");
+  assert.equal(pageIconOf("acme"), STUB.page, "an unknown word: the page icon");
+  assert.equal(pageIconOf(undefined), STUB.page);
+});
+
 const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), onChange: () => {} };";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 async function app(browser, api, theme) {
@@ -67,7 +88,11 @@ test("OPG2 browser: each card shows the page's icon and its one-line description
   const pages = [
     { id: "paaaaaaaaaa", title: "Sales report", version: 2, at: now - 50 * H, updated: now - 2 * H, link: L("a"), pinned: true, icon: "chart", description: "Weekly sales numbers for the team" },
     { id: "pbbbbbbbbbb", title: "Launch checklist", version: 1, at: now - 30 * H, updated: now - 26 * H, link: L("b"), icon: "checklist", description: "Everything left before the app goes live, with owners and dates for each item on the list" },
-    { id: "pcccccccccc", title: "Bug tracker", version: 4, at: now - 80 * H, updated: now - 72 * H, link: L("c") },
+    { id: "pcccccccccc", title: "Bug tracker", version: 4, at: now - 80 * H, updated: now - 72 * H, link: L("c"), icon: "bug" },
+    { id: "pdddddddddd", title: "Team calendar", version: 1, at: now - 90 * H, updated: now - 80 * H, link: L("e"), icon: "calendar", description: "Who is in and out this month" },
+    { id: "peeeeeeeeee", title: "Trip plan", version: 1, at: now - 100 * H, updated: now - 90 * H, link: L("f"), icon: "map" },
+    { id: "pffffffffff", title: "Word puzzle", version: 1, at: now - 110 * H, updated: now - 100 * H, link: L("g"), icon: "puzzle" },
+    { id: "pgggggggggg", title: "Old notes", version: 1, at: now - 120 * H, updated: now - 110 * H, link: L("h"), icon: "zzz-unknown" },
   ];
   const shared = [{ title: "Bea's notes", url: L("d"), role: "viewer", owner: "Bea", updatedAt: new Date(now - 5 * H).toISOString(), icon: "notes", description: "Notes from Monday's meeting" }];
   const api = (m, p) => (p === "/api/coder/pages" ? (m === "POST" ? { ok: true } : { ok: true, pages, types: [], shared }) : p === "/api/coder/github" ? { connected: true, login: "ana" } : p === "/api/coder/projects" ? { projects: [] } : {});
@@ -86,7 +111,12 @@ test("OPG2 browser: each card shows the page's icon and its one-line description
       assert.ok(cards.every((c) => c.ic), "every card has its icon");
       // (A known word gets Coder's own icon; an unknown one, or none, the page icon.)
       const svgs = await page.$$eval(".cd-pages-box .cd-pgc-ic", (l) => l.map((x) => x.innerHTML));
-      assert.notEqual(svgs[0], svgs[1], "chart (unknown: page icon) and checklist (the check icon) differ");
+      assert.notEqual(svgs[0], svgs[1], "chart and checklist (the list icon) differ");
+      // (More icons, 2026-12-21: each card's word draws its own icon; an unknown word, the page icon.)
+      const want = { pa: "chart", pb: "list", pc: "bug", pd: "calendar", pe: "map", pf: "game", pg: "page" };
+      for (const [id, key] of Object.entries(want)) assert.equal(await page.$eval('.cd-pgc[data-pg="' + id + id.slice(1).repeat(9) + '"] .cd-pgc-ic', (e) => e.innerHTML.replace(/><\/(path|circle|rect)>/g, "/>")), ICONS[key], id + " → " + key);
+      const box = await page.$eval('.cd-pgc[data-pg="pcccccccccc"] .cd-pgc-ic svg', (e) => { const s = getComputedStyle(e); return [e.getBoundingClientRect().width, s.stroke !== "none", e.getAttribute("stroke-width")]; });
+      assert.deepEqual(box, [16, true, "2"], "same size and stroke as the rest of the set");
       const st = await page.$eval('.cd-pgc[data-pg="pbbbbbbbbbb"] .cd-pgc-desc', (e) => { const s = getComputedStyle(e); return { ws: s.whiteSpace, ov: s.textOverflow, size: s.fontSize, w: e.scrollWidth > e.clientWidth }; });
       assert.deepEqual([st.ws, st.ov, st.size], ["nowrap", "ellipsis", "13px"]);
       assert.ok(st.w, "a long description is cut with an ellipsis");
