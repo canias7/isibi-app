@@ -178,10 +178,11 @@ function macIconFile(appPath, plistXML, { fsx = fs } = {}) {
   return "";
 }
 
-/** Run by osascript (a child process): the system's icon of the app (argv[0]) at 128 points, written as a TIFF to argv[1]. */
-const MAC_ICON_JXA = 'ObjC.import("AppKit"); function run(a) { var i = $.NSWorkspace.sharedWorkspace.iconForFile(a[0]); i.size = $.NSMakeSize(128, 128); ' +
-  'var c = i.CGImageForProposedRectContextHints(null, null, null); var r = $.NSBitmapImageRep.alloc.initWithCGImage(c); ' +
-  'r.TIFFRepresentation.writeToFileAtomically(a[1], true); return "ok"; }';
+/** Run by osascript (a child process): the system's icon of the app (argv[0]) drawn at 128 points, written as a TIFF to argv[1]. */
+const MAC_ICON_JXA = 'ObjC.import("AppKit"); function run(a) { var i = $.NSWorkspace.sharedWorkspace.iconForFile(a[0]); ' +
+  'var n = $.NSImage.alloc.initWithSize($.NSMakeSize(128, 128)); n.lockFocus; ' +
+  'i.drawInRectFromRectOperationFraction($.NSMakeRect(0, 0, 128, 128), $.NSZeroRect, 2, 1); n.unlockFocus; ' +
+  'n.TIFFRepresentation.writeToFileAtomically(a[1], true); return "ok"; }';
 
 /**
  * A Mac app's icon as a 64-pixel PNG data: URL, made in child processes only (never AppKit in this process): plutil reads the
