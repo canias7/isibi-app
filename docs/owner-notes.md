@@ -37,6 +37,78 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   Asking-you run 50905642564 and Plan run 50905660538 pass these fixes (what still fails there is other open items). Scripted, no
   AI cost. Not deployed.
 
+## 2026-12-21: the five web_search and web_fetch problems fixed, and fetched PDFs read as text
+
+- **web_fetch, capitals:** a page whose type is written in capitals (`TEXT/HTML`) is now turned into text like any other web
+  page, as in Claude Code.
+- **web_fetch, http switched to https:** when an `http://` address is switched to https and the site refuses, the error now
+  says the switch was made, names both addresses, and suggests reaching a plain-http site with curl.
+- **web_fetch, a silent site:** the error now reads in full "No data for 30s. The site or this network isn't answering.", as
+  in Claude Code.
+- **web_search, site lists:** a site written as a full address (`https://docs.python.org/3/`) or as `*.python.org` is now
+  sent to Grok's search as the plain site name, so the search no longer fails with "invalid domains". A site listed twice
+  is sent once.
+- **web_fetch, PDFs and pictures (your decision: match Claude Code):** a fetched PDF's text now goes to the page reader,
+  page by page, instead of its raw bytes. A scanned PDF with no text says so and points to the saved file, which the read
+  tool can open as pages. A picture is named as an image saved at its path, never handed over as bytes. The file is still
+  saved either way.
+- **Checked:** new unit tests (with a real PDF of known text), and the whole free scripted web test now passes every check on Linux (it listed the five
+  problems as known failures before). Real Mac and Windows (free "web-dry" suite): RUNS_PLACEHOLDER. No paid run.
+  Details: `docs/tool-by-tool.md`, section 8, "The fixes".
+
+## 2026-12-21: Pages (artifact, page comments, page data) tested at every setting and limit
+
+- **How:** Coder's real runner in temp folders, talking to the Worker's own code for local chats on storage of its own, so
+  only test pages were made and nothing on gofarther.dev or any account was touched. Every setting of publishing (file
+  types, encodings, sizes, titles, icons, labels, updates, conflicts with another chat, one-step edits, extra files,
+  preflight.js, capabilities, public links, pins), listing, reading, deleting, comments (reply, resolve, duplicates, the
+  hourly cap, public pages) and page data (every action, version pins, levels, private rows, the 1,000-document and 1 MB
+  limits), in Manual, Plan and Auto, with allow and deny rules. Once with a scripted model on Linux, a real Mac and a real
+  Windows machine (free), then with real Grok on the Mac and Windows buttons (new suites "pages-ai" and "pages-dry").
+  Nothing in Coder was changed: this was testing only.
+- **Result:** most of it matches Claude Code (180 of 198 checks on each machine, the same 18 failing everywhere). What
+  doesn't, left for you to decide (details in `docs/tool-by-tool.md`, section 14):
+  1. Pages over 16 MB are refused; Claude Code now takes up to 32 MB.
+  2. An unknown setting on a publish is ignored instead of refused.
+  3. A page database with access rules is refused, though Coder's own instructions give that example.
+  4. The page list has no search by title.
+  5. The page list doesn't say when each page was last opened.
+  6. A setting a call doesn't use (a label on a list, a limit on a read) fails the call instead of being ignored.
+  7. In Manual, some calls show two cards in a row for one action, and one card says "ArtifactData" instead of "Page data".
+  8. In Manual and Plan, even reading your own pages or their data asks; in Plan every publish asks, not just the first.
+  9. Typed rules that block "ArtifactData" or "ArtifactComments" do nothing (the Permissions page's Deny does work).
+  10. In Auto, only the first change to a public page is checked; later changes go through unchecked.
+  11. Coder can't answer a comment on a public page from a desktop chat: it is refused every time, with no card.
+- **Your call:** should Pages and Page data ask before every action in Manual (reads included), or only before publishing,
+  writing and deleting? And should the Pages list show each page's icon and description?
+- **Grok cost:** $3.45, a little over the $3 aimed for (Mac run 50903325588 $1.89, Windows run 50903329604 $1.55).
+
+## 2026-12-21: the "Other chats" tools tested at every setting and limit (read_chat, stop_chat, rename_peer_chat, open_in_split_view)
+
+- **How:** the desktop app's own code for open chats, each chat a real Coder runner in its own folder, reaching the others the
+  way they do in the app; the page's part (the chat list, split view's answers) played by the test. Every way of naming a
+  chat, long histories (30 turns), 205 chats, a busy chat stopped mid-command, titles of 0 to 81 characters, emoji, line
+  breaks, private and archived chats, Manual, Auto and Plan, the Permissions page's Never and typed deny rules, helpers, split
+  view's narrow window and missing page. Once with a scripted model on Linux, a real Mac and a real Windows machine (free; new
+  suites "chats-dry" and "chats-ai" on the test buttons), then with real Grok on the Mac and Windows buttons. Nothing in Coder
+  was changed: this was testing only.
+- **Result:** most of it matches Claude Code (90 of 107 checks on each machine; real Grok got the same results). What doesn't,
+  left for you to decide (details in `docs/tool-by-tool.md`, section 13):
+  1. A private chat can be listed and read by your other chats (its conversation shows). The page's chat list doesn't leave
+     private chats out.
+  2. An archived chat that is still running can be listed and read (Claude Code skips archived ones).
+  3. A chat whose name is over 80 characters can't be found by its name (its ref still works).
+  4. When a running chat and a closed chat share a name, the running one is picked without asking which.
+  5. A typed deny rule naming one of these four tools doesn't stop it, and in Manual it even removes the card. The
+     Permissions page's Never works. (The same problem as the scheduling tools' SC1.)
+  6. Interrupt hooks never run in a local chat: not when another chat stops it, and not for your own Stop either.
+  7. A new name's 80-character limit counts an emoji as two.
+- **Your call:** in Auto the four run with no card and no safety check (stopping another chat's work included); in Plan,
+  rename and stop ask a card and then run; unknown settings are ignored (grep refuses them); split view from Auto to a chat
+  in Bypass gets no card (Claude Code shows one).
+- **Grok cost:** $2.45 (Mac run 50903345232, Windows run 50903348977). Free scripted runs: Mac 50902384546, Windows
+  50902388614.
+
 ## 2026-12-21: the task list's tools tested at every setting and limit (task_create, task_get, task_list, task_update, todo_write)
 
 - **How:** Coder's real runner in temp folders, every setting of each tool and its limits: every field and status, blockers,

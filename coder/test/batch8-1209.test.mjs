@@ -185,7 +185,7 @@ test("TS4 a call to a tool of a server still connecting waits for it (up to 10 s
 test("WF1 a fetch with no data for the silence limit fails 'No data for Ns'; the setting changes it and 0 turns it off", async () => {
   const W = await import("../container/coder-webfetch.mjs");
   assert.equal(W.WEBFETCH_SILENCE_MS, 30_000);
-  assert.equal(W.NO_DATA(30000), "No data for 30s");
+  assert.equal(W.NO_DATA(30000), "No data for 30s. The site or this network isn't answering.");
   assert.equal(W.webFetchSettings({}).silenceMs, 30_000);
   assert.equal(W.webFetchSettings({ CODER_WEBFETCH_SILENCE_MS: "0" }).silenceMs, 0);
   assert.equal(W.webFetchSettings({ CODER_WEBFETCH_SILENCE_MS: "5000" }).silenceMs, 5000);

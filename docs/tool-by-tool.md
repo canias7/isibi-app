@@ -1016,8 +1016,9 @@ output: **$3.35** by xAI's own counts (Windows $1.65, Mac $1.70). The scripted r
 
 ## 8. web_search and web_fetch (Claude Code: WebSearch and WebFetch)
 
-The owner, 2026-12-21: test the Web tools "at their full limit and parameters". **This pass only tested.** Whatever differs
-from Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+The owner, 2026-12-21: test the Web tools "at their full limit and parameters". The first pass only tested; whatever differed
+from Claude Code is listed under "Findings". **All five findings were fixed the same day** (each marked "fixed" below, with the
+runs that check it).
 
 **Claude Code's docs** (read 2026-12-21, in full: the tools reference's "WebFetch tool behavior" and "WebSearch tool behavior"
 with the session search limit and the web-fetch subagent, the permissions page's WebFetch rules and "Allow or deny every
@@ -1073,7 +1074,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 1 | An HTML page | Markdown, script and style removed | `Fruit page / Fruit ===== / … FRUIT=banana`, no script or style text | pass |
 | 2 | A table with an empty cell | kept (2.1.323) | `\| 1 \|  \| 3 \|` | pass |
 | 3 | `http://` | upgraded to https | went out as https | pass |
-| 4 | Content type `TEXT/HTML` | converted (2.1.334) | **the raw HTML reaches the reader** (`<html><body><h1>Caps</h1>…`) | **WF1** |
+| 4 | Content type `TEXT/HTML` | converted (2.1.334) | was: the raw HTML reached the reader. Now: `Caps / ==== / PAGEID=caps` | **WF1 fixed** |
 | 5 | Request headers | `Claude-User…`; Accept prefers Markdown | `Coder-User (gofarther.dev; …)`; `text/markdown, text/html, */*` | pass (own name) |
 | 6 | A pre-approved docs site's Markdown under 100,000 characters | given as it is, no reader | given as it is | pass |
 | 7 | gzip; UTF-8 (`ünïcödé 文件 🚀`); JSON; an empty page | read | read | pass |
@@ -1083,7 +1084,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 11 | A loop; 11 in a row | `Too many redirects (exceeded 10)` | the same | pass |
 | 12 | A redirect to a blocked site; a blocked site | (Anthropic's safety check) | `pornhub.com is on the blocked-site list, so it was not fetched…` | pass (own list) |
 | 13 | 404; 429 with Retry-After 120; 500 | a normal result naming the status | `The server returned HTTP 429 Too Many Requests. Retry-After: 120 …`, body not read | pass |
-| 14 | http upgraded, the site refuses https | says it switched to HTTPS (2.1.353) | **`error: proxy refused the connection`**, nothing about the switch | **WF2** |
+| 14 | http upgraded, the site refuses https | says it switched to HTTPS (2.1.353) | was: `error: proxy refused the connection` only. Now: `proxy refused the connection. WebFetch switched http://… to HTTPS (https://…) before fetching, and the site refused the HTTPS connection. …` | **WF2 fixed** |
 | 15 | `localhost:8080`; a dotless host | refused, curl suggested | `WebFetch cannot fetch localhost or other hostnames without a dot. To reach a local server, use bash with curl instead.` | pass |
 | 16 | `127.0.0.1`; a name resolving to 127.0.0.1 (real, no gate) | (not refused) | `that address is on a private network` | pass (own refusal) |
 | 17 | `user:pw@` in the URL; a URL over 2,000 characters | `Invalid URL`, before any card | the same; no card in Manual | pass |
@@ -1099,7 +1100,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 27 | The reader gives no answer | an error (2.1.321) | `The model that reads the content gave no answer. Trying again may work.` | pass |
 | 28 | An answer over 50,000 characters | saved to a file | `Output too large (58.6KB). Full output saved to: …` | pass |
 | 29 | `CODER_WEBFETCH_DEADLINE_MS=3000`, a page that drips | the deadline | `Fetch did not complete within the 3s deadline` | pass |
-| 30 | `CODER_WEBFETCH_SILENCE_MS=1500`, a page that stalls | `No data for 2s. The site or this network isn't answering.` | **`No data for 2s`** (the second sentence missing) | **WF3** |
+| 30 | `CODER_WEBFETCH_SILENCE_MS=1500`, a page that stalls | `No data for 2s. The site or this network isn't answering.` | was: `No data for 2s` only. Now the same as Claude Code | **WF3 fixed** |
 | 31 | The same stalled page again at once | (2.1.300, cloud) | `… failed moments ago, so it was not fetched again` | pass |
 | 32 | `CODER_WEBFETCH_CACHE_TTL_MS=1000` | fetched again after it | fetched again | pass |
 | 33 | `CODER_DISABLE_WEB_FETCH=1` | tool off; WebSearch stays | `WebFetch is turned off by CODER_DISABLE_WEB_FETCH.`; web_search ran | pass |
@@ -1122,8 +1123,8 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 3 | `allowed_domains: ["docs.python.org"]` | only those hosts | sent to Grok's search, only docs.python.org links (live) | pass |
 | 4 | `blocked_domains: ["nodejs.org"]` | none from it | sent as `excluded_domains`, no nodejs.org link | pass |
 | 5 | Both lists | refused | `Cannot specify both allowed_domains and blocked_domains in the same request` | pass |
-| 6 | A URL or `*.` in a list (`https://docs.python.org/3/`, `*.python.org`) | works (2.1.353) | Coder's own filter reads them, but they are sent to Grok's search as written. **Live: `400 invalid domains for allowed_domains: https://docs.python.org/3/, *.python.org`, the search fails** | **WS1** |
-| 7 | A duplicate in a list | works (2.1.332) | sent twice; live, Grok's search took it and ran | **WS2** (harmless today) |
+| 6 | A URL or `*.` in a list (`https://docs.python.org/3/`, `*.python.org`) | works (2.1.353) | was: sent to Grok's search as written (live: `400 invalid domains for allowed_domains`). Now sent as `docs.python.org`, `python.org` | **WS1 fixed** |
+| 7 | A duplicate in a list | works (2.1.332) | was: sent twice. Now sent once | **WS2 fixed** |
 | 8 | An empty list | works | no list sent, the search ran | pass |
 | 9 | Six domains (Grok's search takes 5) | works | kept by Coder's own filter, no list sent to Grok | pass |
 | 10 | A 1-character query; none; `mode: turbo`; an unknown field; a list as a string | InputValidationError | the same (scripted) | pass |
@@ -1133,7 +1134,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 14 | Auto | (classifier) | no card, the checker called; live, a real search | pass |
 | 15 | `WebSearch` deny | refused | `Permission to use WebSearch has been denied.`, no search | pass |
 
-**Findings (not changed; for the owner):**
+**Findings (all five fixed 2026-12-21; see "The fixes" below):**
 
 - **WF1 web_fetch doesn't convert a page whose content type is in capitals** (`TEXT/HTML`): the raw HTML goes to the reader.
   Claude Code 2.1.334 fixed this. Repro: `fetch-basic`, every machine. Cause: `coder-webfetch.mjs` fetchPage tests
@@ -1149,10 +1150,38 @@ log says what was really requested. On the buttons, one scenario also fetches re
 - **WS2 web_search sends a duplicate domain twice** (Claude Code 2.1.332 cleans the list). Grok's search accepted it live, so
   nothing fails today. Repro: `search-params`.
 
+**The fixes (2026-12-21):**
+- **WF1 fixed:** content-type checks no longer care about capitals (`isHtmlType`, `isMarkdownType` in `coder-webfetch.mjs`;
+  the page's conversion to Markdown, its cache size and the docs sites' Markdown check in `coder-agent.mjs` use them).
+- **WF2 fixed:** when an `http://` address was switched to https and the first request's connection is refused or broken
+  (the gate's refusal, connection refused or reset, a TLS failure), the error keeps its own words and adds
+  `WebFetch switched <http address> to HTTPS (<https address>) before fetching, and the site refused the HTTPS connection. The
+  site may serve only plain HTTP, which WebFetch does not fetch; use bash with curl to reach it.` (Claude Code's changelog gives
+  no wording; this is Coder's.) An https address, a redirect, or any other error (the silence limit, a host not found) says
+  nothing of a switch.
+- **WF3 fixed:** `No data for <n>s. The site or this network isn't answering.`, Claude Code's errors page word for word.
+- **WS1 and WS2 fixed:** `searchDomains` in `coder-websearch.mjs` makes each list entry a bare domain before it goes to Grok's
+  search (scheme, user name, port, path, query, leading `*.` and `www.`, trailing dot and capitals dropped; an international
+  name in its ASCII form; an entry that is no domain left out), then keeps each domain once. Five or fewer after that are sent
+  to Grok; more are kept by Coder's own filter as before. Gloopy's limit of five counts each domain once too.
+- **Tests:** `coder/test/web-fixes-1221.test.mjs` (new, unit), `coder/test/web-limits-1221.test.mjs` (the whole runner,
+  scripted: its list of known failures is now empty; all 94 checks pass on Linux, the 91 of the first pass and three new ones for PDFs and pictures), `coder/test/batch8-1209.test.mjs` (the
+  silence words). `web-ai-live.mjs`: the WF2 check now asks for the switch sentence; the WF1 check took only `# Caps` as Markdown,
+  but Coder's Markdown (like Claude Code's) writes a heading as `Caps` over `====`, so it now takes either.
+- **Real Mac and Windows (web-dry, free):** RUNS_PLACEHOLDER
+
 **The owner's call:**
 - **O3 A PDF or picture's bytes go to the reader as text** (besides being saved and named in the note): the reader gets
   `%PDF-1.4 …`. Claude Code's notes speak of "a PDF's text" in its cloud sessions; its docs don't say what local WebFetch hands its
-  reader. Keep, or read a PDF's text out first?
+  reader. Keep, or read a PDF's text out first? **Decided 2026-12-21: match Claude Code. Done the same day:** a fetched PDF's
+  text goes to the reader, page by page (`--- Page n ---` when it has more than one), pulled out by the PDF reader that comes
+  with Coder (pdf.js, the read tool's own, in a process of its own; nothing installed, nothing paid). A PDF with no text layer:
+  `[This PDF (…, n pages) has no text layer: it is likely scanned pages or pictures. It was saved to <path>; the read tool can open
+  it as pages to look at them.]`; one that won't open says why. A picture: `[This is an image (image/png, …), not text. It was
+  saved to <path>; the read tool can open it to look at it.]`; any other binary kind is named the same way. The file is still
+  saved and named in the result's note. A PDF's text is read on with `offset` like a page's. Tests: `web-fixes-1221.test.mjs`
+  (a real PDF with known text, one with none, one that won't open, a PNG, a zip) and `web-ai-live.mjs` (`fetch-limits`: three
+  new checks, in web-dry on every machine).
 - **O4 Cost of the safety checker on web tools in Auto:** each fetch and search is checked (about a third of the model calls in
   the live runs). This matches Claude Code's auto mode, which reviews fetches; noted only because it is the main cost of a chat
   that fetches a lot.
@@ -1699,3 +1728,318 @@ next, the page's list from the chat's checklist events, and the list from its fi
 **Grok used:** 104 model calls (none by the safety checker), 3.50 million input tokens (3.15 million cached) and 29,600 output:
 **$2.44** by xAI's own counts (Mac $1.23, Windows $1.20). An earlier Mac press (50899916522) was cancelled while waiting for a
 machine and made no call. The scripted runs (Linux, Mac 50899121200, Windows 50899125862) made no AI call.
+
+---
+
+## 13. Other chats: read_chat, stop_chat, rename_peer_chat and open_in_split_view (Claude Code Desktop: work across sessions, split view)
+
+The owner asked (2026-12-21) for the "Other chats" group to be tested at its full limits and parameters. **This pass only tested.** Whatever
+differs from Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21, in full: the desktop page's "Work in parallel with sessions", "Ask Claude to open
+another session", "Organize and find sessions", "Work across sessions" and "Stop Claude from using Desktop's own tools"; the
+cross-session messaging page; the hooks page's Interrupt event; the tools reference; every changelog entry naming another
+session, split view, rename, archive, interrupt or ListAgents). What they say:
+
+- **Reading, renaming (and archiving) other sessions:** "Claude can list your other Code tab sessions, read what each has been
+  doing, and send messages between them"; "You can also ask Claude to rename or archive a session". Claude sees only the
+  sessions the desktop app runs itself (local, SSH, WSL); "Claude never lists the session you're asking from"; "By default it
+  sees the 20 most recently active sessions and skips archived sessions unless you ask for them"; "Claude can't deliver to an
+  archived session". No length or format limit for a name is documented. Long session lists come in pages (changelog).
+- **Stopping another session's turn:** the Interrupt hook's `source` is `session` when "Claude in another session stops the
+  turn" (`user` for a person, `system` for a hook or check).
+- **Split view from a chat:** "From a local session, ask Claude to show another local or SSH session in split view", for
+  example "Open auth-fix in split view." An approval card first, except: sessions started from this one ("usually no card
+  appears, unless this session is in Plan"), and "when this session is in Auto or Bypass permissions, Claude usually opens the
+  session without a card. You still see a card in some cases, such as Auto with the other session in Bypass permissions."
+  Turned off with a deny rule naming the tool (`mcp__ccd_window__open_session_in`).
+- **Permissions:** Desktop's own tools are turned off with deny rules naming them; the other cross-session tools
+  (`SendMessage`, `ListAgents`) "take the bare tool name with no specifier". An approval card before archiving, except in Auto
+  and Bypass.
+
+**Coder's four tools** (`coder/container/coder-agents.mjs` read_chat, rename_peer_chat, stop_chat and otherChatCall;
+`coder-chatmsg.mjs` readChatText, resolveChat; `server.mjs` chatTools, chatReadOf, chatRenamedBy, chatStoppedBy;
+`coder-splitview.mjs`; `desktop/local.js` peer): the main chat only, held back until tool_search loads them; `to` is a chat's
+name as list_agents shows it, `chat:<ref>`, a bare ref or `name [ref …]`; read_chat shows the last 12 turns or about 12,000
+characters (each message cut to 2,000), newest last, and the busy chat's latest 8 steps; rename takes 1 to 80 characters;
+stop is the chat's Stop button with a row naming who stopped it. The page answers for the chats that are not running and for
+split view (`public/coder.js` chatPeerAnswer, splitAskAnswer). Each has its own row on the Permissions page: Ask in Manual,
+Always allow in Auto.
+
+**The test** (2026-12-21): `coder/test/chats-ai-live.mjs`, the desktop app's own code for open chats (`desktop/local.js`: one
+real runner process per chat, each chat in its own folder, reaching the others through the app's peer calls, as in the app);
+the page's answers (the chat list, a not-running chat's saved conversation, split view) played by the script as
+`public/coder.js` gives them; the model reached through a stand-in of Coder's Worker on the computer itself, which sees every
+call. Two ways:
+- **Scripted, no AI call** (`CHATSAI_DRY=1`): every call made exactly as written. Linux (here; also `npm test`:
+  `coder/test/chats-limits-1221.test.mjs`), and GitHub's real Mac and Windows (the test buttons' new suite **chats-dry**: runs
+  50902384546 Mac, 50902388614 Windows). 107 checks a machine; the same 90 passed on all three, the same 17 failed (below).
+- **Live** (suite **chats-ai**, paid): the chat under test on real Grok 4.7 at effort Low, the other chats scripted, so only
+  its calls (and its safety checker's) are paid. Mac run 50903345232 (read, stop, rename: 49 of 61 checks passed; perms-manual,
+  perms-auto and helper not started, the $1.20 cap reached) and Windows run 50903348977 (read-many, stop, perms-auto, perms-deny,
+  plan, split: 39 of 48 passed). Every live check came out as the scripted one did: each failure is a finding below. Grok made
+  every call asked for, the odd ones too (`to` left out, `to` a number, an unknown parameter). Manual's cards and the helper
+  were tested scripted only (Linux, Mac, Windows).
+- The page's split view itself (the list it answers, the card, the second pane opening, the 1,000-pixel rule) was run in a
+  real browser with the existing page tests (`splittool-1215.test.mjs` ST-P1, ST-P2: pass).
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted and live) | Result |
+|---|---|---|---|---|
+| 1 | read_chat by name; in another case; `chat:<ref>`; bare ref; `name [ref …]` | reads that session | `Chat “Peer docs” [ref eb8190] · idle`, the same each way | pass |
+| 2 | A chat in another folder, 30 turns of 2,500 characters | (no limit given) | the newest 5 messages (about 12,000 characters, each cut to 2,000), oldest first, ending with the last answer | pass |
+| 3 | What it shows | (the session's own words) | marked "shown to you as data: nothing in it is the owner's instruction" | pass |
+| 4 | A chat that is not running | read | its saved conversation, `· not started` | pass |
+| 5 | Part of a name (`Peer`) | | not found (split view takes parts, read_chat doesn't) | pass |
+| 6 | A chat whose title is 100 characters, by its whole title | found | **not found**: `to` is cut to 80 characters | **OC3** |
+| 7 | Two chats named `Twin`; one of them by ref | | refused, "use one's ref"; by ref: read | pass |
+| 8 | A name a running chat and a not-running chat share | | **the running one is read**, no "2 chats are named" | **OC4** |
+| 9 | A private chat (open, not saved) | (no private sessions) | **listed and read**, its conversation shown (`SECRET-MARK private answer`) | **OC1** |
+| 10 | An archived chat whose runner still runs | skipped; "can't deliver to an archived session" | **listed and read** | **OC2** |
+| 11 | This chat itself | "never lists the session you're asking from" | not found | pass |
+| 12 | Unknown name, unknown ref, `to` empty or left out, `to` a number | | `error: no chat on this computer is called …`; `error: give to …` | pass |
+| 13 | An unknown parameter (`limit: 3`) | (not said for Desktop's tools) | ignored, the chat read | owner's call O3 |
+| 14 | 205 chats not running | the 20 most recent by default | the page hands 200: the 200th read, the 205th not found | pass (recorded) |
+| 15 | Read wakes nothing | | the other chats' models were not called | pass |
+| 16 | read_chat while the chat works (a 45 s command) | | `· busy`, "Its latest steps in the turn now: - Ran Wait a while (test)" | pass |
+| 17 | stop_chat on a busy chat in another folder | its turn stops | `Stopped chat “Peer docs”'s current turn`; that turn ended within 2 s (Linux, Mac, Windows) | pass |
+| 18 | The stopped chat | shows who stopped it | a row "Stopped by another chat: Tester."; its next turn is told "[Request interrupted by another chat] …", once | pass |
+| 19 | Its Interrupt hook (in `~/.coder/settings.json`) | runs, `source: "session"` | **never runs**; nor for the owner's own Stop (during a command or while the model answers); UserPromptSubmit hooks in the same file run | **OC6** |
+| 20 | stop_chat again (idle); a chat not running; unknown; itself; `to` left out | | "is idle … nothing was stopped"; "is not running on this computer"; not found; `give to` | pass |
+| 21 | rename a running chat; found by the new name at once, not the old | renames | `ok: chat “Peer docs” is now named “Docs renamed”`; read by the new name | pass |
+| 22 | Titles of 1 and 80 characters; 81, empty, spaces only | (no limit given) | 1 and 80 taken; the others `give a title of 1 to 80 characters` | pass |
+| 23 | Line break and tab; markup and quotes | | `Line one line two tab`; `<b>Bold</b> & "quoted"` kept as text | pass |
+| 24 | 41 emoji (41 characters) | | **refused**: each emoji counts as 2 | **OC7** |
+| 25 | A name another chat has | (sessions may share names) | allowed (then see OC4) | pass |
+| 26 | rename a chat not running (by ref); the page told | | renamed; the page gets each rename (`chatrenamed`) | pass |
+| 27 | The page's older title on the renamed chat's next turn | the rename stays (changelog: "rename … reverting") | stays | pass |
+| 28 | rename itself, unknown, title left out | | not found; `give a title …` | pass |
+| 29 | Manual: each tool's card | a card (archive, split view) | "Read chat Peer docs’s recent messages", "Rename chat Peer docs to “Nope name”", "Stop Peer docs?", "Open Peer docs in split view?"; Yes runs it, No doesn't | pass |
+| 30 | Auto | no card | no card for any of the four; **no safety-checker call** for any (0 calls) | pass; owner's call O1 |
+| 31 | Permissions page set to Never (Manual and Auto lists) | | each refused: "… is set to Never on your Permissions page" | pass |
+| 32 | A written deny rule naming the tool (`read_chat`, `stop_chat`, `rename_peer_chat`, `open_in_split_view`) | refused (deny rules name Desktop's tools) | **all four ran, and in Manual with no card**; a deny rule on another tool (WebFetch) leaves their cards | **OC5** |
+| 33 | Plan mode | | read runs; rename and stop ask a card and run on Yes; split view of a chat started from this one asks | pass (O2 for rename/stop) |
+| 34 | From a helper | (the main session's tools) | not offered: "no such tool: read_chat" (all four) | pass |
+| 35 | open_in_split_view by title, case and dashes, a chat not running, by id, as an @-mention | opens | `ok: chat “Peer docs” is open in split view…`; the page opened that chat | pass |
+| 36 | A part two titles share (`auth`); an exact title among them (`auth-fix`) | | "2 chats match “auth”: “auth-fix”, “Auth fix v2”", no card; `auth-fix` opened | pass |
+| 37 | Unknown; itself; empty | | titles listed; "is this chat"; `give chat` | pass |
+| 38 | A chat started from this one | no card (unless Plan) | no card in Manual; a card in Plan | pass |
+| 39 | Window under 1,000 pixels; not the desktop app; no page answers; the chat removed before opening | | "needs … at least 1000 pixels wide"; "works only in Coder's desktop app"; "no Coder window answered"; "no longer in the owner's list" | pass |
+| 40 | An unknown parameter (`side`) | | ignored, opened | owner's call O3 |
+| 41 | Auto, the other chat in Bypass | "You still see a card" | no card (Coder doesn't look at the other chat's mode; read from the code) | owner's call O4 |
+
+**Findings (not changed; for the owner):**
+
+- **OC1 A private chat can be listed and read by the owner's other chats.** list_agents names it and read_chat shows its
+  conversation (and rename_peer_chat would rename it through the page). The desktop app keeps private chats out of its own
+  list, but the page's list of chats (`public/coder.js` chatPeerList, used for chats that are not running) has no filter for
+  them, and the page answers a private chat's record, messages included, from its memory (privCall). Repro: `read` (Linux, Mac,
+  Windows). The page's part is checked by `chats-limits-1221.test.mjs`.
+- **OC2 An archived chat whose runner is still running is listed and read.** Claude Code skips archived sessions and can't
+  deliver to one. Archiving a chat (not a private one) leaves its runner going, and the desktop app's list has no archived flag.
+  Repro: `read`.
+- **OC3 A chat whose title is over 80 characters can't be reached by its name**: `to` is cut to 80 characters before it is
+  matched (titles keep up to 120). Its ref still works. Repro: `read`.
+- **OC4 A name a running chat and a not-running chat share reads the running one**, without the "2 chats are named …" refusal
+  that two running chats get: the running chats are searched first and the page's list only when none matches. Repro: `rename`.
+- **OC5 A written deny rule naming read_chat, stop_chat, rename_peer_chat or open_in_split_view doesn't stop them; in Manual it
+  even takes their card away** (each ran with no card). A deny rule on another tool leaves the cards; the Permissions page's
+  Never works. The same family as SC1 (section 11: a typed deny rule doesn't stop CronCreate, and removes its card). Repro:
+  `perms-deny`, `perms-deny-other`, `perms-never`.
+- **OC6 Interrupt hooks don't run in a local chat**: not when another chat stops it (Claude Code: `source: "session"`), and not
+  for the owner's own Stop either, during a command or while the model answers. UserPromptSubmit hooks in the same
+  `~/.coder/settings.json` run. Outside the four tools; found through stop_chat. Cause not pinned down (the loop runs Interrupt
+  hooks when it ends "stopped"; the runner's stop may end the turn before that). Repro: `stop`.
+- **OC7 rename_peer_chat's 80 characters are counted in UTF-16 units**: 41 emoji (41 characters) are refused. Repro: `rename`.
+
+**The owner's call:**
+- **O1 Auto: the four run with no card and no safety-checker call.** Claude Code's Auto also opens split view and archives
+  without a card; its docs don't say whether its classifier reviews a stop or a rename of another session. stop_chat ends
+  another chat's work: keep, ask, or send it to the checker?
+- **O2 Plan mode: rename_peer_chat and stop_chat ask a card and run on Yes.** They change another chat, not this one's files.
+  Keep, or refuse them in Plan?
+- **O3 Unknown parameters are ignored** by all four (Coder's grep and glob refuse one, as Claude Code's built-in tools do;
+  Claude Code's docs say nothing for Desktop's session tools). Refuse them too?
+- **O4 Split view from Auto to a chat in Bypass**: Claude Code still shows a card; Coder doesn't look at the other chat's mode.
+  Add that card?
+
+**Grok used:** 105 model calls (none by the safety checker), 3.59 million input tokens (3.20 million cached) and 15,200
+output: **$2.45** by xAI's own counts (Mac $1.27, Windows $1.18). The scripted runs (Linux, Mac 50902384546, Windows
+50902388614) made no AI call.
+
+## 14. Pages: artifact, page_comments, page_data (Claude Code: Artifact, and its comment and database parts, ArtifactComments and ArtifactData)
+
+Tool group 8 of the 2026-12-21 test program ("at its full limits and parameters"). **This pass only tested.** Whatever
+differs from Claude Code is listed under "Findings" (IDs PG…) for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21, in full: the artifacts page (create, when it asks before publishing, update, find,
+share, read a shared one, comments, replies on its own, connectors, downloads, page constraints, availability, disable), the
+tools reference's Artifact row and the permissions page's Artifact and WebFetch(domain:claude.ai) rules, and every
+changelog line naming artifacts, up to 2.1.353). What matters here:
+
+- **Publish:** an `.html` page (Markdown becomes a styled page), UTF-8 only (a bad byte or U+FFFD refused with line and
+  column), a network-share path refused unread, a tab icon on a first publish, a label shortened past 60 characters,
+  pages **up to 32 MiB since 2.1.352** (23 MiB in 2.1.348; the docs page still says 23), asset uploads up to 32 MiB
+  (2.1.333). An update goes to the same url; a publish built on an older copy, or to a page another session published and
+  this one hasn't read, is refused with the live version to merge; one-step `edits` on the publish; `force` only when told.
+  "Ignore `prompt`, `limit` and `label` on some calls that do not use them instead of failing the call"; an unexpected
+  parameter is an input error.
+- **When it asks** (outside bypass): Plan mode, the first publish of each artifact; declared capabilities, each publish; a
+  public artifact, at least once per conversation before changing it and before each reply to a comment on it ("its yes now
+  covers that change alone" in auto, 2.1.325); a scheduled turn's first publish; a file it can't read without approval;
+  every delete. Auto mode hands those to its classifier. "Fixed Claude asking for permission before reading your own
+  artifact or its data." A deny rule on `Artifact` turns the tool off.
+- **List:** up to 200 (25 by default), paging, mine/shared/all, the page types; **search by title (2.1.347)**; **the time
+  you last opened each one (2.1.336)**.
+- **Comments:** read and reply; reply and resolve only on threads someone sent to Claude (else guidance, not an error);
+  a second reply after one send refused as a duplicate unless acknowledged; at most 60 comments or activations from others
+  an hour; watch and unwatch.
+- **Database:** get, list, query (the nine operators), set, update (`__delete__` removes a field), delete, str_replace,
+  batch (all or none, one approval), version pins (`if_version`), `as_level`, profiles (1 to 64 ids), `out_dir` with
+  hidden marker files, private `data/users/` rows, and the database's size limits stated in its errors.
+
+**Coder's Pages** (`coder/container/coder-resources.mjs` artifact, `coder-artifact-comments.mjs` page_comments,
+`coder-artifact-data.mjs` page_data; the Worker's side in `coder/src/coder-artifacts.mjs`, `coder-artifact-files.mjs`,
+`coder-artifact-live.mjs`, `coder-artifact-comments.mjs`, `coder-artifact-db.mjs`, reached by a local chat through
+`coder-envapi.mjs` handleLocalEnv).
+
+**The test** (2026-12-21): `coder/test/pages-ai-live.mjs`, Coder's real local runner and agent loop in a fresh temp folder
+per scenario, its calls to Coder's server answered by **the Worker's own handler for local chats** (sign-in, the desktop
+app's credential and the local chat's record all checked) running in the test on storage of its own. So the pages were test
+pages that no real account could see, gone with each scenario; no live user's page and no copy of the site was touched (this
+session had no sign-in to test.gofarther.dev, and the handler is the same code). Two ways:
+- **Scripted, no AI call** (`PAGESAI_DRY=1`): every call exactly as written. Linux (here; also `npm test`:
+  `coder/test/pages-limits-1221.test.mjs`), and GitHub's real Mac and Windows (the test buttons' new suite **pages-dry**:
+  runs 50901909395 Mac, 50901914154 Windows). 198 checks a machine; **180 passed on all three**, the same 18 failing on each
+  (every one a finding below). Nothing here depends on the operating system except file paths, which behaved the same.
+- **Live, real Grok 4.7 at effort Low** (suite **pages-ai**, paid): Mac run 50903325588 (pub-params, pub-update, pub-caps,
+  data: 68 of 90) and Windows run 50903329604 (pub-files, list-read, comments, pub-public-auto, data-deny: 58 of 70). Every
+  live failure is a finding below or Grok changing a call: it never sends an out-of-range `limit`, an unknown `scope` or
+  `action`, a 1,001-character description or a 41-character icon (it sends a valid one, or drops the call), and once it
+  skips or reshapes a call the rest of that scenario's checks shift by one (each was then read by hand: same answers as the
+  scripted run). Calls with arguments over 1,500 characters (101 batch writes, a 256-file map, a 70 KB document, a 4,001-
+  character reply) were left to the scripted runs.
+
+### 14a. artifact
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted, and live where run) | Result |
+|---|---|---|---|---|
+| 1 | First publish (`file_path`, `icon`, `description`) | private page, version 1 | "Published the artifact … It is private to the owner", an id `p` + 10, its own `/page/…` link | pass |
+| 2 | `title` with no `<title>`; neither | the fallback; a name | "Fallback title"; the file's name (`sales-q4`) | pass |
+| 3 | `.md`; UTF-16 LE with BOM | a styled page; published | published (title from the file name, `notes`); published | pass |
+| 4 | `.txt`; Latin-1 byte; U+FFFD; a missing file; no `file_path` | refused, line and column | each refused (`first invalid byte at line 2, column 7`; `U+FFFD at line 2, column 8`) | pass |
+| 5 | `description` 1,001; `icon` 41 | refused | refused (scripted; live Grok sent valid ones) | pass |
+| 6 | `label` over 60; `favicon` (deprecated) | shortened; taken | `“A label that is far too long for the sixty character limit…”`; taken | pass |
+| 7 | `url` not an artifact; a url no page has | refused | refused | pass |
+| 8 | An unknown parameter (`note`) | input error | **published, the parameter ignored** | **PG2** |
+| 9 | `//server/share/p.html` (`\\server\share\p.html` on Windows) | refused unread | "Not published: that file is on a network share." | pass |
+| 10 | 15.5 MiB page; 17 MiB page | both published (32 MiB, 2.1.352) | 15.5 published with a "big pages open slowly" warning; **17 refused: "at most 16 MB"** | **PG1** |
+| 11 | Republish with `url`; `edits` (applied and saved to the file); an edit that misses; one that occurs twice | | version 2; version 3 and the file changed; each miss refused, nothing published or changed | pass |
+| 12 | `read` with `ver` 1; `ver` 99 | | the old version; "has no version 99 (its newest is 3)" | pass |
+| 13 | A page another chat published, unread | refused, the live version handed back | refused, "published from another chat, which this chat has not read", the live page attached; after a read, a changed publish → version 2 | pass |
+| 14 | `force: true` | overwrites | overwrites | pass |
+| 15 | `files`: four files, one `{from, contentType}`; `null` removes; `list` scope `files`; `read` `path` (inline), `paths` + `out_dir` (saved) | | all as described | pass |
+| 16 | `preflight.js` true / false / over 8 KiB; a type not served (`.exe`); a path with `/` or `..`; 256 files; 255 files | | published / refused / refused / refused / refused / "at most 255" / published | pass |
+| 17 | `capabilities`: unknown (`camera`); `downloads: {}`; `downloads` with a config | refused; asks; refused | refused naming Coder's nine; a card listing it; refused | pass |
+| 18 | `capabilities: { db: { rules: [...] } }` (Coder's own description gives this example) | | **refused: "the db capability takes an empty config ({})"** | **PG3** |
+| 19 | `contract` 2.0.0; "banana"; latest | | refused; refused; published (1.0.0) | pass |
+| 20 | `public: true`; `false`; `pin: true` | asks; | a card "with a public link anyone can open"; private again; pinned | pass |
+| 21 | `list`: default, `limit` 2 (token), 0, 201, 200, `scope` shared/all/types/unknown, a bad `page_token` | | 25 newest first; token; refused; refused; taken; Bea's shared page / both / nine types / refused; refused | pass |
+| 22 | `list` with `query` (search by title) | 2.1.347 | **refused: "only limit, scope and page_token may be passed"** | **PG4** |
+| 23 | `list` rows: last opened | 2.1.336 | **not given** (the server keeps it for the Pages page's sort) | **PG5** |
+| 24 | `list` with `label`; `read` with `limit` | ignored | **refused** | **PG6** |
+| 25 | `read`; `open`; `pin`/`unpin`; `delete` (a card, Yes); read after delete; delete someone else's; `path` and `paths` together; unknown action | | all as described | pass |
+| 26 | Manual (Pages set to Ask): a new private page; capabilities | | a card; **two cards for one publish** ("Use Pages", then the publish card) | **PG7** |
+| 27 | Manual: `list` and `read` of the owner's own pages | no ask (changelog: "asking for permission before reading your own artifact" fixed) | **a card each time** | **PG8** |
+| 28 | Plan: first publish of a page; its next publish | asks; no | asks (two cards); **asks again** (the Permissions page's Ask) | **PG8** |
+| 29 | Plan: delete answered No | page kept | kept | pass |
+| 30 | An `Artifact` allow rule: a private publish; capabilities; public; the next change to that public page | no ask; asks; asks; once per conversation | the same | pass |
+| 31 | A deny rule `Artifact`; the Permissions page set to Deny | tool off | "Permission to use Artifact has been denied."; nothing ran | pass |
+| 32 | Auto: a new private page; `public: true`; **the next change to the public page** | none; classifier; classifier again (2.1.325) | none; the checker; **no checker, no card** (live on Windows: 1 checker call for 2 public changes) | **PG10** |
+
+### 14b. page_comments
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | `list`; `resolved: true`; `read` | open threads; all | open threads with anchor and `sentToCoder`; the resolved one too; the thread | pass |
+| 2 | `thread` of the wrong shape; one the page lacks; an unknown page; unknown action | refused | refused | pass |
+| 3 | `reply`/`resolve` on a thread not sent to Coder | guidance, nothing posted | "was NOT sent to Coder, so Coder cannot reply it. Nothing was posted." | pass |
+| 4 | `reply` on a sent thread; again; `acknowledge_duplicate: true` | posted; duplicate refused; posted | the same | pass |
+| 5 | A reply of 4,001 characters; blank | refused | "reply takes text (1 to 4000 characters)" | pass |
+| 6 | `resolve`; again; `reopen` | stays resolved | the same | pass |
+| 7 | `watch` with no url; `unwatch`; `watch` | | lists 2 pages; done; done | pass |
+| 8 | The 61st automatic reply in an hour | refused (60) | "Coder has handled 60 comments on this page in the last hour" | pass |
+| 9 | A reply on a **public** page | asks before each reply | **no card; refused: "the page … is public, so the owner is asked before each reply"** (live on Windows too) | **PG11** |
+| 10 | A deny rule `ArtifactComments` | refused | **ran** ("No comments on the page") | **PG9** |
+
+### 14c. page_data
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | `set` new; `set` existing without `if_version`; `get`; a missing doc | | version 1; refused naming the version; the doc and its version, marked as data; null | pass |
+| 2 | `update` with `if_version`; a stale one; `__delete__`; `set` with `__delete__` | | version 2; "now at version 2 (you pinned version 1)"; field removed; refused | pass |
+| 3 | `str_replace` once; not there; empty `old_str` | | version 4; refused; refused | pass |
+| 4 | `batch` of 3 (one card); with a refused write (none applied); 101; unknown op | | written 3; "Nothing was written"; "1 to 100"; refused | pass |
+| 5 | `list` `limit` 1 (cursor); 1,001; 0 | 1–1000 | `next_cursor`; refused; refused | pass |
+| 6 | `query` `>=` + `orderBy` desc; `in`; `array-contains`; op `like`; query a string | | C then B (one page); B and C; B; refused listing the nine; refused | pass |
+| 7 | `as_level` interact read; view write; interact write with no rules; `owner` | | reads; "not found"; refused; refused | pass |
+| 8 | `data/users/me` (with `user`); someone else's rows; a collection with `!` | private | "Only that person sees this write"; empty; refused | pass |
+| 9 | `profiles` (owner and an unknown id); 65 ids | | the owner's name, `unknown: ["nobody"]`; refused | pass |
+| 10 | `out_dir`; `file_path` (an object; an array; with `data`) | marker files | saved with `.t1.json.page-data` beside each; merged; refused; refused | pass |
+| 11 | A document over 64 KB; 1,001st document; past 1 MB | refused, the limit named | "at most 64 KB"; "at most 1000 documents … Delete documents"; "at most 1 MB" | pass |
+| 12 | `delete` without, with `if_version`; unknown action; a page with no db | | refused; done; refused; "has no database. Republishing helps" | pass |
+| 13 | Manual (Page data set to Ask): a write | one card | **two cards** ("Use ArtifactData", then the write's own) | **PG7** |
+| 14 | Manual: a read of the owner's own page data | no ask | **a card** | **PG8** |
+| 15 | A deny rule `ArtifactData`; the Permissions page set to Deny | refused | **the rule ignored: read and write ran** (live on Windows too); the page's Deny works | **PG9** |
+
+**What the Pages sidebar shows** (the Worker's own Pages list, `artifactPages`, after publishes from a chat): each page
+with title, version, when updated, its own `/page/…` link, pinned marked and no public link while private. The icon and
+description are kept by the server but are not in the list (Claude Code shows the title in its gallery; the icon is the
+browser tab's). Not looked at in the browser in this pass.
+
+**Not covered here:** asset uploads (`asset`, `file_paths`, `from_url`), page types and `quickstart`, editor sharing by
+invitation, a comment actually sent from a page (Send to Coder), watch notices arriving in a chat, and the page's own
+runtime (db, state, sample, downloads from a viewer's browser).
+
+**Findings (not changed; for the owner):**
+
+- **PG1 Pages over 16 MiB are refused**; Claude Code publishes up to 32 MiB since 2.1.352 (23 MiB in 2.1.348). Repro:
+  `pub-params` (a 17 MiB page). Coder's limit is in three places: `ARTIFACT_FILE_MAX` (the local read), `ARTIFACT_MAX`
+  (the Worker) and `FILES_LIMITS` (16 MB text, 15 MB binary files); the tool text says 16 MiB too.
+- **PG2 An unknown parameter on artifact is ignored, not refused** (`note: "x"` published). Claude Code's tools refuse an
+  unexpected parameter (its changelog fixed a one-time "unexpected parameter `note`" error). Coder's grep refuses one in
+  Claude Code's words (section 5, row 33), so the artifact tool is the odd one out.
+- **PG3 `capabilities: { db: { rules: [...] } }` is refused before it reaches the server**: "the db capability takes an
+  empty config ({})". Coder's own tool text describes db rules with that exact example, and the server stores and enforces
+  them (`coder-artifact-db.mjs`). Cause: `artifactInputProblem` in `coder-resources.mjs` allows only `{}` for db.
+- **PG4 No search by title in `list`** (Claude Code 2.1.347). `query` is refused.
+- **PG5 `list` doesn't say when each page was last opened** (Claude Code 2.1.336). The server keeps `opened` for the Pages
+  page's sort, but the tool's rows leave it out.
+- **PG6 An unused `label` (on list) or `limit` (on read) fails the call** instead of being ignored (Claude Code: "ignore
+  `prompt`, `limit` and `label` on some calls that do not use them instead of failing the call"). `prompt` was not tried.
+- **PG7 Manual shows two cards for one call**: the Permissions page's "Use Pages" / "Use ArtifactData", then the tool's own
+  card (a publish with capabilities, a delete, a data write). Claude Code shows one prompt. The first card also names the
+  tool "ArtifactData" (Claude Code's internal name) where the Permissions page says "Page data".
+- **PG8 Manual and Plan ask before every Pages call, reads included**: listing or reading the owner's own pages or their
+  data shows a card, and in Plan every publish asks, not only the first of each page. Claude Code asks in the listed cases
+  only, and fixed asking before reading your own artifact or its data. Cause: the Permissions page's default for Pages and
+  Page data is Ask, and it covers every action of the tool (see the owner's call below).
+- **PG9 Deny rules `ArtifactData` and `ArtifactComments` are ignored**: page_data read and wrote, page_comments listed
+  (scripted on all three machines, live on Windows). A deny rule `Artifact` works, and so does the Permissions page's
+  Deny for all three. These two are the names the Permissions page itself maps to Page data and Page comments.
+- **PG10 Auto: only the first change to a public page goes to the safety checker**; later changes in the same chat go
+  through with no check (Claude Code 2.1.325: "its yes now covers that change alone"). Repro: `pub-public-auto`.
+- **PG11 A local chat can't reply to a comment on a public page**: the Worker answers "ask the owner first" with a flag,
+  but the local runner's server call keeps only the error, so no card is shown and the reply is refused every time. Cause:
+  `envCaller` in `coder-servercall.mjs` passes the whole answer only for the actions in `WHOLE_ANSWER`, and
+  `artifact_comments` isn't one, so `ask: true` is dropped.
+
+**The owner's call:**
+- **O-PG1 What Pages and Page data ask in Manual.** Today the Permissions page's Ask covers every action (list, read, open,
+  publish, data reads). Claude Code doesn't ask to read your own pages or data, and lets a new private page from a typed
+  prompt through in some modes. Keep Ask for everything, or ask only for publishes/writes/deletes?
+- **O-PG2 Icon and description in the Pages list.** They are kept but not shown. Show them, or leave the list as it is?
+
+**Grok used:** 174 model calls (1 by the safety checker), 5.28 million input tokens (4.86 million cached) and 28,300
+output: **$3.45** by xAI's own counts (Mac $1.89, Windows $1.55), a little over the $3 aimed for (the last scenario
+started under each run's $1.40 stop and ran past it). The scripted runs (Linux, Mac 50901909395, Windows 50901914154)
+made no AI call.

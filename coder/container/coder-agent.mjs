@@ -63,7 +63,7 @@ import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWo
 import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
 import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews, AFK_MS, afkNote } from "./coder-askuser.mjs";
-import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE } from "./coder-webfetch.mjs";
+import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE, isMarkdownType } from "./coder-webfetch.mjs";
 import { withMcpServer, guardBlock, autoIgnoresAllow, withoutAllow, hookScriptPaths } from "./coder-hooks.mjs";
 // (Claude Code's tool search in Coder's chats, its ToolSearch as tool_search: coder-toolsearch.mjs. 2026-11-14.)
 import { TOOL_SEARCH, TOOL_SEARCH_TOOL, isDeferred, decideToolSearch, toolSearchRecord, requestTools, upfrontTools, upfrontRecord, entryName, sameTools, announcement, runToolSearch, notLoadedHint, toolSearchAnswer, stillListed, retracts, isMcpName, mcpParts, mcpDescMaxOf, XAI_TOOLS_MAX, TOOL_SEARCH_CATALOG_MAX, lockTools, heldBackRefusal } from "./coder-toolsearch.mjs";
@@ -2968,7 +2968,7 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
       const text = httpErrorText(f);
       return { code: 0, out: text, facts: { bytes: 0, code: f.statusCode, codeText: statusText(f.statusCode), result: text, durationMs: now() - t0, url } };
     }
-    page = { content: fa.text, bytes: Number(f.bytes) || 0, code: Number(f.code) || 200, codeText: String(f.codeText ?? ""), contentType: String(f.contentType || ""), binary: f.binary === true, ...(f.persistedPath ? { persistedPath: String(f.persistedPath), persistedSize: Number(f.persistedSize) || 0 } : {}) };
+    page = { content: fa.text, bytes: Number(f.bytes) || 0, code: Number(f.code) || 200, codeText: String(f.codeText ?? ""), contentType: String(f.contentType || ""), binary: f.binary === true, ...(f.extracted === true ? { extracted: true } : {}), ...(f.persistedPath ? { persistedPath: String(f.persistedPath), persistedSize: Number(f.persistedSize) || 0 } : {}) };
     pageCache.set(key, page, Number(f.cacheBytes) || Buffer.byteLength(page.content), ttl, t0);
   }
   const total = page.content.length;
@@ -2980,16 +2980,16 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   else if (rawChars > 0) {
     text = firstChars(rest, rawChars);
     const from = total - rest.length, to = from + text.length;
-    if (to < total && !page.binary) text += readOnNote(from, to, total);
+    if (to < total && (!page.binary || page.extracted)) text += readOnNote(from, to, total);
   }
-  else if (docSite(url) && page.contentType.includes("text/markdown") && rest.length < WEBFETCH_READ_CHARS) text = rest;
+  else if (docSite(url) && isMarkdownType(page.contentType) && rest.length < WEBFETCH_READ_CHARS) text = rest;
   else {
     const rd = await readPage(deps, { model, effort, prompt, content: rest, preapproved: docSite(url), lead: offset > 0 ? leadText(offset, total) : "" });
     usage = rd.usage || null;
     if (!rd.ok) return { code: 1, out: rd.error, usage };
     text = rd.text;
     const from = total - rest.length, to = from + firstChars(rest, WEBFETCH_READ_CHARS).length;
-    if (to < total && !page.binary) text += readOnNote(from, to, total);
+    if (to < total && (!page.binary || page.extracted)) text += readOnNote(from, to, total);
   }
   if (page.persistedPath) text += binaryNote(page.contentType, page.persistedSize || page.bytes, page.persistedPath);
   // (Claude Code's artifactRead: a read of one of the owner's artifacts, its version when this job recorded one.)
