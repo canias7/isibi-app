@@ -353,8 +353,8 @@ jobs:
           path: ${{ runner.temp }}/web-ai
           if-no-files-found: warn
 
-  # THE TASK LIST'S TOOLS AT THEIR FULL PARAMETERS AND LIMITS ON WINDOWS (2026-12-21; the owner asked for task_create,
-  # task_get, task_list, task_update and todo_write to be tested "at their full limit and parameters"). Coder's real local runner in
+  # THE TASK LIST'S TOOLS AT THEIR FULL PARAMETERS AND LIMITS ON WINDOWS (2026-12-21; tool group 5 of the test
+  # program: task_create, task_get, task_list, task_update and todo_write at every parameter and limit). Coder's real local runner in
   # temp folders: coder/test/tasks-ai-live.mjs. tasks-ai: real Grok 4.7 at effort Low (PAID, stops starting scenarios past
   # TASKSAI_MAX_USD); tasks-dry: a scripted model, no AI call. The key goes in as an environment variable of the paid step only;
   # nothing prints it.

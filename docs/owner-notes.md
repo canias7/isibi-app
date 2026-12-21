@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: the task list's tools tested at every setting and limit (task_create, task_get, task_list, task_update, todo_write)
+
+- **How:** Coder's real runner in temp folders, every setting of each tool and its limits: every field and status, blockers,
+  wrong and odd inputs, 150 tasks made in parallel, the list kept across messages, a restart and a shared named list, the two
+  task hooks, the reminder, a helper, Plan mode and a blocking rule, and the old todo_write list. Once with a scripted model on
+  Linux, a real Mac and a real Windows machine (free), then with real Grok on the buttons (new suites "tasks-ai" and
+  "tasks-dry"). Nothing in Coder was changed: this was testing only. The operating system makes no difference here.
+- **Result:** 142 of 154 checks match Claude Code on every machine. What doesn't, left for you to decide (details in
+  `docs/tool-by-tool.md`, section 11):
+  1. Linking a task to one that doesn't exist says it was linked.
+  2. Looking at one task still lists a blocker that is already done.
+  3. A "task completed" hook sees the old title when the same step renames the task, so it can let it close.
+  4. A helper's tasks get lost: the chat doesn't see them, reuses their number and writes over them.
+  5. A helper also gets the old todo list tool, a second list nobody sees.
+  6. The list on the page stops at 100 tasks (it says "3/100 done" when there are 141).
+  7. The list on the page doesn't show which tasks are waiting on another.
+- **Your call:** a task that blocks itself, or two that block each other, are accepted. Keep, or refuse them?
+- **Screens:** `docs/screens/tasks-1221-checklist.png`, `docs/screens/tasks-1221-checklist-141.png`.
+- **Grok cost:** $2.44 (Mac run 50903215688, Windows run 50899921080). On the Mac, real Grok gave the same
+  results as the scripted runs.
+
 ## 2026-12-21: plan mode and its two tools tested at every setting and limit (group 3, "Plans")
 
 - **How:** Coder's real runner in temp folders: entering plan mode, what it lets run and what it blocks, the plan file, every
