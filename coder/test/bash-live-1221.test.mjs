@@ -252,7 +252,8 @@ test("BV6 every Bash row, every setting, in Manual and in Auto: what runs, asks 
 // said, the rule of 2026-12-10. More in push-row-1221.test.mjs.)
 test("BV7 the git push row decides: Always allow pushes with no card (Manual and Auto, the checker looking), Ask asks, Never refuses; force push unchanged; the card names the remote's host", { timeout: 300_000 }, async () => {
   const c = await computer();
-  const git = (...a) => spawnSync("git", a, { cwd: c.proj, encoding: "utf8" });
+  // (With its own name and email: a machine with no git identity (CI) refused the commits, so nothing new was pushed.)
+  const git = (...a) => spawnSync("git", ["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "commit.gpgsign=false", ...a], { cwd: c.proj, encoding: "utf8" });
   const pushed = () => git("ls-remote", "origin", "refs/heads/main").stdout.trim();
   try {
     // Ask (the default in both lists): a card, its host unknown for a remote on this computer.
