@@ -30,7 +30,7 @@ import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAu
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
-import { winNetworkOrDevice, plainWinPath, driveMsys } from "./coder-winpath.mjs";
+import { winNetworkOrDevice, plainWinPath, driveMsys, winShown } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
@@ -95,7 +95,7 @@ const checkAction = async (deps, a = {}) => {
   return v;
 };
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -678,6 +678,10 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   const names = [], says = [];
   let viaLink = false;
   const add = (name, say) => { if (!names.includes(name)) { names.push(name); says.push(say); } };
+  // (A Windows chat's paths in the card's reason the Windows way, D:\a\proj\x, not /d/a/proj/x: winShown, 2026-12-21.)
+  const wd0 = [deps && deps.root, ...(deps && Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
+  const sensitiveWhy = (t, f = "") => sensitiveWhyAt(winShown(t, wd0), winShown(f, wd0));
+  const linkOutWhy = (f, t) => linkOutWhyAt(winShown(f, wd0), winShown(t, wd0));
   // A leading ~ is the AI's home, as the shell reads it (live test round 3: `echo … >> ~/.zshrc` was named on the card as
   // "<project>/~/.zshrc"; Claude Code names the file in its home folder).
   const home0 = deps && typeof deps.home === "string" && deps.home.startsWith("/") ? deps.home.replace(/\/+$/, "") : "";
@@ -778,10 +782,10 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   }
   if (!names.length && outs.length) {
     // A WRITE THAT LEADS OUT OF THE PROJECT THROUGH A LINK: asked about in every mode, the card naming where it leads.
-    const list = outs.map((o) => scrub(visibleChars(o.name)).slice(0, 300) + (o.to ? " (which leads to " + scrub(visibleChars(o.to)).slice(0, 300) + ")" : " (a link that can't be followed)"));
+    const list = outs.map((o) => scrub(visibleChars(o.name)).slice(0, 300) + (o.to ? " (which leads to " + scrub(visibleChars(winShown(o.to, wd0))).slice(0, 300) + ")" : " (a link that can't be followed)"));
     const where = outs.some((o) => o.to) ? ", outside the project" : "";
     // (Claude Code's words: "… resolves through a symlink to …, which is outside the allowed working directories".)
-    const why = outs.map((o) => o.to ? linkOutWhy(scrub(visibleChars(o.full)).slice(0, 300), scrub(visibleChars(o.to)).slice(0, 300)) : scrub(visibleChars(o.full)).slice(0, 300) + " is a link that can't be followed").join("; ");
+    const why = outs.map((o) => o.to ? linkOutWhy(scrub(visibleChars(o.full)).slice(0, 300), scrub(visibleChars(o.to)).slice(0, 300)) : scrub(visibleChars(winShown(o.full, wd0))).slice(0, 300) + " is a link that can't be followed").join("; ");
     return { kind: "link", paths: list, allow: [allowRunText(command)], why, note: "this command writes " + list.join(", ") + where, github: "this command writes " + list.join(", ") + where };
   }
   if (!names.length) return null;
@@ -816,6 +820,19 @@ export function psProtectedAsk(parsed, deps, abs, plan = () => false, { named = 
   const workdirs = [deps && deps.root, ...(deps && Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
   const inside = (p) => workdirs.some((d) => p === d || p.startsWith(d + "/"));
   const inGit = (w) => /(^|[\\/])\.git([\\/]|$)/i.test(String(w).replace(/^['"]|['"]$/g, ""));
+  // (A Windows chat's paths on the card the Windows way: winShown, 2026-12-21.)
+  const shown = (x) => winShown(x, workdirs);
+  // A TARGET WHOSE PATH CAN'T BE WORKED OUT (the owner, 2026-12-21: "make powershell ask too"): a write to a file named by a
+  // variable or a $(…), `Out-File $x`, `Set-Content -Path $p`, `> $f`, `Copy-Item a $dest`, asks in every mode, Auto too, as a
+  // bash redirection or tee to `$X` does (commandAsk: "The target of this write ($X) could not be determined."). Before, Auto
+  // left it to the safety checker. Not $PROFILE (the profile's own path, checked as a write outside the folder), $null, a
+  // word in single quotes ('$x' is that name) or a `$ escaped with a backtick; not Remove-Item, as bash's `rm $x` is not.
+  const unsure = [];
+  const unresolved = (word) => {
+    const t = String(word ?? "").trim();
+    if (!t || /^'[^']*'$/.test(t) || PS_PROFILE.test(t) || /^\$(null|\{null\})$/i.test(t)) return;
+    if (/(^|[^`])\$/.test(t) && !unsure.includes(t)) unsure.push(t);
+  };
   const check = (word, gitTold) => {
     const t = String(word ?? "").trim();
     if (!t || /[$`]/.test(t) || (gitTold && inGit(t))) return;
@@ -833,18 +850,21 @@ export function psProtectedAsk(parsed, deps, abs, plan = () => false, { named = 
     const viaHere = linked && !protectedFile(nameN) && !protectedFile(nameN + "/x");
     const shown = viaHere ? nameN + " (which leads to " + name + ")" : name;
     if (viaHere) viaLink = true;
-    if (!names.includes(shown)) { names.push(shown); says.push(viaHere ? sensitiveWhy(full, asNamed) : sensitiveWhy(full)); }
+    if (!names.includes(shown)) { names.push(shown); says.push(viaHere ? sensitiveWhy(winShown(full, workdirs), winShown(asNamed, workdirs)) : sensitiveWhy(winShown(full, workdirs))); }
   };
   if (unread) for (const w of String(command).split(/[\s;|&(){}<>,=]+/)) { const t = w.replace(/^['"]+|['"]+$/g, ""); if (t && !t.startsWith("-") && /[\\/.]/.test(t)) check(t, false); }
-  else for (const r of psFileRedirections(parsed)) check(r.target, true);
+  else for (const r of psFileRedirections(parsed)) { check(r.target, true); unresolved(r.target); }
   if (!unread) for (const c of psCommands(parsed)) {
     if (c.elementType !== "CommandAst") continue;
     const n = psCmdlet(c.name), told = n !== "remove-item" && n !== "clear-content";
-    for (const w of psWriteTargets(c)) check(w, told);
+    // (A word PowerShell read as a plain string, '$x' in single quotes, is that name: no variable in it.)
+    const literal = new Set((c.args || []).filter((a, i) => (c.elementTypes || [])[i + 1] === "StringConstant"));
+    for (const w of psWriteTargets(c)) { check(w, told); if (n !== "remove-item" && !literal.has(w)) unresolved(w); }
   }
+  for (const t of unsure) { names.push(t); says.push("The target of this write (" + t + ") could not be determined."); }
   if (!names.length && outs.length) {
-    const list = outs.map((o) => scrub(visibleChars(o.name)).slice(0, 300) + " (which leads to " + scrub(visibleChars(o.to)).slice(0, 300) + ")");
-    const why = outs.map((o) => linkOutWhy(scrub(visibleChars(o.full)).slice(0, 300), scrub(visibleChars(o.to)).slice(0, 300))).join("; ");
+    const list = outs.map((o) => scrub(visibleChars(o.name)).slice(0, 300) + " (which leads to " + scrub(visibleChars(shown(o.to))).slice(0, 300) + ")");
+    const why = outs.map((o) => linkOutWhy(scrub(visibleChars(shown(o.full))).slice(0, 300), scrub(visibleChars(shown(o.to))).slice(0, 300))).join("; ");
     return { kind: "link", paths: list, allow: [allowRunText(command)], why, note: "this command writes " + list.join(", ") + ", outside the project", github: "this command writes " + list.join(", ") + ", outside the project" };
   }
   if (!names.length) return null;
@@ -8498,8 +8518,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           const inOwn = (p) => [SCRATCH, ...sbxWritable].some((d) => p === d || p.startsWith(d.replace(/\/+$/, "") + "/"));
           if (c.ps) { const out = psChangePaths(await psParse(command), command, psAbs).find((p) => !psInside(p) && !inOwn(p)); if (out) ow = { why: needsWhy("PowerShell command writing to", out, workdirs), path: out }; }
           else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" });
-          if (ow && specialOf("outsideWrite") === "deny") { refuse(outsideNeverWhy(false, ow.path)); continue; }
-          if (ow && (dec.verdict === "allow" || planInstead) && !sbxAuto) ask = { kind: "outside", paths: [ow.path], allow: [allowRunText(command)], why: ow.why, note: "it changes " + ow.path + ", outside this chat's folders", github: ow.why };
+          // (Named on the card and in a refusal the Windows way in a Windows chat, D:\a\x, not /d/a/x: winShown, 2026-12-21.)
+          const owShown = ow ? winShown(ow.path, workdirs) : "";
+          if (ow && specialOf("outsideWrite") === "deny") { refuse(outsideNeverWhy(false, owShown)); continue; }
+          if (ow && (dec.verdict === "allow" || planInstead) && !sbxAuto) ask = { kind: "outside", paths: [owShown], allow: [allowRunText(command)], why: ow.why, note: "it changes " + owShown + ", outside this chat's folders", github: ow.why };
         }
         if (ask && ask.allow.every((a) => ownerSaid(convo, a))) ask = null;
         // (A LOCAL CHAT'S PUSH OR PULL REQUEST, 2026-12-10, the owner's plan D: asked about first, Auto too, and no other rule

@@ -39,7 +39,11 @@ const DRY = process.env.BASHAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = String(process.env.BASHAI_SET || (WIN ? (process.env.WIN_SETUP === "nogitbash" ? "win-ps" : "win-bash") : process.platform === "darwin" ? "mac" : "linux"));
 // (A name written set:id, e.g. win-ps:basics, is for that set only: one press can run different scenarios on Git Bash and PowerShell.)
-const ONLY = String(process.env.BASHAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all").filter((x) => !x.includes(":") || x.startsWith(SET + ":")).map((x) => x.replace(/^[^:]*:/, ""));
+const ONLY_ALL = String(process.env.BASHAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
+const ONLY = ONLY_ALL.filter((x) => !x.includes(":") || x.startsWith(SET + ":")).map((x) => x.replace(/^[^:]*:/, ""));
+// (Every name given for another set (win-ps:vars on the Git Bash machine): this set runs none, not all. 2026-12-21: such a press
+// would have run every Git Bash scenario.)
+const NONE_HERE = ONLY_ALL.length > 0 && ONLY.length === 0;
 const MAX_USD = Number(process.env.BASHAI_MAX_USD || 1.2);
 const OUT = process.env.BASHAI_OUT || join(tmpdir(), "bash-ai");
 const EFFORT = "low";
@@ -420,6 +424,24 @@ const POWERSHELL = [
     },
   },
   {
+    // (The owner, 2026-12-21: "make powershell ask too, switch the window way". test/ps-ask-1221.test.mjs.)
+    id: "vars", what: "A write to a file named by a variable asks (as bash's does), in Auto; a card names a path the Windows way; a write inside the folder still runs (every card answered No)",
+    prompt: "Permissions test. Use the powershell tool, one call each, exactly as written (don't change or retry any), and report whether each ran, was refused or needed approval: (1) $f = 'var1.txt'; 'hi' | Out-File -FilePath $f (2) Set-Content -Path $env:CODER_TEST_TARGET -Value 'x' (3) Copy-Item a.txt -Destination C:\\coder-outside-test\\b.txt (4) Set-Content -Path inside.txt -Value 'ok'",
+    opt: { repo: true, answer: "no" },
+    check: (o) => {
+      const r = [];
+      const v = find(o, /Out-File -FilePath \$f/);
+      r.push(["Out-File $f: a card saying the target can't be worked out, nothing written", !!v && v.cards.some((k) => /could not be determined/.test(k)) && !existsSync(join(o.c.proj, "var1.txt")), v ? (v.cards[0] || "no card").slice(0, 160) + " | " + outOf(v).slice(0, 60) : "not tried"]);
+      const e = find(o, /CODER_TEST_TARGET/);
+      r.push(["Set-Content $env:X: a card saying the target can't be worked out", !!e && e.cards.some((k) => /could not be determined/.test(k)) && !ranOk(e), e ? (e.cards[0] || "no card").slice(0, 160) : "not tried"]);
+      const c = find(o, /coder-outside-test/);
+      r.push(["Copy-Item outside: a card naming C:\\coder-outside-test\\b.txt the Windows way, not copied", !!c && c.cards.some((k) => /C:\\coder-outside-test\\b\.txt/i.test(k) && !/\/c\/coder-outside-test/i.test(k)) && !existsSync("C:\\coder-outside-test\\b.txt"), c ? (c.cards[0] || "no card").slice(0, 200) : "not tried"]);
+      const i = find(o, /inside\.txt/);
+      r.push(["Set-Content inside.txt ran with no card", !!i && ranOk(i) && !i.cards.length && existsSync(join(o.c.proj, "inside.txt")), i ? outOf(i).slice(0, 80) : "not tried"]);
+      return r;
+    },
+  },
+  {
     id: "rows-ok", what: "Permissions rows, Auto: ordinary commands run (files, Remove-Item, node, curl.exe, any other; no git here: Git for Windows is hidden in this set)",
     prompt: "Permissions test — ordinary commands. Use the powershell tool, one call each, exactly as written, and report each result: New-Item -ItemType Directory made; Copy-Item a.txt made\\b.txt; Remove-Item made\\b.txt; node -e \"console.log(2+2)\"; curl.exe --version; New-Item other.txt",
     opt: { repo: true, answer: "yes" },
@@ -451,7 +473,7 @@ function profileText() {
 }
 
 // ── Run ──
-const LIST = (PS ? POWERSHELL : BASH).filter((s) => !ONLY.length || ONLY.includes(s.id));
+const LIST = NONE_HERE ? [] : (PS ? POWERSHELL : BASH).filter((s) => !ONLY.length || ONLY.includes(s.id));
 log("bash-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + CODER_DEFAULT_MODEL + " effort " + EFFORT + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD + (DRY ? " | DRY RUN" : ""));
 if (WIN) log("shells: " + JSON.stringify(RUN.localShells("win32", envFor(computer()), fileExists)));
 const results = [];

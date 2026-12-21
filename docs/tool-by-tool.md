@@ -755,10 +755,26 @@ disk, not from Grok's words. The scenario `scenarios` box re-runs only some (`wi
    the chat's folders, asked about as any.
 4. A path in Git Bash's spelling on a card or in a check is now named as the project names it (`projectPath`).
 
-**Not changed (the owner's call):**
-- A PowerShell write to another variable (`Out-File $x`) is still left to the safety checker in Auto; a bash write to
-  `$X` asks ("The target of this write ($X) could not be determined").
-- PowerShell's cards name a path in Git Bash's spelling (`/d/a/_temp/…/proj/.npmrc`), as Git Bash's do.
+**The owner's two calls (2026-12-21, "make powershell ask too, switch the window way"; tests
+`coder/test/ps-ask-1221.test.mjs` PA1–PA4):**
+- **A PowerShell write to a file named by a variable now asks, in every mode, Auto too**, as a bash redirection or `tee` to
+  `$X` does (`coder-agent.mjs` commandAsk: "The target of this write ($X) could not be determined."). `psProtectedAsk`
+  takes the same rule for each file redirection and each writing cmdlet's target (Set-Content, Add-Content, Clear-Content,
+  Out-File, Tee-Object, New-Item, Copy-Item and Move-Item onto, Rename-Item, Export-*, Invoke-WebRequest -OutFile …) with a
+  `$` in it: a variable, `$env:X`, `$(…)`, `"$dir\x"`, `-Path:$p`. Before, Auto left it to the safety checker. Not asked:
+  a plain string (`'$x'` in single quotes), `$null`, `$PROFILE` (its own path, a write outside the folder), and
+  Remove-Item (bash's `rm $x` goes to the checker in Auto too). One step stricter than bash: bash's rule covers only
+  redirections and `tee`, so `cp a $dest` goes to the checker there, while PowerShell's `Copy-Item a $dest` now asks (its
+  cmdlets are how PowerShell writes files; the owner's examples named Copy-Item).
+- **Paths on cards the Windows way in a Windows chat, PowerShell and Git Bash alike**: `D:\a\proj\x`, not `/d/a/proj/x`.
+  Claude Code does this on Windows for both: its path check spells a Git Bash path for Windows (`cygpath -w`) and resolves
+  it with Windows' own path rules before naming it (read in its 2.1.42 package, `expandPath`). `coder-winpath.mjs` winShown,
+  used by needsWhy, blockedWhy, inputBlockedWhy, bashDecision's sensitive-file and link reasons, psDecision's
+  "targeting … was blocked", commandAsk and psProtectedAsk, and the outside-folder card (its path, note and the Never
+  refusal). Only when the chat's folders are Windows folders; the checks still read `/d/a/proj/x`.
+- The bash-ai suite's new PowerShell scenario **vars**; and a scenario list for one set only (`win-ps:vars`) now runs nothing
+  on the other set (it used to run all of them there).
+- Live: pending (the Windows button, bash-ai, `win-ps:vars,win-ps:protected`).
 
 **Grok used:** 381 model calls (113 of them the safety checker) over the three presses; 8.38 million input tokens (6.78
 million cached) and 82,000 output; **$7.09** by xAI's own counts (run 1 $3.94 for all three sets, run 2 $2.24, run 3 $0.92).

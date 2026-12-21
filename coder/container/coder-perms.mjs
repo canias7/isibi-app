@@ -14,7 +14,7 @@
 // arguments, commands with a list of safe options each (git log, grep, sed …), and a few exact ones; an unquoted glob is
 // allowed only for the commands whose every option only reads.
 import { psRuleMatches, psExactRule, psAllParts } from "./coder-ps.mjs";
-import { winPathKind, deviceDriveMsys, driveMsys, winCriticalMsys } from "./coder-winpath.mjs";
+import { winPathKind, deviceDriveMsys, driveMsys, winCriticalMsys, winShown } from "./coder-winpath.mjs";
 import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psWriteTargets, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
 import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers } from "./coder-shell.mjs";
 import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, anchorOf, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
@@ -2261,6 +2261,10 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // (Bash on Always allow with Plan off: its commands run, those that change files inside the working folders too, with no
   // card; the hard checks still ask: protected paths, writes outside the working folders, dangerous removals. 2026-11-28.)
   const manual = normMode(mode) === "default";
+  // (A Windows chat's paths in its reasons the Windows way, D:\a\proj\x, not as the checks read them, /d/a/proj/x: winShown,
+  // the owner 2026-12-21. needsWhy, blockedWhy and inputBlockedWhy do it from the folders they are given.)
+  const sensitiveWhy = (t, f = "") => sensitiveWhyOf(winShown(t, workdirs), winShown(f, workdirs));
+  const linkOutWhy = (f, t) => linkOutWhyOf(winShown(f, workdirs), winShown(t, workdirs));
   if (normMode(mode) === "default" && pageAllows(rules, "Bash")) { mode = "acceptEdits"; byCommand = true; }
   rules = onlyOwnPageRules(rules, "Bash");
   const read = readCommand(command, { cwd, home });
@@ -3211,10 +3215,10 @@ export function dirsText(dirs) {
 /** What each command whose paths Claude Code checks may do in the working folders (its own table, 2.1.322). */
 export const PATH_VERBS = { cd: "change directories to", ls: "list files in", find: "search files in", mkdir: "create directories in", touch: "create or modify files in", rm: "remove files from", rmdir: "remove directories from", mv: "move files to/from", cp: "copy files to/from", cat: "concatenate files from", head: "read the beginning of files from", tail: "read the end of files from", sort: "sort contents of files from", uniq: "filter duplicate lines from files in", wc: "count lines/words/bytes in files from", cut: "extract columns from files in", paste: "merge files from", column: "format files from", tr: "transform text from files in", file: "examine file types in", stat: "read file stats from", du: "estimate file space usage in", readlink: "read symbolic links in", realpath: "resolve paths in", diff: "compare files from", awk: "process text from files in", gawk: "process text from files in", mawk: "process text from files in", nawk: "process text from files in", strings: "extract strings from files in", hexdump: "display hex dump of files from", od: "display octal dump of files from", base64: "encode/decode files from", nl: "number lines in files from", tac: "read files (reversed) from", man: "read manual page files from", rev: "read files (reversed lines) from", fold: "wrap lines of files from", expand: "convert tabs in files from", unexpand: "convert spaces in files from", fmt: "reformat files from", comm: "compare files from", cmp: "compare files from", pr: "paginate files from", numfmt: "reformat numbers in files from", tsort: "sort files from", grep: "search for patterns in files from", egrep: "search for patterns in files from", fgrep: "search for patterns in files from", rg: "search for patterns in files from", sed: "edit files in", git: "access files with git from", jq: "process JSON from files in", sha256sum: "compute SHA-256 checksums for files in", sha1sum: "compute SHA-1 checksums for files in", md5sum: "compute MD5 checksums for files in", tee: "write to files in" };
 /** A read (or cd) of a path outside the working folders: "cat in '/etc/hostname' was blocked. For security, …". */
-export const blockedWhy = (cmd, path, dirs) => cmd + " in '" + path + "' was blocked. For security, Coder may only " + (PATH_VERBS[cmd] || "access files in") + " the allowed working directories for this session: " + dirsText(dirs) + ".";
+export const blockedWhy = (cmd, path, dirs) => cmd + " in '" + winShown(path, dirs) + "' was blocked. For security, Coder may only " + (PATH_VERBS[cmd] || "access files in") + " the allowed working directories for this session: " + dirsText(dirs) + ".";
 /** A write outside them: "rm in '/tmp/x' needs approval. …", "Output redirection to '/tmp/x' needs approval. …". */
-export const needsWhy = (what, path, dirs) => what + " '" + path + "' needs approval. The path is outside the working directories for this session (" + dirsText(dirs) + "). Allowing runs the command as written.";
-export const inputBlockedWhy = (path, dirs) => "Input redirection from '" + path + "' was blocked. For security, Coder may only read files in the allowed working directories for this session: " + dirsText(dirs) + ".";
+export const needsWhy = (what, path, dirs) => what + " '" + winShown(path, dirs) + "' needs approval. The path is outside the working directories for this session (" + dirsText(dirs) + "). Allowing runs the command as written.";
+export const inputBlockedWhy = (path, dirs) => "Input redirection from '" + winShown(path, dirs) + "' was blocked. For security, Coder may only read files in the allowed working directories for this session: " + dirsText(dirs) + ".";
 export const inputUnsureWhy = (raw) => "Input redirection from '" + raw + "' requires manual approval: the file it names depends on glob expansion or a directory change in the same command.";
 /**
  * A protected file ("a sensitive file"), and the link it was reached through. A settings file of Claude Code's (a .claude
@@ -3222,11 +3226,13 @@ export const inputUnsureWhy = (raw) => "Input redirection from '" + raw + "' req
  * tried with Haiku on 2026-11-13: "Claude requested permissions to write to /tmp/cc-danger/work/.claude/settings.json, but
  * you haven't granted it yet.").
  */
-export const settingsFileOf = (target) => /(^|\/)\.coder(\/settings(\.local)?\.json)?\/?$/i.test(String(target ?? ""));
-export const sensitiveWhy = (target, from = "") => (settingsFileOf(target) ? "Coder requested permissions to write to " + target + ", but you haven't granted it yet." : "Coder requested permissions to edit " + target + " which is a sensitive file.") + (from ? " " + from + " resolves through a symlink to " + target + "." : "");
+export const settingsFileOf = (target) => /(^|[\\/])\.coder([\\/]settings(\.local)?\.json)?[\\/]?$/i.test(String(target ?? ""));
+export const sensitiveWhy = (target, from = "") => sensitiveWhyOf(target, from);
+const sensitiveWhyOf = (target, from = "") => (settingsFileOf(target) ? "Coder requested permissions to write to " + target + ", but you haven't granted it yet." : "Coder requested permissions to edit " + target + " which is a sensitive file.") + (from ? " " + from + " resolves through a symlink to " + target + "." : "");
 /** A wildcard before a `..` (Claude Code: "A glob before the '..' in '…' is expanded by the shell before the path is opened, so the target cannot be checked …"). */
 export const globDotDotWhy = (p, against) => "A glob before the '..' in '" + p + "' is expanded by the shell before the path is opened, so the target cannot be checked" + against + ". Spell the path without the glob.";
-export const linkOutWhy = (from, to) => from + " resolves through a symlink to " + to + ", which is outside the allowed working directories";
+export const linkOutWhy = (from, to) => linkOutWhyOf(from, to);
+const linkOutWhyOf = (from, to) => from + " resolves through a symlink to " + to + ", which is outside the allowed working directories";
 
 // ── CLAUDE CODE'S WORDS FOR AN ASK RULE, A HOOK'S ASK AND PLAN MODE (round 6, 2026-11-14) ──
 // (The owner: "do what claude code does". Each from Claude Code 2.1.325's program: its permission dialog's reason line, which
@@ -3802,7 +3808,7 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
     // Always allow, `Copy-Item a.txt -Destination C:\outside\x` ran with no card.)
     const outside = [...psPathArgs(c), ...psWriteTargets(c)].find((x) => !inside(x));
     let byRule = !psDynamicArgs(c) && (c.nameType !== "application" ? !!hit(allow, [c.text, [c.name, ...c.args].join(" ")]) : psProgramRule(c, allow));
-    if (byRule && outside !== undefined) { byRule = false; outsideWhy ||= (psCmdlet(c.name) || String(c.name)) + " targeting '" + (pathAbs(String(outside).replace(/^['"]|['"]$/g, "")) || outside) + "' was blocked. For security, Coder may only access files in the allowed working directories for this session" + (dirs && dirs.length ? ": " + dirsText(dirs) : "") + "."; }
+    if (byRule && outside !== undefined) { byRule = false; outsideWhy ||= (psCmdlet(c.name) || String(c.name)) + " targeting '" + winShown(pathAbs(String(outside).replace(/^['"]|['"]$/g, "")) || outside, dirs) + "' was blocked. For security, Coder may only access files in the allowed working directories for this session" + (dirs && dirs.length ? ": " + dirsText(dirs) : "") + "."; }
     const reads = psCommandReadOnly(c, { nativeReadOnly }) && psPathArgs(c).every((x) => inside(x) && !psQuoted(x));
     if (!byRule) covered = false;
     if (!reads) readOnly = false;

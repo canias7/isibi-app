@@ -75,3 +75,15 @@ export function winCriticalMsys(p) {
   if (!t.length) return true;
   return WIN_CRITICAL.some((c) => t.length === c.length && c.every((x, k) => sameWinName(x, t[k])));
 }
+/**
+ * A PATH AS A WINDOWS CHAT SHOWS IT (the owner, 2026-12-21: "switch the window way"): Coder's checks read a Windows path in
+ * Git Bash's spelling, /d/a/proj/x, so that Git Bash's and PowerShell's paths match; a card, a refusal or a reason the person
+ * reads names it as Windows does, D:\a\proj\x, as Claude Code's own cards do on Windows (its path check spells a Git Bash
+ * path for Windows, cygpath -w, before it names it). Only when the chat's folders are Windows folders (`dirs`, a drive path
+ * among them): on a Mac or Linux, /d/x is a folder called d. Any other path, as it is. Only what is shown changes.
+ */
+export function winShown(p, dirs) {
+  if (typeof p !== "string" || !Array.isArray(dirs) || !dirs.some((d) => typeof d === "string" && driveMsys(d))) return p;
+  const m = /^\/(?:cygdrive\/)?([A-Za-z])(?:\/(.*))?$/s.exec(p);
+  return m ? m[1].toUpperCase() + ":\\" + String(m[2] || "").replace(/\/+/g, "\\") : p;
+}

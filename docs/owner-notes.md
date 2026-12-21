@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: PowerShell asks like bash, and Windows paths look like Windows paths (your words: "make powershell ask too, switch the window way")
+
+The two things left open by this morning's Windows test.
+
+- **PowerShell now asks before writing to a file named by a variable.** Things like `Out-File $x`, `Set-Content -Path $p`,
+  `'hi' > $f`, `Add-Content $env:X` or `Copy-Item a.txt $dest`: Coder can't tell from the command where the file is, so it
+  asks you first, in Manual and in Auto, with the card "The target of this write ($x) could not be determined." That is
+  what bash already did. Before, in Auto, PowerShell left these to the safety checker.
+  Unchanged: `'$x'` in single quotes is just a file called `$x`; `$PROFILE` keeps its own card (a change outside the
+  folder); deleting with `Remove-Item $x` is as before (bash's `rm $x` doesn't ask either); normal writes inside the chat's
+  folder still run in Auto with no card.
+- **Windows paths on cards look like Windows paths.** In a Windows chat, cards and reasons used to show `/c/Users/x` (the
+  way Coder reads paths inside). They now show `C:\Users\x`. This is for PowerShell **and** Git Bash, because Claude Code
+  shows Windows paths on Windows for both. Only what you see changed; how Coder checks paths is the same. Mac and Linux are
+  unchanged.
+
+Tests: `coder/test/ps-ask-1221.test.mjs` (PA1–PA4). The Windows test button's bash-ai suite has a new PowerShell scenario,
+**vars**, to try this live with Grok. Also fixed in that suite: picking scenarios for one set only (like `win-ps:vars`) used to
+run every scenario on the other machine. Live run on the Windows button: pending.
+
 ## 2026-12-21: git push's "Always allow" really works now (your answer: "B")
 
 On the Permissions page, the **git push** row now decides what happens when Coder pushes. Before, a rule from 2026-12-10
