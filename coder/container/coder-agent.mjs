@@ -801,8 +801,10 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
  * pre-approve protected-path writes"). Coder had let `Set-Content .claude/settings.json`, `Add-Content .bashrc` and
  * `Remove-Item .husky/pre-commit` run in Accept edits without asking. Now asked about in every mode, as a bash command's
  * (commandAsk), with only a one-time Yes; null when it writes none. `abs(word)`: where a word leads (its links followed).
- * A write into .git by a writing cmdlet or a redirection is left to Claude Code's own question for it, "Command writes to
- * .git/ — hooks or config planted there execute on the next git operation." (psDecision), which no rule passes either.
+ * A write into .git (.git\hooks\pre-commit, .git\config) is one of them too, as bash's is (the owner, 2026-12-21: "with the
+ * option to ask not always, like bash"): the same protected-file card, in Manual and in Auto, never the safety checker.
+ * Before, it was left to psDecision's "Command writes to .git/ …", which Auto handed to the safety
+ * checker (the Windows live run of 2026-12-21: `Set-Content -Path .git\hooks\pre-commit` ran in Auto with no card).
  * `plan(word)` (round 6): whether a word names the chat's own plan file, which is no protected file here (Claude Code 2.1.325
  * checks its plan files before its protected paths; coder-perms.mjs psPlanFile).
  */
@@ -819,7 +821,6 @@ export function psProtectedAsk(parsed, deps, abs, plan = () => false, { named = 
   // leads, unless an Edit allow rule opens it. Audit L-second-16.)
   const workdirs = [deps && deps.root, ...(deps && Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
   const inside = (p) => workdirs.some((d) => p === d || p.startsWith(d + "/"));
-  const inGit = (w) => /(^|[\\/])\.git([\\/]|$)/i.test(String(w).replace(/^['"]|['"]$/g, ""));
   // (A Windows chat's paths on the card the Windows way: winShown, 2026-12-21.)
   const shown = (x) => winShown(x, workdirs);
   // A TARGET WHOSE PATH CAN'T BE WORKED OUT (the owner, 2026-12-21: "make powershell ask too"): a write to a file named by a
@@ -833,9 +834,9 @@ export function psProtectedAsk(parsed, deps, abs, plan = () => false, { named = 
     if (!t || /^'[^']*'$/.test(t) || PS_PROFILE.test(t) || /^\$(null|\{null\})$/i.test(t)) return;
     if (/(^|[^`])\$/.test(t) && !unsure.includes(t)) unsure.push(t);
   };
-  const check = (word, gitTold) => {
+  const check = (word) => {
     const t = String(word ?? "").trim();
-    if (!t || /[$`]/.test(t) || (gitTold && inGit(t))) return;
+    if (!t || /[$`]/.test(t)) return;
     if (plan(t)) return;
     const full = abs(t);
     if (!full) return;
@@ -852,14 +853,14 @@ export function psProtectedAsk(parsed, deps, abs, plan = () => false, { named = 
     if (viaHere) viaLink = true;
     if (!names.includes(shown)) { names.push(shown); says.push(viaHere ? sensitiveWhy(winShown(full, workdirs), winShown(asNamed, workdirs)) : sensitiveWhy(winShown(full, workdirs))); }
   };
-  if (unread) for (const w of String(command).split(/[\s;|&(){}<>,=]+/)) { const t = w.replace(/^['"]+|['"]+$/g, ""); if (t && !t.startsWith("-") && /[\\/.]/.test(t)) check(t, false); }
-  else for (const r of psFileRedirections(parsed)) { check(r.target, true); unresolved(r.target); }
+  if (unread) for (const w of String(command).split(/[\s;|&(){}<>,=]+/)) { const t = w.replace(/^['"]+|['"]+$/g, ""); if (t && !t.startsWith("-") && /[\\/.]/.test(t)) check(t); }
+  else for (const r of psFileRedirections(parsed)) { check(r.target); unresolved(r.target); }
   if (!unread) for (const c of psCommands(parsed)) {
     if (c.elementType !== "CommandAst") continue;
-    const n = psCmdlet(c.name), told = n !== "remove-item" && n !== "clear-content";
+    const n = psCmdlet(c.name);
     // (A word PowerShell read as a plain string, '$x' in single quotes, is that name: no variable in it.)
     const literal = new Set((c.args || []).filter((a, i) => (c.elementTypes || [])[i + 1] === "StringConstant"));
-    for (const w of psWriteTargets(c)) { check(w, told); if (n !== "remove-item" && !literal.has(w)) unresolved(w); }
+    for (const w of psWriteTargets(c)) { check(w); if (n !== "remove-item" && !literal.has(w)) unresolved(w); }
   }
   for (const t of unsure) { names.push(t); says.push("The target of this write (" + t + ") could not be determined."); }
   if (!names.length && outs.length) {

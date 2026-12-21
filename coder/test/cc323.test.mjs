@@ -157,8 +157,9 @@ test("CD555 a PowerShell command that writes a protected file asks first in ever
     ["Out-File -FilePath .npmrc -InputObject x", sens(".npmrc")],
     ["Invoke-WebRequest https://example.com/x -OutFile .mcp.json", sens(".mcp.json")],
     ["Remove-Item .git/hooks/pre-commit", sens(".git/hooks/pre-commit")],
-    // (A write into .git by Set-Content keeps Claude Code's own question for it.)
-    ["Set-Content .git/config x", "Command writes to .git/ — hooks or config planted there execute on the next git operation."],
+    // (A write into .git by Set-Content: the protected-file card, as bash's; the owner, 2026-12-21, "like bash". Before, Claude
+    // Code's own question for it, "Command writes to .git/ …", which Auto handed to the safety checker. ps-git-1221.test.mjs.)
+    ["Set-Content .git/config x", sens(".git/config")],
   ]) {
     const r = await loop([{ ps }], { powershell: true, answer: "no" });
     assert.equal(r.cards.length, 1, ps);
