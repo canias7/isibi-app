@@ -17,7 +17,7 @@ const jobOf = (y) => y.slice(y.indexOf("\n  bashai:"));
 
 test("BASHAI-1 the Mac button: the suite, its own job on one Mac, the key on its one step only", () => {
   const y = root(".github/workflows/test-mac.yml");
-  assert.match(y, /options: \[basic, limits, both, rules, screen-ai, bash-ai\]/);
+  assert.match(y, /options: \[basic, limits, both, rules, screen-ai, bash-ai, icons\]/);
   assert.match(y, /scenarios:\n {8}description: "bash-ai only/);
   const job = jobOf(y);
   assert.match(job, /if: \$\{\{ inputs\.suite == 'bash-ai' \}\}/);

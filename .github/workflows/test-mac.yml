@@ -23,11 +23,11 @@ on:
         required: true
         default: "main"
       suite:
-        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs), or bash-ai (the bash tool at its limits in zsh on real Grok calls, coder/test/bash-ai-live.mjs); screen-ai and bash-ai are PAID, the owner's approval each time"
+        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs), bash-ai (the bash tool at its limits in zsh on real Grok calls, coder/test/bash-ai-live.mjs), or icons (the apps' icons for Screen control's App access, test/app-icons-live.mjs); screen-ai and bash-ai are PAID, the owner's approval each time"
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai, bash-ai]
+        options: [basic, limits, both, rules, screen-ai, bash-ai, icons]
       scenarios:
         description: "bash-ai only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
@@ -153,6 +153,15 @@ jobs:
           SCREENAI_OUT: ${{ runner.temp }}/maccc/screen-ai
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
         run: node test/screen-ai-live.mjs
+      # (THE APPS' ICONS, 2026-12-21: the owner's app crashed and restarted on opening App access's Full box, whose icons 0.1.84
+      #  made with Electron's app.getFileIcon all at once. The old way is run for evidence, the new one (child processes) must live.)
+      - name: The apps' icons (App access, Full)
+        if: ${{ !cancelled() && inputs.suite == 'icons' }}
+        env:
+          APPICONS_OUT: ${{ runner.temp }}/maccc/icons
+        run: |
+          node --test test/app-icons-1221.test.mjs
+          node test/app-icons-live.mjs
       - name: The page's card and settings (screenshots)
         if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
         continue-on-error: true

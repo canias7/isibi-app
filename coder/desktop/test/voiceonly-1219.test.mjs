@@ -155,31 +155,31 @@ test("VO-apps2 Windows: the Start menu's shortcuts for everyone and for this per
   assert.equal(apps.find((a) => a.name === "Notepad").path, all + "\\Accessories\\Notepad.lnk");
   assert.deepEqual(A.readApps({ platform: "linux", fsx }), [], "no list elsewhere");
 });
-test("VO-apps3 icons: Electron's file icon as a data: URL, asked once per app and kept; none for an unknown app; running apps marked", async () => {
-  const fsx = fakeFs({ "/Applications": ["Microsoft Excel.app/", "Notes.app/", "Broken.app/"] });
+test("VO-apps3 icons: a data: URL, asked once per app and kept; none for an unknown app; running apps marked (Windows: Electron's file icon)", async () => {
+  const fsx = fakeFs({ "C:\\Start": ["Microsoft Excel.lnk", "Notes.lnk", "Broken.lnk"] });
   const asked = [];
   const getFileIcon = async (p, o) => { asked.push([p, o.size]); if (/Broken/.test(p)) throw new Error("no icon"); return { isEmpty: () => false, toDataURL: () => "data:image/png;base64,QUJD" + p.length }; };
   let t = 0, reads = 0;
   const counting = { readdirSync(d, o) { reads++; return fsx.readdirSync(d, o); } };
-  const L = A.makeAppList({ platform: "darwin", roots: ["/Applications"], fsx: counting, getFileIcon, now: () => t, running: async () => ["Microsoft Excel", "Finder"] });
+  const L = A.makeAppList({ platform: "win32", roots: ["C:\\Start"], fsx: counting, getFileIcon, now: () => t, running: async () => ["Microsoft Excel", "Finder"] });
   const list = await L.list();
   assert.deepEqual(list, [{ name: "Broken" }, { name: "Microsoft Excel", running: true }, { name: "Notes" }]);
   const i1 = await L.icon("Excel");
   assert.match(i1, /^data:image\/png;base64,/);
   assert.equal(await L.icon("microsoft excel"), i1);
   assert.equal(asked.length, 1, "kept after the first time");
-  assert.deepEqual(asked[0], ["/Applications/Microsoft Excel.app", "large"]);
+  assert.deepEqual(asked[0], ["C:\\Start\\Microsoft Excel.lnk", "large"]);
   assert.equal(await L.icon("Broken"), ""); assert.equal(await L.icon("Broken"), ""); assert.equal(asked.length, 2, "a failure is kept too");
   assert.equal(await L.icon("Nothing Like It"), ""); assert.equal(await L.icon(""), "");
   // The folders are read again only after a minute.
   const r0 = reads; await L.list(); assert.equal(reads, r0);
   t += A.LIST_MS + 1; await L.list(); assert.ok(reads > r0);
   // No getFileIcon: no icon. A running list that never answers doesn't hold the list.
-  const slow = A.makeAppList({ platform: "darwin", roots: ["/Applications"], fsx, running: () => new Promise(() => {}), runningMs: 20 });
+  const slow = A.makeAppList({ platform: "win32", roots: ["C:\\Start"], fsx, running: () => new Promise(() => {}), runningMs: 20 });
   assert.equal(await slow.icon("Notes"), "");
   assert.deepEqual((await slow.list()).map((a) => a.name), ["Broken", "Microsoft Excel", "Notes"]);
   // An empty picture or something that isn't an image is no icon.
-  const odd = A.makeAppList({ platform: "darwin", roots: ["/Applications"], fsx, getFileIcon: async (p) => (/Notes/.test(p) ? { isEmpty: () => true, toDataURL: () => "data:image/png;base64," } : { toDataURL: () => "javascript:alert(1)" }) });
+  const odd = A.makeAppList({ platform: "win32", roots: ["C:\\Start"], fsx, getFileIcon: async (p) => (/Notes/.test(p) ? { isEmpty: () => true, toDataURL: () => "data:image/png;base64," } : { toDataURL: () => "javascript:alert(1)" }) });
   assert.equal(await odd.icon("Notes"), ""); assert.equal(await odd.icon("Broken"), "");
 });
 test("VO-apps4 on a real folder: a temp Applications folder read through the real file system", () => {
@@ -206,7 +206,7 @@ test("VO-ipc1 the apps, icons and App access are asked only by the voice overlay
   assert.match(pre, /onChanged: \(fn\) => \{[^\n]*"computer:changed"/);
   assert.match(page, /DESKTOP_COMPUTER\.onChanged\(\(v\) => \{/);
   assert.match(page, /call\('\/settings', \{ method: 'POST', body: JSON\.stringify\(\{ prefs: \{ computer: \{ mode: v\.mode/);
-  assert.match(main, /getFileIcon: \(p, o\) => app\.getFileIcon\(p, o\)/);
+  assert.match(main, /getFileIcon: \(p, o\) => app\.getFileIcon\(p, o\)/, "Windows' icons");
   assert.ok(JSON.parse(read("package.json")).build.files.includes("computer-apps.js"));
 });
 test("VO-ipc2 the guard: only the voice window's own web contents pass", () => {

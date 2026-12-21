@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: Fixed: the app crashed and restarted when you put App access on Full (your words: "when im about to clikc the permission to put it in full , the app glitches")
+
+- **What happened:** opening Full shows the "never these" apps with their icons. To get an icon, the app asked Electron
+  (the engine the desktop app is built on) for it. On a Mac, Electron's icon call crashes the whole app, every time, even for
+  one app. Your Mac has Passwords and Keychain Access, so the crash hit as soon as Full opened, and again after each restart.
+- **Proof:** on GitHub's real Mac (macOS 15) the old way crashed the same way as your crash reports (the same "trace trap"),
+  on the very first icon (Passwords), one at a time or all at once. The new way ran for every app on that Mac and lived.
+- **The fix:** on a Mac the app no longer uses that call. Each icon is made by a small separate helper program, the Mac's own
+  icon tools, so the worst a bad app can do now is show its first letter instead of an icon. A few icons are made at a time,
+  and each one is kept, so opening Full again is instant.
+- **Windows** keeps the old way (it hasn't crashed there), now one icon at a time.
+- New on the Mac test button: the suite "icons" (it runs the old way for proof, and the new way must pass). Tests:
+  `app-icons-1221`. You need a new desktop build to get it; I haven't built or deployed one.
+
 ## 2026-12-21: A stand-in screen to test the voice's screen tasks (your words: "before u fix those, first, test it on ur side")
 
 - **Test only, nothing changes for you.** To try the voice's screen tasks on my side (a Linux test machine, where screen
