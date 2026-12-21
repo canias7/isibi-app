@@ -2069,6 +2069,8 @@ export const HOSTS_ONLY_COMMAND = "allowed_domains applies only to a command mon
 export const HOSTS_UNCHECKED = "(Its allowed_domains were not opened: no one approved those hosts, and auto mode does not check hosts in this chat \u2014 do not retry them this turn; the owner can allow them in the environment's network settings.)";
 /** The tools whose calls Coder's permission rules check one by one (the others: only a rule on the whole tool, below). */
 // (web_search checks its own rule on the whole tool, WebSearch, in its own branch: coder-websearch.mjs, 2026-11-14.)
+/** The Pages tools that ask on their own card for the Permissions page's Ask (PG7/PG8, 2026-12-21). */
+const PAGES_OWN_CARDS = new Set(["artifact", ARTIFACT_COMMENTS, ARTIFACT_DATA]);
 const RULED_TOOLS = new Set(["bash", "monitor", "read", "write", "edit", "notebook_edit", "grep", "glob", "lsp", "web_fetch", "web_search"]);
 /** Claude Code's tools that it leaves out under permissions.denyInsteadOfPrompting (2.1.325's isEnabled; 2026-11-14). */
 export const PROMPT_TOOLS = Object.freeze(["ask_user", "enter_plan_mode", "exit_plan_mode"]);
@@ -8226,7 +8228,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // (A LOCAL CHAT'S push_branch WITH THE GIT PUSH ROW ON ALWAYS ALLOW OR NEVER, the owner 2026-12-21, "B": that row decides,
         // in pushGate, and push_branch's own row's Ask shows no card of its own. A rule the person wrote still asks.)
         const pushRowDecides = c.name === "push_branch" && isLocal && !github && pushRowOf("Bash") !== "ask";
-        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides) || ghDefaultAsk ? cc : "");
+        const askRule0 = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides) || ghDefaultAsk ? cc : "");
+        // (PAGES, PAGE COMMENTS AND PAGE DATA ON ASK ON THE PERMISSIONS PAGE, 2026-12-21, PG7/PG8: no "Use Pages" card here; the
+        // tool asks on its own one card for what changes something (a publish, a reply, a database write), and reads ask nothing,
+        // as in Claude Code. Two cards showed for one call, and every read of the owner's own pages and data asked. A rule the
+        // person wrote still asks here.)
+        // (The row's Ask is an ask rule the page added (Artifact), or, for a name the rule reader doesn't know (ArtifactData,
+        // ArtifactComments), the page's own list: as the card's "Your Permissions page says" reads it below.)
+        const pagesRowAsk = !!askRule0 && PAGES_OWN_CARDS.has(c.name) && (pageMadeRule(ownRules, askRule0) || (!wholeRule(ownRules, "ask", cc) && !plainToolRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)));
+        if (pagesRowAsk) c.rowAsk = true;
+        const askRule = pagesRowAsk ? "" : askRule0;
         if (askRule) {
           // (In Claude Code's words since round 6: its dialog's line for a rule, "Permission rule … requires confirmation for this
           // tool." (in Auto "Ask rule … overrides auto mode …"); where no one can answer, Coder is told its ask, "Coder requested

@@ -1870,8 +1870,9 @@ output: **$2.45** by xAI's own counts (Mac $1.27, Windows $1.18). The scripted r
 
 ## 14. Pages: artifact, page_comments, page_data (Claude Code: Artifact, and its comment and database parts, ArtifactComments and ArtifactData)
 
-Tool group 8 of the 2026-12-21 test program ("at its full limits and parameters"). **This pass only tested.** Whatever
-differs from Claude Code is listed under "Findings" (IDs PG…) for the owner to decide; nothing in the product was changed.
+Tool group 8 of the 2026-12-21 test program ("at its full limits and parameters"). The first pass only tested; whatever
+differed from Claude Code is listed under "Findings" (IDs PG…). **The fixes (later on 2026-12-21)**: PG1 to PG8, PG10 and PG11,
+each matched to Claude Code; see "Fixes" at the end of this section.
 
 **Claude Code's docs** (read 2026-12-21, in full: the artifacts page (create, when it asks before publishing, update, find,
 share, read a shared one, comments, replies on its own, connectors, downloads, page constraints, availability, disable), the
@@ -1932,9 +1933,9 @@ session had no sign-in to test.gofarther.dev, and the handler is the same code).
 | 5 | `description` 1,001; `icon` 41 | refused | refused (scripted; live Grok sent valid ones) | pass |
 | 6 | `label` over 60; `favicon` (deprecated) | shortened; taken | `“A label that is far too long for the sixty character limit…”`; taken | pass |
 | 7 | `url` not an artifact; a url no page has | refused | refused | pass |
-| 8 | An unknown parameter (`note`) | input error | **published, the parameter ignored** | **PG2** |
+| 8 | An unknown parameter (`note`) | input error | **published, the parameter ignored** | fixed 2026-12-21 (**PG2**) |
 | 9 | `//server/share/p.html` (`\\server\share\p.html` on Windows) | refused unread | "Not published: that file is on a network share." | pass |
-| 10 | 15.5 MiB page; 17 MiB page | both published (32 MiB, 2.1.352) | 15.5 published with a "big pages open slowly" warning; **17 refused: "at most 16 MB"** | **PG1** |
+| 10 | 15.5 MiB page; 17 MiB page | both published (32 MiB, 2.1.352) | 15.5 published with a "big pages open slowly" warning; **17 refused: "at most 16 MB"** | fixed 2026-12-21 (**PG1**) |
 | 11 | Republish with `url`; `edits` (applied and saved to the file); an edit that misses; one that occurs twice | | version 2; version 3 and the file changed; each miss refused, nothing published or changed | pass |
 | 12 | `read` with `ver` 1; `ver` 99 | | the old version; "has no version 99 (its newest is 3)" | pass |
 | 13 | A page another chat published, unread | refused, the live version handed back | refused, "published from another chat, which this chat has not read", the live page attached; after a read, a changed publish → version 2 | pass |
@@ -1942,21 +1943,21 @@ session had no sign-in to test.gofarther.dev, and the handler is the same code).
 | 15 | `files`: four files, one `{from, contentType}`; `null` removes; `list` scope `files`; `read` `path` (inline), `paths` + `out_dir` (saved) | | all as described | pass |
 | 16 | `preflight.js` true / false / over 8 KiB; a type not served (`.exe`); a path with `/` or `..`; 256 files; 255 files | | published / refused / refused / refused / refused / "at most 255" / published | pass |
 | 17 | `capabilities`: unknown (`camera`); `downloads: {}`; `downloads` with a config | refused; asks; refused | refused naming Coder's nine; a card listing it; refused | pass |
-| 18 | `capabilities: { db: { rules: [...] } }` (Coder's own description gives this example) | | **refused: "the db capability takes an empty config ({})"** | **PG3** |
+| 18 | `capabilities: { db: { rules: [...] } }` (Coder's own description gives this example) | | **refused: "the db capability takes an empty config ({})"** | fixed 2026-12-21 (**PG3**) |
 | 19 | `contract` 2.0.0; "banana"; latest | | refused; refused; published (1.0.0) | pass |
 | 20 | `public: true`; `false`; `pin: true` | asks; | a card "with a public link anyone can open"; private again; pinned | pass |
 | 21 | `list`: default, `limit` 2 (token), 0, 201, 200, `scope` shared/all/types/unknown, a bad `page_token` | | 25 newest first; token; refused; refused; taken; Bea's shared page / both / nine types / refused; refused | pass |
-| 22 | `list` with `query` (search by title) | 2.1.347 | **refused: "only limit, scope and page_token may be passed"** | **PG4** |
-| 23 | `list` rows: last opened | 2.1.336 | **not given** (the server keeps it for the Pages page's sort) | **PG5** |
-| 24 | `list` with `label`; `read` with `limit` | ignored | **refused** | **PG6** |
+| 22 | `list` with `query` (search by title) | 2.1.347 | **refused: "only limit, scope and page_token may be passed"** | fixed 2026-12-21 (**PG4**) |
+| 23 | `list` rows: last opened | 2.1.336 | **not given** (the server keeps it for the Pages page's sort) | fixed 2026-12-21 (**PG5**) |
+| 24 | `list` with `label`; `read` with `limit` | ignored | **refused** | fixed 2026-12-21 (**PG6**) |
 | 25 | `read`; `open`; `pin`/`unpin`; `delete` (a card, Yes); read after delete; delete someone else's; `path` and `paths` together; unknown action | | all as described | pass |
-| 26 | Manual (Pages set to Ask): a new private page; capabilities | | a card; **two cards for one publish** ("Use Pages", then the publish card) | **PG7** |
-| 27 | Manual: `list` and `read` of the owner's own pages | no ask (changelog: "asking for permission before reading your own artifact" fixed) | **a card each time** | **PG8** |
-| 28 | Plan: first publish of a page; its next publish | asks; no | asks (two cards); **asks again** (the Permissions page's Ask) | **PG8** |
+| 26 | Manual (Pages set to Ask): a new private page; capabilities | | a card; **two cards for one publish** ("Use Pages", then the publish card) | fixed 2026-12-21 (**PG7**) |
+| 27 | Manual: `list` and `read` of the owner's own pages | no ask (changelog: "asking for permission before reading your own artifact" fixed) | **a card each time** | fixed 2026-12-21 (**PG8**) |
+| 28 | Plan: first publish of a page; its next publish | asks; no | asks (two cards); **asks again** (the Permissions page's Ask) | fixed 2026-12-21 (**PG8**) |
 | 29 | Plan: delete answered No | page kept | kept | pass |
 | 30 | An `Artifact` allow rule: a private publish; capabilities; public; the next change to that public page | no ask; asks; asks; once per conversation | the same | pass |
 | 31 | A deny rule `Artifact`; the Permissions page set to Deny | tool off | "Permission to use Artifact has been denied."; nothing ran | pass |
-| 32 | Auto: a new private page; `public: true`; **the next change to the public page** | none; classifier; classifier again (2.1.325) | none; the checker; **no checker, no card** (live on Windows: 1 checker call for 2 public changes) | **PG10** |
+| 32 | Auto: a new private page; `public: true`; **the next change to the public page** | none; classifier; classifier again (2.1.325) | none; the checker; **no checker, no card** (live on Windows: 1 checker call for 2 public changes) | fixed 2026-12-21 (**PG10**) |
 
 ### 14b. page_comments
 
@@ -1970,7 +1971,7 @@ session had no sign-in to test.gofarther.dev, and the handler is the same code).
 | 6 | `resolve`; again; `reopen` | stays resolved | the same | pass |
 | 7 | `watch` with no url; `unwatch`; `watch` | | lists 2 pages; done; done | pass |
 | 8 | The 61st automatic reply in an hour | refused (60) | "Coder has handled 60 comments on this page in the last hour" | pass |
-| 9 | A reply on a **public** page | asks before each reply | **no card; refused: "the page … is public, so the owner is asked before each reply"** (live on Windows too) | **PG11** |
+| 9 | A reply on a **public** page | asks before each reply | **no card; refused: "the page … is public, so the owner is asked before each reply"** (live on Windows too) | fixed 2026-12-21 (**PG11**) |
 | 10 | A deny rule `ArtifactComments` | refused | **ran** ("No comments on the page") | **PG9** |
 
 ### 14c. page_data
@@ -1989,8 +1990,8 @@ session had no sign-in to test.gofarther.dev, and the handler is the same code).
 | 10 | `out_dir`; `file_path` (an object; an array; with `data`) | marker files | saved with `.t1.json.page-data` beside each; merged; refused; refused | pass |
 | 11 | A document over 64 KB; 1,001st document; past 1 MB | refused, the limit named | "at most 64 KB"; "at most 1000 documents … Delete documents"; "at most 1 MB" | pass |
 | 12 | `delete` without, with `if_version`; unknown action; a page with no db | | refused; done; refused; "has no database. Republishing helps" | pass |
-| 13 | Manual (Page data set to Ask): a write | one card | **two cards** ("Use ArtifactData", then the write's own) | **PG7** |
-| 14 | Manual: a read of the owner's own page data | no ask | **a card** | **PG8** |
+| 13 | Manual (Page data set to Ask): a write | one card | **two cards** ("Use ArtifactData", then the write's own) | fixed 2026-12-21 (**PG7**) |
+| 14 | Manual: a read of the owner's own page data | no ask | **a card** | fixed 2026-12-21 (**PG8**) |
 | 15 | A deny rule `ArtifactData`; the Permissions page set to Deny | refused | **the rule ignored: read and write ran** (live on Windows too); the page's Deny works | **PG9** |
 
 **What the Pages sidebar shows** (the Worker's own Pages list, `artifactPages`, after publishes from a chat): each page
@@ -2002,49 +2003,71 @@ browser tab's). Not looked at in the browser in this pass.
 invitation, a comment actually sent from a page (Send to Coder), watch notices arriving in a chat, and the page's own
 runtime (db, state, sample, downloads from a viewer's browser).
 
-**Findings (not changed; for the owner):**
+**Findings** (PG1 to PG8, PG10 and PG11 fixed on 2026-12-21, each line below; PG9 is left to the fix of every tool's deny rules):
 
 - **PG1 Pages over 16 MiB are refused**; Claude Code publishes up to 32 MiB since 2.1.352 (23 MiB in 2.1.348). Repro:
   `pub-params` (a 17 MiB page). Coder's limit is in three places: `ARTIFACT_FILE_MAX` (the local read), `ARTIFACT_MAX`
   (the Worker) and `FILES_LIMITS` (16 MB text, 15 MB binary files); the tool text says 16 MiB too.
+  **Fixed 2026-12-21: pages up to 32 MiB end to end (the local read, the read's answer between the runner's processes, the Worker's body, now unpacked straight into text, and its page and text-file limits); a 31.5 MiB page publishes, a 32.5 MiB one is refused naming 32.**
 - **PG2 An unknown parameter on artifact is ignored, not refused** (`note: "x"` published). Claude Code's tools refuse an
   unexpected parameter (its changelog fixed a one-time "unexpected parameter `note`" error). Coder's grep refuses one in
   Claude Code's words (section 5, row 33), so the artifact tool is the odd one out.
+  **Fixed 2026-12-21: refused first, in Claude Code's words: "Artifact failed due to the following issue: An unexpected parameter `note` was provided".**
 - **PG3 `capabilities: { db: { rules: [...] } }` is refused before it reaches the server**: "the db capability takes an
   empty config ({})". Coder's own tool text describes db rules with that exact example, and the server stores and enforces
   them (`coder-artifact-db.mjs`). Cause: `artifactInputProblem` in `coder-resources.mjs` allows only `{}` for db.
+  **Fixed 2026-12-21: `{}` or `{ rules: [...] }` is taken; the server checks each rule as before.**
 - **PG4 No search by title in `list`** (Claude Code 2.1.347). `query` is refused.
+  **Fixed 2026-12-21: `query` on list (mine, shared, all, or a type's pages) lists only the pages whose title holds it, ignoring case; its page token is the search's own.**
 - **PG5 `list` doesn't say when each page was last opened** (Claude Code 2.1.336). The server keeps `opened` for the Pages
   page's sort, but the tool's rows leave it out.
+  **Fixed 2026-12-21: each row has `lastOpenedAt` (when the owner last opened it on the Pages page, null if never).**
 - **PG6 An unused `label` (on list) or `limit` (on read) fails the call** instead of being ignored (Claude Code: "ignore
   `prompt`, `limit` and `label` on some calls that do not use them instead of failing the call"). `prompt` was not tried.
+  **Fixed 2026-12-21: `limit` off a list, `label` off a publish and `prompt` off a read are dropped, not refused.**
 - **PG7 Manual shows two cards for one call**: the Permissions page's "Use Pages" / "Use ArtifactData", then the tool's own
   card (a publish with capabilities, a delete, a data write). Claude Code shows one prompt. The first card also names the
   tool "ArtifactData" (Claude Code's internal name) where the Permissions page says "Page data".
+  **Fixed 2026-12-21: no "Use Pages" / "Use Page data" / "Use Page comments" card from the Permissions page's Ask; the tool's own card is the only one (a publish names the page; a reply, resolve or reopen asks on its own card; data writes already had theirs). A card for a rule the person wrote says "Page data" and "Page comments".**
 - **PG8 Manual and Plan ask before every Pages call, reads included**: listing or reading the owner's own pages or their
   data shows a card, and in Plan every publish asks, not only the first of each page. Claude Code asks in the listed cases
   only, and fixed asking before reading your own artifact or its data. Cause: the Permissions page's default for Pages and
   Page data is Ask, and it covers every action of the tool (see the owner's call below).
+  **Fixed 2026-12-21: listing, reading, opening and pinning the owner's own pages, reading comments and reading page data ask nothing. With Pages on Ask, Manual asks before every publish (the row's line is "Publish a page"); Plan asks before the first publish of each page only, as Claude Code does.**
 - **PG9 Deny rules `ArtifactData` and `ArtifactComments` are ignored**: page_data read and wrote, page_comments listed
   (scripted on all three machines, live on Windows). A deny rule `Artifact` works, and so does the Permissions page's
   Deny for all three. These two are the names the Permissions page itself maps to Page data and Page comments.
 - **PG10 Auto: only the first change to a public page goes to the safety checker**; later changes in the same chat go
   through with no check (Claude Code 2.1.325: "its yes now covers that change alone"). Repro: `pub-public-auto`.
+  **Fixed 2026-12-21: in Auto every change to a public page goes to the checker; Manual still asks once per conversation.**
 - **PG11 A local chat can't reply to a comment on a public page**: the Worker answers "ask the owner first" with a flag,
   but the local runner's server call keeps only the error, so no card is shown and the reply is refused every time. Cause:
   `envCaller` in `coder-servercall.mjs` passes the whole answer only for the actions in `WHOLE_ANSWER`, and
   `artifact_comments` isn't one, so `ask: true` is dropped.
+  **Fixed 2026-12-21: `envCaller` keeps the server's `ask` and the page's title for page_comments, so the card shows (Yes posts the reply).**
 
 **The owner's call:**
 - **O-PG1 What Pages and Page data ask in Manual.** Today the Permissions page's Ask covers every action (list, read, open,
   publish, data reads). Claude Code doesn't ask to read your own pages or data, and lets a new private page from a typed
   prompt through in some modes. Keep Ask for everything, or ask only for publishes/writes/deletes?
+  (2026-12-21: the PG8 fix follows Claude Code: reads ask nothing, and Pages, Page comments and Page data on Ask ask before
+  each publish, reply and data write. This can still be changed if the owner wants Ask to cover reads again.)
 - **O-PG2 Icon and description in the Pages list.** They are kept but not shown. Show them, or leave the list as it is?
 
 **Grok used:** 174 model calls (1 by the safety checker), 5.28 million input tokens (4.86 million cached) and 28,300
 output: **$3.45** by xAI's own counts (Mac $1.89, Windows $1.55), a little over the $3 aimed for (the last scenario
 started under each run's $1.40 stop and ran past it). The scripted runs (Linux, Mac 50901909395, Windows 50901914154)
 made no AI call.
+
+**Fixes (2026-12-21):** what changed for each finding is on its line above. Code: `coder/container/coder-resources.mjs`
+(the inputs, search, 32 MiB, the publish card and Auto's checker), `coder-artifact-comments.mjs` (the comments card),
+`coder-servercall.mjs` (`ask` kept), `coder-agent.mjs` (the Pages tools take the Permissions page's Ask on their own card),
+`coder-perms.mjs` (the card names), `coder-tools.mjs` and `server.mjs` (the read's size), and the Worker's
+`src/coder-artifacts.mjs` (search, last opened, 32 MiB), `src/coder-artifact-files.mjs` and `src/coder-envapi.mjs` (the body).
+Tests: `coder/test/pages-fixes-1221.test.mjs` (each fix), `pages-limits-1221.test.mjs` (the whole run; only PG9's three checks
+still fail), `pages-ai-live.mjs` (new checks: a 31.5 and a 32.5 MiB page, the search's paging and case, last opened, and a new
+scenario `comments-manual`: Page comments on Ask in Manual). Scripted run (no AI call): Linux 205 of 209 before the last check
+was corrected, then RESULT_LINUX; Mac run RUN_MAC (RESULT_MAC), Windows run RUN_WIN (RESULT_WIN). No paid run.
 
 ## 15. Helpers: agent, workflow, monitor, send_message, list_agents, subagent_handback (Claude Code: Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback)
 

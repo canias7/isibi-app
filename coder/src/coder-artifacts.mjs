@@ -32,8 +32,9 @@ import { quickstartAnswer, typeRows, typeIdOf, typedPublish, keepTypedData, read
 export const ARTIFACTS_NS = "artifacts";
 /** How many versions' records an artifact keeps (number, when, label, size), and how much of a page a read answers. */
 export const VERSIONS_KEPT = 50, READ_MAX = 200_000;
-/** Claude Code's page limit ("The rendered page must be 16 MiB or smaller"); kept in R2, so Coder can hold it too (Gloopy's pages keep 512 KB). */
-export const ARTIFACT_MAX = 16 * 1024 * 1024;
+/** Claude Code's page limit (16 MiB until its 2.1.348, 23 MiB there, 32 MiB since 2.1.352; Coder's since 2026-12-21, PG1); kept
+ * in R2, so Coder can hold it too (Gloopy's pages keep 512 KB). */
+export const ARTIFACT_MAX = 32 * 1024 * 1024;
 /** Coder's page runtime version (Claude Code's `contract`): "latest" is this one. */
 export const ARTIFACT_RUNTIME = "1.0.0";
 /** A capabilities declaration checked as Claude Code's artifact service checks it: → an error line, or "". */
@@ -259,17 +260,23 @@ export const putList = (bucket, uid, list) => bucket.put(pageListKey(uid, ARTIFA
 /** A version's label, at most 60 characters: a longer one is cut at a word where it can be, with "…". */
 export const shortLabel = (t) => { const w = words(t, 10_000); if (w.length <= 60) return w; const cut = w.slice(0, 59); const sp = cut.lastIndexOf(" "); return (sp >= 40 ? cut.slice(0, sp) : cut).trimEnd() + "…"; };
 export const kindOf = (p) => (p && p.type === "docs" ? "document" : "web page");
-const row = (p) => ({ ...(p.pinned === true ? { pinned: true } : {}), title: p.title, kind: kindOf(p), url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}), ...(p.type ? { type: typeUrl(p.type) } : {}), ...(p.designSystem ? { designSystem: p.designSystem } : {}) });
+// (lastOpenedAt, 2026-12-21, PG5; Claude Code 2.1.336: a listing gives the time the owner last opened each artifact, null for one
+// never opened. The Pages page notes it when the owner opens one, for its own sort.)
+const row = (p) => ({ ...(p.pinned === true ? { pinned: true } : {}), title: p.title, kind: kindOf(p), url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), lastOpenedAt: Number(p.opened) > 0 ? new Date(Number(p.opened)).toISOString() : null, ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}), ...(p.type ? { type: typeUrl(p.type) } : {}), ...(p.designSystem ? { designSystem: p.designSystem } : {}) });
 
 /**
  * A CALL FROM A JOB (`{ action: "artifact", op, ... }`; never from a job started from GitHub, or Gloopy's):
  * - op "publish" (the default): `{ html, title, id?, base?, force?, public?, description?, icon?, label? }`: a new one (id
  *   left out) or the next version of one this person has. A publish built on an older version (base below the newest), or
  *   with no base on one another chat published last, is refused with the live page (`stale`), unless force.
- * - op "list" `{ limit, scope }`, "get" `{ id }`, "read" `{ id }` (its page too), "delete" `{ id }`.
+ * - op "list" `{ limit, scope, query? }` (query: only the pages whose title holds it, ignoring case), "get" `{ id }`, "read" `{ id }` (its page too), "delete" `{ id }`.
  * → { ok, text, ... } | { error } | { stale, error, html, version }.
  */
 export const artifactsOf = (bucket, uid) => rawList(bucket, uid);
+/** A list's search by title (PG4): the text, trimmed and lower-cased (at most 200 characters), or "" for none. */
+export const titleQuery = (q) => (typeof q === "string" ? q.trim().slice(0, 200).toLowerCase() : "");
+/** Whether a page's title holds the search (any page, for none). */
+export const titleHas = (p, q) => !q || String((p && p.title) || "").toLowerCase().includes(q);
 export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "", actor = null, cloudPaused = false } = {}) {
   if (meta && (meta.jobFromGithub === true || meta.kind === "gloopy")) return { error: "error: artifacts are published from Coder's chats on gofarther.dev, not from GitHub" };
   const op = body.op || "publish";
@@ -318,23 +325,29 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     const t = typeIdOf(body.type);
     if (!t) return { error: "error: " + String(body.type).slice(0, 60) + " is not one of Coder's page types (" + TYPE_IDS.map(typeUrl).join(", ") + ")" };
     const limit = Math.min(200, Math.max(1, Number.isInteger(body.limit) ? body.limit : 25));
-    const at = readToken(body.page_token, "type:" + t);
+    const q = titleQuery(body.query);
+    const key = "type:" + t + (q ? "?" + q : "");
+    const at = readToken(body.page_token, key);
     if (at.error) return { error: at.error };
-    const mine = list.filter((p) => p.type === t).sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0));
-    const pg = onePage(mine, "type:" + t, at.offset, limit);
+    const mine = list.filter((p) => p.type === t && titleHas(p, q)).sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0));
+    const pg = onePage(mine, key, at.offset, limit);
     return { ok: true, artifacts: pg.rows.map(row), total: mine.length, ...(pg.next ? { truncated: true, next_page_token: pg.next } : {}), type: typeUrl(t) };
   }
   if (op === "list") {
     const scope = ["mine", "shared", "all"].includes(body.scope) ? body.scope : "mine";
     const limit = Math.min(200, Math.max(1, Number.isInteger(body.limit) ? body.limit : 25));
     // ("shared": the pages other people shared with this account; "all": its own (rel mine) and those (rel shared).)
-    const mine = scope === "shared" ? [] : list.slice().sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0)).map((p) => ({ ...row(p), ...(scope === "mine" ? {} : { rel: "mine" }) }));
-    const theirs = scope === "mine" ? [] : await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l));
-    const all = [...mine, ...theirs];
-    const at = readToken(body.page_token, scope);
+    // (SEARCH BY TITLE, 2026-12-21, PG4; Claude Code 2.1.347: `query` lists only the pages whose title holds it, ignoring case.
+    // A token names its search too, so the next page is of the same search.)
+    const q = titleQuery(body.query);
+    const key = scope + (q ? "?" + q : "");
+    const at = readToken(body.page_token, key);
     if (at.error) return { error: at.error };
-    const pg = onePage(all, scope, at.offset, limit);
-    return { ok: true, artifacts: pg.rows, total: all.length, ...(pg.next ? { truncated: true, next_page_token: pg.next } : {}), ...(scope === "mine" ? {} : { scope }) };
+    const mine = scope === "shared" ? [] : list.filter((p) => titleHas(p, q)).sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0)).map((p) => ({ ...row(p), ...(scope === "mine" ? {} : { rel: "mine" }) }));
+    const theirs = scope === "mine" ? [] : (await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l))).filter((p) => titleHas(p, q));
+    const all = [...mine, ...theirs];
+    const pg = onePage(all, key, at.offset, limit);
+    return { ok: true, artifacts: pg.rows, total: all.length, ...(pg.next ? { truncated: true, next_page_token: pg.next } : {}), ...(scope === "mine" ? {} : { scope }), ...(q ? { query: q } : {}) };
   }
   const id = typeof body.id === "string" ? body.id.trim() : "";
   const found = id ? list.find((p) => p.id === id) : null;
@@ -434,7 +447,7 @@ async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, n
   const title = words(body.title, 80);
   if (!html || !title) return { error: "error: the page and its title are needed" };
   const size = enc.encode(html).length;
-  if (size > ARTIFACT_MAX) return { error: "error: the page is " + (size / 1048576).toFixed(1) + " MiB; an artifact is at most 16 MiB (big embedded images are the usual cause). Nothing was published." };
+  if (size > ARTIFACT_MAX) return { error: "error: the page is " + (size / 1048576).toFixed(1) + " MiB; an artifact is at most 32 MiB (big embedded images are the usual cause). Nothing was published." };
   const capsBad = capabilitiesProblem(body.capabilities);
   if (capsBad) return { error: capsBad };
   // (2026-12-07: a republish that would drop the page's database rules is refused, quoting them.)

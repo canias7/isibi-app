@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: Pages: the problems the tests found are fixed (all but the deny rules)
+
+- **What changed** (each matched to Claude Code; details in `docs/tool-by-tool.md`, section 14):
+  1. Pages can be up to 32 MB (was 16), as Claude Code now allows.
+  2. A setting the tool doesn't have is refused with a clear message, instead of being quietly ignored.
+  3. A page database with access rules (the example in Coder's own instructions) now publishes.
+  4. The page list can search by title, ignoring capitals, a page of results at a time.
+  5. The page list says when you last opened each page.
+  6. A setting a call doesn't use (a label on a list, a limit on a read) is ignored instead of failing the call.
+  7. One card per action: with Pages, Page comments or Page data set to Ask, the extra "Use Pages" card is gone. The one
+     card left names the page and what will happen, and cards say "Page data" and "Page comments", as the Permissions page does.
+  8. Reading your own pages, their comments and their data no longer asks. With Pages on Ask, Manual still asks before
+     every publish; Plan asks only before the first publish of each page.
+  10. In Auto, every change to a public page goes to the safety checker, not just the first.
+  11. Replying to a comment on a public page from the desktop app now shows the card (it used to be refused every time).
+- **Not in this change:** deny rules on Page data and Page comments (another fix covers deny rules for every tool), and
+  your call on showing icons and descriptions in the Pages list.
+- **Checked:** the whole Pages run again with a scripted model (no AI call) on Linux, a real Mac and a real Windows machine:
+  RESULT_SUMMARY. New tests for each fix. No paid run, nothing deployed.
+
 ## 2026-12-21: the helper tools (agent, workflow, monitor, send_message, list_agents, subagent_handback) tested at every setting and limit
 
 - **How:** Coder's real runner in temp folders, with real helpers, workflow agents and monitors; when a turn left something

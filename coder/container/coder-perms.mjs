@@ -2759,7 +2759,8 @@ export function outsideWriteOf(command, opts = {}) {
  */
 /** A Tools page choice in its own words (the owner, 2026-11-28): the card's line for Ask, and the refusal for Never. */
 /** Names the owner sees for a tool where Coder's differ from Claude Code's (the owner, 2026-11-30: Artifact is "Pages"). */
-export const SHOWN_TOOL_NAME = Object.freeze({ Artifact: "Pages" });
+// (Page data and Page comments too, 2026-12-21, PG7: a card said "Use ArtifactData" where the Permissions page says "Page data".)
+export const SHOWN_TOOL_NAME = Object.freeze({ Artifact: "Pages", ArtifactData: "Page data", ArtifactComments: "Page comments" });
 /** The name a person sees for a tool (owner, 2026-11-30: nothing user-visible names Claude): the browser's tools by their
  *  own short name ("Browser: navigate"), Artifact as Pages, anything else as it is. */
 /** Each tool's Tools page row name (coder-toolchoices.mjs fills this in from its rows), so a card says "Rename chat", not
