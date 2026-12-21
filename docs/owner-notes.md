@@ -51,7 +51,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
     settled by item 8 (as Claude Code does).
 - **Not in this change:** deny rules on Page data and Page comments (another fix covers deny rules for every tool).
 - **Checked:** the whole Pages run again with a scripted model (no AI call) on Linux, a real Mac and a real Windows machine:
-  RESULT_SUMMARY. New tests for each fix. No paid run, nothing deployed.
+  206 of 209 checks pass on each (Mac runs 50912585708 and 50917675077, Windows 50912589602 and 50917678904); the 3 left
+  are the deny rules above. New tests for each fix. No paid run, nothing deployed.
 
 ## 2026-12-21: the helper tools (agent, workflow, monitor, send_message, list_agents, subagent_handback) tested at every setting and limit
 

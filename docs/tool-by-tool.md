@@ -2096,8 +2096,10 @@ made no AI call.
 `src/coder-artifacts.mjs` (search, last opened, 32 MiB), `src/coder-artifact-files.mjs` and `src/coder-envapi.mjs` (the body).
 Tests: `coder/test/pages-fixes-1221.test.mjs` (each fix), `pages-limits-1221.test.mjs` (the whole run; only PG9's three checks
 still fail), `pages-ai-live.mjs` (new checks: a 31.5 and a 32.5 MiB page, the search's paging and case, last opened, and a new
-scenario `comments-manual`: Page comments on Ask in Manual). Scripted run (no AI call): Linux 205 of 209 before the last check
-was corrected, then RESULT_LINUX; Mac run RUN_MAC (RESULT_MAC), Windows run RUN_WIN (RESULT_WIN). No paid run.
+scenario `comments-manual`: Page comments on Ask in Manual). Scripted runs (no AI call), 209 checks each: Linux (here, `npm test`'s
+pages-limits-1221) 206 passed; the test buttons' suite pages-dry: Mac 50912585708 and Windows 50912589602 (the fixes),
+then Mac 50917675077 and Windows 50917678904 (with O-PG2): 206 of 209 each. The 3 left on every machine are PG9's. No paid
+run.
 
 ## 15. Helpers: agent, workflow, monitor, send_message, list_agents, subagent_handback (Claude Code: Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback)
 
