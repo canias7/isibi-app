@@ -621,12 +621,14 @@ export const CRON_TOOL_CC = Object.freeze({ cron_create: "CronCreate", cron_dele
 // is the session: it keeps the chat's tasks and sends each run between turns (public/coder.js, LOCAL CRONS); closing the app
 // ends them. The same tools, in those words: no "kept on gofarther.dev", no paid-run caps beyond Claude Code's own 50.
 const LOCAL_CAPS = "A chat can hold up to " + CRON_DEFAULTS.max + " scheduled tasks at once.";
-const LOCAL_DURABILITY = "## Session-scoped\n\nJobs live only while the desktop app is open: closing the app ends them all, and nothing is caught up when it opens again. By default (durable: false) a job also ends when the owner clears the chat (/clear); durable: true keeps it past a /clear (still only while the app is open). Only use durable: true when the user explicitly asks for the task to persist. For work that must run with the app closed or start a NEW chat, point the owner to the Schedule page instead.";
+// (Kept across a restart of the app since 2026-12-21, the owner's call O1, as Claude Code restores them on --resume: the
+// desktop app keeps each chat's jobs on disk, desktop/session-crons.js.)
+const LOCAL_DURABILITY = "## Session-scoped\n\nJobs fire only while the desktop app is open and this chat is idle. When the app opens again, the jobs come back, except one-shot jobs whose time has passed and recurring jobs past their 30 days; a recurring job's next run is the first one due after that, and the runs it missed while the app was closed are not caught up. A self-paced /loop's wake-up (schedule_wakeup) does not come back: the owner reruns the /loop. By default (durable: false) a job also ends when the owner clears the chat (/clear); durable: true keeps it past a /clear too. Only use durable: true when the user explicitly asks for the task to persist. For work that must start a NEW chat on a schedule, point the owner to the Schedule page instead.";
 export const LOCAL_CRON_DESCRIPTIONS = Object.freeze({
   cron_create: CRON_CREATE_DESCRIPTION.replace(/## Durability\n\n[^\n]*/, LOCAL_DURABILITY).replace(capWords(CRON_DEFAULTS) + " (The owner can change these.)", LOCAL_CAPS).replace("Each run is a new message in this chat with the prompt.", "Each run is a new message in this chat with the prompt, sent by the open app between turns."),
   cron_delete: "Cancel a cron job previously scheduled with cron_create. Removes it from this chat's scheduled tasks.",
-  cron_list: "List all cron jobs scheduled via cron_create in this chat (they live while the desktop app is open): id, cron, humanSchedule, prompt, recurring, durable and nextFireAt (epoch ms, jitter included, never earlier than now), and the pending wake-up of a self-paced loop, if any.",
-  schedule_wakeup: SCHEDULE_WAKEUP_DESCRIPTION.replace("\n\n" + capWords(CRON_DEFAULTS), "\n\nThe wake-up lives only while the desktop app is open. The owner can cancel it by pressing Esc on an empty message box, or Ctrl+C while Coder is idle (\"Pending wakeup cancelled\")."),
+  cron_list: "List all cron jobs scheduled via cron_create in this chat (they fire while the desktop app is open, and come back when it opens again): id, cron, humanSchedule, prompt, recurring, durable and nextFireAt (epoch ms, jitter included, never earlier than now), and the pending wake-up of a self-paced loop, if any.",
+  schedule_wakeup: SCHEDULE_WAKEUP_DESCRIPTION.replace("\n\n" + capWords(CRON_DEFAULTS), "\n\nThe wake-up lives only while the desktop app is open (it does not come back when the app opens again; the owner reruns the /loop). The owner can cancel it by pressing Esc on an empty message box, or Ctrl+C while Coder is idle (\"Pending wakeup cancelled\")."),
 });
 /** One scheduling tool as a local chat is given it (coder-agent.mjs localTool). */
 export function localCronTool(t) {
@@ -634,7 +636,7 @@ export function localCronTool(t) {
   if (!d) return t;
   const f = t.function;
   let params = f.parameters;
-  if (f.name === "cron_create" && params && params.properties && params.properties.durable) params = { ...params, properties: { ...params.properties, durable: { ...params.properties.durable, description: "true = keep the job past a /clear of this chat (still only while the desktop app is open). false (default) = it also ends when the chat is cleared." } } };
+  if (f.name === "cron_create" && params && params.properties && params.properties.durable) params = { ...params, properties: { ...params.properties, durable: { ...params.properties.durable, description: "true = keep the job past a /clear of this chat too. false (default) = it ends when the chat is cleared. Either way it comes back when the desktop app opens again (until it ends)." } } };
   return { ...t, function: { ...f, description: d, parameters: params } };
 }
 
@@ -657,7 +659,8 @@ export function cronState({ crons = [], wake = null, triggers = [], limits = nul
 const capK = (t) => { const s = String(t || ""); return s.length > 1000 ? s.slice(0, 1000) + "… [+" + (s.length - 1000) + " chars]" : s; };
 export function sessionCrons(st, { local = false } = {}) {
   if (!st || typeof st !== "object") return [];
-  // (A local chat's durable task, 2026-12-07, only outlives a /clear: it still ends with the app, so it is session-scoped too.)
+  // (A local chat's durable task, 2026-12-07, outlives a /clear; since 2026-12-21 every job of a local chat comes back when the
+// app opens again, as Claude Code's --resume restores them. It is still this chat's own, so session-scoped too.)
   const out = liveCrons(st).filter((c) => c && (local === true || !c.durable)).map((c) => ({ id: String(c.id), schedule: String(c.cron), recurring: c.recurring === true, prompt: capK(c.prompt) }));
   const w = st.wakeup !== undefined ? (st.wakeup && !st.wakeup.stop ? st.wakeup : null) : st.wake;
   if (w && Number.isFinite(Number(w.at))) { const p = localParts(Number(w.at), st.zone || "UTC"); out.push({ id: "wakeup", schedule: p.mi + " " + p.h + " " + p.d + " " + p.m + " *", recurring: false, prompt: capK(w.prompt) }); }

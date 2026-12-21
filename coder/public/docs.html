@@ -619,7 +619,7 @@
           <li>It uses <code>list_scheduled_tasks</code>, <code>create_scheduled_task</code> and <code>update_scheduled_task</code>. Each has its own row on the Permissions page: seeing your tasks is allowed; creating or changing one asks you first.</li>
           <li>Coder isn't held to the once-an-hour limit of the form, and a new task runs in the chat's folder unless you name another trusted folder.</li>
           <li>Coder can set a new task's mode to Manual, Plan or Auto (never Bypass permissions); if it doesn't, the task runs in Manual. The card that asks you to create the task shows the mode, and you can pick another before you click Create.</li>
-          <li>These are not the chat's own timers (<code>cron_create</code>, <code>/loop</code>), which repeat a prompt inside the open chat and end when the app closes.</li>
+          <li>These are not the chat's own timers (<code>cron_create</code>, <code>/loop</code>), which repeat a prompt inside the chat while the app is open. They come back when the app opens again (runs missed while it was closed are skipped, and a <code>/loop</code> that set its own pace is started again by hand).</li>
         </ul>
 
         <h3 id="st-options">A task's options</h3>

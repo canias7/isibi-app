@@ -53,13 +53,13 @@ test("SL1: the scheduling tools at every parameter and limit, through the real r
 });
 
 // ── SL2: the page's timers (public/coder.js LOCAL CRONS), its own code on a fake clock ──
-function pageCron({ now = Date.now() } = {}) {
+function pageCron({ now = Date.now(), desk = null } = {}) {
   const from = PAGE.indexOf("  const LCRON = new Map();"), to = PAGE.indexOf("  // /resume (previous session) AFTER /clear");
   assert.ok(from > 0 && to > from);
   const clock = { t: now };
-  const env = { S: { project: null, running: false }, LT: new Map(), LT_ENDING: new Map(), LT_SENDING: new Map(), sent: [], bg: [], notes: [], bgOk: true };
+  const env = { S: { project: null, running: false }, LT: new Map(), LT_ENDING: new Map(), LT_SENDING: new Map(), sent: [], bg: [], notes: [], bgOk: true, desk };
   const fn = new Function("env", "Date0", `
-    const S = env.S, LT = env.LT, LT_ENDING = env.LT_ENDING, LT_SENDING = env.LT_SENDING, GLOOPY = false;
+    const S = env.S, LT = env.LT, LT_ENDING = env.LT_ENDING, LT_SENDING = env.LT_SENDING, GLOOPY = false, DESKTOP_LOCAL = env.desk;
     const Date = class extends globalThis.Date { constructor(...a) { if (a.length) super(...a); else super(Date0.t); } static now() { return Date0.t; } };
     const ltOn = (id) => !!(S.project && S.project.id === id);
     const localSend = (text, o) => env.sent.push({ text, ...o });
@@ -68,7 +68,7 @@ function pageCron({ now = Date.now() } = {}) {
     const esc = (s) => String(s); const draw = () => {};
     const setInterval = () => 1, clearInterval = () => {};
     ${PAGE.slice(from, to)}
-    return { LCRON, lcNext, lcJitter, lcParse, lcSched, lcApply, lcTick, lcRows, lcStop, lcLoopOff, lcEscWake, lcWords };`);
+    return { LCRON, lcNext, lcJitter, lcParse, lcSched, lcApply, lcTick, lcRows, lcStop, lcLoopOff, lcEscWake, lcWords, lcRestore };`);
   return { ...fn(env, clock), env, clock };
 }
 
@@ -104,10 +104,57 @@ test("SL2 the page's timers: every minute, waits while busy, no catch-up, one-sh
   assert.equal(P.LCRON.get("c2").crons.length, 50);
 });
 
-test("SL2 closing the app: a chat's timers live only in the open page (nothing written to disk or storage)", () => {
-  const block = PAGE.slice(PAGE.indexOf("  const LCRON = new Map();"), PAGE.indexOf("  // /resume (previous session) AFTER /clear"));
-  // (Claude Code restores unexpired session tasks on --resume; Coder ends them when the app closes: owner's call SC-O1.)
-  assert.doesNotMatch(block, /localStorage|sessionStorage|indexedDB|scheduled_tasks\.json/);
+test("SL2 closing and reopening the app: a chat's cron_create jobs come back as Claude Code restores them on --resume (owner's call O1, 2026-12-21)", async () => {
+  // (The desktop app's own file, desktop/session-crons.js, in a temp folder: the real store, as the app wires it.)
+  const { makeSessionCrons } = createRequire(import.meta.url)("../desktop/session-crons.js");
+  const top = mkdtempSync(join(tmpdir(), "sl2-keep-"));
+  try {
+    const store = makeSessionCrons({ file: join(top, "session-crons.json") });
+    const desk = { cronsSave: async (o) => store.save(o.chat, o.jobs), cronsLoad: async () => store.load() };
+    const tick = () => new Promise((ok) => setImmediate(ok));
+    const t0 = new Date(2026, 11, 21, 10, 0, 5).getTime();
+    const P = pageCron({ now: t0, desk });
+    const later = new Date(t0 + 2 * HOUR), soon = new Date(t0 + 6 * MIN);
+    P.lcApply("c1", { cronAdds: [
+      { id: "aaaaaaa1", cron: "7 * * * *", prompt: "hourly", recurring: true, expires: t0 + 30 * DAY },
+      { id: "aaaaaaa2", cron: later.getMinutes() + " " + later.getHours() + " " + later.getDate() + " " + (later.getMonth() + 1) + " *", prompt: "in two hours", recurring: false },
+      { id: "aaaaaaa3", cron: soon.getMinutes() + " " + soon.getHours() + " " + soon.getDate() + " " + (soon.getMonth() + 1) + " *", prompt: "in six minutes", recurring: false },
+      { id: "aaaaaaa4", cron: "9 * * * *", prompt: "durable", recurring: true, durable: true, expires: t0 + 30 * DAY },
+      { id: "aaaaaaa5", cron: "11 * * * *", prompt: "nearly done", recurring: true, expires: t0 + HOUR },
+    ], wakeup: { at: t0 + 10 * MIN, prompt: "/loop x", reason: "r", started: t0 } }, "");
+    await tick();
+    assert.deepEqual(Object.keys(store.load()), ["c1"]);
+    assert.equal(store.load().c1.length, 5, "every cron_create job is kept on disk; the wake-up is not");
+    // The app closes; it opens again three hours later.
+    const t1 = t0 + 3 * HOUR;
+    const Q = pageCron({ now: t1, desk });
+    await tick(); await tick();
+    const x = Q.LCRON.get("c1");
+    assert.ok(x, "the chat's jobs are back");
+    assert.deepEqual(x.crons.map((c) => c.id).sort(), ["aaaaaaa1", "aaaaaaa4"], "one-shots whose time passed and a recurring job past its end are dropped");
+    assert.equal(x.wake, null, "a self-paced /loop's wake-up is not restored (Claude Code: rerun /loop)");
+    for (const c of x.crons) { assert.ok(c.next > t1, "its next run is after the restart"); assert.equal(c.next, Q.lcNext(c.cron, t1)); }
+    // No catch-up: nothing runs at once for the three hours missed.
+    Q.env.S.project = { id: "c1", where: "local" };
+    Q.lcTick(); assert.equal(Q.env.sent.length + Q.env.bg.length, 0);
+    Q.clock.t = Math.min(...x.crons.map((c) => c.fire)); Q.lcTick();
+    assert.equal(Q.env.sent.length, 1, "then on time");
+    await tick();
+    assert.deepEqual(store.load().c1.map((c) => c.id).sort(), ["aaaaaaa1", "aaaaaaa4"], "the file says what is left");
+    // A one-shot still to come survives a restart too; once it runs, it is gone from the file.
+    Q.lcApply("c2", { cronAdds: [{ id: "bbbbbbb1", cron: later.getMinutes() + " " + later.getHours() + " " + later.getDate() + " " + (later.getMonth() + 1) + " *", prompt: "once", recurring: false }] }, "");
+    await tick();
+    const R = pageCron({ now: Q.clock.t + MIN, desk });
+    await tick(); await tick();
+    assert.ok(R.LCRON.get("c2") && R.LCRON.get("c2").crons[0].id === "bbbbbbb1");
+    R.clock.t = R.LCRON.get("c2").crons[0].fire; R.lcTick();
+    await tick();
+    assert.equal(store.load().c2, undefined, "a one-shot that ran is forgotten");
+    // An app without the store (an older one): nothing is written or read, as before.
+    const O = pageCron({ now: t1 });
+    O.lcApply("c9", { cronAdds: [{ id: "ccccccc1", cron: "* * * * *", prompt: "p", recurring: true }] }, "");
+    assert.equal(store.load().c9, undefined);
+  } finally { rmSync(top, { recursive: true, force: true }); }
 });
 
 test("SL2 jitter against Claude Code's docs: recurring late by up to half the gap (30 min at most), */5 15 s early; one-shots (SC7)", () => {

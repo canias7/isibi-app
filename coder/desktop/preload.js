@@ -121,6 +121,9 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     claimWorktree: (p, chat) => ipcRenderer.invoke("local:claimWorktree", String(p || ""), String(chat || "")),
     worktreeState: (chat) => ipcRenderer.invoke("local:worktreeState", String(chat || "")),
     removeWorktree: (chat) => ipcRenderer.invoke("local:removeWorktree", String(chat || "")),
+    // (A local chat's cron_create jobs kept across a restart of the app, 2026-12-21: session-crons.js.)
+    cronsLoad: () => ipcRenderer.invoke("local:cronsLoad"),
+    cronsSave: (o) => ipcRenderer.invoke("local:cronsSave", { chat: String((o && o.chat) || ""), jobs: Array.isArray(o && o.jobs) ? JSON.parse(JSON.stringify(o.jobs.slice(0, 50))) : [] }),
     archived: (o) => ipcRenderer.invoke("local:archived", { chat: String((o && o.chat) || ""), archived: !!(o && o.archived) }),
     call: (o) => ipcRenderer.invoke("local:call", { chat: String((o && o.chat) || ""), method: (o && o.method) === "POST" ? "POST" : "GET", path: String((o && o.path) || ""), body: o && o.body && typeof o.body === "object" ? JSON.parse(JSON.stringify(o.body)) : null, token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
     stop: (o) => ipcRenderer.invoke("local:stop", { chat: String((o && o.chat) || "") }),

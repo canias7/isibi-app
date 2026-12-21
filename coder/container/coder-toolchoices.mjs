@@ -46,7 +46,7 @@ export const GITHUB_ROWS = Object.freeze([
   {"id": "github:auto_fix", "group": "GitHub", "connector": "github", "tool": "auto_fix", "name": "Auto-fix a pull request", "line": "Fix a pull request on its own", "tip": "Lets Coder fix its pull request by itself when a check fails or someone leaves a review comment. At most 3 tries in a row.", "rules": ["auto_fix"], "def": "ask"},
   {"id": "github:review", "group": "GitHub", "connector": "github", "tool": "review", "name": "Review a pull request", "line": "Review the branch's changes (code or security)", "tip": "Lets Coder read the changes on its branch to review them for bugs or security problems. It changes nothing.", "rules": ["review"], "def": "allow"},
   {"id": "github:pull", "group": "GitHub", "connector": "github", "tool": "pull", "name": "Pull from GitHub", "line": "Bring GitHub's newer commits into this copy", "tip": "Lets Coder fetch from GitHub and bring a branch's newer commits into the repository's copy on this computer. It never pushes.", "rules": ["pull"], "def": "ask"},
-].map((r) => Object.freeze({ ...r, defText: DEF_WORDS[r.def], rules: Object.freeze(r.rules) })));
+].map((r) => Object.freeze({ ...r, defText: DEF_WORDS[r.def && typeof r.def === "object" ? r.def.manual : r.def], rules: Object.freeze(r.rules) })));
 /** The old Tools page's GitHub rows, and the connector's rows each one's choice moves to. */
 const OLD_GITHUB_ROWS = Object.freeze({ "push": ["github:push_branch"], "pull-request": ["github:pull_request"], "review-comments": ["github:pr_comments", "github:pr_read", "github:reply_review"], "auto-fix": ["github:auto_fix"] });
 const GH_NAMES = new Set(GITHUB_CONNECTOR_TOOLS);
@@ -128,8 +128,11 @@ export const TOOL_ROWS = Object.freeze([
   // (THE SCHEDULE PAGE'S TASKS FROM A CHAT, the owner's approved list, 2026-12-15: seeing them is allowed; making or changing
   // one asks first, as each run is a new chat that uses Grok.)
   {"id": "listscheduledtasks", "group": "Scheduling", "name": "List scheduled tasks", "line": "See your Schedule page's tasks", "tip": "Lets Coder see the scheduled tasks on your Schedule page: when each runs, whether it is paused, and its folder. It never changes anything.", "rules": ["list_scheduled_tasks"], "def": "allow"},
-  {"id": "createscheduledtask", "group": "Scheduling", "name": "Create scheduled task", "line": "Add a task to your Schedule page", "tip": "Lets Coder add a task to your Schedule page that starts a new chat on a schedule, or once at a set time, while the app is open. Each run uses Grok.", "rules": ["create_scheduled_task"], "def": "ask"},
-  {"id": "updatescheduledtask", "group": "Scheduling", "name": "Change scheduled task", "line": "Change, pause or resume a scheduled task", "tip": "Lets Coder change a task on your Schedule page (its instructions, schedule or folder), or pause and resume it. It can't delete one.", "rules": ["update_scheduled_task"], "def": "ask"},
+  // (CREATE AND CHANGE ASK IN AUTO TOO, the owner's call O2 of 2026-12-21, matching Claude Code: "Creating, changing, or
+  // running a task needs permission" (its tools reference, RemoteTrigger; v2.1.317). Their Auto list offers Ask and starts
+  // there; Always allow is still the owner's to pick.)
+  {"id": "createscheduledtask", "group": "Scheduling", "name": "Create scheduled task", "line": "Add a task to your Schedule page", "tip": "Lets Coder add a task to your Schedule page that starts a new chat on a schedule, or once at a set time, while the app is open. Each run uses Grok.", "rules": ["create_scheduled_task"], "def": {"manual": "ask", "auto": "ask"}, "autoAsk": true},
+  {"id": "updatescheduledtask", "group": "Scheduling", "name": "Change scheduled task", "line": "Change, pause or resume a scheduled task", "tip": "Lets Coder change a task on your Schedule page (its instructions, schedule or folder), or pause and resume it. It can't delete one.", "rules": ["update_scheduled_task"], "def": {"manual": "ask", "auto": "ask"}, "autoAsk": true},
   {"id": "remotetrigger", "hidden": true, "group": "Scheduling", "name": "RemoteTrigger", "line": "Scheduled tasks that start new chats", "tip": "Lets Coder set up scheduled tasks that start a new chat on their own.", "rules": ["RemoteTrigger"], "def": "ask"},
   {"id": "artifact", "group": "Sharing", "name": "Pages", "line": "Publish a page", "tip": "Lets Coder publish a page (HTML or Markdown) that you can open, and share with a link if you choose.", "rules": ["Artifact", "artifact"], "def": "ask"},
   {"id": "senduserfile", "hidden": true, "group": "Sharing", "name": "SendUserFile", "line": "Send you a file", "tip": "Lets Coder send you a file to see or download.", "rules": ["SendUserFile"], "def": "allow"},
@@ -162,7 +165,7 @@ export const TOOL_ROWS = Object.freeze([
   // old saved Ask reads as Always allow. Never still refuses it, and hooks still apply, as for the task list.)
   {"id": "renamechat", "group": "Other", "name": "Rename chat", "line": "Rename this chat", "tip": "Lets Coder change this chat's name in the sidebar, when you ask it to. It never asks first: it only changes the name.", "rules": ["rename_chat"], "def": "allow", "choices": ["allow", "deny"]},
   {"id": "undo", "hidden": true, "group": "Other", "name": "Undo", "line": "Undo the last job's changes", "tip": "Lets Coder undo the file changes from its last job.", "rules": ["undo_last_job"], "def": "ask"},
-].map((r) => Object.freeze({ ...r, defText: DEF_WORDS[r.def], rules: Object.freeze(r.rules) })));
+].map((r) => Object.freeze({ ...r, defText: DEF_WORDS[r.def && typeof r.def === "object" ? r.def.manual : r.def], rules: Object.freeze(r.rules) })));
 /**
  * THE TOOLS PAGE SHOWS ONLY TOOLS (the owner, 2026-11-29): rows that are not one of the agent's tools (connectors, plugins,
  * saving a skill, projects) are `hidden`: not sent to the page, but they keep their saved or starting value

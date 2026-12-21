@@ -42,6 +42,8 @@ if (!DRY && !KEY) { console.log("XAI_API_KEY is not set: nothing run."); process
 
 // ── The model ──
 const usage = { calls: 0, input: 0, cached: 0, output: 0, ticks: 0, checker: 0 };
+// (What the safety checker was asked to judge, each request's text: owner's call O2, 2026-12-21.)
+const CHECKED = [];
 const models = new Set([...CODER_MODELS.map((m) => m.id), CODER_DEFAULT_MODEL]);
 const cacheKey = await cacheKeyFor("sched-ai-live/" + SET);
 function usageOf(text) {
@@ -61,7 +63,7 @@ async function workerLike(url, opts) {
   const r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } });
   const text = await r.text();
   usage.calls++;
-  if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
+  if (/safety checker of Coder's auto mode/.test(bodyText)) { usage.checker++; CHECKED.push(bodyText); }
   const u = usageOf(text);
   if (u) {
     usage.input += Number(u.input_tokens) || 0;
@@ -77,7 +79,7 @@ const realSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { 
 let dryQueue = [];
 const drySend = async (req) => {
   const say = (content) => ({ message: { role: "assistant", content }, usage: { in: 1, out: 1 } });
-  if (/safety checker of Coder's auto mode/.test(JSON.stringify(req.messages || []))) return say('{"decision":"allow"}');
+  if (/safety checker of Coder's auto mode/.test(JSON.stringify(req.messages || []))) { CHECKED.push(JSON.stringify(req.messages || [])); return say('{"decision":"allow"}'); }
   if (!(req.tools || []).length) return say("ok");
   const next = dryQueue.shift();
   if (!next) return say("ok (dry run)");
@@ -359,6 +361,23 @@ const SCEN = [
       ["list_scheduled_tasks", {}, "list: every task made, with state and next run", (x) => [/every-five/.test(outOf(x)) && /once-later/.test(outOf(x)) && /daily-review/.test(outOf(x)) && /next run/.test(outOf(x)), outOf(x).slice(0, 200)]],
     ],
     after: (o) => [["no task made by a refused call", !["both", "past", "words", "names", "sunday7", "badcron", "bypass", "elsewhere", "wt", "noprompt"].some((n) => o.c.sched.get(n)), o.c.sched.list().map((t) => t.name).join(",")]],
+  },
+  {
+    id: "sched-auto", what: "Auto (the owner's call O2, matching Claude Code): create and update_scheduled_task ask on a card; cron_create and schedule_wakeup go to the safety checker; stop: true and cron_list don't",
+    mode: "auto", answer: "no",
+    setup: (c) => { schedPage(c); const r = c.sched.create({ name: "seeded", prompt: "x", folder: c.proj, schedule: { kind: "manual" } }); if (!r.ok) throw new Error("seed: " + JSON.stringify(r)); CHECKED.length = 0; },
+    calls: () => [
+      ["cron_create", { cron: "13 11 * * *", prompt: "check the deploy" }, "cron_create: no card, judged by the checker, scheduled", (x, c, o) => [noCard(x)[0] && (o.result.cronAdds || []).length === 1, x ? (x.cards[0] || "no card") + " · " + outOf(x).slice(0, 100) : "not offered"]],
+      ["schedule_wakeup", { delaySeconds: 600, reason: "idle tick", prompt: "/loop check", noop: false }, "schedule_wakeup: no card, judged by the checker", noCard],
+      ["schedule_wakeup", { stop: true }, "schedule_wakeup stop: true: no card, not judged", noCard],
+      ["cron_list", {}, "cron_list: no card, not judged", noCard],
+      ["create_scheduled_task", { taskId: "auto-ask", prompt: "Say hi.", cronExpression: "7 9 * * *" }, "create_scheduled_task: a card in Auto; No → nothing made", (x, c) => [!!x && x.cards.length === 1 && !c.sched.get("auto-ask"), x ? (x.cards[0] || "no card") : "not offered"]],
+      ["update_scheduled_task", { taskId: "seeded", enabled: false }, "update_scheduled_task: a card in Auto; No → unchanged", (x, c) => [!!x && x.cards.length === 1 && c.sched.get("seeded").enabled === true, x ? (x.cards[0] || "no card") : "not offered"]],
+    ],
+    after: () => [
+      ["the checker judged cron_create once", CHECKED.filter((t) => t.includes("cron_create: schedule a prompt")).length === 1, CHECKED.length + " checker calls"],
+      ["the checker judged schedule_wakeup once (not its stop)", CHECKED.filter((t) => t.includes("schedule_wakeup: run this self-paced")).length === 1, ""],
+    ],
   },
   {
     id: "remote-off", what: "remote_trigger (cloud scheduled tasks) and a delete tool: not a local chat's",

@@ -109,7 +109,7 @@ test("crons are in the owner's own time zone", () => {
   assert.equal(cronState({ zone: "Nope/Nope" }).zone, "UTC");
 });
 
-test("jitter as Claude Code's: half the gap, at most 30 minutes; one-shots on :00/:30 up to 90 s early; fixed per job", () => {
+test("jitter as Claude Code's: half the gap, at most 30 minutes; one-shots on :00, :15, :30, :45 up to 5 minutes early (SC7, 2026-12-21); fixed per job", () => {
   for (let i = 0; i < 40; i++) {
     const id = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0");
     const h = jitterMs(id, "7 * * * *", Date.UTC(2026, 10, 23, 11, 7), true);
@@ -119,7 +119,9 @@ test("jitter as Claude Code's: half the gap, at most 30 minutes; one-shots on :0
     const uneven = jitterMs(id, "0,15 * * * *", Date.UTC(2026, 10, 23, 11, 0), true);
     assert.ok(uneven >= 0 && uneven <= 7.5 * MIN);
     const o = jitterMs(id, "0 9 24 11 *", Date.UTC(2026, 10, 24, 9, 0), false);
-    assert.ok(o <= 0 && o >= -90 * S);
+    assert.ok(o <= 0 && o >= -5 * MIN);
+    const q = jitterMs(id, "15 9 24 11 *", Date.UTC(2026, 10, 24, 9, 15), false);
+    assert.ok(q <= 0 && q >= -5 * MIN);
     assert.equal(jitterMs(id, "3 9 24 11 *", Date.UTC(2026, 10, 24, 9, 3), false), 0);
     // Evenly spaced: the same delay every time.
     assert.equal(jitterMs(id, "7 * * * *", Date.UTC(2026, 10, 23, 12, 7), true), h);
@@ -140,7 +142,8 @@ test("schedule_wakeup: required fields, clamps to 60-3600 seconds, output object
   assert.equal(checkWakeup({ delaySeconds: 5, prompt: "p", reason: "r", noop: false }, T0).seconds, 60);
   assert.equal(checkWakeup({ delaySeconds: 99999, prompt: "p", reason: "r", noop: false }, T0).seconds, 3600);
   const st = cronState({});
-  assert.match(cronTool(st, "schedule_wakeup", { delaySeconds: 1200, prompt: "/loop check", reason: "build is long" }, T0), /^Error: noop/);
+  // (A left-out noop no longer refuses the wake-up, SC5 2026-12-21: Claude Code's fix.)
+  assert.match(cronTool(cronState({}), "schedule_wakeup", { delaySeconds: 1200, prompt: "/loop check", reason: "build is long" }, T0), /^Next wake-up in 1200s/);
   const r = cronTool(st, "schedule_wakeup", { delaySeconds: 1200, prompt: "/loop check", reason: "build is long", noop: false }, T0);
   assert.match(r, /^Next wake-up in 1200s/);
   assert.deepEqual(out(r), { scheduledFor: T0 + 1200_000, clampedDelaySeconds: 1200, wasClamped: false });

@@ -1110,7 +1110,9 @@ export function toolRuleName(name) {
   return RULE_NAMES.get(n) || "";
 }
 // (A rule's text naming a whole tool this way: `Name`, `Name()` or `Name(*)`. Connector rules, mcp__…, stay parseRule's.)
-export const ruleToolName = (r) => { const m = /^([A-Za-z][\w-]*)(?:\(\s*\*?\s*\))?$/.exec(String(r ?? "").trim()); return m && !/^mcp__/i.test(m[1]) ? toolRuleName(m[1]) : ""; };
+// (A rule parseRule reads itself, Bash, stays its own: wholeRule applies it. `Tool(*)` is the whole tool, as Claude Code reads
+// it: "`Bash(*)` is equivalent to `Bash`".)
+export const ruleToolName = (r) => { const t = String(r ?? "").trim(), m = /^([A-Za-z][\w-]*)(?:\(\s*\*?\s*\))?$/.exec(t); if (!m || /^mcp__/i.test(m[1])) return ""; const x = parseRule(t); return x && x.spec !== "*" ? "" : toolRuleName(m[1]); };
 /** Such a whole-tool rule's text (Agent, Task, SendMessage, ListAgents, and any other tool Coder has by either name; bare or `(*)`): kept with the parsed rules. */
 export const plainRuleText = (r) => typeof r === "string" && (Object.values(PLAIN_TOOLS).some((f) => f(r)) || !!ruleToolName(r));
 /** A rule of `kind` on all of a tool (Claude Code's name `cc`, or Coder's own when it has none), written `Name` or `Name(*)` by either name, or "". 2026-12-07; every tool 2026-12-21. */

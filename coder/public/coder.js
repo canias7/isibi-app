@@ -13462,7 +13462,61 @@
   function lcTimer() {
     if (LCRON.size && !S.lcT) S.lcT = setInterval(lcTick, 1000);
     if (!LCRON.size && S.lcT) { clearInterval(S.lcT); S.lcT = 0; }
+    lcPersist();
   }
+  // KEPT ACROSS A RESTART OF THE APP (the owner's call O1, 2026-12-21, matching Claude Code's scheduled-tasks docs: on
+  // --resume it "restores tasks scheduled with CronCreate, except expired recurring tasks and one-shot tasks whose time has
+  // passed"; "A restored recurring task doesn't fire for the runs it missed while the session wasn't running. Its next run is
+  // the first one due after you resume, and jitter applies to that run"; a self-paced /loop is not restored: "rerun your
+  // earlier /loop command"). Each chat's cron_create jobs go to the desktop app's own file whenever they change
+  // (desktop/session-crons.js); when the page starts they come back (lcRestore). A /clear still ends the session-only ones
+  // and keeps the durable ones, as before. An app too old to keep them: nothing is kept, as before.
+  const LC_SAVED = new Map();
+  const lcDesk = () => (typeof DESKTOP_LOCAL !== 'undefined' && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.cronsSave === 'function' ? DESKTOP_LOCAL : null);
+  const lcKept = (c) => ({ id: c.id, cron: c.cron, prompt: c.prompt, recurring: c.recurring, durable: c.durable === true, at: c.at, next: c.next, ...(c.recurring ? { expires: c.expires } : {}), ...(c.loop ? { loop: c.loop } : {}), tz: c.tz });
+  function lcPersist() {
+    const d = lcDesk(); if (!d) return;
+    for (const id of new Set([...LCRON.keys(), ...LC_SAVED.keys()])) {
+      const x = LCRON.get(id), jobs = x ? x.crons.map(lcKept) : [], sig = JSON.stringify(jobs);
+      if ((LC_SAVED.get(id) || '[]') === sig) continue;
+      if (jobs.length) LC_SAVED.set(id, sig); else LC_SAVED.delete(id);
+      Promise.resolve().then(() => d.cronsSave({ chat: id, jobs })).catch(() => {});
+    }
+  }
+  // (What the app kept, back in this page: a one-shot whose time passed and a recurring job past its 30 days are dropped;
+  // a recurring job's next run is its first after now, with its jitter, and nothing missed is caught up.)
+  function lcRestore(all, now = Date.now()) {
+    if (!all || typeof all !== 'object') return 0;
+    let n = 0;
+    for (const [id, list] of Object.entries(all)) {
+      if (!Array.isArray(list) || !/^[A-Za-z0-9_-]{1,120}$/.test(id)) continue;
+      const kept = [];
+      for (const raw of list.slice(0, LC_MAX)) {
+        if (!raw || !/^[0-9a-f]{8}$/.test(String(raw.id || '')) || !String(raw.prompt || '').trim()) continue;
+        const recurring = raw.recurring !== false;
+        const c = { id: raw.id, cron: String(raw.cron || '').trim().split(/\s+/).join(' '), prompt: String(raw.prompt).slice(0, 4000), recurring, durable: raw.durable === true, tz: lcZone() || 'UTC', at: Number(raw.at) || now, ...(recurring ? { expires: Math.min(Number(raw.expires) || Infinity, (Number(raw.at) || now) + LC_DAYS_MS) } : {}), ...(raw.loop ? { loop: String(raw.loop).slice(0, 300) } : {}) };
+        if (recurring) {
+          if (!(c.expires > now)) continue;
+          c.next = lcNext(c.cron, now);
+        } else {
+          // (A one-shot keeps its own time; past it, it is gone.)
+          c.next = Number(raw.next);
+          if (!isFinite(c.next) || lcFire(c) <= now) continue;
+        }
+        if (c.next === null || !isFinite(c.next)) continue;
+        c.fire = lcFire(c);
+        kept.push(c);
+      }
+      // (Saved again as it now stands: what was dropped goes from the file, and the new next runs are kept.)
+      LC_SAVED.set(id, '-');
+      if (!kept.length) continue;
+      const x = lcOf(id);
+      for (const c of kept) if (x.crons.length < LC_MAX && !x.crons.some((k) => k.id === c.id)) { x.crons.push(c); n++; }
+    }
+    lcTimer();
+    return n;
+  }
+  { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') Promise.resolve().then(() => d.cronsLoad()).then((all) => lcRestore(all)).catch(() => {}); }
   // (Busy: a turn of that chat is running, starting or ending. The task waits.)
   const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking));
   function lcTick() {
