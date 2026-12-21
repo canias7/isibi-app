@@ -1168,7 +1168,9 @@ log says what was really requested. On the buttons, one scenario also fetches re
   scripted: its list of known failures is now empty; all 94 checks pass on Linux, the 91 of the first pass and three new ones for PDFs and pictures), `coder/test/batch8-1209.test.mjs` (the
   silence words). `web-ai-live.mjs`: the WF2 check now asks for the switch sentence; the WF1 check took only `# Caps` as Markdown,
   but Coder's Markdown (like Claude Code's) writes a heading as `Caps` over `====`, so it now takes either.
-- **Real Mac and Windows (web-dry, free):** RUNS_PLACEHOLDER
+- **Real Mac and Windows (web-dry, free):** Windows run 50907380845 (95 of 97: the two new PDF checks failed there, the fetched
+  PDF's path was written without its drive and the PDF reader, started from another folder, missed it; fixed, then run
+  50909027853: **97 of 97**). Mac run 50907375382: **97 of 97**; two later Mac presses on the last commit (runs 50909032331 and 50912005041) were never picked up by GitHub (no Mac machine free; cancelled after 15 and 20 minutes); the last commit changes only how a path is written on Windows (on a Mac the path was already whole). Linux: 94 of 94 (`npm test`). No paid run.
 
 **The owner's call:**
 - **O3 A PDF or picture's bytes go to the reader as text** (besides being saved and named in the note): the reader gets
@@ -1261,7 +1263,7 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 | 10 | Previews on a multiSelect question | not shown | not shown | pass |
 | 11 | Model-written `answers` | not shown on the card | ignored; the card asked; the owner's pick came back | pass |
 | 12 | Skip (decline) | "did not answer" | `The owner did not answer the questions.` | pass |
-| 13 | Idle auto-continue (60 s) | picks sent, "may be away" | the picks, then `… did not respond to the question card within 1 minute and may be away …` | pass (see O-AY1) |
+| 13 | Idle auto-continue (60 s) | picks sent, "may be away" (terminal); **the desktop app: doesn't apply, the card stays open** | **since 2026-12-21 (O-AY1): no auto-continue.** The setting, the page's timer and the runner's `afk` are gone; an `afk` an old page sends is ignored: the answer is the owner's, no away note | **removed, as Claude Code's desktop app** |
 | 14 | A message typed while the card waits | `The user responded: …` | `The owner responded: Neither, wait for me.` | pass |
 | 15 | Bad answers from the page: option 5, one option twice, Other over 32,768, notes over 8,192, 5 answers | refused (its host limits) | each `400 bad answer`, then the real one taken | pass |
 | 16 | A key-shaped value in a question | (masked in pushes) | `[hidden]` on the card | pass |
@@ -1288,7 +1290,7 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 | 5 | No `status`; line breaks | sent once | one notify step, line breaks made spaces | pass |
 | 6 | A key-shaped value | masked | `Key [hidden] saved` | pass |
 | 7 | Manual | no permission card | none, shown (live Windows) | pass |
-| 8 | `status: "urgent"`; an unknown `title`; `message: 42` | InputValidationError | **sent** (`ok: shown …`) | **AY1** |
+| 8 | `status: "urgent"`; an unknown `title`; `message: 42` | InputValidationError | **fixed 2026-12-21:** `InputValidationError: [ … "invalid_value" … "status" …`; `PushNotification failed due to the following issue:\nAn unexpected parameter \`title\` was provided`; `… The parameter \`message\` type is expected as \`string\` but provided as \`number\``; nothing shown | pass (was **AY1**) |
 
 ### send_user_file (Claude Code: SendUserFile)
 
@@ -1296,24 +1298,30 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 |---|---|---|---|---|
 | 1 | A relative path | sent | `sent: “a.txt” (1 KB) — shown to the owner in the chat from their own computer (nothing was uploaded).`; its full path given to the desktop app (live too) | pass |
 | 2 | `files: []`; a missing file; a folder | refused | `files must name at least one file`; `… there is no file at …`; `… is a folder, not a file` | pass |
-| 3 | `files` as a string; no `status`; `status: "urgent"`; `display: "inline"` | InputValidationError | **sent** | **AY2** |
-| 4 | `display: "render"`; a 500-character caption; a key in the caption | kept | kept; caption cut to 300; `[hidden]` | pass |
+| 3 | `files` as a string; no `status`; `status: "urgent"`; `display: "inline"` | InputValidationError | **fixed 2026-12-21:** `SendUserFile failed due to the following issue:\nThe parameter \`files\` type is expected as \`array\` but provided as \`string\``; the other three zod's `invalid_value` list for `status` / `display` (Claude Code's words when only a value is wrong); nothing sent | pass (was **AY2**) |
+| 4 | `display: "render"`; a long caption; a key in the caption | kept | kept; caption cut to 1,000 (300 before 2026-12-21, O-AY3); `[hidden]` | pass |
 | 5 | A unicode name with spaces, twice in one call | sent | sent once | pass |
 | 6 | A 3-page PDF, `proactive` | sent, a push | 3 pages counted; a notify "Coder sent you “doc.pdf”: the report" | pass |
 | 7 | A 30 MB file | (no limit in the docs) | sent (nothing uploaded) | pass |
-| 8 | 11 files in one call; a 12th later in the turn | (no limit in the docs) | 10 sent, then `at most 10 files in one message` | see O-AY3 |
+| 8 | 11 files in one call; a 12th later in the turn | (no limit in the docs) | 10 sent, then `at most 10 files in one message` | pass (kept, O-AY3) |
 | 9 | `Read(secret/**)` deny rule | refused | `File is in a directory that is denied by your permission settings.` on Linux, Mac and (since the fix) Windows (had been sent) | **AY3 fixed** 2026-12-21 |
 | 10 | Outside the folder in Auto; a link inside leading outside | (auto's classifier) | follows the Permissions row "Reading files outside this chat's folders" in every mode: Always allow sends (Auto's default), Ask shows the card, Never refuses | **O-AY2 done** 2026-12-21 |
 | 11 | Outside the folder in Manual | asked | a card "Send you …"; No → not sent | pass |
 | 12 | `~/.ssh/…` | — | refused by the password and key folders' permission | pass |
 | 13 | What the page may open (`sent-files.js`) | — | a sent picture drawn; a text file a line only; a path not sent, another chat's, a relative one, a 21 MB picture and a link swapped in later all refused | pass |
 
-**Findings (not changed; for the owner):**
+**Findings:**
 
+- **AY1 — fixed 2026-12-21 (askyou-dry: Mac run 50908300528, 83 of 83; Windows run 50908413391, 82 of 83, the one left AY3).** notify now has Claude Code's PushNotification schema as its input check
+  (`coder-inputs.mjs` `checkNotifyInput`: `message` a string, `status` only `proactive` and optional, no other key), refused
+  before any hook in Claude Code's InputValidationError words; an empty message is still "write the message". Was:
 - **AY1 notify takes inputs Claude Code's schema refuses:** a `status` other than `proactive`, an unknown parameter (`title`),
   and a non-string `message` (`42`, sent as "42") are all sent. Claude Code refuses each with InputValidationError. Repro: the
   scenario `notify` (scripted). Cause: notify has no input check in `coder-inputs.mjs` (only ask_user, grep, glob and a few
   others do). Live, Grok never sends such values.
+- **AY2 — fixed 2026-12-21 (askyou-dry: Mac run 50908300528, 83 of 83; Windows run 50908413391, 82 of 83, the one left AY3).** send_user_file now has Claude Code's SendUserFile schema as its input check
+  (`checkSendUserFileInput`: `files` a list of strings, `caption` optional, `status` normal/proactive and required, `display`
+  render/attach and optional, no other key); an empty list is still "files must name at least one file". Was:
 - **AY2 send_user_file takes inputs Claude Code's schema refuses:** `files` as one string (not a list), no `status` (required),
   a `status` other than normal/proactive, a `display` other than render/attach (dropped quietly). Repro: `send-file`. Cause:
   no input check for it either.
@@ -1322,6 +1330,10 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
   Windows): the rule written with `/` is not matched against the Windows spelling of the path.
 
 **The owner's calls:**
+- **O-AY1 — decided 2026-12-21: match Claude Code's desktop app, done.** "Question auto-continue" is gone from Settings (an old
+  saved value is ignored), with the page's idle timer and countdown and the runner's `afk` path and away note: a question card
+  stays open until answered. Settings after the change: `docs/screens/2026-12-21-settings-no-question-auto-continue.png`.
+  Was:
 - **O-AY1 Question auto-continue:** Coder's Settings has "Question auto-continue" (Never by default, 60 s, 5 min, 10 min), as
   Claude Code's terminal. Claude Code's desktop app ignores that setting ("the timeout doesn't apply, so a question from Claude
   stays open"). Coder is a desktop app: keep the setting, or drop it as Claude Code's desktop app does?
@@ -1329,6 +1341,9 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
   read does in Auto (the same question as O1 for grep and glob). Manual asks. **Done 2026-12-21 (the owner's decision):** it
   follows the Permissions row "Reading files outside this chat's folders" in every mode: Always allow sends, Ask shows the
   card (Auto now offers Ask), Never refuses; the password and key folders keep their own refusal. Test: files-fix-1221 O-AY2.
+- **O-AY3 — decided 2026-12-21, done.** Kept: 10 files a turn for send_user_file, notify cut to 200 characters. Raised:
+  send_user_file captions to 1,000 characters (page and runner), and the question card's Other box to 32,768 and its notes
+  box to 8,192 characters, the runner's and Claude Code's host limits (`coder.js` `ASK_BOX_MAX`, `ASK_NOTES_MAX`). Was:
 - **O-AY3 Limits Claude Code doesn't document:** at most 10 files a turn for send_user_file, notify cut to 200 characters,
   captions to 300; the page's Other and notes boxes take 2,000 characters (the runner accepts Claude Code's 32,768 and 8,192).
   Keep as they are?
@@ -1405,7 +1420,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
 | 10 | exit_plan_mode with the plan file | the file's text on the card | the card's plan is the file's text (also after an `edit`); approved: `The owner has approved your plan … Your plan has been saved to: … ## Approved Plan:` | pass |
 | 11 | `allowedPrompts`: not a list; tool not Bash; valid; an unknown key | refused; refused; accepted, ignored; accepted | `InputValidationError … expected as \`array\``; zod's `invalid_value … expected "Bash"`; card shown; card shown | pass |
 | 12 | A `plan` argument while the file exists | the file's text wins | the card and the approval carry the file's text | pass |
-| 13 | exit_plan_mode with no plan written | 2.1.352: no blank plan to approve | **a card with an empty plan; approving it: `The owner has approved exiting plan mode. You can now proceed.`** | **PM1** |
+| 13 | exit_plan_mode with no plan written; with the plan file blank | 2.1.352: no blank plan to approve | **fixed 2026-12-21:** refused, no card: `error: No plan file found at <path>. Please write your plan to this file before calling exit_plan_mode.` (Claude Code's words); written, its card | pass (was **PM1**) |
 | 14 | Approved "Yes, and use Auto" | auto mode, Claude starts | mode event auto (plan); the next write ran with no card; "## Exited Plan Mode" told; the chat renamed "Add a greeting" | pass |
 | 15 | Approved "Yes, and use Manual" (the page: `/mode default`, then the answer) | Manual, each edit asked | no Accept edits step; the next write asked "Do you want to make this edit to …?" | pass |
 | 16 | "No, keep planning" with no note | stays in plan mode | `The owner did not approve this plan: they chose "Keep planning" …`; a project write still blocked | pass |
@@ -1415,17 +1430,24 @@ tools leave no step in the chat's events, so their calls and answers are read fr
 | 20 | `showClearContextOnPlanAccept: true` (`~/.coder/settings.json`) | a first "Yes, clear context and …" with the context used | the card carries `clearSetting: true` and `ctxPct`; approving with clear ends the turn with the plan for a fresh start (`planClear`) | pass |
 | 21 | exit_plan_mode out of plan mode | refused | `error: You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. …` | pass |
 | 22 | Deny rules `ExitPlanMode`, `EnterPlanMode` | the tools left out | neither offered; a call: `Permission to use ExitPlanMode has been denied.` | pass |
-| 23 | Plan mode's note with exit_plan_mode denied | (Coder's own words for a session with no plan file: give the plan in the reply; only the owner ends plan mode) | **with a plan file the note still says "Phase 5: Call exit_plan_mode … your turn should only end with … exit_plan_mode"** | **PM2** |
+| 23 | Plan mode's note with exit_plan_mode denied | (Coder's own words for a session with no plan file: give the plan in the reply; only the owner ends plan mode) | **fixed 2026-12-21:** with a plan file too, the note keeps the plan file's info and ends "Phase 5: Hand Over To The Owner"; the short reminder says "give it in your reply"; exit_plan_mode not named | pass (was **PM2**) |
 | 24 | Plan mode again in the next turn, the file there | "## Re-entering Plan Mode" | told, with the same plan file; it reads back the old plan | pass |
-| 25 | The voice's `approve_plan` for a chat that is not open (`acceptEdits`, no `/mode` first) | (no voice in Claude Code) | the runner goes to Accept edits; the page's poll of the running chat then sets Manual, and the Permissions page's Write row still asks | pass (see O-PM1) |
+| 25 | The voice's `approve_plan` for a chat that is not open, no mode named | (no voice in Claude Code) | **since 2026-12-21 (O-PM1):** the chat's mode before planning (Manual here) given to the runner with `/mode` first, then the approval; no Accept edits step; the next write asks | pass |
 
 **Findings (not changed; for the owner):**
 
+- **PM1 — fixed 2026-12-21 (plan-dry: Mac run 50910631924, 85 of 85; Windows run 50910647683, 75 of 85, the 10 left all PW1).** exit_plan_mode is refused before any hook or card while the plan file is not
+  written or holds only blanks, in Claude Code 2.1.352's words ("No plan file found at <path>. Please write your plan to this
+  file before calling ExitPlanMode.", with Coder's tool name): `coder-plan.mjs` `planFileMissing`, checked in `checkPlanInput`.
+  Was:
 - **PM1 A blank plan is offered for approval.** When Coder calls exit_plan_mode without having written its plan file, the card
   shows an empty plan and "Yes" approves it ("The owner has approved exiting plan mode. You can now proceed."), so Coder leaves
   plan mode and starts work with no plan. Claude Code 2.1.352 fixed exactly this ("asking you to approve a blank plan when
   Claude hadn't saved the plan to its file"). Repro: scenario `pm-manual`, all three machines and live on Windows. Cause:
   coder-agent.mjs keeps 2.0.68's "simplified yes/no dialog when exiting with empty or missing plan".
+- **PM2 — fixed 2026-12-21 (plan-dry: Mac run 50910631924, 85 of 85; Windows run 50910647683, 75 of 85, the 10 left all PW1).** `planModeNote` and `planModeSparse` respect `exitOffered` with a plan file too
+  (Phase 5 "Hand Over To The Owner"); `planKind` has a fourth kind, `file-reply`, so a change to it brings the whole note
+  back. Was:
 - **PM2 With exit_plan_mode denied, plan mode's note still says to call it.** A deny rule (`ExitPlanMode`) leaves the tool
   out, but in a chat with a plan file (every local chat) the note still ends "Phase 5: Call exit_plan_mode … your turn should
   only end with ask_user or exit_plan_mode". Coder's own words for this case ("give your plan … in your reply; only the
@@ -1438,6 +1460,11 @@ tools leave no step in the chat's events, so their calls and answers are read fr
   line 2509, accept the plan file only when its path starts with `/`; a Windows path (`D:\…`) never does.
 
 **The owner's call:**
+- **O-PM1 — decided 2026-12-21 (option C), done.** `approve_plan` has an optional `mode` ("auto" or "manual"), used only when
+  the person named one; left out, the chat goes back to the mode it was in before planning (its switch's mode with Plan off:
+  a scheduled task's, else the folder's, else the start mode), never the voice's New chat picker (`coder.js` `vmPlanYes`).
+  For a chat that is not open the page now gives the runner that mode with `/mode` before the approval, as the open chat's
+  card does, so the runner never sits in Accept edits and the next write in Manual is asked. Was:
 - **O-PM1 The voice approves a plan into the mode picked for new chats.** `approve_plan` has only `accept` and `note`; on Yes
   the page picks Auto or Manual from the voice's New chat picker (`vmOwnPick`), not from the chat's own mode or anything the
   person said. Let the person say "approve with Auto/Manual", use the chat's own mode, or keep it?

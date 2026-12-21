@@ -74,7 +74,7 @@ import { keeperCommand, serversFor, LSP_SERVERS } from "./coder-lsp.mjs";
 // (The chat's task list, Claude Code's TaskCreate, TaskGet, TaskList and TaskUpdate: the owner, 2026-11-14.)
 import { taskStore, todoStore, taskFileFor, taskToolsAvailable } from "./coder-tasks.mjs";
 // (A question card's answer, as the machine takes it: Claude Code's AskUserQuestion; the owner, 2026-11-14.)
-import { questionPicks, AFK_MS } from "./coder-askuser.mjs";
+import { questionPicks } from "./coder-askuser.mjs";
 import { parkRecord, parkAnswer } from "./coder-park.mjs";
 import { contentFrom } from "./coder-elicit.mjs";
 // (The chat's context as pieces, told in the conversation: coder-context.mjs, fix round 4.)
@@ -9115,7 +9115,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (!t || !t.running || t.result || (t.asking !== pid && !(t.askingAll && t.askingAll.has(pid)))) return send(200, { ok: false, why: "That card is no longer waiting for an answer." });
         // (And the plan as the owner edited it on the plan's card, with a Yes: Claude Code's "edit it directly before Claude
         // proceeds"; coder-plan.mjs, the owner, 2026-11-14. At most PLAN_SHOW_MAX characters, as the card shows.)
-        t.answers.set(pid, { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "", ...(picks ? { picks } : {}), ...((choice === "yes" || choice === "always") && ["default", "plan", "auto"].includes(body.schedMode) ? { schedMode: body.schedMode } : {}), ...(typeof body.plan === "string" && (choice === "auto" || choice === "acceptEdits") ? { plan: body.plan.slice(0, 200_000) } : {}), ...(body.clear === true && (choice === "auto" || choice === "acceptEdits") ? { clear: true } : {}), ...(choice === "approved" || choice === "refused" ? { result: body.result.slice(0, 4000) } : {}), ...(content ? { content } : {}), ...(choice === "no" && typeof body.setting === "string" && body.setting.trim() ? { setting: body.setting.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 80) } : {}), ...((choice === "answers" || choice === "skip") && AFK_MS.includes(Number(body.afk)) ? { afk: Number(body.afk) } : {}) });
+        t.answers.set(pid, { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "", ...(picks ? { picks } : {}), ...((choice === "yes" || choice === "always") && ["default", "plan", "auto"].includes(body.schedMode) ? { schedMode: body.schedMode } : {}), ...(typeof body.plan === "string" && (choice === "auto" || choice === "acceptEdits") ? { plan: body.plan.slice(0, 200_000) } : {}), ...(body.clear === true && (choice === "auto" || choice === "acceptEdits") ? { clear: true } : {}), ...(choice === "approved" || choice === "refused" ? { result: body.result.slice(0, 4000) } : {}), ...(content ? { content } : {}), ...(choice === "no" && typeof body.setting === "string" && body.setting.trim() ? { setting: body.setting.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 80) } : {}) });
         return send(200, { ok: true });
       }
       // ITS TAKE-BACK (Claude Code: "click the ✕ on it … If Claude has already read the message, it stays in the conversation").

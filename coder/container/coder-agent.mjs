@@ -62,7 +62,7 @@ import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitO
 import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
 import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
-import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews, AFK_MS, afkNote } from "./coder-askuser.mjs";
+import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews } from "./coder-askuser.mjs";
 import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE, isMarkdownType } from "./coder-webfetch.mjs";
 import { withMcpServer, guardBlock, autoIgnoresAllow, withoutAllow, hookScriptPaths } from "./coder-hooks.mjs";
 // (Claude Code's tool search in Coder's chats, its ToolSearch as tool_search: coder-toolsearch.mjs. 2026-11-14.)
@@ -4015,9 +4015,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     if (a && a.choice === "park") parkNow(pid, "question", "question", shownMode);
     const choice = a && ["answers", "skip", "chat", "stop"].includes(a.choice) ? a.choice : "none";
     const picks = choice === "answers" && Array.isArray(a.picks) ? a.picks : null;
-    const afk = (choice === "answers" || choice === "skip") && a && AFK_MS.includes(Number(a.afk)) ? { afk: Number(a.afk) } : {};
-    emit({ type: "permanswer", pid, choice, ...(picks ? { picks } : {}), ...afk });
-    return { choice, ...(picks ? { picks } : {}), ...afk, ...(choice === "chat" ? { text: String(a.text || ""), qid: String(a.qid || "") } : {}) };
+    emit({ type: "permanswer", pid, choice, ...(picks ? { picks } : {}) });
+    return { choice, ...(picks ? { picks } : {}), ...(choice === "chat" ? { text: String(a.text || ""), qid: String(a.qid || "") } : {}) };
   };
   // (Refused instead of asked: how many in a row; the last call was one. Gloopy's runs.)
   let deniedRow = 0, deniedLast = false;
@@ -8076,7 +8075,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       if (c.name === "exit_plan_mode" && !c.rerun && c.args && typeof c.args === "object" && !Array.isArray(c.args)) {
         const pf = await planNow();
         if (pf) { c.args = planInput(c.args, pf); c.planFile = pf.file; c.planText = pf.text; }
-        const v = checkPlanInput(c.args, { mode: modeNow(), noFile: !pf });
+        const v = checkPlanInput(c.args, { mode: modeNow(), noFile: !pf, ...(pf ? { file: pf.file, text: pf.text } : {}) });
         if (v.error) { reply(v.error + tsHint(c.name, v.error)); continue; }
       }
       // ENTER_PLAN_MODE'S INPUT (Claude Code's EnterPlanMode takes none): refused before any hook, in its words. 2026-11-14.
@@ -9139,12 +9138,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // answers the model wrote itself. What its PostToolUse hooks get: the input the tool ran with, and its result object.)
         let keys = !gl ? answerKeys(c.args) : raw.slice(0, 4).map((q, n) => ({ key: String(q.question ?? ""), text: qs[n].text, labels: qs[n].options.map((o) => o.label), multi: qs[n].multi === true }));
         let shown = !gl ? shownInput(c.args) : null;
-        const answered = (answers, annotations, response = "", afk = 0) => {
+        const answered = (answers, annotations, response = "") => {
           if (!shown) return;
           const notes = annotations && Object.keys(annotations).length ? { annotations } : {};
           c.args = { ...shown, answers, ...notes };
-          // (afkTimeoutMs: set only when the card closed on its own after that much idle time, Claude Code's result field.)
-          toolFacts.set(c.id, { questions: shown.questions, answers, ...(String(response).trim() ? { response } : {}), ...notes, ...(afk ? { afkTimeoutMs: afk } : {}) });
+          // (No afkTimeoutMs: a card never closes on its own since 2026-12-21, O-AY1.)
+          toolFacts.set(c.id, { questions: shown.questions, answers, ...(String(response).trim() ? { response } : {}), ...notes });
         };
         // ANSWERED BY A HOOK (Claude Code: "Returning \"allow\" alone is not sufficient for these tools"; "For AskUserQuestion,
         // echo back the original questions array and add an answers object mapping each question's text to the chosen
@@ -9204,9 +9203,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
             emit({ type: "user", text: a.text.trim(), queued: true, ...(a.qid ? { qid: a.qid } : {}) });
           }
           const said = answeredText(keys, answers, annotations, { response });
-          const afk = a.afk && (a.choice === "answers" || a.choice === "skip") ? a.afk : 0;
-          answered(answers, annotations, response, afk);
-          reply(scrub(afk ? (a.choice === "answers" ? said.text + "\n\n" : "") + afkNote(afk) : said.text), { ownerAnswer: true });
+          answered(answers, annotations, response);
+          reply(scrub(said.text), { ownerAnswer: true });
           continue;
         }
         // THE CARD THAT ENDS THE TURN (as before, on GitHub, for Gloopy, or with no way to ask while working): the answers are
@@ -10425,8 +10423,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // THE PLAN, FOR THE OWNER'S APPROVAL (Claude Code's ExitPlanMode): "Yes, and use auto mode" or "Yes, and accept
         // edits" ends Plan mode and Coder starts in this same turn; "No, keep planning" (with what to change) keeps it on.
         // SINCE 2026-11-14 (the owner: "Do all the talk to you tools execpt for the notify one"; coder-plan.mjs) AS CLAUDE
-        // CODE'S WITH A PLAN FILE: the plan is the file's (its input carries it since its check); a card with none says Coder
-        // wants to exit plan mode (Claude Code's "simplified yes/no dialog when exiting with empty or missing plan"), and one
+        // CODE'S WITH A PLAN FILE: the plan is the file's (its input carries it since its check); a plan file not yet written,
+        // or blank, is refused at that check (Claude Code 2.1.352, coder-plan.mjs planFileMissing; 2026-12-21, PM1), and one
         // past 200,000 characters withholds approval; a plan the owner edited on the card (or a hook changed) is saved to
         // the file; Coder is told Claude Code's answer, with where its plan is kept, and plan mode's end.
         // (The mode may have changed since its check, while its hooks ran: the same refusal.)
@@ -10985,7 +10983,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // and Show in Finder, through the desktop app, which opens only the paths this chat sent (deps.sentFiles tells it).
         const args = c.args || {};
         const list = (Array.isArray(args.files) ? args.files.filter((x) => typeof x === "string" && x.trim()) : typeof args.files === "string" && args.files.trim() ? [args.files] : []).map((x) => x.trim());
-        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 300);
+        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 1000);
         const display = args.display === "render" || args.display === "attach" ? args.display : "";
         emit({ type: "bash", id: c.id, tool: "send_file", verb: "Send", command: plain(list.join(", ")).slice(0, 200) });
         if (!list.length) { const m = "error: files must name at least one file"; emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
@@ -11059,7 +11057,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // caption, and Download (Preview for a picture unless display is "attach"). "proactive" also notifies them.
         const args = c.args || {};
         const list = Array.isArray(args.files) ? args.files.filter((x) => typeof x === "string" && x.trim()) : typeof args.files === "string" && args.files.trim() ? [args.files] : [];
-        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 300);
+        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 1000);
         const display = args.display === "render" || args.display === "attach" ? args.display : "";
         emit({ type: "bash", id: c.id, tool: "files", verb: "Sent you " + (list.length === 1 ? "a file" : list.length + " files"), command: plain(list.join(", ")).slice(0, 200) });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
