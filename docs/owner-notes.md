@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: web_search and web_fetch tested at every setting and limit (you asked to test the Web tools at their full limit and parameters)
+
+- **How:** Coder's real runner in temp folders. The web was played by the test itself: a local stand-in site and gate that
+  every fetch went through, so each limit was reached the same way everywhere (10 MB pages, 150,000-character pages, 2 MB of
+  HTML, 11 redirects, slow and silent sites, 404/429/500, PDFs and pictures, Manual and Auto, allow/ask/deny rules, the
+  search budget). Plus one real page (example.com) fetched straight on Mac and Windows. Once with a scripted model on Linux,
+  a real Mac and a real Windows machine (free; new suites "web-dry" and "web-ai" on the test buttons), then with real Grok
+  and Grok's real web search. Nothing in Coder was changed: this was testing only.
+- **Result:** almost everything matches Claude Code (86 of 91 checks on Linux, 89 of 94 on Mac and Windows). What doesn't,
+  left for you to decide (details in `docs/tool-by-tool.md`, section 8):
+  1. web_fetch: a page whose type is written in capitals (`TEXT/HTML`) isn't turned into text; the raw HTML is read.
+  2. web_fetch: when an `http://` address was switched to https and the site refuses, it doesn't say it switched.
+  3. web_fetch: the "no data" error is missing the second half of Claude Code's wording.
+  4. web_search: a site list written as a full address or `*.site.com` makes Grok's search fail (seen live: "invalid domains").
+  5. web_search: a site listed twice is sent twice (Grok accepts it, so nothing breaks today).
+- **Your call:** a PDF or picture's raw bytes are handed to the page reader as text (it is also saved as a file). Keep, or
+  pull the PDF's text out first? Also: in Auto every fetch and search goes to the safety checker, as in Claude Code; it is
+  about a third of the AI calls in a chat that fetches a lot.
+- **Grok cost:** $3.83 (Windows runs 50898657012 and 50900318232, Mac run 50898660714). Free scripted runs: Windows
+  50897596730, Mac 50901108053.
+
 ## 2026-12-21: grep, glob and notebook_edit tested at every setting and limit (you: "just test them at their full limit and parameters")
 
 - **How:** Coder's real runner in temp folders, every setting of each tool and its limits (5,000 files, 3,000 matches,
