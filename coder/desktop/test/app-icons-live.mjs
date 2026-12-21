@@ -9,7 +9,7 @@
 //   old-seq   the same, one at a time, each path logged before its call
 //   old-sys   app.getFileIcon on every app of this Mac (the + list), 40 at once
 //   new       the fix: computer-apps.js makeAppList's icon() on a Mac (child processes only) for the never-these apps and every
-//             app of this Mac, all at once; each must be a PNG data: URL or "" and the process must live
+//             app of this Mac, all at once; the process must live and every app found here must get a PNG icon
 // The old parts are evidence (their crash is reported, not failed); only "new" decides the result.
 //   node test/app-icons-live.mjs     (from coder/desktop, after npm ci)
 // Out: APPICONS_OUT (default ./appicons-out): log-<part>.txt, results.json, icons/<app>.png (the new way's pictures).
@@ -104,7 +104,7 @@ function runInElectron() {
       const appsMissing = all.map((a) => a.name).filter((n) => !got.find(([m, u]) => m === n && u));
       log("apps of this Mac without an icon: " + (appsMissing.join(", ") || "none"));
       log("DONE made=" + made + " none=" + none + " bad=" + bad + " firstMs=" + firstMs + " againMs=" + againMs + " neverFound=" + foundNever.length + " neverWithoutIcon=" + neverMissing.length + " appsWithoutIcon=" + appsMissing.length + "/" + all.length);
-      app.exit(bad === 0 && made > 0 && neverMissing.length === 0 && againMs < 2000 ? 0 : 1);
+      app.exit(bad === 0 && made > 0 && neverMissing.length === 0 && appsMissing.length === 0 && againMs < 2000 ? 0 : 1);
       return;
     }
     log("took " + (Date.now() - t0) + "ms");

@@ -12,7 +12,7 @@
 //     thread, no JS error to catch). The icon is read in child processes instead, so the worst a bad app can do is give no
 //     icon: the bundle's Info.plist (plutil) names its .icns (CFBundleIconFile, else Resources/AppIcon.icns), and sips turns
 //     it into a 64-pixel PNG; when there is no .icns (the icon lives only in Assets.car, as Calendar's), the system draws it
-//     in an osascript child, else Quick Look (qlmanage) does. Any
+//     in an osascript child and sips makes that a PNG. Any
 //     failure or a step over ICON_MS: no icon (the panel shows the app's first letter).
 //   - Windows: Electron's app.getFileIcon on the shortcut, one at a time.
 // `running()` (optional): the names of the apps with windows open now, to mark them.
@@ -186,8 +186,8 @@ const MAC_ICON_JXA = 'ObjC.import("AppKit"); function run(a) { var i = $.NSWorks
 
 /**
  * A Mac app's icon as a 64-pixel PNG data: URL, made in child processes only (never AppKit in this process): plutil reads the
- * Info.plist, sips turns its .icns into a PNG; with no .icns, the system draws the icon in an osascript child (MAC_ICON_JXA),
- * else qlmanage (Quick Look) does. "" when none works.
+ * Info.plist, sips turns its .icns into a PNG; with no .icns, the system draws the icon in an osascript child (MAC_ICON_JXA)
+ * and sips makes that a PNG. "" when neither works. (Not Quick Look's qlmanage: on GitHub's Mac it never finished.)
  */
 async function macIconURL(appPath, { run = execFile, fsx = fs, tmp = os.tmpdir(), ms = ICON_MS } = {}) {
   const p = String(appPath || "");
@@ -209,11 +209,6 @@ async function macIconURL(appPath, { run = execFile, fsx = fs, tmp = os.tmpdir()
       try { drawn = fsx.statSync(tif).size > 0; } catch { /* nothing drawn */ }
       if (drawn) await runChild("/usr/bin/sips", ["-s", "format", "png", "--resampleHeightWidthMax", String(ICON_PX), tif, "--out", png], { ms, run });
       try { if (fsx.statSync(png).size > 0) made = png; } catch { /* sips made nothing */ }
-    }
-    if (!made) {
-      await runChild("/usr/bin/qlmanage", ["-t", "-s", String(ICON_PX), "-o", dir, p], { ms, run });
-      const ql = path.join(dir, path.posix.basename(p) + ".png");
-      try { if (fsx.statSync(ql).size > 0) made = ql; } catch { /* Quick Look made nothing */ }
     }
     if (!made) return "";
     const buf = fsx.readFileSync(made);

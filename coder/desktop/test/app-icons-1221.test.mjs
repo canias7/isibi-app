@@ -1,6 +1,6 @@
 // THE APPS' ICONS NEVER CRASH THE APP (2026-12-21). The owner's Mac (0.1.84) crashed and restarted again and again on opening
 // Screen control's App access → Full, whose "never these" box asks for the icons of the never-these apps all at once. 0.1.84
-// made each with Electron's app.getFileIcon. Now a Mac makes them in child processes only (plutil, sips, qlmanage), a few at a
+// made each with Electron's app.getFileIcon. Now a Mac makes them in child processes only (plutil, sips, osascript), a few at a
 // time; Windows keeps getFileIcon, one at a time. The real Mac run is test/app-icons-live.mjs (the Mac test button, "icons").
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -63,20 +63,19 @@ test("IC3 the .icns an app names: CFBundleIconFile with or without .icns, else A
   assert.equal(A.macIconFile(bare, plist("Mine")), "");
 });
 
-test("IC4 macIconURL: plutil, then sips into a temp folder (removed after); Quick Look when there is no .icns; anything wrong is no icon", async () => {
+test("IC4 macIconURL: plutil, then sips into a temp folder (removed after); the system draws it (osascript) when there is no .icns; anything wrong is no icon", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ic4-"));
   const app = join(dir, "Keychain Access.app"), res = join(app, "Contents", "Resources");
   mkdirSync(res, { recursive: true }); writeFileSync(join(res, "AppIcon.icns"), "icns");
   const tmp = mkdtempSync(join(tmpdir(), "ic4tmp-"));
   const calls = [];
-  const runner = ({ sips = PNG, ql = PNG, jxa = false, plist = "<key>CFBundleIconFile</key><string>AppIcon</string>", fail = "" } = {}) => (file, args, opts, cb) => {
+  const runner = ({ sips = PNG, jxa = false, plist = "<key>CFBundleIconFile</key><string>AppIcon</string>", fail = "" } = {}) => (file, args, opts, cb) => {
     calls.push([file, args, opts.timeout]);
     setImmediate(() => {
       if (fail && file.endsWith(fail)) return cb(new Error("killed"), Buffer.alloc(0));
       if (file === "/usr/bin/plutil") return cb(null, Buffer.from(plist));
       if (file === "/usr/bin/sips") { const from = args[5]; if (sips || (jxa && /\.tiff$/.test(from))) writeFileSync(args[args.indexOf("--out") + 1], sips || PNG); return cb(null, Buffer.alloc(0)); }
       if (file === "/usr/bin/osascript") { if (jxa) writeFileSync(args[args.length - 1], "TIFF"); return cb(null, Buffer.from("ok")); }
-      if (file === "/usr/bin/qlmanage") { if (ql) writeFileSync(join(args[args.indexOf("-o") + 1], "Keychain Access.app.png"), ql); return cb(null, Buffer.alloc(0)); }
       cb(new Error("unknown"));
     });
   };
@@ -97,14 +96,14 @@ test("IC4 macIconURL: plutil, then sips into a temp folder (removed after); Quic
   assert.deepEqual(calls[2][1].slice(4, 5), [app]);
   assert.match(calls[2][1][5], /icon\.tiff$/);
   assert.match(calls[3][1][5], /icon\.tiff$/);
-  // That draws nothing either: Quick Look.
+  // That draws nothing either: no icon, and no third program (Quick Look's qlmanage never finished on GitHub's Mac).
   calls.length = 0;
-  assert.equal(await A.macIconURL(app, { run: runner({ sips: null }), tmp }), "data:image/png;base64," + PNG.toString("base64"));
-  assert.deepEqual(calls.map((c) => c[0]), ["/usr/bin/plutil", "/usr/bin/sips", "/usr/bin/osascript", "/usr/bin/qlmanage"]);
-  // Both fail, a child is killed, or what comes back isn't a PNG: no icon, nothing left behind.
-  assert.equal(await A.macIconURL(app, { run: runner({ sips: null, ql: null }), tmp }), "");
-  assert.equal(await A.macIconURL(app, { run: runner({ sips: Buffer.from("<svg>"), ql: null }), tmp }), "");
-  assert.equal(await A.macIconURL(app, { run: runner({ fail: "sips", ql: null }), tmp }), "");
+  assert.equal(await A.macIconURL(app, { run: runner({ sips: null }), tmp }), "");
+  assert.deepEqual(calls.map((c) => c[0]), ["/usr/bin/plutil", "/usr/bin/sips", "/usr/bin/osascript"]);
+  // A child is killed, or what comes back isn't a PNG: no icon, nothing left behind.
+  assert.equal(await A.macIconURL(app, { run: runner({ sips: Buffer.from("<svg>") }), tmp }), "");
+  assert.equal(await A.macIconURL(app, { run: runner({ fail: "sips" }), tmp }), "");
+  assert.equal(await A.macIconURL(app, { run: runner({ fail: "osascript", sips: null, jxa: true }), tmp }), "");
   assert.equal(await A.macIconURL(app, { run: () => { throw new Error("spawn failed"); }, tmp }), "");
   assert.deepEqual(readdirSync(tmp), []);
   // Not an app: nothing is run.
