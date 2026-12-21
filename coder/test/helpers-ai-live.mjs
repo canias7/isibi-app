@@ -1,5 +1,5 @@
-// THE HELPER TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the owner, of the tool group "Helpers": agent, workflow,
-// monitor, send_message, list_agents, subagent_handback, "at its full limits and parameters"). Testing only: what differs from
+// THE HELPER TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the owner's tool group "Helpers": agent, workflow,
+// monitor, send_message, list_agents, subagent_handback, each at every parameter and limit). Testing only: what differs from
 // Claude Code (Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback) is recorded as a finding in
 // docs/tool-by-tool.md (section "Helpers"), not fixed here.
 //

@@ -9,6 +9,33 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: the helper tools (agent, workflow, monitor, send_message, list_agents, subagent_handback) tested at every setting and limit
+
+- **How:** Coder's real runner in temp folders, with real helpers, workflow agents and monitors; when a turn left something
+  running, the chat was woken for its news the way the page wakes it. Every setting of starting a helper (each kind,
+  foreground and background, model, effort, name, worktree, nesting, the limit at once, deny rules), messaging and listing
+  helpers, handing back reports in Auto and Manual, monitors (lines as events, deadlines, stop, WebSockets, flooding, a
+  Bash deny rule) and workflows (parallel agents, a schema, errors before a run, the 4,096-item and nesting limits, resume).
+  Once with a scripted model on Linux, a real Mac and a real Windows machine (free), then with real Grok on the Mac and
+  Windows buttons (new suites "helpers-ai" and "helpers-dry"). Nothing in Coder was changed: this was testing only.
+- **Result:** most of it matches Claude Code (76 to 79 of 91 checks per machine). What doesn't, left for you to decide
+  (details in `docs/tool-by-tool.md`, section 15):
+  1. At most 20 helpers run at once; Claude Code now allows 64 (32 on a machine with 4 GB of memory or less).
+  2. That limit, set in a project's settings file, is ignored (it works only from the app's own environment).
+  3. The chat itself is offered the "hand back a report" tool in Auto, which only helpers should have.
+  4. Resuming a workflow can rerun a helper that had already finished, when another helper beside it failed.
+  5. A monitor's time limit over 30 minutes is refused with a message naming 60 minutes.
+  6. A monitor stopped for printing too much doesn't wake the chat to say so.
+  7. A helper or monitor started without a description runs anyway; Claude Code refuses it.
+  8. A fork's row on the page counts the chat's earlier steps as its own.
+  9. Outside a git repository, the worktree refusal comes back dressed as the helper's own report.
+  10. On the Mac, a worktree helper that changed nothing keeps its worktree.
+  11. On Windows, worktree helpers never start: git can't make the worktree.
+- **Your calls:** whether Explore and Plan helpers may still change files through bash (live, one did with a redirect and
+  Auto's checker allowed it; Claude Code's Explore keeps bash too), and which default limit of helpers at once you want.
+- **Cost:** $2.16 of Grok (Mac $1.36, Windows $0.80). On the Mac the cap stopped the run before messaging, hand-back and
+  workflows, so those were tested with the scripted model only.
+
 ## 2026-12-21: grep, glob and notebook_edit: all seven findings fixed, notebook errors in Claude Code's words, Ask for outside reads in Auto
 
 - **Fixed** (the seven from the test below; details in `docs/tool-by-tool.md`, sections 5 to 7):
