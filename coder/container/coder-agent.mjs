@@ -2808,12 +2808,18 @@ export function forkFirstMessage(prompt, notice) {
  * A SUBAGENT'S MACHINE CALLS IN ITS WORKTREE (Claude Code's isolation: "worktree"; 2026-11-23): its commands run there in a
  * subshell, so the chat's own shell stays where it is, and its relative paths are found there.
  */
-export function inFolder(deps, cwd) {
+export function inFolder(deps, cwd0) {
+  // (ON WINDOWS, HLW1 2026-12-21: git names the worktree D:/a/…/proj/.coder/worktrees/x and the chat's folder is D:\a\…\proj:
+  // both are read with forward slashes here, so the worktree is found under the chat's folder and a full path with a drive
+  // letter counts as a full path.)
+  const slashed = (x) => (/^[A-Za-z]:[\\/]/.test(String(x)) ? String(x).replace(/\\/g, "/") : String(x));
+  const cwd = slashed(cwd0);
+  const isAbs = (p) => p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p);
   const q = "'" + String(cwd).replace(/'/g, "'\\''") + "'";
   // (The live test of 2026-11-24: a helper in a worktree wrote /data/work/<chat>/iso.txt, a full path into the chat's own
   // folder, and its worktree was then removed as unchanged. Claude Code points the helper's tools at its worktree: a full path
   // into the chat's checkout outside the worktree is the same file in the worktree, and the worktree is the helper's project.)
-  const top = deps && typeof deps.root === "string" ? deps.root.replace(/\/+$/, "") : "";
+  const top = deps && typeof deps.root === "string" ? slashed(deps.root).replace(/\/+$/, "") : "";
   const inWt = (p) => p === cwd || p.startsWith(cwd + "/");
   const mapped = (p) => (top && cwd.startsWith(top + "/") && (p === top || p.startsWith(top + "/")) && !inWt(p) ? cwd + p.slice(top.length) : p);
   return {
@@ -2822,10 +2828,10 @@ export function inFolder(deps, cwd) {
     mapArgs: (name, args) => {
       if (!FILE_PATH_TOOLS.has(name) || !args || typeof args !== "object" || Array.isArray(args)) return args;
       let out = args;
-      for (const k of TOOL_PATH_KEYS) if (typeof args[k] === "string" && args[k].trim().startsWith("/")) { const v = mapped(args[k].trim()); if (v !== args[k].trim()) out = { ...out, [k]: v }; }
+      for (const k of TOOL_PATH_KEYS) if (typeof args[k] === "string" && isAbs(args[k].trim())) { const v = mapped(slashed(args[k].trim())); if (v !== slashed(args[k].trim())) out = { ...out, [k]: v }; }
       return out;
     },
-    where: (p) => (String(p).startsWith("/") ? mapped(String(p)) : cwd + "/" + p),
+    where: (p) => (isAbs(String(p)) ? mapped(slashed(String(p))) : cwd + "/" + p),
     // (CLAUDE CODE'S ISOLATION CHECKS, worktrees.md "How Claude Code enforces isolation", 2026-11-28: a command, a background one
     // or a monitor's included, that points git at the main checkout, or whose git can't be verified from its text, is refused
     // (coder-worktree.mjs worktreeCommandCheck); one whose worktree is gone fails instead of running in the main checkout.)
@@ -2850,7 +2856,8 @@ export function toolInFolder(o, cwd, mapped) {
   const fix = (req) => {
     if (!req || typeof req !== "object" || !req.args || typeof req.args !== "object") return req;
     const args = { ...req.args };
-    for (const k of TOOL_PATH_KEYS) if (typeof args[k] === "string" && args[k].trim().startsWith("/")) args[k] = mapped(args[k].trim());
+    // (A full path with a drive letter too, read with forward slashes: Windows, HLW1.)
+    for (const k of TOOL_PATH_KEYS) if (typeof args[k] === "string" && /^(\/|[A-Za-z]:[\\/])/.test(args[k].trim())) { const t = args[k].trim(); if (!/^[A-Za-z]:/.test(t)) args[k] = mapped(t); else { const f = t.replace(/\\/g, "/"), v = mapped(f); if (v !== f) args[k] = v; } }
     if (req.tool === "file_check" && args.args && typeof args.args === "object") args.args = fix({ args: args.args }).args;
     return { ...req, args };
   };
