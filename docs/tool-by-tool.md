@@ -1630,7 +1630,8 @@ output: **$2.86** by xAI's own counts (Windows $1.55, Mac $1.31). The scripted r
 50901362436) made no AI call.
 
 **Fixed 2026-12-21** (all eight; Claude Code's docs and changelog read again for each; Linux `npm test`, and GitHub's real Mac
-and Windows with the free suites **sched-dry**, **chats-dry** and **pages-dry**: runs RUNIDS):
+and Windows with the free suites, all checks passing: **sched-dry** 97 of 97 (Mac 50927363510, Windows 50927373906),
+**chats-dry** 108 of 108 (Mac 50927367073, Windows 50927377655), **pages-dry** 209 of 209 (Mac 50927370192, Windows 50927381195)):
 - **SC1, the cause:** a typed rule naming a tool that Coder's rule reader had no rule for (`CronCreate`, `ScheduleWakeup`,
   `ArtifactData`, `read_chat`, `cron_create` …) was dropped when the turn's rules were read, but it still set the Permissions
   page's row aside (a written rule decides for its tool), so the row's Ask went and nothing refused the call. **The fix,
@@ -1952,7 +1953,7 @@ Windows machine (run 50917688818): 104 of 108 checks on each, the 4 left being O
   that two running chats get: the running chats are searched first and the page's list only when none matches. Repro: `rename`.
   **Fixed 2026-12-21:** a name is looked for among all the chats, running or not, so two that share it are refused with their
   refs; only a ref is settled among the running chats alone. (A page that doesn't answer is asked once a turn, not at every call.)
-- **OC5, fixed 2026-12-21 with SC1 (section 11; runs RUNIDS):** **A written deny rule naming read_chat, stop_chat, rename_peer_chat or open_in_split_view doesn't stop them; in Manual it
+- **OC5, fixed 2026-12-21 with SC1 (section 11; chats-dry 108 of 108: Mac 50927367073, Windows 50927377655):** **A written deny rule naming read_chat, stop_chat, rename_peer_chat or open_in_split_view doesn't stop them; in Manual it
   even takes their card away** (each ran with no card). A deny rule on another tool leaves the cards; the Permissions page's
   Never works. The same family as SC1 (section 11: a typed deny rule doesn't stop CronCreate, and removes its card). Repro:
   `perms-deny`, `perms-deny-other`, `perms-never`.
@@ -2153,7 +2154,7 @@ runtime (db, state, sample, downloads from a viewer's browser).
   only, and fixed asking before reading your own artifact or its data. Cause: the Permissions page's default for Pages and
   Page data is Ask, and it covers every action of the tool (see the owner's call below).
   **Fixed 2026-12-21: listing, reading, opening and pinning the owner's own pages, reading comments and reading page data ask nothing. With Pages on Ask, Manual asks before every publish (the row's line is "Publish a page"); Plan asks before the first publish of each page only, as Claude Code does.**
-- **PG9, fixed 2026-12-21 with SC1 (section 11; runs RUNIDS):** **Deny rules `ArtifactData` and `ArtifactComments` are ignored**: page_data read and wrote, page_comments listed
+- **PG9, fixed 2026-12-21 with SC1 (section 11; pages-dry 209 of 209: Mac 50927370192, Windows 50927381195):** **Deny rules `ArtifactData` and `ArtifactComments` are ignored**: page_data read and wrote, page_comments listed
   (scripted on all three machines, live on Windows). A deny rule `Artifact` works, and so does the Permissions page's
   Deny for all three. These two are the names the Permissions page itself maps to Page data and Page comments.
 - **PG10 Auto: only the first change to a public page goes to the safety checker**; later changes in the same chat go
