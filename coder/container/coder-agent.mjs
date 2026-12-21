@@ -60,7 +60,7 @@ import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, schedTask
 // ANOTHER CHAT IN SPLIT VIEW, FROM A LOCAL CHAT (2026-12-15): open_in_split_view, answered by the page (coder-splitview.mjs).
 import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat } from "./coder-splitview.mjs";
 import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
-import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
+import { TASK_TOOLS, isTaskTool, checkTaskInput, sharedTaskList, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
 import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews } from "./coder-askuser.mjs";
 import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE, isMarkdownType } from "./coder-webfetch.mjs";
@@ -3353,21 +3353,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   const searchFresh = !offered && !github && cleared === true && !(Array.isArray(messages) && messages.length > 0) && !takeUp;
   const webBudget = deps.searchBudget && typeof deps.searchBudget.tryConsume === "function" ? deps.searchBudget : searchBudget({ keep: github ? null : deps.searchKeep || null, fresh: searchFresh, max: searchMaxOf(searchLimits && searchLimits.max), refills: searchRefillsOf(searchLimits && searchLimits.refills, searchPerTurn || unattendedRun ? 0 : undefined), now });
   // THE CHAT'S TASK LIST (Claude Code's TaskCreate, TaskGet, TaskList and TaskUpdate; the owner, 2026-11-14: "Do all the talk
-  // to you tools execpt for the notify one"; coder-tasks.mjs): read once a job, when first needed, from the chat's own file
+  // to you tools execpt for the notify one"; coder-tasks.mjs): read at each call from the chat's own file
   // (deps.tasks), and written back after each change, as Claude Code keeps a session's list between turns; a job with no file
   // keeps it for itself. Each change shows in the chat's checklist.
-  let taskState = null;
-  // (PARALLEL UPDATES LOSE NOTHING, batch 7 2026-12-09; the reference fixed task dependencies or metadata lost when several
-  // updates ran at once: two task calls in one round both found the list unread, each read it, and the second read replaced
-  // the list the first had already changed. The list is read once, by one shared promise, and saves go out one after another.)
-  let taskLoading = null, taskSaving = Promise.resolve();
-  const tasksNow = async () => {
-    if (taskState) return taskState;
-    if (!taskLoading) taskLoading = (async () => { let st; try { st = readTasks(deps.tasks && typeof deps.tasks.load === "function" ? await deps.tasks.load() : null); } catch { st = emptyTasks(); } if (!taskState) taskState = st; return taskState; })();
-    return taskLoading;
-  };
-  const saveTasks = () => (taskSaving = taskSaving.then(async () => { try { if (taskState && deps.tasks && typeof deps.tasks.save === "function") await deps.tasks.save(taskState); } catch { /* kept for this job */ } }));
-  const showTasks = () => emit({ type: "todo", items: pageItems(taskState, scrub) });
+  // (ONE LIST FOR THE CHAT AND ITS HELPERS, TL4 2026-12-21: each task call reads the list fresh from its file, one call after
+  // another on a queue shared with the helpers' runs, which get the same deps.tasks; coder-tasks.mjs sharedTaskList. Until then
+  // each run read it once and kept its own copy, so a helper's task was not seen by the chat and was written over.)
+  const taskList = sharedTaskList(deps.tasks || null);
+  const showTasks = (st) => emit({ type: "todo", items: pageItems(st, scrub) });
   // CLAUDE CODE'S TodoWrite IN THEIR PLACE (CLAUDE_CODE_ENABLE_TASKS=0, Coder's CODER_ENABLE_TASKS: `tasksOff`; 2026-11-14): the
   // chat's todo list, read once a job when first needed (deps.todos), written back after each call.
   let todoState = null;
@@ -6463,7 +6456,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // ("edits your working tree during your own turn, so rewinding restores its edits as usual"). The owner, 2026-12-07.
         // The chat's own snapshots are untouched: a helper just never adds one.)
         const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
-        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, skipAsks, skipList: skippedAsks, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, ...helperCheckFor(), tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        // (A FOREGROUND HELPER OF A CHAT WITH THE TASK TOOLS IS NOT OFFERED todo_write, TL5 2026-12-21: Claude Code gives it the
+        // session's four Task tools, and TodoWrite only where the session has it, CLAUDE_CODE_ENABLE_TASKS=0. A background one keeps it.)
+        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs)) || (t.function.name === "todo_write" && subBg === false && !todosOn)))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, skipAsks, skipList: skippedAsks, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, ...helperCheckFor(), tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -7186,7 +7181,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // has task_update and its last 10 steps used neither task_create nor task_update, and no reminder came in them: "The task
     // tools haven't been used recently. …", with the tasks on the list. (After the notes of the modes, as Claude Code's
     // todo_reminders come after its plan_mode and auto_mode. Fix round 3, 2026-11-14.)
-    if (!offered && chatTools.some((t) => t && t.function && t.function.name === "task_update") && taskReminderDue(convo)) convo.push({ role: "user", appNote: true, content: taskReminderNote((await tasksNow()).tasks) });
+    if (!offered && chatTools.some((t) => t && t.function && t.function.name === "task_update") && taskReminderDue(convo)) convo.push({ role: "user", appNote: true, content: taskReminderNote(await taskList.run(async (st) => st.tasks.slice())) });
     // (And its todo_reminder for todo_write, with CLAUDE_CODE_ENABLE_TASKS=0.)
     if (!offered && chatTools.some((t) => t && t.function && t.function.name === "todo_write") && todoReminderDue(convo)) convo.push({ role: "user", appNote: true, content: todoReminderNote(await todosNow()) });
     // (The request's tools: roundTools, above.)
@@ -10540,40 +10535,45 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // tool_response). An input a PreToolUse hook rewrote is checked again, as the call was.
         const v = checkTaskInput(c.name, c.args);
         if (v.error) { reply(v.error); continue; }
-        const a = v.args, st = await tasksNow();
-        if (c.name === "task_create") {
-          const task = createTask(st, a);
-          // TASKCREATED HOOKS (Claude Code's hooks reference: "Runs when a task is being created via the TaskCreate tool"; one
-          // that blocks, by exit code 2 or decision "block", "Rolls back the task creation", and Claude Code "returns your
-          // message to Claude as the tool's error": a failed call, so PostToolUseFailure, not PostToolUse).
-          const o = await runHooks("TaskCreated", "", { task_id: task.id, task_subject: task.subject, task_description: task.description });
-          if (o && o.decision === "block" && o.blocks.length) {
-            deleteTask(st, task.id);
+        const a = v.args;
+        // (true: the call failed as a TaskCreated hook said, and the rest of this step is skipped, as before.)
+        const failed = await taskList.run(async (st, saveTasks) => {
+          if (c.name === "task_create") {
+            const task = createTask(st, a);
+            // TASKCREATED HOOKS (Claude Code's hooks reference: "Runs when a task is being created via the TaskCreate tool"; one
+            // that blocks, by exit code 2 or decision "block", "Rolls back the task creation", and Claude Code "returns your
+            // message to Claude as the tool's error": a failed call, so PostToolUseFailure, not PostToolUse).
+            const o = await runHooks("TaskCreated", "", { task_id: task.id, task_subject: task.subject, task_description: task.description });
+            if (o && o.decision === "block" && o.blocks.length) {
+              deleteTask(st, task.id);
+              await saveTasks();
+              resultsSeen.set(c.id, { type: "result", id: c.id, code: 1 });
+              reply("error: " + o.blocks.join("\n"));
+              return true;
+            }
             await saveTasks();
-            resultsSeen.set(c.id, { type: "result", id: c.id, code: 1 });
-            reply("error: " + o.blocks.join("\n"));
-            continue;
+            showTasks(st);
+            toolFacts.set(c.id, createdFacts(task));
+            reply(createdText(task));
+          } else if (c.name === "task_get") {
+            const t = findTask(st, a.taskId);
+            toolFacts.set(c.id, getFacts(t, st));
+            reply(getText(t, st));
+          } else if (c.name === "task_list") {
+            const tasks = listTasks(st);
+            toolFacts.set(c.id, { tasks });
+            reply(listText(tasks));
+          } else {
+            // TASKCOMPLETED HOOKS (Claude Code: "Runs when a task is being marked as completed"; exit code 2: "the task is not
+            // marked as completed and the stderr message is fed back to the model as feedback", as the call's answer).
+            const r = await updateTask(st, a, { beforeComplete: async (t) => { const o = await runHooks("TaskCompleted", "", { task_id: a.taskId, task_subject: t.subject, task_description: t.description }); return o && o.decision === "block" ? o.blocks : []; } });
+            if (r.changed) { await saveTasks(); showTasks(st); }
+            toolFacts.set(c.id, r.data);
+            reply(updateText(r.data));
           }
-          await saveTasks();
-          showTasks();
-          toolFacts.set(c.id, createdFacts(task));
-          reply(createdText(task));
-        } else if (c.name === "task_get") {
-          const t = findTask(st, a.taskId);
-          toolFacts.set(c.id, getFacts(t));
-          reply(getText(t));
-        } else if (c.name === "task_list") {
-          const tasks = listTasks(st);
-          toolFacts.set(c.id, { tasks });
-          reply(listText(tasks));
-        } else {
-          // TASKCOMPLETED HOOKS (Claude Code: "Runs when a task is being marked as completed"; exit code 2: "the task is not
-          // marked as completed and the stderr message is fed back to the model as feedback", as the call's answer).
-          const r = await updateTask(st, a, { beforeComplete: async (t) => { const o = await runHooks("TaskCompleted", "", { task_id: a.taskId, task_subject: t.subject, task_description: t.description }); return o && o.decision === "block" ? o.blocks : []; } });
-          if (r.changed) { await saveTasks(); showTasks(); }
-          toolFacts.set(c.id, r.data);
-          reply(updateText(r.data));
-        }
+          return false;
+        });
+        if (failed) continue;
       } else if (c.name === "pr_comments") {
         // From GitHub (strangers can write there) nothing is posted as the owner.
         if (github) { reply("error: comments cannot be posted on the owner's behalf in a job started from GitHub; put the findings in your answer instead"); continue; }

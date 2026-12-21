@@ -5784,7 +5784,9 @@
     // it shows at most 5 tasks, its open or shut state is kept when the chat is opened again, and it starts shut when
     // empty). Coder's: its title is a button (and Ctrl+T), at most 5 shown with "+ N more", the state kept per chat.
     // (Plain look, owner-approved 2026-12-11: no box, no checkboxes, no arrow; a 7px dot per item, the header folds it.)
-    const todoItemHTML = (x) => '<div class="cd-todo-i is-' + esc(x.status) + '"><span class="cd-todo-dot"></span><span class="cd-todo-t">' + esc(x.text) + '</span></div>';
+    // (A TASK WAITING ON OTHERS, TL7 2026-12-21: the reference app's task list marks one with open blockers "› blocked by #1";
+    // Coder's machine sends their ids with each such item, `blockedBy`.)
+    const todoItemHTML = (x) => { const b = todoBlockers(x); return '<div class="cd-todo-i is-' + esc(x.status) + (b ? ' is-blocked' : '') + '"><span class="cd-todo-dot"></span><span class="cd-todo-t">' + esc(x.text) + (b ? '<span class="cd-todo-b"> \u203a blocked by ' + esc(b) + '</span>' : '') + '</span></div>'; };
     const todoHTML = (e) => {
       const items = e.items || [];
       if (GLOOPY) return '<div class="cd-todo"><b>Plan</b>' + items.map(todoItemHTML).join('') + '</div>';
@@ -8507,11 +8509,13 @@
   const tokWords = (n) => (Number(n) || 0).toLocaleString('en-US');
   // /todos: THE CHAT'S TASK LIST AS IT IS NOW (batch 8 T3): the latest list Coder wrote, one line each, or that there is none.
   const TODO_MARK = { done: '[x]', in_progress: '[~]', pending: '[ ]' };
+  // (An item's open blockers as the reference app writes them, "#1, #3"; "" for none or a task that is done. TL7, 2026-12-21.)
+  function todoBlockers(x) { const b = x && x.status !== 'done' && Array.isArray(x.blockedBy) ? x.blockedBy.filter((id) => typeof id === 'string' && id) : []; return b.map((id) => '#' + id).join(', '); }
   function todosText(events) {
     const last = (events || []).filter((e) => e && e.type === 'todo').at(-1);
     const items = last && Array.isArray(last.items) ? last.items.filter((x) => x && x.text) : [];
     if (!items.length) return 'No tasks in this chat yet.';
-    return 'Tasks · ' + items.filter((x) => x.status === 'done').length + '/' + items.length + ' done\n' + items.map((x) => (TODO_MARK[x.status] || '[ ]') + ' ' + x.text).join('\n');
+    return 'Tasks · ' + items.filter((x) => x.status === 'done').length + '/' + items.length + ' done\n' + items.map((x) => (TODO_MARK[x.status] || '[ ]') + ' ' + x.text + (todoBlockers(x) ? ' \u203a blocked by ' + todoBlockers(x) : '')).join('\n');
   }
   // (T5: the checklist's open or shut state, kept per chat in this browser; with nothing saved, open when it has tasks and
   // shut when empty. At most TODO_SHOWN tasks: from the one before the first not done, so the work at hand shows.)

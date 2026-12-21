@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: the task list's seven problems fixed (TL1 to TL7), and loops refused (OT1)
+
+- **What changed:** the seven things the task list's test found are fixed, each the way Claude Code does it:
+  1. Linking a task to one that doesn't exist no longer says it was linked.
+  2. Looking at one task no longer lists a blocker that is already done.
+  3. A "task completed" hook now sees the new title when the same step renames the task, so it can keep it open.
+  4. A helper's tasks are no longer lost: the chat and its helpers now share one list, read fresh at every step, so numbers
+     never repeat, nothing is written over, and the helper's tasks show on the page.
+  5. A helper that waits for its answer is no longer given the old todo list tool as well (a helper in the background keeps it).
+  6. The list on the page counts every task ("3/141 done") and no longer stops at 100; it still shows five at a time.
+  7. A task waiting on another now shows it on the page, in light grey after its name: "Add tests › blocked by #2". /todos
+     says the same.
+- **Your call, done:** loops are now refused. A task can't wait on itself, and a link that would close a loop (two tasks
+  waiting on each other, or a longer ring like 2 → 3 → 4 → 2) is refused with a plain reason, for example "Task #2 can't
+  wait on #3: #3 already waits on #2, so neither could start.", and nothing changes. A normal chain still works.
+- **Tested:** the task list's whole test again with a scripted model (no AI call): every check passes on Linux, a real Mac
+  (run 50918252519) and a real Windows machine (run 50918263857). New checks for each fix, and the page checked in a browser.
+- **Screens:** `docs/screens/tasks-1221-blocked.png` (a blocked task), `docs/screens/tasks-1221-141-fixed.png` (141 tasks).
+- **Not yet live:** this needs a deploy before it reaches the app.
+
 ## 2026-12-21: Asking you and Plans: the problems the tests found, fixed; question cards stay open; bigger answer boxes; plan approval by voice
 
 - **notify and send_user_file now check what Coder sends, as Claude Code does** (findings AY1, AY2): a notification with an

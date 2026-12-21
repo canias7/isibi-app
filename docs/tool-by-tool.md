@@ -1631,8 +1631,9 @@ output: **$2.86** by xAI's own counts (Windows $1.55, Mac $1.31). The scripted r
 
 ## 12. The task list: task_create, task_get, task_list, task_update and todo_write (Claude Code: TaskCreate, TaskGet, TaskList, TaskUpdate and TodoWrite)
 
-Tool group 5 of the 2026-12-21 test program: every parameter and limit. **This pass only tested.** Whatever
-differs from Claude Code is listed under "Findings" (IDs TL…) for the owner to decide; nothing in the product was changed.
+Tool group 5 of the 2026-12-21 test program: every parameter and limit. The first pass only tested; whatever differed from
+Claude Code is listed under "Findings" (IDs TL…). **TL1 to TL7 were fixed the same day** (each marked below, with its runs),
+and OT1 done as the owner decided (loops refused).
 
 **Claude Code's docs** (read 2026-12-21, whole pages: the tools reference's table rows and "Task tool availability" with its
 subagents and agent-teams part; interactive mode's "Task list"; env-vars `CLAUDE_CODE_ENABLE_TASKS`, `CLAUDE_CODE_ENABLE_TODO_TOOLS`
@@ -1693,11 +1694,11 @@ next, the page's list from the chat's checklist events, and the list from its fi
 | 10 | addBlockedBy, addBlocks (two) | linked both ways | `Updated task #2 blockedBy`; task_get `Blocks: #2, #3, #4` | pass |
 | 11 | task_list with blockers; after the blocker completes | `[blocked by #1]`; gone | the same | pass |
 | 12 | The same link again | not doubled | not doubled, no field named | pass |
-| 13 | A dependency on task 99 (none) | not reported as added (2.1.335) | **`Updated task #2 blockedBy`** | **TL1** |
-| 14 | task_get after its blocker completed | the completed blocker left out (2.1.332) | **`Blocked by: #1`** | **TL2** |
-| 15 | A task blocking itself; a cycle 1 → 4 → 1 | the docs say nothing | both accepted; #3 shows `[blocked by #3]` until it is completed | owner's call OT1 |
+| 13 | A dependency on task 99 (none) | not reported as added (2.1.335) | was `Updated task #2 blockedBy`; now `Updated task #2` (no field) | **TL1 fixed** |
+| 14 | task_get after its blocker completed | the completed blocker left out (2.1.332) | was `Blocked by: #1`; now left out | **TL2 fixed** |
+| 15 | A task blocking itself; a cycle 1 → 4 → 1 | the docs say nothing | were accepted; now refused, nothing changed: `Task #3 can't wait on itself: it could never start.`, `Task #1 can't wait on #4: #4 already waits on #1, so neither could start.` | **OT1 done** (the owner's call) |
 | 16 | A deleted blocker | taken off the other tasks | taken off | pass |
-| 17 | Blocked tasks on the page's list | "shows as blocked in the task list" | **the page is sent only each task's text and status: nothing marks a blocked task** | **TL7** |
+| 17 | Blocked tasks on the page's list | "shows as blocked in the task list" | was not marked; now each such task is sent its open blockers and shows `› blocked by #1` | **TL7 fixed** |
 | 18 | `title`+`content`; subject only; description only (95 characters); a `task` wrapper | repaired (2.1.169) | each created; the subject cut at the last space before 80 characters | pass |
 | 19 | A `tasks` list | refused with Claude Code's hint | `InputValidationError: task_create creates ONE task per call …` | pass |
 | 20 | An unknown input beside both; an activeForm that is a number | dropped, created | dropped, created | pass |
@@ -1706,51 +1707,70 @@ next, the page's list from the chat's checklist events, and the list from its fi
 | 23 | taskId a number; status `done`; an unknown input; addBlocks as text; metadata as text; task_get with no id; task_list with an input | InputValidationError | each refused in Claude Code's words, no card, no step | pass |
 | 24 | task_get `abc`, `0` | not found | `Task not found` | pass |
 | 25 | 150 creates, 50 in one round, three rounds | each its own id, listed in order | 1 to 150, no id twice; then 10 deletes and 10 completions in one round: 140 left, none back; next id 151 | pass |
-| 26 | The page's list with 141 tasks | no cap (five shown at a time) | **only the first 100 are sent to the page: the header says `3/100 done`, "+ 95 more", tasks past the 100th never show** | **TL6** |
+| 26 | The page's list with 141 tasks | no cap (five shown at a time) | was capped at 100 (`3/100 done`); now all 141 are sent: `3/141 done`, "+ 136 more" | **TL6 fixed** |
 | 27 | A second message (no earlier messages sent); the app restarted | kept | kept; ids go on (#3) | pass |
 | 28 | `CODER_TASK_LIST_ID=team/list one` in two chats | one shared list | shared; file `tasks/team-list-one.json` | pass |
 | 29 | TaskCreated exit 2 | not created, the message as the error | `error: TaskCreated hook feedback: [command hook]: Subjects may not say BLOCKME`; list empty; next id 2 | pass |
 | 30 | TaskCompleted exit 2 | stays open, the message back | `[command hook]: Not done: tests are failing`; still pending | pass |
 | 31 | Hook inputs | `task_id`, `task_subject`, `task_description` (+ `permission_mode` for TaskCompleted) | the same | pass |
-| 32 | Completing and renaming in one update | the hook gets the new subject (2.1.334) | **the hook got the old subject, so it let the task close** | **TL3** |
+| 32 | Completing and renaming in one update | the hook gets the new subject (2.1.334) | was the old subject; now the new one, and the hook keeps the task open | **TL3 fixed** |
 | 33 | The reminder | after 10 steps without the tools, with the list; not again for 10 | after step 10, `#1. [pending] Remind me`; the next after step 20 | pass |
 | 34 | A deny rule on `TaskCreate` | the tool removed | not offered; a call anyway: `Permission to use TaskCreate has been denied.`; task_list still works | pass |
-| 35 | A foreground helper: its tools | the four task tools | offered the four task tools, **and todo_write as well** (a second list of its own that nothing shows) | **TL5** |
-| 36 | A foreground helper: the list | the session's list, shared | the helper sees the chat's task and adds #2, **but the chat had read its list already: its next task_list doesn't show #2, its next task_create is #2 again and writes over the helper's task on disk; the page never shows it** | **TL4** |
+| 35 | A foreground helper: its tools | the four task tools | was the four and todo_write; now the four only | **TL5 fixed** |
+| 36 | A foreground helper: the list | the session's list, shared | was lost (the chat kept its own copy, reused #2 and wrote over it); now one list read fresh at each call: the chat sees #2, its next task is #3, all three on disk and on the page | **TL4 fixed** |
 | 37 | todo_write (`CODER_ENABLE_TASKS=0`, or `CLAUDE_CODE_ENABLE_TASKS=0` in `~/.coder/settings.json`'s env) | TodoWrite in place of the Task tools | todo_write only; task_create `No such tool available` | pass |
 | 38 | todo_write: three items; bad status; empty content or activeForm; no activeForm; an unknown input; todos as text; extra fields in an item | replaced; refused; extra fields dropped | the same; the in-progress item shown by its activeForm | pass |
-| 39 | todo_write: all completed; 150 items; empty | kept as empty; no cap | kept as empty; **150 items: the page gets 100** (TL6); empty kept | pass / **TL6** |
+| 39 | todo_write: all completed; 150 items; empty | kept as empty; no cap | kept as empty; 150 items: the page gets 150 (was 100); empty kept | pass / **TL6 fixed** |
 | 40 | todo_write kept between messages and restarts | kept | kept | pass |
 
-**Findings (not changed; for the owner):**
+**Findings** (all seven fixed on 2026-12-21, and OT1 done. The scripted runs after the fix: 155 checks a machine, one more than before,
+and all pass on Linux, Mac (run 50918252519) and Windows (run 50918263857). Unit tests: `coder/test/tasks-fixes-1221.test.mjs`; the
+page's TL6 and TL7 tests are in `coder/test/batch8-1209.test.mjs`):
 
 - **TL1 task_update says a dependency was added when the other task doesn't exist** (`addBlockedBy: ["99"]` answers
   `Updated task #2 blockedBy`; nothing is linked). Claude Code 2.1.335 fixed this. Repro: the scenario `deps`. Cause:
   `updateTask` in `coder-tasks.mjs` names the field when the id is new to the task, not when a link was made.
+  **Fixed:** the field is named only when a link was made.
 - **TL2 task_get still lists a blocker that is completed** (`Blocked by: #1` after #1 is done; task_list leaves it out).
-  Claude Code 2.1.332 fixed this. Repro: `deps`. Cause: `getText` prints every `blockedBy`, unlike `listTasks`.
+  Claude Code 2.1.332 fixed this. Repro: `deps`. Cause: `getText` prints every `blockedBy`, unlike `listTasks`. **Fixed:** task_get (its answer and its hooks' result
+  object) leaves out completed blockers, as task_list does.
 - **TL3 A TaskCompleted hook is given the old subject and description when the same update changes them**, so a hook that
   checks the subject can let a task close that it should have kept open. Claude Code 2.1.334 fixed this. Repro: `hooks`.
-  Cause: `updateTask` asks the hooks before it applies the update's new fields.
+  Cause: `updateTask` asks the hooks before it applies the update's new fields. **Fixed:** the hooks are given the task with
+  the update's new fields; a hook that blocks still stops the whole update.
 - **TL4 A helper's tasks are lost.** A foreground helper shares the chat's list file and adds its task there, but the chat read
   its list once for that message: afterwards the chat's task_list doesn't show the helper's task, the chat's next task gets the
   same id (#2 twice), and saving it writes over the helper's task on disk. The page never shows the helper's task. Claude Code
   shares one list between a session and its subagents. Repro: `helper`. Cause: `coder-agent.mjs` keeps the list read at the start
-  of each run (`tasksNow`), and a helper's run has its own copy that saves to the same file.
+  of each run (`tasksNow`), and a helper's run has its own copy that saves to the same file. **Fixed:** every task call
+  reads the list fresh from its file, one call after another on a queue the chat and its helpers share (`sharedTaskList` in
+  `coder-tasks.mjs`), as Claude Code reads a session's list from disk at each call. Ids never collide, nothing is written
+  over, and the page's list includes the helper's tasks. Two chats on one named list see each other's tasks too.
 - **TL5 A helper is offered todo_write besides the four task tools.** Its todo_write list is its own and nothing shows it. In
   Claude Code a session with the Task tools gives a foreground subagent the Task tools; TodoWrite is for
   `CLAUDE_CODE_ENABLE_TASKS=0` (and a background subagent keeps TodoWrite). Repro: `helper`. Cause: helpers run with
-  `tasksOff: true` while their tool list still carries the task tools.
+  `tasksOff: true` while their tool list still carries the task tools. **Fixed:** a foreground helper of a chat with the task
+  tools is not offered todo_write; a background helper, and any helper of a chat with todo_write, keep it.
 - **TL6 The page's list stops at 100**: with 141 tasks the header says `3/100 done` and "+ 95 more", and tasks past the 100th
   never show (todo_write the same). Claude Code's list has no cap; its view shows five at a time. Repro: `many`, `todo`. Cause:
   `PAGE_ITEMS_MAX` in `coder-tasks.mjs` caps what is sent to the page. Screens: `docs/screens/tasks-1221-checklist.png` (seven
-  tasks) and `docs/screens/tasks-1221-checklist-141.png` (what 141 tasks look like).
+  tasks) and `docs/screens/tasks-1221-checklist-141.png` (what 141 tasks look like). **Fixed:** every task and every
+  todo_write item is sent; the header counts them all (`3/141 done`) and the page still shows five at a time with "+ N more".
+  Screen after the fix: `docs/screens/tasks-1221-141-fixed.png`.
 - **TL7 The page doesn't mark a blocked task**: the page is sent only each task's text and status, so a task waiting on another
-  looks like any pending one. Claude Code's list shows a task with open blockers as blocked. Repro: `deps`.
+  looks like any pending one. Claude Code's list shows a task with open blockers as blocked. Repro: `deps`. **Fixed:** each
+  task not done with blockers that are not completed is sent their ids, and the page shows it as Claude Code's list does,
+  `Add tests › blocked by #2`, the mark in light grey after the text (floating, no box); `/todos` says the same. The mark
+  goes once the blockers are completed. Screen: `docs/screens/tasks-1221-blocked.png`.
 
 **The owner's call:**
-- **OT1 A task that blocks itself, or two that block each other**, are accepted; such a task shows `[blocked by …]` until it is
-  completed. Claude Code's docs say nothing about either. Keep (as now), or refuse them?
+- **OT1 A task that blocks itself, or two that block each other** were accepted; such a task showed `[blocked by …]` until it
+  was completed. Claude Code's docs say nothing about either. **Decided 2026-12-21: refuse them. Done:** task_update refuses a
+  link that would make a task wait on itself or close a loop of any length (2 → 3 → 2, or 2 → 3 → 4 → 2), with words such as
+  `Task #2 can't wait on #4: #4 already waits on #2 (through #3), so none of them could start.`, and the whole update changes
+  nothing (no hook is asked). A chain that isn't a loop is accepted as before; deleting a task is never refused
+  (`loopProblem` in `coder-tasks.mjs`; tests in `coder/test/tasks-fixes-1221.test.mjs` and the scenario `deps`). task_create
+  takes no blockers, so it has nothing to check.
 
 **Grok used:** 104 model calls (none by the safety checker), 3.50 million input tokens (3.15 million cached) and 29,600 output:
 **$2.44** by xAI's own counts (Mac $1.23, Windows $1.20). An earlier Mac press (50899916522) was cancelled while waiting for a

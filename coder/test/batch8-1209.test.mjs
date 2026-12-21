@@ -427,6 +427,40 @@ test("T5 and T3 on the page: the checklist shows 5 of 7 with '+ 2 more', hides a
   await e2.ctx.close();
 }));
 
+test("TL7 on the page (2026-12-21): a task waiting on others shows '› blocked by #1', floating like the rest of the list; a done one never", skip, () => withBrowser(async (browser) => {
+  const R = runner({ running: true });
+  const items = [{ text: "Set up the database", status: "done" }, { text: "Writing the API", status: "in_progress" }, { text: "Add tests", status: "pending", blockedBy: ["2"] }, { text: "Deploy", status: "pending", blockedBy: ["2", "3"] }, { text: "Write the summary", status: "pending" }];
+  const now = Date.now();
+  const evs = [{ at: now - 3000, type: "user", text: "tasks" }, { at: now - 2000, type: "todo", items }];
+  const { ctx, p, errors } = await site(browser, R.handler, evs, { width: 1400 });
+  await p.mouse.move(900, 600);
+  await p.waitForSelector(".cd-todo .cd-todo-head");
+  assert.deepEqual(await p.locator(".cd-todo-i").allTextContents(), ["Set up the database", "Writing the API", "Add tests \u203a blocked by #2", "Deploy \u203a blocked by #2, #3", "Write the summary"]);
+  assert.equal(await p.locator(".cd-todo-i.is-blocked").count(), 2);
+  const look = await p.$eval(".cd-todo-b", (el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.borderStyle, c.fontWeight]; });
+  assert.deepEqual(look, ["rgba(0, 0, 0, 0)", "none", "400"], "no box, plain weight");
+  await shot(p, "tasks-1221-blocked.png");
+  await p.fill("#cdIn", "/todos"); await p.press("#cdIn", "Enter");
+  await p.waitForSelector("text=[ ] Deploy \u203a blocked by #2, #3");
+  assert.equal(R.calls.filter(([m, pth]) => pth === "/turn").length, 0, "no AI call");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+}));
+
+test("TL6 on the page (2026-12-21): with 141 tasks the header counts all 141 and the rest are '+ N more'", skip, () => withBrowser(async (browser) => {
+  const R = runner({ running: true });
+  const items = Array.from({ length: 141 }, (_, k) => ({ text: "Task " + (k + 1), status: k < 3 ? "done" : k === 3 ? "in_progress" : "pending" }));
+  const now = Date.now();
+  const { ctx, p, errors } = await site(browser, R.handler, [{ at: now - 3000, type: "user", text: "tasks" }, { at: now - 2000, type: "todo", items }], { width: 1400 });
+  await p.mouse.move(900, 600);
+  await p.waitForSelector(".cd-todo .cd-todo-head");
+  assert.match(await p.textContent(".cd-todo-head"), /Tasks · 3\/141 done/);
+  assert.match(await p.textContent(".cd-todo"), /\+ 136 more/);
+  await shot(p, "tasks-1221-141-fixed.png");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+}));
+
 const wfRunning = () => ({ runId: "wf_2", name: "audit-routes", description: "Audit every route", status: "running", at: Date.now() - 60000, phases: [{ title: "Read" }, { title: "Check" }],
   agents: [{ n: 1, label: "Read routes", phase: "Read", status: "done", model: "grok", tokens: 100, ms: 4000 }, { n: 2, label: "Check /api/cart", phase: "Check", status: "running", at: Date.now() - 30000 }, { n: 3, label: "Check /api/checkout", phase: "Check", status: "running", at: Date.now() - 20000 }] });
 
