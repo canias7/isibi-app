@@ -194,8 +194,8 @@ async function macIconURL(appPath, { run = execFile, fsx = fs, tmp = os.tmpdir()
   if (!/\.app$/i.test(p) || !path.posix.isAbsolute(p)) return "";
   let dir = "";
   try {
-    dir = fsx.mkdtempSync(path.join(tmp, "gofarther-icon-"));
-    const png = path.join(dir, "icon.png");
+    dir = fsx.mkdtempSync(path.posix.join(tmp, "gofarther-icon-"));
+    const png = path.posix.join(dir, "icon.png");
     const plist = await runChild("/usr/bin/plutil", ["-convert", "xml1", "-o", "-", path.posix.join(p, "Contents", "Info.plist")], { ms, run });
     const icns = macIconFile(p, plist ? plist.toString("utf8") : "", { fsx });
     if (icns) await runChild("/usr/bin/sips", ["-s", "format", "png", "--resampleHeightWidthMax", String(ICON_PX), icns, "--out", png], { ms, run });

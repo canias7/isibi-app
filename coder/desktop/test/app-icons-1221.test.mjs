@@ -48,7 +48,8 @@ test("IC2 Windows keeps Electron's file icon, one at a time", async () => {
   assert.equal(most, 1);
 });
 
-test("IC3 the .icns an app names: CFBundleIconFile with or without .icns, else AppIcon.icns, else none", () => {
+// (IC3, IC4: a Mac's own paths, so they run where paths are written with /; the Windows build machine has \.)
+test("IC3 the .icns an app names: CFBundleIconFile with or without .icns, else AppIcon.icns, else none", { skip: process.platform === "win32" && "Mac paths" }, () => {
   const dir = mkdtempSync(join(tmpdir(), "ic3-"));
   const app = join(dir, "X.app"), res = join(app, "Contents", "Resources");
   mkdirSync(res, { recursive: true });
@@ -63,7 +64,7 @@ test("IC3 the .icns an app names: CFBundleIconFile with or without .icns, else A
   assert.equal(A.macIconFile(bare, plist("Mine")), "");
 });
 
-test("IC4 macIconURL: plutil, then sips into a temp folder (removed after); the system draws it (osascript) when there is no .icns; anything wrong is no icon", async () => {
+test("IC4 macIconURL: plutil, then sips into a temp folder (removed after); the system draws it (osascript) when there is no .icns; anything wrong is no icon", { skip: process.platform === "win32" && "Mac paths" }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ic4-"));
   const app = join(dir, "Keychain Access.app"), res = join(app, "Contents", "Resources");
   mkdirSync(res, { recursive: true }); writeFileSync(join(res, "AppIcon.icns"), "icns");
