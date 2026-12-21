@@ -503,7 +503,8 @@ let sessionCronStore = null;
 const sessionCrons = () => sessionCronStore || (sessionCronStore = makeSessionCrons({ file: path.join(app.getPath("userData"), "session-crons.json") }));
 ipcMain.handle("local:cronsLoad", allowed(() => sessionCrons().load()));
 ipcMain.handle("local:cronsSave", allowed((o) => sessionCrons().save(String((o && o.chat) || ""), o && Array.isArray(o.jobs) ? o.jobs : [])));
-ipcMain.handle("local:archived", allowed((o) => envList().archived(String((o && o.chat) || ""), !!(o && o.archived))));
+// (And the other chats' tools stop reaching it, or reach it again: local.js archived, OC2 of 2026-12-21.)
+ipcMain.handle("local:archived", allowed((o) => { const chat = String((o && o.chat) || ""), yes = !!(o && o.archived); try { loc().archived(chat, yes); } catch { /* the worktree's part still runs */ } return envList().archived(chat, yes); }));
 // (The worktree a chat is in, if any: the page's remove window says it stays on disk. Read only. 2026-12-05.)
 ipcMain.handle("local:chatWorktree", allowed((chat) => envList().worktreeOf(String(chat || ""))));
 // (Archived chats' worktrees past their 30 days, removed as the app starts.)

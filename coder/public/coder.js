@@ -264,29 +264,13 @@
       S.suggestOff = !!(r.data.prefs && r.data.prefs.suggestOff === true);
       // (The plan card's clear-context choice, the reference app's showClearContextOnPlanAccept: off unless turned on.)
       S.planClearPref = !!(r.data.prefs && r.data.prefs.showClearContextOnPlanAccept === true);
-      // (Question auto-continue, the reference app's askUserQuestionTimeout: "never" waits for an answer.)
-      S.askTimeout = ASK_TIMEOUT_MS[r.data.prefs && r.data.prefs.askTimeout] || 0;
       // (Computer control's setting, kept with the account, handed to the desktop app that enforces it. 2026-12-17.)
       if (r.data.prefs && r.data.prefs.computer && typeof cuPush === 'function') cuPush(r.data.prefs.computer);
     }
   }
-  // QUESTION AUTO-CONTINUE (the reference app's askUserQuestionTimeout, 2026-11-23): an unanswered question card that Coder waits on
-  // closes on its own after this much idle time, sending the options already picked, and Coder is told the owner may be away.
-  // As in the reference app: a countdown for the last 20 seconds, any key (or click) restarts the timer, and it does not count down
-  // while this window has focus. Only question cards time out: permission and plan cards never do.
-  const ASK_TIMEOUT_MS = { never: 0, '60s': 60000, '5m': 300000, '10m': 600000 };
-  const ASK_COUNTDOWN_MS = 20000;
-  /** Where the idle timer of the card `pid` stands: `{ left }` in ms, or null when it does not run. */
-  function askIdle(now, focused) {
-    const ms = S.askTimeout || 0;
-    const x = S.ask && S.events ? S.events[S.ask.at] : null;
-    // (A card whose job paused to wait for it, `parked`, is a background job's card: it never auto-continues, whatever the
-    // setting, and waits until answered, as the reference app's questions in background sessions do. Owner, 2026-12-07.)
-    if (!ms || GLOOPY || !x || (x.pid && S.project && S.project.parked && S.project.parked.pid === x.pid) || x.type !== 'question' || !x.pid || !askWaitsOn(x.pid) || (S.permSent && S.permSent[x.pid]) || (typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) { S.askIdleAt = null; return null; }
-    if (!S.askIdleAt || S.askIdleAt.pid !== x.pid || focused) S.askIdleAt = { pid: x.pid, at: now };
-    return { pid: x.pid, left: Math.max(0, ms - (now - S.askIdleAt.at)), ms };
-  }
-  /** Whether Coder waits on the question card `pid`: its job runs, or paused to wait for it. */
+  // NO QUESTION AUTO-CONTINUE (2026-12-21, tool-by-tool O-AY1): a question card stays open until it is answered, as in the
+  // reference desktop app (its askUserQuestionTimeout doesn't apply there). The setting, the idle timer and its countdown were
+  // taken out; an old saved value is ignored.
   // A CARD'S ANSWER (2026-12-04, the re-test: Stop was pressed while an Allow / Deny card waited; the card kept its buttons and
   // "Waiting for your approval" as soon as the next turn ran, and clicking Allow did nothing). A card waits only in its own
   // turn: one with no answer that a later message of the owner's follows was left behind by a turn that was stopped or whose
@@ -294,41 +278,17 @@
   // saved: ltCloseCards. A helper's card is the helper's own, and may still wait after the turn: not these.)
   const cardLeft = (e) => { if (!e || !e.pid || e.late || e.agent || (S.project && S.project.parked && S.project.parked.pid === e.pid)) return false; const i = S.events.indexOf(e); return i >= 0 && S.events.slice(i + 1).some((x) => x && x.type === 'user'); };
   const cardAns = (e) => (e && e.pid ? S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) || (cardLeft(e) ? { type: 'permanswer', pid: e.pid, choice: 'stop' } : null) : null);
-  const askWaitsOn = (pid) => !!(S.running || (S.project && S.project.parked && S.project.parked.pid === pid));
-  /** The card's "Needs your input" line, or its countdown in the last 20 seconds (kept across redraws). */
-  function askWaitLabel(pid) {
-    const ms = S.askTimeout || 0, a = S.askIdleAt;
-    if (!ms || !a || !pid || a.pid !== pid) return '';
-    const left = Math.max(0, ms - (Date.now() - a.at));
-    return left <= ASK_COUNTDOWN_MS ? 'Continuing without you in ' + Math.ceil(left / 1000) + 's · press any key to wait' : '';
-  }
   // THE QUESTION CARD'S BOXES (owner, 2026-12-11, mockup 41bq): Other's box and the "Add notes" box under the picked option,
   // each with its count; the notes box sits under the first picked option that is not Other.
-  const ASK_BOX_MAX = 2000;
-  const askCnt = (v) => String((v || '').length) + '/' + ASK_BOX_MAX;
+  // (Their sizes, 2026-12-21, O-AY3: Other takes 32,768 characters and the notes 8,192, as the runner and the reference app's
+  // host limits; they were 2,000 each.)
+  const ASK_BOX_MAX = 32768;
+  const ASK_NOTES_MAX = 8192;
+  const askCnt = (v, max = ASK_BOX_MAX) => String((v || '').length) + '/' + max;
   const askNoteAt = (picked) => (picked || []).find((x) => x !== '__other') || null;
-  const askNoteHTML = (q, a, sent) => '<span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" maxlength="' + ASK_BOX_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.notes || '') + '</textarea><span class="cd-ask-cnt">' + askCnt(a.notes) + '</span></span>';
+  const askNoteHTML = (q, a, sent) => '<span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" maxlength="' + ASK_NOTES_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.notes || '') + '</textarea><span class="cd-ask-cnt">' + askCnt(a.notes, ASK_NOTES_MAX) + '</span></span>';
   const ASK_NEEDS = '<span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span>';
-  const askWaitHTML = (pid) => { const c = askWaitLabel(pid); return '<div class="cd-ask-wait' + (c ? ' is-counting' : '') + '">' + (c || ASK_NEEDS) + '</div>'; };
-  function askTick() {
-    if (GLOOPY) return;
-    const t = askIdle(Date.now(), typeof document.hasFocus === 'function' && document.hasFocus() && !document.hidden);
-    const el = (S.root || document).querySelector('.cd-ask.is-live .cd-ask-wait');
-    if (!t) { if (el) el.innerHTML = ASK_NEEDS; return; }
-    if (el) { const c = askWaitLabel(t.pid); if (c) el.textContent = c; else el.innerHTML = ASK_NEEDS; }
-    if (el) el.classList.toggle('is-counting', t.left <= ASK_COUNTDOWN_MS);
-    if (t.left > 0) return;
-    S.askIdleAt = null;
-    const picks = S.ask ? askPicks(S.ask) : [];
-    askAnswer(t.pid, picks.some((p) => p.options.length || p.other || p.notes) ? 'answers' : 'skip', t.ms);
-  }
-  // (Each tab's copy of this code keeps its own timer: Coder's tab and Gloopy's run the same file; Gloopy's never counts.)
-  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    setInterval(askTick, 1000);
-    const restart = () => { if (S.askIdleAt) S.askIdleAt.at = Date.now(); };
-    window.addEventListener('keydown', restart, true);
-    window.addEventListener('pointerdown', restart, true);
-  }
+  const askWaitHTML = () => '<div class="cd-ask-wait">' + ASK_NEEDS + '</div>';
   // (pickV 2: a pick made on this page counts as chosen; one saved before Low became the default does not. The owner,
   // 2026-11-10: "can you do the effort level on low and make sure it's actually on low".)
   function savePick() { call('/settings', { method: 'POST', body: JSON.stringify({ ...S.pick, pickV: 2 }) }); }
@@ -503,7 +463,7 @@
     let b = {}; try { b = init && init.body ? JSON.parse(init.body) : {}; } catch (er) { b = {}; }
     if (!act && method === 'GET') return ok({ project: c.meta, events: c.events, messages: c.messages, queue: [] });
     if (!act && method === 'DELETE') { privForget(id); return ok({}); }
-    if (!act && method === 'POST' && typeof b.title === 'string') { c.meta = { ...c.meta, title: b.title.trim().slice(0, 80), titleCustom: true }; return ok({ project: c.meta }); }
+    if (!act && method === 'POST' && typeof b.title === 'string') { c.meta = { ...c.meta, title: [...b.title.trim()].slice(0, 80).join(''), titleCustom: true }; return ok({ project: c.meta }); }
     if (act === 'local-save' && method === 'POST') return ok({ project: privSave(c, b) });
     if (act === 'archive' && method === 'POST') { privForget(id); return ok({ project: { ...c.meta, archived: Date.now() } }); }
     return Promise.resolve({ status: 409, data: { error: PRIVATE_NOT_HERE, local: true } });
@@ -1188,6 +1148,34 @@
   // (Page types, 2026-11-30: a filter by type, each typed page's type on its row, and "New from template", which starts a page
   // from a type with its sample content.)
   let pagesSortBy = 'updated';
+  /** A page's stored icon word as one of Coder's own icons (the owner's call O-PG2, 2026-12-21); any other word: the page icon. */
+  /** A page's stored icon word as one of Coder's own icons (the owner's call O-PG2, 2026-12-21); any other word: the page icon.
+   * (More line icons and their common synonyms, 2026-12-21: chart, list, bug, calendar, table, image, star, folder, mail, book,
+   * game, map, clock, home, cart, music, heart. A plural or a two-word icon falls back to its singular or its first word.) */
+  const PAGE_ICONS = {
+    chart: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17v-8"/></svg>',
+    list: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+    bug: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="14" rx="5"/><path d="M12 11v10M9.5 7.5L8 4M14.5 7.5L16 4M7 12H3M21 12h-4M7 16.5l-3.5 2M17 16.5l3.5 2"/></svg>',
+    calendar: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+    table: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>',
+    image: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5L5 20"/></svg>',
+    star: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    mail: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
+    book: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg>',
+    game: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3M15 12h.01M18 13.5h.01"/></svg>',
+    map: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    home: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10M10 20v-5h4v5"/></svg>',
+    cart: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11h11l2-8H6.2"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/></svg>',
+    music: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-8-4.6-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.4 12 20 12 20z"/></svg>',
+  };
+  const PAGE_ICON_WORDS = { doc: 'doc', docs: 'doc', document: 'doc', notes: 'doc', note: 'doc', report: 'doc', text: 'doc', article: 'doc', recipe: 'doc', essay: 'doc', writeup: 'doc', readme: 'doc', globe: 'globe', web: 'globe', website: 'globe', site: 'globe', world: 'globe', internet: 'globe', landing: 'globe', check: 'check', done: 'check', code: 'term', terminal: 'term', script: 'term', cli: 'term', shell: 'term', lock: 'lock', security: 'lock', secure: 'lock', password: 'lock', privacy: 'lock', person: 'person', people: 'person', team: 'person', user: 'person', users: 'person', profile: 'person', contact: 'person', resume: 'person', branch: 'branch', git: 'branch', chart: 'chart', charts: 'chart', graph: 'chart', graphs: 'chart', dashboard: 'chart', analytics: 'chart', stats: 'chart', statistics: 'chart', metrics: 'chart', plot: 'chart', sales: 'chart', kpi: 'chart', trend: 'chart', trends: 'chart', list: 'list', lists: 'list', todo: 'list', todos: 'list', checklist: 'list', tasks: 'list', task: 'list', tracker: 'list', bug: 'bug', bugs: 'bug', issue: 'bug', issues: 'bug', error: 'bug', errors: 'bug', debug: 'bug', calendar: 'calendar', schedule: 'calendar', event: 'calendar', events: 'calendar', date: 'calendar', dates: 'calendar', agenda: 'calendar', planner: 'calendar', timeline: 'calendar', table: 'table', tables: 'table', grid: 'table', spreadsheet: 'table', sheet: 'table', data: 'table', database: 'table', csv: 'table', matrix: 'table', image: 'image', images: 'image', photo: 'image', photos: 'image', picture: 'image', pictures: 'image', gallery: 'image', art: 'image', drawing: 'image', design: 'image', star: 'star', stars: 'star', favorite: 'star', favourite: 'star', rating: 'star', ratings: 'star', review: 'star', reviews: 'star', folder: 'folder', folders: 'folder', files: 'folder', file: 'folder', archive: 'folder', directory: 'folder', mail: 'mail', email: 'mail', emails: 'mail', inbox: 'mail', letter: 'mail', message: 'mail', newsletter: 'mail', book: 'book', books: 'book', guide: 'book', manual: 'book', wiki: 'book', handbook: 'book', story: 'book', journal: 'book', diary: 'book', course: 'book', lesson: 'book', learn: 'book', tutorial: 'book', game: 'game', games: 'game', puzzle: 'game', puzzles: 'game', quiz: 'game', play: 'game', arcade: 'game', gamepad: 'game', toy: 'game', map: 'map', maps: 'map', location: 'map', travel: 'map', route: 'map', trip: 'map', directions: 'map', clock: 'clock', time: 'clock', timer: 'clock', countdown: 'clock', stopwatch: 'clock', alarm: 'clock', home: 'home', house: 'home', cart: 'cart', shop: 'cart', shopping: 'cart', store: 'cart', ecommerce: 'cart', checkout: 'cart', music: 'music', song: 'music', songs: 'music', audio: 'music', playlist: 'music', sound: 'music', heart: 'heart', love: 'heart', health: 'heart', fitness: 'heart', wellness: 'heart' };
+  const pageIconKey = (word) => { const w = String(word || '').trim().toLowerCase(); if (!w) return ''; const tries = [w, w.split(/[\s_-]+/)[0], w.split(/[\s_-]+/).pop()]; for (const t of tries) { const k = PAGE_ICON_WORDS[t] || PAGE_ICON_WORDS[t.replace(/e?s$/, '')] || PAGE_ICON_WORDS[t.replace(/s$/, '')]; if (k) return k; } return ''; };
+  const pageIconOf = (word) => { const k = pageIconKey(word); return PAGE_ICONS[k] || ICON[k] || ICON.page; };
+  const pageLooks = (p) => '<span class="cd-pgc-ic" aria-hidden="true">' + pageIconOf(p.icon) + '</span>';
+  const pageDesc = (p) => (typeof p.description === 'string' && p.description.trim() ? '<span class="cd-pgc-desc">' + esc(p.description.trim()) + '</span>' : '');
   async function showPagesList() {
     const body = listPage('pages', 'Pages', 'cd-pages-box');
     let shared = [];
@@ -1198,7 +1186,7 @@
     const prevHtml = (link) => '<div class="cd-pgc-prev" aria-hidden="true"><div class="cd-pgc-ph"></div>' + (pageLinkOk(link) ? '<iframe class="cd-pgc-frame" src="' + esc(link) + '" loading="lazy" tabindex="-1" referrerpolicy="no-referrer" title=""></iframe>' : '') + '</div>';
     const menuHtml = (key, items) => '<button type="button" class="cd-pgc-more" data-pg-more="' + esc(key) + '" aria-label="More actions" aria-haspopup="menu" aria-expanded="' + (menuOpen === key) + '">⋯</button>' +
       '<div class="cd-pgc-menu" role="menu"' + (menuOpen === key ? '' : ' hidden') + '>' + items + '</div>';
-    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url) + '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
+    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url) + '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
       menuHtml('s:' + p.url, '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a>') + '</div></div>').join('') + '</div>' : '';
     let menuOpen = '';
     let all = [], types = [], filter = '', picking = false, pausedAll = false;
@@ -1217,7 +1205,7 @@
         (pausedAll ? '<p class="cd-pg-paused">Replies to comments are paused on every page. They start again after you send your next message.</p>' : '') +
         (picking ? '<div class="cd-pg-templates" role="list" aria-label="Templates">' + types.map((t) => '<button type="button" class="cd-pg-tpl" role="listitem" data-pg-new="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><span>' + esc(t.description) + '</span></button>').join('') + '</div>' : '') +
         (pages.length ? '<div class="cd-pgc-grid">' + pages.map((p) => { const ok = pageLinkOk(p.link); return '<div class="cd-pgc' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"' + (ok ? ' data-pg-win="' + esc(p.link) + '" data-pg-title="' + esc(p.title) + '"' : ' data-pg-open="' + esc(p.id) + '"') + '>' + prevHtml(p.link) +
-          '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" data-tip="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (p.repliesPaused || pausedAll ? ' · Replies paused' : '') + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
+          '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" data-tip="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (p.repliesPaused || pausedAll ? ' · Replies paused' : '') + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
           menuHtml(p.id, (ok ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open in new tab</a>' : '') +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
@@ -2170,7 +2158,7 @@
     let warns = [];
     const save = async (field, value) => {
       const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { [field]: value } }) });
-      if (x.status === 200 && x.data && x.data.prefs) { Object.assign(prefs, x.data.prefs); note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; S.askTimeout = ASK_TIMEOUT_MS[prefs.askTimeout] || 0; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
+      if (x.status === 200 && x.data && x.data.prefs) { Object.assign(prefs, x.data.prefs); note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
       else { err = (x.data && x.data.error) || 'Not saved. Try again.'; note = ''; }
       paint();
     };
@@ -2301,8 +2289,6 @@
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
           '<select id="cdSetPagesWrite" aria-label="Pages can change things in your connected apps">' + [['marked', 'Only marked pages (default)'], ['any', 'Any page']].map(([v, l]) => opt(v, l, (prefs.pagesWriteApps || 'marked') === v)).join('') + '</select></label>' +
-        '<label class="cd-set-row"><span><b>Question auto-continue</b><br>An unanswered question card goes on with what you picked after this long away.</span>' +
-          '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
         // SKILL DESCRIPTION LENGTH (2026-12-09; the reference app's skillListingMaxDescChars, default 1536). A settings.json in
         // ~/.coder or the project that sets it counts over this.
         '<label class="cd-set-row"><span><b>Skill description length</b><br>How many characters of each skill\u2019s description Coder sees in its list of skills. A settings.json in ~/.coder or the project that sets it counts over this.</span>' +
@@ -2362,7 +2348,6 @@
       $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
-      $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
       $('cdSetKeep').onchange = async (e) => { const v = e.currentTarget.value; await save('keepChats', v === 'forever' ? 'forever' : Number(v)); S.keepChats = prefs.keepChats; refreshProjects(); };
       $('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
@@ -5822,7 +5807,9 @@
     // it shows at most 5 tasks, its open or shut state is kept when the chat is opened again, and it starts shut when
     // empty). Coder's: its title is a button (and Ctrl+T), at most 5 shown with "+ N more", the state kept per chat.
     // (Plain look, owner-approved 2026-12-11: no box, no checkboxes, no arrow; a 7px dot per item, the header folds it.)
-    const todoItemHTML = (x) => '<div class="cd-todo-i is-' + esc(x.status) + '"><span class="cd-todo-dot"></span><span class="cd-todo-t">' + esc(x.text) + '</span></div>';
+    // (A TASK WAITING ON OTHERS, TL7 2026-12-21: the reference app's task list marks one with open blockers "› blocked by #1";
+    // Coder's machine sends their ids with each such item, `blockedBy`.)
+    const todoItemHTML = (x) => { const b = todoBlockers(x); return '<div class="cd-todo-i is-' + esc(x.status) + (b ? ' is-blocked' : '') + '"><span class="cd-todo-dot"></span><span class="cd-todo-t">' + esc(x.text) + (b ? '<span class="cd-todo-b"> \u203a blocked by ' + esc(b) + '</span>' : '') + '</span></div>'; };
     const todoHTML = (e) => {
       const items = e.items || [];
       if (GLOOPY) return '<div class="cd-todo"><b>Plan</b>' + items.map(todoItemHTML).join('') + '</div>';
@@ -6229,7 +6216,7 @@
         const viewable = /^(pdf|png|jpe?g|gif|webp)$/i.test(ext);
         // (Coder's SendUserFile, batch 8: "attach" is a download card only; in a Coder chat a picture only, as data: addresses.)
         const preview = viewable && e.display !== 'attach' && (GLOOPY || !/^pdf$/i.test(ext));
-        out.push('<div class="cd-filecard"><span class="cd-filecard-icon">' + ICON.doc + (ext ? '<b>' + esc(ext.toUpperCase()) + '</b>' : '') + '</span><span class="cd-filecard-t"><b>' + esc(e.name || 'File') + '</b><small>' + esc(sizeWords(Number(e.size) || 0)) + (e.caption ? ' · ' + esc(String(e.caption).slice(0, 300)) : '') + '</small></span>' + (preview ? '<button type="button" class="cd-card-no cd-filecard-view" data-file-view="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Preview</button>' : '') + '<button type="button" class="cd-card-yes cd-filecard-get" data-file-get="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Download</button></div>' + fileInline(e, preview, ext));
+        out.push('<div class="cd-filecard"><span class="cd-filecard-icon">' + ICON.doc + (ext ? '<b>' + esc(ext.toUpperCase()) + '</b>' : '') + '</span><span class="cd-filecard-t"><b>' + esc(e.name || 'File') + '</b><small>' + esc(sizeWords(Number(e.size) || 0)) + (e.caption ? ' · ' + esc(String(e.caption).slice(0, 1000)) : '') + '</small></span>' + (preview ? '<button type="button" class="cd-card-no cd-filecard-view" data-file-view="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Preview</button>' : '') + '<button type="button" class="cd-card-yes cd-filecard-get" data-file-get="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Download</button></div>' + fileInline(e, preview, ext));
       }
       else if (e.type === 'sent_files') {
         // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17): under the steps line, floating, no card.
@@ -6823,7 +6810,7 @@
       const size = (Number(f.pages) > 0 ? f.pages + (Number(f.pages) === 1 ? ' page' : ' pages') + ' · ' : '') + sizeWords(Number(f.size) || 0);
       return row(n, size, '<button type="button" class="cd-sentf-btn" data-sent-open="' + esc(f.path) + '">Open</button><button type="button" class="cd-sentf-btn" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button>');
     };
-    return '<div class="cd-sentf">' + (e.caption ? '<p class="cd-sentf-cap">' + esc(String(e.caption).slice(0, 300)) + '</p>' : '') + files.map(one).join('') + (!here ? '<p class="cd-sentf-away">Open it on your computer</p>' : '') + '</div>';
+    return '<div class="cd-sentf">' + (e.caption ? '<p class="cd-sentf-cap">' + esc(String(e.caption).slice(0, 1000)) + '</p>' : '') + files.map(one).join('') + (!here ? '<p class="cd-sentf-away">Open it on your computer</p>' : '') + '</div>';
   }
   function sentLightboxHTML() {
     const v = S.sentView;
@@ -7638,7 +7625,8 @@
   }
   async function saveChatTitle(id, v, o = {}) {
     const x = (S.projects || []).find((q) => q.id === id); if (!x) return;
-    const t = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    // (80 characters, not UTF-16 units: an emoji is one. OC7 of 2026-12-21.)
+    const t = [...String(v || '').replace(/\s+/g, ' ').trim()].slice(0, 80).join('');
     if (!t || (t === (x.title || '') && !o.now)) return;
     // (A NAME ANOTHER CHAT GAVE IT, rename_peer_chat (helper bugs 1217): on this page at once, so the sidebar, split view's list
     // and the title the chat's next turn sends all have it before the save comes back.)
@@ -8545,11 +8533,13 @@
   const tokWords = (n) => (Number(n) || 0).toLocaleString('en-US');
   // /todos: THE CHAT'S TASK LIST AS IT IS NOW (batch 8 T3): the latest list Coder wrote, one line each, or that there is none.
   const TODO_MARK = { done: '[x]', in_progress: '[~]', pending: '[ ]' };
+  // (An item's open blockers as the reference app writes them, "#1, #3"; "" for none or a task that is done. TL7, 2026-12-21.)
+  function todoBlockers(x) { const b = x && x.status !== 'done' && Array.isArray(x.blockedBy) ? x.blockedBy.filter((id) => typeof id === 'string' && id) : []; return b.map((id) => '#' + id).join(', '); }
   function todosText(events) {
     const last = (events || []).filter((e) => e && e.type === 'todo').at(-1);
     const items = last && Array.isArray(last.items) ? last.items.filter((x) => x && x.text) : [];
     if (!items.length) return 'No tasks in this chat yet.';
-    return 'Tasks · ' + items.filter((x) => x.status === 'done').length + '/' + items.length + ' done\n' + items.map((x) => (TODO_MARK[x.status] || '[ ]') + ' ' + x.text).join('\n');
+    return 'Tasks · ' + items.filter((x) => x.status === 'done').length + '/' + items.length + ' done\n' + items.map((x) => (TODO_MARK[x.status] || '[ ]') + ' ' + x.text + (todoBlockers(x) ? ' \u203a blocked by ' + todoBlockers(x) : '')).join('\n');
   }
   // (T5: the checklist's open or shut state, kept per chat in this browser; with nothing saved, open when it has tasks and
   // shut when empty. At most TODO_SHOWN tasks: from the one before the first not done, so the work at hand shows.)
@@ -11281,14 +11271,14 @@
     wrap.onclick = (e) => { if (e.target === wrap || (e.target.closest && e.target.closest('[data-close]'))) close(); };
     const x = box.querySelector('[data-close]'); if (x) x.focus();
   }
-  async function askAnswer(pid, choice, afk = 0) {
+  async function askAnswer(pid, choice) {
     if (!S.project || !S.ask || (S.permSent && S.permSent[pid])) return;
     const answers = choice === 'answers' ? askPicks(S.ask) : null;
     if (answers && !answers.some((p) => p.options.length || p.other || p.notes)) return;
     S.permSent = { ...(S.permSent || {}), [pid]: choice };
     S.permErr = null;
     draw();
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, ...(answers ? { answers } : {}), ...(afk ? { afk } : {}) }) });
+    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, ...(answers ? { answers } : {}) }) });
     if (r.status !== 200) { delete S.permSent[pid]; S.permErr = { pid, text: (r.data && r.data.error) || 'Your answer could not be sent. Try again.' }; }
     if (followTakenUp(r)) return;
     draw();
@@ -12815,7 +12805,8 @@
     const a = await authPair();
     if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await DESKTOP_LOCAL.signin(a).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); if (S.local && S.local.info) S.local.info.signedIn = true; }
     const how = S.localStartHow && S.localStartHow.chat === p.id ? S.localStartHow : null;
-    const st = await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a, ...(how ? { env: how.env, worktree: how.worktree } : {}) });
+    // (`archived`: a chat opened from the Archived list stays out of the other chats' reach: OC2 of 2026-12-21, desktop/local.js.)
+    const st = await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a, archived: !!p.archived, ...(how ? { env: how.env, worktree: how.worktree } : {}) });
     if (how) S.localStartHow = null;
     if (st && st.worktree && st.worktree.path) { S.localWt = { ...(S.localWt || {}), [p.id]: st.worktree }; draw(); }
     if (!(st && st.again)) peerMetaGive(p, S.project && S.project.id === p.id ? S.localMsgs : null);
@@ -14392,7 +14383,7 @@
       if (!p || p.where !== 'local' || !localHere(p) || ltOn(id) || LT.has(id)) return false;
       const a = await authPair();
       // (A scheduled task with its Worktree switch on: the run's chat starts in its own worktree. 2026-12-15.)
-      await DESKTOP_LOCAL.start({ chat: id, folder: p.folder, ...a, ...(o.worktree === true ? { worktree: true } : {}) });
+      await DESKTOP_LOCAL.start({ chat: id, folder: p.folder, ...a, archived: !!p.archived, ...(o.worktree === true ? { worktree: true } : {}) });
       // (No setup, no turn: localSetup. The caller keeps what it wanted to send. 2026-12-13.)
       const setup = await localSetup(id, '');
       if (!setup || setup.status !== 200 || !setup.data) return false;
@@ -15029,6 +15020,16 @@
     // (WHAT CODER IS DOING NOW, first: the voice answers "what's it doing?" from it at once. vmNow.)
     return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
   }
+  // A PLAN APPROVED BY VOICE (2026-12-21, tool-by-tool O-PM1, option C): into the mode the person named ("approve in Auto":
+  // approve_plan's `mode`, "auto" or "manual"); with none named, back to the mode the chat was in before planning (the one its
+  // switch goes back to with Plan off: a scheduled task's mode, else the folder's, else the start mode), never the voice's New
+  // chat picker. Answered as the plan card's "Yes, and use Auto" ('auto') or "Yes, and use Manual" ('acceptEdits').
+  function vmPlanYes(id, said) {
+    const p = vmChats().find((x) => x.id === id) || (S.project && S.project.id === id ? S.project : null) || { id };
+    const before = schedModeOf(p) || folderMode(p) || localStartMode();
+    const m = said === 'auto' || said === 'manual' ? said : before === 'auto' ? 'auto' : 'manual';
+    return m === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits';
+  }
   async function vmAnswer(id, choice, wantPlan, comment, pid) {
     const v = vmEvents(id), open = v.open;
     const cards = vmWaiting(v).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
@@ -15054,8 +15055,21 @@
     }
     // (On the open chat: the chat card's own answer, with the words as its "No, and tell Coder what to do differently".)
     if (open) { S.permNotes = { ...(S.permNotes || {}), [c.pid]: comment || '' }; await answerPerm(c.pid, choice); return { ok: true, answered: c.kind }; }
+    // (A PLAN APPROVED IN A CHAT THAT IS NOT OPEN, 2026-12-21, O-PM1: as the open chat's card does it, answerPerm: the runner is
+    // given the chat's mode first, then the approval, so the job never sits in Accept edits, a mode the switch doesn't have, and
+    // the next write in Manual is asked. Plan's flag for the chat is cleared and the folder keeps the mode.)
+    let plannedOff = null;
+    if (c.kind === 'plan' && (choice === 'auto' || choice === 'acceptEdits')) {
+      const p = vmChats().find((x) => x.id === id) || { id };
+      const want = choice === 'auto' && !S.autoOff ? 'auto' : schedModeOf(p) || 'default';
+      plannedOff = { kept: chatPlanKept(p) };
+      keepChatPlan(id, false);
+      if (p.folder) devSet(folderModeKey(p), want === 'auto' ? 'auto' : 'default');
+      if (want !== choice) await ltCall(id, 'POST', '/mode', { mode: want }).catch(() => null);
+    }
     const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
-    return r && r.status === 200 ? { ok: true, answered: c.kind } : { error: 'The answer could not be sent.' };
+    if (plannedOff && !(r && r.status === 200)) keepChatPlan(id, plannedOff.kept);
+    return r && r.status === 200 ? { ok: true, answered: c.kind, ...(plannedOff ? { mode: choice === 'auto' ? 'Auto' : 'Manual' } : {}) } : { error: 'The answer could not be sent.' };
   }
   async function vmDo(c) {
     const a = (c && c.args) || {};
@@ -15103,13 +15117,13 @@
       // as the chat card's "No, and tell Coder what to do differently" does; accept or reject a plan. No "always" by voice.)
       const ch = String(a.choice || '');
       const pid = String(a.pid || '');
-      if (ch === 'accept' || ch === 'reject') return vmAnswer(id, ch === 'accept' ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, '', pid);
+      if (ch === 'accept' || ch === 'reject') return vmAnswer(id, ch === 'accept' ? vmPlanYes(id, a.mode) : 'no', true, '', pid);
       const words = ch === 'deny_with_instruction' ? String(a.instruction || '').trim().slice(0, 2000) : '';
       if (ch === 'deny_with_instruction' && !words) return { error: 'Say what Coder should do instead.' };
       if (ch !== 'allow_once' && ch !== 'deny' && ch !== 'deny_with_instruction') return { error: 'The answer is allow_once, deny or deny_with_instruction.' };
       return vmAnswer(id, ch === 'allow_once' ? 'yes' : 'no', false, words, pid);
     }
-    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000), String(a.pid || ''));
+    if (op === 'plan') return vmAnswer(id, a.accept === true ? vmPlanYes(id, a.mode) : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000), String(a.pid || ''));
     // (THE CHAT THE VOICE WORKS IN, ON SCREEN, owner-approved 2026-12-20: the app asks when the voice starts a chat or "Talking in"
     // changes, so Coder's window follows it. Only the page changes chat: the window is not brought up, so a minimized Coder stays
     // minimized. main.js voiceFollow.)
@@ -17481,7 +17495,7 @@
     const askSend = () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'answers'); return; } const t = askReply(S.ask); if (!t) return; S.ask = null; send(t); };
     const askCount = () => { const c = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-count'); if (c && S.ask) c.textContent = askCountText(S.ask); };
     // (The boxes grow with their words, as the No field's does (tellFit), with the count top-right, red at the limit.)
-    const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); if (c) { c.textContent = askCnt(el.value); c.classList.toggle('is-full', el.value.length >= ASK_BOX_MAX); } };
+    const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); const max = el.classList.contains('cd-ask-note') ? ASK_NOTES_MAX : ASK_BOX_MAX; if (c) { c.textContent = askCnt(el.value, max); c.classList.toggle('is-full', el.value.length >= max); } };
     root.querySelectorAll('.cd-ask.is-live .cd-ask-in, .cd-ask.is-live .cd-ask-note').forEach(askBoxCount);
     const askOf = (el) => { const one = el.closest('.cd-ask-one'); return S.ask && one ? S.ask.answers[Number(one.dataset.q)] : null; };
     on('.cd-ask.is-live input[type="radio"], .cd-ask.is-live input[type="checkbox"]', 'change', (e) => {
@@ -18628,13 +18642,17 @@
     let w = 0; try { w = PANE ? window.parent.innerWidth : window.innerWidth; } catch (e) { w = 0; }
     return w >= SPLIT_MIN_W ? '' : 'narrow';
   }
-  const splitAskChats = (self) => (S.projects || []).filter((x) => x && x.id && x.id !== self && x.where === 'local' && !x.archived && localHere(x)).slice(0, 200)
-    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 120), ...(x.from ? { from: String(x.from) } : {}) }));
+  // (Never a private chat: the other chats can't see one, OC1 of 2026-12-21. Titles whole, 240 UTF-16 units: OC3 and OC7.)
+  const splitAskChats = (self) => (S.projects || []).filter((x) => x && x.id && x.id !== self && x.where === 'local' && !x.archived && !isPrivateId(x.id) && localHere(x)).slice(0, 200)
+    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 240), ...(x.from ? { from: String(x.from) } : {}), ...(x.mode ? { mode: String(x.mode).slice(0, 40) } : {}) }));
+  // (`mode`: each chat's record's mode, so the runner can ask before opening a chat its record says is in the reference app's
+  // bypass mode from a chat in Auto: O4 of 2026-12-21 (coder-splitview.mjs splitBypassAsks keeps only that one). This page
+  // offers no such mode itself.)
   function splitAskOpen(asker, id) {
     const p = (S.projects || []).find((x) => x && x.id === id);
-    if (!p || p.archived || !localHere(p)) return { ok: false, why: 'gone' };
+    if (!p || p.archived || isPrivateId(p.id) || !localHere(p)) return { ok: false, why: 'gone' };
     if (id === asker) return { ok: false, why: 'self' };
-    const title = String(p.title || p.name || '').slice(0, 120);
+    const title = String(p.title || p.name || '').slice(0, 240);
     if (PANE) {
       // (This chat is the second pane's: the other chat opens in the window's own pane, beside it.)
       try { const v = window.parent.CoderView; if (!v || !v.split || !v.split.on()) return { ok: false, why: 'noapp' }; v.split.focus('left'); v.split.open(id); return { ok: true, title }; } catch (e) { return { ok: false, why: 'noapp' }; }
@@ -18665,10 +18683,12 @@
   // background (localWake) and is saved. Only the same person's local chats on this computer. Answered through the runner's
   // /answer, choice "chatpeer". Each question once, and only while new.
   const CHAT_PEER_ASKED = new Set();
-  const chatPeerList = (self) => (S.projects || []).filter((x) => x && x.id && x.id !== self && x.where === 'local' && !x.archived && localHere(x)).slice(0, 200)
-    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 120), where: String(x.folder || '').split(/[\\/]/).filter(Boolean).pop() || '' }));
+  // (A PRIVATE CHAT IS NEVER ONE OF THEM, OC1 of 2026-12-21: it was listed, and read from this page's memory (privCall), its
+  // conversation shown to the other chat. Titles whole, 240 UTF-16 units: OC3 and OC7.)
+  const chatPeerList = (self) => (S.projects || []).filter((x) => x && x.id && x.id !== self && x.where === 'local' && !x.archived && !isPrivateId(x.id) && localHere(x)).slice(0, 200)
+    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 240), where: String(x.folder || '').split(/[\\/]/).filter(Boolean).pop() || '' }));
   async function chatPeerOne(self, id) {
-    if (!id || id === self) return null;
+    if (!id || id === self || isPrivateId(id)) return null;
     const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null);
     const p = g && g.status === 200 && g.data ? g.data.project : null;
     if (!p || p.id !== id || p.where !== 'local' || p.archived || !localHere(p)) return null;
@@ -18681,12 +18701,12 @@
     if (e.op !== 'read' && e.op !== 'start') return null;
     const one = await chatPeerOne(run.id, id);
     if (!one) return { ok: false, why: 'that chat is not one of your chats on this computer' };
-    if (e.op === 'read') return { ok: true, title: String(one.p.title || '').slice(0, 120), messages: peerMetaMsgs(one.msgs) };
+    if (e.op === 'read') return { ok: true, title: String(one.p.title || '').slice(0, 240), messages: peerMetaMsgs(one.msgs) };
     try {
       await DESKTOP_LOCAL.start({ chat: id, folder: one.p.folder, ...(await authPair()) });
     } catch (er) { return { ok: false, why: ipcWhy(er).slice(0, 300) }; }
     peerMetaGive(one.p, one.msgs);
-    return { ok: true, title: String(one.p.title || '').slice(0, 120) };
+    return { ok: true, title: String(one.p.title || '').slice(0, 240) };
   }
   function chatPeerAnswer(run, e) {
     const sid = String(e.sid || '');

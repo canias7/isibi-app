@@ -85,7 +85,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // PHASE 2 (2026-11-30): sign the app in for Local (the credential stays in the app), start a chat's runner in a trusted
     // folder, talk to it (a turn, its steps, answers, the mode), and stop it (its whole process tree).
     signin: (o) => ipcRenderer.invoke("local:signin", { token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
-    start: (o) => ipcRenderer.invoke("local:start", { chat: String((o && o.chat) || ""), folder: String((o && o.folder) || ""), token: String((o && o.token) || ""), proof: String((o && o.proof) || ""), env: String((o && o.env) || ""), ...(o && typeof o.worktree === "boolean" ? { worktree: o.worktree } : {}) }),
+    start: (o) => ipcRenderer.invoke("local:start", { chat: String((o && o.chat) || ""), folder: String((o && o.folder) || ""), token: String((o && o.token) || ""), proof: String((o && o.proof) || ""), env: String((o && o.env) || ""), ...(o && typeof o.worktree === "boolean" ? { worktree: o.worktree } : {}), ...(o && typeof o.archived === "boolean" ? { archived: o.archived } : {}) }),
     // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): the list, create or edit one ({ id?, name, folders, vars, worktree, description?,
     // network? }; the last two 2026-12-14), delete.
     envs: () => ipcRenderer.invoke("local:envs"),

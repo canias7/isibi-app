@@ -31,6 +31,77 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   test suites with no known failures left for these, the full test run, and the free scripted suites on a real Mac and
   Windows (details and run numbers in `docs/tool-by-tool.md`, section 11). Not deployed.
 
+## 2026-12-21: the "Other chats" tools fixed (private and archived chats, long names, shared names, Interrupt hooks, emoji names, unknown settings, split view to a Bypass chat)
+
+- **Private chats stay private.** Your other chats can no longer list, read, message, rename, stop or open a private chat in
+  split view. Before, the page's list of chats included it and its conversation could be read.
+- **Archived chats are skipped**, as in Claude Code: a chat you archived is no longer listed or reachable by your other chats,
+  even while it is still running. Archiving still doesn't stop a chat that is running.
+- **Long names work.** A chat whose name is longer than 80 characters can be reached by its full name.
+- **Shared names are asked about.** When a running chat and a closed chat have the same name, Coder now says "2 chats are
+  named …" and lists each one's ref, instead of quietly picking the running one.
+- **Interrupt hooks run.** A hook set for "Interrupt" in your Coder settings now runs when a turn is stopped: by your own
+  Stop (it is told `user`) or by another chat (it is told `session`), during a command or while Coder is answering. The cause:
+  Coder's own stop ended the hook the moment it started, and the turn's cleanup removed the file the hook reads.
+- **Names count characters.** A new name's 80-character limit counts an emoji as one character, everywhere a chat is
+  renamed.
+- **Your calls, done:** these four tools now refuse a setting they don't have (or a missing one), in the same words as grep
+  and glob, as Claude Code's own tools do. And opening a chat in split view from a chat in Auto asks first when the other
+  chat is in Bypass permissions, as Claude Code does (other chats in Auto still open with no question). Kept as they are, as
+  you decided: no card for these tools in Auto, and rename and stop asking a card in Plan.
+- **Checked:** the full scripted test on this machine, a real Mac (run 50917684539) and a real Windows machine (run 50917688818), all
+  free (no AI calls); new tests in `coder/test/chats-fix-1221.test.mjs`, including the page in a real browser. Details in
+  `docs/tool-by-tool.md`, section 13. Still open there: typed deny rules for these tools (fixed separately for every tool).
+
+## 2026-12-21: more icons on the Pages cards
+
+- **What changed:** the Pages list's cards can now show 17 more line icons, drawn in the same style as Coder's others (16 px, the same line width, the text colour): chart, list, bug, calendar, table, image, star, folder, mail, book, game, map, clock, home, cart, music and heart. Common words lead to them too: "graph", "dashboard" and "analytics" show the chart; "todo", "checklist" and "tasks" the list; "issues" the bug; "schedule" the calendar; "grid" and "spreadsheet" the table; "photo" and "gallery" the image; "email" the mail; "guide" the book; "puzzle" and "quiz" the game; "travel" the map, and more. A plural ("puzzles") or a two-word icon ("bar chart") finds its icon too. Any other word still shows the page icon.
+- **Where:** `coder/public/coder.js` (the icons and the word table, next to the Pages list).
+- **Tests:** `coder/test/pages-looks-1221.test.mjs` (the word table, each icon's style, and the cards in the browser, light and dark).
+- **Pictures:** `docs/screens/pages-looks-1221-light.png` and `docs/screens/pages-looks-1221-dark.png` (Sales report: chart, Launch checklist: list, Bug tracker: bug, Team calendar: calendar, Trip plan: map, Word puzzle: game, an unknown word: the page icon).
+
+## 2026-12-21: the task list's seven problems fixed (TL1 to TL7), and loops refused (OT1)
+
+- **What changed:** the seven things the task list's test found are fixed, each the way Claude Code does it:
+  1. Linking a task to one that doesn't exist no longer says it was linked.
+  2. Looking at one task no longer lists a blocker that is already done.
+  3. A "task completed" hook now sees the new title when the same step renames the task, so it can keep it open.
+  4. A helper's tasks are no longer lost: the chat and its helpers now share one list, read fresh at every step, so numbers
+     never repeat, nothing is written over, and the helper's tasks show on the page.
+  5. A helper that waits for its answer is no longer given the old todo list tool as well (a helper in the background keeps it).
+  6. The list on the page counts every task ("3/141 done") and no longer stops at 100; it still shows five at a time.
+  7. A task waiting on another now shows it on the page, in light grey after its name: "Add tests › blocked by #2". /todos
+     says the same.
+- **Your call, done:** loops are now refused. A task can't wait on itself, and a link that would close a loop (two tasks
+  waiting on each other, or a longer ring like 2 → 3 → 4 → 2) is refused with a plain reason, for example "Task #2 can't
+  wait on #3: #3 already waits on #2, so neither could start.", and nothing changes. A normal chain still works.
+- **Tested:** the task list's whole test again with a scripted model (no AI call): every check passes on Linux, a real Mac
+  (run 50918252519) and a real Windows machine (run 50918263857). New checks for each fix, and the page checked in a browser.
+- **Screens:** `docs/screens/tasks-1221-blocked.png` (a blocked task), `docs/screens/tasks-1221-141-fixed.png` (141 tasks).
+- **Not yet live:** this needs a deploy before it reaches the app.
+
+## 2026-12-21: Asking you and Plans: the problems the tests found, fixed; question cards stay open; bigger answer boxes; plan approval by voice
+
+- **notify and send_user_file now check what Coder sends, as Claude Code does** (findings AY1, AY2): a notification with an
+  unknown setting, a wrong "status" or a message that isn't text, and a file send with the files not given as a list, no
+  "status", or a wrong "status" or "display", are refused with Claude Code's input error instead of going through.
+- **No blank plan to approve** (PM1): if Coder asks to leave plan mode before it has written its plan (or the plan file is
+  empty), it is told "No plan file found at … Please write your plan to this file before calling exit_plan_mode." and no
+  card appears, as Claude Code 2.1.352 does. Once the plan is written, the card shows it as before.
+- **With "exit plan mode" blocked by a deny rule, plan mode's instructions no longer tell Coder to call it** (PM2): they now
+  say to give the plan in the reply and that only you can end plan mode, also when the chat has a plan file.
+- **Question cards stay open until you answer** (your call on O-AY1): "Question auto-continue" is gone from Settings, with
+  its countdown, as in Claude Code's desktop app. An old saved choice is ignored. Screenshot:
+  `docs/screens/2026-12-21-settings-no-question-auto-continue.png`.
+- **Limits** (your call on O-AY3): still 10 files a turn and 200 characters for a notification; a sent file's caption can now
+  be 1,000 characters (was 300); the question card's Other box takes 32,768 characters and its notes 8,192 (were 2,000 each),
+  the same as Claude Code.
+- **Approving a plan by voice** (your call on O-PM1, option C): you can say the mode ("approve it in Auto"); if you don't,
+  the chat goes back to the mode it was in before planning, not the mode picked for new chats. A chat that isn't open now
+  lands straight in that mode, so in Manual the next change is asked first.
+- **Checked:** Linux (`npm test`), and the free scripted suites on a real Mac and Windows: Mac 83 of 83 and Windows 82 of 83 for Asking you (runs 50908300528, 50908413391), Mac 85 of 85 and Windows 75 of 85 for Plans (runs 50910631924, 50910647683); every check left failing on Windows is AY3 or PW1. Details and run numbers in
+  `docs/tool-by-tool.md` (sections 9 and 10). The Windows-only issues AY3 and PW1 are being fixed separately.
+
 ## 2026-12-21: Pages: the problems the tests found are fixed (all but the deny rules)
 
 - **What changed** (each matched to Claude Code; details in `docs/tool-by-tool.md`, section 14):
@@ -46,10 +117,13 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
      every publish; Plan asks only before the first publish of each page.
   10. In Auto, every change to a public page goes to the safety checker, not just the first.
   11. Replying to a comment on a public page from the desktop app now shows the card (it used to be refused every time).
-- **Not in this change:** deny rules on Page data and Page comments (another fix covers deny rules for every tool), and
-  your call on showing icons and descriptions in the Pages list.
+  - Your call on the Pages list (option B): each page's card shows its icon on the left and its description as one line
+    under the name (pictures: `docs/screens/pages-looks-1221-light.png` and `-dark.png`). What Pages ask in Manual is
+    settled by item 8 (as Claude Code does).
+- **Not in this change:** deny rules on Page data and Page comments (another fix covers deny rules for every tool).
 - **Checked:** the whole Pages run again with a scripted model (no AI call) on Linux, a real Mac and a real Windows machine:
-  RESULT_SUMMARY. New tests for each fix. No paid run, nothing deployed.
+  206 of 209 checks pass on each (Mac runs 50912585708 and 50917675077, Windows 50912589602 and 50917678904); the 3 left
+  are the deny rules above. New tests for each fix. No paid run, nothing deployed.
 
 ## 2026-12-21: the helper tools (agent, workflow, monitor, send_message, list_agents, subagent_handback) tested at every setting and limit
 
@@ -122,7 +196,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   tool can open as pages. A picture is named as an image saved at its path, never handed over as bytes. The file is still
   saved either way.
 - **Checked:** new unit tests (with a real PDF of known text), and the whole free scripted web test now passes every check on Linux (it listed the five
-  problems as known failures before). Real Mac and Windows (free "web-dry" suite): RUNS_PLACEHOLDER. No paid run.
+  problems as known failures before). Real Mac and Windows (free "web-dry" suite): every check passed, 97 of 97 on each (Windows run 50909027853, Mac run
+  50907375382, on the commit before the last; GitHub had no free Mac for the last one, whose change only touches Windows). One problem found on the way and fixed: on Windows the PDF text reader missed a fetched PDF
+  because its path was written without the drive. No paid run.
   Details: `docs/tool-by-tool.md`, section 8, "The fixes".
 
 ## 2026-12-21: Pages (artifact, page comments, page data) tested at every setting and limit

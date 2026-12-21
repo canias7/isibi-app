@@ -695,7 +695,8 @@ const SCEN = [
       const one = (j.pages || []).find((p) => p.title === "Sidebar one"), two = (j.pages || []).find((p) => p.title === "Sidebar two");
       return [
         ["Pages list: both, with title, version and when updated", !!one && !!two && one.version === 2 && Number(one.updated) > 0, JSON.stringify(one || {}).slice(0, 240)],
-        ["server keeps the icon and description (the Pages list itself doesn't carry them)", (await pagesOf(o.w)).some((p) => p.title === "Sidebar one" && p.icon === "chart" && /First/.test(String(p.description || ""))), ""],
+        // (The Pages list carries them since 2026-12-21, the owner's call O-PG2: each card shows the icon and the description.)
+        ["Pages list: the icon and description, for each card", !!one && one.icon === "chart" && /First/.test(String(one.description || "")) && !!two && two.icon === "map", JSON.stringify(one ? { icon: one.icon, description: one.description } : {})],
         ["Pages list: the pinned one marked, private (no public link), with its own page link", !!two && !!two.pinned && !two.public && /\/page\//.test(String(two.pageLink || two.link || "")), JSON.stringify(two || {}).slice(0, 240)],
       ];
     },

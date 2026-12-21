@@ -169,8 +169,6 @@ export function prefsOf(saved) {
     secReview: s.secReview === true,
     // ("Use the browser by default": Claude Code's Chrome "Enabled by default"; the browser tools are always loaded. 2026-11-30.)
     browserDefault: s.browserDefault === true,
-    // (Claude Code's askUserQuestionTimeout: how long an unanswered question card waits before it goes on by itself.)
-    askTimeout: ASK_TIMEOUT_VALUES.includes(s.askTimeout) ? s.askTimeout : "never",
     // (Claude Code's autoMemoryEnabled, which /memory's toggle "saves … to your user settings": on unless turned off. 2026-12-01.)
     autoMemoryEnabled: s.autoMemoryEnabled !== false,
     // (Claude Code's Project instructions setting, a user setting set in /config: "ignores it in project and local settings
@@ -197,8 +195,8 @@ export const INSTRUCTION_FILE_VALUES = Object.freeze(["claude-md-or-agents-md", 
 export const INSTRUCTION_FILE_SHORT = Object.freeze({ or: INSTRUCTION_FILE_VALUES[0], and: INSTRUCTION_FILE_VALUES[1], only: INSTRUCTION_FILE_VALUES[2] });
 /** "Reading from network drives": ask first (default, as Claude Code) or always allow. */
 export const NET_READS_VALUES = Object.freeze(["ask", "allow"]);
-/** Claude Code's askUserQuestionTimeout values ("never", the default, waits for an answer). */
-export const ASK_TIMEOUT_VALUES = Object.freeze(["never", "60s", "5m", "10m"]);
+// (No askTimeout since 2026-12-21, tool-by-tool O-AY1: question cards stay open until answered, as in Claude Code's desktop
+// app; an old saved value is ignored.)
 /** "Pages can change things in your connected apps": only marked pages (default) or any page. */
 export const PAGES_WRITE_VALUES = Object.freeze(["marked", "any"]);
 /** A mode under the owner's Settings: Auto, with Auto mode turned off, is Accept edits. */
@@ -234,7 +232,6 @@ export function prefsChange(saved, body) {
   if ("bashEditDiffEnabled" in b && typeof b.bashEditDiffEnabled !== "boolean") return { error: "bashEditDiffEnabled is true or false." };
   if ("secReview" in b && typeof b.secReview !== "boolean") return { error: "The security review after each turn is on or off." };
   if ("browserDefault" in b && typeof b.browserDefault !== "boolean") return { error: "Using the browser by default is on or off." };
-  if ("askTimeout" in b && !ASK_TIMEOUT_VALUES.includes(b.askTimeout)) return { error: "Question auto-continue is one of " + ASK_TIMEOUT_VALUES.join(", ") + "." };
   if ("autoMemoryEnabled" in b && typeof b.autoMemoryEnabled !== "boolean") return { error: "Auto memory is on or off." };
   if ("pagesWriteApps" in b && !PAGES_WRITE_VALUES.includes(b.pagesWriteApps)) return { error: "Pages changing things in your connected apps is one of " + PAGES_WRITE_VALUES.join(", ") + "." };
   if ("skillListingMaxDescChars" in b && !(Number.isInteger(b.skillListingMaxDescChars) && b.skillListingMaxDescChars > 0 && b.skillListingMaxDescChars <= 100000)) return { error: "skillListingMaxDescChars is a whole number of characters from 1 to 100000." };
@@ -243,7 +240,7 @@ export function prefsChange(saved, body) {
   if ("instructionFiles" in b && !INSTRUCTION_FILE_VALUES.includes(b.instructionFiles)) return { error: "Project instructions is one of " + INSTRUCTION_FILE_VALUES.join(", ") + "." };
   if ("keepChats" in b && !KEEP_CHATS.includes(b.keepChats)) return { error: "Keep chats for is 7, 30, 90 or 365 days, or forever." };
   if ("keepChatsAsked" in b && b.keepChatsAsked !== true) return { error: "The notice about old chats can only be answered." };
-  return { prefs: { keepChats: "keepChats" in b ? b.keepChats : now.keepChats, keepChatsAsked: "keepChatsAsked" in b ? true : now.keepChatsAsked, instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, hookScriptCheck: "hookScriptCheck" in b ? b.hookScriptCheck : now.hookScriptCheck, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, useAutoModeDuringPlan: "useAutoModeDuringPlan" in b ? b.useAutoModeDuringPlan : now.useAutoModeDuringPlan, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, secReview: "secReview" in b ? b.secReview : now.secReview, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens, computer: "computer" in b ? computerPref({ ...now.computer, ...b.computer }) : now.computer }, ...(warnings.length ? { warnings } : {}) };
+  return { prefs: { keepChats: "keepChats" in b ? b.keepChats : now.keepChats, keepChatsAsked: "keepChatsAsked" in b ? true : now.keepChatsAsked, instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, hookScriptCheck: "hookScriptCheck" in b ? b.hookScriptCheck : now.hookScriptCheck, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, useAutoModeDuringPlan: "useAutoModeDuringPlan" in b ? b.useAutoModeDuringPlan : now.useAutoModeDuringPlan, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, secReview: "secReview" in b ? b.secReview : now.secReview, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens, computer: "computer" in b ? computerPref({ ...now.computer, ...b.computer }) : now.computer }, ...(warnings.length ? { warnings } : {}) };
 }
 /** What Coder's machine is given of them with each message. */
 /** The account's choices a local turn is given (local-setup; container/coder-local.mjs ACCOUNT_PREFS): no autoMemoryOff since 2026-12-16. */
@@ -3046,7 +3043,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // A CARD WHOSE JOB PAUSED (coder-park.mjs; Claude Code: "you can still answer when you come back, up to environment
     // expiry, and the session continues from your answer"): the answer starts the job that takes the turn up again at the
     // call the card waits on, as a message starts one.
-    const takeUp = () => self("/message", { mid: "answer-" + pid, resume: { pid, answer: { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "", ...(Array.isArray(body.answers) ? { picks: body.answers.slice(0, 4) } : {}), ...(typeof body.plan === "string" ? { plan: body.plan.slice(0, 200_000) } : {}), ...([60_000, 300_000, 600_000].includes(Number(body.afk)) ? { afk: Number(body.afk) } : {}) } } });
+    const takeUp = () => self("/message", { mid: "answer-" + pid, resume: { pid, answer: { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "", ...(Array.isArray(body.answers) ? { picks: body.answers.slice(0, 4) } : {}), ...(typeof body.plan === "string" ? { plan: body.plan.slice(0, 200_000) } : {}) } } });
     // (A HELPER'S CARD SHOWN AFTER THE TURN ENDED, 2026-12-01: answered on the machine, where its helper waits; lateCardsOf.)
     if (meta.status !== "running" && lateCardsOf(meta.lateCards).some((c) => c.pid === pid)) {
       const m = await post("/answer", { project: id, pid, choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "" }).then((r) => r.json()).catch(() => null);
@@ -3064,7 +3061,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (With a plan's approval, the plan as the owner edited it on its card: Claude Code's "edit it directly before Claude
     // proceeds"; the owner, 2026-11-14. At most 200,000 characters, as the card shows.)
     // (And a connector's question, MCP elicitation: the form's values with Submit, which the machine checks; container/coder-elicit.mjs.)
-    const m = await post("/answer", { project: id, pid: String(body.pid || ""), choice: String(body.choice || ""), comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "", ...(Array.isArray(body.answers) ? { answers: body.answers.slice(0, 4) } : {}), ...(body.content && typeof body.content === "object" && !Array.isArray(body.content) ? { content: body.content } : {}), ...(typeof body.plan === "string" ? { plan: body.plan.slice(0, 200_000) } : {}), ...([60_000, 300_000, 600_000].includes(Number(body.afk)) ? { afk: Number(body.afk) } : {}) }).then((r) => r.json()).catch(() => null);
+    const m = await post("/answer", { project: id, pid: String(body.pid || ""), choice: String(body.choice || ""), comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "", ...(Array.isArray(body.answers) ? { answers: body.answers.slice(0, 4) } : {}), ...(body.content && typeof body.content === "object" && !Array.isArray(body.content) ? { content: body.content } : {}), ...(typeof body.plan === "string" ? { plan: body.plan.slice(0, 200_000) } : {}) }).then((r) => r.json()).catch(() => null);
     if (!m) return json({ ok: false, error: "Coder's machine could not be reached. Try again in a moment." }, 502);
     // (Its job paused just now, before it was saved: it is saved, then the answer takes the turn up again.)
     if (!m.ok && m.parked === true && (parkedOf(await saveNow()) || {}).pid === pid) return takeUp();
@@ -3988,7 +3985,8 @@ export async function handleCoder(request, env, ctx, deps) {
   if (!action && request.method === "POST") {
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     const title = typeof body.title === "string" ? body.title.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim() : "";
-    if (!title || title.length > 80) return json({ error: "a chat's name is 1 to 80 characters" }, 400);
+    // (Characters, not UTF-16 units: an emoji is one. OC7 of 2026-12-21, as rename_peer_chat counts them.)
+    if (!title || [...title].length > 80) return json({ error: "a chat's name is 1 to 80 characters" }, 400);
     const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, title, titleCustom: true }));
     if (res) return res;
     return json({ ok: true, project: next });

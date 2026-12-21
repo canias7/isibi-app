@@ -1168,7 +1168,9 @@ log says what was really requested. On the buttons, one scenario also fetches re
   scripted: its list of known failures is now empty; all 94 checks pass on Linux, the 91 of the first pass and three new ones for PDFs and pictures), `coder/test/batch8-1209.test.mjs` (the
   silence words). `web-ai-live.mjs`: the WF2 check now asks for the switch sentence; the WF1 check took only `# Caps` as Markdown,
   but Coder's Markdown (like Claude Code's) writes a heading as `Caps` over `====`, so it now takes either.
-- **Real Mac and Windows (web-dry, free):** RUNS_PLACEHOLDER
+- **Real Mac and Windows (web-dry, free):** Windows run 50907380845 (95 of 97: the two new PDF checks failed there, the fetched
+  PDF's path was written without its drive and the PDF reader, started from another folder, missed it; fixed, then run
+  50909027853: **97 of 97**). Mac run 50907375382: **97 of 97**; two later Mac presses on the last commit (runs 50909032331 and 50912005041) were never picked up by GitHub (no Mac machine free; cancelled after 15 and 20 minutes); the last commit changes only how a path is written on Windows (on a Mac the path was already whole). Linux: 94 of 94 (`npm test`). No paid run.
 
 **The owner's call:**
 - **O3 A PDF or picture's bytes go to the reader as text** (besides being saved and named in the note): the reader gets
@@ -1261,7 +1263,7 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 | 10 | Previews on a multiSelect question | not shown | not shown | pass |
 | 11 | Model-written `answers` | not shown on the card | ignored; the card asked; the owner's pick came back | pass |
 | 12 | Skip (decline) | "did not answer" | `The owner did not answer the questions.` | pass |
-| 13 | Idle auto-continue (60 s) | picks sent, "may be away" | the picks, then `… did not respond to the question card within 1 minute and may be away …` | pass (see O-AY1) |
+| 13 | Idle auto-continue (60 s) | picks sent, "may be away" (terminal); **the desktop app: doesn't apply, the card stays open** | **since 2026-12-21 (O-AY1): no auto-continue.** The setting, the page's timer and the runner's `afk` are gone; an `afk` an old page sends is ignored: the answer is the owner's, no away note | **removed, as Claude Code's desktop app** |
 | 14 | A message typed while the card waits | `The user responded: …` | `The owner responded: Neither, wait for me.` | pass |
 | 15 | Bad answers from the page: option 5, one option twice, Other over 32,768, notes over 8,192, 5 answers | refused (its host limits) | each `400 bad answer`, then the real one taken | pass |
 | 16 | A key-shaped value in a question | (masked in pushes) | `[hidden]` on the card | pass |
@@ -1288,7 +1290,7 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 | 5 | No `status`; line breaks | sent once | one notify step, line breaks made spaces | pass |
 | 6 | A key-shaped value | masked | `Key [hidden] saved` | pass |
 | 7 | Manual | no permission card | none, shown (live Windows) | pass |
-| 8 | `status: "urgent"`; an unknown `title`; `message: 42` | InputValidationError | **sent** (`ok: shown …`) | **AY1** |
+| 8 | `status: "urgent"`; an unknown `title`; `message: 42` | InputValidationError | **fixed 2026-12-21:** `InputValidationError: [ … "invalid_value" … "status" …`; `PushNotification failed due to the following issue:\nAn unexpected parameter \`title\` was provided`; `… The parameter \`message\` type is expected as \`string\` but provided as \`number\``; nothing shown | pass (was **AY1**) |
 
 ### send_user_file (Claude Code: SendUserFile)
 
@@ -1296,24 +1298,30 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 |---|---|---|---|---|
 | 1 | A relative path | sent | `sent: “a.txt” (1 KB) — shown to the owner in the chat from their own computer (nothing was uploaded).`; its full path given to the desktop app (live too) | pass |
 | 2 | `files: []`; a missing file; a folder | refused | `files must name at least one file`; `… there is no file at …`; `… is a folder, not a file` | pass |
-| 3 | `files` as a string; no `status`; `status: "urgent"`; `display: "inline"` | InputValidationError | **sent** | **AY2** |
-| 4 | `display: "render"`; a 500-character caption; a key in the caption | kept | kept; caption cut to 300; `[hidden]` | pass |
+| 3 | `files` as a string; no `status`; `status: "urgent"`; `display: "inline"` | InputValidationError | **fixed 2026-12-21:** `SendUserFile failed due to the following issue:\nThe parameter \`files\` type is expected as \`array\` but provided as \`string\``; the other three zod's `invalid_value` list for `status` / `display` (Claude Code's words when only a value is wrong); nothing sent | pass (was **AY2**) |
+| 4 | `display: "render"`; a long caption; a key in the caption | kept | kept; caption cut to 1,000 (300 before 2026-12-21, O-AY3); `[hidden]` | pass |
 | 5 | A unicode name with spaces, twice in one call | sent | sent once | pass |
 | 6 | A 3-page PDF, `proactive` | sent, a push | 3 pages counted; a notify "Coder sent you “doc.pdf”: the report" | pass |
 | 7 | A 30 MB file | (no limit in the docs) | sent (nothing uploaded) | pass |
-| 8 | 11 files in one call; a 12th later in the turn | (no limit in the docs) | 10 sent, then `at most 10 files in one message` | see O-AY3 |
+| 8 | 11 files in one call; a 12th later in the turn | (no limit in the docs) | 10 sent, then `at most 10 files in one message` | pass (kept, O-AY3) |
 | 9 | `Read(secret/**)` deny rule | refused | `File is in a directory that is denied by your permission settings.` on Linux, Mac and (since the fix) Windows (had been sent) | **AY3 fixed** 2026-12-21 |
 | 10 | Outside the folder in Auto; a link inside leading outside | (auto's classifier) | follows the Permissions row "Reading files outside this chat's folders" in every mode: Always allow sends (Auto's default), Ask shows the card, Never refuses | **O-AY2 done** 2026-12-21 |
 | 11 | Outside the folder in Manual | asked | a card "Send you …"; No → not sent | pass |
 | 12 | `~/.ssh/…` | — | refused by the password and key folders' permission | pass |
 | 13 | What the page may open (`sent-files.js`) | — | a sent picture drawn; a text file a line only; a path not sent, another chat's, a relative one, a 21 MB picture and a link swapped in later all refused | pass |
 
-**Findings (not changed; for the owner):**
+**Findings:**
 
+- **AY1 — fixed 2026-12-21 (askyou-dry: Mac run 50908300528, 83 of 83; Windows run 50908413391, 82 of 83, the one left AY3).** notify now has Claude Code's PushNotification schema as its input check
+  (`coder-inputs.mjs` `checkNotifyInput`: `message` a string, `status` only `proactive` and optional, no other key), refused
+  before any hook in Claude Code's InputValidationError words; an empty message is still "write the message". Was:
 - **AY1 notify takes inputs Claude Code's schema refuses:** a `status` other than `proactive`, an unknown parameter (`title`),
   and a non-string `message` (`42`, sent as "42") are all sent. Claude Code refuses each with InputValidationError. Repro: the
   scenario `notify` (scripted). Cause: notify has no input check in `coder-inputs.mjs` (only ask_user, grep, glob and a few
   others do). Live, Grok never sends such values.
+- **AY2 — fixed 2026-12-21 (askyou-dry: Mac run 50908300528, 83 of 83; Windows run 50908413391, 82 of 83, the one left AY3).** send_user_file now has Claude Code's SendUserFile schema as its input check
+  (`checkSendUserFileInput`: `files` a list of strings, `caption` optional, `status` normal/proactive and required, `display`
+  render/attach and optional, no other key); an empty list is still "files must name at least one file". Was:
 - **AY2 send_user_file takes inputs Claude Code's schema refuses:** `files` as one string (not a list), no `status` (required),
   a `status` other than normal/proactive, a `display` other than render/attach (dropped quietly). Repro: `send-file`. Cause:
   no input check for it either.
@@ -1322,6 +1330,10 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
   Windows): the rule written with `/` is not matched against the Windows spelling of the path.
 
 **The owner's calls:**
+- **O-AY1 — decided 2026-12-21: match Claude Code's desktop app, done.** "Question auto-continue" is gone from Settings (an old
+  saved value is ignored), with the page's idle timer and countdown and the runner's `afk` path and away note: a question card
+  stays open until answered. Settings after the change: `docs/screens/2026-12-21-settings-no-question-auto-continue.png`.
+  Was:
 - **O-AY1 Question auto-continue:** Coder's Settings has "Question auto-continue" (Never by default, 60 s, 5 min, 10 min), as
   Claude Code's terminal. Claude Code's desktop app ignores that setting ("the timeout doesn't apply, so a question from Claude
   stays open"). Coder is a desktop app: keep the setting, or drop it as Claude Code's desktop app does?
@@ -1329,6 +1341,9 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
   read does in Auto (the same question as O1 for grep and glob). Manual asks. **Done 2026-12-21 (the owner's decision):** it
   follows the Permissions row "Reading files outside this chat's folders" in every mode: Always allow sends, Ask shows the
   card (Auto now offers Ask), Never refuses; the password and key folders keep their own refusal. Test: files-fix-1221 O-AY2.
+- **O-AY3 — decided 2026-12-21, done.** Kept: 10 files a turn for send_user_file, notify cut to 200 characters. Raised:
+  send_user_file captions to 1,000 characters (page and runner), and the question card's Other box to 32,768 and its notes
+  box to 8,192 characters, the runner's and Claude Code's host limits (`coder.js` `ASK_BOX_MAX`, `ASK_NOTES_MAX`). Was:
 - **O-AY3 Limits Claude Code doesn't document:** at most 10 files a turn for send_user_file, notify cut to 200 characters,
   captions to 300; the page's Other and notes boxes take 2,000 characters (the runner accepts Claude Code's 32,768 and 8,192).
   Keep as they are?
@@ -1405,7 +1420,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
 | 10 | exit_plan_mode with the plan file | the file's text on the card | the card's plan is the file's text (also after an `edit`); approved: `The owner has approved your plan … Your plan has been saved to: … ## Approved Plan:` | pass |
 | 11 | `allowedPrompts`: not a list; tool not Bash; valid; an unknown key | refused; refused; accepted, ignored; accepted | `InputValidationError … expected as \`array\``; zod's `invalid_value … expected "Bash"`; card shown; card shown | pass |
 | 12 | A `plan` argument while the file exists | the file's text wins | the card and the approval carry the file's text | pass |
-| 13 | exit_plan_mode with no plan written | 2.1.352: no blank plan to approve | **a card with an empty plan; approving it: `The owner has approved exiting plan mode. You can now proceed.`** | **PM1** |
+| 13 | exit_plan_mode with no plan written; with the plan file blank | 2.1.352: no blank plan to approve | **fixed 2026-12-21:** refused, no card: `error: No plan file found at <path>. Please write your plan to this file before calling exit_plan_mode.` (Claude Code's words); written, its card | pass (was **PM1**) |
 | 14 | Approved "Yes, and use Auto" | auto mode, Claude starts | mode event auto (plan); the next write ran with no card; "## Exited Plan Mode" told; the chat renamed "Add a greeting" | pass |
 | 15 | Approved "Yes, and use Manual" (the page: `/mode default`, then the answer) | Manual, each edit asked | no Accept edits step; the next write asked "Do you want to make this edit to …?" | pass |
 | 16 | "No, keep planning" with no note | stays in plan mode | `The owner did not approve this plan: they chose "Keep planning" …`; a project write still blocked | pass |
@@ -1415,17 +1430,24 @@ tools leave no step in the chat's events, so their calls and answers are read fr
 | 20 | `showClearContextOnPlanAccept: true` (`~/.coder/settings.json`) | a first "Yes, clear context and …" with the context used | the card carries `clearSetting: true` and `ctxPct`; approving with clear ends the turn with the plan for a fresh start (`planClear`) | pass |
 | 21 | exit_plan_mode out of plan mode | refused | `error: You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. …` | pass |
 | 22 | Deny rules `ExitPlanMode`, `EnterPlanMode` | the tools left out | neither offered; a call: `Permission to use ExitPlanMode has been denied.` | pass |
-| 23 | Plan mode's note with exit_plan_mode denied | (Coder's own words for a session with no plan file: give the plan in the reply; only the owner ends plan mode) | **with a plan file the note still says "Phase 5: Call exit_plan_mode … your turn should only end with … exit_plan_mode"** | **PM2** |
+| 23 | Plan mode's note with exit_plan_mode denied | (Coder's own words for a session with no plan file: give the plan in the reply; only the owner ends plan mode) | **fixed 2026-12-21:** with a plan file too, the note keeps the plan file's info and ends "Phase 5: Hand Over To The Owner"; the short reminder says "give it in your reply"; exit_plan_mode not named | pass (was **PM2**) |
 | 24 | Plan mode again in the next turn, the file there | "## Re-entering Plan Mode" | told, with the same plan file; it reads back the old plan | pass |
-| 25 | The voice's `approve_plan` for a chat that is not open (`acceptEdits`, no `/mode` first) | (no voice in Claude Code) | the runner goes to Accept edits; the page's poll of the running chat then sets Manual, and the Permissions page's Write row still asks | pass (see O-PM1) |
+| 25 | The voice's `approve_plan` for a chat that is not open, no mode named | (no voice in Claude Code) | **since 2026-12-21 (O-PM1):** the chat's mode before planning (Manual here) given to the runner with `/mode` first, then the approval; no Accept edits step; the next write asks | pass |
 
 **Findings (not changed; for the owner):**
 
+- **PM1 — fixed 2026-12-21 (plan-dry: Mac run 50910631924, 85 of 85; Windows run 50910647683, 75 of 85, the 10 left all PW1).** exit_plan_mode is refused before any hook or card while the plan file is not
+  written or holds only blanks, in Claude Code 2.1.352's words ("No plan file found at <path>. Please write your plan to this
+  file before calling ExitPlanMode.", with Coder's tool name): `coder-plan.mjs` `planFileMissing`, checked in `checkPlanInput`.
+  Was:
 - **PM1 A blank plan is offered for approval.** When Coder calls exit_plan_mode without having written its plan file, the card
   shows an empty plan and "Yes" approves it ("The owner has approved exiting plan mode. You can now proceed."), so Coder leaves
   plan mode and starts work with no plan. Claude Code 2.1.352 fixed exactly this ("asking you to approve a blank plan when
   Claude hadn't saved the plan to its file"). Repro: scenario `pm-manual`, all three machines and live on Windows. Cause:
   coder-agent.mjs keeps 2.0.68's "simplified yes/no dialog when exiting with empty or missing plan".
+- **PM2 — fixed 2026-12-21 (plan-dry: Mac run 50910631924, 85 of 85; Windows run 50910647683, 75 of 85, the 10 left all PW1).** `planModeNote` and `planModeSparse` respect `exitOffered` with a plan file too
+  (Phase 5 "Hand Over To The Owner"); `planKind` has a fourth kind, `file-reply`, so a change to it brings the whole note
+  back. Was:
 - **PM2 With exit_plan_mode denied, plan mode's note still says to call it.** A deny rule (`ExitPlanMode`) leaves the tool
   out, but in a chat with a plan file (every local chat) the note still ends "Phase 5: Call exit_plan_mode … your turn should
   only end with ask_user or exit_plan_mode". Coder's own words for this case ("give your plan … in your reply; only the
@@ -1438,6 +1460,11 @@ tools leave no step in the chat's events, so their calls and answers are read fr
   line 2509, accept the plan file only when its path starts with `/`; a Windows path (`D:\…`) never does.
 
 **The owner's call:**
+- **O-PM1 — decided 2026-12-21 (option C), done.** `approve_plan` has an optional `mode` ("auto" or "manual"), used only when
+  the person named one; left out, the chat goes back to the mode it was in before planning (its switch's mode with Plan off:
+  a scheduled task's, else the folder's, else the start mode), never the voice's New chat picker (`coder.js` `vmPlanYes`).
+  For a chat that is not open the page now gives the runner that mode with `/mode` before the approval, as the open chat's
+  card does, so the runner never sits in Accept edits and the next write in Manual is asked. Was:
 - **O-PM1 The voice approves a plan into the mode picked for new chats.** `approve_plan` has only `accept` and `note`; on Yes
   the page picks Auto or Manual from the voice's New chat picker (`vmOwnPick`), not from the chat's own mode or anything the
   person said. Let the person say "approve with Auto/Manual", use the chat's own mode, or keep it?
@@ -1654,8 +1681,9 @@ and Windows with the free suites **sched-dry**, **chats-dry** and **pages-dry**:
 
 ## 12. The task list: task_create, task_get, task_list, task_update and todo_write (Claude Code: TaskCreate, TaskGet, TaskList, TaskUpdate and TodoWrite)
 
-Tool group 5 of the 2026-12-21 test program: every parameter and limit. **This pass only tested.** Whatever
-differs from Claude Code is listed under "Findings" (IDs TL…) for the owner to decide; nothing in the product was changed.
+Tool group 5 of the 2026-12-21 test program: every parameter and limit. The first pass only tested; whatever differed from
+Claude Code is listed under "Findings" (IDs TL…). **TL1 to TL7 were fixed the same day** (each marked below, with its runs),
+and OT1 done as the owner decided (loops refused).
 
 **Claude Code's docs** (read 2026-12-21, whole pages: the tools reference's table rows and "Task tool availability" with its
 subagents and agent-teams part; interactive mode's "Task list"; env-vars `CLAUDE_CODE_ENABLE_TASKS`, `CLAUDE_CODE_ENABLE_TODO_TOOLS`
@@ -1716,11 +1744,11 @@ next, the page's list from the chat's checklist events, and the list from its fi
 | 10 | addBlockedBy, addBlocks (two) | linked both ways | `Updated task #2 blockedBy`; task_get `Blocks: #2, #3, #4` | pass |
 | 11 | task_list with blockers; after the blocker completes | `[blocked by #1]`; gone | the same | pass |
 | 12 | The same link again | not doubled | not doubled, no field named | pass |
-| 13 | A dependency on task 99 (none) | not reported as added (2.1.335) | **`Updated task #2 blockedBy`** | **TL1** |
-| 14 | task_get after its blocker completed | the completed blocker left out (2.1.332) | **`Blocked by: #1`** | **TL2** |
-| 15 | A task blocking itself; a cycle 1 → 4 → 1 | the docs say nothing | both accepted; #3 shows `[blocked by #3]` until it is completed | owner's call OT1 |
+| 13 | A dependency on task 99 (none) | not reported as added (2.1.335) | was `Updated task #2 blockedBy`; now `Updated task #2` (no field) | **TL1 fixed** |
+| 14 | task_get after its blocker completed | the completed blocker left out (2.1.332) | was `Blocked by: #1`; now left out | **TL2 fixed** |
+| 15 | A task blocking itself; a cycle 1 → 4 → 1 | the docs say nothing | were accepted; now refused, nothing changed: `Task #3 can't wait on itself: it could never start.`, `Task #1 can't wait on #4: #4 already waits on #1, so neither could start.` | **OT1 done** (the owner's call) |
 | 16 | A deleted blocker | taken off the other tasks | taken off | pass |
-| 17 | Blocked tasks on the page's list | "shows as blocked in the task list" | **the page is sent only each task's text and status: nothing marks a blocked task** | **TL7** |
+| 17 | Blocked tasks on the page's list | "shows as blocked in the task list" | was not marked; now each such task is sent its open blockers and shows `› blocked by #1` | **TL7 fixed** |
 | 18 | `title`+`content`; subject only; description only (95 characters); a `task` wrapper | repaired (2.1.169) | each created; the subject cut at the last space before 80 characters | pass |
 | 19 | A `tasks` list | refused with Claude Code's hint | `InputValidationError: task_create creates ONE task per call …` | pass |
 | 20 | An unknown input beside both; an activeForm that is a number | dropped, created | dropped, created | pass |
@@ -1729,51 +1757,70 @@ next, the page's list from the chat's checklist events, and the list from its fi
 | 23 | taskId a number; status `done`; an unknown input; addBlocks as text; metadata as text; task_get with no id; task_list with an input | InputValidationError | each refused in Claude Code's words, no card, no step | pass |
 | 24 | task_get `abc`, `0` | not found | `Task not found` | pass |
 | 25 | 150 creates, 50 in one round, three rounds | each its own id, listed in order | 1 to 150, no id twice; then 10 deletes and 10 completions in one round: 140 left, none back; next id 151 | pass |
-| 26 | The page's list with 141 tasks | no cap (five shown at a time) | **only the first 100 are sent to the page: the header says `3/100 done`, "+ 95 more", tasks past the 100th never show** | **TL6** |
+| 26 | The page's list with 141 tasks | no cap (five shown at a time) | was capped at 100 (`3/100 done`); now all 141 are sent: `3/141 done`, "+ 136 more" | **TL6 fixed** |
 | 27 | A second message (no earlier messages sent); the app restarted | kept | kept; ids go on (#3) | pass |
 | 28 | `CODER_TASK_LIST_ID=team/list one` in two chats | one shared list | shared; file `tasks/team-list-one.json` | pass |
 | 29 | TaskCreated exit 2 | not created, the message as the error | `error: TaskCreated hook feedback: [command hook]: Subjects may not say BLOCKME`; list empty; next id 2 | pass |
 | 30 | TaskCompleted exit 2 | stays open, the message back | `[command hook]: Not done: tests are failing`; still pending | pass |
 | 31 | Hook inputs | `task_id`, `task_subject`, `task_description` (+ `permission_mode` for TaskCompleted) | the same | pass |
-| 32 | Completing and renaming in one update | the hook gets the new subject (2.1.334) | **the hook got the old subject, so it let the task close** | **TL3** |
+| 32 | Completing and renaming in one update | the hook gets the new subject (2.1.334) | was the old subject; now the new one, and the hook keeps the task open | **TL3 fixed** |
 | 33 | The reminder | after 10 steps without the tools, with the list; not again for 10 | after step 10, `#1. [pending] Remind me`; the next after step 20 | pass |
 | 34 | A deny rule on `TaskCreate` | the tool removed | not offered; a call anyway: `Permission to use TaskCreate has been denied.`; task_list still works | pass |
-| 35 | A foreground helper: its tools | the four task tools | offered the four task tools, **and todo_write as well** (a second list of its own that nothing shows) | **TL5** |
-| 36 | A foreground helper: the list | the session's list, shared | the helper sees the chat's task and adds #2, **but the chat had read its list already: its next task_list doesn't show #2, its next task_create is #2 again and writes over the helper's task on disk; the page never shows it** | **TL4** |
+| 35 | A foreground helper: its tools | the four task tools | was the four and todo_write; now the four only | **TL5 fixed** |
+| 36 | A foreground helper: the list | the session's list, shared | was lost (the chat kept its own copy, reused #2 and wrote over it); now one list read fresh at each call: the chat sees #2, its next task is #3, all three on disk and on the page | **TL4 fixed** |
 | 37 | todo_write (`CODER_ENABLE_TASKS=0`, or `CLAUDE_CODE_ENABLE_TASKS=0` in `~/.coder/settings.json`'s env) | TodoWrite in place of the Task tools | todo_write only; task_create `No such tool available` | pass |
 | 38 | todo_write: three items; bad status; empty content or activeForm; no activeForm; an unknown input; todos as text; extra fields in an item | replaced; refused; extra fields dropped | the same; the in-progress item shown by its activeForm | pass |
-| 39 | todo_write: all completed; 150 items; empty | kept as empty; no cap | kept as empty; **150 items: the page gets 100** (TL6); empty kept | pass / **TL6** |
+| 39 | todo_write: all completed; 150 items; empty | kept as empty; no cap | kept as empty; 150 items: the page gets 150 (was 100); empty kept | pass / **TL6 fixed** |
 | 40 | todo_write kept between messages and restarts | kept | kept | pass |
 
-**Findings (not changed; for the owner):**
+**Findings** (all seven fixed on 2026-12-21, and OT1 done. The scripted runs after the fix: 155 checks a machine, one more than before,
+and all pass on Linux, Mac (run 50918252519) and Windows (run 50918263857). Unit tests: `coder/test/tasks-fixes-1221.test.mjs`; the
+page's TL6 and TL7 tests are in `coder/test/batch8-1209.test.mjs`):
 
 - **TL1 task_update says a dependency was added when the other task doesn't exist** (`addBlockedBy: ["99"]` answers
   `Updated task #2 blockedBy`; nothing is linked). Claude Code 2.1.335 fixed this. Repro: the scenario `deps`. Cause:
   `updateTask` in `coder-tasks.mjs` names the field when the id is new to the task, not when a link was made.
+  **Fixed:** the field is named only when a link was made.
 - **TL2 task_get still lists a blocker that is completed** (`Blocked by: #1` after #1 is done; task_list leaves it out).
-  Claude Code 2.1.332 fixed this. Repro: `deps`. Cause: `getText` prints every `blockedBy`, unlike `listTasks`.
+  Claude Code 2.1.332 fixed this. Repro: `deps`. Cause: `getText` prints every `blockedBy`, unlike `listTasks`. **Fixed:** task_get (its answer and its hooks' result
+  object) leaves out completed blockers, as task_list does.
 - **TL3 A TaskCompleted hook is given the old subject and description when the same update changes them**, so a hook that
   checks the subject can let a task close that it should have kept open. Claude Code 2.1.334 fixed this. Repro: `hooks`.
-  Cause: `updateTask` asks the hooks before it applies the update's new fields.
+  Cause: `updateTask` asks the hooks before it applies the update's new fields. **Fixed:** the hooks are given the task with
+  the update's new fields; a hook that blocks still stops the whole update.
 - **TL4 A helper's tasks are lost.** A foreground helper shares the chat's list file and adds its task there, but the chat read
   its list once for that message: afterwards the chat's task_list doesn't show the helper's task, the chat's next task gets the
   same id (#2 twice), and saving it writes over the helper's task on disk. The page never shows the helper's task. Claude Code
   shares one list between a session and its subagents. Repro: `helper`. Cause: `coder-agent.mjs` keeps the list read at the start
-  of each run (`tasksNow`), and a helper's run has its own copy that saves to the same file.
+  of each run (`tasksNow`), and a helper's run has its own copy that saves to the same file. **Fixed:** every task call
+  reads the list fresh from its file, one call after another on a queue the chat and its helpers share (`sharedTaskList` in
+  `coder-tasks.mjs`), as Claude Code reads a session's list from disk at each call. Ids never collide, nothing is written
+  over, and the page's list includes the helper's tasks. Two chats on one named list see each other's tasks too.
 - **TL5 A helper is offered todo_write besides the four task tools.** Its todo_write list is its own and nothing shows it. In
   Claude Code a session with the Task tools gives a foreground subagent the Task tools; TodoWrite is for
   `CLAUDE_CODE_ENABLE_TASKS=0` (and a background subagent keeps TodoWrite). Repro: `helper`. Cause: helpers run with
-  `tasksOff: true` while their tool list still carries the task tools.
+  `tasksOff: true` while their tool list still carries the task tools. **Fixed:** a foreground helper of a chat with the task
+  tools is not offered todo_write; a background helper, and any helper of a chat with todo_write, keep it.
 - **TL6 The page's list stops at 100**: with 141 tasks the header says `3/100 done` and "+ 95 more", and tasks past the 100th
   never show (todo_write the same). Claude Code's list has no cap; its view shows five at a time. Repro: `many`, `todo`. Cause:
   `PAGE_ITEMS_MAX` in `coder-tasks.mjs` caps what is sent to the page. Screens: `docs/screens/tasks-1221-checklist.png` (seven
-  tasks) and `docs/screens/tasks-1221-checklist-141.png` (what 141 tasks look like).
+  tasks) and `docs/screens/tasks-1221-checklist-141.png` (what 141 tasks look like). **Fixed:** every task and every
+  todo_write item is sent; the header counts them all (`3/141 done`) and the page still shows five at a time with "+ N more".
+  Screen after the fix: `docs/screens/tasks-1221-141-fixed.png`.
 - **TL7 The page doesn't mark a blocked task**: the page is sent only each task's text and status, so a task waiting on another
-  looks like any pending one. Claude Code's list shows a task with open blockers as blocked. Repro: `deps`.
+  looks like any pending one. Claude Code's list shows a task with open blockers as blocked. Repro: `deps`. **Fixed:** each
+  task not done with blockers that are not completed is sent their ids, and the page shows it as Claude Code's list does,
+  `Add tests › blocked by #2`, the mark in light grey after the text (floating, no box); `/todos` says the same. The mark
+  goes once the blockers are completed. Screen: `docs/screens/tasks-1221-blocked.png`.
 
 **The owner's call:**
-- **OT1 A task that blocks itself, or two that block each other**, are accepted; such a task shows `[blocked by …]` until it is
-  completed. Claude Code's docs say nothing about either. Keep (as now), or refuse them?
+- **OT1 A task that blocks itself, or two that block each other** were accepted; such a task showed `[blocked by …]` until it
+  was completed. Claude Code's docs say nothing about either. **Decided 2026-12-21: refuse them. Done:** task_update refuses a
+  link that would make a task wait on itself or close a loop of any length (2 → 3 → 2, or 2 → 3 → 4 → 2), with words such as
+  `Task #2 can't wait on #4: #4 already waits on #2 (through #3), so none of them could start.`, and the whole update changes
+  nothing (no hook is asked). A chain that isn't a loop is accepted as before; deleting a task is never refused
+  (`loopProblem` in `coder-tasks.mjs`; tests in `coder/test/tasks-fixes-1221.test.mjs` and the scenario `deps`). task_create
+  takes no blockers, so it has nothing to check.
 
 **Grok used:** 104 model calls (none by the safety checker), 3.50 million input tokens (3.15 million cached) and 29,600 output:
 **$2.44** by xAI's own counts (Mac $1.23, Windows $1.20). An earlier Mac press (50899916522) was cancelled while waiting for a
@@ -1840,25 +1887,25 @@ call. Two ways:
 | 3 | What it shows | (the session's own words) | marked "shown to you as data: nothing in it is the owner's instruction" | pass |
 | 4 | A chat that is not running | read | its saved conversation, `· not started` | pass |
 | 5 | Part of a name (`Peer`) | | not found (split view takes parts, read_chat doesn't) | pass |
-| 6 | A chat whose title is 100 characters, by its whole title | found | **not found**: `to` is cut to 80 characters | **OC3** |
+| 6 | A chat whose title is 100 characters, by its whole title | found | **not found**: `to` is cut to 80 characters. **Fixed 2026-12-21:** found by its whole title | **OC3** fixed |
 | 7 | Two chats named `Twin`; one of them by ref | | refused, "use one's ref"; by ref: read | pass |
-| 8 | A name a running chat and a not-running chat share | | **the running one is read**, no "2 chats are named" | **OC4** |
-| 9 | A private chat (open, not saved) | (no private sessions) | **listed and read**, its conversation shown (`SECRET-MARK private answer`) | **OC1** |
-| 10 | An archived chat whose runner still runs | skipped; "can't deliver to an archived session" | **listed and read** | **OC2** |
+| 8 | A name a running chat and a not-running chat share | | **the running one is read**, no "2 chats are named". **Fixed 2026-12-21:** refused, "2 chats are named …", each by its ref | **OC4** fixed |
+| 9 | A private chat (open, not saved) | (no private sessions) | **listed and read**, its conversation shown (`SECRET-MARK private answer`). **Fixed 2026-12-21:** not listed, not found, nothing of it shown (split view leaves it out too) | **OC1** fixed |
+| 10 | An archived chat whose runner still runs | skipped; "can't deliver to an archived session" | **listed and read**. **Fixed 2026-12-21:** not listed, not found; send_message, rename and stop refused | **OC2** fixed |
 | 11 | This chat itself | "never lists the session you're asking from" | not found | pass |
 | 12 | Unknown name, unknown ref, `to` empty or left out, `to` a number | | `error: no chat on this computer is called …`; `error: give to …` | pass |
-| 13 | An unknown parameter (`limit: 3`) | (not said for Desktop's tools) | ignored, the chat read | owner's call O3 |
+| 13 | An unknown parameter (`limit: 3`) | (not said for Desktop's tools) | ignored, the chat read. **Fixed 2026-12-21 (O3):** refused, "InputValidationError: read_chat failed due to the following issue: An unexpected parameter `limit` was provided" | O3 fixed |
 | 14 | 205 chats not running | the 20 most recent by default | the page hands 200: the 200th read, the 205th not found | pass (recorded) |
 | 15 | Read wakes nothing | | the other chats' models were not called | pass |
 | 16 | read_chat while the chat works (a 45 s command) | | `· busy`, "Its latest steps in the turn now: - Ran Wait a while (test)" | pass |
 | 17 | stop_chat on a busy chat in another folder | its turn stops | `Stopped chat “Peer docs”'s current turn`; that turn ended within 2 s (Linux, Mac, Windows) | pass |
 | 18 | The stopped chat | shows who stopped it | a row "Stopped by another chat: Tester."; its next turn is told "[Request interrupted by another chat] …", once | pass |
-| 19 | Its Interrupt hook (in `~/.coder/settings.json`) | runs, `source: "session"` | **never runs**; nor for the owner's own Stop (during a command or while the model answers); UserPromptSubmit hooks in the same file run | **OC6** |
+| 19 | Its Interrupt hook (in `~/.coder/settings.json`) | runs, `source: "session"` | **never runs**; nor for the owner's own Stop (during a command or while the model answers); UserPromptSubmit hooks in the same file run. **Fixed 2026-12-21:** runs each time, `source` `session` for stop_chat and `user` for the owner's Stop | **OC6** fixed |
 | 20 | stop_chat again (idle); a chat not running; unknown; itself; `to` left out | | "is idle … nothing was stopped"; "is not running on this computer"; not found; `give to` | pass |
 | 21 | rename a running chat; found by the new name at once, not the old | renames | `ok: chat “Peer docs” is now named “Docs renamed”`; read by the new name | pass |
 | 22 | Titles of 1 and 80 characters; 81, empty, spaces only | (no limit given) | 1 and 80 taken; the others `give a title of 1 to 80 characters` | pass |
 | 23 | Line break and tab; markup and quotes | | `Line one line two tab`; `<b>Bold</b> & "quoted"` kept as text | pass |
-| 24 | 41 emoji (41 characters) | | **refused**: each emoji counts as 2 | **OC7** |
+| 24 | 41 emoji (41 characters) | | **refused**: each emoji counts as 2. **Fixed 2026-12-21:** taken (characters are counted) | **OC7** fixed |
 | 25 | A name another chat has | (sessions may share names) | allowed (then see OC4) | pass |
 | 26 | rename a chat not running (by ref); the page told | | renamed; the page gets each rename (`chatrenamed`) | pass |
 | 27 | The page's older title on the renamed chat's next turn | the rename stays (changelog: "rename … reverting") | stays | pass |
@@ -1874,23 +1921,37 @@ call. Two ways:
 | 37 | Unknown; itself; empty | | titles listed; "is this chat"; `give chat` | pass |
 | 38 | A chat started from this one | no card (unless Plan) | no card in Manual; a card in Plan | pass |
 | 39 | Window under 1,000 pixels; not the desktop app; no page answers; the chat removed before opening | | "needs … at least 1000 pixels wide"; "works only in Coder's desktop app"; "no Coder window answered"; "no longer in the owner's list" | pass |
-| 40 | An unknown parameter (`side`) | | ignored, opened | owner's call O3 |
-| 41 | Auto, the other chat in Bypass | "You still see a card" | no card (Coder doesn't look at the other chat's mode; read from the code) | owner's call O4 |
+| 40 | An unknown parameter (`side`) | | ignored, opened. **Fixed 2026-12-21 (O3):** refused, "An unexpected parameter `side` was provided" | O3 fixed |
+| 41 | Auto, the other chat in Bypass | "You still see a card" | no card (Coder doesn't look at the other chat's mode; read from the code). **Fixed 2026-12-21 (O4):** a card, "Open … in split view?" | O4 fixed |
 
-**Findings (not changed; for the owner):**
+**Findings** (as found; OC1, OC2, OC3, OC4, OC6 and OC7 fixed on 2026-12-21, under each, and the owner's calls O3 and O4
+below; OC5 is fixed with the written deny rules of every tool). The fixes were checked with the scripted suite on Linux (`npm test`), a real Mac (run 50917684539) and a real
+Windows machine (run 50917688818): 104 of 108 checks on each, the 4 left being OC5; and piece by piece in `chats-fix-1221.test.mjs` (the page's part of OC1 in a real browser).
 
 - **OC1 A private chat can be listed and read by the owner's other chats.** list_agents names it and read_chat shows its
   conversation (and rename_peer_chat would rename it through the page). The desktop app keeps private chats out of its own
   list, but the page's list of chats (`public/coder.js` chatPeerList, used for chats that are not running) has no filter for
   them, and the page answers a private chat's record, messages included, from its memory (privCall). Repro: `read` (Linux, Mac,
   Windows). The page's part is checked by `chats-limits-1221.test.mjs`.
+  **Fixed 2026-12-21:** the page's lists for the other chats and for split view (`chatPeerList`, `splitAskChats`) leave private
+  chats out, and the page never answers a private chat's record or conversation to another chat (`chatPeerOne`), so
+  list_agents, read_chat, send_message, rename_peer_chat, stop_chat and open_in_split_view can't reach one (the desktop app
+  already kept running private chats out). `read`: not listed, not found, `SECRET-MARK` never shown.
 - **OC2 An archived chat whose runner is still running is listed and read.** Claude Code skips archived sessions and can't
   deliver to one. Archiving a chat (not a private one) leaves its runner going, and the desktop app's list has no archived flag.
   Repro: `read`.
+  **Fixed 2026-12-21:** the page tells the desktop app when a chat is archived or unarchived (as it already did for its
+  worktree), and when it starts an archived chat's runner; the app's list for the other chats leaves archived chats out, and
+  read, rename, stop and send_message to one are refused, as for a private chat (`desktop/local.js`). Archiving still leaves
+  a running chat's runner going, as before.
 - **OC3 A chat whose title is over 80 characters can't be reached by its name**: `to` is cut to 80 characters before it is
   matched (titles keep up to 120). Its ref still works. Repro: `read`.
+  **Fixed 2026-12-21:** `to` is kept whole (send_message's too), and the names passed between the page, the desktop app and the
+  runners are no longer cut short (240 UTF-16 units: 120 characters, or 80 emoji).
 - **OC4 A name a running chat and a not-running chat share reads the running one**, without the "2 chats are named …" refusal
   that two running chats get: the running chats are searched first and the page's list only when none matches. Repro: `rename`.
+  **Fixed 2026-12-21:** a name is looked for among all the chats, running or not, so two that share it are refused with their
+  refs; only a ref is settled among the running chats alone. (A page that doesn't answer is asked once a turn, not at every call.)
 - **OC5, fixed 2026-12-21 with SC1 (section 11; runs RUNIDS):** **A written deny rule naming read_chat, stop_chat, rename_peer_chat or open_in_split_view doesn't stop them; in Manual it
   even takes their card away** (each ran with no card). A deny rule on another tool leaves the cards; the Permissions page's
   Never works. The same family as SC1 (section 11: a typed deny rule doesn't stop CronCreate, and removes its card). Repro:
@@ -1899,18 +1960,28 @@ call. Two ways:
   for the owner's own Stop either, during a command or while the model answers. UserPromptSubmit hooks in the same
   `~/.coder/settings.json` run. Outside the four tools; found through stop_chat. Cause not pinned down (the loop runs Interrupt
   hooks when it ends "stopped"; the runner's stop may end the turn before that). Repro: `stop`.
+  **Fixed 2026-12-21.** The cause was on Coder's machine (`container/server.mjs`), two things: the hook starts after the Stop,
+  and the Stop ends every command the turn starts once it has come, so the hook was killed as it started (exit 137); and its
+  request was written in the folder the turn's end empties, so a hook that did start found no request. An Interrupt hook is now
+  started as one that runs after the stop (no Stop ends it; its own time limit holds), with its request in a folder of its own.
+  It gets Claude Code's fields: `source` (`session` for stop_chat, `user` for the owner's Stop), `reason`, `via`, and the
+  common ones. Checked during a command and while the model answers.
 - **OC7 rename_peer_chat's 80 characters are counted in UTF-16 units**: 41 emoji (41 characters) are refused. Repro: `rename`.
+  **Fixed 2026-12-21:** characters are counted (an emoji is one) by rename_peer_chat, the chat's runner, the page's save and
+  the Worker's rename, so a name of up to 80 emoji is taken whole and found by it.
 
-**The owner's call:**
-- **O1 Auto: the four run with no card and no safety-checker call.** Claude Code's Auto also opens split view and archives
-  without a card; its docs don't say whether its classifier reviews a stop or a rename of another session. stop_chat ends
-  another chat's work: keep, ask, or send it to the checker?
-- **O2 Plan mode: rename_peer_chat and stop_chat ask a card and run on Yes.** They change another chat, not this one's files.
-  Keep, or refuse them in Plan?
-- **O3 Unknown parameters are ignored** by all four (Coder's grep and glob refuse one, as Claude Code's built-in tools do;
-  Claude Code's docs say nothing for Desktop's session tools). Refuse them too?
-- **O4 Split view from Auto to a chat in Bypass**: Claude Code still shows a card; Coder doesn't look at the other chat's mode.
-  Add that card?
+**The owner's calls (decided 2026-12-21):**
+- **O1 Auto: the four run with no card and no safety-checker call.** Decided: **keep** as it is.
+- **O2 Plan mode: rename_peer_chat and stop_chat ask a card and run on Yes.** Decided: **keep** as it is.
+- **O3 Unknown parameters were ignored** by all four. Decided: match Claude Code's built-in tools. **Done 2026-12-21:** the four
+  refuse a parameter they don't have, a missing one and a wrong type before any hook or card, in the words Coder's grep and
+  glob use ("InputValidationError: read_chat failed due to the following issue: An unexpected parameter `limit` was provided";
+  `container/coder-inputs.mjs`). Their own checks (an empty `to`, a title over 80 characters) are unchanged.
+- **O4 Split view from Auto to a chat in Bypass** had no card; Claude Code still shows one. Decided: match Claude Code. **Done
+  2026-12-21:** the page gives each chat's saved mode in split view's list, and a chat in Auto asks, when the other is in Bypass permissions, with the
+  card "Open … in split view?" ("The other chat is in Bypass permissions mode, so opening it in split view asks first, even in
+  Auto."), even for a chat started from this one. Any other chat in Auto opens with no card, as before (O1). Local chats offer
+  no Bypass mode on the page today, so this only matters for a chat whose record says Bypass.
 
 **Grok used:** 105 model calls (none by the safety checker), 3.59 million input tokens (3.20 million cached) and 15,200
 output: **$2.45** by xAI's own counts (Mac $1.27, Windows $1.18). The scripted runs (Linux, Mac 50902384546, Windows
@@ -2095,12 +2166,17 @@ runtime (db, state, sample, downloads from a viewer's browser).
   **Fixed 2026-12-21: `envCaller` keeps the server's `ask` and the page's title for page_comments, so the card shows (Yes posts the reply).**
 
 **The owner's call:**
-- **O-PG1 What Pages and Page data ask in Manual.** Today the Permissions page's Ask covers every action (list, read, open,
+- **O-PG1 What Pages and Page data ask in Manual.** (Settled by the PG8 fix: match Claude Code.) Today the Permissions page's Ask covers every action (list, read, open,
   publish, data reads). Claude Code doesn't ask to read your own pages or data, and lets a new private page from a typed
   prompt through in some modes. Keep Ask for everything, or ask only for publishes/writes/deletes?
   (2026-12-21: the PG8 fix follows Claude Code: reads ask nothing, and Pages, Page comments and Page data on Ask ask before
   each publish, reply and data write. This can still be changed if the owner wants Ask to cover reads again.)
 - **O-PG2 Icon and description in the Pages list.** They are kept but not shown. Show them, or leave the list as it is?
+  **Done 2026-12-21 (the owner chose B, from a mockup):** each card on the Pages page, "Shared with you" too, shows the
+  page's icon on the left (Coder's own icon for the stored word, else the page icon, on a soft 30×30 square) and its
+  description as one line between the name and the details (cut with "…"; left out when there is none). The Worker's list
+  now sends both. Test `coder/test/pages-looks-1221.test.mjs`; pictures `docs/screens/pages-looks-1221-light.png` and
+  `docs/screens/pages-looks-1221-dark.png`.
 
 **Grok used:** 174 model calls (1 by the safety checker), 5.28 million input tokens (4.86 million cached) and 28,300
 output: **$3.45** by xAI's own counts (Mac $1.89, Windows $1.55), a little over the $3 aimed for (the last scenario
@@ -2114,8 +2190,10 @@ made no AI call.
 `src/coder-artifacts.mjs` (search, last opened, 32 MiB), `src/coder-artifact-files.mjs` and `src/coder-envapi.mjs` (the body).
 Tests: `coder/test/pages-fixes-1221.test.mjs` (each fix), `pages-limits-1221.test.mjs` (the whole run; only PG9's three checks
 still fail), `pages-ai-live.mjs` (new checks: a 31.5 and a 32.5 MiB page, the search's paging and case, last opened, and a new
-scenario `comments-manual`: Page comments on Ask in Manual). Scripted run (no AI call): Linux 205 of 209 before the last check
-was corrected, then RESULT_LINUX; Mac run RUN_MAC (RESULT_MAC), Windows run RUN_WIN (RESULT_WIN). No paid run.
+scenario `comments-manual`: Page comments on Ask in Manual). Scripted runs (no AI call), 209 checks each: Linux (here, `npm test`'s
+pages-limits-1221) 206 passed; the test buttons' suite pages-dry: Mac 50912585708 and Windows 50912589602 (the fixes),
+then Mac 50917675077 and Windows 50917678904 (with O-PG2): 206 of 209 each. The 3 left on every machine are PG9's. No paid
+run.
 
 ## 15. Helpers: agent, workflow, monitor, send_message, list_agents, subagent_handback (Claude Code: Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback)
 

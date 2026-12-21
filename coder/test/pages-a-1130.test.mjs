@@ -100,7 +100,7 @@ test("A2 multi-file pages: files map, root, null removes, files left out are kep
   assert.match(made.error, /binary file is at most 15 MB/);
   assert.equal(F.FILES_LIMITS.perVersion, 511);
   assert.equal(F.FILES_LIMITS.versionBytes, 256 * 1024 * 1024);
-  assert.equal(F.FILES_LIMITS.text, 16 * 1024 * 1024);
+  assert.equal(F.FILES_LIMITS.text, 32 * 1024 * 1024); // (32 MiB since 2026-12-21, PG1: Claude Code 2.1.352's page limit)
   // Served beside the page: the owner's open address is the files route; relative files resolve under it.
   const open = await (await ART.artifactPages(new Request("https://x/", { method: "POST", body: JSON.stringify({ open: id }) }), KEY, t.bucket, "u1")).json();
   assert.match(open.url, new RegExp("^/api/coder/artifact-files/u1/" + id + "/e\\d+\\.[\\w-]+/index\\.html$"));

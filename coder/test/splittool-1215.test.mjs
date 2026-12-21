@@ -163,7 +163,7 @@ test("ST7 the Permissions row: Ask in Manual, Always allow in Auto; held back un
   assert.match(TS.SEARCH_HINTS.open_in_split_view, /split view/);
   assert.equal(A.RULE_ASK_WHAT.open_in_split_view({ chat: "auth-fix" }), "Open auth-fix in split view?");
   const v = SP.splitAckValue({ ok: true, why: "bogus", chats: Array.from({ length: 300 }, (_, i) => ({ id: "c" + i, title: "t\u0000" + "x".repeat(300) })), self: { id: "me", title: "Me" } });
-  assert.equal(v.why, ""); assert.equal(v.chats.length, 200); assert.equal(v.chats[0].title.length, 120); assert.doesNotMatch(v.chats[0].title, /\u0000/);
+  assert.equal(v.why, ""); assert.equal(v.chats.length, 200); assert.equal(v.chats[0].title.length, 240, "240 UTF-16 units: a title of 80 emoji whole (OC3, OC7)"); assert.doesNotMatch(v.chats[0].title, /\u0000/);
   assert.equal(SP.splitAckValue(null).ok, false);
   const src = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(src, /if \(choice === "splitview"\) \{/);
