@@ -133,7 +133,7 @@ withPw("VF2 the voice list scrolls inside itself (the wheel too, not the page), 
 withPw("VF3 after dragging the menu to the bottom-left and the top-left, every panel and box is inside the window and above the bottom controls", async (b) => {
   const p = await open(b, 1280, 720);
   const v = { width: 1280, height: 720 }, floor = await floorOf(p);
-  const OPEN = [["voice", "voice"], ["voice", "speed"], ["voice", "volume"], ["screen", "model", "grok-4.7"], ["screen", "access", "limited"], ["screen", "perms"], ["profile", "name"], ["profile", "photo"], ["profile", "twofa"], ["profile", "delete", "wipe"], ["profile", "delete", "delacct"]];
+  const OPEN = [["voice", "voice"], ["voice", "speed"], ["voice", "volume"], ["screen", "model"], ["screen", "effort"], ["screen", "access", "limited"], ["screen", "perms"], ["profile", "name"], ["profile", "photo"], ["profile", "twofa"], ["profile", "delete", "wipe"], ["profile", "delete", "delacct"]];
   for (const [where, to] of [["bottom-left", { x: 10, y: 715 }], ["top-left", { x: 10, y: 4 }]]) {
     await away(p);
     const eye = await p.locator("[data-rail=eye]").boundingBox();

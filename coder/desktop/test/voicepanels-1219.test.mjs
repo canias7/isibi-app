@@ -1,7 +1,7 @@
 // VOICE FIRST, STAGE 3 (owner, 2026-12-19; approved mock-ups mdl2, cc10/cc9, prof-23): every option in the voice view is an
 // icon in the left menu whose panel opens beside it as little floating tabs (pointing shows it, a click keeps it, Esc closes; a
 // tab with › opens its own column or box beside it the same way). The menu: the eye, Voice, Screen control, the update icon
-// when there is one, then Profile. Screen control's panel: the switch, Model (Grok 4.7 → Low, Medium, High, Extra high), App
+// when there is one, then Profile. Screen control's panel: the switch, Model (Grok 4.7), Effort (Low, Medium, High, Extra high), App
 // access (None, Limited, Full: one on; Limited's apps and Full's never-these apps as one row of real icons, ✕ to remove, + to
 // add), Permissions. Profile: the picture, name and email; Name, Photo, Plan, Sign out. Fakes only, no paid call.
 import test from "node:test";
@@ -90,7 +90,7 @@ withPw("VP3-2 Screen control's panel: four separate tabs (the switch, Model with
   const p = await open(b);
   await p.hover("[data-rail=screen]");
   assert.deepEqual(await panels(p), ["screen"]);
-  assert.deepEqual(await tabs(p, "screen"), ["Screen control", "Model Grok 4.7 · Medium ›", "App access Limited ›", "Permissions ›"]);
+  assert.deepEqual(await tabs(p, "screen"), ["Screen control", "Model Grok 4.7 ›", "Effort Medium ›", "App access Limited ›", "Permissions ›"]);
   // Separate pills, about 40 px tall and 220 wide, 8 px apart, dark; beside the menu.
   const boxes = await p.$$eval('.rp[data-panel="screen"] > .tab', (xs) => xs.map((x) => { const r = x.getBoundingClientRect(), c = getComputedStyle(x); return { y: r.y, h: r.height, w: r.width, rad: c.borderRadius, bg: c.backgroundColor }; }));
   for (const [i, x] of boxes.entries()) {
@@ -115,26 +115,24 @@ withPw("VP3-2 Screen control's panel: four separate tabs (the switch, Model with
   assert.deepEqual(p.errors, []);
 });
 
-withPw("VP3-3 Model → Grok 4.7 ✓ → Low, Medium, High, Extra high with their one-line descriptions; a choice is saved and shows on the Model tab", async (b) => {
+withPw("VP3-3 Model → Grok 4.7 ✓; Effort → Low, Medium, High, Extra high with their one-line descriptions (its own tab since 2026-12-21); a choice is saved and shows on the Effort tab", async (b) => {
   const p = await open(b);
   await p.click("[data-rail=screen]");
   await p.hover('.rp [data-sub="model"]');
   assert.deepEqual(await panels(p), ["screen", "model"]);
   assert.match(await p.locator('.rp[data-panel="screen"] [data-sub="model"]').getAttribute("class"), /\bon\b/, "the open tab is white");
-  assert.deepEqual(await tabs(p, "model"), ["Grok 4.7 ✓ ›"]);
-  await p.hover('.rp [data-sub2="grok-4.7"]');
-  assert.deepEqual(await panels(p), ["screen", "model", "effort"]);
+  assert.deepEqual(await tabs(p, "model"), ["Grok 4.7 ✓"]);
+  await p.hover('.rp [data-sub="effort"]');
+  assert.deepEqual(await panels(p), ["screen", "effort"]);
   assert.deepEqual(await tabs(p, "effort"), ["Low Fastest, for simple steps", "Medium The default ✓", "High Thinks more, slower", "Extra high Thinks the most, slowest"]);
-  // Each column beside the one before, level with its open tab.
-  const m = await p.locator('.rp [data-sub="model"]').boundingBox(), g = await p.locator('.rp [data-sub2="grok-4.7"]').boundingBox(), e1 = await p.locator('.rp[data-panel="effort"] .tab').first().boundingBox();
-  assert.ok(Math.abs(g.y - m.y) <= 1 && g.x > m.x + m.width, "Grok 4.7 level with Model");
-  // (Level unless that would run over the bottom controls: then moved up to end 12px above them, 2026-12-20.)
+  // Beside the Effort tab, level with it (or moved up to end above the bottom controls).
+  const t = await p.locator('.rp [data-sub="effort"]').boundingBox(), e1 = await p.locator('.rp[data-panel="effort"] .tab').first().boundingBox();
   const eb = await p.locator('.rp[data-panel="effort"]').boundingBox(), fl = await p.evaluate(() => Math.min(...["wave", "left", "right"].map((id) => document.getElementById(id).getBoundingClientRect().top)));
-  assert.ok((Math.abs(e1.y - g.y) <= 1 || Math.abs(eb.y + eb.height - (fl - 12)) <= 2) && eb.y + eb.height <= fl - 11 && e1.x > g.x + g.width, "the efforts level with Grok 4.7, or moved up to end above the controls");
+  assert.ok((Math.abs(e1.y - t.y) <= 1 || Math.abs(eb.y + eb.height - (fl - 12)) <= 2) && eb.y + eb.height <= fl - 11 && e1.x > t.x + t.width, "the efforts level with Effort, or moved up to end above the controls");
   await p.click('.rp [data-heffort="xhigh"]');
   await p.waitForTimeout(100);
   assert.deepEqual((await log(p)).filter((x) => x[0] === "helper"), [["helper", { model: "grok-4.7", effort: "xhigh" }]]);
-  assert.match((await tabs(p, "screen"))[1], /Grok 4\.7 · Extra high/);
+  assert.equal((await tabs(p, "screen"))[2], "Effort Extra high ›");
   assert.match((await tabs(p, "effort"))[3], /✓$/);
 });
 
@@ -152,7 +150,7 @@ withPw("VP3-4 App access: None, Limited, Full as switches, exactly one on (Limit
   await p.waitForTimeout(100);
   assert.deepEqual(await on(), ["full"], "only one on");
   assert.deepEqual((await log(p)).filter((x) => x[0] === "save"), [["save", { mode: "full" }]]);
-  assert.match((await tabs(p, "screen"))[2], /App access Full/);
+  assert.match((await tabs(p, "screen"))[3], /App access Full/);
   // None: saved, the voice's tools read again (no screen tools), the Screen control switch off and dimmed.
   await p.evaluate(() => { window.VoiceOverlay.S.screen = true; });
   await p.click('.rp [data-ccmode="none"]');

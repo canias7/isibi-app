@@ -3,8 +3,8 @@
 // keeps it, Esc closes); a tab with › opens its own column or box beside it the same way. This file draws Screen control's and
 // Profile's panels and does what their tabs do; voice-overlay.js holds the menu, opens and places the panels (fitPanel) and
 // gives each click here first.
-//   - SCREEN CONTROL: "Screen control" (the switch: the voice uses the screen), "Model" (the screen helper's model, then its
-//     effort: Low, Medium, High, Extra high), "App access" (None, Limited, Full: three switches, one on; Limited's apps and
+//   - SCREEN CONTROL: "Screen control" (the switch: the voice uses the screen), "Model" (the screen helper's model), "Effort"
+//     (its effort: Low, Medium, High, Extra high; its own tab since 2026-12-21), "App access" (None, Limited, Full: three switches, one on; Limited's apps and
 //     Full's never-these apps as one row of real icons, ✕ to remove, + to add from the computer's apps), "Permissions" (the
 //     Mac's Screen Recording, Accessibility and Microphone; on Windows the microphone only).
 //   - PROFILE: the picture, name and email; Name (a box to change it), Photo (Change photo, Remove photo), Plan, Two-factor,
@@ -137,20 +137,24 @@
       const can = ctx.screenTools();
       const one = '<div class="rp rs ft" data-panel="screen" data-lv="1" data-dy="-48" role="menu" aria-label="Screen control">' +
         tab('data-sub="" data-screen aria-description="' + (can ? "On: the voice uses the screen itself" : "App access is None: the voice can't use the screen") + '"', '<span class="nm">Screen control</span>' + sw(S.screen && can, 'aria-label="Screen control"'), false, can ? "" : " dis") +
-        tab('data-sub="model" aria-haspopup="true"', '<span class="nm">Model</span><span class="v">' + esc(m.name + " \u00b7 " + eff.name) + " " + GT + "</span>", S.sub === "model") +
+        tab('data-sub="model" aria-haspopup="true" aria-expanded="' + (S.sub === "model") + '"', '<span class="nm">Model</span><span class="v">' + esc(m.name) + " " + GT + "</span>", S.sub === "model") +
+        tab('data-sub="effort" aria-haspopup="true" aria-expanded="' + (S.sub === "effort") + '"', '<span class="nm">Effort</span><span class="v">' + esc(eff.name) + " " + GT + "</span>", S.sub === "effort") +
         tab('data-sub="access" aria-haspopup="true"', '<span class="nm">App access</span><span class="v">' + esc(MODE_NAME[ccMode()]) + " " + GT + "</span>", S.sub === "access") +
         tab('data-sub="perms" aria-haspopup="true"', '<span class="nm">Permissions</span><span class="v">' + GT + "</span>", S.sub === "perms") +
         "</div>";
       let two = "", three = "", four = "";
+      // (MODEL AND EFFORT AS TWO TABS, owner 2026-12-21: "user can't choose effort level". The effort was a third column that
+      //  opened only from the model's own tab; now "Model  Grok 4.7 ›" opens the models and "Effort  Medium ›" the efforts of the
+      //  model in use, each with its one line and a ✓ on the one in use, as Coder's own model and effort.)
       if (S.sub === "model") {
         two = '<div class="rp sub ft" data-panel="model" data-lv="2" role="menu" aria-label="Model">' + (h.models || []).map((x) =>
-          tab('data-sub2="' + esc(x.id) + '" data-hmodel="' + esc(x.id) + '" aria-haspopup="true"', '<span class="nm">' + esc(x.name) + '</span><span class="v">' + (x.id === h.model ? CK + " " : "") + GT + "</span>", S.sub2 === x.id)).join("") + "</div>";
-        const mm = (h.models || []).find((x) => x.id === S.sub2);
-        if (mm) {
-          const ids = (mm.efforts || []).map((e) => (typeof e === "string" ? e : e.id));
-          three = '<div class="rp sub ft" data-panel="effort" data-lv="3" role="menu" aria-label="Effort">' + EFFORTS.filter((e) => ids.includes(e.id)).map((e) =>
-            tab('data-heffort="' + e.id + '" data-hfor="' + esc(mm.id) + '" role="menuitemradio" aria-checked="' + (mm.id === h.model && e.id === h.effort) + '"', '<span class="nm">' + esc(e.name) + "<small>" + esc(e.line) + "</small></span>" + (mm.id === h.model && e.id === h.effort ? CK : ""), false, " tall")).join("") + "</div>";
-        }
+          tab('data-hmodel="' + esc(x.id) + '" role="menuitemradio" aria-checked="' + (x.id === h.model) + '"', '<span class="nm">' + esc(x.name) + "</span>" + (x.id === h.model ? CK : ""))).join("") + "</div>";
+      }
+      if (S.sub === "effort") {
+        const mm = (h.models || []).find((x) => x.id === h.model) || (h.models || [])[0];
+        const ids = mm && Array.isArray(mm.efforts) && mm.efforts.length ? mm.efforts.map((e) => (typeof e === "string" ? e : e.id)) : EFFORTS.map((e) => e.id);
+        two = '<div class="rp sub ft" data-panel="effort" data-lv="2" role="menu" aria-label="Effort">' + EFFORTS.filter((e) => ids.includes(e.id)).map((e) =>
+          tab('data-heffort="' + e.id + '" data-hfor="' + esc(mm ? mm.id : h.model) + '" role="menuitemradio" aria-checked="' + (e.id === h.effort) + '"', '<span class="nm">' + esc(e.name) + "<small>" + esc(e.line) + "</small></span>" + (e.id === h.effort ? CK : ""), false, " tall")).join("") + "</div>";
       }
       if (S.sub === "access") {
         const mode = ccMode();
@@ -439,8 +443,8 @@
         if (app && app.computerPickApp) app.computerPickApp().then((r) => { if (r && r.name) addApp(listOf(S.sub2), r.name); }).catch(() => {});
         return true;
       }
-      if ((x = el.closest("#rail [data-heffort]"))) { setHelper({ model: x.dataset.hfor, effort: x.dataset.heffort }); return true; }
-      if ((x = el.closest("#rail [data-hmodel]"))) { S.sub2 = x.dataset.hmodel; if (!P.helper || P.helper.model !== x.dataset.hmodel) setHelper({ model: x.dataset.hmodel }); else ctx.redraw(); return true; }
+      if ((x = el.closest("#rail [data-heffort]"))) { if (!P.helper || P.helper.effort !== x.dataset.heffort || P.helper.model !== x.dataset.hfor) setHelper({ model: x.dataset.hfor, effort: x.dataset.heffort }); return true; }
+      if ((x = el.closest("#rail [data-hmodel]"))) { if (!P.helper || P.helper.model !== x.dataset.hmodel) setHelper({ model: x.dataset.hmodel }); return true; }
       if ((x = el.closest("#rail [data-openperm]"))) { if (app && app.computerOpenSettings) app.computerOpenSettings(x.dataset.openperm).catch(() => {}); return true; }
       if (el.closest("#rail [data-perm]")) return true;
       if (el.closest("#rail [data-psave]")) { saveName(); return true; }

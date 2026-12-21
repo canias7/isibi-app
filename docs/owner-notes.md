@@ -22,6 +22,24 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   while it is clicking itself isn't seen (click again).
 - Mac and Windows both: the same watcher (the app's key and mouse hook) sees clicks on both.
 - The user guide (Screen control, "Taking over and stopping") says it now.
+## 2026-12-21: The transcript no longer looks like a box
+
+On your Mac the transcript looked like a square: its top edge cut the older lines off half-visible, in a straight line.
+The older lines now fade out to nothing at the top, so there's no edge.
+Also, every line had a wide black glow around it; together they made the transcript's area a darker block on a bright screen. The lines now have a thin shadow only.
+
+## 2026-12-21: Screen control's effort is now its own tab in the voice view (your words: "user can't choose effort level")
+
+- **Screen control's panel (the screen icon on the left) now has two tabs: "Model  Grok 4.7 ›" and "Effort  Medium ›".**
+  Point at or click Effort and a column opens beside it: Low, Medium, High, Extra high, each with its short line, and a ✓ on
+  the one in use. Pick one and it is saved at once; the tab then shows it (for example "Effort  High ›").
+- Before, there was one tab "Model  Grok 4.7 · Medium ›". Its column showed only "Grok 4.7", and the efforts opened only from a
+  third column when you pointed at Grok 4.7, which was easy to miss.
+- Model › now shows just the models (Grok 4.7 ✓). The choice is saved the same way as before, to the screen helper's own
+  settings, and used on its next task.
+- Works with Screen control on or off, on Mac and Windows (and the tabs still show on Linux). The column fits on the screen,
+  above the bottom controls and clear of Coder's window (checked at 1440x900 and 1280x720).
+- The user guide (/docs) says Model and Effort now.
 
 ## 2026-12-21: PowerShell asks before writing into .git, like bash (your words: "with the option to ask not always, like bash")
 
