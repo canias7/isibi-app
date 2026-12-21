@@ -13464,7 +13464,7 @@
     if (!LCRON.size && S.lcT) { clearInterval(S.lcT); S.lcT = 0; }
     lcPersist();
   }
-  // KEPT ACROSS A RESTART OF THE APP (the owner's call O1, 2026-12-21, matching Claude Code's scheduled-tasks docs: on
+  // KEPT ACROSS A RESTART OF THE APP (the owner's call O1, 2026-12-21, matching the reference app's scheduled-tasks docs: on
   // --resume it "restores tasks scheduled with CronCreate, except expired recurring tasks and one-shot tasks whose time has
   // passed"; "A restored recurring task doesn't fire for the runs it missed while the session wasn't running. Its next run is
   // the first one due after you resume, and jitter applies to that run"; a self-paced /loop is not restored: "rerun your
