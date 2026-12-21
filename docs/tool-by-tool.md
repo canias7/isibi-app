@@ -991,3 +991,153 @@ in nbformat 4.5+; JSON written with one-space indent as Jupyter does; BOM, CRLF 
 **Grok used:** 176 model calls (none by the safety checker), 5.14 million input tokens (4.72 million cached) and 23,500
 output: **$3.35** by xAI's own counts (Windows $1.65, Mac $1.70). The scripted runs (Linux, Mac 50889990459, Windows
 50889985613) made no AI call.
+
+---
+
+## 8. web_search and web_fetch (Claude Code: WebSearch and WebFetch)
+
+The owner, 2026-12-21: test the Web tools "at their full limit and parameters". **This pass only tested.** Whatever differs
+from Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21, in full: the tools reference's "WebFetch tool behavior" and "WebSearch tool behavior"
+with the session search limit and the web-fetch subagent, the permissions page's WebFetch rules and "Allow or deny every
+fetch", parameter rules, env-vars (CLAUDE_CODE_DISABLE_WEB_FETCH, _WEBFETCH_CACHE_TTL_MS, _WEBFETCH_DEADLINE_MS,
+_WEBFETCH_SILENCE_MS, _MAX_WEB_SEARCHES_PER_SESSION, _WEB_SEARCH_REFILLS_PER_HOUR, _WEB_SEARCH_MODEL), errors (localhost, the
+domain safety check, "No data for …"), data-usage and settings-reference (skipWebFetchPreflight), permission modes (auto mode and
+the web-fetch subagent), and all 79 changelog entries naming WebFetch, WebSearch, web search or web fetch, up to 2.1.353).
+What they must do:
+
+- **WebFetch inputs:** `url` (a URL, at most 2,000 characters, refused before any card: 2.1.327), `prompt`, `offset` (2.1.290);
+  a few stray fields ignored (2.1.292). http is upgraded to https; a redirect to the same host (or adding/dropping `www.`) is
+  followed, any other comes back as the new URL; localhost and dotless hosts are refused with a curl hint; 10 MB download
+  cap; 100,000 characters read per call, then a note and `offset`; 15-minute cache; a five-minute deadline and 30 s of
+  silence (`No data for 30s. The site or this network isn't answering.`); binary answers saved to a file; a content type in
+  capitals still converted (2.1.334); empty table cells kept (2.1.323); no answer from the reader is an error (2.1.321);
+  claude.ai shared chats said to be unreadable (2.1.319); an http address whose site refuses https says it was switched
+  (2.1.353); User-Agent `Claude-User…`, Accept preferring Markdown.
+- **WebSearch inputs:** `query` (2 characters or more), `allowed_domains` or `blocked_domains` (never both), up to eight
+  searches a call; a list with a URL or a leading `*.` works (2.1.353); an empty list or duplicates don't break it (2.1.332);
+  200 calls a session, refilling about 100 an hour.
+- **Permissions:** WebFetch asks in Manual (except the pre-approved docs sites), offers "don't ask again" for the domain; in
+  Auto the classifier reviews it, except a domain an `ask` rule matches; `WebFetch(domain:…)` rules with `*.` covering
+  subdomains (not the domain itself); a bare `WebFetch` deny removes the tool, `WebFetch(domain:*)` keeps it and refuses each
+  fetch; explicit rules beat the pre-approved list; WebSearch rules take no specifier.
+
+**Coder's tools** (`coder/container/coder-webfetch.mjs` and `coder-websearch.mjs`, run by `coder-agent.mjs`; the fetch itself in
+the tools script, `coder-tools.mjs`). Coder's own choices the owner made earlier, kept and not counted as findings: a private
+network address is never fetched; Coder's built-in blocked-site list in place of Anthropic's domain safety check (a person's
+`WebFetch(domain:…)` allow rule lets a site through); the reader is the chat's own Grok at the chat's effort; User-Agent
+`Coder-User`; web_search is Grok's search, its `mode` Claude Code's cloud one, and lists of any length kept by Coder's own filter
+(Grok's search takes 5).
+
+**The test** (2026-12-21): `coder/test/web-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh temp
+folder with its own home. The web is played by the script: every fetch goes out the way it does when a chat's network list is
+on (Coder's own gate path), to a stand-in gate that sends the test's hosts to a local HTTPS site (a test-only certificate in
+`coder/test/fixtures/web-ai`) and passes any other host to the real internet. So every limit (10 MB, 150,000 characters, 2 MB of
+HTML, 11 redirects, a page that drips, one that stalls, status codes, PDFs) is reached the same way everywhere, and the site's
+log says what was really requested. On the buttons, one scenario also fetches real example.com straight, with no gate. Two ways:
+- **Scripted, no AI call** (`WEBAI_DRY=1`; the search's own request and the page reader answered by the script, which records
+  what each carried): Linux (here; also `npm test`: `coder/test/web-limits-1221.test.mjs`), and GitHub's real Windows and Mac
+  (the buttons' new suite **web-dry**: run 50897596730 Windows and 50901108053 Mac, 94 checks each with the real-page one, 89
+  passed). 91 checks on Linux, 86 passed. Every failure is a finding below, the same five on every machine.
+- **Live, real Grok 4.7 at effort Low and xAI's real web search** (suite **web-ai**, paid): Windows run 50898657012 and Mac run
+  50898660714 (the five fetch scenarios: 42 of 45 checks each; the $1.50 cap was reached there, so the rest didn't start),
+  then Windows run 50900318232 for search-params and perms-auto (10 of 13 and 4 of 4). Checked from what the tool gave Grok,
+  the site's log and what the search request carried, never Grok's words. Grok's own changes, not Coder's: it always sends
+  `mode` (the schema requires it), so "no mode runs extended" could only be checked scripted; it never sends an invalid value.
+
+### web_fetch
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted and live) | Result |
+|---|---|---|---|---|
+| 1 | An HTML page | Markdown, script and style removed | `Fruit page / Fruit ===== / … FRUIT=banana`, no script or style text | pass |
+| 2 | A table with an empty cell | kept (2.1.323) | `\| 1 \|  \| 3 \|` | pass |
+| 3 | `http://` | upgraded to https | went out as https | pass |
+| 4 | Content type `TEXT/HTML` | converted (2.1.334) | **the raw HTML reaches the reader** (`<html><body><h1>Caps</h1>…`) | **WF1** |
+| 5 | Request headers | `Claude-User…`; Accept prefers Markdown | `Coder-User (gofarther.dev; …)`; `text/markdown, text/html, */*` | pass (own name) |
+| 6 | A pre-approved docs site's Markdown under 100,000 characters | given as it is, no reader | given as it is | pass |
+| 7 | gzip; UTF-8 (`ünïcödé 文件 🚀`); JSON; an empty page | read | read | pass |
+| 8 | The same URL twice | the 15-minute cache | fetched once | pass |
+| 9 | Redirect to the same host; adding `www.`; 10 in a row | followed | followed | pass |
+| 10 | Redirect to another host; https to http | the new URL given back, not fetched | `REDIRECT DETECTED: … Redirect URL …`; other host never requested | pass |
+| 11 | A loop; 11 in a row | `Too many redirects (exceeded 10)` | the same | pass |
+| 12 | A redirect to a blocked site; a blocked site | (Anthropic's safety check) | `pornhub.com is on the blocked-site list, so it was not fetched…` | pass (own list) |
+| 13 | 404; 429 with Retry-After 120; 500 | a normal result naming the status | `The server returned HTTP 429 Too Many Requests. Retry-After: 120 …`, body not read | pass |
+| 14 | http upgraded, the site refuses https | says it switched to HTTPS (2.1.353) | **`error: proxy refused the connection`**, nothing about the switch | **WF2** |
+| 15 | `localhost:8080`; a dotless host | refused, curl suggested | `WebFetch cannot fetch localhost or other hostnames without a dot. To reach a local server, use bash with curl instead.` | pass |
+| 16 | `127.0.0.1`; a name resolving to 127.0.0.1 (real, no gate) | (not refused) | `that address is on a private network` | pass (own refusal) |
+| 17 | `user:pw@` in the URL; a URL over 2,000 characters | `Invalid URL`, before any card | the same; no card in Manual | pass |
+| 18 | A claude.ai shared chat | said it can't be read | said so, not fetched | pass |
+| 19 | No prompt; no url; not a URL; an unknown field; offset -1 or 1.5 | InputValidationError | the same (scripted) | pass |
+| 20 | `ftp://` | refused | `Unsupported protocol ftp:` | pass |
+| 21 | A stray `html_extraction_method`; offset `"100000"` | ignored; taken (2.1.292) | the same | pass |
+| 22 | 150,000 characters | 100,000 read, a note with `offset` | 100,000 to the reader, the note names 149,996 and `offset` | pass |
+| 23 | `offset: 100000`; past the end | the rest; says so | the last 49,996 read; `Nothing left to read from offset 999999…` | pass |
+| 24 | 11 MB | refused | `maxContentLength size of 10485760 exceeded` | pass |
+| 25 | 2 MB of HTML | cut at 1,048,576 before Markdown | page text 1,043,343 characters, the end never reached | pass |
+| 26 | A PDF; a PDF sent as octet-stream; a PNG | saved, noted | `[Binary content (application/pdf, 125 bytes) also saved to ….pdf]`; `.pdf`; `.png` | pass |
+| 27 | The reader gives no answer | an error (2.1.321) | `The model that reads the content gave no answer. Trying again may work.` | pass |
+| 28 | An answer over 50,000 characters | saved to a file | `Output too large (58.6KB). Full output saved to: …` | pass |
+| 29 | `CODER_WEBFETCH_DEADLINE_MS=3000`, a page that drips | the deadline | `Fetch did not complete within the 3s deadline` | pass |
+| 30 | `CODER_WEBFETCH_SILENCE_MS=1500`, a page that stalls | `No data for 2s. The site or this network isn't answering.` | **`No data for 2s`** (the second sentence missing) | **WF3** |
+| 31 | The same stalled page again at once | (2.1.300, cloud) | `… failed moments ago, so it was not fetched again` | pass |
+| 32 | `CODER_WEBFETCH_CACHE_TTL_MS=1000` | fetched again after it | fetched again | pass |
+| 33 | `CODER_DISABLE_WEB_FETCH=1` | tool off; WebSearch stays | `WebFetch is turned off by CODER_DISABLE_WEB_FETCH.`; web_search ran | pass |
+| 34 | Manual: a page | a card, "don't ask again" for the domain | "Coder wants to fetch content from webtest.example" offering `WebFetch(domain:webtest.example)`; No → never requested | pass |
+| 35 | Manual: a pre-approved docs site | no card | no card, fetched | pass |
+| 36 | `WebFetch(domain:other.example)` deny (Manual and Auto) | refused, no card | `WebFetch denied access to domain:other.example.`, never requested | pass |
+| 37 | `WebFetch(domain:*.webtest.example)` allow | a subdomain free, the domain itself asked | the same | pass |
+| 38 | An ask rule on a pre-approved docs site (Manual and Auto) | asks | asks, in Auto too | pass |
+| 39 | Auto: a page | no card, the classifier reviews it | no card; Coder's safety checker called for each (live: 43 checker calls on each machine, none blocked a fetch) | pass |
+| 40 | Bare `WebFetch` deny | the tool removed | `Permission to use WebFetch has been denied.`, never requested | pass |
+| 41 | `WebFetch(domain:*)` deny | tool kept, each fetch refused | `WebFetch denied access to domain:star.webtest.example.` | pass |
+| 42 | A real page straight (Mac and Windows) | read | example.com read, http://example.com too | pass |
+
+### web_search
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | The result's form | `Web search results for query: "…"`, `Links: [{title,url}]`, the summary, the REMINDER | the same; live, real titles (Grok's sources have none: Coder reads each page's `<title>`) | pass |
+| 2 | `mode: standard`; none | (cloud) one search; extended | 1 turn; 8 turns (scripted; live Grok always sends `mode`) | pass |
+| 3 | `allowed_domains: ["docs.python.org"]` | only those hosts | sent to Grok's search, only docs.python.org links (live) | pass |
+| 4 | `blocked_domains: ["nodejs.org"]` | none from it | sent as `excluded_domains`, no nodejs.org link | pass |
+| 5 | Both lists | refused | `Cannot specify both allowed_domains and blocked_domains in the same request` | pass |
+| 6 | A URL or `*.` in a list (`https://docs.python.org/3/`, `*.python.org`) | works (2.1.353) | Coder's own filter reads them, but they are sent to Grok's search as written. **Live: `400 invalid domains for allowed_domains: https://docs.python.org/3/, *.python.org`, the search fails** | **WS1** |
+| 7 | A duplicate in a list | works (2.1.332) | sent twice; live, Grok's search took it and ran | **WS2** (harmless today) |
+| 8 | An empty list | works | no list sent, the search ran | pass |
+| 9 | Six domains (Grok's search takes 5) | works | kept by Coder's own filter, no list sent to Grok | pass |
+| 10 | A 1-character query; none; `mode: turbo`; an unknown field; a list as a string | InputValidationError | the same (scripted) | pass |
+| 11 | A search that fails | `Web search error: <code>` | `Web search error: rate_limited` | pass |
+| 12 | `CODER_MAX_WEB_SEARCHES_PER_SESSION=2`, 3 searches | the third not performed, the notice | `Web search was not performed: this chat's web search budget is used up (limit: 2 …)`, only 2 searches made | pass |
+| 13 | Manual | a card | "Coder wants to search the web for: …" offering `WebSearch`; No → no search | pass |
+| 14 | Auto | (classifier) | no card, the checker called; live, a real search | pass |
+| 15 | `WebSearch` deny | refused | `Permission to use WebSearch has been denied.`, no search | pass |
+
+**Findings (not changed; for the owner):**
+
+- **WF1 web_fetch doesn't convert a page whose content type is in capitals** (`TEXT/HTML`): the raw HTML goes to the reader.
+  Claude Code 2.1.334 fixed this. Repro: `fetch-basic`, every machine. Cause: `coder-webfetch.mjs` fetchPage tests
+  `contentType.includes("text/html")` on the type as sent.
+- **WF2 web_fetch doesn't say it switched an `http://` address to https** when the site then refuses the connection: it
+  answers only `proxy refused the connection` (on a plain local chat, the connection error). Claude Code 2.1.353 fixed this.
+  Repro: `fetch-errors`.
+- **WF3 web_fetch's silence error is half Claude Code's words:** `No data for 2s`, without "The site or this network isn't
+  answering." Repro: `fetch-env`.
+- **WS1 web_search with a URL or a leading `*.` in its domain list fails on Grok's search** (live: `400 invalid domains for
+  allowed_domains`). Coder's own filter already reads such entries; they are sent to Grok as written. Claude Code 2.1.353 fixed
+  this. Repro: `search-params`.
+- **WS2 web_search sends a duplicate domain twice** (Claude Code 2.1.332 cleans the list). Grok's search accepted it live, so
+  nothing fails today. Repro: `search-params`.
+
+**The owner's call:**
+- **O3 A PDF or picture's bytes go to the reader as text** (besides being saved and named in the note): the reader gets
+  `%PDF-1.4 …`. Claude Code's notes speak of "a PDF's text" in its cloud sessions; its docs don't say what local WebFetch hands its
+  reader. Keep, or read a PDF's text out first?
+- **O4 Cost of the safety checker on web tools in Auto:** each fetch and search is checked (about a third of the model calls in
+  the live runs). This matches Claude Code's auto mode, which reviews fetches; noted only because it is the main cost of a chat
+  that fetches a lot.
+
+**Grok used:** 289 model calls (96 of them the safety checker), 4.55 million input tokens (3.76 million cached) and 56,300
+output: **$3.83** by xAI's own counts (Windows $1.57 + $0.60, Mac $1.66). The fetch scenarios cost more than planned (pages of
+100,000 characters read by Grok), so the cap stopped the Mac and first Windows runs before the permission and search scenarios;
+those ran in a second, smaller Windows press. The scripted runs made no AI call.
