@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: "Blocked by the safety check"
+
+A step the safety check refuses now says "Blocked by the safety check", with "Why:" and the reason under it. It said
+"Blocked by auto mode" even in Manual, which was confusing (owner: "change it to blocked by the safety check").
+
 ## 2026-12-21: Bash tested at its full limits, and every command row of the Permissions page (your words: "start testing bash", then "base the command testing on the Permissions page's command list too")
 
 Tested with real Grok (effort Low, about 23 short chats, about $2.30) through the test copy's server, each in a fresh temp

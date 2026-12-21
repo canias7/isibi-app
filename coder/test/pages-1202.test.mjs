@@ -243,9 +243,9 @@ test("P12-14 auto mode: the checker reviews a publish that would ask, instead of
   const ok = harness({ "a.html": PAGE }, { autoReview: async (w) => { seen.push(w); return { allow: true }; } });
   assert.equal((await ok.call({ file_path: "a.html", public: true })).code, 0);
   assert.equal(ok.cards.length, 0); assert.match(seen[0], /public link/);
-  const blocked = harness({ "a.html": PAGE }, { autoReview: async () => ({ block: "Blocked by auto mode: [x] no" }) });
+  const blocked = harness({ "a.html": PAGE }, { autoReview: async () => ({ block: "Blocked by the safety check: [x] no" }) });
   const r = await blocked.call({ file_path: "a.html", public: true });
-  assert.equal(r.code, -1); assert.match(r.output, /Blocked by auto mode/);
+  assert.equal(r.code, -1); assert.match(r.output, /Blocked by the safety check/);
   const none = harness({ "a.html": PAGE }, { autoReview: async () => null });
   await none.call({ file_path: "a.html", public: true });
   assert.equal(none.cards.length, 1);

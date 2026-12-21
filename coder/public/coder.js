@@ -5124,7 +5124,7 @@
    * The server sends the block as "Blocked by auto mode · [rule] reason" (blockedShown in coder-checker.mjs).
    */
   function autoBlockOf(r) {
-    const m = r && r.code === -1 ? /^Blocked by auto mode · (\[[^\]\n]{1,80}\][\s\S]*)$/.exec(String(r.output || '')) : null;
+    const m = r && r.code === -1 ? /^Blocked by (?:auto mode|the safety check) · (\[[^\]\n]{1,80}\][\s\S]*)$/.exec(String(r.output || '')) : null;
     return m ? m[1].replace(/\s+/g, ' ').trim().slice(0, 600) : '';
   }
   // A CALL ONE OF THE OWNER'S HOOKS BLOCKED (hooks, 2026-11-10; the reference app shows the hook's error under the call): the hook's
@@ -5154,7 +5154,7 @@
     const why = autoBlockOf(r);
     const hb = why ? null : hookBlockOf(r);
     if (hb) return '<div class="cd-autoblock"><div class="cd-autoblock-head">Blocked by your hook</div><div class="cd-autoblock-why cd-hookblock-why">' + esc(hb.event) + ' hook error: ' + esc(hb.why) + '</div></div>';
-    return why ? '<div class="cd-autoblock"><div class="cd-autoblock-head">Blocked by auto mode</div><div class="cd-autoblock-why">Auto mode: ' + esc(why) + '</div></div>' : '';
+    return why ? '<div class="cd-autoblock"><div class="cd-autoblock-head">Blocked by the safety check</div><div class="cd-autoblock-why">Why: ' + esc(why) + '</div></div>' : '';
   }
   // A STEP NOT (YET) RUN SAYS SO IN ITS VERB (the reference app's changelog: "Fixed collapsed tool lines reading "Ran" or "Called"
   // while still asking permission"): one waiting for your yes, or one that never ran, reads "Run …", "Write …", "Edit …",

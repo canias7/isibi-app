@@ -6272,7 +6272,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         const v = await checkAction(deps, { model, convo, context, notes: checkerNotes, action: actionShown("send_message", { to, message }), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
         if (v && v.usage) usage.push(v.usage);
         if (!v || v.error) return v && v.kind === "hard" ? { block: "the safety check refused to review it" } : { prefix: MESSAGE_UNCHECKED };
-        if (v.decision === "block") { emit({ type: "note", text: "Auto mode blocked an agent's message: " + blockedShown(v.rule, v.reason).replace(/^Blocked by auto mode · /, ""), warn: true }); return { block: "[" + v.rule + "]" + (v.reason ? " " + v.reason : "") }; }
+        if (v.decision === "block") { emit({ type: "note", text: "Auto mode blocked an agent's message: " + blockedShown(v.rule, v.reason).replace(/^Blocked by (?:auto mode|the safety check) · /, ""), warn: true }); return { block: "[" + v.rule + "]" + (v.reason ? " " + v.reason : "") }; }
         return null;
       },
       // (A local chat's helpers are told how git and pull requests work there: coder-agents.mjs localGitFor. 2026-12-04.)
@@ -6284,7 +6284,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         const v = await checkAction(deps, { model, convo, context, notes: checkerNotes, action: actionShown("agent_report", { task, report }), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
         if (v && v.usage) usage.push(v.usage);
         if (!v || v.error) return { prefix: v && v.kind === "hard" ? reportFlagged("the safety check refused to review it") : REPORT_UNCHECKED };
-        if (v.decision === "block") { emit({ type: "note", text: "Auto mode flagged a helper's report: " + blockedShown(v.rule, v.reason).replace(/^Blocked by auto mode · /, ""), warn: true }); return { prefix: reportFlagged("[" + v.rule + "]" + (v.reason ? " " + v.reason : "")) }; }
+        if (v.decision === "block") { emit({ type: "note", text: "Auto mode flagged a helper's report: " + blockedShown(v.rule, v.reason).replace(/^Blocked by (?:auto mode|the safety check) · /, ""), warn: true }); return { prefix: reportFlagged("[" + v.rule + "]" + (v.reason ? " " + v.reason : "")) }; }
         return null;
       },
       // (A workflow's budget global: the owner's "+500k"-style token target in this turn's message, and the output tokens the

@@ -181,7 +181,7 @@ const stepWhat = (e) => {
 
 // (Who refused a step that never ran, from Coder's own words in its result: the checker's ("Blocked by auto mode", "denied by
 // the Coder auto mode classifier", no verdict), a hook's, a rule's or setting's; anything else is one of Coder's built-in checks.)
-const CHECKER_SAID = /^Blocked by auto mode|auto mode classifier|Auto mode could not evaluate|auto mode cannot determine|Auto mode needs your confirmation|safety checker/i;
+const CHECKER_SAID = /^Blocked by (?:auto mode|the safety check)|auto mode classifier|Auto mode could not evaluate|auto mode cannot determine|Auto mode needs your confirmation|safety checker/i;
 const HOOK_SAID = /\bhook\b/i;
 const RULE_SAID = /permission rule|deny rule|your rules?\b|Never on (the|your) Permissions|Permissions page|settings say|refuse instead of asking|no approval surface|Permission to use .* has been denied|denied by your/i;
 export function refusedBy(text) {
