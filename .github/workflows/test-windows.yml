@@ -490,8 +490,8 @@ jobs:
           if-no-files-found: warn
 
   # THE SCHEDULING TOOLS AT THEIR FULL PARAMETERS AND LIMITS ON WINDOWS (2026-12-21; the tool-by-tool group "Scheduling":
-  # cron_create, cron_list, cron_delete, schedule_wakeup, remote_trigger and list/create/update_scheduled_task, tested "at its
-  # full limits and parameters"). Coder's real local runner in temp folders, the desktop app's own Schedule-page scheduler
+  # cron_create, cron_list, cron_delete, schedule_wakeup, remote_trigger and list/create/update_scheduled_task, at every
+  # parameter and limit). Coder's real local runner in temp folders, the desktop app's own Schedule-page scheduler
   # answering the task tools (nothing is left scheduled, nothing fires on its own): coder/test/sched-ai-live.mjs. sched-ai: real
   # Grok at effort Low (PAID, stops starting scenarios past SCHEDAI_MAX_USD); sched-dry: a scripted model, no AI call. The key
   # goes in as an environment variable of the paid step only; nothing prints it.
