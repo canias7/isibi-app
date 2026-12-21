@@ -9,6 +9,34 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: The scheduling tools tested at every setting and limit (the tool-by-tool program: every parameter and limit)
+
+- **What:** a chat's own timers (cron_create, cron_list, cron_delete), the self-paced loop's wake-up (schedule_wakeup), the
+  cloud one (remote_trigger), and a chat making, listing and changing your Schedule page's tasks. Every cron form and wrong
+  one, one-time and repeating, the 50 cap, the 1-minute and 1-hour limits, the 60-3600 second wake-up limit, the 30-day end,
+  time zones and daylight saving, Manual and Auto, deny rules, the off switch, and what happens when the app is closed or the
+  computer sleeps (one catch-up run, at most 3 runs at once, a run still going). Nothing in Coder was changed: testing only.
+- **How:** Coder's real runner in temp folders (every task made was deleted with them). With a scripted model on Linux, a
+  real Mac and a real Windows machine (free; new button suite "sched-dry"), then with real Grok on the Mac and Windows buttons
+  (suite "sched-ai"). Plus checks of the timers firing, on a fake clock, and one Schedule page run after a real 2-second wait.
+- **Result:** 81 of 89 checks match Claude Code on all three machines. What doesn't, for you to decide (details in
+  `docs/tool-by-tool.md`, the Scheduling section):
+  1. **A deny rule typed as `CronCreate` or `ScheduleWakeup` doesn't block them, and in Manual it even skips the card:**
+     they just run. Setting them to Never on the Permissions page does work.
+  2. `*/90 * * * *` is called "every 90 minutes" but really runs once an hour.
+  3. When a second one-time timer is made, the answer doesn't list the other ones (Claude Code's does).
+  4. In a local chat, the timer's answer still mentions the old cloud limits ("effort low, 100 runs an hour").
+  5. A wake-up call missing a small field is refused, so the loop stops (Claude Code fixed this).
+  6. A timer's instructions over 4,000 characters are cut short without saying so.
+  7. One-time timers on :15 and :45 never start early, and :00/:30 only 90 seconds early (Claude Code: up to 5 minutes for
+     all four).
+  8. On the day clocks go forward, a 2:30 daily timer is announced for 1:30, fires at 3:30, and a Schedule page task skips
+     the day.
+- **Your call:** (1) closing the app ends a chat's timers for good, where Claude Code brings them back when you resume:
+  keep or restore? (2) In Auto, making timers and Schedule page tasks needs no card and no safety check, though each one
+  costs Grok runs later: keep, ask, or check?
+- **Grok cost:** $2.86 (Mac run 50902113759, Windows run 50902118523; the free runs were 50901358205 and 50901362436).
+
 ## 2026-12-21: plan mode and its two tools tested at every setting and limit (group 3, "Plans")
 
 - **How:** Coder's real runner in temp folders: entering plan mode, what it lets run and what it blocks, the plan file, every
