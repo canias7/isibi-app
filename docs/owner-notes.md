@@ -80,7 +80,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   tool can open as pages. A picture is named as an image saved at its path, never handed over as bytes. The file is still
   saved either way.
 - **Checked:** new unit tests (with a real PDF of known text), and the whole free scripted web test now passes every check on Linux (it listed the five
-  problems as known failures before). Real Mac and Windows (free "web-dry" suite): RUNS_PLACEHOLDER. No paid run.
+  problems as known failures before). Real Mac and Windows (free "web-dry" suite): every check passed, 97 of 97 on each (Windows run 50909027853, Mac run
+  50907375382, on the commit before the last; GitHub had no free Mac for the last one, whose change only touches Windows). One problem found on the way and fixed: on Windows the PDF text reader missed a fetched PDF
+  because its path was written without the drive. No paid run.
   Details: `docs/tool-by-tool.md`, section 8, "The fixes".
 
 ## 2026-12-21: Pages (artifact, page comments, page data) tested at every setting and limit

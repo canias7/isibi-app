@@ -1168,7 +1168,9 @@ log says what was really requested. On the buttons, one scenario also fetches re
   scripted: its list of known failures is now empty; all 94 checks pass on Linux, the 91 of the first pass and three new ones for PDFs and pictures), `coder/test/batch8-1209.test.mjs` (the
   silence words). `web-ai-live.mjs`: the WF2 check now asks for the switch sentence; the WF1 check took only `# Caps` as Markdown,
   but Coder's Markdown (like Claude Code's) writes a heading as `Caps` over `====`, so it now takes either.
-- **Real Mac and Windows (web-dry, free):** RUNS_PLACEHOLDER
+- **Real Mac and Windows (web-dry, free):** Windows run 50907380845 (95 of 97: the two new PDF checks failed there, the fetched
+  PDF's path was written without its drive and the PDF reader, started from another folder, missed it; fixed, then run
+  50909027853: **97 of 97**). Mac run 50907375382: **97 of 97**; two later Mac presses on the last commit (runs 50909032331 and 50912005041) were never picked up by GitHub (no Mac machine free; cancelled after 15 and 20 minutes); the last commit changes only how a path is written on Windows (on a Mac the path was already whole). Linux: 94 of 94 (`npm test`). No paid run.
 
 **The owner's call:**
 - **O3 A PDF or picture's bytes go to the reader as text** (besides being saved and named in the note): the reader gets
