@@ -587,11 +587,12 @@ function contentLines(json, { contextBreaks, onlyMatching }) {
   for (const h of held) out.push(h);
   return out;
 }
-/** The other modes' entries from ripgrep's `--null` output (Claude Code's Cko): paths, or `path:N` with no count of 0. */
+/** The other modes' entries from ripgrep's `--null` output (Claude Code's Cko): paths, or `path:N` with no count of 0. (A count's
+ * line ends in "\r\n" since --crlf, FG2.) */
 function nullEntries(lines, mode) {
   const s = lines.join("\n");
   if (!s.includes("\u0000")) return lines;
-  if (mode === "count") { const out = [], re = /([^\0]*)\0:?(\d+)(?:\n|$)/gy; for (let m = re.exec(s); m !== null; m = re.exec(s)) if (m[2] !== "0") out.push(m[1] + ":" + m[2]); return out; }
+  if (mode === "count") { const out = [], re = /([^\0]*)\0:?(\d+)\r?(?:\n|$)/gy; for (let m = re.exec(s); m !== null; m = re.exec(s)) if (m[2] !== "0") out.push(m[1] + ":" + m[2]); return out; }
   const parts = s.split("\u0000");
   parts.pop();
   return parts.filter((x) => x !== "");
@@ -623,6 +624,26 @@ const gitFolderGlobs = (asked, real) => (asked !== real && /(^|\/)\.git(\/|$)/.t
  * GREP, ON CODER'S MACHINE: `{ text, facts }`. `env`: `{ base, inside, deny, timeoutMs }` (`base` where the commands are;
  * `inside(path, opts)` coder-tools.mjs's check that keeps a path inside the project; `deny` the owner's Read deny rules).
  */
+/**
+ * GREP'S `glob` AS RIPGREP'S GLOBS (Claude Code 2.1.334: "Fixed Grep's glob parameter ignoring patterns like
+ * `*.{ts,tsx},*.js`"): split at white space, then at each comma outside braces; a comma inside braces stays with its list.
+ */
+export function grepGlobs(text) {
+  const out = [];
+  for (const w of String(text ?? "").split(/\s+/)) {
+    let cur = "", depth = 0;
+    for (let i = 0; i < w.length; i++) {
+      const ch = w[i];
+      if (ch === "\\" && i + 1 < w.length) { cur += ch + w[++i]; continue; }
+      if (ch === "{") depth++;
+      else if (ch === "}" && depth > 0) depth--;
+      if (ch === "," && depth === 0) { if (cur) out.push(cur); cur = ""; continue; }
+      cur += ch;
+    }
+    if (cur) out.push(cur);
+  }
+  return out;
+}
 export async function grepTool(args, env) {
   applyRipgrep(env);
   // (Its input check again: a call that comes another way, an agent hook's, is held to it too.)
@@ -657,6 +678,9 @@ export async function grepTool(args, env) {
   const rg = ["--hidden"];
   for (const d of VCS_DIRS) rg.push("--glob", "!" + d);
   rg.push("--max-columns", "500");
+  // (A line ending in CRLF matches at its end, `hello$` in a file made on Windows: Claude Code 2.1.346. ripgrep's --crlf reads
+  // "\r\n" as the line's end. FG2, 2026-12-21.)
+  rg.push("--crlf");
   if (a.multiline === true) rg.push("-U", "--multiline-dotall");
   if (a["-i"] === true) rg.push("-i");
   if (mode === "files_with_matches") rg.push("-l"); else if (mode === "count") rg.push("-c", "-H");
@@ -671,8 +695,10 @@ export async function grepTool(args, env) {
   }
   if (a.pattern.startsWith("-")) rg.push("-e", a.pattern); else rg.push(a.pattern);
   if (a.type) rg.push("--type", a.type);
-  // `glob`, split at spaces, and at commas outside braces (Claude Code: "*.{ts,tsx}" is one glob, "*.ts,*.tsx" two).
-  if (a.glob) for (const w of a.glob.split(/\s+/)) for (const g of w.includes("{") && w.includes("}") ? [w] : w.split(",")) if (g) rg.push("--glob", g);
+  // `glob`, split at spaces, and at commas outside braces (Claude Code: "*.{ts,tsx}" is one glob, "*.ts,*.tsx" two, and
+  // 2.1.334's "*.{ts,tsx},*.js" two: grepGlobs. Before, a word with braces was kept whole, so its comma reached ripgrep inside
+  // one glob and nothing matched: FG1, 2026-12-21).
+  if (a.glob) for (const g of grepGlobs(a.glob)) rg.push("--glob", g);
   const globs0 = rootDenyGlobs(env.deny, root);
   for (const g of globs0) rg.push("--iglob", g);
   rg.push(...gitFolderGlobs(target0, target));
@@ -753,14 +779,29 @@ export function globText(d) {
   if (!d.filenames.length) return pre + "No files found";
   return pre + [...d.filenames, ...(d.truncated ? [globCapNote(d)] : [])].join("\n");
 }
-/** A full pattern split at its first wildcard (Claude Code's EPr): the folder before it, and the pattern from there. */
-export function splitPattern(p) {
+/**
+ * A full pattern split at its first wildcard (Claude Code's EPr): the folder before it, and the pattern from there.
+ * `win` (a Windows machine or chat): "\\" is a folder separator too, a drive's root (`D:\\`) is a folder, and the pattern
+ * from there is given with "/" (Claude Code 2.1.352: "on Windows absolute and backslash paths work"). Before, only "/" was
+ * looked for, so `D:\\a\\proj\\src\\*.js` named no folder and found nothing: FW1, 2026-12-21.
+ */
+export function splitPattern(p, { win = process.platform === "win32" } = {}) {
   const m = /[*?[{]/.exec(p);
-  if (!m) return { baseDir: dirname(p), relativePattern: basename(p) };
-  const s = p.slice(0, m.index), k = s.lastIndexOf("/");
-  if (k === -1) return { baseDir: "", relativePattern: p };
-  return { baseDir: k === 0 ? "/" : s.slice(0, k), relativePattern: p.slice(k + 1) };
+  if (!m) {
+    if (!win) return { baseDir: dirname(p), relativePattern: basename(p) };
+    const k = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
+    return k === -1 ? { baseDir: ".", relativePattern: p } : { baseDir: winDirOf(p.slice(0, k)), relativePattern: p.slice(k + 1) };
+  }
+  const s = p.slice(0, m.index), k = win ? Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\")) : s.lastIndexOf("/");
+  if (k === -1) return { baseDir: "", relativePattern: win ? p.replace(/\\/g, "/") : p };
+  const rest = p.slice(k + 1);
+  if (!win) return { baseDir: k === 0 ? "/" : s.slice(0, k), relativePattern: rest };
+  return { baseDir: winDirOf(s.slice(0, k)), relativePattern: rest.replace(/\\/g, "/") };
 }
+/** A Windows folder as split off a pattern: a drive alone (`D:`) is its root, `D:\\`; an empty one (`\\x`) the root "\\". */
+const winDirOf = (d) => (/^[A-Za-z]:$/.test(d) ? d + "\\" : d === "" ? "\\" : d);
+/** Whether a Glob pattern is a full one, naming its own folder: from "/", or on Windows from a drive (`D:\\…`, `D:/…`). */
+export const fullGlobPattern = (p, win = process.platform === "win32") => typeof p === "string" && (p.startsWith("/") || (win && /^[A-Za-z]:[\\/]/.test(p)));
 /**
  * A PATTERN THAT STARTS WITH THE FOLDERS THE SEARCH IS ALREADY IN (Claude Code's RPr): `container/x.mjs` searched from
  * `…/container` is `/x.mjs` there. Its plain leading folders (no wildcard) that repeat the end of the folder are dropped.
@@ -802,6 +843,9 @@ export async function globTool(args, env) {
   // A FULL PATTERN names its own folder (Claude Code's vrt): the folder before its first wildcard is searched, `path` aside.
   let dir0, own = false;
   if (isAbsolute(pattern)) { const s = splitPattern(pattern); if (s.baseDir) { dir0 = fullPath(s.baseDir, base); pattern = s.relativePattern; own = true; } }
+  // A PATTERN STARTING WITH "./" (".\\" on Windows) counts from the search's folder (Claude Code 2.1.334: "Fixed Glob patterns
+  // starting with ./ returning no results"): ripgrep's globs never match a leading "./", so it is taken off. FL1, 2026-12-21.
+  if (!own) { const t = pattern.replace(process.platform === "win32" ? /^(?:\.[\\/]+)+/ : /^(?:\.\/+)+/, ""); if (t) pattern = t; }
   if (!own) dir0 = typeof a.path === "string" && a.path ? fullPath(a.path, base) : base;
   // (Coder's own rule, kept: inside the project. A folder in .git is listed, as Claude Code's Glob does: M-a-33.)
   const { abs: dir } = await env.inside(dir0);
