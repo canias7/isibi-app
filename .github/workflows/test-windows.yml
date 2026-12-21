@@ -2,7 +2,7 @@
 # written on Linux, where it could only be tried with stand-ins. This runs it on a real Windows machine.
 #
 # It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
-# It deploys nothing and changes nothing. Only the suites "screen-ai" and "bash-ai" make AI calls (paid, real Grok; 2026-12-20,
+# It deploys nothing and changes nothing. Only the suites "screen-ai", "bash-ai" and "files-ai" make AI calls (paid, real Grok; 2026-12-20,
 # 2026-12-21); every other test makes none (the model in them is a script).
 #
 # Three set-ups, each running real commands through the real local runner
@@ -30,13 +30,13 @@ on:
         type: choice
         options: [all, computer]
       suite:
-        description: "Computer control: basic (Notepad), limits (every action and safety rule at its limits), both, rules (how each safety rule behaves on this screen), or screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs; runs computer control only). Or bash-ai: the bash and PowerShell tools at their limits on real Grok calls (coder/test/bash-ai-live.mjs; runs only that). screen-ai and bash-ai are PAID, the owner's approval each time"
+        description: "Computer control: basic (Notepad), limits (every action and safety rule at its limits), both, rules (how each safety rule behaves on this screen), or screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs; runs computer control only). Or bash-ai: the bash and PowerShell tools at their limits on real Grok calls (coder/test/bash-ai-live.mjs; runs only that). Or files-ai: grep, glob and notebook_edit at their limits on real Grok calls (coder/test/files-ai-live.mjs; runs only that), or files-dry: the same with a scripted model, no AI call. screen-ai, bash-ai and files-ai are PAID, the owner's approval each time"
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai, bash-ai]
+        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry]
       scenarios:
-        description: "bash-ai only: which scenarios, comma-separated (all, or e.g. basics,timing)"
+        description: "bash-ai, files-ai and files-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
         default: "all"
 
@@ -46,7 +46,7 @@ permissions:
 jobs:
   shells:
     name: "Commands on Windows (${{ matrix.setup }})"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -100,7 +100,7 @@ jobs:
 
   desktop:
     name: "The desktop app's unit tests on Windows"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -130,7 +130,7 @@ jobs:
   # frames and the log are kept as the run's artifact "computer-control-windows".
   computer:
     name: "Computer control on a real Windows screen"
-    if: ${{ inputs.suite != 'bash-ai' }}
+    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' }}
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
@@ -256,4 +256,53 @@ jobs:
         with:
           name: bash-ai-windows-${{ matrix.setup }}
           path: ${{ runner.temp }}/bash-ai
+          if-no-files-found: warn
+
+  # GREP, GLOB AND NOTEBOOK_EDIT AT THEIR FULL PARAMETERS AND LIMITS ON A REAL WINDOWS MACHINE (2026-12-21; the owner: "just test
+  # them at their full limit and parameters"). Coder's real local runner in temp folders, Windows paths: coder/test/files-ai-live.mjs.
+  # files-ai: real Grok 4.7 at effort Low (PAID, stops starting scenarios past FILESAI_MAX_USD); files-dry: a scripted model, no
+  # AI call. The key goes in as an environment variable of the paid step only; nothing prints it.
+  filesai:
+    name: "grep, glob and notebook_edit at their limits on Windows (${{ inputs.suite }})"
+    if: ${{ inputs.suite == 'files-ai' || inputs.suite == 'files-dry' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: This machine's ripgrep
+        run: |
+          # (The desktop app brings its own ripgrep; this machine gets one on PATH, where the runner finds it the same way.)
+          if (-not (Get-Command rg -ErrorAction SilentlyContinue)) { choco install ripgrep -y --no-progress | Out-Null; 'C:\ProgramData\chocolatey\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+          Write-Output "node $(node --version) | rg: $((Get-Command rg -ErrorAction SilentlyContinue).Source) | Git Bash: $(Test-Path 'C:\Program Files\Git\bin\bash.exe')"
+          exit 0
+      - name: The tools at their limits (scripted model, no AI call)
+        if: ${{ inputs.suite == 'files-dry' }}
+        env:
+          FILESAI_DRY: "1"
+          FILESAI_ONLY: ${{ inputs.scenarios }}
+          FILESAI_OUT: ${{ runner.temp }}/files-ai
+        run: node test/files-ai-live.mjs
+      - name: The tools at their limits (real Grok calls)
+        if: ${{ inputs.suite == 'files-ai' }}
+        env:
+          FILESAI_ONLY: ${{ inputs.scenarios }}
+          FILESAI_MAX_USD: "1.5"
+          FILESAI_OUT: ${{ runner.temp }}/files-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/files-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: files-ai-windows-${{ inputs.suite }}
+          path: ${{ runner.temp }}/files-ai
           if-no-files-found: warn
