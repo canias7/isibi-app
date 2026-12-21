@@ -20,7 +20,8 @@ const WN = require("../whats-new.js");
 const { makeWhatsNew, loadNotes, NOTES_DIR } = WN;
 const SHOTS = process.env.WHATSNEW_VOICE_SHOTS || "";
 const src = (f) => readFileSync(join(here, "..", f), "utf8");
-const ALL = loadNotes(NOTES_DIR);
+// (The app at 0.1.80 carries notes up to its own version: newer notes in the folder are left out of this test's fixture.)
+const ALL = loadNotes(NOTES_DIR).filter((x) => WN.compareVersions(x.version, "0.1.80") <= 0);
 const NOTES = ALL.find((x) => x.version === "0.1.80");
 
 // ── THE APP'S SIDE ──
