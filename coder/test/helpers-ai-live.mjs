@@ -37,7 +37,6 @@ const ONLY = String(process.env.HELPERSAI_ONLY || "all").split(/[\s,]+/).filter(
 const MAX_USD = Number(process.env.HELPERSAI_MAX_USD || 1.5);
 const OUT = process.env.HELPERSAI_OUT || join(tmpdir(), "helpers-ai");
 const QUIET = process.env.HELPERSAI_QUIET === "1";
-process.env.CODER_WT_DEBUG = "1"; // TEMP-WTDEBUG
 mkdirSync(OUT, { recursive: true });
 const LOG = join(OUT, "helpers-ai-" + SET + ".log");
 const log = (...a) => { const s = a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" "); if (!QUIET) console.log(s); appendFileSync(LOG, s + "\n"); };
