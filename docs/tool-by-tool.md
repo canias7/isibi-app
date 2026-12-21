@@ -856,7 +856,7 @@ temp folder with its own home, Bash denied on Mac and Linux so Grep and Glob are
 | 6 | `-o` | only the match | `1:foo` | pass |
 | 7 | `type: py` | ripgrep's type | `b.py` only | pass |
 | 8 | `glob: *.{js,ts}`; `*.js *.md` (space) | braces; split at spaces | 2 files each | pass |
-| 9 | `glob: *.{js,ts},*.md` | works (2.1.334) | **No files found** | **FG1** |
+| 9 | `glob: *.{js,ts},*.md` | works (2.1.334) | 3 files (was: No files found) | **FG1 fixed** 2026-12-21 |
 | 10 | `path`: a folder; one file | the folder; lines without a file name | `src` only; `1:const foo = 1;` | pass |
 | 11 | `-A 1`, `-B 2`, `-C 1`, `context 2`, `--` between groups | ripgrep's context | exact lines and `--` | pass |
 | 12 | `-C 0` beside `-A 1` | `-A` kept (2.1.332) | kept | pass |
@@ -872,7 +872,7 @@ temp folder with its own home, Bash denied on Mac and Linux so Grep and Glob are
 | 22 | `interface\{\}`; unescaped `interface{}` | matches; ripgrep's diagnostic | matches; `ripgrep rejected the pattern … regex parse error` | pass |
 | 23 | `\$\d+`, `a\.b`, `\bcat\b`, unicode `文件`, `-i` on `NAÏVE`, a pattern starting with `-` | ripgrep's regex | all matched as ripgrep does (`-x` sent as `-e -x`) | pass |
 | 24 | Invalid regex `foo(`; a line break without multiline; a null byte | diagnostics; refused | each refused in its words | pass |
-| 25 | `hello$` in a CRLF file | matches (2.1.346) | **No matches found** | **FG2** |
+| 25 | `hello$` in a CRLF file | matches (2.1.346) | `1:hello` (was: No matches found) | **FG2 fixed** 2026-12-21 |
 | 26 | Empty pattern | every file | every file | pass |
 | 27 | `.gitignore`'d files; one named as `path`; hidden; `.git` | skipped; searched; searched; left out unless named | the same | pass |
 | 28 | A binary file | "binary file matches" | `binary file matches (found "\0" byte around offset 11)` | pass |
@@ -883,7 +883,7 @@ temp folder with its own home, Bash denied on Mac and Linux so Grep and Glob are
 | 33 | An unknown parameter (`include`) | InputValidationError | `An unexpected parameter \`include\` was provided` (scripted). Live, Grok sent `glob` instead | pass |
 | 34 | Time limit (`CODER_GLOB_TIMEOUT_SECONDS=0.001`) | an error saying it timed out, not "no matches" | `Ripgrep search timed out after 0.001 seconds…` | pass |
 | 35 | Manual: inside no card; a folder outside; a link leading outside | free; asked | free; a card "Coder wants to search …, which is outside the working folders." (No → not run) | pass |
-| 36 | `Read(secret/**)` deny: a search of the folder; `path: secret` | hidden; refused | Linux and Mac: hidden; "Permission to read …/secret has been denied." **Windows: `path: secret` searched it (`Found 1 file s.txt`)** | **FW2** |
+| 36 | `Read(secret/**)` deny: a search of the folder; `path: secret` | hidden; refused | Linux, Mac and (since the fix) Windows: hidden; "Permission to read …\secret has been denied." (Windows had searched it) | **FW2 fixed** 2026-12-21 |
 | 37 | Auto: a folder outside, or a link leading outside | (auto mode's classifier reviews actions) | searched with no card and no safety-checker call (live, Mac and Windows) | owner's call O1 |
 
 ## 6. glob (Claude Code: Glob)
@@ -906,15 +906,15 @@ off, the 100 cap with Claude Code's note, its errors.
 | 4 | 150 files | 100 and a note | 100 and `(Showing 100 of 150 matching files; 50 more are not listed. …)` | pass |
 | 5 | 8,000 files, 4,000 matching | the cap with the count | `(Showing 100 of 4000 matching files; 3900 more …)` in 0.7 s | pass |
 | 6 | `path`: relative, absolute, with spaces, a missing folder, a file | | found; `Directory does not exist: nope. Note: …`; `Path is not a directory: plain.txt` | pass |
-| 7 | `./src/*.ts` | works (2.1.334) | **No files found** | **FL1** |
-| 8 | An absolute pattern (`/…/proj/src/*.js`) | works | Linux and Mac: found. **Windows (`D:\…\proj\src\*.js`): No files found** | **FW1** |
+| 7 | `./src/*.ts` | works (2.1.334) | `src/a.ts` (was: No files found) | **FL1 fixed** 2026-12-21 |
+| 8 | An absolute pattern (`/…/proj/src/*.js`) | works | found on Linux, Mac and (since the fix) Windows (`D:\…\proj\src\*.js`) | **FW1 fixed** 2026-12-21 |
 | 9 | A symlink loop | no hang | `No files found` | pass |
 | 10 | An unknown parameter | InputValidationError | the same (scripted); live, Grok left it out | pass |
 | 11 | `CLAUDE_CODE_GLOB_HIDDEN=false`, `CLAUDE_CODE_GLOB_NO_IGNORE=false` in the environment Coder starts with | hidden and ignored left out | left out | pass |
-| 12 | The same in the project's `.claude/settings.json` (trusted folder) or `~/.claude/settings.json` | left out (settings files' `env` apply) | **still listed** | **FL2** |
+| 12 | The same in Coder's settings files, the project's `.coder/settings.json` (trusted folder) or `~/.coder/settings.json`, by Claude Code's names or Coder's | left out (settings files' `env` apply) | left out (Coder reads no `.claude/` files, by the owner's choice of 2026-12-08; the test had written there; a project file's Coder names were also passed over, now taken) | **FL2 fixed** 2026-12-21 |
 | 13 | Time limit | timed out, said so | `Ripgrep search timed out after 0.001 seconds…` | pass |
 | 14 | `Read(secret/**)` deny | hidden | hidden | pass |
-| 15 | Manual: a folder outside; an absolute pattern outside | asked | a card. **Windows, an absolute pattern outside: no card, "No files found"** (part of FW1) | pass / **FW1** |
+| 15 | Manual: a folder outside; an absolute pattern outside | asked | a card, on Windows too since the fix (had shown none) | pass (**FW1 fixed**) |
 | 16 | Auto: a folder outside | (classifier) | listed with no card and no checker call (live, Mac and Windows) | owner's call O1 |
 
 ## 7. notebook_edit (Claude Code: NotebookEdit)
@@ -939,7 +939,7 @@ in nbformat 4.5+; JSON written with one-space indent as Jupyter does; BOM, CRLF 
 | 6 | `insert` after a cell (markdown); with no `cell_id` (code) | after it; at the start | after it, id `512ec768`; first, `outputs: []`, `execution_count: null` | pass |
 | 7 | `insert` without `cell_type` | refused | `Cell type is required when using edit_mode=insert.` | pass |
 | 8 | `delete` by id; `cell-99`; an unknown id; `replace` with no id | | `Deleted cell pic`; `Cell with index 99 does not exist…`; `Cell with ID "nope" not found…`; `Cell ID must be specified…` | pass |
-| 9 | `edit_mode: move`; `cell_type: raw` | InputValidationError | refused in Coder's own words (`edit_mode must be "replace", "insert" or "delete"`). Live, Grok sent `replace` and `markdown` instead and the edit ran | pass (wording: O2) |
+| 9 | `edit_mode: move`; `cell_type: raw` | InputValidationError | refused in Claude Code's words since the fix (`InputValidationError: [ { "code": "invalid_value", … "path": ["edit_mode"], "message": "Invalid option: expected one of \"replace\"\|\"insert\"\|\"delete\"" } ]`; had been Coder's own words). Live, Grok sent `replace` and `markdown` instead and the edit ran | pass (**O2 done** 2026-12-21) |
 | 10 | Not `.ipynb`; invalid JSON; cells without a source; a missing notebook; nbformat 3 | refused | each refused in Claude Code's words; nbformat 3 "not a valid Jupyter notebook" (unchanged) | pass |
 | 11 | A relative `notebook_path` | the tool text asks for an absolute one | resolved from the folder and edited | pass |
 | 12 | nbformat 4.4 | `cell-0`; an inserted cell gets no id | the same | pass |
@@ -951,10 +951,30 @@ in nbformat 4.5+; JSON written with one-space indent as Jupyter does; BOM, CRLF 
 | 18 | Manual: inside | a card | "Do you want to make this edit to …?" (Yes → edited) | pass |
 | 19 | Outside the folder (Manual and Auto) | asked | "Coder wants to edit …, which is outside the working folders." (No → unchanged) | pass |
 | 20 | `.vscode/` (protected) | asked | "Coder requested permissions to edit … which is a sensitive file." | pass |
-| 21 | `Edit(locked/**)` deny rule | refused | Linux and Mac: refused before any card. **Windows: a card, and on Yes the notebook was edited** | **FW3** |
+| 21 | `Edit(locked/**)` deny rule | refused | refused before any card on Linux, Mac and (since the fix) Windows (had shown a card and edited on Yes) | **FW3 fixed** 2026-12-21 |
 | 22 | Auto: inside | no card | no card, edited | pass |
 
-**Findings (not changed; for the owner):**
+**Fixed 2026-12-21** (the owner: fix all seven, and O2 in Claude Code's words). What changed, then each finding as it was
+found. Tests: `coder/test/files-fix-1221.test.mjs`; the scripted suite (`files-limits-1221.test.mjs`) now expects every
+check to pass (141 of 141 on Linux). Real machines, suite files-dry on the fix: Windows run 50899348196 (141 of 141 checks passed), Mac run 50899352788 (141 of 141 passed).
+- **FG1:** Grep's `glob` is split at commas outside braces (`coder-search.mjs` grepGlobs).
+- **FG2:** ripgrep runs with `--crlf`, so `$` matches before `\r\n`; count lines read with their `\r`.
+- **FL1:** a leading `./` (`.\` on Windows) is taken off a Glob pattern.
+- **FL2:** the test had put the switches in `.claude/settings.json`, which Coder never reads (it reads `.coder/` and
+  `~/.coder/`, the owner's choice of 2026-12-08). In Coder's files they worked by Claude Code's names; a project file's
+  `CODER_GLOB_HIDDEN` / `CODER_GLOB_NO_IGNORE` (Coder's own names) were passed over and now apply too.
+- **FW1:** on Windows a full pattern from a drive is split at `\` as well as `/`, so its folder is searched, and a folder
+  outside the working folders shows the outside card (`splitPattern`, `fullGlobPattern`, and the loop's targetFor).
+- **FW2, FW3:** the permission rules matched no Windows path at all (`D:\a\proj\x` against rules counted in `/`). They are
+  now matched in POSIX form, `/d/a/proj/x`, as Claude Code's permissions docs say ("On Windows, paths are normalized to POSIX
+  form before matching"), at the root (`coder-filerules.mjs` withPosixPaths), so every file tool's Read and Edit rules work on
+  Windows; Linux and Mac are unchanged.
+- **O2:** an `edit_mode` or `cell_type` NotebookEdit doesn't have is refused as Claude Code's schema refuses it,
+  "InputValidationError:" and zod's issue list.
+- Also (the owner, same day): the Permissions page's "Reading files outside this chat's folders" offers **Ask in the Auto
+  list** too (still Always allow to start); on Ask, read, grep and glob outside the folders show the outside card in Auto.
+
+**Findings (as found, before the fix):**
 
 - **FG1 Grep's `glob` with a brace list and a comma** (`*.{js,ts},*.md`) finds nothing; Claude Code 2.1.334 fixed this.
   Repro: the scenario `grep-params`. Cause: `coder-search.mjs` keeps a glob that holds `{` and `}` whole, so the comma after
@@ -979,7 +999,7 @@ in nbformat 4.5+; JSON written with one-space indent as Jupyter does; BOM, CRLF 
   notebook. On Linux and Mac it is refused before any card. Repro: `nb-perms` on Windows. The same family as the bash
   section's open item (a typed `Edit(.git/**)` deny rule on a Windows folder shows the card instead).
 
-**The owner's call:**
+**The owner's call:** (O2 done, above; O1 left as it is)
 - **O1 Auto: Grep and Glob outside the working folders run with no card and no safety-checker call** (live on Mac and Windows: a
   folder outside, a link leading outside, a Glob of the folder above). Manual asks. The read tool does the same in Auto. Claude
   Code's auto mode hands actions to its classifier; its docs don't say plainly whether a plain read outside is reviewed.

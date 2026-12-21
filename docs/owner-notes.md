@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: grep, glob and notebook_edit: all seven findings fixed, notebook errors in Claude Code's words, Ask for outside reads in Auto
+
+- **Fixed** (the seven from the test below; details in `docs/tool-by-tool.md`, sections 5 to 7):
+  1. Grep: a file filter like `*.{js,ts},*.md` now finds the files.
+  2. Grep: `hello$` now matches in a file with Windows line endings.
+  3. Glob: a pattern starting with `./` now works.
+  4. Glob's hidden and ignored-file switches: Coder reads its own settings files (`.coder/settings.json`,
+     `~/.coder/settings.json`), not `.claude/`, and there they already worked by Claude Code's names; the test had used
+     `.claude/`. Coder's own names (`CODER_GLOB_HIDDEN`, `CODER_GLOB_NO_IGNORE`) now work in a project's file too.
+  5. Windows: Glob with a full `D:\...` path finds the files, and one outside the folder asks first, as on Mac and Linux.
+  6. Windows: Grep pointed at a folder blocked by a Read rule is refused, as on Mac and Linux.
+  7. Windows: a rule blocking edits to a folder stops notebook edits there before any card, as on Mac and Linux. The cause
+     was shared: permission rules never matched a Windows path. They now read it the way Claude Code does (`D:\a\x` as
+     `/d/a/x`), so every file tool's Read and Edit rules work on Windows.
+- **Notebook errors:** a wrong edit mode or cell type is now refused in Claude Code's exact words.
+- **Permissions page:** "Reading files outside this chat's folders" now offers Ask in the Auto list too (Always allow /
+  Ask / Never, still starting on Always allow). On Ask, reading, grep and glob outside the chat's folders show the same
+  card as in Manual. Manual is unchanged.
+- **Checked:** new tests (`coder/test/files-fix-1221.test.mjs`), the scripted suite passes every check on Linux (141 of
+  141); real Windows run 50899348196 (141 of 141 checks passed) and Mac run 50899352788 (141 of 141 passed), scripted, no AI cost. Not deployed.
+
 ## 2026-12-21: grep, glob and notebook_edit tested at every setting and limit (you: "just test them at their full limit and parameters")
 
 - **How:** Coder's real runner in temp folders, every setting of each tool and its limits (5,000 files, 3,000 matches,
