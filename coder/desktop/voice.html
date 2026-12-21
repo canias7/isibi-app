@@ -23,7 +23,8 @@ body.on.tr .dark{opacity:0}
 /* (Owner, 2026-12-21: the transcript looked like a box: its top cut the older lines off at 35%. They now fade out to nothing.) */
 .tx::-webkit-scrollbar{display:none}
 body.on.tr .tx{display:flex}
-.tx .ln{max-width:78%;color:#fff;font:400 16px/1.4 inherit;text-shadow:0 1px 3px #000,0 0 14px #000}
+.tx .ln{max-width:78%;color:#fff;font:400 16px/1.4 inherit;text-shadow:0 1px 2px rgba(0,0,0,.75),0 0 4px rgba(0,0,0,.35)}
+/* (Owner, 2026-12-21: each line sat in a dark blurred box from its wide black glow (0 0 14px #000). A tight shadow keeps it readable without the box.) */
 .tx .ln small{display:block;color:rgba(255,255,255,.45);font-size:11px;margin-bottom:4px}
 .tx .ln.me{align-self:flex-end;text-align:right}
 .tx .none{color:rgba(255,255,255,.5);font:400 14px inherit;text-align:center;text-shadow:0 1px 3px #000}

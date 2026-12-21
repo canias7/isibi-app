@@ -13,6 +13,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 On your Mac the transcript looked like a square: its top edge cut the older lines off half-visible, in a straight line.
 The older lines now fade out to nothing at the top, so there's no edge.
+Also, every line had a wide black glow around it; together they made the transcript's area a darker block on a bright screen. The lines now have a thin shadow only.
 
 ## 2026-12-21: Screen control's effort is now its own tab in the voice view (your words: "user can't choose effort level")
 
