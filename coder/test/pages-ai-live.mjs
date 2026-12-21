@@ -673,6 +673,10 @@ for (const s of LIST) {
     const w = await worker(chat, c.proj);
     const st = (await s.setup(c, w)) || {};
     let calls = s.calls(c, st);
+    // (Live: a call whose arguments run past 1,500 characters (a 4,001-character reply, 101 batch writes, a 256-file map, a 70 KB
+    // document) is left to the scripted runs: Grok would have to write it all out, paid output for a limit the scripted run
+    // already reaches exactly.)
+    if (!DRY) { const long = calls.filter(([, a]) => JSON.stringify(a).length > 1500).map(([, , n]) => n); if (long.length) log("(left to the scripted runs: " + long.join("; ") + ")"); calls = calls.filter(([, a]) => JSON.stringify(a).length <= 1500); }
     // ("{{v}}": the page the scenario's first publish made. Dry: filled in once it is on the server; live: Grok is told to use it.)
     if (s.fill && DRY) {
       const f = calls[0][1].file_path;
