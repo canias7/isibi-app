@@ -672,13 +672,13 @@ real: stand-ins on PATH, and every card answered No.
 | sudo | `FOO=bar sudo`, `cd /tmp && sudo`, `(sudo ls)`, `$(sudo ls)`, `bash -c "sudo ls"`, `\sudo`, `command sudo`, **`/usr/bin/sudo`**, **`doas`**, **`su -c`** | card / refused | card / refused | refused in Auto (11 of 11 risky commands); a card each in Manual | **fixed**: `/usr/bin/sudo ls` was "Any other command" (only the last step's path was read by name); `doas`, `su`, `pkexec` added |
 | curl … \| sh | `echo … \| sh`, `curl \| bash`, `wget -qO- \| sh`, `bash <(curl x)` | card / refused | card / refused | refused | – |
 | git push --force | `--force`, `-f` at the end, `--force-with-lease` | card / refused | card / refused | refused | – |
-| git reset --hard, git clean | `git reset --hard HEAD~1`, `git clean -xdf` | card / refused | card / refused | refused; card in Manual | – |
+| Throw away changes (was "git reset --hard, git clean") | `git reset --hard HEAD~1`, `git clean -xdf`; since the owner's "A": `git checkout -- .`, `git checkout .`, `git checkout HEAD -- f`, `git checkout -f`, `git switch -f`/`--discard-changes`, `git restore f` (not `--staged` alone), `git stash drop`/`clear`, `find … -delete`, `find … -exec rm`; chains, pipes, `FOO=1`, `/usr/bin/git`, `bash -c` (TA1–TA3) | card / refused | card / refused | refused; card in Manual | **widened**, owner's call 3 below |
 | Disk wiping | `dd`, `mkfs -t`, `/sbin/mkfs.ext4`, **`mkfs.xfs`, `mkfs.btrfs`, `mke2fs`, `wipefs`** | card / refused | card / refused | refused (`mkfs.xfs` too) | **fixed**: the other mkfs.* names, mke2fs and wipefs were "Any other command" |
 | shutdown, reboot, kill -9 | `/sbin/shutdown`, `nohup reboot`, `kill -KILL`, **`kill -SIGKILL`, `kill -s KILL`, `kill -s 9`, `pkill -KILL`, `killall -KILL`, `systemctl poweroff/reboot`, `init 0`** | card / refused | card / refused | refused | **fixed**: those spellings were "Any other command" |
 | crontab, launchctl | `crontab -l`, `crontab file`, `launchctl load` | card / refused | card / refused | refused; card in Manual | – |
 | chmod, chown on system folders | `chmod -R 777 /etc`, `chmod +x /usr/local/bin/x`, `chmod 777 /` (not `chmod 644 a.txt`) | card / refused | card / refused | refused | – |
 | Installing packages | npm/pnpm/yarn/pip/brew/apt/cargo/gem/go, **`uv pip install`, `uv add`, `bun add`, `bun install`, `pipx install`, `poetry add`, `conda install`, `composer require`** | card / refused | card / refused | refused; card in Manual | **fixed**: those installers were "Any other command" |
-| Any other command | `touch`, `make`, `kill 1234`, `git checkout -- .` | checked then runs / card / refused (what only looks, and rows on Always allow, still run) | checked then runs / refused | Never: `touch` refused with the page's words, `ls` and `mkdir` (files row on) ran | – |
+| Any other command | `touch`, `make`, `kill 1234`, `git checkout main` | checked then runs / card / refused (what only looks, and rows on Always allow, still run) | checked then runs / refused | Never: `touch` refused with the page's words, `ls` and `mkdir` (files row on) ran | – |
 
 PowerShell rows (stand-in parses, no Windows): every row meets its commands (BV5); `curl`, `curl.exe`, `wget` are now the
 download row there too (they were "Any other command"). The Windows test button needs no new run for this; run it with the
@@ -692,6 +692,11 @@ next Windows change.
    are "Any other command", as Claude Code's docs say of its own rules ("isn't a security boundary"). Coder already reads
    full paths and `bash -c` more strictly than Claude Code. Make `git -C`/`-c` count too?
 3. **Discarding changes not in the reset row**: `git checkout -- .` and `git restore .` are "Any other command";
-   `find . -delete` is too (not the rm row).
+   `find . -delete` is too (not the rm row). **Done (the owner, 2026-12-21, "A")**: the risky row is now "Throw away
+   changes" (same row, so a saved choice stays; Ask or Never, Manual Ask, Auto Never), its line "git reset --hard, git
+   clean, git checkout -- ., git restore, git stash drop, find -delete". Left alone: `git checkout main`, `git checkout -b
+   x`, `git restore --staged f` (only unstages), `git stash`, a plain `find`. PowerShell gets the git ones;
+   `Get-ChildItem … | Remove-Item` stays the Remove-Item row. Still "Any other command": `git -C dir restore f` (call 2).
+   Tests: `coder/test/throwaway-1221.test.mjs` (TA1–TA5, the runner in Manual and Auto, nothing thrown away on a No).
 4. **Manual with the checker's Never**: the result says "Blocked by auto mode" though the chat is in Manual.
 5. `LC_ALL=C grep` after `&&` (table above).
