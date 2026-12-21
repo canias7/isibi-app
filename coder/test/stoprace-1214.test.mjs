@@ -56,7 +56,8 @@ test("SR2 cutWatch: a helper stopped before its command's process existed ends i
 
 test("SR3 every process the turn starts goes through it: setup, snapshot, the AI's commands and hooks", () => {
   assert.doesNotMatch(server, /onStart: \(pid\) => t\.fg\.add\(pid\)/);
-  assert.match(server, /const onStart = \(pid\) => \{ leader = pid; if \(!fgStarted\(t, pid, \{ mark \}\) && cutW\) cutW\.started\(pid\); \};/);
+  // (An Interrupt hook, which runs after the stop, is the one left out: OC6 of 2026-12-21.)
+  assert.match(server, /const onStart = \(pid\) => \{ if \(afterStop && hook\) return; leader = pid; if \(!fgStarted\(t, pid, \{ mark \}\) && cutW\) cutW\.started\(pid\); \};/);
   assert.match(server, /taskMark: smark, onStart: \(pid\) => fgStarted\(t, pid, \{ mark: smark \}\)/);
   assert.match(server, /box: t\.box, onStart: \(pid\) => fgStarted\(t, pid\),/);
 });

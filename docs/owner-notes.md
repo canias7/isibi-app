@@ -27,7 +27,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   and glob, as Claude Code's own tools do. And opening a chat in split view from a chat in Auto asks first when the other
   chat is in Bypass permissions, as Claude Code does (other chats in Auto still open with no question). Kept as they are, as
   you decided: no card for these tools in Auto, and rename and stop asking a card in Plan.
-- **Checked:** the full scripted test on this machine, a real Mac (run RUNMAC) and a real Windows machine (run RUNWIN), all
+- **Checked:** the full scripted test on this machine, a real Mac (run 50917684539) and a real Windows machine (run 50917688818), all
   free (no AI calls); new tests in `coder/test/chats-fix-1221.test.mjs`, including the page in a real browser. Details in
   `docs/tool-by-tool.md`, section 13. Still open there: typed deny rules for these tools (fixed separately for every tool).
 

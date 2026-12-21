@@ -198,7 +198,7 @@ test("O4 open_in_split_view from Auto to a chat in Bypass asks with a card, as C
   assert.deepEqual([r.cards.length, r.opened], [0, ["local-c"]], "Auto to a chat not in Bypass: no card (O1 kept)");
   r = await job("Plain chat", "default", "yes");
   assert.equal(r.cards.length, 1, "Manual asks as before");
-  assert.match(read("public/coder.js"), /\.\.\.\(x\.mode === 'bypassPermissions' \? \{ mode: 'bypassPermissions' \} : \{\}\) \}\)\);/, "the page says which chat is in Bypass");
+  assert.match(read("public/coder.js"), /\.\.\.\(x\.mode \? \{ mode: String\(x\.mode\)\.slice\(0, 40\) \} : \{\}\) \}\)\);/, "the page gives each chat's mode; the runner keeps only Bypass");
 });
 
 test("O3 read_chat, stop_chat, rename_peer_chat and open_in_split_view refuse an unknown parameter, a missing one and a wrong type in grep's words, before any card; their own checks are unchanged", async () => {
@@ -322,7 +322,7 @@ test("OC1 page: \"list\" leaves out a private chat (and an archived one); \"read
     const other = await answerOf(p, "qread02");
     assert.equal(other.value.ok, true); assert.equal(other.value.title, "Auth fix");
     const sl = await answerOf(p, "slist01");
-    assert.deepEqual(sl.value.chats.map((x) => [x.id, x.mode || ""]), [["local-b", ""], ["local-c", "bypassPermissions"]]);
+    assert.deepEqual(sl.value.chats.map((x) => [x.id, x.mode]), [["local-b", "default"], ["local-c", "bypassPermissions"]]);
     const so = await answerOf(p, "sopen01");
     assert.deepEqual(so.value, { ok: false, why: "gone" });
     assert.deepEqual(errors, []);

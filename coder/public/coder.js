@@ -18567,9 +18567,10 @@
   }
   // (Never a private chat: the other chats can't see one, OC1 of 2026-12-21. Titles whole, 240 UTF-16 units: OC3 and OC7.)
   const splitAskChats = (self) => (S.projects || []).filter((x) => x && x.id && x.id !== self && x.where === 'local' && !x.archived && !isPrivateId(x.id) && localHere(x)).slice(0, 200)
-    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 240), ...(x.from ? { from: String(x.from) } : {}), ...(x.mode === 'bypassPermissions' ? { mode: 'bypassPermissions' } : {}) }));
-  // (`mode`: a chat in Bypass permissions, so a chat in Auto still asks before opening it: O4 of 2026-12-21, the reference app's
-  // "Auto with the other session in Bypass permissions". Its record's mode; local chats offer no Bypass on this page today.)
+    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 240), ...(x.from ? { from: String(x.from) } : {}), ...(x.mode ? { mode: String(x.mode).slice(0, 40) } : {}) }));
+  // (`mode`: each chat's record's mode, so the runner can ask before opening a chat its record says is in the reference app's
+  // bypass mode from a chat in Auto: O4 of 2026-12-21 (coder-splitview.mjs splitBypassAsks keeps only that one). This page
+  // offers no such mode itself.)
   function splitAskOpen(asker, id) {
     const p = (S.projects || []).find((x) => x && x.id === id);
     if (!p || p.archived || isPrivateId(p.id) || !localHere(p)) return { ok: false, why: 'gone' };

@@ -1777,8 +1777,8 @@ call. Two ways:
 | 41 | Auto, the other chat in Bypass | "You still see a card" | no card (Coder doesn't look at the other chat's mode; read from the code). **Fixed 2026-12-21 (O4):** a card, "Open … in split view?" | O4 fixed |
 
 **Findings** (as found; OC1, OC2, OC3, OC4, OC6 and OC7 fixed on 2026-12-21, under each, and the owner's calls O3 and O4
-below; OC5 is fixed with the written deny rules of every tool). The fixes were checked with the scripted suite on Linux (`npm test`), a real Mac (run RUNMAC) and a real
-Windows machine (run RUNWIN), and piece by piece in `chats-fix-1221.test.mjs` (the page's part of OC1 in a real browser).
+below; OC5 is fixed with the written deny rules of every tool). The fixes were checked with the scripted suite on Linux (`npm test`), a real Mac (run 50917684539) and a real
+Windows machine (run 50917688818): 104 of 108 checks on each, the 4 left being OC5; and piece by piece in `chats-fix-1221.test.mjs` (the page's part of OC1 in a real browser).
 
 - **OC1 A private chat can be listed and read by the owner's other chats.** list_agents names it and read_chat shows its
   conversation (and rename_peer_chat would rename it through the page). The desktop app keeps private chats out of its own
@@ -1830,7 +1830,7 @@ Windows machine (run RUNWIN), and piece by piece in `chats-fix-1221.test.mjs` (t
   glob use ("InputValidationError: read_chat failed due to the following issue: An unexpected parameter `limit` was provided";
   `container/coder-inputs.mjs`). Their own checks (an empty `to`, a title over 80 characters) are unchanged.
 - **O4 Split view from Auto to a chat in Bypass** had no card; Claude Code still shows one. Decided: match Claude Code. **Done
-  2026-12-21:** the page tells which chat is in Bypass permissions in split view's list, and a chat in Auto then asks with the
+  2026-12-21:** the page gives each chat's saved mode in split view's list, and a chat in Auto asks, when the other is in Bypass permissions, with the
   card "Open … in split view?" ("The other chat is in Bypass permissions mode, so opening it in split view asks first, even in
   Auto."), even for a chat started from this one. Any other chat in Auto opens with no card, as before (O1). Local chats offer
   no Bypass mode on the page today, so this only matters for a chat whose record says Bypass.
