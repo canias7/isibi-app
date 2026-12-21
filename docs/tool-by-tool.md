@@ -1554,8 +1554,8 @@ output: **$2.86** by xAI's own counts (Windows $1.55, Mac $1.31). The scripted r
 ## 12. The task list: task_create, task_get, task_list, task_update and todo_write (Claude Code: TaskCreate, TaskGet, TaskList, TaskUpdate and TodoWrite)
 
 Tool group 5 of the 2026-12-21 test program: every parameter and limit. The first pass only tested; whatever differed from
-Claude Code is listed under "Findings" (IDs TL…). **TL1 to TL7 were fixed the same day** (each marked below, with its runs);
-OT1 is still the owner's call.
+Claude Code is listed under "Findings" (IDs TL…). **TL1 to TL7 were fixed the same day** (each marked below, with its runs),
+and OT1 done as the owner decided (loops refused).
 
 **Claude Code's docs** (read 2026-12-21, whole pages: the tools reference's table rows and "Task tool availability" with its
 subagents and agent-teams part; interactive mode's "Task list"; env-vars `CLAUDE_CODE_ENABLE_TASKS`, `CLAUDE_CODE_ENABLE_TODO_TOOLS`
@@ -1618,7 +1618,7 @@ next, the page's list from the chat's checklist events, and the list from its fi
 | 12 | The same link again | not doubled | not doubled, no field named | pass |
 | 13 | A dependency on task 99 (none) | not reported as added (2.1.335) | was `Updated task #2 blockedBy`; now `Updated task #2` (no field) | **TL1 fixed** |
 | 14 | task_get after its blocker completed | the completed blocker left out (2.1.332) | was `Blocked by: #1`; now left out | **TL2 fixed** |
-| 15 | A task blocking itself; a cycle 1 → 4 → 1 | the docs say nothing | both accepted; #3 shows `[blocked by #3]` until it is completed | owner's call OT1 |
+| 15 | A task blocking itself; a cycle 1 → 4 → 1 | the docs say nothing | were accepted; now refused, nothing changed: `Task #3 can't wait on itself: it could never start.`, `Task #1 can't wait on #4: #4 already waits on #1, so neither could start.` | **OT1 done** (the owner's call) |
 | 16 | A deleted blocker | taken off the other tasks | taken off | pass |
 | 17 | Blocked tasks on the page's list | "shows as blocked in the task list" | was not marked; now each such task is sent its open blockers and shows `› blocked by #1` | **TL7 fixed** |
 | 18 | `title`+`content`; subject only; description only (95 characters); a `task` wrapper | repaired (2.1.169) | each created; the subject cut at the last space before 80 characters | pass |
@@ -1686,8 +1686,13 @@ page's TL6 and TL7 tests are in `coder/test/batch8-1209.test.mjs`):
   goes once the blockers are completed. Screen: `docs/screens/tasks-1221-blocked.png`.
 
 **The owner's call:**
-- **OT1 A task that blocks itself, or two that block each other**, are accepted; such a task shows `[blocked by …]` until it is
-  completed. Claude Code's docs say nothing about either. Keep (as now), or refuse them?
+- **OT1 A task that blocks itself, or two that block each other** were accepted; such a task showed `[blocked by …]` until it
+  was completed. Claude Code's docs say nothing about either. **Decided 2026-12-21: refuse them. Done:** task_update refuses a
+  link that would make a task wait on itself or close a loop of any length (2 → 3 → 2, or 2 → 3 → 4 → 2), with words such as
+  `Task #2 can't wait on #4: #4 already waits on #2 (through #3), so none of them could start.`, and the whole update changes
+  nothing (no hook is asked). A chain that isn't a loop is accepted as before; deleting a task is never refused
+  (`loopProblem` in `coder-tasks.mjs`; tests in `coder/test/tasks-fixes-1221.test.mjs` and the scenario `deps`). task_create
+  takes no blockers, so it has nothing to check.
 
 **Grok used:** 104 model calls (none by the safety checker), 3.50 million input tokens (3.15 million cached) and 29,600 output:
 **$2.44** by xAI's own counts (Mac $1.23, Windows $1.20). An earlier Mac press (50899916522) was cancelled while waiting for a

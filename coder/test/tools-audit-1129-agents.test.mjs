@@ -67,7 +67,9 @@ test("TA6 live loop: a default-mode foreground subagent is sent the new tools an
   assert.equal(r.status, "done");
   const sub = s.seen[1];
   const got = names(sub.tools);
-  for (const n of ["todo_write", "monitor", "stop_job", "send_message", "list_skills", "search_skills", "enter_worktree", "exit_worktree", "list_agents"]) assert.ok(got.includes(n), n + ": " + got.join(", "));
+  for (const n of ["task_create", "task_get", "task_list", "task_update", "monitor", "stop_job", "send_message", "list_skills", "search_skills", "enter_worktree", "exit_worktree", "list_agents"]) assert.ok(got.includes(n), n + ": " + got.join(", "));
+  // (A foreground helper of a chat with the task tools has those, not todo_write as well: TL5, 2026-12-21.)
+  assert.ok(!got.includes("todo_write"));
   assert.ok(!got.includes("subagent_handback"));
   assert.doesNotMatch(sub.messages[0].content, /subagent_handback/);
   assert.match(String(s.seen[2].messages.find((m) => m.role === "tool" && m.tool_call_id === "a1").content), /found 3 files/);

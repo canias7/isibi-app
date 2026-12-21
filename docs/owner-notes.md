@@ -9,7 +9,7 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-21: the task list's seven problems fixed (TL1 to TL7)
+## 2026-12-21: the task list's seven problems fixed (TL1 to TL7), and loops refused (OT1)
 
 - **What changed:** the seven things the task list's test found are fixed, each the way Claude Code does it:
   1. Linking a task to one that doesn't exist no longer says it was linked.
@@ -21,7 +21,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   6. The list on the page counts every task ("3/141 done") and no longer stops at 100; it still shows five at a time.
   7. A task waiting on another now shows it on the page, in light grey after its name: "Add tests › blocked by #2". /todos
      says the same.
-- **Not changed:** a task that blocks itself, or two that block each other, are still accepted. That is still your call.
+- **Your call, done:** loops are now refused. A task can't wait on itself, and a link that would close a loop (two tasks
+  waiting on each other, or a longer ring like 2 → 3 → 4 → 2) is refused with a plain reason, for example "Task #2 can't
+  wait on #3: #3 already waits on #2, so neither could start.", and nothing changes. A normal chain still works.
 - **Tested:** the task list's whole test again with a scripted model (no AI call): every check passes on Linux, a real Mac
   (run RUNMAC) and a real Windows machine (run RUNWIN). New checks for each fix, and the page checked in a browser.
 - **Screens:** `docs/screens/tasks-1221-blocked.png` (a blocked task), `docs/screens/tasks-1221-141-fixed.png` (141 tasks).

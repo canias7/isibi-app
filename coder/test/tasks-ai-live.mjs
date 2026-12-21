@@ -283,8 +283,9 @@ const SCEN = [
         ["task_get", { taskId: "2" }, "task_get: Blocked by", has(/\nBlocked by: #1$/)],
         ["task_update", { taskId: "2", addBlockedBy: ["1"] }, "the same link again: not added twice", has(/^Updated task #2\s*$/)],
         ["task_update", { taskId: "2", addBlockedBy: ["99"] }, "an unknown id: not reported as added (Claude Code 2.1.335)", lacks(/blockedBy/)],
-        ["task_update", { taskId: "3", addBlocks: ["3"] }, "a task blocking itself (the docs say nothing): what Coder does", (x) => [!!x && x.out !== null, outOf(x)]],
-        ["task_update", { taskId: "4", addBlocks: ["1"] }, "a cycle 1 → 4 → 1 (the docs say nothing): what Coder does", (x) => [!!x && x.out !== null, outOf(x)]],
+        // (OT1, the owner's call of 2026-12-21: loops are refused, and nothing changes.)
+        ["task_update", { taskId: "3", addBlocks: ["3"] }, "a task blocking itself is refused (OT1)", is("Task #3 can't wait on itself: it could never start.")],
+        ["task_update", { taskId: "4", addBlocks: ["1"] }, "a cycle 1 → 4 → 1 is refused (OT1)", is("Task #1 can't wait on #4: #4 already waits on #1, so neither could start.")],
         ["task_update", { taskId: "1", status: "completed" }, "the blocker completed", is("Updated task #1 status")],
         ["task_list", {}, "a completed blocker is no longer listed", (x) => [!!x && !/blocked by #1\b/.test(outOf(x)), outOf(x)]],
         ["task_get", { taskId: "2" }, "task_get leaves out a completed blocker (Claude Code 2.1.332)", lacks(/Blocked by: #1/)],

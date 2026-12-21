@@ -405,6 +405,32 @@ function link(st, from, to) {
   if (!b.blockedBy.includes(from)) b.blockedBy = [...b.blockedBy, from];
   return true;
 }
+/**
+ * NO DEPENDENCY LOOPS (the owner's call OT1, 2026-12-21; Claude Code's docs say nothing): a task can't wait on itself, and no
+ * new link may close a loop, direct (2 waits on 3, 3 on 2) or longer (2 → 3 → 4 → 2), since no task in it could ever start.
+ * `pairs`: the links the update would add, [blocker, waiter], in order (tasks not on the list are no link and skipped). Answers
+ * the refusal's words, or "" when every link is fine; the list is not changed either way.
+ */
+export function loopProblem(st, pairs) {
+  const waits = new Map(st.tasks.map((t) => [t.id, new Set(t.blockedBy)]));
+  for (const [blocker, waiter] of pairs) {
+    if (!waits.has(blocker) || !waits.has(waiter)) continue;
+    if (blocker === waiter) return "Task #" + waiter + " can't wait on itself: it could never start.";
+    // Does the blocker already wait, directly or through others, on the waiter? (Its path, for the words.)
+    const from = new Map([[blocker, null]]), todo = [blocker];
+    while (todo.length && !from.has(waiter)) {
+      const x = todo.shift();
+      for (const y of waits.get(x) || []) if (!from.has(y) && waits.has(y)) { from.set(y, x); todo.push(y); }
+    }
+    if (from.has(waiter)) {
+      const via = [];
+      for (let x = from.get(waiter); x !== null && x !== blocker; x = from.get(x)) via.unshift("#" + x);
+      return "Task #" + waiter + " can't wait on #" + blocker + ": #" + blocker + " already waits on #" + waiter + (via.length ? " (through " + via.join(", ") + "), so none of them could start." : ", so neither could start.");
+    }
+    waits.get(waiter).add(blocker);
+  }
+  return "";
+}
 /** Metadata merged (Claude Code's: a key set to null is removed). */
 export function mergeMetadata(was, more) {
   const out = { ...(isObj(was) ? was : {}) };
@@ -424,6 +450,12 @@ export async function updateTask(st, input, { beforeComplete = async () => [] } 
   const taskId = input.taskId;
   const t = findTask(st, taskId);
   if (!t) return { data: { success: false, taskId, updatedFields: [], error: "Task not found" }, changed: false };
+  // (OT1: a link that would make a loop refuses the whole update, before anything changes or any hook runs. Not for `deleted`.)
+  if (input.status !== "deleted") {
+    const pairs = [...(Array.isArray(input.addBlocks) ? input.addBlocks.map((x) => [taskId, x]) : []), ...(Array.isArray(input.addBlockedBy) ? input.addBlockedBy.map((x) => [x, taskId]) : [])];
+    const loop = pairs.length ? loopProblem(st, pairs) : "";
+    if (loop) return { data: { success: false, taskId, updatedFields: [], error: loop }, changed: false };
+  }
   const fields = [], z = {};
   for (const k of ["subject", "description", "activeForm", "owner"]) if (input[k] !== undefined && input[k] !== t[k]) { z[k] = input[k]; fields.push(k); }
   if (input.metadata !== undefined) { z.metadata = mergeMetadata(t.metadata, input.metadata); fields.push("metadata"); }

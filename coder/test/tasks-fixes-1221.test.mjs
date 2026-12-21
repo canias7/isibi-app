@@ -2,7 +2,8 @@
 // TL1 a link to a task that doesn't exist is not reported (2.1.335); TL2 task_get leaves out a completed blocker (2.1.332);
 // TL3 the TaskCompleted hook sees the update's new fields (2.1.334); TL4 the chat and its helpers share one list, read fresh
 // at each call; TL5 a foreground helper of a chat with the task tools is not also offered todo_write; TL6 the page gets every
-// task; TL7 the page is told which tasks are blocked, and marks them. The whole runner is tried in tasks-limits-1221.test.mjs.
+// task; TL7 the page is told which tasks are blocked, and marks them; OT1 (the owner's call) loops are refused. The whole runner
+// is tried in tasks-limits-1221.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -135,4 +136,38 @@ test("TL7 the page marks a blocked task, in the list and in /todos", () => {
   const css = read("public/coder.css");
   assert.match(css, /\n\.cd-todo-b\{color:#999;font-weight:400\}\n/);
   assert.match(read("public/coder-dark.css"), /\.cd-todo-b \{ color: #808080 \}/);
+});
+
+test("OT1 dependency loops are refused and change nothing: a task waiting on itself, a pair, a loop of three; a chain is fine", async () => {
+  const st = K.emptyTasks();
+  for (const n of ["A", "B", "C", "D"]) K.createTask(st, { subject: n, description: n });
+  const u = async (i, o) => K.updateText((await K.updateTask(st, i, o)).data);
+  const links = () => JSON.stringify(st.tasks.map((t) => [t.id, t.blocks, t.blockedBy]));
+  // Itself, either way round.
+  let before = links();
+  assert.equal(await u({ taskId: "3", addBlocks: ["3"] }), "Task #3 can't wait on itself: it could never start.");
+  assert.equal(await u({ taskId: "3", addBlockedBy: ["3"], subject: "C2" }), "Task #3 can't wait on itself: it could never start.");
+  assert.equal(links(), before);
+  assert.equal(K.findTask(st, "3").subject, "C", "nothing else in the update is applied");
+  // A chain 2 → 3 → 4 is fine.
+  assert.equal(await u({ taskId: "3", addBlockedBy: ["2"] }), "Updated task #3 blockedBy");
+  assert.equal(await u({ taskId: "3", addBlocks: ["4"] }), "Updated task #3 blocks");
+  // A pair.
+  before = links();
+  assert.equal(await u({ taskId: "2", addBlockedBy: ["3"] }), "Task #2 can't wait on #3: #3 already waits on #2, so neither could start.");
+  assert.equal(await u({ taskId: "3", addBlocks: ["2"] }), "Task #2 can't wait on #3: #3 already waits on #2, so neither could start.");
+  // A loop of three, 2 → 3 → 4 → 2.
+  assert.equal(await u({ taskId: "4", addBlocks: ["2"] }), "Task #2 can't wait on #4: #4 already waits on #2 (through #3), so none of them could start.");
+  assert.equal(links(), before);
+  // Several links in one call: the loop they would make together is refused, all of them with it.
+  assert.equal(await u({ taskId: "1", addBlocks: ["2"], addBlockedBy: ["4"] }), "Task #1 can't wait on #4: #4 already waits on #1 (through #3, #2), so none of them could start.");
+  assert.equal(links(), before);
+  // No hook is asked about a refused update.
+  let asked = false;
+  assert.match(await u({ taskId: "2", status: "completed", addBlockedBy: ["4"] }, { beforeComplete: async () => { asked = true; return []; } }), /can't wait on #4/);
+  assert.equal(asked, false);
+  assert.equal(K.findTask(st, "2").status, "pending");
+  // A task not on the list is no link, so no loop; a fine link still goes in; deleting is never refused.
+  assert.equal(await u({ taskId: "1", addBlocks: ["2", "99"] }), "Updated task #1 blocks");
+  assert.equal(await u({ taskId: "4", status: "deleted", addBlocks: ["2"] }), "Updated task #4 deleted");
 });
