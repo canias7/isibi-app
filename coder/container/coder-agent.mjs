@@ -2395,6 +2395,9 @@ const LOCAL_TOOL_WORDS = [
   // background commands".)
   [/ With `run_in_background` the timeout is instead how long the command may run in the background \([^)]*\); at that limit it is stopped and you are notified\./, " On the owner's computer a background command has no time limit, and the timeout is not used with `run_in_background`."],
   [/until it ends, is stopped, or reaches its time limit: [^;]*;/, "until it ends or is stopped (on the owner's computer it has no time limit, and `timeout` is not used with run_in_background);"],
+  // (A long output's preview on the owner's computer: its first 2,000 characters only. Claude Code's tools reference: "The
+  // preview shows the start of the output, or its start and end in some cloud sessions"; live test of bash, 2026-12-21.)
+  ["a preview of about 2,000 characters (its start, and its end when it is much longer)", "a preview of its first 2,000 characters or so"],
   ["Commands run with no secrets in their environment; every one has", "Commands run in the owner's own environment (their PATH, tools and logins); every one has"],
   ["and to find files and text (find, grep, rg)", "and to find files and text (find, grep, and rg when it is installed)"],
   ["a scratch folder for crops and conversions that is never saved to the branch)", "this chat's scratch folder for crops and conversions, outside the project)"],
@@ -8679,7 +8682,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
               text = "The command printed a picture (" + String(r.pictureType || "image") + "): it is attached right after these results.";
             }
           }
-          if (!text) text = bashResultText({ output: withDiskNote(noCwdMarks(String((r && r.output) || "")), r), isError, code, size: r && Number.isFinite(r.size) ? r.size : null, file: r && typeof r.file === "string" ? r.file : "", inlineMax: lim.inlineMax, readBack: lim.readBack, truncatedAt: r && Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ...(r && typeof r.end === "string" ? { end: r.end, endAt: Number(r.endAt) || 0 } : {}), ...(c.ps ? { tool: "PowerShell" } : {}), hide: (x) => x });
+          if (!text) text = bashResultText({ output: withDiskNote(noCwdMarks(String((r && r.output) || "")), r), isError, code, size: r && Number.isFinite(r.size) ? r.size : null, file: r && typeof r.file === "string" ? r.file : "", inlineMax: lim.inlineMax, readBack: lim.readBack, truncatedAt: r && Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ...(r && typeof r.end === "string" ? { end: r.end, endAt: Number(r.endAt) || 0 } : {}), ...(c.ps ? { tool: "PowerShell" } : {}), ...(isLocal ? { ends: false } : {}), hide: (x) => x });
           // A MONITOR WHOSE COMMAND ENDED IN ITS FIRST SECOND: what it printed comes back here, at once, and no events follow.
           if (c.monitor) text = "Monitor \"" + (desc || "monitor") + "\" ended at once: its command exited with code " + code + " in its first second, so no events follow." + (String((r && r.output) || "").trim() ? " What it printed:\n" + text : " It printed nothing.");
         }

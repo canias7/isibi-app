@@ -17,6 +17,7 @@
 // read); every command the AI runs is started as the unprivileged `dev` user
 // (CODER_RUN_UID), with a bare environment. The token is never written into
 // the repository's settings.
+import { Transform } from "node:stream";
 import { codeModeOn } from "./coder-codemode.mjs";
 import { stopInfoOf } from "./coder-hookevents.mjs";
 import { applyToolChoices } from "./coder-toolchoices.mjs";
@@ -221,6 +222,32 @@ let bgCount = 0;
  */
 const cwdTrap = (nonce) => "\\builtin trap '__coder_rc=$?; if \\builtin [ \"$__coder_rc\" = 0 ]; then __coder_d=$(\\builtin pwd -P 2>/dev/null); __coder_e=$(\\builtin printf %s \"$__coder_d\" | \\builtin command base64 -w0 2>/dev/null) && \\builtin printf \"\\n\\036CODER-CWD-" + nonce + ":b64:%s\\n\" \"$__coder_e\" || \\builtin printf \"\\n\\036CODER-CWD-" + nonce + ":%s\\n\" \"$__coder_d\"; fi' EXIT\n";
 const shellWord = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+/**
+ * A STREAM THAT DROPS THE FOLDER LINE `cwdTrap(nonce)` PRINTS ("\x1eCODER-CWD-<nonce>:…"), whole lines only, the rest as it
+ * comes: a line that starts with the record separator is held until its end, then dropped when it is that mark.
+ */
+export function cwdMarkFilter(nonce) {
+  const mark = "\x1eCODER-CWD-" + nonce + ":";
+  let held = "";
+  return new Transform({
+    transform(chunk, _enc, next) {
+      let t = held + chunk.toString("latin1"); held = "";
+      let out = "";
+      for (;;) {
+        const i = t.indexOf("\x1e");
+        if (i < 0) { out += t; break; }
+        out += t.slice(0, i);
+        const nl = t.indexOf("\n", i);
+        if (nl < 0) { held = t.slice(i); if (held.length > 4096 || !(mark.startsWith(held) || held.startsWith(mark))) { out += held; held = ""; } break; }
+        const line = t.slice(i, nl + 1);
+        if (!line.startsWith(mark)) out += line;
+        t = t.slice(nl + 1);
+      }
+      next(null, Buffer.from(out, "latin1"));
+    },
+    flush(done) { done(null, held && !held.startsWith(mark) ? Buffer.from(held, "latin1") : null); },
+  });
+}
 
 /**
  * One command in `dir`, with a bare environment and a time limit. At the limit it moves to the background (or, with `kill`, its process group is stopped).
@@ -2778,7 +2805,10 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
           w = createWriteStream(null, { fd });
           w.write(spillDir ? Buffer.concat(early) : Buffer.concat([Buffer.from(out), leftover()]));
         }
-        p.stdout.pipe(w, { end: false }); p.stderr.pipe(w, { end: false });
+        // (Coder's own folder line, which the command's shell prints as it exits, `nonce`'s: kept out of the output file of a
+        // command moved to the background, which Coder reads with read. Live test of bash, 2026-12-21: the file ended with
+        // "CODER-CWD-…:b64:…", and Coder read it out to the owner.)
+        (nonce ? p.stdout.pipe(cwdMarkFilter(nonce)) : p.stdout).pipe(w, { end: false }); p.stderr.pipe(w, { end: false });
         // THE 5 GB STOP GOES ON HERE (SIZE_KILLED): its output so far counts, and what it prints from now on.
         const count = (b) => {
           if ((bytes += b.length) <= outputKill || killedForSize) return;

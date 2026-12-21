@@ -1777,8 +1777,10 @@ function denyTexts(cmd) {
   for (const wide of [false, true]) {
     const steps = unwrapSteps(cmd.words, { wide });
     for (const s of steps) for (const t of textsOf(s)) out.add(t);
-    const last = steps[steps.length - 1];
-    if (last && last[0] && progName(last[0].text) !== last[0].text) for (const t of textsOf([{ ...last[0], text: progName(last[0].text), raw: progName(last[0].text) }, ...last.slice(1)])) out.add(t);
+    // (Each step's program by its name as well as its path, not only the last one's: `/usr/bin/sudo ls` unwraps to `ls`, and
+    // its first step's `/usr/bin/sudo` was never read as `sudo`, so the Permissions page's sudo row, which `/bin/rm` and
+    // `/usr/bin/git push` meet by name, missed it. Live test of the rows, 2026-12-21.)
+    for (const st of steps) if (st && st[0] && progName(st[0].text) !== st[0].text) for (const t of textsOf([{ ...st[0], text: progName(st[0].text), raw: progName(st[0].text) }, ...st.slice(1)])) out.add(t);
   }
   return [...out];
 }

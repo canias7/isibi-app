@@ -219,7 +219,9 @@ const listKey = (list, id) => (list === "auto" ? AUTO_PREFIX + id : id);
  */
 const B = (x) => "Bash(" + x + ")", PS = (x) => "PowerShell(" + x + ")";
 const cmdRow = (shell, key, name, line, rules, extra = {}) => Object.freeze({ id: "cmd:" + shell.toLowerCase() + ":" + key, shell, name, line, rules: Object.freeze(rules), ...(extra.risky ? { risky: true, def: { manual: "ask", auto: "deny" }, choices: ["ask", "deny"] } : extra.fixed ? { fixed: "allow", def: { manual: "allow", auto: "allow" } } : { def: { manual: "ask", auto: "allow" } }), ...extra, ...(extra.fixed ? { fixed: "allow" } : {}) });
-const INSTALLS = ["npm install", "npm i", "npm ci", "npm add", "pnpm add", "pnpm install", "pnpm i", "yarn add", "yarn install", "pip install", "pip3 install", "python -m pip install", "python3 -m pip install", "brew install", "apt install", "apt-get install", "gem install", "cargo install", "go install"];
+// (The other everyday installers, added 2026-12-21 when the rows were tested command by command: `uv pip install x`, `bun add x`
+// and `pipx install x` were "Any other command" before.)
+const INSTALLS = ["npm install", "npm i", "npm ci", "npm add", "pnpm add", "pnpm install", "pnpm i", "yarn add", "yarn install", "pip install", "pip3 install", "python -m pip install", "python3 -m pip install", "brew install", "apt install", "apt-get install", "gem install", "cargo install", "go install", "uv pip install", "uv add", "uv tool install", "pipx install", "bun add", "bun install", "bun i", "poetry add", "conda install", "composer require"];
 export const CMD_ROWS = Object.freeze([
   cmdRow("Bash", "look", "Just looking", "ls, cat, grep, pwd, find, head, wc … (the built-in read-only list)", [], { fixed: true }),
   cmdRow("Bash", "git-read", "git status, git log, git diff", "See the repository without changing it", [], { fixed: true }),
@@ -231,12 +233,12 @@ export const CMD_ROWS = Object.freeze([
   cmdRow("Bash", "rm", "rm", "Delete files (a normal delete)", [B("rm *")]),
   cmdRow("Bash", "docker", "docker", "Build and run containers", [B("docker *")]),
   cmdRow("Bash", "web", "curl, wget", "Download from the web", [B("curl *"), B("wget *")]),
-  cmdRow("Bash", "sudo", "sudo", "Run a command as the computer's administrator", [B("sudo *")], { risky: true }),
+  cmdRow("Bash", "sudo", "sudo", "Run a command as the computer's administrator", [B("sudo *"), B("doas *"), B("su *"), B("pkexec *")], { risky: true }),
   cmdRow("Bash", "pipe-run", "curl … | sh", "Download and run in one go", [B("sh"), B("bash"), B("zsh"), B("sh -"), B("bash -"), B("sh -s *"), B("bash -s *"), B("zsh -s *")], { risky: true }),
   cmdRow("Bash", "force-push", "git push --force", "Overwrite history on the remote", [B("git push --force *"), B("git push -f *"), B("git push --force-with-lease *"), B("git push * --force"), B("git push * -f"), B("git push * --force-with-lease")], { risky: true }),
   cmdRow("Bash", "reset-hard", "git reset --hard, git clean -fd", "Throw away changes that were not saved", [B("git reset --hard *"), B("git clean *")], { risky: true }),
-  cmdRow("Bash", "disk", "Disk wiping: dd, mkfs, diskutil erase", "Erase or format a disk", [B("dd *"), B("mkfs *"), B("mkfs.ext4 *"), B("mkfs.vfat *"), B("diskutil eraseDisk *"), B("diskutil eraseVolume *"), B("diskutil zeroDisk *"), B("diskutil secureErase *")], { risky: true }),
-  cmdRow("Bash", "power", "shutdown, reboot, kill -9", "Turn the computer off, restart it, or force a program to stop", [B("shutdown *"), B("reboot *"), B("halt *"), B("poweroff *"), B("kill -9 *"), B("kill -KILL *"), B("pkill -9 *"), B("killall -9 *")], { risky: true }),
+  cmdRow("Bash", "disk", "Disk wiping: dd, mkfs, diskutil erase", "Erase or format a disk", [B("dd *"), B("mkfs *"), ...["ext2", "ext3", "ext4", "vfat", "fat", "msdos", "exfat", "ntfs", "xfs", "btrfs", "f2fs"].map((f) => B("mkfs." + f + " *")), B("mke2fs *"), B("wipefs *"), B("diskutil eraseDisk *"), B("diskutil eraseVolume *"), B("diskutil zeroDisk *"), B("diskutil secureErase *")], { risky: true }),
+  cmdRow("Bash", "power", "shutdown, reboot, kill -9", "Turn the computer off, restart it, or force a program to stop", [B("shutdown *"), B("reboot *"), B("halt *"), B("poweroff *"), B("kill -9 *"), B("kill -KILL *"), B("pkill -9 *"), B("killall -9 *"), ...["kill", "pkill", "killall"].flatMap((k) => [B(k + " -SIGKILL *"), B(k + " -s KILL *"), B(k + " -s 9 *"), B(k + " -s SIGKILL *")]), B("pkill -KILL *"), B("killall -KILL *"), B("systemctl poweroff *"), B("systemctl reboot *"), B("systemctl halt *"), B("init 0"), B("init 6")], { risky: true }),
   cmdRow("Bash", "jobs", "Scheduled jobs: crontab, launchctl", "Make something run later or at every start", [B("crontab *"), B("launchctl *")], { risky: true }),
   cmdRow("Bash", "perms", "chmod, chown on system folders", "Change who can open files", [B("chown *"), B("chgrp *"), ...["/etc", "/usr", "/bin", "/sbin", "/var", "/opt", "/System", "/Library", "/Applications", "/private"].flatMap((d) => [B("chmod * " + d), B("chmod * " + d + "/*")]), B("chmod -R * /"), B("chmod * /")], { risky: true }),
   cmdRow("Bash", "install", "Installing packages", "npm install, pnpm add, yarn add, pip install, brew install …", INSTALLS.map((x) => B(x + " *")), { risky: true }),
@@ -250,7 +252,7 @@ export const CMD_ROWS = Object.freeze([
   cmdRow("PowerShell", "files", "New-Item, Copy-Item, Move-Item", "Make folders, copy and move files", [PS("New-Item *"), PS("Copy-Item *"), PS("Move-Item *")]),
   cmdRow("PowerShell", "rm", "Remove-Item", "Delete files (a normal delete)", [PS("Remove-Item *")]),
   cmdRow("PowerShell", "docker", "docker", "Build and run containers", [PS("docker *")]),
-  cmdRow("PowerShell", "web", "Invoke-WebRequest", "Download from the web", [PS("Invoke-WebRequest *"), PS("Invoke-RestMethod *")]),
+  cmdRow("PowerShell", "web", "Invoke-WebRequest", "Download from the web", [PS("Invoke-WebRequest *"), PS("Invoke-RestMethod *"), PS("curl.exe *"), PS("curl *"), PS("wget.exe *"), PS("wget *")]),
   cmdRow("PowerShell", "sudo", "Run as Administrator", "Start-Process -Verb RunAs", [PS("Start-Process * -Verb RunAs"), PS("Start-Process * -Verb RunAs *"), PS("sudo *"), PS("gsudo *")], { risky: true }),
   cmdRow("PowerShell", "pipe-run", "iwr … | iex", "Download and run in one go", [PS("Invoke-Expression *"), PS("Invoke-Expression"), PS("iex *"), PS("iex")], { risky: true }),
   cmdRow("PowerShell", "force-push", "git push --force", "Overwrite history on the remote", [PS("git push --force *"), PS("git push -f *"), PS("git push --force-with-lease *"), PS("git push * --force"), PS("git push * -f"), PS("git push * --force-with-lease")], { risky: true }),
