@@ -11,7 +11,8 @@
 //     Electron's app.getFileIcon. Asked for many apps at once it brought the whole app down (a hard crash on a thread-pool
 //     thread, no JS error to catch). The icon is read in child processes instead, so the worst a bad app can do is give no
 //     icon: the bundle's Info.plist (plutil) names its .icns (CFBundleIconFile, else Resources/AppIcon.icns), and sips turns
-//     it into a 64-pixel PNG; when there is no .icns (the icon lives only in Assets.car), Quick Look (qlmanage) draws it. Any
+//     it into a 64-pixel PNG; when there is no .icns (the icon lives only in Assets.car, as Calendar's), the system draws it
+//     in an osascript child, else Quick Look (qlmanage) does. Any
 //     failure or a step over ICON_MS: no icon (the panel shows the app's first letter).
 //   - Windows: Electron's app.getFileIcon on the shortcut, one at a time.
 // `running()` (optional): the names of the apps with windows open now, to mark them.
@@ -177,9 +178,15 @@ function macIconFile(appPath, plistXML, { fsx = fs } = {}) {
   return "";
 }
 
+/** Run by osascript (a child process): the system's icon of the app (argv[0]) at 128 points, written as a TIFF to argv[1]. */
+const MAC_ICON_JXA = 'ObjC.import("AppKit"); function run(a) { var i = $.NSWorkspace.sharedWorkspace.iconForFile(a[0]); i.size = $.NSMakeSize(128, 128); ' +
+  'var c = i.CGImageForProposedRectContextHints(null, null, null); var r = $.NSBitmapImageRep.alloc.initWithCGImage(c); ' +
+  'r.TIFFRepresentation.writeToFileAtomically(a[1], true); return "ok"; }';
+
 /**
  * A Mac app's icon as a 64-pixel PNG data: URL, made in child processes only (never AppKit in this process): plutil reads the
- * Info.plist, sips turns its .icns into a PNG; with no .icns, qlmanage (Quick Look) draws the app's icon. "" when none works.
+ * Info.plist, sips turns its .icns into a PNG; with no .icns, the system draws the icon in an osascript child (MAC_ICON_JXA),
+ * else qlmanage (Quick Look) does. "" when none works.
  */
 async function macIconURL(appPath, { run = execFile, fsx = fs, tmp = os.tmpdir(), ms = ICON_MS } = {}) {
   const p = String(appPath || "");
@@ -193,6 +200,15 @@ async function macIconURL(appPath, { run = execFile, fsx = fs, tmp = os.tmpdir()
     if (icns) await runChild("/usr/bin/sips", ["-s", "format", "png", "--resampleHeightWidthMax", String(ICON_PX), icns, "--out", png], { ms, run });
     let made = "";
     try { if (fsx.statSync(png).size > 0) made = png; } catch { /* sips made nothing */ }
+    if (!made) {
+      // (No .icns: the icon is only in Assets.car. The system draws it in an osascript child, then sips makes it 64 pixels.)
+      const tif = path.join(dir, "icon.tiff");
+      await runChild("/usr/bin/osascript", ["-l", "JavaScript", "-e", MAC_ICON_JXA, p, tif], { ms, run });
+      let drawn = false;
+      try { drawn = fsx.statSync(tif).size > 0; } catch { /* nothing drawn */ }
+      if (drawn) await runChild("/usr/bin/sips", ["-s", "format", "png", "--resampleHeightWidthMax", String(ICON_PX), tif, "--out", png], { ms, run });
+      try { if (fsx.statSync(png).size > 0) made = png; } catch { /* sips made nothing */ }
+    }
     if (!made) {
       await runChild("/usr/bin/qlmanage", ["-t", "-s", String(ICON_PX), "-o", dir, p], { ms, run });
       const ql = path.join(dir, path.posix.basename(p) + ".png");
@@ -227,4 +243,4 @@ function appNameOfPath(p, platform = process.platform) {
   return C.cleanApp(base.replace(re, "")) || "";
 }
 
-module.exports = { appRoots, readApps, makeAppList, makeQueue, runChild, macIconFile, macIconURL, pickAppOptions, appNameOfPath, LIST_MS, RUNNING_MS, MAX_APPS, MAX_ICONS, ICON_JOBS, ICON_MS, ICON_PX, WIN_DEPTH, NOT_AN_APP };
+module.exports = { appRoots, readApps, makeAppList, makeQueue, runChild, macIconFile, macIconURL, MAC_ICON_JXA, pickAppOptions, appNameOfPath, LIST_MS, RUNNING_MS, MAX_APPS, MAX_ICONS, ICON_JOBS, ICON_MS, ICON_PX, WIN_DEPTH, NOT_AN_APP };

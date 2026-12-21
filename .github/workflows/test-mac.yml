@@ -159,7 +159,9 @@ jobs:
         if: ${{ !cancelled() && inputs.suite == 'icons' }}
         env:
           APPICONS_OUT: ${{ runner.temp }}/maccc/icons
-        run: node test/app-icons-live.mjs
+        run: |
+          node --test test/app-icons-1221.test.mjs
+          node test/app-icons-live.mjs
       - name: The page's card and settings (screenshots)
         if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
         continue-on-error: true

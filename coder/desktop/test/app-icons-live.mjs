@@ -101,7 +101,9 @@ function runInElectron() {
       const foundNever = never.filter((x) => x.a).map((x) => x.n);
       const neverMissing = foundNever.filter((n) => !got.find(([m, u]) => m === n && u));
       log("never-these found here without an icon: " + (neverMissing.join(", ") || "none"));
-      log("DONE made=" + made + " none=" + none + " bad=" + bad + " firstMs=" + firstMs + " againMs=" + againMs + " neverFound=" + foundNever.length + " neverWithoutIcon=" + neverMissing.length);
+      const appsMissing = all.map((a) => a.name).filter((n) => !got.find(([m, u]) => m === n && u));
+      log("apps of this Mac without an icon: " + (appsMissing.join(", ") || "none"));
+      log("DONE made=" + made + " none=" + none + " bad=" + bad + " firstMs=" + firstMs + " againMs=" + againMs + " neverFound=" + foundNever.length + " neverWithoutIcon=" + neverMissing.length + " appsWithoutIcon=" + appsMissing.length + "/" + all.length);
       app.exit(bad === 0 && made > 0 && neverMissing.length === 0 && againMs < 2000 ? 0 : 1);
       return;
     }
