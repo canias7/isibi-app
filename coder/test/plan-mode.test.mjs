@@ -340,7 +340,7 @@ test("PM9 PermissionRequest hooks answer the plan's card, as Claude Code's hooks
   assert.deepEqual(t.hookCalls.map((h) => [h.hook_event_name, h.notification_type, h.message]), [["Notification", "permission_prompt", "Coder needs your permission to use ExitPlanMode"]]);
 });
 
-test("PM10 the owner edits the plan on its card: saved to the plan file, the answer says 'edited by the owner'; an edit that can't be saved says so; no plan says Coder wants to exit plan mode; one too long withholds approval", async () => {
+test("PM10 the owner edits the plan on its card: saved to the plan file, the answer says 'edited by the owner'; an edit that can't be saved says so; no plan written is refused (PM1); one too long withholds approval", async () => {
   let box = await newStore();
   await writeFile(await fileOf(box), PLAN);
   let t = await loop([say("", [call("exit_plan_mode", {}, "x1")]), say("Done.")], { plan: box, answers: [{ choice: "acceptEdits", plan: "## Context\nThe owner's plan.\n" }] });
@@ -360,11 +360,12 @@ test("PM10 the owner edits the plan on its card: saved to the plan file, the ans
   t = await loop([say("", [call("exit_plan_mode", {}, "x1")]), say("Done.")], { plan: broken, answers: [{ choice: "auto", plan: "1. Mine\n" }] });
   assert.ok(t.told("x1").startsWith("The owner has approved your plan. You can now start coding. Start with updating your todo list if applicable\n\nThe edit could not be saved to the plan file, so work from the text below.\n\n## Approved Plan (edited by the owner):\n1. Mine\n"));
   assert.ok(t.events.some((e) => e.type === "note" && e.warn && e.text === "The approved plan could not be saved to " + box.current() + ": EACCES: permission denied"), "Claude Code's warning, with why");
-  // No plan written: the card has none (the page says Coder wants to exit plan mode), and the approval is Claude Code's for it.
+  // No plan written: no card and no blank plan to approve (Claude Code 2.1.352; 2026-12-21, PM1): refused in its words, and
+  // the chat stays in plan mode.
   t = await loop([say("", [call("exit_plan_mode", {}, "x1")]), say("Done.")], { answers: [{ choice: "auto" }] });
-  assert.equal(t.cards[0].plan, "");
-  assert.equal(t.told("x1"), "The owner has approved exiting plan mode. You can now proceed.");
-  assert.ok(t.seen[1].messages.some((m) => m.appNote && m.content === "(Note from Coder's app, not the owner:\n" + P.PLAN_EXITED + ")"), "no plan file there: no line about it");
+  assert.equal(t.cards.length, 0);
+  assert.match(t.told("x1"), /^error: No plan file found at .+\. Please write your plan to this file before calling exit_plan_mode\.$/);
+  assert.equal(t.r.mode, "plan");
   // Past 200,000 characters: approval withheld (the card offers only No); a Yes is taken as a No.
   box = await newStore();
   await writeFile(await fileOf(box), "x".repeat(200_001));
@@ -514,7 +515,7 @@ test("PM15 Coder's machine: each chat's plan folder beside its memory (never in 
 
 test("PM16 the Worker hands the owner's plan edit to the machine; the page: the plan's card has Edit plan (kept through redraws, its number keys off while typing), says Coder wants to exit plan mode with no plan, withholds approval for one too long, and shows the plan as approved", () => {
   const routes = read("src/coder-routes.mjs");
-  assert.match(routes, /post\("\/answer", \{ project: id, pid: String\(body\.pid \|\| ""\), choice: String\(body\.choice \|\| ""\), comment: [^\n]*\.\.\.\(typeof body\.plan === "string" \? \{ plan: body\.plan\.slice\(0, 200_000\) \} : \{\}\), \.\.\.\(\[60_000, 300_000, 600_000\]\.includes\(Number\(body\.afk\)\) \? \{ afk: Number\(body\.afk\) \} : \{\}\) \}\)/);
+  assert.match(routes, /post\("\/answer", \{ project: id, pid: String\(body\.pid \|\| ""\), choice: String\(body\.choice \|\| ""\), comment: [^\n]*\.\.\.\(typeof body\.plan === "string" \? \{ plan: body\.plan\.slice\(0, 200_000\) \} : \{\}\) \}\)/);
   const server = read("container/server.mjs");
   assert.match(server, /\.\.\.\(typeof body\.plan === "string" && \(choice === "auto" \|\| choice === "acceptEdits"\) \? \{ plan: body\.plan\.slice\(0, 200_000\) \} : \{\}\)/);
   assert.match(server, /CODER_MEMORY_FILE: memOn \? memFile : "", \.\.\.\(planBox && planBox\.current\(\) \? \{ CODER_PLAN_FILE: planBox\.current\(\) \} : \{\}\), CODER_SEEN_DIR/);

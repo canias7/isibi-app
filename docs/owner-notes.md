@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: Asking you and Plans: the problems the tests found, fixed; question cards stay open; bigger answer boxes; plan approval by voice
+
+- **notify and send_user_file now check what Coder sends, as Claude Code does** (findings AY1, AY2): a notification with an
+  unknown setting, a wrong "status" or a message that isn't text, and a file send with the files not given as a list, no
+  "status", or a wrong "status" or "display", are refused with Claude Code's input error instead of going through.
+- **No blank plan to approve** (PM1): if Coder asks to leave plan mode before it has written its plan (or the plan file is
+  empty), it is told "No plan file found at … Please write your plan to this file before calling exit_plan_mode." and no
+  card appears, as Claude Code 2.1.352 does. Once the plan is written, the card shows it as before.
+- **With "exit plan mode" blocked by a deny rule, plan mode's instructions no longer tell Coder to call it** (PM2): they now
+  say to give the plan in the reply and that only you can end plan mode, also when the chat has a plan file.
+- **Question cards stay open until you answer** (your call on O-AY1): "Question auto-continue" is gone from Settings, with
+  its countdown, as in Claude Code's desktop app. An old saved choice is ignored. Screenshot:
+  `docs/screens/2026-12-21-settings-no-question-auto-continue.png`.
+- **Limits** (your call on O-AY3): still 10 files a turn and 200 characters for a notification; a sent file's caption can now
+  be 1,000 characters (was 300); the question card's Other box takes 32,768 characters and its notes 8,192 (were 2,000 each),
+  the same as Claude Code.
+- **Approving a plan by voice** (your call on O-PM1, option C): you can say the mode ("approve it in Auto"); if you don't,
+  the chat goes back to the mode it was in before planning, not the mode picked for new chats. A chat that isn't open now
+  lands straight in that mode, so in Manual the next change is asked first.
+- **Checked:** Linux (`npm test`), and the free scripted suites on a real Mac and Windows: RUNLIST. Details and run numbers in
+  `docs/tool-by-tool.md` (sections 9 and 10). The Windows-only issues AY3 and PW1 are being fixed separately.
+
 ## 2026-12-21: The scheduling tools tested at every setting and limit (the tool-by-tool program: every parameter and limit)
 
 - **What:** a chat's own timers (cron_create, cron_list, cron_delete), the self-paced loop's wake-up (schedule_wakeup), the

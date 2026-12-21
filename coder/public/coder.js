@@ -14921,6 +14921,16 @@
     // (WHAT CODER IS DOING NOW, first: the voice answers "what's it doing?" from it at once. vmNow.)
     return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
   }
+  // A PLAN APPROVED BY VOICE (2026-12-21, tool-by-tool O-PM1, option C): into the mode the person named ("approve in Auto":
+  // approve_plan's `mode`, "auto" or "manual"); with none named, back to the mode the chat was in before planning (the one its
+  // switch goes back to with Plan off: a scheduled task's mode, else the folder's, else the start mode), never the voice's New
+  // chat picker. Answered as the plan card's "Yes, and use Auto" ('auto') or "Yes, and use Manual" ('acceptEdits').
+  function vmPlanYes(id, said) {
+    const p = vmChats().find((x) => x.id === id) || (S.project && S.project.id === id ? S.project : null) || { id };
+    const before = schedModeOf(p) || folderMode(p) || localStartMode();
+    const m = said === 'auto' || said === 'manual' ? said : before === 'auto' ? 'auto' : 'manual';
+    return m === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits';
+  }
   async function vmAnswer(id, choice, wantPlan, comment, pid) {
     const v = vmEvents(id), open = v.open;
     const cards = vmWaiting(v).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
@@ -14946,8 +14956,21 @@
     }
     // (On the open chat: the chat card's own answer, with the words as its "No, and tell Coder what to do differently".)
     if (open) { S.permNotes = { ...(S.permNotes || {}), [c.pid]: comment || '' }; await answerPerm(c.pid, choice); return { ok: true, answered: c.kind }; }
+    // (A PLAN APPROVED IN A CHAT THAT IS NOT OPEN, 2026-12-21, O-PM1: as the open chat's card does it, answerPerm: the runner is
+    // given the chat's mode first, then the approval, so the job never sits in Accept edits, a mode the switch doesn't have, and
+    // the next write in Manual is asked. Plan's flag for the chat is cleared and the folder keeps the mode.)
+    let plannedOff = null;
+    if (c.kind === 'plan' && (choice === 'auto' || choice === 'acceptEdits')) {
+      const p = vmChats().find((x) => x.id === id) || { id };
+      const want = choice === 'auto' && !S.autoOff ? 'auto' : schedModeOf(p) || 'default';
+      plannedOff = { kept: chatPlanKept(p) };
+      keepChatPlan(id, false);
+      if (p.folder) devSet(folderModeKey(p), want === 'auto' ? 'auto' : 'default');
+      if (want !== choice) await ltCall(id, 'POST', '/mode', { mode: want }).catch(() => null);
+    }
     const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
-    return r && r.status === 200 ? { ok: true, answered: c.kind } : { error: 'The answer could not be sent.' };
+    if (plannedOff && !(r && r.status === 200)) keepChatPlan(id, plannedOff.kept);
+    return r && r.status === 200 ? { ok: true, answered: c.kind, ...(plannedOff ? { mode: choice === 'auto' ? 'Auto' : 'Manual' } : {}) } : { error: 'The answer could not be sent.' };
   }
   async function vmDo(c) {
     const a = (c && c.args) || {};
@@ -14995,13 +15018,13 @@
       // as the chat card's "No, and tell Coder what to do differently" does; accept or reject a plan. No "always" by voice.)
       const ch = String(a.choice || '');
       const pid = String(a.pid || '');
-      if (ch === 'accept' || ch === 'reject') return vmAnswer(id, ch === 'accept' ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, '', pid);
+      if (ch === 'accept' || ch === 'reject') return vmAnswer(id, ch === 'accept' ? vmPlanYes(id, a.mode) : 'no', true, '', pid);
       const words = ch === 'deny_with_instruction' ? String(a.instruction || '').trim().slice(0, 2000) : '';
       if (ch === 'deny_with_instruction' && !words) return { error: 'Say what Coder should do instead.' };
       if (ch !== 'allow_once' && ch !== 'deny' && ch !== 'deny_with_instruction') return { error: 'The answer is allow_once, deny or deny_with_instruction.' };
       return vmAnswer(id, ch === 'allow_once' ? 'yes' : 'no', false, words, pid);
     }
-    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000), String(a.pid || ''));
+    if (op === 'plan') return vmAnswer(id, a.accept === true ? vmPlanYes(id, a.mode) : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000), String(a.pid || ''));
     // (THE CHAT THE VOICE WORKS IN, ON SCREEN, owner-approved 2026-12-20: the app asks when the voice starts a chat or "Talking in"
     // changes, so Coder's window follows it. Only the page changes chat: the window is not brought up, so a minimized Coder stays
     // minimized. main.js voiceFollow.)

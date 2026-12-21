@@ -415,18 +415,18 @@ const SCEN = [
     after: () => [check("no safety checker call", usage.checker === 0, "checker calls " + usage.checker)],
   },
   {
-    id: "pm-voice", what: "The voice's approve_plan for a chat that is not open: the page sends /answer acceptEdits with no /mode first (desktop voice path); what mode follows and whether a write then asks",
+    id: "pm-voice", what: "The voice's approve_plan for a chat that is not open, with no mode named (O-PM1, 2026-12-21): the page gives the runner the chat's mode before planning (Manual here) with /mode, then the approval; the runner ends in Manual and the next write asks",
     mode: "plan",
     setup: () => {},
-    answers: [{ choice: "acceptEdits" }, NO],
+    answers: [{ choice: "acceptEdits", modeFirst: "default" }, NO],
     calls: () => [
       ["write", planWrite(), "the plan file written", ok, "{\"path\": <the plan file>, \"content\": <a short plan headed '# Add a greeting'>}"],
-      ["exit_plan_mode", {}, "approved (acceptEdits, as the voice sends it)", has(/approved your plan/), "{}"],
-      ["write", { path: "hello.txt", content: "hello\n" }, "then a project write asks, as the chat's switch says Manual", all(card(/./), fileIs("hello.txt", null)), '{"path":"hello.txt","content":"hello\\n"}'],
+      ["exit_plan_mode", {}, "approved (the voice's page: /mode default, then acceptEdits)", has(/approved your plan/), "{}"],
+      ["write", { path: "hello.txt", content: "hello\n" }, "then a project write asks (Manual)", all(card(/./), fileIs("hello.txt", null)), '{"path":"hello.txt","content":"hello\\n"}'],
     ],
-    // (The runner goes to Accept edits; the page's poll of a running local chat (ltModeSeen) then sets Manual with /mode, and
-    // the Permissions page's Write row asks in Accept edits too. Recorded as what the runner does.)
-    after: (o) => [check("the runner's mode after the voice's approval: acceptEdits (the page then sets Manual)", lastMode(o) === "acceptEdits", modesOf(o).join(" "))],
+    after: (o) => [
+      check("the runner's mode after the voice's approval: Manual (default), never Accept edits", (lastMode(o) === "default" || lastMode(o) === "") && !modesOf(o).some((m) => /^acceptEdits/.test(m)), modesOf(o).join(" ") || "no mode events (the /mode before the answer took Plan off)"),
+    ],
   },
   {
     id: "pm-deny", what: "Deny rules on the plan tools: ExitPlanMode and EnterPlanMode (Claude Code's names) leave the tools out; in Plan with exit_plan_mode denied the note says the plan goes in the reply",

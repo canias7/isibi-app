@@ -74,3 +74,37 @@ test("PM2: with exit_plan_mode denied, plan mode's note never says to call it, p
   assert.equal(planKind({ exitOffered: true }), "exit");
   assert.equal(planKind({ exitOffered: false }), "reply");
 });
+
+// O-PM1 (2026-12-21, option C): the voice's approve_plan takes an optional mode; with none, the chat goes back to its mode
+// before planning (never the voice's New chat picker), and a chat that is not open gets /mode before the approval.
+import { readFileSync } from "node:fs";
+test("O-PM1: approve_plan's mode, or the chat's mode before planning; /mode first for a chat that is not open", async () => {
+  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const src = ui.slice(ui.indexOf("  function vmPlanYes("), ui.indexOf("  async function vmAnswer("));
+  const make = ({ sched = "", folder = "", autoOff = false } = {}) => new Function("S", "vmChats", "schedModeOf", "folderMode", "localStartMode", src + "\nreturn vmPlanYes;")(
+    { autoOff }, () => [{ id: "c1", folder: "/f" }], () => sched, () => folder, () => (autoOff ? "default" : "auto"));
+  assert.equal(make({ folder: "default" })("c1"), "acceptEdits", "Manual before planning: back to Manual");
+  assert.equal(make({ folder: "auto" })("c1"), "auto", "Auto before planning: back to Auto");
+  assert.equal(make({})("c1"), "auto", "nothing kept: the start mode (Auto)");
+  assert.equal(make({ autoOff: true })("c1"), "acceptEdits", "auto mode off in Settings: Manual");
+  assert.equal(make({ folder: "default" })("c1", "auto"), "auto", "the person said Auto");
+  assert.equal(make({ folder: "auto" })("c1", "manual"), "acceptEdits", "the person said Manual");
+  assert.equal(make({ folder: "default", autoOff: true })("c1", "auto"), "acceptEdits", "Auto turned off: never Auto");
+  assert.equal(make({ sched: "auto", folder: "default" })("c1"), "auto", "a scheduled task's chat: its task's mode");
+  // (Never the New chat picker any more; the page's plan answers both go through vmPlanYes.)
+  assert.doesNotMatch(ui, /vmOwnPick\(a\.pick\)\.mode === 'auto' && !S\.autoOff \? 'auto' : 'acceptEdits'/);
+  assert.match(ui, /if \(op === 'plan'\) return vmAnswer\(id, a\.accept === true \? vmPlanYes\(id, a\.mode\) : 'no'/);
+  assert.match(ui, /if \(ch === 'accept' \|\| ch === 'reject'\) return vmAnswer\(id, ch === 'accept' \? vmPlanYes\(id, a\.mode\) : 'no'/);
+  // (A chat that is not open: its mode to the runner first, then the approval, as the open chat's card does.)
+  const ans = ui.slice(ui.indexOf("  async function vmAnswer("), ui.indexOf("  async function vmDo("));
+  assert.ok(ans.indexOf("ltCall(id, 'POST', '/mode', { mode: want })") > 0 && ans.indexOf("ltCall(id, 'POST', '/mode', { mode: want })") < ans.indexOf("ltCall(id, 'POST', '/answer'"));
+  assert.match(ans, /keepChatPlan\(id, false\)/);
+  // The voice's tool.
+  const { createRequire } = await import("node:module");
+  const T = createRequire(import.meta.url)("../desktop/voice-tools.js");
+  const def = (T.voiceToolDefs ? T.voiceToolDefs("") : []).find((t) => t.name === "approve_plan");
+  assert.ok(def, "approve_plan offered");
+  assert.deepEqual(def.parameters.properties.mode.enum, ["auto", "manual"]);
+  assert.deepEqual(def.parameters.required, ["accept"]);
+  assert.match(def.parameters.properties.mode.description, /Left out, the chat goes back to the mode it had before planning/);
+});
