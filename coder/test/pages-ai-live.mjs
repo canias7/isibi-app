@@ -1,6 +1,6 @@
 // PAGES AT THEIR FULL PARAMETERS AND LIMITS: artifact, page_comments and page_data (2026-12-21; the owner: test each tool group
 // "at its full limits and parameters"). Testing only: what differs from Claude Code (its Artifact tool, and the comment and
-// database parts Claude Code calls ArtifactComments and ArtifactData) is recorded as a finding (docs/tool-by-tool.md, the Pages
+// database parts Claude Code calls ArtifactComments and ArtifactData) is recorded as a finding (docs/tool-by-tool.md, section 14, the Pages
 // section, IDs PG…), not fixed here.
 //
 // Coder's real local runner (container/coder-local.mjs makeLocalRunner, the code the desktop app's Local mode starts) and its

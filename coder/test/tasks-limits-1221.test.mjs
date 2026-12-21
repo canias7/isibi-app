@@ -1,5 +1,5 @@
-// THE TASK LIST'S TOOLS AT THEIR FULL PARAMETERS AND LIMITS, NO AI CALL (2026-12-21; the owner asked for task_create, task_get,
-// task_list, task_update and todo_write to be tested "at their full limit and parameters"). Runs test/tasks-ai-live.mjs with its
+// THE TASK LIST'S TOOLS AT THEIR FULL PARAMETERS AND LIMITS, NO AI CALL (2026-12-21; tool group 5 of the test program: task_create,
+// task_get, task_list, task_update and todo_write at every parameter and limit). Runs test/tasks-ai-live.mjs with its
 // scripted model (TASKSAI_DRY=1): Coder's real local runner, each scenario's tool calls made exactly as written, every check read
 // from the tool's answer, the page's checklist events and the list's file.
 // The checks that fail today are the findings in docs/tool-by-tool.md (the task list's section), left for the owner to decide:

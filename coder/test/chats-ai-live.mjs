@@ -1,5 +1,5 @@
-// READ_CHAT, STOP_CHAT, RENAME_PEER_CHAT AND OPEN_IN_SPLIT_VIEW AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the owner: test
-// the "Other chats" tools "at its full limits and parameters"). Testing only: what differs from Claude Code is recorded as a
+// READ_CHAT, STOP_CHAT, RENAME_PEER_CHAT AND OPEN_IN_SPLIT_VIEW AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the owner asked for
+// the "Other chats" tools to be tested at their full limits and parameters). Testing only: what differs from Claude Code is recorded as a
 // finding (docs/tool-by-tool.md, the "Other chats" section, finding ids OC…), not fixed here.
 //
 // The desktop app's own code for the owner's open chats (desktop/local.js makeLocal: one runner process per chat, the chats

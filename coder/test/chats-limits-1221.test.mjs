@@ -1,5 +1,5 @@
 // READ_CHAT, STOP_CHAT, RENAME_PEER_CHAT AND OPEN_IN_SPLIT_VIEW AT THEIR FULL PARAMETERS AND LIMITS, NO AI CALL (2026-12-21; the
-// owner: test the "Other chats" tools "at its full limits and parameters"). Runs test/chats-ai-live.mjs with its scripted model
+// owner asked for the "Other chats" tools to be tested at their full limits and parameters). Runs test/chats-ai-live.mjs with its scripted model
 // (CHATSAI_DRY=1): the desktop app's own code for open chats (desktop/local.js, one real runner process per chat, in different
 // folders), each scenario's tool calls made exactly as written, every check read from what the tool returned, the cards and the
 // other chats' own state.
