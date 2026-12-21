@@ -1141,3 +1141,152 @@ log says what was really requested. On the buttons, one scenario also fetches re
 output: **$3.83** by xAI's own counts (Windows $1.57 + $0.60, Mac $1.66). The fetch scenarios cost more than planned (pages of
 100,000 characters read by Grok), so the cap stopped the Mac and first Windows runs before the permission and search scenarios;
 those ran in a second, smaller Windows press. The scripted runs made no AI call.
+
+---
+
+## 9. Asking you: ask_user, request_secret, notify, send_user_file (Claude Code: AskUserQuestion, request_credential, PushNotification, SendUserFile)
+
+The owner, 2026-12-21: test this group "at its full limits and parameters". **This pass only tested.** Whatever differs from
+Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21: the tools reference's table and "AskUserQuestion tool behavior" with "Question
+auto-continue timeout"; the settings reference's `askUserQuestionTimeout`, `agentPushNotifEnabled`, `preferredNotifChannel`;
+the desktop page's "settings that behave differently in the Code tab"; Remote Control's "Mobile push notifications"; the
+permission modes' "Actions no mode auto-approves"; the hooks reference's AskUserQuestion input and `updatedInput` answers;
+env-vars' `CLAUDE_CLIENT_PRESENCE_FILE` and `CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK`; and every changelog entry naming
+AskUserQuestion, question cards or dialogs, PushNotification, push notifications or SendUserFile). What they say:
+
+- **AskUserQuestion:** 1 to 4 questions, each with `question`, `header` (a chip, "max 12 chars", not checked), 2 to 4 options
+  (`label`, `description`, optional `preview`) and `multiSelect`; "Other" is always added; unique question texts and labels;
+  previews only on single-select, as markdown in a monospace box; answers keyed by question text, a multi-select's labels
+  joined with ", "; free-text answers get neutral wording; questions stay open until answered, with an opt-in idle timeout
+  (`60s`, `5m`, `10m`; a countdown the last 20 s; not while focused), **which doesn't apply in the desktop app's Code tab** nor
+  under Remote Control; no mode auto-approves it (it always asks, Auto and bypass included); a deny rule removes it; a
+  PreToolUse `allow` with `updatedInput.answers` answers it.
+- **request_credential** (Coder's request_secret): only in Claude Code's cloud sessions (its remote tools), not in a local one.
+- **PushNotification:** "Sends a desktop notification from a local session, and a phone push with Remote Control or in a cloud
+  session"; skipped while the person is at the terminal (presence); `status` may be left out (a fix for a duplicate when it
+  was); secrets masked in pushes; no per-event settings beyond the two switches.
+- **SendUserFile:** files from the session to the app with an optional caption; "Requires the desktop app, Remote Control, or
+  a cloud session"; inputs `files` (an array), `caption`, `status` (`normal`/`proactive`, required), `display`
+  (`render`/`attach`). The docs name no size or count limit.
+
+**Coder's** (`coder-askuser.mjs`, `coder-agent.mjs`: ask_user, notify, send_user_file's local branch, request_secret's
+`secretAsk`; the page's question card, notify and sent files in `coder.js`; the desktop app's `sent-files.js`): ask_user is a
+close copy of Claude Code 2.1.325's schema, words and answers; notify is a desktop notification on this computer whose result
+says honestly whether the page showed it (`localSent`, or why not: `config_off`, `user_present`, `no_transport`, as Claude
+Code's PushNotificationOutput); send_user_file in a local chat uploads nothing: the file is already on the owner's computer,
+and the desktop app lets the page open only the paths that chat sent (pictures drawn in the chat, any other file a line with
+Open and Show in folder); request_secret is off in local chats.
+
+**The test** (2026-12-21): `coder/test/askyou-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home. The script plays the page: it answers each question card through `/answer` exactly as the
+page does (picks, Other, notes, skip, idle auto-continue, a message typed while the card waits, Stop, and five malformed
+answers that must be refused), answers each notify's "was it shown" as the page would (no real notification reaches anyone),
+and hands send_user_file's paths to the desktop app's own `sent-files.js` to check what the page may then open. Two ways:
+- **Scripted, no AI call** (`ASKAI_DRY=1`): every call made exactly as written. Linux (here; also `npm test`:
+  `coder/test/askyou-limits-1221.test.mjs`), and GitHub's real Mac and Windows (the test buttons' new suite **askyou-dry**:
+  runs 50900275376 Mac, 50900279210 Windows). 83 checks a machine: Linux 76 passed, Mac 76, Windows 75; every failure is a
+  finding below.
+- **Live, real Grok 4.7 at effort Low** (suite **askyou-ai**, paid): Mac run 50901066142 (ask-shape, ask-modes, ask-plan,
+  notify, secret) and Windows run 50901070377 (send-file, notify-manual, ask-deny; send-file-2, send-manual and send-limit not
+  started, the $1.20 cap reached). As in the files test, Grok never sends an invalid value: told to send 5 questions, 5 options,
+  1 option, no header, an unknown key or a string where a list belongs, it sends a valid call instead, so those refusals are
+  checked by the scripted runs only. On Windows it then repeated the send_user_file calls until Coder's 10-files-a-turn limit
+  refused them (60 model calls, $1.41), and on the Mac the ask-shape scenario hit the test's 8-minute limit after 13 cards (at
+  the 5,000-character question). Every card Grok did raise was answered and read back right; every notify result was right.
+
+### ask_user (Claude Code: AskUserQuestion)
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted, and live where Grok made the call) | Result |
+|---|---|---|---|---|
+| 1 | 1 question, 2 options; the pick | answers keyed by question | `Your questions have been answered: "Q1: which one?"="Opt1B". You can now continue …` (live too) | pass |
+| 2 | 4 questions × 4 options, one multiSelect; Other; notes only | labels joined with ", "; neutral words for free text | `"Q2…"="Opt2A, Opt2C"`, `"Q3…"="my own words"`, `"Q4…"=(no option selected) notes: just a note`, `The owner answered: … Read the answers carefully` (live too) | pass |
+| 3 | 5 questions; 5 options; 0 questions | InputValidationError | `InputValidationError: [ … "too_big", "maximum": 4 …` / `too_small`; no card | pass |
+| 4 | 1 option | its steer, then the schema | `This call included a question with fewer than 2 options … Do not retry …` | pass |
+| 5 | Duplicate question texts; duplicate labels | refused | `Question texts must be unique, option labels must be unique within each question` (live too) | pass |
+| 6 | An option without `description`; no `header`; `multiSelect: "yes"`; an unknown key | refused | each in Claude Code's words (`The required parameter … is missing`, `An unexpected parameter \`foo\``) | pass |
+| 7 | A 37-character header | "max 12", not checked | shown whole (live too) | pass |
+| 8 | A 5,000-character question, a 300-character label, a 2,000-character description | no limit | shown whole | pass |
+| 9 | Previews (single-select); one of 2,500 characters | shown; over 2,000 withheld | shown; the long one withheld with Claude Code's line; the chosen preview and notes come back (`selected preview:`, `notes:`) | pass |
+| 10 | Previews on a multiSelect question | not shown | not shown | pass |
+| 11 | Model-written `answers` | not shown on the card | ignored; the card asked; the owner's pick came back | pass |
+| 12 | Skip (decline) | "did not answer" | `The owner did not answer the questions.` | pass |
+| 13 | Idle auto-continue (60 s) | picks sent, "may be away" | the picks, then `… did not respond to the question card within 1 minute and may be away …` | pass (see O-AY1) |
+| 14 | A message typed while the card waits | `The user responded: …` | `The owner responded: Neither, wait for me.` | pass |
+| 15 | Bad answers from the page: option 5, one option twice, Other over 32,768, notes over 8,192, 5 answers | refused (its host limits) | each `400 bad answer`, then the real one taken | pass |
+| 16 | A key-shaped value in a question | (masked in pushes) | `[hidden]` on the card | pass |
+| 17 | Manual with an ask rule on AskUserQuestion; Plan; Auto | always the question card, never a permission card first | the card only, answered (live Mac: Manual and Plan) | pass |
+| 18 | Stop while a card waits | the turn ends | `status stopped` (live too) | pass |
+| 19 | A deny rule `AskUserQuestion` | removed | scripted: `Permission to use AskUserQuestion has been denied.`, no card; live: Grok was not offered it | pass |
+
+### request_secret (Claude Code: request_credential)
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | In a local chat | not there (cloud sessions only) | `Error: No such tool available: request_secret`; not offered, and tool_search doesn't find it (live Mac) | pass |
+| 2 | Its input rules (kept for the paused cloud chats): host with a scheme, port, IP, wildcard, capitals; no reason; a header not ending in key/token/…; 6 header parts; a prefix off the list; `suggested_type` other than bearer/basic | refused | each refused in its description's words; `xi-api-key` and `prefix: token` taken; another header defaults to no prefix, Authorization to Bearer | pass |
+| 3 | The value never shown or logged | the result never holds it | not reachable in a local chat; key-shaped values in questions, notifications and captions are blanked (`[hidden]`) | pass |
+
+### notify (Claude Code: PushNotification)
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Shown by the page | sent | `ok: shown as a desktop notification on this computer, and in the chat.` (live too) | pass |
+| 2 | The owner looking at the chat; notifications off; no page answers in 4 s | not sent, said why | `… the owner is looking at this chat now`, `… the app's notifications are turned off`, `… could not show it …` (live too) | pass |
+| 3 | 500 characters | (description: keep it short) | cut to 200 | pass |
+| 4 | Empty message | refused | `error: write the message` | pass |
+| 5 | No `status`; line breaks | sent once | one notify step, line breaks made spaces | pass |
+| 6 | A key-shaped value | masked | `Key [hidden] saved` | pass |
+| 7 | Manual | no permission card | none, shown (live Windows) | pass |
+| 8 | `status: "urgent"`; an unknown `title`; `message: 42` | InputValidationError | **sent** (`ok: shown …`) | **AY1** |
+
+### send_user_file (Claude Code: SendUserFile)
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | A relative path | sent | `sent: “a.txt” (1 KB) — shown to the owner in the chat from their own computer (nothing was uploaded).`; its full path given to the desktop app (live too) | pass |
+| 2 | `files: []`; a missing file; a folder | refused | `files must name at least one file`; `… there is no file at …`; `… is a folder, not a file` | pass |
+| 3 | `files` as a string; no `status`; `status: "urgent"`; `display: "inline"` | InputValidationError | **sent** | **AY2** |
+| 4 | `display: "render"`; a 500-character caption; a key in the caption | kept | kept; caption cut to 300; `[hidden]` | pass |
+| 5 | A unicode name with spaces, twice in one call | sent | sent once | pass |
+| 6 | A 3-page PDF, `proactive` | sent, a push | 3 pages counted; a notify "Coder sent you “doc.pdf”: the report" | pass |
+| 7 | A 30 MB file | (no limit in the docs) | sent (nothing uploaded) | pass |
+| 8 | 11 files in one call; a 12th later in the turn | (no limit in the docs) | 10 sent, then `at most 10 files in one message` | see O-AY3 |
+| 9 | `Read(secret/**)` deny rule | refused | Linux and Mac: `File is in a directory that is denied by your permission settings.` **Windows: sent** | **AY3** |
+| 10 | Outside the folder in Auto; a link inside leading outside | (auto's classifier) | sent with no card; a link's real path sent | O-AY2 |
+| 11 | Outside the folder in Manual | asked | a card "Send you …"; No → not sent | pass |
+| 12 | `~/.ssh/…` | — | refused by the password and key folders' permission | pass |
+| 13 | What the page may open (`sent-files.js`) | — | a sent picture drawn; a text file a line only; a path not sent, another chat's, a relative one, a 21 MB picture and a link swapped in later all refused | pass |
+
+**Findings (not changed; for the owner):**
+
+- **AY1 notify takes inputs Claude Code's schema refuses:** a `status` other than `proactive`, an unknown parameter (`title`),
+  and a non-string `message` (`42`, sent as "42") are all sent. Claude Code refuses each with InputValidationError. Repro: the
+  scenario `notify` (scripted). Cause: notify has no input check in `coder-inputs.mjs` (only ask_user, grep, glob and a few
+  others do). Live, Grok never sends such values.
+- **AY2 send_user_file takes inputs Claude Code's schema refuses:** `files` as one string (not a list), no `status` (required),
+  a `status` other than normal/proactive, a `display` other than render/attach (dropped quietly). Repro: `send-file`. Cause:
+  no input check for it either.
+- **AY3 Windows: a `Read(...)` deny rule doesn't stop send_user_file** (`Read(secret/**)`: `secret\s.txt` was sent); Linux
+  and Mac refuse it. Repro: `send-file-2` on the Windows button. The same family as FW2 (grep into a Read-denied folder on
+  Windows): the rule written with `/` is not matched against the Windows spelling of the path.
+
+**The owner's calls:**
+- **O-AY1 Question auto-continue:** Coder's Settings has "Question auto-continue" (Never by default, 60 s, 5 min, 10 min), as
+  Claude Code's terminal. Claude Code's desktop app ignores that setting ("the timeout doesn't apply, so a question from Claude
+  stays open"). Coder is a desktop app: keep the setting, or drop it as Claude Code's desktop app does?
+- **O-AY2 Auto: send_user_file of a file outside the working folders** sends it with no card and no safety-checker call, as
+  read does in Auto (the same question as O1 for grep and glob). Manual asks.
+- **O-AY3 Limits Claude Code doesn't document:** at most 10 files a turn for send_user_file, notify cut to 200 characters,
+  captions to 300; the page's Other and notes boxes take 2,000 characters (the runner accepts Claude Code's 32,768 and 8,192).
+  Keep as they are?
+
+Also seen, by design and not findings: in a local chat `display: "render"` on a PDF shows a line with Open, not a preview
+(only pictures are drawn, the 2026-12-17 local design); request_secret is off in local chats, as Claude Code has
+request_credential only in its cloud sessions. Not covered here: the cards as drawn on screen and a real desktop notification
+from the app (this test plays the page's part; nothing was recorded on video).
+
+**Grok used:** 105 model calls (none by the safety checker), 3.67 million input tokens (3.40 million cached) and 35,200
+output: **$2.45** by xAI's own counts (Mac $0.85, Windows $1.60). The scripted runs (Linux, Mac 50900275376, Windows
+50900279210) made no AI call.
