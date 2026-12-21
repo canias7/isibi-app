@@ -624,8 +624,8 @@ jobs:
           if-no-files-found: warn
 
   # AGENT, WORKFLOW, MONITOR, SEND_MESSAGE, LIST_AGENTS AND SUBAGENT_HANDBACK AT THEIR FULL PARAMETERS AND LIMITS ON WINDOWS
-  # (2026-12-21; the owner: test each tool group "at its full limits and parameters"). Coder's real local runner in temp folders,
-  # helpers, workflow agents and monitors included: coder/test/helpers-ai-live.mjs. helpers-ai: real Grok 4.7 at effort Low (PAID,
+  # (2026-12-21; the owner's tool-by-tool test, each group at every parameter and limit). Coder's real local runner in temp
+  # folders, helpers, workflow agents and monitors included: coder/test/helpers-ai-live.mjs. helpers-ai: real Grok 4.7 at effort Low (PAID,
   # stops starting scenarios past HELPERSAI_MAX_USD); helpers-dry: a scripted model, no AI call. The key goes in as an
   # environment variable of the paid step only; the script takes it out of its own environment and nothing prints it.
   helpersai:

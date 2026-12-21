@@ -213,7 +213,8 @@ test("SR6 Glob as Claude Code gives it: oldest first (2026-12-17), gitignored an
   assert.match((await glob(d, { pattern: "*" })).text, /^a\.js\n/, "the oldest first (2026-12-17)");
   assert.equal((await glob(d, { pattern: "*.JS" })).text, "No files found", "case-sensitive");
   assert.equal((await glob(d, { pattern: "src/*.js" })).text, "src/b.js");
-  assert.equal((await glob(d, { pattern: "./src/*.js" })).text, "No files found");
+  // (A pattern starting with ./ counts from the search folder, as Claude Code 2.1.334: FL1, 2026-12-21; it found nothing before.)
+  assert.equal((await glob(d, { pattern: "./src/*.js" })).text, "src/b.js");
   assert.equal((await glob(d, { pattern: "store" })).text, ".hg/store");
   assert.equal((await glob(d, { pattern: "*.js" }, { hidden: false, noIgnore: false })).text, "a.js\nsrc/deep/c.js\nsrc/b.js", "CODER_GLOB_HIDDEN and CODER_GLOB_NO_IGNORE off");
   // (A gitignored file the pattern names itself is still listed: ripgrep's --glob "always overrides any other ignore logic",

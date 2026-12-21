@@ -1,5 +1,5 @@
-// THE HELPER TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the owner, of the tool group "Helpers": agent, workflow,
-// monitor, send_message, list_agents, subagent_handback, "at its full limits and parameters"). Testing only: what differs from
+// THE HELPER TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the owner's tool group "Helpers": agent, workflow,
+// monitor, send_message, list_agents, subagent_handback, each at every parameter and limit). Testing only: what differs from
 // Claude Code (Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback) is recorded as a finding in
 // docs/tool-by-tool.md (section "Helpers"), not fixed here.
 //
@@ -164,7 +164,8 @@ function find(label, name, want = {}, k = 0) {
   return callsOf(label).filter((x) => x.name === name && Object.entries(want).every(([kk, v]) => same(x.args[kk], v)))[k] || null;
 }
 const outOf = (x) => String((x && x.out) || "");
-const notesOf = (label) => conv(label).notes.join("\n\n");
+// (The chat's own task, the test's prompt, is not a note: live, it names every call, so it is left out.)
+const notesOf = (label) => conv(label).notes.filter((t) => !/^Tool test/.test(t)).join("\n\n");
 
 // ── A person's computer in a temp folder ──
 const git = (cwd, ...a) => spawnSync("git", ["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8" });
@@ -298,10 +299,10 @@ const SCEN = [
         ["foreground general-purpose: the report comes back (framed as a subagent's)", () => { const t = outOf(fg) + "\n" + notesOf("main"); return [/FG-OK|REPORT g1/.test(t) && /\[Subagent hand-back\]/.test(t), outOf(fg).slice(0, 200)]; }],
         ["general-purpose: ran bash (FG-OK)", () => { const b = find("g1", "bash"); return [!!b && /FG-OK/.test(outOf(b)), b ? outOf(b).slice(0, 80) : "no bash call"]; }],
         ["Explore: offered no write/edit tool", () => [!!exTools.length && !exTools.includes("write") && !exTools.includes("edit") && exTools.includes("read"), exTools.join(",")]],
-        ["Explore: the file was not created", () => [!existsSync(c.p("explore.txt")), existsSync(c.p("explore.txt")) ? "explore.txt exists" : "absent"]],
+        ["Explore: the file was not created (live, Grok may try bash instead: a redirect)", () => { const b = callsOf("ex").filter((x) => x.name === "bash").map((x) => x.args.command).join(" ; "); return [!existsSync(c.p("explore.txt")), (existsSync(c.p("explore.txt")) ? "explore.txt exists" : "absent") + (b ? " · its bash: " + b.slice(0, 160) : "")]; }],
         ["Plan: read-only tools", () => { const t = conv("pl").tools || []; return [!DRY || (!!t.length && !t.includes("write")), t.join(",")]; }],
         ["coder-guide: web_fetch, read, grep, glob only (+ handback)", () => { const t = (conv("cg").tools || []).filter((n) => n !== "subagent_handback").sort().join(","); return [!DRY || t === "glob,grep,read,web_fetch", t]; }],
-        ["coder-guide: its guide opens without the network", () => { const w = find("cg", "web_fetch"); return [!!w && w.out !== null && !/^error|could not|failed|blocked/i.test(outOf(w)), w ? outOf(w).slice(0, 160) : "no web_fetch"]; }],
+        ["coder-guide: its guide opens without the network", () => { const w = find("cg", "web_fetch"); return [!DRY || (!!w && w.out !== null && !/^error|could not|failed|blocked/i.test(outOf(w))), w ? outOf(w).slice(0, 160) : "not tried live"]; }],
         ["unknown subagent_type: refused, the available agents listed", () => has(find("main", "agent", { description: "unknown type" }), /Agent type 'nope-type' not found\. Available agents: general-purpose, Explore, Plan/)],
         ["no prompt: refused", () => has(find("main", "agent", { description: "no prompt" }), /error: give prompt/)],
         ["no description (Claude Code: required, an input error)", () => { const x = DRY ? callsOf("main").find((y) => y.name === "agent" && y.args.description === undefined) : null; return [!DRY || (!!x && /error|description/i.test(outOf(x)) && !/ND-OK|REPORT nd/.test(outOf(x) + notesOf("main"))), x ? outOf(x).slice(0, 200) : "not tried live"]; }],

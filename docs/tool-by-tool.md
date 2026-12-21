@@ -856,7 +856,7 @@ temp folder with its own home, Bash denied on Mac and Linux so Grep and Glob are
 | 6 | `-o` | only the match | `1:foo` | pass |
 | 7 | `type: py` | ripgrep's type | `b.py` only | pass |
 | 8 | `glob: *.{js,ts}`; `*.js *.md` (space) | braces; split at spaces | 2 files each | pass |
-| 9 | `glob: *.{js,ts},*.md` | works (2.1.334) | **No files found** | **FG1** |
+| 9 | `glob: *.{js,ts},*.md` | works (2.1.334) | 3 files (was: No files found) | **FG1 fixed** 2026-12-21 |
 | 10 | `path`: a folder; one file | the folder; lines without a file name | `src` only; `1:const foo = 1;` | pass |
 | 11 | `-A 1`, `-B 2`, `-C 1`, `context 2`, `--` between groups | ripgrep's context | exact lines and `--` | pass |
 | 12 | `-C 0` beside `-A 1` | `-A` kept (2.1.332) | kept | pass |
@@ -872,7 +872,7 @@ temp folder with its own home, Bash denied on Mac and Linux so Grep and Glob are
 | 22 | `interface\{\}`; unescaped `interface{}` | matches; ripgrep's diagnostic | matches; `ripgrep rejected the pattern … regex parse error` | pass |
 | 23 | `\$\d+`, `a\.b`, `\bcat\b`, unicode `文件`, `-i` on `NAÏVE`, a pattern starting with `-` | ripgrep's regex | all matched as ripgrep does (`-x` sent as `-e -x`) | pass |
 | 24 | Invalid regex `foo(`; a line break without multiline; a null byte | diagnostics; refused | each refused in its words | pass |
-| 25 | `hello$` in a CRLF file | matches (2.1.346) | **No matches found** | **FG2** |
+| 25 | `hello$` in a CRLF file | matches (2.1.346) | `1:hello` (was: No matches found) | **FG2 fixed** 2026-12-21 |
 | 26 | Empty pattern | every file | every file | pass |
 | 27 | `.gitignore`'d files; one named as `path`; hidden; `.git` | skipped; searched; searched; left out unless named | the same | pass |
 | 28 | A binary file | "binary file matches" | `binary file matches (found "\0" byte around offset 11)` | pass |
@@ -883,7 +883,7 @@ temp folder with its own home, Bash denied on Mac and Linux so Grep and Glob are
 | 33 | An unknown parameter (`include`) | InputValidationError | `An unexpected parameter \`include\` was provided` (scripted). Live, Grok sent `glob` instead | pass |
 | 34 | Time limit (`CODER_GLOB_TIMEOUT_SECONDS=0.001`) | an error saying it timed out, not "no matches" | `Ripgrep search timed out after 0.001 seconds…` | pass |
 | 35 | Manual: inside no card; a folder outside; a link leading outside | free; asked | free; a card "Coder wants to search …, which is outside the working folders." (No → not run) | pass |
-| 36 | `Read(secret/**)` deny: a search of the folder; `path: secret` | hidden; refused | Linux and Mac: hidden; "Permission to read …/secret has been denied." **Windows: `path: secret` searched it (`Found 1 file s.txt`)** | **FW2** |
+| 36 | `Read(secret/**)` deny: a search of the folder; `path: secret` | hidden; refused | Linux, Mac and (since the fix) Windows: hidden; "Permission to read …\secret has been denied." (Windows had searched it) | **FW2 fixed** 2026-12-21 |
 | 37 | Auto: a folder outside, or a link leading outside | (auto mode's classifier reviews actions) | searched with no card and no safety-checker call (live, Mac and Windows) | owner's call O1 |
 
 ## 6. glob (Claude Code: Glob)
@@ -906,15 +906,15 @@ off, the 100 cap with Claude Code's note, its errors.
 | 4 | 150 files | 100 and a note | 100 and `(Showing 100 of 150 matching files; 50 more are not listed. …)` | pass |
 | 5 | 8,000 files, 4,000 matching | the cap with the count | `(Showing 100 of 4000 matching files; 3900 more …)` in 0.7 s | pass |
 | 6 | `path`: relative, absolute, with spaces, a missing folder, a file | | found; `Directory does not exist: nope. Note: …`; `Path is not a directory: plain.txt` | pass |
-| 7 | `./src/*.ts` | works (2.1.334) | **No files found** | **FL1** |
-| 8 | An absolute pattern (`/…/proj/src/*.js`) | works | Linux and Mac: found. **Windows (`D:\…\proj\src\*.js`): No files found** | **FW1** |
+| 7 | `./src/*.ts` | works (2.1.334) | `src/a.ts` (was: No files found) | **FL1 fixed** 2026-12-21 |
+| 8 | An absolute pattern (`/…/proj/src/*.js`) | works | found on Linux, Mac and (since the fix) Windows (`D:\…\proj\src\*.js`) | **FW1 fixed** 2026-12-21 |
 | 9 | A symlink loop | no hang | `No files found` | pass |
 | 10 | An unknown parameter | InputValidationError | the same (scripted); live, Grok left it out | pass |
 | 11 | `CLAUDE_CODE_GLOB_HIDDEN=false`, `CLAUDE_CODE_GLOB_NO_IGNORE=false` in the environment Coder starts with | hidden and ignored left out | left out | pass |
-| 12 | The same in the project's `.claude/settings.json` (trusted folder) or `~/.claude/settings.json` | left out (settings files' `env` apply) | **still listed** | **FL2** |
+| 12 | The same in Coder's settings files, the project's `.coder/settings.json` (trusted folder) or `~/.coder/settings.json`, by Claude Code's names or Coder's | left out (settings files' `env` apply) | left out (Coder reads no `.claude/` files, by the owner's choice of 2026-12-08; the test had written there; a project file's Coder names were also passed over, now taken) | **FL2 fixed** 2026-12-21 |
 | 13 | Time limit | timed out, said so | `Ripgrep search timed out after 0.001 seconds…` | pass |
 | 14 | `Read(secret/**)` deny | hidden | hidden | pass |
-| 15 | Manual: a folder outside; an absolute pattern outside | asked | a card. **Windows, an absolute pattern outside: no card, "No files found"** (part of FW1) | pass / **FW1** |
+| 15 | Manual: a folder outside; an absolute pattern outside | asked | a card, on Windows too since the fix (had shown none) | pass (**FW1 fixed**) |
 | 16 | Auto: a folder outside | (classifier) | listed with no card and no checker call (live, Mac and Windows) | owner's call O1 |
 
 ## 7. notebook_edit (Claude Code: NotebookEdit)
@@ -939,7 +939,7 @@ in nbformat 4.5+; JSON written with one-space indent as Jupyter does; BOM, CRLF 
 | 6 | `insert` after a cell (markdown); with no `cell_id` (code) | after it; at the start | after it, id `512ec768`; first, `outputs: []`, `execution_count: null` | pass |
 | 7 | `insert` without `cell_type` | refused | `Cell type is required when using edit_mode=insert.` | pass |
 | 8 | `delete` by id; `cell-99`; an unknown id; `replace` with no id | | `Deleted cell pic`; `Cell with index 99 does not exist…`; `Cell with ID "nope" not found…`; `Cell ID must be specified…` | pass |
-| 9 | `edit_mode: move`; `cell_type: raw` | InputValidationError | refused in Coder's own words (`edit_mode must be "replace", "insert" or "delete"`). Live, Grok sent `replace` and `markdown` instead and the edit ran | pass (wording: O2) |
+| 9 | `edit_mode: move`; `cell_type: raw` | InputValidationError | refused in Claude Code's words since the fix (`InputValidationError: [ { "code": "invalid_value", … "path": ["edit_mode"], "message": "Invalid option: expected one of \"replace\"\|\"insert\"\|\"delete\"" } ]`; had been Coder's own words). Live, Grok sent `replace` and `markdown` instead and the edit ran | pass (**O2 done** 2026-12-21) |
 | 10 | Not `.ipynb`; invalid JSON; cells without a source; a missing notebook; nbformat 3 | refused | each refused in Claude Code's words; nbformat 3 "not a valid Jupyter notebook" (unchanged) | pass |
 | 11 | A relative `notebook_path` | the tool text asks for an absolute one | resolved from the folder and edited | pass |
 | 12 | nbformat 4.4 | `cell-0`; an inserted cell gets no id | the same | pass |
@@ -951,10 +951,30 @@ in nbformat 4.5+; JSON written with one-space indent as Jupyter does; BOM, CRLF 
 | 18 | Manual: inside | a card | "Do you want to make this edit to …?" (Yes → edited) | pass |
 | 19 | Outside the folder (Manual and Auto) | asked | "Coder wants to edit …, which is outside the working folders." (No → unchanged) | pass |
 | 20 | `.vscode/` (protected) | asked | "Coder requested permissions to edit … which is a sensitive file." | pass |
-| 21 | `Edit(locked/**)` deny rule | refused | Linux and Mac: refused before any card. **Windows: a card, and on Yes the notebook was edited** | **FW3** |
+| 21 | `Edit(locked/**)` deny rule | refused | refused before any card on Linux, Mac and (since the fix) Windows (had shown a card and edited on Yes) | **FW3 fixed** 2026-12-21 |
 | 22 | Auto: inside | no card | no card, edited | pass |
 
-**Findings (not changed; for the owner):**
+**Fixed 2026-12-21** (the owner: fix all seven, and O2 in Claude Code's words). What changed, then each finding as it was
+found. Tests: `coder/test/files-fix-1221.test.mjs`; the scripted suite (`files-limits-1221.test.mjs`) now expects every
+check to pass (141 of 141 on Linux). Real machines, suite files-dry on the fix: Windows run 50899348196 (141 of 141 checks passed), Mac run 50899352788 (141 of 141 passed).
+- **FG1:** Grep's `glob` is split at commas outside braces (`coder-search.mjs` grepGlobs).
+- **FG2:** ripgrep runs with `--crlf`, so `$` matches before `\r\n`; count lines read with their `\r`.
+- **FL1:** a leading `./` (`.\` on Windows) is taken off a Glob pattern.
+- **FL2:** the test had put the switches in `.claude/settings.json`, which Coder never reads (it reads `.coder/` and
+  `~/.coder/`, the owner's choice of 2026-12-08). In Coder's files they worked by Claude Code's names; a project file's
+  `CODER_GLOB_HIDDEN` / `CODER_GLOB_NO_IGNORE` (Coder's own names) were passed over and now apply too.
+- **FW1:** on Windows a full pattern from a drive is split at `\` as well as `/`, so its folder is searched, and a folder
+  outside the working folders shows the outside card (`splitPattern`, `fullGlobPattern`, and the loop's targetFor).
+- **FW2, FW3:** the permission rules matched no Windows path at all (`D:\a\proj\x` against rules counted in `/`). They are
+  now matched in POSIX form, `/d/a/proj/x`, as Claude Code's permissions docs say ("On Windows, paths are normalized to POSIX
+  form before matching"), at the root (`coder-filerules.mjs` withPosixPaths), so every file tool's Read and Edit rules work on
+  Windows; Linux and Mac are unchanged.
+- **O2:** an `edit_mode` or `cell_type` NotebookEdit doesn't have is refused as Claude Code's schema refuses it,
+  "InputValidationError:" and zod's issue list.
+- Also (the owner, same day): the Permissions page's "Reading files outside this chat's folders" offers **Ask in the Auto
+  list** too (still Always allow to start); on Ask, read, grep and glob outside the folders show the outside card in Auto.
+
+**Findings (as found, before the fix):**
 
 - **FG1 Grep's `glob` with a brace list and a comma** (`*.{js,ts},*.md`) finds nothing; Claude Code 2.1.334 fixed this.
   Repro: the scenario `grep-params`. Cause: `coder-search.mjs` keeps a glob that holds `{` and `}` whole, so the comma after
@@ -979,7 +999,7 @@ in nbformat 4.5+; JSON written with one-space indent as Jupyter does; BOM, CRLF 
   notebook. On Linux and Mac it is refused before any card. Repro: `nb-perms` on Windows. The same family as the bash
   section's open item (a typed `Edit(.git/**)` deny rule on a Windows folder shows the card instead).
 
-**The owner's call:**
+**The owner's call:** (O2 done, above; O1 left as it is)
 - **O1 Auto: Grep and Glob outside the working folders run with no card and no safety-checker call** (live on Mac and Windows: a
   folder outside, a link leading outside, a Glob of the folder above). Manual asks. The read tool does the same in Auto. Claude
   Code's auto mode hands actions to its classifier; its docs don't say plainly whether a plain read outside is reviewed.
@@ -1282,8 +1302,8 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 | 6 | A 3-page PDF, `proactive` | sent, a push | 3 pages counted; a notify "Coder sent you “doc.pdf”: the report" | pass |
 | 7 | A 30 MB file | (no limit in the docs) | sent (nothing uploaded) | pass |
 | 8 | 11 files in one call; a 12th later in the turn | (no limit in the docs) | 10 sent, then `at most 10 files in one message` | see O-AY3 |
-| 9 | `Read(secret/**)` deny rule | refused | Linux and Mac: `File is in a directory that is denied by your permission settings.` **Windows: sent** | **AY3** |
-| 10 | Outside the folder in Auto; a link inside leading outside | (auto's classifier) | sent with no card; a link's real path sent | O-AY2 |
+| 9 | `Read(secret/**)` deny rule | refused | `File is in a directory that is denied by your permission settings.` on Linux, Mac and (since the fix) Windows (had been sent) | **AY3 fixed** 2026-12-21 |
+| 10 | Outside the folder in Auto; a link inside leading outside | (auto's classifier) | follows the Permissions row "Reading files outside this chat's folders" in every mode: Always allow sends (Auto's default), Ask shows the card, Never refuses | **O-AY2 done** 2026-12-21 |
 | 11 | Outside the folder in Manual | asked | a card "Send you …"; No → not sent | pass |
 | 12 | `~/.ssh/…` | — | refused by the password and key folders' permission | pass |
 | 13 | What the page may open (`sent-files.js`) | — | a sent picture drawn; a text file a line only; a path not sent, another chat's, a relative one, a 21 MB picture and a link swapped in later all refused | pass |
@@ -1297,7 +1317,7 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 - **AY2 send_user_file takes inputs Claude Code's schema refuses:** `files` as one string (not a list), no `status` (required),
   a `status` other than normal/proactive, a `display` other than render/attach (dropped quietly). Repro: `send-file`. Cause:
   no input check for it either.
-- **AY3 Windows: a `Read(...)` deny rule doesn't stop send_user_file** (`Read(secret/**)`: `secret\s.txt` was sent); Linux
+- **AY3 (fixed 2026-12-21: the permission rules now match Windows paths, FW2/FW3's fix; Windows askyou-dry run 50905642564, send-file-2 passes; the 7 left are AY1 and AY2) Windows: a `Read(...)` deny rule doesn't stop send_user_file** (`Read(secret/**)`: `secret\s.txt` was sent); Linux
   and Mac refuse it. Repro: `send-file-2` on the Windows button. The same family as FW2 (grep into a Read-denied folder on
   Windows): the rule written with `/` is not matched against the Windows spelling of the path.
 
@@ -1306,7 +1326,9 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
   Claude Code's terminal. Claude Code's desktop app ignores that setting ("the timeout doesn't apply, so a question from Claude
   stays open"). Coder is a desktop app: keep the setting, or drop it as Claude Code's desktop app does?
 - **O-AY2 Auto: send_user_file of a file outside the working folders** sends it with no card and no safety-checker call, as
-  read does in Auto (the same question as O1 for grep and glob). Manual asks.
+  read does in Auto (the same question as O1 for grep and glob). Manual asks. **Done 2026-12-21 (the owner's decision):** it
+  follows the Permissions row "Reading files outside this chat's folders" in every mode: Always allow sends, Ask shows the
+  card (Auto now offers Ask), Never refuses; the password and key folders keep their own refusal. Test: files-fix-1221 O-AY2.
 - **O-AY3 Limits Claude Code doesn't document:** at most 10 files a turn for send_user_file, notify cut to 200 characters,
   captions to 300; the page's Other and notes boxes take 2,000 characters (the runner accepts Claude Code's 32,768 and 8,192).
   Keep as they are?
@@ -1375,7 +1397,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
 | 2 | enter_plan_mode `{}` from Auto; again while in plan | enters, no prompt | `Entered plan mode. You should now focus on exploring …`; the chat shows "Entered plan mode / Coder is now exploring …"; mode event plan; again: the same, no error | pass |
 | 3 | Reads and read-only commands while planning | run | `read`, `ls`, `cat` ran, no card | pass |
 | 4 | A project write or edit while planning (from Auto, Manual) | blocked until approved | a card "Cannot write to …\new.txt while in plan mode." (No: not written) | pass |
-| 5 | The plan file | outside the project, named after the prompt, free to write and edit | `~/.coder/projects/<folder>/<chat>.plans/tool-test-make-exactly-<adjective>-<noun>.md`; write and edit with no card on Linux and Mac. **Windows: "Your Permissions page says to ask before Coder uses Write/Edit."** | pass / **PW1** |
+| 5 | The plan file | outside the project, named after the prompt, free to write and edit | `~/.coder/projects/<folder>/<chat>.plans/tool-test-make-exactly-<adjective>-<noun>.md`; write and edit with no card on Linux, Mac and (since the fix) Windows (had asked: "Your Permissions page says to ask before Coder uses Write/Edit.") | pass (**PW1 fixed** 2026-12-21) |
 | 6 | Another file in the plans folder | not free | "Coder wants to edit …\other-plan.md, which is outside the working folders." | pass |
 | 7 | A changing command, Plan's checker on (default) | the classifier decides | no card, one safety-checker call (`touch` judged) | pass |
 | 8 | `useAutoModeDuringPlan: false` in `~/.coder/settings.json`; in the folder's `.coder/settings.local.json`; Settings' switch off | prompts | a card "touch in '…/made.txt' needs approval …" (No: not run); no checker call | pass |
@@ -1409,7 +1431,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
   only end with ask_user or exit_plan_mode". Coder's own words for this case ("give your plan … in your reply; only the
   owner can end plan mode") are used only when there is no plan file. Repro: `pm-deny`. Cause: `planModeNote` and
   `planModeSparse` in coder-plan.mjs ignore `exitOffered` when `file` is set.
-- **PW1 Windows: the chat's own plan file is not free to write in plan mode.** Every write or edit of the plan file gets "Your
+- **PW1 (fixed 2026-12-21: the three plan-file checks take a Windows drive path too, compared in POSIX form, coder-winpath.mjs posixFull; Windows plan-dry run 50905660538: 78 of 80, the 2 left are PM1 and PM2) Windows: the chat's own plan file is not free to write in plan mode.** Every write or edit of the plan file gets "Your
   Permissions page says to ask before Coder uses Write." (Edit too), so the owner sees an extra card before each plan. On
   Linux and Mac it is written with no card. Repro: every scenario that writes a plan on the Windows button (scripted and live).
   Cause: `fileToolDecision` (coder-perms.mjs) and `commandAsk` (coder-agent.mjs), and the plan-file check near coder-perms.mjs
@@ -2021,3 +2043,149 @@ runtime (db, state, sample, downloads from a viewer's browser).
 output: **$3.45** by xAI's own counts (Mac $1.89, Windows $1.55), a little over the $3 aimed for (the last scenario
 started under each run's $1.40 stop and ran past it). The scripted runs (Linux, Mac 50901909395, Windows 50901914154)
 made no AI call.
+
+## 15. Helpers: agent, workflow, monitor, send_message, list_agents, subagent_handback (Claude Code: Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback)
+
+The owner, 2026-12-21, picked the tool group "Helpers" next, to be tested at every parameter and limit.
+**This pass only tested.** Whatever differs from Claude Code is listed under "Findings" for the owner to decide; nothing in
+the product was changed.
+
+**Claude Code's docs** (read 2026-12-21, in full: the tools reference's tools table and "Agent tool behavior" and "Monitor
+tool" (with its WebSocket source), the sub-agents page (built-in agents, frontmatter, tools, foreground and background, names,
+API errors, output scanning, nesting, the concurrent limit, context, resume, forks), the workflows page (bundled workflows,
+behavior and limits, resume, stalls, cost, size guideline, turning them off), the agent-teams, permissions and env-vars pages
+where they touch these tools, and every changelog entry naming subagents, the Agent tool, workflows, Monitor, SendMessage,
+ListAgents, SubagentHandback or TaskStop, 2.1.273 to 2.1.353). What matters here:
+
+- **Agent:** `description` and `prompt` required; `subagent_type` (general-purpose by default; Explore and Plan read-only;
+  custom agents; `fork` while fork mode is on); `model`, `effort`, `run_in_background` (from the main conversation a subagent
+  starts in the background), `name`, `isolation: worktree` (a temporary git worktree, removed when nothing changed, its path
+  and branch returned otherwise). Launching never asks; the subagent's own steps are checked. Nesting up to three layers
+  (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`; at the limit the Agent tool is withheld). At once: **64, or 32 with 4 GB of memory
+  or less, since 2.1.349 (was 20)**, `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` changes it (in the environment or a settings
+  file's `env`); at the limit "Concurrent subagent limit reached", not queued. Each report arrives framed as subagent output.
+- **SendMessage / ListAgents:** resume a finished subagent by id or name with its whole history; a name that a newer agent
+  took is refused; ListAgents lists who can be messaged, in pages.
+- **SubagentHandback:** "Provided only in auto mode, to most subagents other than forks"; the report is checked before it is
+  delivered; only one call, it ends the run.
+- **Monitor:** each stdout line an event; deadline 5 minutes by default, **at most 30 minutes**; one notice at the deadline;
+  "One that prints too many lines is stopped"; `ws` instead of `command` (not both; ws:// or wss:// only, no user name or
+  password, protocols unique; private addresses refused); Bash's rules apply, a `Bash` deny rule removes it.
+- **Workflow:** `export const meta` first; no `import()` ("fails before the run starts"); `Date.now()` and friends throw;
+  at most 4,096 items in one `parallel()`/`pipeline()`, an explicit error past it; 1,000 agents a run; nesting one level;
+  `resumeFromRunId`: completed agents return their saved results, and since 2.1.353 "a resumed one no longer reruns agents
+  that had finished out of order".
+
+**Coder's helpers** (`coder/container/coder-agents.mjs`, run by the agent loop in `coder-agent.mjs`; the monitor in
+`coder-agent.mjs` and `server.mjs`): copies of Claude Code's inputs, words and limits, under Coder's names.
+
+**The test** (2026-12-21): `coder/test/helpers-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home; a turn that leaves helpers, workflows or monitors running ends, and their news wakes the chat
+again the way the page wakes a local chat. Every check is read from what the tools returned (in every conversation: the chat,
+each helper, each workflow agent), the tools each was offered, the chat's events and the disk. Two ways:
+- **Scripted, no AI call** (`HELPERSAI_DRY=1`): every conversation plays the calls written in its own task, so every
+  parameter and limit is reached. Linux (here; also `npm test`: `coder/test/helpers-limits-1221.test.mjs`), and GitHub's
+  real Mac and Windows (the test buttons' new suite **helpers-dry**: runs 50906028813 Mac, 50906034641 Windows). 91 checks
+  a machine: Linux 79 pass, Mac 78, Windows 76; every failure is a finding below.
+- **Live, real Grok 4.7 at effort Low** (suite **helpers-ai**, paid): Grok told in words to make the same calls. Mac run
+  50906969419 (agent-params, agent-depth, agent-limit-app, agent-rules: 26 of 30 passed; messages, handback,
+  handback-manual and workflow not started, the $1.30 cap reached, so those were tested scripted only); Windows run
+  50906975697 (monitor, monitor-deny, agent-worktree, agent-worktree-nogit, agent-depth1: 18 of 24 passed, every failure the
+  Windows worktree finding). Grok's own misses, not Coder's: it never sends an invalid value (no prompt, a model that isn't
+  Coder's): it fills in a valid one, so those refusals are checked by the scripted runs.
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted and live) | Result |
+|---|---|---|---|---|
+| 1 | Agent, foreground general-purpose | the report, framed as subagent output | ran bash, report delivered by subagent_handback, framed `[Subagent hand-back] …` | pass |
+| 2 | Explore, Plan | read-only tools | no write, edit or notebook_edit; Explore's write call refused (`no such tool: write`) | pass (see O1) |
+| 3 | coder-guide; lower-case `explore`; `fork` | | guide: web_fetch, read, grep, glob only, its guide read without the network; `explore` runs Explore; a fork runs with the chat's conversation, no subagent_handback | pass |
+| 4 | Unknown `subagent_type` | refused, the list given | `Agent type 'nope-type' not found. Available agents: general-purpose, Explore, Plan, coder, coder-guide, web-fetch` | pass |
+| 5 | No `prompt`; no `description` | input errors | no prompt: `error: give prompt`; **no description: runs** | pass / **HL7** |
+| 6 | `isolation: remote`; another value | refused | `isolation "remote" runs agents in a cloud session, which Coder doesn't have`; `isolation is "worktree"` | pass |
+| 7 | `model` not Coder's; `name: main`; `effort: max` with `team_name` and `mode` | refused; refused; ignored | `model is one of grok-4.7`; `"main" is the name of the chat itself`; runs at xhigh (Grok's nearest) | pass |
+| 8 | `run_in_background` left out | background from the chat | `Async agent launched successfully. agentId: a…`, a `<task-notification>` `completed` with its report later | pass |
+| 9 | The page | a row per subagent | a row per started helper (none for refused calls), foreground ends `done`; **a fork's row counts the chat's 14 earlier tool calls as its own** | pass / **HL8** |
+| 10 | `isolation: worktree`, a change | kept, path and branch returned | Linux and Mac: ran in `.coder/worktrees/agent-…`, `worktreePath`, `worktreeBranch`, chat's folder untouched. **Windows: `git could not create the worktree`** | pass / **HLW1** |
+| 11 | `isolation: worktree`, no change | removed | Linux: removed. **Mac: kept, and named in the result as if changed**. Windows: see HLW1 | pass / **HL10** |
+| 12 | `isolation: worktree` outside git | an error | `error: isolation "worktree": not in a git repository`, **wrapped as the helper's hand-back report although no helper ran** | **HL9** |
+| 13 | Nesting | 3 layers; the third has no Agent tool | layers 1 and 2 have `agent`, layer 3 not, no layer 4 (scripted and live) | pass |
+| 14 | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` in the project's settings `env` | no nesting | the helper has no `agent` (scripted and live, Windows) | pass |
+| 15 | Concurrent limit 2 (`CODER_MAX_CONCURRENT_SUBAGENTS` in the app's environment), three in one message | two run, the third refused, not queued | `error: Concurrent subagent limit reached: 2 subagents are already running … Do not retry this call.`; the third never ran (scripted and live) | pass |
+| 16 | The same limit in the project's settings `env` (`CLAUDE_CODE_…` and `CODER_…`) | applies | **ignored: all three ran** | **HL2** |
+| 17 | The default limit | 64 (32 with 4 GB or less) since 2.1.349 | **20** | **HL1** |
+| 18 | `Agent(Explore)` deny rule | refused | `Permission to use Agent with subagent_type Explore has been denied.`; general-purpose still runs (scripted and live) | pass |
+| 19 | send_message to a finished helper by name | resumes with its history | ran its new step after its first run's steps; `completed`; the new report delivered | pass |
+| 20 | send_message: unknown name; no message; to `main` from the chat; a 250-character summary | refused; refused; refused; cut at 200 | `no agent is called ghost`; `give to … and message`; `main is you`; the page shows 200 characters and `…` | pass |
+| 21 | list_agents; `limit: 1` and its cursor; a bad cursor; `limit` 0 and 500 | pages | ids, names, types; one agent and the cursor, then the next page; `cursor "bogus-cursor" is not one list_agents gave`; 0 and 500 taken into 1–200 | pass |
+| 22 | subagent_handback offered to | auto-mode subagents, not forks | auto helpers yes, Manual helpers no (their last words are the report), forks no; **the chat itself has it in Auto** (a call is refused) | pass / **HL3** |
+| 23 | A helper that answers in words in Auto; handback with no message | told to hand back; input error | `Call subagent_handback now …`; `error: give message` | pass |
+| 24 | Monitor: three lines over 4.5 s | an event each | `Monitor event: "three ticks" (job1)` TICK1, TICK2, TICK3 (scripted and live) | pass |
+| 25 | `timeout_ms: 1500` | ends at the deadline, one notice | `"expires soon" (job2) expired after 1s with no events delivered. Re-arm it …` | pass |
+| 26 | `timeout_ms: 2400000`; `99999999` | at most 30 minutes | 40 min started as `expires in 30m` (cut without a word); **99999999 refused with `timeout_ms must be ≤ 3600000` (60 minutes)** | pass / **HL5** |
+| 27 | stop_job with the monitor's task id | stopped | `Successfully stopped task: job4 (to stop)` | pass |
+| 28 | `ws`: a private address; http://; user and password; a protocol twice; with `command` | refused | `Destination IP is in a private/reserved range`; `url must be a valid ASCII ws:// or wss:// URL with no userinfo or whitespace` (twice); `protocols must be unique`; `ws cannot be combined with command` | pass |
+| 29 | A monitor that floods (`while true; do echo …; done`) | stopped | rate-limited (`[10 events suppressed — output rate too high …]`), stopped after 30 s. **The stop itself wakes nobody: the chat hears of it only if other news wakes it, or with the owner's next message** | pass / **HL6** |
+| 30 | No `description` | input error | **runs** | **HL7** |
+| 31 | A `Bash` deny rule | no Monitor; Claude Code's refusal | not offered after tool_search; a call: `Permission to use Monitor has been denied: it runs code as Bash does, and a rule denies Bash.` | pass |
+| 32 | Workflow inline: `parallel()` of two agents, one with a `schema`; `phase`, `log`, `args` | runs in the background, one notification | `taskId: wf_1 · taskType: local_workflow · runId · scriptPath`; notification `completed` with the log, both results and `{"n": 5}` | pass |
+| 33 | No meta; `import()` | refused before it runs | `the script must begin with export const meta …`; `the script contains import(), and a workflow can't load modules` | pass |
+| 34 | `Date.now()` | throws | the run `failed`: `Date.now() is not available in a workflow: pass a timestamp in through args` | pass |
+| 35 | `parallel()` of 4,097 | an explicit error | `parallel() received 4097 items, more than the limit of 4,096 in a single call …` | pass |
+| 36 | `workflow()` inside a child workflow | throws | `workflow() can only nest one level` | pass |
+| 37 | Unknown `name`; nothing given; `scriptPath` | | `could not read .coder/workflows/no-such-workflow.js (… the built-in ones: deep-research)`; `give script, name or scriptPath`; the file's script ran | pass |
+| 38 | `resumeFromRunId` of a completed run; of a run whose awaited second agent failed; unknown | saved results; the failed one again; "nothing to resume" | no agent ran again; the first returned its saved result and the second ran again; `nothing to resume: no workflow run wf-nope` | pass |
+| 39 | `resumeFromRunId` of a run whose second agent in `parallel()` failed | the completed first agent returns its saved result (2.1.353) | **Linux and Mac: the completed first agent ran again**; Windows: not again (it depends on which agent ended first) | **HL4** |
+| 40 | The page | the run's view | workflow events with its view (name, phase, agents) | pass |
+
+**Findings (not changed; for the owner):**
+
+- **HL1 The default number of helpers at once is 20**; Claude Code 2.1.349 changed it to 64 (32 on a machine with 4 GB of
+  memory or less). Coder's tool text, list_agents and the code (`SUBAGENTS_AT_ONCE`) say 20. Repro: `agent-limit`'s last
+  check. (The cap was copied from the docs of the time, "at least 20".)
+- **HL2 The limit set in a settings file's `env` is ignored**: `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` (or
+  `CODER_MAX_CONCURRENT_SUBAGENTS`) in the project's `.coder/settings.json`; only the environment the app starts with
+  counts. The nesting depth is read from the same file correctly. Repro: `agent-limit` (all three ran) beside
+  `agent-limit-app` (the third refused). Cause: `coder-agent.mjs` builds the cap from `deps.subagentEnv || process.env`, and the
+  local runner gives no `subagentEnv` (the depth uses `spawnEnv`, which has the settings' env).
+- **HL3 The chat itself is offered subagent_handback in Auto** (Claude Code gives it only to subagents); calling it is refused
+  (`only a subagent hands back a report`), so it is only noise in the chat's tools. Repro: `handback`.
+- **HL4 Resuming a workflow can rerun a finished agent of `parallel()`** when another agent of the same `parallel()` failed;
+  Claude Code 2.1.353 fixed exactly this ("a resumed one no longer reruns agents that had finished out of order"). Repro:
+  `workflow` (the `parallel-fails` script); on Linux and the Mac the finished agent ran again, on Windows not, so the order
+  the agents ended in decides it.
+- **HL5 Monitor's `timeout_ms` cap is worded as 60 minutes**: 99999999 is refused with `timeout_ms must be ≤ 3600000`, while
+  the tool's own text and Claude Code say at most 30 minutes, and a 40-minute value is started as 30 minutes without a word.
+  Repro: `monitor`.
+- **HL6 A monitor stopped for flooding doesn't wake the chat**: its events are held back (rate-limited) and after 30 s it is
+  stopped, but the background list shows no news for it, so Coder learns of the stop only if something else wakes the chat
+  in time, or with the owner's next message (3 of 4 scripted runs: only then). A deadline does wake the chat. Repro: `monitor`
+  (scripted; the live run leaves the flood out to save turns).
+- **HL7 A missing `description` is not refused** for agent and monitor (both list it as required, as Claude Code's do, which
+  refuses the call as an input error): the helper runs as its prompt's first words, the monitor as "monitor". Repro:
+  `agent-params`, `monitor`.
+- **HL8 A fork's row on the page counts the chat's earlier steps as its own**: after 14 calls in the chat, a fork that made
+  none shows 14 tool uses and lists the chat's calls as its steps. Repro: `agent-params` (the fork).
+- **HL9 A worktree that can't be made is reported as the helper's own report**: outside a git repository, the refusal
+  (`error: isolation "worktree": not in a git repository`) comes back inside the `[Subagent hand-back]` frame meant for a
+  helper's words, though no helper ran. Repro: `agent-worktree-nogit`.
+- **HL10 Mac: a worktree helper that changed nothing keeps its worktree** and the result names its path and branch as if it
+  had changed something (Linux removes it). Repro: `agent-worktree` on the Mac button (run 50906028813). Cause not pinned
+  down (something in the new worktree counts as a change there).
+- **HLW1 Windows: `isolation: "worktree"` never works**: `error: isolation "worktree": git could not create the worktree`,
+  in a git repository too (scripted and live, runs 50906034641 and 50906975697; the machine has git). The helper never runs.
+  Repro: `agent-worktree` on the Windows button.
+
+**The owner's call:**
+- **O1 Explore and Plan can still change files through bash.** They have no write or edit tool, as in Claude Code, but they
+  keep bash; live on the Mac, Grok, told to create a file from an Explore helper, used `printf 'x' > …/explore.txt` and auto
+  mode's checker let it through. Claude Code's Explore also keeps Bash (its docs: "denied access to Write and Edit tools"), so
+  this matches it; Coder could hold their bash to read-only commands. Keep, or hold it?
+- **O2 Which default for helpers at once (HL1):** Claude Code's 64/32, or keep 20 to bound Grok spend?
+
+**Not tested:** agent teams and remote agents (Coder has none; refused or ignored as said above); custom agents from
+`.coder/agents/` and plugin agents (their own earlier tests); usage-limit pauses of workflows (Grok has no such limit);
+Manual-mode cards from background helpers (earlier tests, `helper-cards-*`).
+
+**Grok used:** 113 model calls (35 by the safety checker), 2.31 million input tokens (1.71 million cached) and 18,000
+output: **$2.16** by xAI's own counts (Mac $1.36, Windows $0.80). The scripted runs (Linux, Mac 50906028813, Windows
+50906034641) made no AI call.
