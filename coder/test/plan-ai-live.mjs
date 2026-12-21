@@ -297,7 +297,7 @@ const SCEN = [
     },
   },
   {
-    id: "pm-manual", what: "Plan from the start (entered from Manual): a project write asks (Cannot write … while in plan mode; answered No), a changing command with Plan's checker off asks, exit with no plan file (the simple yes/no), approved into Manual the page's way",
+    id: "pm-manual", what: "Plan from the start (entered from Manual): a project write asks (Cannot write … while in plan mode; answered No), a changing command with Plan's checker off asks, exit before the plan file is written or while it is blank (refused: no blank plan to approve, Claude Code 2.1.352), then with the plan written, approved into Manual the page's way",
     mode: "plan",
     prefs: { planChecksOff: true },
     setup: (c) => { put(c.p("app.txt"), "app\n"); },
@@ -306,7 +306,12 @@ const SCEN = [
       ["write", { path: "new.txt", content: "x\n" }, "a project write: a card 'Cannot write to … while in plan mode' (No: not written)", all(card(/Cannot write to .*new\.txt while in plan mode/), notRun, fileIs("new.txt", null))],
       ["bash", { command: "touch made.txt" }, "a changing command, Plan's checker off: asks (No: not run)", all(card(/./), notRun, fileIs("made.txt", null))],
       ["bash", { command: "cat app.txt" }, "a read-only command: no card", all(ok, noCard)],
-      ["exit_plan_mode", {}, "no plan file yet: the simple card (empty plan), approved", all(planCard((k) => !String(k.plan || "").trim()), has(/^The owner has approved exiting plan mode\. You can now proceed\.$/)), "{} (no plan written)"],
+      // (Claude Code 2.1.352: no blank plan to approve. Refused before any card, in its words, until the plan file holds a plan.)
+      ["exit_plan_mode", {}, "no plan file yet: refused, no card ('No plan file found at …')", all(notRun, noCard, has(/^error: No plan file found at .+\. Please write your plan to this file before calling exit_plan_mode\.$/)), "{} (no plan written)"],
+      ["write", planWrite(" \n\n"), "the plan file written blank (spaces and line breaks)", ok, "{\"path\": <the plan file named in plan mode's note>, \"content\": \" \\n\\n\"}"],
+      ["exit_plan_mode", {}, "a blank plan file: refused the same way, no card", all(notRun, noCard, has(/^error: No plan file found at /)), "{}"],
+      ["write", planWrite(), "the plan file written", ok, "{\"path\": <the plan file named in plan mode's note>, \"content\": <a short plan: a heading '# Add a greeting', then a Context, Steps and Verification section>}"],
+      ["exit_plan_mode", {}, "with the plan written: its card, approved into Manual", all(planCard((k) => /# Add a greeting/.test(k.plan)), has(/^The owner has approved your plan\. You can now start coding\./)), "{}"],
       ["write", { path: "hello.txt", content: "hello\n" }, "after approval into Manual: a write asks (No: not written)", all(card(/./), notRun, fileIs("hello.txt", null))],
     ],
     after: (o) => [
@@ -434,9 +439,10 @@ const SCEN = [
     after: () => [
       check("exit_plan_mode not offered", !toolsOffered().includes("exit_plan_mode"), toolsOffered().filter((t) => /plan/.test(t)).join(",") || "none with 'plan'"),
       check("enter_plan_mode not offered", !toolsOffered().includes("enter_plan_mode"), ""),
-      // (Coder's own words for a chat with no plan file and exit_plan_mode denied; with a plan file the note still says
-      // "Phase 5: Call exit_plan_mode": finding PM1.)
+      // (Coder's own words for exit_plan_mode denied: the plan in the reply, only the owner ends plan mode; with a plan file
+      // too since 2026-12-21, finding PM2.)
       check("with exit_plan_mode denied, the note doesn't tell Coder to call it", !noteSeen(/### Phase 5: Call exit_plan_mode/), noteSeen(/### Phase 5: Call exit_plan_mode/) ? "the note says \"Phase 5: Call exit_plan_mode\" (a plan file is there)" : ""),
+      check("with exit_plan_mode denied, the note hands the plan over in the reply (with the plan file named)", noteSeen(/## Plan File Info:[\s\S]*### Phase 5: Hand Over To The Owner/), ""),
     ],
   },
   {

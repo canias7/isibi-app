@@ -8069,7 +8069,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       if (c.name === "exit_plan_mode" && !c.rerun && c.args && typeof c.args === "object" && !Array.isArray(c.args)) {
         const pf = await planNow();
         if (pf) { c.args = planInput(c.args, pf); c.planFile = pf.file; c.planText = pf.text; }
-        const v = checkPlanInput(c.args, { mode: modeNow(), noFile: !pf });
+        const v = checkPlanInput(c.args, { mode: modeNow(), noFile: !pf, ...(pf ? { file: pf.file, text: pf.text } : {}) });
         if (v.error) { reply(v.error + tsHint(c.name, v.error)); continue; }
       }
       // ENTER_PLAN_MODE'S INPUT (Claude Code's EnterPlanMode takes none): refused before any hook, in its words. 2026-11-14.
@@ -10409,8 +10409,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // THE PLAN, FOR THE OWNER'S APPROVAL (Claude Code's ExitPlanMode): "Yes, and use auto mode" or "Yes, and accept
         // edits" ends Plan mode and Coder starts in this same turn; "No, keep planning" (with what to change) keeps it on.
         // SINCE 2026-11-14 (the owner: "Do all the talk to you tools execpt for the notify one"; coder-plan.mjs) AS CLAUDE
-        // CODE'S WITH A PLAN FILE: the plan is the file's (its input carries it since its check); a card with none says Coder
-        // wants to exit plan mode (Claude Code's "simplified yes/no dialog when exiting with empty or missing plan"), and one
+        // CODE'S WITH A PLAN FILE: the plan is the file's (its input carries it since its check); a plan file not yet written,
+        // or blank, is refused at that check (Claude Code 2.1.352, coder-plan.mjs planFileMissing; 2026-12-21, PM1), and one
         // past 200,000 characters withholds approval; a plan the owner edited on the card (or a hook changed) is saved to
         // the file; Coder is told Claude Code's answer, with where its plan is kept, and plan mode's end.
         // (The mode may have changed since its check, while its hooks ran: the same refusal.)

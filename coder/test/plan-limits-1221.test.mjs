@@ -15,8 +15,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 // (scenario | check name) of today's findings; PM = the finding's number in docs/tool-by-tool.md.
 const KNOWN = new Set([
-  "pm-manual|no approval asked for a blank plan (Claude Code 2.1.352)", // PM1
-  "pm-deny|with exit_plan_mode denied, the note doesn't tell Coder to call it", // PM2
+  // (PM1 and PM2 fixed 2026-12-21.)
 ]);
 
 test("PM1221: plan mode, enter_plan_mode and exit_plan_mode at every parameter and limit, through the real runner (scripted model)", { timeout: 600_000, skip: process.platform === "win32" ? "the Windows button runs it (suite plan-dry)" : false }, () => {

@@ -15,13 +15,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 // (scenario | check name) of today's findings; AY = the finding's number in docs/tool-by-tool.md.
 const KNOWN = new Set([
-  "notify|notify: status outside its one value ('proactive'): refused as Claude Code's schema refuses it", // AY1
-  "notify|notify: an unknown parameter (title): refused as Claude Code's schema refuses it", // AY1
-  "notify|notify: message not a string: refused as Claude Code's schema refuses it", // AY1
-  "send-file|send_user_file: files as one string, not a list: refused as Claude Code's schema refuses it", // AY2
-  "send-file|send_user_file: no status (required in Claude Code's schema): refused", // AY2
-  "send-file|send_user_file: status outside normal/proactive: refused", // AY2
-  "send-file|send_user_file: display outside render/attach: refused as Claude Code's schema refuses it", // AY2
+  // (AY1 and AY2 fixed 2026-12-21.)
 ]);
 
 test("AY1221: ask_user, request_secret, notify and send_user_file at every parameter and limit, through the real runner (scripted model)", { timeout: 600_000, skip: process.platform === "win32" ? "the Windows button runs it (suite askyou-dry)" : false }, () => {
