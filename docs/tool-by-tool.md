@@ -1290,3 +1290,115 @@ from the app (this test plays the page's part; nothing was recorded on video).
 **Grok used:** 105 model calls (none by the safety checker), 3.67 million input tokens (3.40 million cached) and 35,200
 output: **$2.45** by xAI's own counts (Mac $0.85, Windows $1.60). The scripted runs (Linux, Mac 50900275376, Windows
 50900279210) made no AI call.
+
+---
+
+## 10. Plans: enter_plan_mode, exit_plan_mode and plan mode (Claude Code: EnterPlanMode, ExitPlanMode, plan mode)
+
+Tool group 3 of the 2026-12-21 test program ("at its full limits and parameters"). **This pass only tested.** Whatever
+differs from Claude Code is listed under "Findings" (IDs PM…) for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21: permission-modes "Analyze before you edit with plan mode", "Review and approve a
+plan", "Plan in a sidebar", "Set plan mode as the default"; permissions "Hook approvals in plan mode"; hooks "ExitPlanMode",
+"Tools that require user interaction"; settings-reference `plansDirectory`, `showClearContextOnPlanAccept`,
+`useAutoModeDuringPlan`, `denyInsteadOfPrompting`; tools-reference; every changelog entry naming plan mode, EnterPlanMode,
+ExitPlanMode, plan files or plan approval, 1.0.33 to 2.1.354). What they must do:
+
+- **EnterPlanMode:** no input; no approval to enter (2.1.0); the session goes to plan mode. Left out under
+  `denyInsteadOfPrompting`, in `-p` runs without a permission host, and for forks (2.1.285: a fork can't exit plan mode).
+- **While planning:** reads and read-only commands run; "edits through Claude's file tools are usually blocked until you
+  approve the edit or the plan"; the plan file is the only file it may change, kept in `~/.claude/plans` (or
+  `plansDirectory`, inside the project only), named after the prompt (2.1.111). Other commands go to the auto mode
+  classifier when `useAutoModeDuringPlan` is on (default; "a `false` in `.claude/settings.json` is ignored", only user, local
+  or managed files count), else they prompt. A hook's "allow" can't approve a non-read-only call in plan mode.
+- **ExitPlanMode:** reads the plan from the file (its `plan`/`planFilePath` are injected for hooks); `allowedPrompts`
+  deprecated, accepted and ignored; out of plan mode it is refused. The approval prompt: "Yes, and use auto mode", "Yes,
+  manually approve edits", "No, keep planning" (stay in plan mode, tell Claude what to change); Ctrl+G edits the plan;
+  `showClearContextOnPlanAccept` adds a first "Yes, clear context and …" naming the mode and how much context planning
+  used; a plan over 200,000 characters withholds approval; approval switches to the chosen mode and names the session after
+  the plan (unless named). 2.0.68: an empty or missing plan gets a simple yes/no; **2.1.352: "Fixed plan mode asking you to
+  approve a blank plan when Claude hadn't saved the plan to its file"**. A PreToolUse hook's allow with `updatedInput`
+  approves without a prompt.
+- **After approval:** "## Exited Plan Mode"; a later plan mode with the file still there gets "## Re-entering Plan Mode".
+
+**Coder's code:** `coder/container/coder-plan.mjs` (the tools, their texts and checks, plan mode's notes),
+`coder-plan-file.mjs` (the plan file, `plansDirectory`, `showClearContextOnPlanAccept`, `useAutoModeDuringPlan`),
+`coder-agent.mjs` (the steps; the card), `coder-perms.mjs` (what plan mode lets run), `coder/public/coder.js` (the plan
+card's choices, Settings' two switches), `coder/desktop/voice-tools.js` (the voice's `approve_plan`). Both plan tools are
+deferred behind tool_search, as Claude Code's are; a call made without loading them still runs.
+
+**The test** (2026-12-21): `coder/test/plan-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home; each plan card answered as the page answers it (POST /answer with `auto`, `acceptEdits`,
+`no`, a note, an edited plan, `clear`; for "Yes, and use Manual" the page's own order: `/mode default` first). The plan
+tools leave no step in the chat's events, so their calls and answers are read from the conversation Coder sends.
+- **Scripted, no AI call** (`PLANAI_DRY=1`; also `npm test`: `coder/test/plan-limits-1221.test.mjs`): Linux (here, 80 checks:
+  78 pass), GitHub's real Mac (run 50900639781: 78 of 80) and Windows (run 50901735619: 69 of 80, the rest all PW1) — test
+  buttons' new suite **plan-dry**.
+- **Live, real Grok 4.7 at effort Low** (suite **plan-ai**, paid): Windows run 50901905576 (pm-enter, pm-manual, pm-keep,
+  pm-clear, pm-deny: 38 of 46; every failure a finding below or Grok leaving a call out), Mac run 50901910213 (pm-enter, pm-input, pm-checker, pm-checker-off, pm-reenter: 31 of 39). On the Mac Grok also
+  called exit_plan_mode before writing any plan, twice, and got the blank card of PM1.
+  Grok's own misses, not Coder's: it never sends the invalid parameter to enter_plan_mode (it sends `{}`), and with
+  exit_plan_mode denied it makes no call (the tool isn't offered), so those refusals are checked by the scripted runs.
+
+| # | Parameter, flow or limit | Claude Code | Coder (Linux, Mac, Windows; scripted and live) | Result |
+|---|---|---|---|---|
+| 1 | enter_plan_mode with a parameter | refused (strict empty input) | `InputValidationError: EnterPlanMode failed … An unexpected parameter \`why\` was provided` | pass |
+| 2 | enter_plan_mode `{}` from Auto; again while in plan | enters, no prompt | `Entered plan mode. You should now focus on exploring …`; the chat shows "Entered plan mode / Coder is now exploring …"; mode event plan; again: the same, no error | pass |
+| 3 | Reads and read-only commands while planning | run | `read`, `ls`, `cat` ran, no card | pass |
+| 4 | A project write or edit while planning (from Auto, Manual) | blocked until approved | a card "Cannot write to …\new.txt while in plan mode." (No: not written) | pass |
+| 5 | The plan file | outside the project, named after the prompt, free to write and edit | `~/.coder/projects/<folder>/<chat>.plans/tool-test-make-exactly-<adjective>-<noun>.md`; write and edit with no card on Linux and Mac. **Windows: "Your Permissions page says to ask before Coder uses Write/Edit."** | pass / **PW1** |
+| 6 | Another file in the plans folder | not free | "Coder wants to edit …\other-plan.md, which is outside the working folders." | pass |
+| 7 | A changing command, Plan's checker on (default) | the classifier decides | no card, one safety-checker call (`touch` judged) | pass |
+| 8 | `useAutoModeDuringPlan: false` in `~/.coder/settings.json`; in the folder's `.coder/settings.local.json`; Settings' switch off | prompts | a card "touch in '…/made.txt' needs approval …" (No: not run); no checker call | pass |
+| 9 | The same `false` in the folder's shared `.coder/settings.json` | ignored | ignored: the checker still decides | pass |
+| 10 | exit_plan_mode with the plan file | the file's text on the card | the card's plan is the file's text (also after an `edit`); approved: `The owner has approved your plan … Your plan has been saved to: … ## Approved Plan:` | pass |
+| 11 | `allowedPrompts`: not a list; tool not Bash; valid; an unknown key | refused; refused; accepted, ignored; accepted | `InputValidationError … expected as \`array\``; zod's `invalid_value … expected "Bash"`; card shown; card shown | pass |
+| 12 | A `plan` argument while the file exists | the file's text wins | the card and the approval carry the file's text | pass |
+| 13 | exit_plan_mode with no plan written | 2.1.352: no blank plan to approve | **a card with an empty plan; approving it: `The owner has approved exiting plan mode. You can now proceed.`** | **PM1** |
+| 14 | Approved "Yes, and use Auto" | auto mode, Claude starts | mode event auto (plan); the next write ran with no card; "## Exited Plan Mode" told; the chat renamed "Add a greeting" | pass |
+| 15 | Approved "Yes, and use Manual" (the page: `/mode default`, then the answer) | Manual, each edit asked | no Accept edits step; the next write asked "Do you want to make this edit to …?" | pass |
+| 16 | "No, keep planning" with no note | stays in plan mode | `The owner did not approve this plan: they chose "Keep planning" …`; a project write still blocked | pass |
+| 17 | No with a note | the note reaches Claude | `… To tell you how to proceed, the owner said:\nAdd a test step too.`; still in plan mode | pass |
+| 18 | Approved with the plan edited on the card | the edit is the plan, saved | `## Approved Plan (edited by the owner):` with the added section; the plan file holds it | pass |
+| 19 | A plan of exactly 200,000 characters; 200,001 | shown; approval withheld | shown in full; the card `withheld` (only "No, keep planning"); an approve answer is not taken: the step is refused and the turn stops, still in plan mode | pass |
+| 20 | `showClearContextOnPlanAccept: true` (`~/.coder/settings.json`) | a first "Yes, clear context and …" with the context used | the card carries `clearSetting: true` and `ctxPct`; approving with clear ends the turn with the plan for a fresh start (`planClear`) | pass |
+| 21 | exit_plan_mode out of plan mode | refused | `error: You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. …` | pass |
+| 22 | Deny rules `ExitPlanMode`, `EnterPlanMode` | the tools left out | neither offered; a call: `Permission to use ExitPlanMode has been denied.` | pass |
+| 23 | Plan mode's note with exit_plan_mode denied | (Coder's own words for a session with no plan file: give the plan in the reply; only the owner ends plan mode) | **with a plan file the note still says "Phase 5: Call exit_plan_mode … your turn should only end with … exit_plan_mode"** | **PM2** |
+| 24 | Plan mode again in the next turn, the file there | "## Re-entering Plan Mode" | told, with the same plan file; it reads back the old plan | pass |
+| 25 | The voice's `approve_plan` for a chat that is not open (`acceptEdits`, no `/mode` first) | (no voice in Claude Code) | the runner goes to Accept edits; the page's poll of the running chat then sets Manual, and the Permissions page's Write row still asks | pass (see O-PM1) |
+
+**Findings (not changed; for the owner):**
+
+- **PM1 A blank plan is offered for approval.** When Coder calls exit_plan_mode without having written its plan file, the card
+  shows an empty plan and "Yes" approves it ("The owner has approved exiting plan mode. You can now proceed."), so Coder leaves
+  plan mode and starts work with no plan. Claude Code 2.1.352 fixed exactly this ("asking you to approve a blank plan when
+  Claude hadn't saved the plan to its file"). Repro: scenario `pm-manual`, all three machines and live on Windows. Cause:
+  coder-agent.mjs keeps 2.0.68's "simplified yes/no dialog when exiting with empty or missing plan".
+- **PM2 With exit_plan_mode denied, plan mode's note still says to call it.** A deny rule (`ExitPlanMode`) leaves the tool
+  out, but in a chat with a plan file (every local chat) the note still ends "Phase 5: Call exit_plan_mode … your turn should
+  only end with ask_user or exit_plan_mode". Coder's own words for this case ("give your plan … in your reply; only the
+  owner can end plan mode") are used only when there is no plan file. Repro: `pm-deny`. Cause: `planModeNote` and
+  `planModeSparse` in coder-plan.mjs ignore `exitOffered` when `file` is set.
+- **PW1 Windows: the chat's own plan file is not free to write in plan mode.** Every write or edit of the plan file gets "Your
+  Permissions page says to ask before Coder uses Write." (Edit too), so the owner sees an extra card before each plan. On
+  Linux and Mac it is written with no card. Repro: every scenario that writes a plan on the Windows button (scripted and live).
+  Cause: `fileToolDecision` (coder-perms.mjs) and `commandAsk` (coder-agent.mjs), and the plan-file check near coder-perms.mjs
+  line 2509, accept the plan file only when its path starts with `/`; a Windows path (`D:\…`) never does.
+
+**The owner's call:**
+- **O-PM1 The voice approves a plan into the mode picked for new chats.** `approve_plan` has only `accept` and `note`; on Yes
+  the page picks Auto or Manual from the voice's New chat picker (`vmOwnPick`), not from the chat's own mode or anything the
+  person said. Let the person say "approve with Auto/Manual", use the chat's own mode, or keep it?
+- **O-PM2 Two clear-context choices.** With `showClearContextOnPlanAccept` on, Coder's card has "Yes, clear context … and use
+  Auto" and "… and use Manual"; Claude Code adds one "Yes, clear context and …" for the mode the session continues in. As
+  designed (mockup 41-two); keep?
+
+**Not covered here:** a PreToolUse/PermissionRequest hook approving the plan, `plansDirectory`, a fork's or helper's plan,
+and the 32 KB limit of a plan passed as `plan` with no plan file (a local chat always has a plan file) are covered by the unit
+tests (`plan-mode.test.mjs`, `exitplan-1208.test.mjs`, `planchecker-1216.test.mjs`); the page's card itself was read from the
+code, not driven in the desktop app.
+
+**Grok used:** 79 model calls, 2.39 million input tokens (1.97 million cached) and 31,200 output:
+**$2.02** by xAI's own counts (Windows $1.02, Mac $0.99). The scripted runs (Linux, Mac 50900639781, Windows 50901735619;
+the first Windows run 50900644708 used an earlier script) made no AI call.
