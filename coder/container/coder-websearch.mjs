@@ -159,7 +159,7 @@ export function checkInput(args, ctx = {}) {
   const allowed = Array.isArray(a.allowed_domains) ? a.allowed_domains : [], blocked = Array.isArray(a.blocked_domains) ? a.blocked_domains : [];
   if (allowed.length && blocked.length) return { error: "error: Cannot specify both allowed_domains and blocked_domains in the same request" };
   // (Gloopy's chat keeps Grok's limit of 5; Coder's own chats take any number since 2026-11-23, searchRequest and hostFilter.)
-  if (!modes) for (const [k, l] of [["allowed_domains", allowed], ["blocked_domains", blocked]]) {
+  if (!modes) for (const [k, l] of [["allowed_domains", searchDomains(allowed)], ["blocked_domains", searchDomains(blocked)]]) {
     if (l.length > DOMAINS_MAX) return { error: "error: Grok's web search takes at most " + DOMAINS_MAX + " domains in " + k + " (" + l.length + " were given): name " + DOMAINS_MAX + " or fewer, or search more than once" };
   }
   const out = { query: a.query };
@@ -361,10 +361,34 @@ export function searchShown({ results = [] } = {}) {
  * links (2.1.325 throws only on an API error: "if(J!==null&&ve.results.length===0)throw"). Gives { facts, text, usage } or
  * { error } (Coder's "error: " mark and the client's words, or Claude Code's when the request ended with nothing).
  */
+/**
+ * A DOMAIN LIST AS GROK'S SEARCH TAKES IT (2026-12-21, findings WS1 and WS2): each entry made a bare domain, as Claude Code
+ * 2.1.353 does ("Fixed web searches failing when Claude wrote an allowed or blocked site as a URL or with a leading wildcard,
+ * such as `*.example.com`"): a scheme, a user name, a port, a path, a query, a leading `*.` and `www.`, a trailing dot and
+ * capitals dropped, an international name in its ASCII form; an entry that is no domain after that left out. Then each domain
+ * once, as Claude Code 2.1.332 ("… when Claude's list of allowed or blocked domains was empty or had duplicates"). Grok's
+ * search answered a URL or `*.` with "400 invalid domains for allowed_domains". Coder's own filter (hostFilter) reads the
+ * entries the same way.
+ */
+export function searchDomains(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (typeof x !== "string") continue;
+    let s = x.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/^[^/?#]*@/, "").replace(/[/?#].*$/, "").replace(/:\d*$/, "");
+    while (s.startsWith("*.")) s = s.slice(2);
+    s = s.replace(/^\.+|\.+$/g, "").replace(/^www\./, "");
+    if (!s) continue;
+    let host = "";
+    try { host = new URL("http://" + s).hostname; } catch { continue; }
+    if (!/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(host)) continue;
+    if (!out.includes(host)) out.push(host);
+  }
+  return out;
+}
 export function searchRequest({ model = "", effort = "", args = {} } = {}) {
   const query = typeof args.query === "string" ? args.query : "";
-  const allowed = (Array.isArray(args.allowed_domains) ? args.allowed_domains : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
-  const blocked = (Array.isArray(args.blocked_domains) ? args.blocked_domains : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
+  const allowed = searchDomains(args.allowed_domains);
+  const blocked = searchDomains(args.blocked_domains);
   return {
     model, ...(effort ? { effort } : {}),
     messages: [{ role: "system", content: SEARCH_SYSTEM }, { role: "user", content: searchAsk(query) }],

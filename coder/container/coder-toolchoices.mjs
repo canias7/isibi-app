@@ -306,14 +306,14 @@ export const SPECIAL_ROWS = Object.freeze([
 ]);
 /**
  * THE FOLDERS SECTION'S ROW (the owner, 2026-12-15): "Reading files outside this chat's folders", an ordinary row in each
- * list: Manual Always allow / Ask / Never, Ask to start; Auto Always allow / Never, Always allow to start (Auto read outside
- * with no card before). It took the place of General's switch "Ask before reading files outside this chat's folders"
+ * list: Manual Always allow / Ask / Never, Ask to start; Auto Always allow / Ask / Never, Always allow to start (Auto read
+ * outside with no card before; its Ask, the owner 2026-12-21, shows Manual's card in Auto too, as the git push row's does). It took the place of General's switch "Ask before reading files outside this chat's folders"
  * (prefs.outsideReadsAsk): that switch turned off becomes the Manual list's Always allow (withOutsideReadsPref). Changing
  * files outside is a special permission (above).
  */
 export const OUTSIDE_READ = "folder:outsideRead";
 export const FOLDER_ROWS = Object.freeze([
-  Object.freeze({ id: OUTSIDE_READ, folder: true, name: "Reading files outside this chat's folders", line: "Read, search or list a file anywhere else on this computer, like your Desktop.", def: Object.freeze({ manual: "ask", auto: "allow" }) }),
+  Object.freeze({ id: OUTSIDE_READ, folder: true, name: "Reading files outside this chat's folders", line: "Read, search or list a file anywhere else on this computer, like your Desktop.", def: Object.freeze({ manual: "ask", auto: "allow" }), autoAsk: true }),
 ]);
 /** The switch's old answer moved onto the row: off (false) is the Manual list's Always allow, unless the row was chosen. */
 export function withOutsideReadsPref(choices, outsideReadsAsk) {

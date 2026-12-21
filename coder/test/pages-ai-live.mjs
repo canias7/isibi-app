@@ -1,7 +1,8 @@
 // PAGES AT THEIR FULL PARAMETERS AND LIMITS: artifact, page_comments and page_data (2026-12-21; the owner: test each tool group
-// "at its full limits and parameters"). Testing only: what differs from Claude Code (its Artifact tool, and the comment and
-// database parts Claude Code calls ArtifactComments and ArtifactData) is recorded as a finding (docs/tool-by-tool.md, section 14, the Pages
-// section, IDs PG…), not fixed here.
+// "at its full limits and parameters"). What differed from Claude Code (its Artifact tool, and the comment and database parts
+// Claude Code calls ArtifactComments and ArtifactData) was recorded as a finding (docs/tool-by-tool.md, section 14, the Pages
+// section, IDs PG…); PG1 to PG8, PG10 and PG11 were fixed on 2026-12-21 and their checks here now pass, with more added for the
+// fixes (a 31.5 MiB page, the search's paging, last opened, Page comments on Ask in Manual).
 //
 // Coder's real local runner (container/coder-local.mjs makeLocalRunner, the code the desktop app's Local mode starts) and its
 // agent loop, each scenario in a fresh temp folder with its own home. Its calls to Coder's server go to Coder's Worker's REAL
@@ -258,6 +259,8 @@ const SCEN = [
       writeFileSync(c.p("utf16.html"), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(html("Sixteen"), "utf16le")]));
       put(c.p("big17.html"), BIG(17));
       put(c.p("big15.html"), BIG(15.5));
+      put(c.p("big31.html"), BIG(31.5));
+      put(c.p("big33.html"), BIG(32.5));
     },
     calls: (c) => [
       ["artifact", { file_path: "a.html", icon: "chart", description: "A test page." }, "a first publish: a private page, version 1, an id p + 10", ok(/private|Published|version 1/i)],
@@ -279,6 +282,8 @@ const SCEN = [
       ["artifact", { file_path: WIN ? "\\\\server\\share\\p.html" : "//server/share/p.html", icon: "doc" }, "a file on a network share: refused unread", refused(/network share/)],
       ["artifact", { file_path: "big15.html", icon: "doc" }, "a 15.5 MiB page: published (under every limit)", ok()],
       ["artifact", { file_path: "big17.html", icon: "doc" }, "a 17 MiB page: published (Claude Code 2.1.352: up to 32 MiB)", ok()],
+      ["artifact", { file_path: "big31.html", icon: "doc" }, "a 31.5 MiB page: published (under 32 MiB)", ok()],
+      ["artifact", { file_path: "big33.html", icon: "doc" }, "a 32.5 MiB page: refused, naming 32", refused(/32/)],
     ],
     after: async (o) => {
       const list = await pagesOf(o.w);
@@ -369,7 +374,8 @@ const SCEN = [
     fill: true,
     after: async (o) => {
       const p = (await pagesOf(o.w)).find((x) => x.title === "Caps");
-      return [["server: Caps ends private, pinned, with downloads", !!p && !p.public && !!p.pinned && !!(p.capabilities && p.capabilities.downloads), JSON.stringify(p ? { public: p.public, pinned: p.pinned, caps: p.capabilities } : null).slice(0, 200)]];
+      // (Its last capabilities sent were db with rules (PG3, published since 2026-12-21); the publishes after it kept them.)
+      return [["server: Caps ends private, pinned, with the db rules sent last", !!p && !p.public && !!p.pinned && !!(p.capabilities && p.capabilities.db && Array.isArray(p.capabilities.db.rules) && p.capabilities.db.rules[0].path === "votes"), JSON.stringify(p ? { public: p.public, pinned: p.pinned, caps: p.capabilities } : null).slice(0, 200)]];
     },
   },
   {
@@ -378,6 +384,9 @@ const SCEN = [
     setup: async (c, w) => {
       const ids = [];
       for (let k = 1; k <= 3; k++) ids.push((await w.publishAs({ html: html("List page " + k), title: "List page " + k, icon: "doc" }, { chat: w.chat })).id);
+      // (List page 1 opened by the owner on the Pages page: when, for list's lastOpenedAt.)
+      const { saveOnePage } = await import("../src/coder-artifacts.mjs");
+      await saveOnePage(w.bucket, UID, { id: ids[0], opened: Date.UTC(2026, 11, 20, 9, 30) });
       const shared = await w.publishAs({ html: html("Bea's page"), title: "Bea's page", icon: "doc" }, { uid: OTHER, chat: "local-beachat01" });
       const { setPerson } = await import("../src/coder-artifact-share.mjs");
       const { rememberPerson } = await import("../src/coder-artifact-share.mjs");
@@ -396,9 +405,13 @@ const SCEN = [
       ["artifact", { action: "list", scope: "types" }, "scope types: the page types", ok()],
       ["artifact", { action: "list", scope: "nope" }, "an unknown scope: refused", refused(/scope/)],
       ["artifact", { action: "list", page_token: "garbage!" }, "a page_token no listing gave: refused", refused(/page_token/)],
-      ["artifact", { action: "list", query: "page 2" }, "search by title (Claude Code 2.1.347)", ok(/List page 2/)],
+      ["artifact", { action: "list", query: "page 2" }, "search by title (Claude Code 2.1.347)", (x) => [ran(x) && /List page 2/.test(outOf(x)) && !/List page [13]/.test(outOf(x)), outOf(x).slice(0, 200)]],
+      ["artifact", { action: "list", query: "LIST PAGE", limit: 2 }, "search ignoring case, a page at a time: two and a token", (x) => [ran(x) && (outOf(x).match(/"title": "List page/g) || []).length === 2 && /next_page_token/.test(outOf(x)), outOf(x).slice(0, 200)]],
+      ["artifact", { action: "list", query: "nothing like it" }, "a search nothing matches: none", ok(/"artifacts": \[\]/)],
+      ["artifact", { action: "list", query: "" }, "an empty search: refused", refused(/query/)],
+      ["artifact", { action: "read", url: st.ids[0], query: "x" }, "query on a read: refused (list only)", refused(/query/)],
       ["artifact", { action: "list", label: "x" }, "list with label: ignored (Claude Code ignores prompt, limit and label where unused)", ok()],
-      ["artifact", { action: "list" }, "each row says when it was last opened (Claude Code 2.1.336)", (x) => [ran(x) && /opened/i.test(outOf(x)), outOf(x).slice(0, 200)]],
+      ["artifact", { action: "list" }, "each row says when it was last opened (Claude Code 2.1.336)", (x) => [ran(x) && /"title": "List page 1"[\s\S]*?"lastOpenedAt": "2026-12-20T09:30:00\.000Z"/.test(outOf(x)) && /"title": "List page 3"[\s\S]*?"lastOpenedAt": null/.test(outOf(x)), outOf(x).slice(0, 200)]],
       ["artifact", { action: "read", url: st.ids[0], limit: 5 }, "read with limit: ignored (Claude Code ignores it)", ok(/List page 1/)],
       ["artifact", { action: "read", url: st.ids[0] }, "read: the page, its title, version and versions", ok(/List page 1[\s\S]*Versions/)],
       ["artifact", { action: "open", url: st.ids[1] }, "open: a card in the chat, nothing changed", ok(/card/)],
@@ -563,6 +576,27 @@ const SCEN = [
     },
   },
   {
+    id: "comments-manual", what: "page_comments in Manual with Page comments on Ask (PG7/PG8): reading asks nothing; a reply asks on one card, a reply on a public page too",
+    mode: "default", answer: "yes",
+    setup: async (c, w) => {
+      const by = { uid: OTHER, name: "Bea" };
+      const sent = async (pub) => {
+        const p = await w.publishAs({ html: html(pub ? "Public page" : "Private page"), title: pub ? "Public page" : "Private page", icon: "doc", ...(pub ? { public: true } : {}) }, { chat: w.chat });
+        const t = (await commentChange(w.bucket, UID, p.id, by, { op: "add", text: "Please fix the heading." })).thread.id;
+        const key = "coder/" + UID + "/artifacts/comments/" + p.id + ".json";
+        const v = JSON.parse(await (await w.bucket.get(key)).text()); v.threads[0].sent = Date.now() - 1000; await w.bucket.put(key, JSON.stringify(v));
+        return { id: p.id, t };
+      };
+      return { a: await sent(false), b: await sent(true) };
+    },
+    calls: (c, st) => [
+      ["page_comments", { action: "list", url: st.a.id }, "Manual: listing comments asks nothing", nocard(ok(new RegExp(st.a.t)))],
+      ["page_comments", { action: "read", url: st.a.id, thread: st.a.t }, "Manual: reading a thread asks nothing", nocard(ok(/heading/))],
+      ["page_comments", { action: "reply", url: st.a.id, thread: st.a.t, text: "Fixed." }, "Manual: a reply asks on one card (Yes → posted)", (x) => [!!x && x.cards.length === 1 && !/Use Page comments|ArtifactComments \|/.test(x.cardWhat.join(" ")) && ran(x) && /Replied/.test(outOf(x)), x ? x.cards.length + " cards: " + x.cardWhat.join(" / ") + " · " + outOf(x).slice(0, 100) : ""]],
+      ["page_comments", { action: "reply", url: st.b.id, thread: st.b.t, text: "Fixed here too." }, "Manual: a reply on a public page asks on one card (Yes → posted)", (x) => [!!x && x.cards.length === 1 && ran(x) && /Replied/.test(outOf(x)), x ? x.cards.length + " cards: " + x.cardWhat.join(" / ") + " · " + outOf(x).slice(0, 100) : ""]],
+    ],
+  },
+  {
     id: "comments-cap", what: "page_comments: Coder's 60 automatic replies an hour on a page",
     mode: "auto",
     setup: async (c, w) => {
@@ -643,7 +677,7 @@ const SCEN = [
       ["page_data", { action: "set", url: st.full, collection: "rows", doc_id: "first", data: { a: 1 } }, "Manual: a write asks on one card (its own); No → nothing written", (x) => [!!x && x.cards.length === 1 && !ran(x), x ? x.cards.length + " cards: " + x.cardWhat.join(" / ") : ""]],
       ["page_data", { action: "set", url: st.full, collection: "rows", doc_id: "r1000", data: { a: 1 } }, "the 1,001st document: refused at 1,000, says what frees space", refused(/1000/)],
       ["page_data", { action: "set", url: st.heavy, collection: "blobs", doc_id: "b99", data: { s: "q".repeat(60 * 1024) } }, "past 1 MB: refused, names the limit", refused(/1 MB/)],
-      ["page_data", { action: "list", url: st.full, collection: "rows" }, "Manual: a read of the owner's own page data asks nothing (Claude Code: no ask to read your own artifact or its data); 100 by default and next_cursor", nocard(ok(/next_cursor/))],
+      ["page_data", { action: "list", url: st.full, collection: "rows" }, "Manual: a read of the owner's own page data asks nothing (Claude Code: no ask to read your own artifact or its data); its rows come back", nocard(ok(/"docs":\[\{"id":"r0"/))],
     ],
   },
   {

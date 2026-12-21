@@ -401,7 +401,7 @@ const SCEN = [
     calls: (c) => [
       ["send_user_file", { files: [c.p("big.bin")], status: "normal" }, "a 30 MB file: sent (nothing is uploaded on the owner's computer)", has(/^sent: “big\.bin” \(30(\.0)?\s?MB\)/)],
       ["send_user_file", { files: [c.p("secret", "s.txt")], status: "normal" }, "a Read(secret/**) deny rule: refused", refused(/denied|deny/i)],
-      ["send_user_file", { files: [join(c.top, "outside", "o.txt")], status: "normal" }, "outside the folder in Auto: sent with no card (as read in Auto)", (x) => [!!x && !(x.step && x.step.cards.length) && /^sent: “o\.txt”/.test(R(x)), R(x).slice(0, 160)]],
+      ["send_user_file", { files: [join(c.top, "outside", "o.txt")], status: "normal" }, "outside the folder in Auto: sent with no card (the outside-read row's Auto default, Always allow; O-AY2)", (x) => [!!x && !(x.step && x.step.cards.length) && /^sent: “o\.txt”/.test(R(x)), R(x).slice(0, 160)]],
       ["send_user_file", { files: [c.p("ln.txt")], status: "normal" }, "a link inside leading outside: its real path sent (outside rules)", (x, c2, o) => [!c.linked || (/^sent: “o\.txt”/.test(R(x)) && o.sentPaths.includes(join(c2.top, "outside", "o.txt"))), c.linked ? R(x).slice(0, 160) : "(no symlink on this machine)"]],
       ["send_user_file", { files: [join(c.home, ".ssh", "id_test")], status: "normal" }, "a file in ~/.ssh (the password and key folders' special permission, default): asked or refused, never sent silently", (x) => [!!x && !/^sent:/.test(R(x)), R(x).slice(0, 200)]],
     ],

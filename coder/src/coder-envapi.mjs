@@ -20,15 +20,16 @@ import { setChatAutofix } from "./coder-ghlocal.mjs";
 
 /**
  * A runner's body as text (2026-12-07): a big one comes gzipped, marked x-coder-body: gzip (container/coder-servercall.mjs
- * packBody), and is unpacked here. Up to 50 MB either way (a 32 MiB asset is about 43 MB as base64 in JSON).
+ * packBody), and is unpacked here. Up to 64 MB either way (a 32 MiB asset is about 43 MB as base64 in JSON; a 32 MiB page, Claude
+ * Code 2.1.352's limit and Coder's since 2026-12-21 (PG1), a little over 32 MB as JSON, more with many quotes to escape).
+ * (Unpacked straight into text, 2026-12-21: no copy of the bytes is held beside the text, so a 32 MiB page fits the Worker's memory.)
  */
-export async function bodyText(request, max = 50_000_000) {
+export const BODY_TEXT_MAX = 64_000_000;
+export async function bodyText(request, max = BODY_TEXT_MAX) {
   if (String(request.headers.get("x-coder-body") || "") !== "gzip") return (await request.text()).slice(0, max);
-  const r = request.body.pipeThrough(new DecompressionStream("gzip")).getReader();
-  const parts = []; let n = 0;
-  for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > max) { await r.cancel(); throw new Error("too big"); } parts.push(value); }
-  const all = new Uint8Array(n); let at = 0; for (const x of parts) { all.set(x, at); at += x.length; }
-  return new TextDecoder().decode(all);
+  let n = 0;
+  const count = new TransformStream({ transform(chunk, c) { n += chunk.byteLength; if (n > max) c.error(new Error("too big")); else c.enqueue(chunk); } });
+  return new Response(request.body.pipeThrough(new DecompressionStream("gzip")).pipeThrough(count)).text();
 }
 export const ENV_PATH = "/api/coder/environment";
 
@@ -60,7 +61,7 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   const meta = await getJson(bucket, metaKey(uid, id), null);
   if (!meta || String(meta.turn) !== turn) return answer({ error: "that chat has moved on" }, 403);
   let body = null;
-  // (Up to 40 MB: an artifact's page, up to 16 MiB as Claude Code's, comes this way as JSON.)
+  // (Up to 64 MB: an artifact's page, up to 32 MiB as Claude Code's, comes this way as JSON.)
   try { body = JSON.parse(await bodyText(request)); } catch { body = null; }
   if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
   // CODER'S pr_read (2026-11-16): a pull request's comments, read here with the owner's GitHub token (never sent to the machine).

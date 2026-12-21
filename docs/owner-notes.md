@@ -31,6 +31,100 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   test suites with no known failures left for these, the full test run, and the free scripted suites on a real Mac and
   Windows (details and run numbers in `docs/tool-by-tool.md`, section 11). Not deployed.
 
+## 2026-12-21: Pages: the problems the tests found are fixed (all but the deny rules)
+
+- **What changed** (each matched to Claude Code; details in `docs/tool-by-tool.md`, section 14):
+  1. Pages can be up to 32 MB (was 16), as Claude Code now allows.
+  2. A setting the tool doesn't have is refused with a clear message, instead of being quietly ignored.
+  3. A page database with access rules (the example in Coder's own instructions) now publishes.
+  4. The page list can search by title, ignoring capitals, a page of results at a time.
+  5. The page list says when you last opened each page.
+  6. A setting a call doesn't use (a label on a list, a limit on a read) is ignored instead of failing the call.
+  7. One card per action: with Pages, Page comments or Page data set to Ask, the extra "Use Pages" card is gone. The one
+     card left names the page and what will happen, and cards say "Page data" and "Page comments", as the Permissions page does.
+  8. Reading your own pages, their comments and their data no longer asks. With Pages on Ask, Manual still asks before
+     every publish; Plan asks only before the first publish of each page.
+  10. In Auto, every change to a public page goes to the safety checker, not just the first.
+  11. Replying to a comment on a public page from the desktop app now shows the card (it used to be refused every time).
+- **Not in this change:** deny rules on Page data and Page comments (another fix covers deny rules for every tool), and
+  your call on showing icons and descriptions in the Pages list.
+- **Checked:** the whole Pages run again with a scripted model (no AI call) on Linux, a real Mac and a real Windows machine:
+  RESULT_SUMMARY. New tests for each fix. No paid run, nothing deployed.
+
+## 2026-12-21: the helper tools (agent, workflow, monitor, send_message, list_agents, subagent_handback) tested at every setting and limit
+
+- **How:** Coder's real runner in temp folders, with real helpers, workflow agents and monitors; when a turn left something
+  running, the chat was woken for its news the way the page wakes it. Every setting of starting a helper (each kind,
+  foreground and background, model, effort, name, worktree, nesting, the limit at once, deny rules), messaging and listing
+  helpers, handing back reports in Auto and Manual, monitors (lines as events, deadlines, stop, WebSockets, flooding, a
+  Bash deny rule) and workflows (parallel agents, a schema, errors before a run, the 4,096-item and nesting limits, resume).
+  Once with a scripted model on Linux, a real Mac and a real Windows machine (free), then with real Grok on the Mac and
+  Windows buttons (new suites "helpers-ai" and "helpers-dry"). Nothing in Coder was changed: this was testing only.
+- **Result:** most of it matches Claude Code (76 to 79 of 91 checks per machine). What doesn't, left for you to decide
+  (details in `docs/tool-by-tool.md`, section 15):
+  1. At most 20 helpers run at once; Claude Code now allows 64 (32 on a machine with 4 GB of memory or less).
+  2. That limit, set in a project's settings file, is ignored (it works only from the app's own environment).
+  3. The chat itself is offered the "hand back a report" tool in Auto, which only helpers should have.
+  4. Resuming a workflow can rerun a helper that had already finished, when another helper beside it failed.
+  5. A monitor's time limit over 30 minutes is refused with a message naming 60 minutes.
+  6. A monitor stopped for printing too much doesn't wake the chat to say so.
+  7. A helper or monitor started without a description runs anyway; Claude Code refuses it.
+  8. A fork's row on the page counts the chat's earlier steps as its own.
+  9. Outside a git repository, the worktree refusal comes back dressed as the helper's own report.
+  10. On the Mac, a worktree helper that changed nothing keeps its worktree.
+  11. On Windows, worktree helpers never start: git can't make the worktree.
+- **Your calls:** whether Explore and Plan helpers may still change files through bash (live, one did with a redirect and
+  Auto's checker allowed it; Claude Code's Explore keeps bash too), and which default limit of helpers at once you want.
+- **Cost:** $2.16 of Grok (Mac $1.36, Windows $0.80). On the Mac the cap stopped the run before messaging, hand-back and
+  workflows, so those were tested with the scripted model only.
+
+## 2026-12-21: grep, glob and notebook_edit: all seven findings fixed, notebook errors in Claude Code's words, Ask for outside reads in Auto
+
+- **Fixed** (the seven from the test below; details in `docs/tool-by-tool.md`, sections 5 to 7):
+  1. Grep: a file filter like `*.{js,ts},*.md` now finds the files.
+  2. Grep: `hello$` now matches in a file with Windows line endings.
+  3. Glob: a pattern starting with `./` now works.
+  4. Glob's hidden and ignored-file switches: Coder reads its own settings files (`.coder/settings.json`,
+     `~/.coder/settings.json`), not `.claude/`, and there they already worked by Claude Code's names; the test had used
+     `.claude/`. Coder's own names (`CODER_GLOB_HIDDEN`, `CODER_GLOB_NO_IGNORE`) now work in a project's file too.
+  5. Windows: Glob with a full `D:\...` path finds the files, and one outside the folder asks first, as on Mac and Linux.
+  6. Windows: Grep pointed at a folder blocked by a Read rule is refused, as on Mac and Linux.
+  7. Windows: a rule blocking edits to a folder stops notebook edits there before any card, as on Mac and Linux. The cause
+     was shared: permission rules never matched a Windows path. They now read it the way Claude Code does (`D:\a\x` as
+     `/d/a/x`), so every file tool's Read and Edit rules work on Windows.
+- **Notebook errors:** a wrong edit mode or cell type is now refused in Claude Code's exact words.
+- **Two more Windows fixes from the same cause:** a Read rule now stops sending a blocked file with send_user_file, and the
+  chat's own plan file is written in Plan mode with no extra card, as on Mac and Linux.
+- **Sending a file from outside the chat's folders** (send_user_file) now follows the same Permissions row in every mode:
+  Always allow sends, Ask shows the card, Never refuses (before, Auto always sent it). Password and key folders still have
+  their own rule.
+- **Permissions page:** "Reading files outside this chat's folders" now offers Ask in the Auto list too (Always allow /
+  Ask / Never, still starting on Always allow). On Ask, reading, grep and glob outside the chat's folders show the same
+  card as in Manual. Manual is unchanged.
+- **Checked:** new tests (`coder/test/files-fix-1221.test.mjs`), the scripted suite passes every check on Linux (141 of
+  141); real Windows runs 50899348196 and 50905627834 and Mac runs 50899352788 and 50905673153 (141 of 141 checks each); Windows's
+  Asking-you run 50905642564 and Plan run 50905660538 pass these fixes (what still fails there is other open items). Scripted, no
+  AI cost. Not deployed.
+
+## 2026-12-21: the five web_search and web_fetch problems fixed, and fetched PDFs read as text
+
+- **web_fetch, capitals:** a page whose type is written in capitals (`TEXT/HTML`) is now turned into text like any other web
+  page, as in Claude Code.
+- **web_fetch, http switched to https:** when an `http://` address is switched to https and the site refuses, the error now
+  says the switch was made, names both addresses, and suggests reaching a plain-http site with curl.
+- **web_fetch, a silent site:** the error now reads in full "No data for 30s. The site or this network isn't answering.", as
+  in Claude Code.
+- **web_search, site lists:** a site written as a full address (`https://docs.python.org/3/`) or as `*.python.org` is now
+  sent to Grok's search as the plain site name, so the search no longer fails with "invalid domains". A site listed twice
+  is sent once.
+- **web_fetch, PDFs and pictures (your decision: match Claude Code):** a fetched PDF's text now goes to the page reader,
+  page by page, instead of its raw bytes. A scanned PDF with no text says so and points to the saved file, which the read
+  tool can open as pages. A picture is named as an image saved at its path, never handed over as bytes. The file is still
+  saved either way.
+- **Checked:** new unit tests (with a real PDF of known text), and the whole free scripted web test now passes every check on Linux (it listed the five
+  problems as known failures before). Real Mac and Windows (free "web-dry" suite): RUNS_PLACEHOLDER. No paid run.
+  Details: `docs/tool-by-tool.md`, section 8, "The fixes".
+
 ## 2026-12-21: Pages (artifact, page comments, page data) tested at every setting and limit
 
 - **How:** Coder's real runner in temp folders, talking to the Worker's own code for local chats on storage of its own, so
