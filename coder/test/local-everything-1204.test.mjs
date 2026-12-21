@@ -172,7 +172,7 @@ test("LE5 schedule: a cloud task cannot start (cloud chats are paused), so the p
   for (const n of CRON_TOOL_NAMES) { assert.equal(LOCAL_OFF_TOOLS.includes(n), n === "remote_trigger", n); assert.ok(CODER_TOOLS.some((t) => t.function.name === n), "still a cloud chat's: " + n); }
   const sys = localSystem("You are Coder.", { platform: "darwin", folder: "/Users/ana/shop", git: true, shell: "/bin/zsh" });
   assert.match(sys, /SCHEDULING: cron_create, cron_list and cron_delete schedule prompts in THIS chat/);
-  assert.match(sys, /only while the desktop app is open/);
+  assert.match(sys, /They fire while the desktop app is open, come back when it opens again/); // (2026-12-21, the owner's call O1)
   assert.match(sys, /Never say something was scheduled unless a tool said so\./);
 });
 
