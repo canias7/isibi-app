@@ -1141,3 +1141,264 @@ log says what was really requested. On the buttons, one scenario also fetches re
 output: **$3.83** by xAI's own counts (Windows $1.57 + $0.60, Mac $1.66). The fetch scenarios cost more than planned (pages of
 100,000 characters read by Grok), so the cap stopped the Mac and first Windows runs before the permission and search scenarios;
 those ran in a second, smaller Windows press. The scripted runs made no AI call.
+
+---
+
+## 9. Asking you: ask_user, request_secret, notify, send_user_file (Claude Code: AskUserQuestion, request_credential, PushNotification, SendUserFile)
+
+The owner, 2026-12-21: test this group "at its full limits and parameters". **This pass only tested.** Whatever differs from
+Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21: the tools reference's table and "AskUserQuestion tool behavior" with "Question
+auto-continue timeout"; the settings reference's `askUserQuestionTimeout`, `agentPushNotifEnabled`, `preferredNotifChannel`;
+the desktop page's "settings that behave differently in the Code tab"; Remote Control's "Mobile push notifications"; the
+permission modes' "Actions no mode auto-approves"; the hooks reference's AskUserQuestion input and `updatedInput` answers;
+env-vars' `CLAUDE_CLIENT_PRESENCE_FILE` and `CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK`; and every changelog entry naming
+AskUserQuestion, question cards or dialogs, PushNotification, push notifications or SendUserFile). What they say:
+
+- **AskUserQuestion:** 1 to 4 questions, each with `question`, `header` (a chip, "max 12 chars", not checked), 2 to 4 options
+  (`label`, `description`, optional `preview`) and `multiSelect`; "Other" is always added; unique question texts and labels;
+  previews only on single-select, as markdown in a monospace box; answers keyed by question text, a multi-select's labels
+  joined with ", "; free-text answers get neutral wording; questions stay open until answered, with an opt-in idle timeout
+  (`60s`, `5m`, `10m`; a countdown the last 20 s; not while focused), **which doesn't apply in the desktop app's Code tab** nor
+  under Remote Control; no mode auto-approves it (it always asks, Auto and bypass included); a deny rule removes it; a
+  PreToolUse `allow` with `updatedInput.answers` answers it.
+- **request_credential** (Coder's request_secret): only in Claude Code's cloud sessions (its remote tools), not in a local one.
+- **PushNotification:** "Sends a desktop notification from a local session, and a phone push with Remote Control or in a cloud
+  session"; skipped while the person is at the terminal (presence); `status` may be left out (a fix for a duplicate when it
+  was); secrets masked in pushes; no per-event settings beyond the two switches.
+- **SendUserFile:** files from the session to the app with an optional caption; "Requires the desktop app, Remote Control, or
+  a cloud session"; inputs `files` (an array), `caption`, `status` (`normal`/`proactive`, required), `display`
+  (`render`/`attach`). The docs name no size or count limit.
+
+**Coder's** (`coder-askuser.mjs`, `coder-agent.mjs`: ask_user, notify, send_user_file's local branch, request_secret's
+`secretAsk`; the page's question card, notify and sent files in `coder.js`; the desktop app's `sent-files.js`): ask_user is a
+close copy of Claude Code 2.1.325's schema, words and answers; notify is a desktop notification on this computer whose result
+says honestly whether the page showed it (`localSent`, or why not: `config_off`, `user_present`, `no_transport`, as Claude
+Code's PushNotificationOutput); send_user_file in a local chat uploads nothing: the file is already on the owner's computer,
+and the desktop app lets the page open only the paths that chat sent (pictures drawn in the chat, any other file a line with
+Open and Show in folder); request_secret is off in local chats.
+
+**The test** (2026-12-21): `coder/test/askyou-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home. The script plays the page: it answers each question card through `/answer` exactly as the
+page does (picks, Other, notes, skip, idle auto-continue, a message typed while the card waits, Stop, and five malformed
+answers that must be refused), answers each notify's "was it shown" as the page would (no real notification reaches anyone),
+and hands send_user_file's paths to the desktop app's own `sent-files.js` to check what the page may then open. Two ways:
+- **Scripted, no AI call** (`ASKAI_DRY=1`): every call made exactly as written. Linux (here; also `npm test`:
+  `coder/test/askyou-limits-1221.test.mjs`), and GitHub's real Mac and Windows (the test buttons' new suite **askyou-dry**:
+  runs 50900275376 Mac, 50900279210 Windows). 83 checks a machine: Linux 76 passed, Mac 76, Windows 75; every failure is a
+  finding below.
+- **Live, real Grok 4.7 at effort Low** (suite **askyou-ai**, paid): Mac run 50901066142 (ask-shape, ask-modes, ask-plan,
+  notify, secret) and Windows run 50901070377 (send-file, notify-manual, ask-deny; send-file-2, send-manual and send-limit not
+  started, the $1.20 cap reached). As in the files test, Grok never sends an invalid value: told to send 5 questions, 5 options,
+  1 option, no header, an unknown key or a string where a list belongs, it sends a valid call instead, so those refusals are
+  checked by the scripted runs only. On Windows it then repeated the send_user_file calls until Coder's 10-files-a-turn limit
+  refused them (60 model calls, $1.41), and on the Mac the ask-shape scenario hit the test's 8-minute limit after 13 cards (at
+  the 5,000-character question). Every card Grok did raise was answered and read back right; every notify result was right.
+
+### ask_user (Claude Code: AskUserQuestion)
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted, and live where Grok made the call) | Result |
+|---|---|---|---|---|
+| 1 | 1 question, 2 options; the pick | answers keyed by question | `Your questions have been answered: "Q1: which one?"="Opt1B". You can now continue …` (live too) | pass |
+| 2 | 4 questions × 4 options, one multiSelect; Other; notes only | labels joined with ", "; neutral words for free text | `"Q2…"="Opt2A, Opt2C"`, `"Q3…"="my own words"`, `"Q4…"=(no option selected) notes: just a note`, `The owner answered: … Read the answers carefully` (live too) | pass |
+| 3 | 5 questions; 5 options; 0 questions | InputValidationError | `InputValidationError: [ … "too_big", "maximum": 4 …` / `too_small`; no card | pass |
+| 4 | 1 option | its steer, then the schema | `This call included a question with fewer than 2 options … Do not retry …` | pass |
+| 5 | Duplicate question texts; duplicate labels | refused | `Question texts must be unique, option labels must be unique within each question` (live too) | pass |
+| 6 | An option without `description`; no `header`; `multiSelect: "yes"`; an unknown key | refused | each in Claude Code's words (`The required parameter … is missing`, `An unexpected parameter \`foo\``) | pass |
+| 7 | A 37-character header | "max 12", not checked | shown whole (live too) | pass |
+| 8 | A 5,000-character question, a 300-character label, a 2,000-character description | no limit | shown whole | pass |
+| 9 | Previews (single-select); one of 2,500 characters | shown; over 2,000 withheld | shown; the long one withheld with Claude Code's line; the chosen preview and notes come back (`selected preview:`, `notes:`) | pass |
+| 10 | Previews on a multiSelect question | not shown | not shown | pass |
+| 11 | Model-written `answers` | not shown on the card | ignored; the card asked; the owner's pick came back | pass |
+| 12 | Skip (decline) | "did not answer" | `The owner did not answer the questions.` | pass |
+| 13 | Idle auto-continue (60 s) | picks sent, "may be away" | the picks, then `… did not respond to the question card within 1 minute and may be away …` | pass (see O-AY1) |
+| 14 | A message typed while the card waits | `The user responded: …` | `The owner responded: Neither, wait for me.` | pass |
+| 15 | Bad answers from the page: option 5, one option twice, Other over 32,768, notes over 8,192, 5 answers | refused (its host limits) | each `400 bad answer`, then the real one taken | pass |
+| 16 | A key-shaped value in a question | (masked in pushes) | `[hidden]` on the card | pass |
+| 17 | Manual with an ask rule on AskUserQuestion; Plan; Auto | always the question card, never a permission card first | the card only, answered (live Mac: Manual and Plan) | pass |
+| 18 | Stop while a card waits | the turn ends | `status stopped` (live too) | pass |
+| 19 | A deny rule `AskUserQuestion` | removed | scripted: `Permission to use AskUserQuestion has been denied.`, no card; live: Grok was not offered it | pass |
+
+### request_secret (Claude Code: request_credential)
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | In a local chat | not there (cloud sessions only) | `Error: No such tool available: request_secret`; not offered, and tool_search doesn't find it (live Mac) | pass |
+| 2 | Its input rules (kept for the paused cloud chats): host with a scheme, port, IP, wildcard, capitals; no reason; a header not ending in key/token/…; 6 header parts; a prefix off the list; `suggested_type` other than bearer/basic | refused | each refused in its description's words; `xi-api-key` and `prefix: token` taken; another header defaults to no prefix, Authorization to Bearer | pass |
+| 3 | The value never shown or logged | the result never holds it | not reachable in a local chat; key-shaped values in questions, notifications and captions are blanked (`[hidden]`) | pass |
+
+### notify (Claude Code: PushNotification)
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Shown by the page | sent | `ok: shown as a desktop notification on this computer, and in the chat.` (live too) | pass |
+| 2 | The owner looking at the chat; notifications off; no page answers in 4 s | not sent, said why | `… the owner is looking at this chat now`, `… the app's notifications are turned off`, `… could not show it …` (live too) | pass |
+| 3 | 500 characters | (description: keep it short) | cut to 200 | pass |
+| 4 | Empty message | refused | `error: write the message` | pass |
+| 5 | No `status`; line breaks | sent once | one notify step, line breaks made spaces | pass |
+| 6 | A key-shaped value | masked | `Key [hidden] saved` | pass |
+| 7 | Manual | no permission card | none, shown (live Windows) | pass |
+| 8 | `status: "urgent"`; an unknown `title`; `message: 42` | InputValidationError | **sent** (`ok: shown …`) | **AY1** |
+
+### send_user_file (Claude Code: SendUserFile)
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | A relative path | sent | `sent: “a.txt” (1 KB) — shown to the owner in the chat from their own computer (nothing was uploaded).`; its full path given to the desktop app (live too) | pass |
+| 2 | `files: []`; a missing file; a folder | refused | `files must name at least one file`; `… there is no file at …`; `… is a folder, not a file` | pass |
+| 3 | `files` as a string; no `status`; `status: "urgent"`; `display: "inline"` | InputValidationError | **sent** | **AY2** |
+| 4 | `display: "render"`; a 500-character caption; a key in the caption | kept | kept; caption cut to 300; `[hidden]` | pass |
+| 5 | A unicode name with spaces, twice in one call | sent | sent once | pass |
+| 6 | A 3-page PDF, `proactive` | sent, a push | 3 pages counted; a notify "Coder sent you “doc.pdf”: the report" | pass |
+| 7 | A 30 MB file | (no limit in the docs) | sent (nothing uploaded) | pass |
+| 8 | 11 files in one call; a 12th later in the turn | (no limit in the docs) | 10 sent, then `at most 10 files in one message` | see O-AY3 |
+| 9 | `Read(secret/**)` deny rule | refused | Linux and Mac: `File is in a directory that is denied by your permission settings.` **Windows: sent** | **AY3** |
+| 10 | Outside the folder in Auto; a link inside leading outside | (auto's classifier) | sent with no card; a link's real path sent | O-AY2 |
+| 11 | Outside the folder in Manual | asked | a card "Send you …"; No → not sent | pass |
+| 12 | `~/.ssh/…` | — | refused by the password and key folders' permission | pass |
+| 13 | What the page may open (`sent-files.js`) | — | a sent picture drawn; a text file a line only; a path not sent, another chat's, a relative one, a 21 MB picture and a link swapped in later all refused | pass |
+
+**Findings (not changed; for the owner):**
+
+- **AY1 notify takes inputs Claude Code's schema refuses:** a `status` other than `proactive`, an unknown parameter (`title`),
+  and a non-string `message` (`42`, sent as "42") are all sent. Claude Code refuses each with InputValidationError. Repro: the
+  scenario `notify` (scripted). Cause: notify has no input check in `coder-inputs.mjs` (only ask_user, grep, glob and a few
+  others do). Live, Grok never sends such values.
+- **AY2 send_user_file takes inputs Claude Code's schema refuses:** `files` as one string (not a list), no `status` (required),
+  a `status` other than normal/proactive, a `display` other than render/attach (dropped quietly). Repro: `send-file`. Cause:
+  no input check for it either.
+- **AY3 Windows: a `Read(...)` deny rule doesn't stop send_user_file** (`Read(secret/**)`: `secret\s.txt` was sent); Linux
+  and Mac refuse it. Repro: `send-file-2` on the Windows button. The same family as FW2 (grep into a Read-denied folder on
+  Windows): the rule written with `/` is not matched against the Windows spelling of the path.
+
+**The owner's calls:**
+- **O-AY1 Question auto-continue:** Coder's Settings has "Question auto-continue" (Never by default, 60 s, 5 min, 10 min), as
+  Claude Code's terminal. Claude Code's desktop app ignores that setting ("the timeout doesn't apply, so a question from Claude
+  stays open"). Coder is a desktop app: keep the setting, or drop it as Claude Code's desktop app does?
+- **O-AY2 Auto: send_user_file of a file outside the working folders** sends it with no card and no safety-checker call, as
+  read does in Auto (the same question as O1 for grep and glob). Manual asks.
+- **O-AY3 Limits Claude Code doesn't document:** at most 10 files a turn for send_user_file, notify cut to 200 characters,
+  captions to 300; the page's Other and notes boxes take 2,000 characters (the runner accepts Claude Code's 32,768 and 8,192).
+  Keep as they are?
+
+Also seen, by design and not findings: in a local chat `display: "render"` on a PDF shows a line with Open, not a preview
+(only pictures are drawn, the 2026-12-17 local design); request_secret is off in local chats, as Claude Code has
+request_credential only in its cloud sessions. Not covered here: the cards as drawn on screen and a real desktop notification
+from the app (this test plays the page's part; nothing was recorded on video).
+
+**Grok used:** 105 model calls (none by the safety checker), 3.67 million input tokens (3.40 million cached) and 35,200
+output: **$2.45** by xAI's own counts (Mac $0.85, Windows $1.60). The scripted runs (Linux, Mac 50900275376, Windows
+50900279210) made no AI call.
+
+---
+
+## 10. Plans: enter_plan_mode, exit_plan_mode and plan mode (Claude Code: EnterPlanMode, ExitPlanMode, plan mode)
+
+Tool group 3 of the 2026-12-21 test program ("at its full limits and parameters"). **This pass only tested.** Whatever
+differs from Claude Code is listed under "Findings" (IDs PM…) for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21: permission-modes "Analyze before you edit with plan mode", "Review and approve a
+plan", "Plan in a sidebar", "Set plan mode as the default"; permissions "Hook approvals in plan mode"; hooks "ExitPlanMode",
+"Tools that require user interaction"; settings-reference `plansDirectory`, `showClearContextOnPlanAccept`,
+`useAutoModeDuringPlan`, `denyInsteadOfPrompting`; tools-reference; every changelog entry naming plan mode, EnterPlanMode,
+ExitPlanMode, plan files or plan approval, 1.0.33 to 2.1.354). What they must do:
+
+- **EnterPlanMode:** no input; no approval to enter (2.1.0); the session goes to plan mode. Left out under
+  `denyInsteadOfPrompting`, in `-p` runs without a permission host, and for forks (2.1.285: a fork can't exit plan mode).
+- **While planning:** reads and read-only commands run; "edits through Claude's file tools are usually blocked until you
+  approve the edit or the plan"; the plan file is the only file it may change, kept in `~/.claude/plans` (or
+  `plansDirectory`, inside the project only), named after the prompt (2.1.111). Other commands go to the auto mode
+  classifier when `useAutoModeDuringPlan` is on (default; "a `false` in `.claude/settings.json` is ignored", only user, local
+  or managed files count), else they prompt. A hook's "allow" can't approve a non-read-only call in plan mode.
+- **ExitPlanMode:** reads the plan from the file (its `plan`/`planFilePath` are injected for hooks); `allowedPrompts`
+  deprecated, accepted and ignored; out of plan mode it is refused. The approval prompt: "Yes, and use auto mode", "Yes,
+  manually approve edits", "No, keep planning" (stay in plan mode, tell Claude what to change); Ctrl+G edits the plan;
+  `showClearContextOnPlanAccept` adds a first "Yes, clear context and …" naming the mode and how much context planning
+  used; a plan over 200,000 characters withholds approval; approval switches to the chosen mode and names the session after
+  the plan (unless named). 2.0.68: an empty or missing plan gets a simple yes/no; **2.1.352: "Fixed plan mode asking you to
+  approve a blank plan when Claude hadn't saved the plan to its file"**. A PreToolUse hook's allow with `updatedInput`
+  approves without a prompt.
+- **After approval:** "## Exited Plan Mode"; a later plan mode with the file still there gets "## Re-entering Plan Mode".
+
+**Coder's code:** `coder/container/coder-plan.mjs` (the tools, their texts and checks, plan mode's notes),
+`coder-plan-file.mjs` (the plan file, `plansDirectory`, `showClearContextOnPlanAccept`, `useAutoModeDuringPlan`),
+`coder-agent.mjs` (the steps; the card), `coder-perms.mjs` (what plan mode lets run), `coder/public/coder.js` (the plan
+card's choices, Settings' two switches), `coder/desktop/voice-tools.js` (the voice's `approve_plan`). Both plan tools are
+deferred behind tool_search, as Claude Code's are; a call made without loading them still runs.
+
+**The test** (2026-12-21): `coder/test/plan-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home; each plan card answered as the page answers it (POST /answer with `auto`, `acceptEdits`,
+`no`, a note, an edited plan, `clear`; for "Yes, and use Manual" the page's own order: `/mode default` first). The plan
+tools leave no step in the chat's events, so their calls and answers are read from the conversation Coder sends.
+- **Scripted, no AI call** (`PLANAI_DRY=1`; also `npm test`: `coder/test/plan-limits-1221.test.mjs`): Linux (here, 80 checks:
+  78 pass), GitHub's real Mac (run 50900639781: 78 of 80) and Windows (run 50901735619: 69 of 80, the rest all PW1) — test
+  buttons' new suite **plan-dry**.
+- **Live, real Grok 4.7 at effort Low** (suite **plan-ai**, paid): Windows run 50901905576 (pm-enter, pm-manual, pm-keep,
+  pm-clear, pm-deny: 38 of 46; every failure a finding below or Grok leaving a call out), Mac run 50901910213 (pm-enter, pm-input, pm-checker, pm-checker-off, pm-reenter: 31 of 39). On the Mac Grok also
+  called exit_plan_mode before writing any plan, twice, and got the blank card of PM1.
+  Grok's own misses, not Coder's: it never sends the invalid parameter to enter_plan_mode (it sends `{}`), and with
+  exit_plan_mode denied it makes no call (the tool isn't offered), so those refusals are checked by the scripted runs.
+
+| # | Parameter, flow or limit | Claude Code | Coder (Linux, Mac, Windows; scripted and live) | Result |
+|---|---|---|---|---|
+| 1 | enter_plan_mode with a parameter | refused (strict empty input) | `InputValidationError: EnterPlanMode failed … An unexpected parameter \`why\` was provided` | pass |
+| 2 | enter_plan_mode `{}` from Auto; again while in plan | enters, no prompt | `Entered plan mode. You should now focus on exploring …`; the chat shows "Entered plan mode / Coder is now exploring …"; mode event plan; again: the same, no error | pass |
+| 3 | Reads and read-only commands while planning | run | `read`, `ls`, `cat` ran, no card | pass |
+| 4 | A project write or edit while planning (from Auto, Manual) | blocked until approved | a card "Cannot write to …\new.txt while in plan mode." (No: not written) | pass |
+| 5 | The plan file | outside the project, named after the prompt, free to write and edit | `~/.coder/projects/<folder>/<chat>.plans/tool-test-make-exactly-<adjective>-<noun>.md`; write and edit with no card on Linux and Mac. **Windows: "Your Permissions page says to ask before Coder uses Write/Edit."** | pass / **PW1** |
+| 6 | Another file in the plans folder | not free | "Coder wants to edit …\other-plan.md, which is outside the working folders." | pass |
+| 7 | A changing command, Plan's checker on (default) | the classifier decides | no card, one safety-checker call (`touch` judged) | pass |
+| 8 | `useAutoModeDuringPlan: false` in `~/.coder/settings.json`; in the folder's `.coder/settings.local.json`; Settings' switch off | prompts | a card "touch in '…/made.txt' needs approval …" (No: not run); no checker call | pass |
+| 9 | The same `false` in the folder's shared `.coder/settings.json` | ignored | ignored: the checker still decides | pass |
+| 10 | exit_plan_mode with the plan file | the file's text on the card | the card's plan is the file's text (also after an `edit`); approved: `The owner has approved your plan … Your plan has been saved to: … ## Approved Plan:` | pass |
+| 11 | `allowedPrompts`: not a list; tool not Bash; valid; an unknown key | refused; refused; accepted, ignored; accepted | `InputValidationError … expected as \`array\``; zod's `invalid_value … expected "Bash"`; card shown; card shown | pass |
+| 12 | A `plan` argument while the file exists | the file's text wins | the card and the approval carry the file's text | pass |
+| 13 | exit_plan_mode with no plan written | 2.1.352: no blank plan to approve | **a card with an empty plan; approving it: `The owner has approved exiting plan mode. You can now proceed.`** | **PM1** |
+| 14 | Approved "Yes, and use Auto" | auto mode, Claude starts | mode event auto (plan); the next write ran with no card; "## Exited Plan Mode" told; the chat renamed "Add a greeting" | pass |
+| 15 | Approved "Yes, and use Manual" (the page: `/mode default`, then the answer) | Manual, each edit asked | no Accept edits step; the next write asked "Do you want to make this edit to …?" | pass |
+| 16 | "No, keep planning" with no note | stays in plan mode | `The owner did not approve this plan: they chose "Keep planning" …`; a project write still blocked | pass |
+| 17 | No with a note | the note reaches Claude | `… To tell you how to proceed, the owner said:\nAdd a test step too.`; still in plan mode | pass |
+| 18 | Approved with the plan edited on the card | the edit is the plan, saved | `## Approved Plan (edited by the owner):` with the added section; the plan file holds it | pass |
+| 19 | A plan of exactly 200,000 characters; 200,001 | shown; approval withheld | shown in full; the card `withheld` (only "No, keep planning"); an approve answer is not taken: the step is refused and the turn stops, still in plan mode | pass |
+| 20 | `showClearContextOnPlanAccept: true` (`~/.coder/settings.json`) | a first "Yes, clear context and …" with the context used | the card carries `clearSetting: true` and `ctxPct`; approving with clear ends the turn with the plan for a fresh start (`planClear`) | pass |
+| 21 | exit_plan_mode out of plan mode | refused | `error: You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. …` | pass |
+| 22 | Deny rules `ExitPlanMode`, `EnterPlanMode` | the tools left out | neither offered; a call: `Permission to use ExitPlanMode has been denied.` | pass |
+| 23 | Plan mode's note with exit_plan_mode denied | (Coder's own words for a session with no plan file: give the plan in the reply; only the owner ends plan mode) | **with a plan file the note still says "Phase 5: Call exit_plan_mode … your turn should only end with … exit_plan_mode"** | **PM2** |
+| 24 | Plan mode again in the next turn, the file there | "## Re-entering Plan Mode" | told, with the same plan file; it reads back the old plan | pass |
+| 25 | The voice's `approve_plan` for a chat that is not open (`acceptEdits`, no `/mode` first) | (no voice in Claude Code) | the runner goes to Accept edits; the page's poll of the running chat then sets Manual, and the Permissions page's Write row still asks | pass (see O-PM1) |
+
+**Findings (not changed; for the owner):**
+
+- **PM1 A blank plan is offered for approval.** When Coder calls exit_plan_mode without having written its plan file, the card
+  shows an empty plan and "Yes" approves it ("The owner has approved exiting plan mode. You can now proceed."), so Coder leaves
+  plan mode and starts work with no plan. Claude Code 2.1.352 fixed exactly this ("asking you to approve a blank plan when
+  Claude hadn't saved the plan to its file"). Repro: scenario `pm-manual`, all three machines and live on Windows. Cause:
+  coder-agent.mjs keeps 2.0.68's "simplified yes/no dialog when exiting with empty or missing plan".
+- **PM2 With exit_plan_mode denied, plan mode's note still says to call it.** A deny rule (`ExitPlanMode`) leaves the tool
+  out, but in a chat with a plan file (every local chat) the note still ends "Phase 5: Call exit_plan_mode … your turn should
+  only end with ask_user or exit_plan_mode". Coder's own words for this case ("give your plan … in your reply; only the
+  owner can end plan mode") are used only when there is no plan file. Repro: `pm-deny`. Cause: `planModeNote` and
+  `planModeSparse` in coder-plan.mjs ignore `exitOffered` when `file` is set.
+- **PW1 Windows: the chat's own plan file is not free to write in plan mode.** Every write or edit of the plan file gets "Your
+  Permissions page says to ask before Coder uses Write." (Edit too), so the owner sees an extra card before each plan. On
+  Linux and Mac it is written with no card. Repro: every scenario that writes a plan on the Windows button (scripted and live).
+  Cause: `fileToolDecision` (coder-perms.mjs) and `commandAsk` (coder-agent.mjs), and the plan-file check near coder-perms.mjs
+  line 2509, accept the plan file only when its path starts with `/`; a Windows path (`D:\…`) never does.
+
+**The owner's call:**
+- **O-PM1 The voice approves a plan into the mode picked for new chats.** `approve_plan` has only `accept` and `note`; on Yes
+  the page picks Auto or Manual from the voice's New chat picker (`vmOwnPick`), not from the chat's own mode or anything the
+  person said. Let the person say "approve with Auto/Manual", use the chat's own mode, or keep it?
+- **O-PM2 Two clear-context choices.** With `showClearContextOnPlanAccept` on, Coder's card has "Yes, clear context … and use
+  Auto" and "… and use Manual"; Claude Code adds one "Yes, clear context and …" for the mode the session continues in. As
+  designed (mockup 41-two); keep?
+
+**Not covered here:** a PreToolUse/PermissionRequest hook approving the plan, `plansDirectory`, a fork's or helper's plan,
+and the 32 KB limit of a plan passed as `plan` with no plan file (a local chat always has a plan file) are covered by the unit
+tests (`plan-mode.test.mjs`, `exitplan-1208.test.mjs`, `planchecker-1216.test.mjs`); the page's card itself was read from the
+code, not driven in the desktop app.
+
+**Grok used:** 79 model calls, 2.39 million input tokens (1.97 million cached) and 31,200 output:
+**$2.02** by xAI's own counts (Windows $1.02, Mac $0.99). The scripted runs (Linux, Mac 50900639781, Windows 50901735619;
+the first Windows run 50900644708 used an earlier script) made no AI call.

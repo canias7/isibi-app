@@ -9,6 +9,44 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: plan mode and its two tools tested at every setting and limit (group 3, "Plans")
+
+- **How:** Coder's real runner in temp folders: entering plan mode, what it lets run and what it blocks, the plan file, every
+  way to answer the plan card (Auto, Manual, keep planning with and without a note, the plan edited on the card, clear
+  context), a plan of 200,000 and 200,001 characters, Plan's safety-checker setting in each place it can be set, deny rules,
+  a second plan in the next turn, and the voice's approve path. Once with a scripted model on Linux, a real Mac and a real
+  Windows machine (free), then with real Grok on the Mac and Windows buttons (new suites "plan-ai" and "plan-dry"). Nothing in
+  Coder was changed: this was testing only.
+- **Result:** almost everything matches Claude Code (78 of 80 checks on Linux and Mac). What doesn't, left for you to decide
+  (details in `docs/tool-by-tool.md`, section 10):
+  1. If Coder asks to leave plan mode before writing any plan, the card shows an empty plan and Yes lets it start work with no
+     plan. Claude Code stopped doing that (version 2.1.352). Grok did this twice on the Mac.
+  2. With a rule that blocks exit_plan_mode, plan mode's instructions still tell Coder to call it.
+  3. Windows: writing the plan file asks you first ("Your Permissions page says to ask before Coder uses Write"), on every plan.
+     On Mac it doesn't.
+- **Your call:** the voice approves a plan into the mode picked for new chats (Auto or Manual), not one you say. Keep, or let
+  you say which? And the card's two "clear context" choices (Auto and Manual) where Claude Code has one: keep?
+- **Grok cost:** $2.02 (Windows run 50901905576, Mac run 50901910213).
+
+## 2026-12-21: the "Asking you" tools tested at every setting and limit (questions, keys, notifications, sending files)
+
+- **How:** Coder's real runner in temp folders, every setting and limit of ask_user (1 to 4 questions, 2 to 4 choices, long
+  text, previews, multi-pick, Other, notes, skip, auto-continue, Stop, bad answers), notify (shown, you looking, notifications
+  off, no app), send_user_file (missing files, folders, 30 MB, PDFs, links, outside the folder, Manual and Auto, 10 a turn) and
+  request_secret. The test plays the page's part, so no real notification went to anyone. Once with a scripted model on Linux,
+  a real Mac and a real Windows machine (free), then with real Grok on the Mac and Windows buttons (new suites "askyou-ai" and
+  "askyou-dry"). Nothing in Coder was changed: testing only.
+- **Result:** questions, notifications and file sending work as in Claude Code (76 of 83 checks on Linux and Mac, 75 on
+  Windows). What doesn't, for you to decide (details in `docs/tool-by-tool.md`, section 9):
+  1. notify accepts settings Claude Code would refuse (an unknown status, an extra field, a number as the message).
+  2. send_user_file accepts settings Claude Code would refuse (one file name instead of a list, no status, unknown values).
+  3. Windows: a rule blocking reads of a folder doesn't stop Coder from sending you a file from it.
+- **Your calls:** (a) Coder has "Question auto-continue" in Settings; Claude Code's desktop app ignores that setting and keeps
+  questions open. Keep or drop? (b) In Auto, sending you a file from outside the project folder needs no card (Manual asks),
+  same question as for Grep and Glob. (c) Coder's own limits Claude Code doesn't list: 10 files a turn, notifications cut to
+  200 characters, the Other and notes boxes 2,000 characters. Keep?
+- **Grok cost:** $2.45 (Mac run 50901066142, Windows run 50901070377).
+
 ## 2026-12-21: web_search and web_fetch tested at every setting and limit (you asked to test the Web tools at their full limit and parameters)
 
 - **How:** Coder's real runner in temp folders. The web was played by the test itself: a local stand-in site and gate that
