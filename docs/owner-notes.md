@@ -9,6 +9,65 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: plan mode and its two tools tested at every setting and limit (group 3, "Plans")
+
+- **How:** Coder's real runner in temp folders: entering plan mode, what it lets run and what it blocks, the plan file, every
+  way to answer the plan card (Auto, Manual, keep planning with and without a note, the plan edited on the card, clear
+  context), a plan of 200,000 and 200,001 characters, Plan's safety-checker setting in each place it can be set, deny rules,
+  a second plan in the next turn, and the voice's approve path. Once with a scripted model on Linux, a real Mac and a real
+  Windows machine (free), then with real Grok on the Mac and Windows buttons (new suites "plan-ai" and "plan-dry"). Nothing in
+  Coder was changed: this was testing only.
+- **Result:** almost everything matches Claude Code (78 of 80 checks on Linux and Mac). What doesn't, left for you to decide
+  (details in `docs/tool-by-tool.md`, section 10):
+  1. If Coder asks to leave plan mode before writing any plan, the card shows an empty plan and Yes lets it start work with no
+     plan. Claude Code stopped doing that (version 2.1.352). Grok did this twice on the Mac.
+  2. With a rule that blocks exit_plan_mode, plan mode's instructions still tell Coder to call it.
+  3. Windows: writing the plan file asks you first ("Your Permissions page says to ask before Coder uses Write"), on every plan.
+     On Mac it doesn't.
+- **Your call:** the voice approves a plan into the mode picked for new chats (Auto or Manual), not one you say. Keep, or let
+  you say which? And the card's two "clear context" choices (Auto and Manual) where Claude Code has one: keep?
+- **Grok cost:** $2.02 (Windows run 50901905576, Mac run 50901910213).
+
+## 2026-12-21: the "Asking you" tools tested at every setting and limit (questions, keys, notifications, sending files)
+
+- **How:** Coder's real runner in temp folders, every setting and limit of ask_user (1 to 4 questions, 2 to 4 choices, long
+  text, previews, multi-pick, Other, notes, skip, auto-continue, Stop, bad answers), notify (shown, you looking, notifications
+  off, no app), send_user_file (missing files, folders, 30 MB, PDFs, links, outside the folder, Manual and Auto, 10 a turn) and
+  request_secret. The test plays the page's part, so no real notification went to anyone. Once with a scripted model on Linux,
+  a real Mac and a real Windows machine (free), then with real Grok on the Mac and Windows buttons (new suites "askyou-ai" and
+  "askyou-dry"). Nothing in Coder was changed: testing only.
+- **Result:** questions, notifications and file sending work as in Claude Code (76 of 83 checks on Linux and Mac, 75 on
+  Windows). What doesn't, for you to decide (details in `docs/tool-by-tool.md`, section 9):
+  1. notify accepts settings Claude Code would refuse (an unknown status, an extra field, a number as the message).
+  2. send_user_file accepts settings Claude Code would refuse (one file name instead of a list, no status, unknown values).
+  3. Windows: a rule blocking reads of a folder doesn't stop Coder from sending you a file from it.
+- **Your calls:** (a) Coder has "Question auto-continue" in Settings; Claude Code's desktop app ignores that setting and keeps
+  questions open. Keep or drop? (b) In Auto, sending you a file from outside the project folder needs no card (Manual asks),
+  same question as for Grep and Glob. (c) Coder's own limits Claude Code doesn't list: 10 files a turn, notifications cut to
+  200 characters, the Other and notes boxes 2,000 characters. Keep?
+- **Grok cost:** $2.45 (Mac run 50901066142, Windows run 50901070377).
+
+## 2026-12-21: web_search and web_fetch tested at every setting and limit (you asked to test the Web tools at their full limit and parameters)
+
+- **How:** Coder's real runner in temp folders. The web was played by the test itself: a local stand-in site and gate that
+  every fetch went through, so each limit was reached the same way everywhere (10 MB pages, 150,000-character pages, 2 MB of
+  HTML, 11 redirects, slow and silent sites, 404/429/500, PDFs and pictures, Manual and Auto, allow/ask/deny rules, the
+  search budget). Plus one real page (example.com) fetched straight on Mac and Windows. Once with a scripted model on Linux,
+  a real Mac and a real Windows machine (free; new suites "web-dry" and "web-ai" on the test buttons), then with real Grok
+  and Grok's real web search. Nothing in Coder was changed: this was testing only.
+- **Result:** almost everything matches Claude Code (86 of 91 checks on Linux, 89 of 94 on Mac and Windows). What doesn't,
+  left for you to decide (details in `docs/tool-by-tool.md`, section 8):
+  1. web_fetch: a page whose type is written in capitals (`TEXT/HTML`) isn't turned into text; the raw HTML is read.
+  2. web_fetch: when an `http://` address was switched to https and the site refuses, it doesn't say it switched.
+  3. web_fetch: the "no data" error is missing the second half of Claude Code's wording.
+  4. web_search: a site list written as a full address or `*.site.com` makes Grok's search fail (seen live: "invalid domains").
+  5. web_search: a site listed twice is sent twice (Grok accepts it, so nothing breaks today).
+- **Your call:** a PDF or picture's raw bytes are handed to the page reader as text (it is also saved as a file). Keep, or
+  pull the PDF's text out first? Also: in Auto every fetch and search goes to the safety checker, as in Claude Code; it is
+  about a third of the AI calls in a chat that fetches a lot.
+- **Grok cost:** $3.83 (Windows runs 50898657012 and 50900318232, Mac run 50898660714). Free scripted runs: Windows
+  50897596730, Mac 50901108053.
+
 ## 2026-12-21: grep, glob and notebook_edit tested at every setting and limit (you: "just test them at their full limit and parameters")
 
 - **How:** Coder's real runner in temp folders, every setting of each tool and its limits (5,000 files, 3,000 matches,
