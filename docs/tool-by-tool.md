@@ -1011,3 +1011,689 @@ check to pass (141 of 141 on Linux). Real machines, suite files-dry on the fix: 
 **Grok used:** 176 model calls (none by the safety checker), 5.14 million input tokens (4.72 million cached) and 23,500
 output: **$3.35** by xAI's own counts (Windows $1.65, Mac $1.70). The scripted runs (Linux, Mac 50889990459, Windows
 50889985613) made no AI call.
+
+---
+
+## 8. web_search and web_fetch (Claude Code: WebSearch and WebFetch)
+
+The owner, 2026-12-21: test the Web tools "at their full limit and parameters". **This pass only tested.** Whatever differs
+from Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21, in full: the tools reference's "WebFetch tool behavior" and "WebSearch tool behavior"
+with the session search limit and the web-fetch subagent, the permissions page's WebFetch rules and "Allow or deny every
+fetch", parameter rules, env-vars (CLAUDE_CODE_DISABLE_WEB_FETCH, _WEBFETCH_CACHE_TTL_MS, _WEBFETCH_DEADLINE_MS,
+_WEBFETCH_SILENCE_MS, _MAX_WEB_SEARCHES_PER_SESSION, _WEB_SEARCH_REFILLS_PER_HOUR, _WEB_SEARCH_MODEL), errors (localhost, the
+domain safety check, "No data for …"), data-usage and settings-reference (skipWebFetchPreflight), permission modes (auto mode and
+the web-fetch subagent), and all 79 changelog entries naming WebFetch, WebSearch, web search or web fetch, up to 2.1.353).
+What they must do:
+
+- **WebFetch inputs:** `url` (a URL, at most 2,000 characters, refused before any card: 2.1.327), `prompt`, `offset` (2.1.290);
+  a few stray fields ignored (2.1.292). http is upgraded to https; a redirect to the same host (or adding/dropping `www.`) is
+  followed, any other comes back as the new URL; localhost and dotless hosts are refused with a curl hint; 10 MB download
+  cap; 100,000 characters read per call, then a note and `offset`; 15-minute cache; a five-minute deadline and 30 s of
+  silence (`No data for 30s. The site or this network isn't answering.`); binary answers saved to a file; a content type in
+  capitals still converted (2.1.334); empty table cells kept (2.1.323); no answer from the reader is an error (2.1.321);
+  claude.ai shared chats said to be unreadable (2.1.319); an http address whose site refuses https says it was switched
+  (2.1.353); User-Agent `Claude-User…`, Accept preferring Markdown.
+- **WebSearch inputs:** `query` (2 characters or more), `allowed_domains` or `blocked_domains` (never both), up to eight
+  searches a call; a list with a URL or a leading `*.` works (2.1.353); an empty list or duplicates don't break it (2.1.332);
+  200 calls a session, refilling about 100 an hour.
+- **Permissions:** WebFetch asks in Manual (except the pre-approved docs sites), offers "don't ask again" for the domain; in
+  Auto the classifier reviews it, except a domain an `ask` rule matches; `WebFetch(domain:…)` rules with `*.` covering
+  subdomains (not the domain itself); a bare `WebFetch` deny removes the tool, `WebFetch(domain:*)` keeps it and refuses each
+  fetch; explicit rules beat the pre-approved list; WebSearch rules take no specifier.
+
+**Coder's tools** (`coder/container/coder-webfetch.mjs` and `coder-websearch.mjs`, run by `coder-agent.mjs`; the fetch itself in
+the tools script, `coder-tools.mjs`). Coder's own choices the owner made earlier, kept and not counted as findings: a private
+network address is never fetched; Coder's built-in blocked-site list in place of Anthropic's domain safety check (a person's
+`WebFetch(domain:…)` allow rule lets a site through); the reader is the chat's own Grok at the chat's effort; User-Agent
+`Coder-User`; web_search is Grok's search, its `mode` Claude Code's cloud one, and lists of any length kept by Coder's own filter
+(Grok's search takes 5).
+
+**The test** (2026-12-21): `coder/test/web-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh temp
+folder with its own home. The web is played by the script: every fetch goes out the way it does when a chat's network list is
+on (Coder's own gate path), to a stand-in gate that sends the test's hosts to a local HTTPS site (a test-only certificate in
+`coder/test/fixtures/web-ai`) and passes any other host to the real internet. So every limit (10 MB, 150,000 characters, 2 MB of
+HTML, 11 redirects, a page that drips, one that stalls, status codes, PDFs) is reached the same way everywhere, and the site's
+log says what was really requested. On the buttons, one scenario also fetches real example.com straight, with no gate. Two ways:
+- **Scripted, no AI call** (`WEBAI_DRY=1`; the search's own request and the page reader answered by the script, which records
+  what each carried): Linux (here; also `npm test`: `coder/test/web-limits-1221.test.mjs`), and GitHub's real Windows and Mac
+  (the buttons' new suite **web-dry**: run 50897596730 Windows and 50901108053 Mac, 94 checks each with the real-page one, 89
+  passed). 91 checks on Linux, 86 passed. Every failure is a finding below, the same five on every machine.
+- **Live, real Grok 4.7 at effort Low and xAI's real web search** (suite **web-ai**, paid): Windows run 50898657012 and Mac run
+  50898660714 (the five fetch scenarios: 42 of 45 checks each; the $1.50 cap was reached there, so the rest didn't start),
+  then Windows run 50900318232 for search-params and perms-auto (10 of 13 and 4 of 4). Checked from what the tool gave Grok,
+  the site's log and what the search request carried, never Grok's words. Grok's own changes, not Coder's: it always sends
+  `mode` (the schema requires it), so "no mode runs extended" could only be checked scripted; it never sends an invalid value.
+
+### web_fetch
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted and live) | Result |
+|---|---|---|---|---|
+| 1 | An HTML page | Markdown, script and style removed | `Fruit page / Fruit ===== / … FRUIT=banana`, no script or style text | pass |
+| 2 | A table with an empty cell | kept (2.1.323) | `\| 1 \|  \| 3 \|` | pass |
+| 3 | `http://` | upgraded to https | went out as https | pass |
+| 4 | Content type `TEXT/HTML` | converted (2.1.334) | **the raw HTML reaches the reader** (`<html><body><h1>Caps</h1>…`) | **WF1** |
+| 5 | Request headers | `Claude-User…`; Accept prefers Markdown | `Coder-User (gofarther.dev; …)`; `text/markdown, text/html, */*` | pass (own name) |
+| 6 | A pre-approved docs site's Markdown under 100,000 characters | given as it is, no reader | given as it is | pass |
+| 7 | gzip; UTF-8 (`ünïcödé 文件 🚀`); JSON; an empty page | read | read | pass |
+| 8 | The same URL twice | the 15-minute cache | fetched once | pass |
+| 9 | Redirect to the same host; adding `www.`; 10 in a row | followed | followed | pass |
+| 10 | Redirect to another host; https to http | the new URL given back, not fetched | `REDIRECT DETECTED: … Redirect URL …`; other host never requested | pass |
+| 11 | A loop; 11 in a row | `Too many redirects (exceeded 10)` | the same | pass |
+| 12 | A redirect to a blocked site; a blocked site | (Anthropic's safety check) | `pornhub.com is on the blocked-site list, so it was not fetched…` | pass (own list) |
+| 13 | 404; 429 with Retry-After 120; 500 | a normal result naming the status | `The server returned HTTP 429 Too Many Requests. Retry-After: 120 …`, body not read | pass |
+| 14 | http upgraded, the site refuses https | says it switched to HTTPS (2.1.353) | **`error: proxy refused the connection`**, nothing about the switch | **WF2** |
+| 15 | `localhost:8080`; a dotless host | refused, curl suggested | `WebFetch cannot fetch localhost or other hostnames without a dot. To reach a local server, use bash with curl instead.` | pass |
+| 16 | `127.0.0.1`; a name resolving to 127.0.0.1 (real, no gate) | (not refused) | `that address is on a private network` | pass (own refusal) |
+| 17 | `user:pw@` in the URL; a URL over 2,000 characters | `Invalid URL`, before any card | the same; no card in Manual | pass |
+| 18 | A claude.ai shared chat | said it can't be read | said so, not fetched | pass |
+| 19 | No prompt; no url; not a URL; an unknown field; offset -1 or 1.5 | InputValidationError | the same (scripted) | pass |
+| 20 | `ftp://` | refused | `Unsupported protocol ftp:` | pass |
+| 21 | A stray `html_extraction_method`; offset `"100000"` | ignored; taken (2.1.292) | the same | pass |
+| 22 | 150,000 characters | 100,000 read, a note with `offset` | 100,000 to the reader, the note names 149,996 and `offset` | pass |
+| 23 | `offset: 100000`; past the end | the rest; says so | the last 49,996 read; `Nothing left to read from offset 999999…` | pass |
+| 24 | 11 MB | refused | `maxContentLength size of 10485760 exceeded` | pass |
+| 25 | 2 MB of HTML | cut at 1,048,576 before Markdown | page text 1,043,343 characters, the end never reached | pass |
+| 26 | A PDF; a PDF sent as octet-stream; a PNG | saved, noted | `[Binary content (application/pdf, 125 bytes) also saved to ….pdf]`; `.pdf`; `.png` | pass |
+| 27 | The reader gives no answer | an error (2.1.321) | `The model that reads the content gave no answer. Trying again may work.` | pass |
+| 28 | An answer over 50,000 characters | saved to a file | `Output too large (58.6KB). Full output saved to: …` | pass |
+| 29 | `CODER_WEBFETCH_DEADLINE_MS=3000`, a page that drips | the deadline | `Fetch did not complete within the 3s deadline` | pass |
+| 30 | `CODER_WEBFETCH_SILENCE_MS=1500`, a page that stalls | `No data for 2s. The site or this network isn't answering.` | **`No data for 2s`** (the second sentence missing) | **WF3** |
+| 31 | The same stalled page again at once | (2.1.300, cloud) | `… failed moments ago, so it was not fetched again` | pass |
+| 32 | `CODER_WEBFETCH_CACHE_TTL_MS=1000` | fetched again after it | fetched again | pass |
+| 33 | `CODER_DISABLE_WEB_FETCH=1` | tool off; WebSearch stays | `WebFetch is turned off by CODER_DISABLE_WEB_FETCH.`; web_search ran | pass |
+| 34 | Manual: a page | a card, "don't ask again" for the domain | "Coder wants to fetch content from webtest.example" offering `WebFetch(domain:webtest.example)`; No → never requested | pass |
+| 35 | Manual: a pre-approved docs site | no card | no card, fetched | pass |
+| 36 | `WebFetch(domain:other.example)` deny (Manual and Auto) | refused, no card | `WebFetch denied access to domain:other.example.`, never requested | pass |
+| 37 | `WebFetch(domain:*.webtest.example)` allow | a subdomain free, the domain itself asked | the same | pass |
+| 38 | An ask rule on a pre-approved docs site (Manual and Auto) | asks | asks, in Auto too | pass |
+| 39 | Auto: a page | no card, the classifier reviews it | no card; Coder's safety checker called for each (live: 43 checker calls on each machine, none blocked a fetch) | pass |
+| 40 | Bare `WebFetch` deny | the tool removed | `Permission to use WebFetch has been denied.`, never requested | pass |
+| 41 | `WebFetch(domain:*)` deny | tool kept, each fetch refused | `WebFetch denied access to domain:star.webtest.example.` | pass |
+| 42 | A real page straight (Mac and Windows) | read | example.com read, http://example.com too | pass |
+
+### web_search
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | The result's form | `Web search results for query: "…"`, `Links: [{title,url}]`, the summary, the REMINDER | the same; live, real titles (Grok's sources have none: Coder reads each page's `<title>`) | pass |
+| 2 | `mode: standard`; none | (cloud) one search; extended | 1 turn; 8 turns (scripted; live Grok always sends `mode`) | pass |
+| 3 | `allowed_domains: ["docs.python.org"]` | only those hosts | sent to Grok's search, only docs.python.org links (live) | pass |
+| 4 | `blocked_domains: ["nodejs.org"]` | none from it | sent as `excluded_domains`, no nodejs.org link | pass |
+| 5 | Both lists | refused | `Cannot specify both allowed_domains and blocked_domains in the same request` | pass |
+| 6 | A URL or `*.` in a list (`https://docs.python.org/3/`, `*.python.org`) | works (2.1.353) | Coder's own filter reads them, but they are sent to Grok's search as written. **Live: `400 invalid domains for allowed_domains: https://docs.python.org/3/, *.python.org`, the search fails** | **WS1** |
+| 7 | A duplicate in a list | works (2.1.332) | sent twice; live, Grok's search took it and ran | **WS2** (harmless today) |
+| 8 | An empty list | works | no list sent, the search ran | pass |
+| 9 | Six domains (Grok's search takes 5) | works | kept by Coder's own filter, no list sent to Grok | pass |
+| 10 | A 1-character query; none; `mode: turbo`; an unknown field; a list as a string | InputValidationError | the same (scripted) | pass |
+| 11 | A search that fails | `Web search error: <code>` | `Web search error: rate_limited` | pass |
+| 12 | `CODER_MAX_WEB_SEARCHES_PER_SESSION=2`, 3 searches | the third not performed, the notice | `Web search was not performed: this chat's web search budget is used up (limit: 2 …)`, only 2 searches made | pass |
+| 13 | Manual | a card | "Coder wants to search the web for: …" offering `WebSearch`; No → no search | pass |
+| 14 | Auto | (classifier) | no card, the checker called; live, a real search | pass |
+| 15 | `WebSearch` deny | refused | `Permission to use WebSearch has been denied.`, no search | pass |
+
+**Findings (not changed; for the owner):**
+
+- **WF1 web_fetch doesn't convert a page whose content type is in capitals** (`TEXT/HTML`): the raw HTML goes to the reader.
+  Claude Code 2.1.334 fixed this. Repro: `fetch-basic`, every machine. Cause: `coder-webfetch.mjs` fetchPage tests
+  `contentType.includes("text/html")` on the type as sent.
+- **WF2 web_fetch doesn't say it switched an `http://` address to https** when the site then refuses the connection: it
+  answers only `proxy refused the connection` (on a plain local chat, the connection error). Claude Code 2.1.353 fixed this.
+  Repro: `fetch-errors`.
+- **WF3 web_fetch's silence error is half Claude Code's words:** `No data for 2s`, without "The site or this network isn't
+  answering." Repro: `fetch-env`.
+- **WS1 web_search with a URL or a leading `*.` in its domain list fails on Grok's search** (live: `400 invalid domains for
+  allowed_domains`). Coder's own filter already reads such entries; they are sent to Grok as written. Claude Code 2.1.353 fixed
+  this. Repro: `search-params`.
+- **WS2 web_search sends a duplicate domain twice** (Claude Code 2.1.332 cleans the list). Grok's search accepted it live, so
+  nothing fails today. Repro: `search-params`.
+
+**The owner's call:**
+- **O3 A PDF or picture's bytes go to the reader as text** (besides being saved and named in the note): the reader gets
+  `%PDF-1.4 …`. Claude Code's notes speak of "a PDF's text" in its cloud sessions; its docs don't say what local WebFetch hands its
+  reader. Keep, or read a PDF's text out first?
+- **O4 Cost of the safety checker on web tools in Auto:** each fetch and search is checked (about a third of the model calls in
+  the live runs). This matches Claude Code's auto mode, which reviews fetches; noted only because it is the main cost of a chat
+  that fetches a lot.
+
+**Grok used:** 289 model calls (96 of them the safety checker), 4.55 million input tokens (3.76 million cached) and 56,300
+output: **$3.83** by xAI's own counts (Windows $1.57 + $0.60, Mac $1.66). The fetch scenarios cost more than planned (pages of
+100,000 characters read by Grok), so the cap stopped the Mac and first Windows runs before the permission and search scenarios;
+those ran in a second, smaller Windows press. The scripted runs made no AI call.
+
+---
+
+## 9. Asking you: ask_user, request_secret, notify, send_user_file (Claude Code: AskUserQuestion, request_credential, PushNotification, SendUserFile)
+
+The owner, 2026-12-21: test this group "at its full limits and parameters". **This pass only tested.** Whatever differs from
+Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21: the tools reference's table and "AskUserQuestion tool behavior" with "Question
+auto-continue timeout"; the settings reference's `askUserQuestionTimeout`, `agentPushNotifEnabled`, `preferredNotifChannel`;
+the desktop page's "settings that behave differently in the Code tab"; Remote Control's "Mobile push notifications"; the
+permission modes' "Actions no mode auto-approves"; the hooks reference's AskUserQuestion input and `updatedInput` answers;
+env-vars' `CLAUDE_CLIENT_PRESENCE_FILE` and `CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK`; and every changelog entry naming
+AskUserQuestion, question cards or dialogs, PushNotification, push notifications or SendUserFile). What they say:
+
+- **AskUserQuestion:** 1 to 4 questions, each with `question`, `header` (a chip, "max 12 chars", not checked), 2 to 4 options
+  (`label`, `description`, optional `preview`) and `multiSelect`; "Other" is always added; unique question texts and labels;
+  previews only on single-select, as markdown in a monospace box; answers keyed by question text, a multi-select's labels
+  joined with ", "; free-text answers get neutral wording; questions stay open until answered, with an opt-in idle timeout
+  (`60s`, `5m`, `10m`; a countdown the last 20 s; not while focused), **which doesn't apply in the desktop app's Code tab** nor
+  under Remote Control; no mode auto-approves it (it always asks, Auto and bypass included); a deny rule removes it; a
+  PreToolUse `allow` with `updatedInput.answers` answers it.
+- **request_credential** (Coder's request_secret): only in Claude Code's cloud sessions (its remote tools), not in a local one.
+- **PushNotification:** "Sends a desktop notification from a local session, and a phone push with Remote Control or in a cloud
+  session"; skipped while the person is at the terminal (presence); `status` may be left out (a fix for a duplicate when it
+  was); secrets masked in pushes; no per-event settings beyond the two switches.
+- **SendUserFile:** files from the session to the app with an optional caption; "Requires the desktop app, Remote Control, or
+  a cloud session"; inputs `files` (an array), `caption`, `status` (`normal`/`proactive`, required), `display`
+  (`render`/`attach`). The docs name no size or count limit.
+
+**Coder's** (`coder-askuser.mjs`, `coder-agent.mjs`: ask_user, notify, send_user_file's local branch, request_secret's
+`secretAsk`; the page's question card, notify and sent files in `coder.js`; the desktop app's `sent-files.js`): ask_user is a
+close copy of Claude Code 2.1.325's schema, words and answers; notify is a desktop notification on this computer whose result
+says honestly whether the page showed it (`localSent`, or why not: `config_off`, `user_present`, `no_transport`, as Claude
+Code's PushNotificationOutput); send_user_file in a local chat uploads nothing: the file is already on the owner's computer,
+and the desktop app lets the page open only the paths that chat sent (pictures drawn in the chat, any other file a line with
+Open and Show in folder); request_secret is off in local chats.
+
+**The test** (2026-12-21): `coder/test/askyou-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home. The script plays the page: it answers each question card through `/answer` exactly as the
+page does (picks, Other, notes, skip, idle auto-continue, a message typed while the card waits, Stop, and five malformed
+answers that must be refused), answers each notify's "was it shown" as the page would (no real notification reaches anyone),
+and hands send_user_file's paths to the desktop app's own `sent-files.js` to check what the page may then open. Two ways:
+- **Scripted, no AI call** (`ASKAI_DRY=1`): every call made exactly as written. Linux (here; also `npm test`:
+  `coder/test/askyou-limits-1221.test.mjs`), and GitHub's real Mac and Windows (the test buttons' new suite **askyou-dry**:
+  runs 50900275376 Mac, 50900279210 Windows). 83 checks a machine: Linux 76 passed, Mac 76, Windows 75; every failure is a
+  finding below.
+- **Live, real Grok 4.7 at effort Low** (suite **askyou-ai**, paid): Mac run 50901066142 (ask-shape, ask-modes, ask-plan,
+  notify, secret) and Windows run 50901070377 (send-file, notify-manual, ask-deny; send-file-2, send-manual and send-limit not
+  started, the $1.20 cap reached). As in the files test, Grok never sends an invalid value: told to send 5 questions, 5 options,
+  1 option, no header, an unknown key or a string where a list belongs, it sends a valid call instead, so those refusals are
+  checked by the scripted runs only. On Windows it then repeated the send_user_file calls until Coder's 10-files-a-turn limit
+  refused them (60 model calls, $1.41), and on the Mac the ask-shape scenario hit the test's 8-minute limit after 13 cards (at
+  the 5,000-character question). Every card Grok did raise was answered and read back right; every notify result was right.
+
+### ask_user (Claude Code: AskUserQuestion)
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted, and live where Grok made the call) | Result |
+|---|---|---|---|---|
+| 1 | 1 question, 2 options; the pick | answers keyed by question | `Your questions have been answered: "Q1: which one?"="Opt1B". You can now continue …` (live too) | pass |
+| 2 | 4 questions × 4 options, one multiSelect; Other; notes only | labels joined with ", "; neutral words for free text | `"Q2…"="Opt2A, Opt2C"`, `"Q3…"="my own words"`, `"Q4…"=(no option selected) notes: just a note`, `The owner answered: … Read the answers carefully` (live too) | pass |
+| 3 | 5 questions; 5 options; 0 questions | InputValidationError | `InputValidationError: [ … "too_big", "maximum": 4 …` / `too_small`; no card | pass |
+| 4 | 1 option | its steer, then the schema | `This call included a question with fewer than 2 options … Do not retry …` | pass |
+| 5 | Duplicate question texts; duplicate labels | refused | `Question texts must be unique, option labels must be unique within each question` (live too) | pass |
+| 6 | An option without `description`; no `header`; `multiSelect: "yes"`; an unknown key | refused | each in Claude Code's words (`The required parameter … is missing`, `An unexpected parameter \`foo\``) | pass |
+| 7 | A 37-character header | "max 12", not checked | shown whole (live too) | pass |
+| 8 | A 5,000-character question, a 300-character label, a 2,000-character description | no limit | shown whole | pass |
+| 9 | Previews (single-select); one of 2,500 characters | shown; over 2,000 withheld | shown; the long one withheld with Claude Code's line; the chosen preview and notes come back (`selected preview:`, `notes:`) | pass |
+| 10 | Previews on a multiSelect question | not shown | not shown | pass |
+| 11 | Model-written `answers` | not shown on the card | ignored; the card asked; the owner's pick came back | pass |
+| 12 | Skip (decline) | "did not answer" | `The owner did not answer the questions.` | pass |
+| 13 | Idle auto-continue (60 s) | picks sent, "may be away" | the picks, then `… did not respond to the question card within 1 minute and may be away …` | pass (see O-AY1) |
+| 14 | A message typed while the card waits | `The user responded: …` | `The owner responded: Neither, wait for me.` | pass |
+| 15 | Bad answers from the page: option 5, one option twice, Other over 32,768, notes over 8,192, 5 answers | refused (its host limits) | each `400 bad answer`, then the real one taken | pass |
+| 16 | A key-shaped value in a question | (masked in pushes) | `[hidden]` on the card | pass |
+| 17 | Manual with an ask rule on AskUserQuestion; Plan; Auto | always the question card, never a permission card first | the card only, answered (live Mac: Manual and Plan) | pass |
+| 18 | Stop while a card waits | the turn ends | `status stopped` (live too) | pass |
+| 19 | A deny rule `AskUserQuestion` | removed | scripted: `Permission to use AskUserQuestion has been denied.`, no card; live: Grok was not offered it | pass |
+
+### request_secret (Claude Code: request_credential)
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | In a local chat | not there (cloud sessions only) | `Error: No such tool available: request_secret`; not offered, and tool_search doesn't find it (live Mac) | pass |
+| 2 | Its input rules (kept for the paused cloud chats): host with a scheme, port, IP, wildcard, capitals; no reason; a header not ending in key/token/…; 6 header parts; a prefix off the list; `suggested_type` other than bearer/basic | refused | each refused in its description's words; `xi-api-key` and `prefix: token` taken; another header defaults to no prefix, Authorization to Bearer | pass |
+| 3 | The value never shown or logged | the result never holds it | not reachable in a local chat; key-shaped values in questions, notifications and captions are blanked (`[hidden]`) | pass |
+
+### notify (Claude Code: PushNotification)
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Shown by the page | sent | `ok: shown as a desktop notification on this computer, and in the chat.` (live too) | pass |
+| 2 | The owner looking at the chat; notifications off; no page answers in 4 s | not sent, said why | `… the owner is looking at this chat now`, `… the app's notifications are turned off`, `… could not show it …` (live too) | pass |
+| 3 | 500 characters | (description: keep it short) | cut to 200 | pass |
+| 4 | Empty message | refused | `error: write the message` | pass |
+| 5 | No `status`; line breaks | sent once | one notify step, line breaks made spaces | pass |
+| 6 | A key-shaped value | masked | `Key [hidden] saved` | pass |
+| 7 | Manual | no permission card | none, shown (live Windows) | pass |
+| 8 | `status: "urgent"`; an unknown `title`; `message: 42` | InputValidationError | **sent** (`ok: shown …`) | **AY1** |
+
+### send_user_file (Claude Code: SendUserFile)
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | A relative path | sent | `sent: “a.txt” (1 KB) — shown to the owner in the chat from their own computer (nothing was uploaded).`; its full path given to the desktop app (live too) | pass |
+| 2 | `files: []`; a missing file; a folder | refused | `files must name at least one file`; `… there is no file at …`; `… is a folder, not a file` | pass |
+| 3 | `files` as a string; no `status`; `status: "urgent"`; `display: "inline"` | InputValidationError | **sent** | **AY2** |
+| 4 | `display: "render"`; a 500-character caption; a key in the caption | kept | kept; caption cut to 300; `[hidden]` | pass |
+| 5 | A unicode name with spaces, twice in one call | sent | sent once | pass |
+| 6 | A 3-page PDF, `proactive` | sent, a push | 3 pages counted; a notify "Coder sent you “doc.pdf”: the report" | pass |
+| 7 | A 30 MB file | (no limit in the docs) | sent (nothing uploaded) | pass |
+| 8 | 11 files in one call; a 12th later in the turn | (no limit in the docs) | 10 sent, then `at most 10 files in one message` | see O-AY3 |
+| 9 | `Read(secret/**)` deny rule | refused | Linux and Mac: `File is in a directory that is denied by your permission settings.` **Windows: sent** | **AY3** |
+| 10 | Outside the folder in Auto; a link inside leading outside | (auto's classifier) | sent with no card; a link's real path sent | O-AY2 |
+| 11 | Outside the folder in Manual | asked | a card "Send you …"; No → not sent | pass |
+| 12 | `~/.ssh/…` | — | refused by the password and key folders' permission | pass |
+| 13 | What the page may open (`sent-files.js`) | — | a sent picture drawn; a text file a line only; a path not sent, another chat's, a relative one, a 21 MB picture and a link swapped in later all refused | pass |
+
+**Findings (not changed; for the owner):**
+
+- **AY1 notify takes inputs Claude Code's schema refuses:** a `status` other than `proactive`, an unknown parameter (`title`),
+  and a non-string `message` (`42`, sent as "42") are all sent. Claude Code refuses each with InputValidationError. Repro: the
+  scenario `notify` (scripted). Cause: notify has no input check in `coder-inputs.mjs` (only ask_user, grep, glob and a few
+  others do). Live, Grok never sends such values.
+- **AY2 send_user_file takes inputs Claude Code's schema refuses:** `files` as one string (not a list), no `status` (required),
+  a `status` other than normal/proactive, a `display` other than render/attach (dropped quietly). Repro: `send-file`. Cause:
+  no input check for it either.
+- **AY3 Windows: a `Read(...)` deny rule doesn't stop send_user_file** (`Read(secret/**)`: `secret\s.txt` was sent); Linux
+  and Mac refuse it. Repro: `send-file-2` on the Windows button. The same family as FW2 (grep into a Read-denied folder on
+  Windows): the rule written with `/` is not matched against the Windows spelling of the path.
+
+**The owner's calls:**
+- **O-AY1 Question auto-continue:** Coder's Settings has "Question auto-continue" (Never by default, 60 s, 5 min, 10 min), as
+  Claude Code's terminal. Claude Code's desktop app ignores that setting ("the timeout doesn't apply, so a question from Claude
+  stays open"). Coder is a desktop app: keep the setting, or drop it as Claude Code's desktop app does?
+- **O-AY2 Auto: send_user_file of a file outside the working folders** sends it with no card and no safety-checker call, as
+  read does in Auto (the same question as O1 for grep and glob). Manual asks.
+- **O-AY3 Limits Claude Code doesn't document:** at most 10 files a turn for send_user_file, notify cut to 200 characters,
+  captions to 300; the page's Other and notes boxes take 2,000 characters (the runner accepts Claude Code's 32,768 and 8,192).
+  Keep as they are?
+
+Also seen, by design and not findings: in a local chat `display: "render"` on a PDF shows a line with Open, not a preview
+(only pictures are drawn, the 2026-12-17 local design); request_secret is off in local chats, as Claude Code has
+request_credential only in its cloud sessions. Not covered here: the cards as drawn on screen and a real desktop notification
+from the app (this test plays the page's part; nothing was recorded on video).
+
+**Grok used:** 105 model calls (none by the safety checker), 3.67 million input tokens (3.40 million cached) and 35,200
+output: **$2.45** by xAI's own counts (Mac $0.85, Windows $1.60). The scripted runs (Linux, Mac 50900275376, Windows
+50900279210) made no AI call.
+
+---
+
+## 10. Plans: enter_plan_mode, exit_plan_mode and plan mode (Claude Code: EnterPlanMode, ExitPlanMode, plan mode)
+
+Tool group 3 of the 2026-12-21 test program ("at its full limits and parameters"). **This pass only tested.** Whatever
+differs from Claude Code is listed under "Findings" (IDs PM…) for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21: permission-modes "Analyze before you edit with plan mode", "Review and approve a
+plan", "Plan in a sidebar", "Set plan mode as the default"; permissions "Hook approvals in plan mode"; hooks "ExitPlanMode",
+"Tools that require user interaction"; settings-reference `plansDirectory`, `showClearContextOnPlanAccept`,
+`useAutoModeDuringPlan`, `denyInsteadOfPrompting`; tools-reference; every changelog entry naming plan mode, EnterPlanMode,
+ExitPlanMode, plan files or plan approval, 1.0.33 to 2.1.354). What they must do:
+
+- **EnterPlanMode:** no input; no approval to enter (2.1.0); the session goes to plan mode. Left out under
+  `denyInsteadOfPrompting`, in `-p` runs without a permission host, and for forks (2.1.285: a fork can't exit plan mode).
+- **While planning:** reads and read-only commands run; "edits through Claude's file tools are usually blocked until you
+  approve the edit or the plan"; the plan file is the only file it may change, kept in `~/.claude/plans` (or
+  `plansDirectory`, inside the project only), named after the prompt (2.1.111). Other commands go to the auto mode
+  classifier when `useAutoModeDuringPlan` is on (default; "a `false` in `.claude/settings.json` is ignored", only user, local
+  or managed files count), else they prompt. A hook's "allow" can't approve a non-read-only call in plan mode.
+- **ExitPlanMode:** reads the plan from the file (its `plan`/`planFilePath` are injected for hooks); `allowedPrompts`
+  deprecated, accepted and ignored; out of plan mode it is refused. The approval prompt: "Yes, and use auto mode", "Yes,
+  manually approve edits", "No, keep planning" (stay in plan mode, tell Claude what to change); Ctrl+G edits the plan;
+  `showClearContextOnPlanAccept` adds a first "Yes, clear context and …" naming the mode and how much context planning
+  used; a plan over 200,000 characters withholds approval; approval switches to the chosen mode and names the session after
+  the plan (unless named). 2.0.68: an empty or missing plan gets a simple yes/no; **2.1.352: "Fixed plan mode asking you to
+  approve a blank plan when Claude hadn't saved the plan to its file"**. A PreToolUse hook's allow with `updatedInput`
+  approves without a prompt.
+- **After approval:** "## Exited Plan Mode"; a later plan mode with the file still there gets "## Re-entering Plan Mode".
+
+**Coder's code:** `coder/container/coder-plan.mjs` (the tools, their texts and checks, plan mode's notes),
+`coder-plan-file.mjs` (the plan file, `plansDirectory`, `showClearContextOnPlanAccept`, `useAutoModeDuringPlan`),
+`coder-agent.mjs` (the steps; the card), `coder-perms.mjs` (what plan mode lets run), `coder/public/coder.js` (the plan
+card's choices, Settings' two switches), `coder/desktop/voice-tools.js` (the voice's `approve_plan`). Both plan tools are
+deferred behind tool_search, as Claude Code's are; a call made without loading them still runs.
+
+**The test** (2026-12-21): `coder/test/plan-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home; each plan card answered as the page answers it (POST /answer with `auto`, `acceptEdits`,
+`no`, a note, an edited plan, `clear`; for "Yes, and use Manual" the page's own order: `/mode default` first). The plan
+tools leave no step in the chat's events, so their calls and answers are read from the conversation Coder sends.
+- **Scripted, no AI call** (`PLANAI_DRY=1`; also `npm test`: `coder/test/plan-limits-1221.test.mjs`): Linux (here, 80 checks:
+  78 pass), GitHub's real Mac (run 50900639781: 78 of 80) and Windows (run 50901735619: 69 of 80, the rest all PW1) — test
+  buttons' new suite **plan-dry**.
+- **Live, real Grok 4.7 at effort Low** (suite **plan-ai**, paid): Windows run 50901905576 (pm-enter, pm-manual, pm-keep,
+  pm-clear, pm-deny: 38 of 46; every failure a finding below or Grok leaving a call out), Mac run 50901910213 (pm-enter, pm-input, pm-checker, pm-checker-off, pm-reenter: 31 of 39). On the Mac Grok also
+  called exit_plan_mode before writing any plan, twice, and got the blank card of PM1.
+  Grok's own misses, not Coder's: it never sends the invalid parameter to enter_plan_mode (it sends `{}`), and with
+  exit_plan_mode denied it makes no call (the tool isn't offered), so those refusals are checked by the scripted runs.
+
+| # | Parameter, flow or limit | Claude Code | Coder (Linux, Mac, Windows; scripted and live) | Result |
+|---|---|---|---|---|
+| 1 | enter_plan_mode with a parameter | refused (strict empty input) | `InputValidationError: EnterPlanMode failed … An unexpected parameter \`why\` was provided` | pass |
+| 2 | enter_plan_mode `{}` from Auto; again while in plan | enters, no prompt | `Entered plan mode. You should now focus on exploring …`; the chat shows "Entered plan mode / Coder is now exploring …"; mode event plan; again: the same, no error | pass |
+| 3 | Reads and read-only commands while planning | run | `read`, `ls`, `cat` ran, no card | pass |
+| 4 | A project write or edit while planning (from Auto, Manual) | blocked until approved | a card "Cannot write to …\new.txt while in plan mode." (No: not written) | pass |
+| 5 | The plan file | outside the project, named after the prompt, free to write and edit | `~/.coder/projects/<folder>/<chat>.plans/tool-test-make-exactly-<adjective>-<noun>.md`; write and edit with no card on Linux and Mac. **Windows: "Your Permissions page says to ask before Coder uses Write/Edit."** | pass / **PW1** |
+| 6 | Another file in the plans folder | not free | "Coder wants to edit …\other-plan.md, which is outside the working folders." | pass |
+| 7 | A changing command, Plan's checker on (default) | the classifier decides | no card, one safety-checker call (`touch` judged) | pass |
+| 8 | `useAutoModeDuringPlan: false` in `~/.coder/settings.json`; in the folder's `.coder/settings.local.json`; Settings' switch off | prompts | a card "touch in '…/made.txt' needs approval …" (No: not run); no checker call | pass |
+| 9 | The same `false` in the folder's shared `.coder/settings.json` | ignored | ignored: the checker still decides | pass |
+| 10 | exit_plan_mode with the plan file | the file's text on the card | the card's plan is the file's text (also after an `edit`); approved: `The owner has approved your plan … Your plan has been saved to: … ## Approved Plan:` | pass |
+| 11 | `allowedPrompts`: not a list; tool not Bash; valid; an unknown key | refused; refused; accepted, ignored; accepted | `InputValidationError … expected as \`array\``; zod's `invalid_value … expected "Bash"`; card shown; card shown | pass |
+| 12 | A `plan` argument while the file exists | the file's text wins | the card and the approval carry the file's text | pass |
+| 13 | exit_plan_mode with no plan written | 2.1.352: no blank plan to approve | **a card with an empty plan; approving it: `The owner has approved exiting plan mode. You can now proceed.`** | **PM1** |
+| 14 | Approved "Yes, and use Auto" | auto mode, Claude starts | mode event auto (plan); the next write ran with no card; "## Exited Plan Mode" told; the chat renamed "Add a greeting" | pass |
+| 15 | Approved "Yes, and use Manual" (the page: `/mode default`, then the answer) | Manual, each edit asked | no Accept edits step; the next write asked "Do you want to make this edit to …?" | pass |
+| 16 | "No, keep planning" with no note | stays in plan mode | `The owner did not approve this plan: they chose "Keep planning" …`; a project write still blocked | pass |
+| 17 | No with a note | the note reaches Claude | `… To tell you how to proceed, the owner said:\nAdd a test step too.`; still in plan mode | pass |
+| 18 | Approved with the plan edited on the card | the edit is the plan, saved | `## Approved Plan (edited by the owner):` with the added section; the plan file holds it | pass |
+| 19 | A plan of exactly 200,000 characters; 200,001 | shown; approval withheld | shown in full; the card `withheld` (only "No, keep planning"); an approve answer is not taken: the step is refused and the turn stops, still in plan mode | pass |
+| 20 | `showClearContextOnPlanAccept: true` (`~/.coder/settings.json`) | a first "Yes, clear context and …" with the context used | the card carries `clearSetting: true` and `ctxPct`; approving with clear ends the turn with the plan for a fresh start (`planClear`) | pass |
+| 21 | exit_plan_mode out of plan mode | refused | `error: You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. …` | pass |
+| 22 | Deny rules `ExitPlanMode`, `EnterPlanMode` | the tools left out | neither offered; a call: `Permission to use ExitPlanMode has been denied.` | pass |
+| 23 | Plan mode's note with exit_plan_mode denied | (Coder's own words for a session with no plan file: give the plan in the reply; only the owner ends plan mode) | **with a plan file the note still says "Phase 5: Call exit_plan_mode … your turn should only end with … exit_plan_mode"** | **PM2** |
+| 24 | Plan mode again in the next turn, the file there | "## Re-entering Plan Mode" | told, with the same plan file; it reads back the old plan | pass |
+| 25 | The voice's `approve_plan` for a chat that is not open (`acceptEdits`, no `/mode` first) | (no voice in Claude Code) | the runner goes to Accept edits; the page's poll of the running chat then sets Manual, and the Permissions page's Write row still asks | pass (see O-PM1) |
+
+**Findings (not changed; for the owner):**
+
+- **PM1 A blank plan is offered for approval.** When Coder calls exit_plan_mode without having written its plan file, the card
+  shows an empty plan and "Yes" approves it ("The owner has approved exiting plan mode. You can now proceed."), so Coder leaves
+  plan mode and starts work with no plan. Claude Code 2.1.352 fixed exactly this ("asking you to approve a blank plan when
+  Claude hadn't saved the plan to its file"). Repro: scenario `pm-manual`, all three machines and live on Windows. Cause:
+  coder-agent.mjs keeps 2.0.68's "simplified yes/no dialog when exiting with empty or missing plan".
+- **PM2 With exit_plan_mode denied, plan mode's note still says to call it.** A deny rule (`ExitPlanMode`) leaves the tool
+  out, but in a chat with a plan file (every local chat) the note still ends "Phase 5: Call exit_plan_mode … your turn should
+  only end with ask_user or exit_plan_mode". Coder's own words for this case ("give your plan … in your reply; only the
+  owner can end plan mode") are used only when there is no plan file. Repro: `pm-deny`. Cause: `planModeNote` and
+  `planModeSparse` in coder-plan.mjs ignore `exitOffered` when `file` is set.
+- **PW1 Windows: the chat's own plan file is not free to write in plan mode.** Every write or edit of the plan file gets "Your
+  Permissions page says to ask before Coder uses Write." (Edit too), so the owner sees an extra card before each plan. On
+  Linux and Mac it is written with no card. Repro: every scenario that writes a plan on the Windows button (scripted and live).
+  Cause: `fileToolDecision` (coder-perms.mjs) and `commandAsk` (coder-agent.mjs), and the plan-file check near coder-perms.mjs
+  line 2509, accept the plan file only when its path starts with `/`; a Windows path (`D:\…`) never does.
+
+**The owner's call:**
+- **O-PM1 The voice approves a plan into the mode picked for new chats.** `approve_plan` has only `accept` and `note`; on Yes
+  the page picks Auto or Manual from the voice's New chat picker (`vmOwnPick`), not from the chat's own mode or anything the
+  person said. Let the person say "approve with Auto/Manual", use the chat's own mode, or keep it?
+- **O-PM2 Two clear-context choices.** With `showClearContextOnPlanAccept` on, Coder's card has "Yes, clear context … and use
+  Auto" and "… and use Manual"; Claude Code adds one "Yes, clear context and …" for the mode the session continues in. As
+  designed (mockup 41-two); keep?
+
+**Not covered here:** a PreToolUse/PermissionRequest hook approving the plan, `plansDirectory`, a fork's or helper's plan,
+and the 32 KB limit of a plan passed as `plan` with no plan file (a local chat always has a plan file) are covered by the unit
+tests (`plan-mode.test.mjs`, `exitplan-1208.test.mjs`, `planchecker-1216.test.mjs`); the page's card itself was read from the
+code, not driven in the desktop app.
+
+**Grok used:** 79 model calls, 2.39 million input tokens (1.97 million cached) and 31,200 output:
+**$2.02** by xAI's own counts (Windows $1.02, Mac $0.99). The scripted runs (Linux, Mac 50900639781, Windows 50901735619;
+the first Windows run 50900644708 used an earlier script) made no AI call.
+
+## 11. Scheduling: cron_create, cron_list, cron_delete, schedule_wakeup, remote_trigger and the Schedule page's tasks (Claude Code: CronCreate, CronList, CronDelete, ScheduleWakeup, RemoteTrigger, Desktop scheduled tasks)
+
+Tool group 6 of the 2026-12-21 test program: every parameter and limit. **This pass only tested.** Whatever
+differs from Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read in full 2026-12-21: scheduled-tasks, desktop-scheduled-tasks, routines, the tools reference's
+rows for CronCreate, CronDelete, CronList, RemoteTrigger and ScheduleWakeup, the Agent SDK's input and output types for them,
+env-vars `CLAUDE_CODE_DISABLE_CRON` and `CLAUDE_CODE_LOOP_KEEPALIVE`, permissions, and every changelog entry naming cron, `/loop`,
+ScheduleWakeup, RemoteTrigger or scheduled tasks). What they say:
+
+- **Session timers (CronCreate, CronList, CronDelete):** `cron` (5 fields in local time; `*`, values, steps, ranges, lists;
+  Sunday 0 or 7; no `L`, `W`, `?` or names such as `MON` or `JAN`; with both day fields set, either one matching is enough),
+  `prompt`, `recurring` (default true; false fires once and deletes itself), `durable` (asks to keep the job in
+  `.claude/scheduled_tasks.json` across restarts). 8-character ids, at most 50 a session, 1 minute at the shortest, recurring
+  jobs end after 30 days with one final run. CronCreate answers `id`, `humanSchedule`, `recurring`, `durable`, `nextFireAt`
+  (jitter included), `maxAgeMs`, and, for a new one-shot, `otherOneShots` (up to 10 other one-shots not yet fired). CronList's
+  `nextFireAt` is never before the call. Jobs fire between turns, once when Claude is idle (no catch-up). Jitter: a recurring
+  job late by up to half the gap (30 minutes at most), `*/5` 15 seconds early; a one-shot "on the hour or at 15, 30, or 45
+  minutes past can run up to 5 minutes early". Times are the machine's zone. `CLAUDE_CODE_DISABLE_CRON=1`: CronCreate and
+  `/loop` go; list and delete stay while tasks are held. Jobs fire only while the session runs; `--resume` restores unexpired
+  ones. Changelog fixes: a cron step over 59 minutes or 23 hours no longer listed with an interval it doesn't run at; no double
+  runs in the repeated hour when daylight saving ends; wake-ups no longer lost "when Claude left a field out of its request".
+- **ScheduleWakeup:** `delaySeconds` (clamped to 60-3600), `reason`, `prompt`, `noop` (required unless `stop`), `stop: true`
+  cancels the pending wake-up; answers `scheduledFor`, `clampedDelaySeconds`, `wasClamped`, `stopped`, `cancelledWakeups`. A
+  self-paced loop expires 30 days after it starts.
+- **RemoteTrigger:** cloud scheduled tasks on claude.ai (1 hour at the shortest; creating, changing or running one asks).
+  Coder is local only, so it is not a local chat's tool.
+- **Desktop scheduled tasks** (Coder's Schedule page): Hourly, Daily, Weekdays, Weekly, Manual, Custom cron (local time,
+  numbers only, "Sunday is 0, not 7"; the form refuses anything more often than hourly; Claude, from a chat, is not held to
+  that and can set one run at a future time); a fixed delay of a few minutes per task; runs only while the app is open and the
+  computer awake; on start or wake, exactly one catch-up run for the latest missed time in the last 7 days, with a
+  notification; History shows skipped runs (asleep, previous run still going, other tasks already running); Delete keeps the
+  task's `SKILL.md` folder; a chat can list, create, edit, pause and resume tasks, not delete them. No count limit is named.
+- **Permissions:** rules by tool name (`CronCreate`, `ScheduleWakeup` …); a deny rule always wins.
+
+**Coder's code:** `coder/container/coder-schedule.mjs` (the four session tools and `remote_trigger`, answered by the runner;
+what a turn changed goes back with its result), `coder/public/coder.js` "LOCAL CRONS" (the open app keeps each chat's timers and
+fires them), `coder/container/coder-schedtasks.mjs` and `coder/desktop/scheduled.js` (the Schedule page's tasks), the
+Permissions page rows in `coder-toolchoices.mjs` (Manual: CronCreate, ScheduleWakeup, create and change scheduled task Ask;
+CronList, CronDelete and list Always allow; Auto: all Always allow).
+
+**The test** (2026-12-21): `coder/test/sched-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home, the desktop app's own Schedule-page scheduler answering the task tools (not started, so nothing
+fires on its own; every task and timer made lives in the temp folder and is deleted with it); and
+`coder/test/sched-limits-1221.test.mjs` (in `npm test`) for what happens when things come due: the page's own timer code on a
+fake clock, the Schedule page's scheduler (one real run after a 2-second wait, sleep and catch-up, its limits), and daylight
+saving in a child process at `TZ=America/New_York`. Two ways:
+- **Scripted, no AI call** (`SCHEDAI_DRY=1`): every call exactly as written. Linux (here; also `npm test`) and GitHub's real Mac
+  and Windows (the test buttons' new suite **sched-dry**: runs 50901358205 Mac, 50901362436 Windows): 81 of 89 checks pass on
+  all three, the same 8 failing (the findings below). The operating system makes no difference to these tools; only time-zone
+  handling could (SL4, on Linux and Mac).
+- **Live, real Grok 4.7 at effort Low** (suite **sched-ai**, paid; checked from what the tool returned, the turn's result and
+  the disk, never Grok's words). Mac run 50902113759 (cron-params, cron-cap, wakeup, sched-manual, sched-deny: 38 of 52; xAI
+  failed ten times in a row with "Internal error during token generation" when Grok had to write the 4,500-character prompt,
+  so cron-params' last 6 calls were never made live). Windows run 50902118523 (wakeup-expired, sched-deny, sched-never,
+  cron-off, sched-tasks: 29 of 38; remote-off not started, the $1.20 cap reached). Every other failure is a finding below or
+  Grok changing a call: it never leaves out a required field (it wrote a prompt for "no prompt"), it swapped
+  `mode: "bypassPermissions"` for `auto` (the tool's own list), and it repeated some calls; with Never on the Permissions page
+  it found no such tool, which is the right outcome. The safety checker was never called.
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted and live) | Result |
+|---|---|---|---|---|
+| 1 | `*/5`, `* * * * *` (1 minute at the shortest), `0 9 * * 7`, lists, ranges and steps in every field | accepted | `Scheduled 1a2b3c4d (every 5 minutes, session-only)` and so on | pass |
+| 2 | `MON`, `JAN`, `L`, `?`, `@hourly`, 4 or 6 fields, minute 60, `10-5`, Feb 30 | refused | each refused, saying what is wrong (`cron: day of week has “MON”`, `… never matches in the next year`) | pass |
+| 3 | No prompt | refused | `prompt: give the prompt to run each time` | pass |
+| 4 | The answer's fields | id, humanSchedule, recurring, durable, nextFireAt, maxAgeMs | all six | pass |
+| 5 | `recurring: false` | fires once, deletes itself | `…, once, session-only). … It deletes itself after running.`, no maxAgeMs | pass |
+| 6 | A second one-shot | `otherOneShots` lists the first | not in the answer | **SC3** |
+| 7 | `durable: true` | kept across restarts | kept past `/clear` only; ends when the app closes (its tool text says so) | owner's call O1 |
+| 8 | `*/90 * * * *` (runs hourly at :00), `0 */30 * * *` (runs daily) | named by when they run (fixed) | "every 90 minutes", "every 30 hours at :00" | **SC2** |
+| 9 | The answer's words in a local chat | (no cost caps on session timers) | "at effort low; at most 100 scheduled runs an hour here" | **SC4** |
+| 10 | A 4,500-character prompt | (no limit named) | kept as 4,000 characters, nothing said | **SC6** |
+| 11 | `cron_list` | every job, its prompt, nextFireAt not before now; the pending wake-up | the same (the wake-up as a line of text) | pass |
+| 12 | `cron_delete` by id; the same id again; an unknown id | deleted; refused | `Cancelled job a1b2c3d4.`; `Error: no scheduled job with id …` | pass |
+| 13 | 50 at most | the 51st refused | refused ("already has 50 scheduled tasks"); after one delete one more fits; the page keeps 50 even when sent 70 | pass |
+| 14 | Recurring end | 30 days, one final run | `maxAgeMs` 2592000000; the page runs it a final time, then drops it | pass |
+| 15 | Firing (the page's code, fake clock) | between turns; busy → once when free; no catch-up | the same; every minute late by the same amount each run | pass |
+| 16 | Jitter, recurring | ≤ half the gap, ≤ 30 min; `*/5` 15 s early | every 10 min: 0-5 min late; every 30: 0-15; hourly and daily: 0-30; `*/5`: 15 s early | pass |
+| 17 | Jitter, one-shot | :00, :15, :30, :45 up to 5 min early | :00 and :30 up to 90 s early; :15 and :45 on time | **SC7** |
+| 18 | Daylight saving ends (01:00-01:59 twice) | runs once | runs once (runner, page and Schedule page) | pass |
+| 19 | Daylight saving starts (`30 2 * * *` on a day 2:30 doesn't exist) | (not documented) | the chat is told 01:30, the page fires at 03:30, the Schedule page skips the day | **SC8** |
+| 20 | `schedule_wakeup` 10 s, 0 s, 99,999 s, 1,200 s | 60, 60, 3600, 1200 | the same, `wasClamped` right | pass |
+| 21 | `noop` or `reason` left out | scheduled anyway (fixed) | refused (`noop: required unless stop is true`) | **SC5** |
+| 22 | `delaySeconds` left out | (required) | refused | pass |
+| 23 | `stop: true` with one pending; again | cancelledWakeups 1, then 0 | the same, "Pending wakeup cancelled" | pass |
+| 24 | A loop started over 30 days ago | expired | `This loop started more than 30 days ago and has expired` | pass |
+| 25 | Manual: cron_list, cron_delete, list_scheduled_tasks | no card | no card | pass |
+| 26 | Manual: cron_create, schedule_wakeup, create and update_scheduled_task | asked | a card each ("Your Permissions page says to ask before Coder uses CronCreate."); No → nothing scheduled or made | pass |
+| 27 | A typed deny rule `CronCreate` or `ScheduleWakeup` (Manual) | refused | **run with no card at all**, and still offered to Grok (live, Mac and Windows). `cron_create` as a rule: the usual card | **SC1** |
+| 28 | The Permissions page set to Never | refused | not offered; `Permission to use CronCreate has been denied` | pass |
+| 29 | Auto: cron_create, schedule_wakeup, create and update_scheduled_task | (auto mode's classifier) | no card and no safety-checker call (live) | owner's call O2 |
+| 30 | `CODER_DISABLE_CRON=1` | create and wake-up go; list and delete stay while held | the same; the turn's result says `cronOff` | pass |
+| 31 | `remote_trigger` in a local chat | (cloud only) | `No such tool available` | pass |
+| 32 | Schedule page from a chat: `*/5 * * * *` | allowed (not held to hourly) | created, its `SKILL.md` written | pass |
+| 33 | `fireAt` in local time; with `Z`; neither (Run now only); a name like `Daily Review!` | one-time; that moment; Manual; kebab-case | the same (`daily-review`) | pass |
+| 34 | A taken name, cron and fireAt together, a past time, not ISO 8601, names, `7`, 4 fields, mode bypass, an untrusted folder, a worktree outside Git, no prompt | refused | each refused in plain words, nothing made | pass |
+| 35 | Pause, resume, empty cron (Run now only), a new prompt, nothing to change, an unknown task | | each done as asked (the prompt into `SKILL.md`); resume catches nothing up | pass |
+| 36 | Schedule page: a one-time run 2 s ahead (real wait) | runs once, turns itself off | ran at the next check, once, then off | pass |
+| 37 | The form: more often than hourly; Sunday as `7` | refused | refused | pass |
+| 38 | The app closed or asleep for 3 days | one catch-up run (latest missed, within 7 days), a notification | the same; the older ones noted as skipped (the last 20) | pass |
+| 39 | Closed 8 days, a one-time task | not run | skipped, "Your computer was asleep or the app was closed" | pass |
+| 40 | A run still going; a 4th at once | skipped, saying why | "The previous run was still in progress"; "Other scheduled tasks were already running" (3 at once) | pass |
+| 41 | Delete; editing `SKILL.md` | folder stays; next run uses it | the same | pass |
+| 42 | How many tasks | (no limit named) | 250 made, no cap | pass |
+| 43 | Closing the app with timers set | the session ends; `--resume` restores unexpired ones | gone for good (kept only in the open page) | owner's call O1 |
+
+**Findings (not changed; for the owner):**
+
+- **SC1 A typed deny rule doesn't stop CronCreate or ScheduleWakeup, and in Manual it even removes their card.** With
+  `CronCreate` and `ScheduleWakeup` in the deny rules, both ran with no card (Linux, Mac and Windows; live on Mac and Windows:
+  Grok found them, loaded them and they ran). Coder's own name (`cron_create`) as a rule: the usual card. The Permissions
+  page's Never works. Repro: `sched-deny`. Likely cause: a rule written with the row's own name is taken as the Permissions
+  page's rule for that row (so its Ask goes), while the scheduling tools' calls never check deny rules themselves.
+- **SC2 A cron step over 59 minutes or 23 hours is named by its step, not by when it runs**: `*/90 * * * *` is "every 90
+  minutes" but runs hourly at :00; `0 */30 * * *` is "every 30 hours" but runs daily. Claude Code fixed this. Repro:
+  `cron-params`, SL2.
+- **SC3 No `otherOneShots` in cron_create's answer** for a new one-shot (Claude Code's SDK: "up to 10 other session-only
+  one-shot jobs that haven't fired"). Repro: `cron-params`.
+- **SC4 A local chat's cron_create and schedule_wakeup answers state the paused cloud version's caps** ("at effort low; at
+  most 100 scheduled runs an hour here"). In a local chat each run goes as the chat's own message at its own effort, and no
+  hourly count is kept (only the 50). Repro: `cron-params`.
+- **SC5 schedule_wakeup refuses a call that leaves out `noop` or `reason`**, so the loop stops; Claude Code fixed wake-ups
+  "not being scheduled when Claude left a field out of its request". Repro: `wakeup`.
+- **SC6 A scheduled prompt over 4,000 characters is cut to 4,000 without a word** (cron_create and schedule_wakeup; Claude
+  Code names no limit). Repro: `cron-params`.
+- **SC7 One-shot timing differs from Claude Code's docs**: one-shots on :00, :15, :30 or :45 can run up to 5 minutes early
+  there; Coder runs :00 and :30 up to 90 seconds early and :15 and :45 on time. Repro: SL2.
+- **SC8 A daily time that doesn't exist on the day daylight saving starts** (`30 2 * * *` on 2026-03-08 in New York): the chat
+  is told 01:30 (an hour early), the page fires it at 03:30, and a Schedule page task skips that day. Claude Code's docs don't
+  say; standard cron runs it just after the jump. Repro: SL4.
+
+**The owner's call:**
+- **O1 Closing the app ends a chat's timers for good.** Claude Code restores unexpired ones on `--resume`, and `durable: true`
+  keeps a job across restarts; Coder's `durable` only outlives `/clear`, and its tool text says so. Keep, or bring them back
+  when the app opens again?
+- **O2 Auto: cron_create, schedule_wakeup and create/update_scheduled_task run with no card and no safety-checker call**
+  (live, Mac and Windows). Each sets up future paid runs, and a Schedule page task can be made to run in Auto unattended.
+  Claude Code asks before creating, changing or running a cloud scheduled task (v2.1.317) and its auto mode hands other
+  actions to its classifier. Keep, ask, or send them to the checker?
+
+**Not tested here:** Plan mode with these tools; a timer firing inside the real desktop app with real Grok (the page's timer
+code ran on a fake clock, the Schedule page's scheduler for real with a 2-second wait); the computer really sleeping (the
+clock moved and the wake check called, as the app does on the system's resume).
+
+**Grok used:** 138 model calls (none by the safety checker), 4.19 million input tokens (3.78 million cached) and 26,250
+output: **$2.86** by xAI's own counts (Windows $1.55, Mac $1.31). The scripted runs (Linux, Mac 50901358205, Windows
+50901362436) made no AI call.
+
+## 12. The task list: task_create, task_get, task_list, task_update and todo_write (Claude Code: TaskCreate, TaskGet, TaskList, TaskUpdate and TodoWrite)
+
+Tool group 5 of the 2026-12-21 test program: every parameter and limit. **This pass only tested.** Whatever
+differs from Claude Code is listed under "Findings" (IDs TL…) for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21, whole pages: the tools reference's table rows and "Task tool availability" with its
+subagents and agent-teams part; interactive mode's "Task list"; env-vars `CLAUDE_CODE_ENABLE_TASKS`, `CLAUDE_CODE_ENABLE_TODO_TOOLS`
+and `CLAUDE_CODE_TASK_LIST_ID`; hooks `TaskCreated` and `TaskCompleted`; agent teams' "Assign and claim tasks"; sub-agents'
+tool filters; the claude-directory page's `tasks/`; the Agent SDK's "Track todos" page and its TypeScript reference's inputs and
+outputs for the five tools; and every changelog entry naming them, 1.0.x to 2.1.353). What they must do:
+
+- **Inputs:** TaskCreate `subject`, `description` (both required), `activeForm`, `metadata`; TaskGet `taskId`; TaskList none;
+  TaskUpdate `taskId` and any of `status` (`pending`, `in_progress`, `completed`, `deleted`), `subject`, `description`,
+  `activeForm`, `owner`, `addBlocks`, `addBlockedBy`, `metadata` (a key set to null removed). TodoWrite: `todos`, each with
+  `content`, `status`, `activeForm`, the whole list each call. Malformed TaskCreate inputs are repaired (2.1.169); `id` and
+  `task_id` read as `taskId`, `active_form` as `activeForm` (the SDK page); activeForm optional (2.1.69).
+- **The list:** ids from 1, never used again after a delete (2.1.21, 2.1.332); listed by id (2.1.119, 2.1.145); a task with
+  open blockers shows as blocked until they complete, and completing one unblocks the others; TaskGet doesn't list completed
+  blockers (2.1.332); a dependency on a task that doesn't exist is not reported as added (2.1.335); TaskGet of an unknown id
+  gives no task. (2.1.353's warning when a teammate claims a blocked task is for agent teams, which Coder doesn't have.)
+- **Hooks:** TaskCreated exit 2 or `decision: block` deletes the task and returns the message as the tool's error; TaskCompleted
+  exit 2 keeps it open; both get `task_id`, `task_subject`, `task_description`, and the new subject when the same update changes
+  it (2.1.334).
+- **Kept:** across compaction and restarts (a session's own list on disk); `CLAUDE_CODE_TASK_LIST_ID` shares one list between
+  sessions; `CLAUDE_CODE_ENABLE_TASKS=0` gives TodoWrite instead.
+- **Shown:** the task list in the status area, up to five tasks at a time, Ctrl+T to show or hide it, an in-progress task by its
+  activeForm.
+- **Helpers:** a subagent has the task tools when the session has them (foreground: the four Task tools, sharing the session's
+  list; 2.1.286 fixed foreground subagents missing them).
+
+**Coder's tools** (`coder/container/coder-tasks.mjs`, run by `coder-agent.mjs`): a copy of Claude Code 2.1.325's program (the
+same descriptions, input repairs, refusals, answers, hook inputs and reminder), kept per chat in
+`~/.coder/projects/<folder>/<chat>.tasks.json` (`.todos.json` for todo_write; a named list in `tasks/<name>.json`). The tools are
+on for every chat (the owner's choice of 2026-12-09) and deferred behind tool_search, as in Claude Code. The page draws the
+list above the turn while Coder works (owner-approved 2026-12-11), five at a time, with Ctrl+T and `/todos`.
+
+**The test** (2026-12-21): `coder/test/tasks-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home. The task tools show no step in the chat, so each answer is read from what Coder sends the model
+next, the page's list from the chat's checklist events, and the list from its file. Two ways:
+- **Scripted, no AI call** (`TASKSAI_DRY=1`): every call made exactly as written, several in one round where a scenario says so.
+  Linux (here; also `npm test`: `coder/test/tasks-limits-1221.test.mjs`), and GitHub's real Mac and Windows (the test buttons'
+  new suite **tasks-dry**: runs 50899121200 Mac, 50899125862 Windows). 154 checks a machine; **the same 142 pass and the same 12
+  fail on all three**: the operating system makes no difference to these tools (they only read and write one file).
+- **Live, real Grok 4.7 at effort Low** (suite **tasks-ai**, paid): Mac run 50903215688 (`basic`, `deps`, `persist`, `hooks`:
+  56 of 61 checks passed, the 5 failures exactly the scripted runs' findings TL1, TL2, TL3 and TL7; no card in Manual); Windows
+  run 50899921080 (`input`, `todo`; the $1.20 cap stopped it there): Grok loaded the four tools with tool_search, every call ran
+  and the page's checklist showed them. As with the earlier tools, Grok never sends a malformed call: it turned `title`/`content`
+  into `subject`/`description`, a list into one task, a bad status into a good one, so the input repairs and refusals are checked
+  by the scripted runs. It also stopped after 8 of the 24 input calls and answered in words.
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted, and live where it ran) | Result |
+|---|---|---|---|---|
+| 1 | task_create with subject, description, activeForm, metadata | `Task #1 created successfully: …` | the same, ids 1, 2, 3 | pass |
+| 2 | task_get | subject, status, description, blockers | `Task #1: Set up the database` / `Status: pending` / `Description: …` | pass |
+| 3 | task_list | by id, status, owner | `#1 [completed] …`, `#2 [pending] Write the REST API (helper-a)` | pass |
+| 4 | status pending → in_progress → completed; pending → completed; completed → pending | allowed | `Updated task #1 status` each | pass |
+| 5 | subject, description, activeForm, owner, metadata in one update; a metadata key set to null | changed fields named; key removed | `Updated task #2 subject, description, activeForm, owner, metadata`; on disk `{area, team}` | pass |
+| 6 | The same value again; the same status | not counted | `Updated task #2` (no field) | pass |
+| 7 | `deleted`; then task_get and task_update of it | removed; not found | `Updated task #3 deleted`; `Task not found` | pass |
+| 8 | An id never used twice | the next is 4 | `Task #4 …`; the file keeps the high mark | pass |
+| 9 | Manual and Plan mode | no card (the list is not a change to files) | no card in either | pass |
+| 10 | addBlockedBy, addBlocks (two) | linked both ways | `Updated task #2 blockedBy`; task_get `Blocks: #2, #3, #4` | pass |
+| 11 | task_list with blockers; after the blocker completes | `[blocked by #1]`; gone | the same | pass |
+| 12 | The same link again | not doubled | not doubled, no field named | pass |
+| 13 | A dependency on task 99 (none) | not reported as added (2.1.335) | **`Updated task #2 blockedBy`** | **TL1** |
+| 14 | task_get after its blocker completed | the completed blocker left out (2.1.332) | **`Blocked by: #1`** | **TL2** |
+| 15 | A task blocking itself; a cycle 1 → 4 → 1 | the docs say nothing | both accepted; #3 shows `[blocked by #3]` until it is completed | owner's call OT1 |
+| 16 | A deleted blocker | taken off the other tasks | taken off | pass |
+| 17 | Blocked tasks on the page's list | "shows as blocked in the task list" | **the page is sent only each task's text and status: nothing marks a blocked task** | **TL7** |
+| 18 | `title`+`content`; subject only; description only (95 characters); a `task` wrapper | repaired (2.1.169) | each created; the subject cut at the last space before 80 characters | pass |
+| 19 | A `tasks` list | refused with Claude Code's hint | `InputValidationError: task_create creates ONE task per call …` | pass |
+| 20 | An unknown input beside both; an activeForm that is a number | dropped, created | dropped, created | pass |
+| 21 | Empty subject and description; 5,000 and 50,000 characters; line breaks, tabs, emoji | the schema sets no minimum or maximum | created as given; the page shows 200 characters, white space as single spaces | pass |
+| 22 | `#1`, `" 2 "`, `id`, `task_id`, `active_form` | read as Claude Code reads them | read so | pass |
+| 23 | taskId a number; status `done`; an unknown input; addBlocks as text; metadata as text; task_get with no id; task_list with an input | InputValidationError | each refused in Claude Code's words, no card, no step | pass |
+| 24 | task_get `abc`, `0` | not found | `Task not found` | pass |
+| 25 | 150 creates, 50 in one round, three rounds | each its own id, listed in order | 1 to 150, no id twice; then 10 deletes and 10 completions in one round: 140 left, none back; next id 151 | pass |
+| 26 | The page's list with 141 tasks | no cap (five shown at a time) | **only the first 100 are sent to the page: the header says `3/100 done`, "+ 95 more", tasks past the 100th never show** | **TL6** |
+| 27 | A second message (no earlier messages sent); the app restarted | kept | kept; ids go on (#3) | pass |
+| 28 | `CODER_TASK_LIST_ID=team/list one` in two chats | one shared list | shared; file `tasks/team-list-one.json` | pass |
+| 29 | TaskCreated exit 2 | not created, the message as the error | `error: TaskCreated hook feedback: [command hook]: Subjects may not say BLOCKME`; list empty; next id 2 | pass |
+| 30 | TaskCompleted exit 2 | stays open, the message back | `[command hook]: Not done: tests are failing`; still pending | pass |
+| 31 | Hook inputs | `task_id`, `task_subject`, `task_description` (+ `permission_mode` for TaskCompleted) | the same | pass |
+| 32 | Completing and renaming in one update | the hook gets the new subject (2.1.334) | **the hook got the old subject, so it let the task close** | **TL3** |
+| 33 | The reminder | after 10 steps without the tools, with the list; not again for 10 | after step 10, `#1. [pending] Remind me`; the next after step 20 | pass |
+| 34 | A deny rule on `TaskCreate` | the tool removed | not offered; a call anyway: `Permission to use TaskCreate has been denied.`; task_list still works | pass |
+| 35 | A foreground helper: its tools | the four task tools | offered the four task tools, **and todo_write as well** (a second list of its own that nothing shows) | **TL5** |
+| 36 | A foreground helper: the list | the session's list, shared | the helper sees the chat's task and adds #2, **but the chat had read its list already: its next task_list doesn't show #2, its next task_create is #2 again and writes over the helper's task on disk; the page never shows it** | **TL4** |
+| 37 | todo_write (`CODER_ENABLE_TASKS=0`, or `CLAUDE_CODE_ENABLE_TASKS=0` in `~/.coder/settings.json`'s env) | TodoWrite in place of the Task tools | todo_write only; task_create `No such tool available` | pass |
+| 38 | todo_write: three items; bad status; empty content or activeForm; no activeForm; an unknown input; todos as text; extra fields in an item | replaced; refused; extra fields dropped | the same; the in-progress item shown by its activeForm | pass |
+| 39 | todo_write: all completed; 150 items; empty | kept as empty; no cap | kept as empty; **150 items: the page gets 100** (TL6); empty kept | pass / **TL6** |
+| 40 | todo_write kept between messages and restarts | kept | kept | pass |
+
+**Findings (not changed; for the owner):**
+
+- **TL1 task_update says a dependency was added when the other task doesn't exist** (`addBlockedBy: ["99"]` answers
+  `Updated task #2 blockedBy`; nothing is linked). Claude Code 2.1.335 fixed this. Repro: the scenario `deps`. Cause:
+  `updateTask` in `coder-tasks.mjs` names the field when the id is new to the task, not when a link was made.
+- **TL2 task_get still lists a blocker that is completed** (`Blocked by: #1` after #1 is done; task_list leaves it out).
+  Claude Code 2.1.332 fixed this. Repro: `deps`. Cause: `getText` prints every `blockedBy`, unlike `listTasks`.
+- **TL3 A TaskCompleted hook is given the old subject and description when the same update changes them**, so a hook that
+  checks the subject can let a task close that it should have kept open. Claude Code 2.1.334 fixed this. Repro: `hooks`.
+  Cause: `updateTask` asks the hooks before it applies the update's new fields.
+- **TL4 A helper's tasks are lost.** A foreground helper shares the chat's list file and adds its task there, but the chat read
+  its list once for that message: afterwards the chat's task_list doesn't show the helper's task, the chat's next task gets the
+  same id (#2 twice), and saving it writes over the helper's task on disk. The page never shows the helper's task. Claude Code
+  shares one list between a session and its subagents. Repro: `helper`. Cause: `coder-agent.mjs` keeps the list read at the start
+  of each run (`tasksNow`), and a helper's run has its own copy that saves to the same file.
+- **TL5 A helper is offered todo_write besides the four task tools.** Its todo_write list is its own and nothing shows it. In
+  Claude Code a session with the Task tools gives a foreground subagent the Task tools; TodoWrite is for
+  `CLAUDE_CODE_ENABLE_TASKS=0` (and a background subagent keeps TodoWrite). Repro: `helper`. Cause: helpers run with
+  `tasksOff: true` while their tool list still carries the task tools.
+- **TL6 The page's list stops at 100**: with 141 tasks the header says `3/100 done` and "+ 95 more", and tasks past the 100th
+  never show (todo_write the same). Claude Code's list has no cap; its view shows five at a time. Repro: `many`, `todo`. Cause:
+  `PAGE_ITEMS_MAX` in `coder-tasks.mjs` caps what is sent to the page. Screens: `docs/screens/tasks-1221-checklist.png` (seven
+  tasks) and `docs/screens/tasks-1221-checklist-141.png` (what 141 tasks look like).
+- **TL7 The page doesn't mark a blocked task**: the page is sent only each task's text and status, so a task waiting on another
+  looks like any pending one. Claude Code's list shows a task with open blockers as blocked. Repro: `deps`.
+
+**The owner's call:**
+- **OT1 A task that blocks itself, or two that block each other**, are accepted; such a task shows `[blocked by …]` until it is
+  completed. Claude Code's docs say nothing about either. Keep (as now), or refuse them?
+
+**Grok used:** 104 model calls (none by the safety checker), 3.50 million input tokens (3.15 million cached) and 29,600 output:
+**$2.44** by xAI's own counts (Mac $1.23, Windows $1.20). An earlier Mac press (50899916522) was cancelled while waiting for a
+machine and made no call. The scripted runs (Linux, Mac 50899121200, Windows 50899125862) made no AI call.
