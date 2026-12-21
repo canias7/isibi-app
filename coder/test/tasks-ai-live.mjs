@@ -1,5 +1,5 @@
-// THE TASK LIST'S TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the owner asked for task_create, task_get, task_list,
-// task_update and todo_write to be tested "at their full limit and parameters"). Testing only: what differs from Claude Code is
+// THE TASK LIST'S TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; tool group 5 of the test program: task_create, task_get,
+// task_list, task_update and todo_write at every parameter and limit). Testing only: what differs from Claude Code is
 // recorded as a finding (docs/tool-by-tool.md, the task list's section), not fixed here.
 //
 // Coder's real local runner (container/coder-local.mjs makeLocalRunner, the code the desktop app's Local mode starts) and its

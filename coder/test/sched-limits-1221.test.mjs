@@ -1,5 +1,5 @@
-// THE SCHEDULING TOOLS AT THEIR FULL PARAMETERS AND LIMITS, NO AI CALL (2026-12-21; the owner: test each tool group "at its
-// full limits and parameters"). Testing only: the checks that fail today are the findings in docs/tool-by-tool.md (the
+// THE SCHEDULING TOOLS AT THEIR FULL PARAMETERS AND LIMITS, NO AI CALL (2026-12-21; the tool-by-tool program, group 6:
+// every parameter and limit). Testing only: the checks that fail today are the findings in docs/tool-by-tool.md (the
 // scheduling section, IDs SC…), left for the owner to decide; they are listed in KNOWN so a change to any of them shows.
 //   SL1 test/sched-ai-live.mjs with its scripted model (SCHEDAI_DRY=1): Coder's real local runner answering cron_create,
 //       cron_list, cron_delete, schedule_wakeup, remote_trigger and list/create/update_scheduled_task, every call as written.

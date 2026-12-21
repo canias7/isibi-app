@@ -28,6 +28,146 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   problems as known failures before). Real Mac and Windows (free "web-dry" suite): RUNS_PLACEHOLDER. No paid run.
   Details: `docs/tool-by-tool.md`, section 8, "The fixes".
 
+## 2026-12-21: Pages (artifact, page comments, page data) tested at every setting and limit
+
+- **How:** Coder's real runner in temp folders, talking to the Worker's own code for local chats on storage of its own, so
+  only test pages were made and nothing on gofarther.dev or any account was touched. Every setting of publishing (file
+  types, encodings, sizes, titles, icons, labels, updates, conflicts with another chat, one-step edits, extra files,
+  preflight.js, capabilities, public links, pins), listing, reading, deleting, comments (reply, resolve, duplicates, the
+  hourly cap, public pages) and page data (every action, version pins, levels, private rows, the 1,000-document and 1 MB
+  limits), in Manual, Plan and Auto, with allow and deny rules. Once with a scripted model on Linux, a real Mac and a real
+  Windows machine (free), then with real Grok on the Mac and Windows buttons (new suites "pages-ai" and "pages-dry").
+  Nothing in Coder was changed: this was testing only.
+- **Result:** most of it matches Claude Code (180 of 198 checks on each machine, the same 18 failing everywhere). What
+  doesn't, left for you to decide (details in `docs/tool-by-tool.md`, section 14):
+  1. Pages over 16 MB are refused; Claude Code now takes up to 32 MB.
+  2. An unknown setting on a publish is ignored instead of refused.
+  3. A page database with access rules is refused, though Coder's own instructions give that example.
+  4. The page list has no search by title.
+  5. The page list doesn't say when each page was last opened.
+  6. A setting a call doesn't use (a label on a list, a limit on a read) fails the call instead of being ignored.
+  7. In Manual, some calls show two cards in a row for one action, and one card says "ArtifactData" instead of "Page data".
+  8. In Manual and Plan, even reading your own pages or their data asks; in Plan every publish asks, not just the first.
+  9. Typed rules that block "ArtifactData" or "ArtifactComments" do nothing (the Permissions page's Deny does work).
+  10. In Auto, only the first change to a public page is checked; later changes go through unchecked.
+  11. Coder can't answer a comment on a public page from a desktop chat: it is refused every time, with no card.
+- **Your call:** should Pages and Page data ask before every action in Manual (reads included), or only before publishing,
+  writing and deleting? And should the Pages list show each page's icon and description?
+- **Grok cost:** $3.45, a little over the $3 aimed for (Mac run 50903325588 $1.89, Windows run 50903329604 $1.55).
+
+## 2026-12-21: the "Other chats" tools tested at every setting and limit (read_chat, stop_chat, rename_peer_chat, open_in_split_view)
+
+- **How:** the desktop app's own code for open chats, each chat a real Coder runner in its own folder, reaching the others the
+  way they do in the app; the page's part (the chat list, split view's answers) played by the test. Every way of naming a
+  chat, long histories (30 turns), 205 chats, a busy chat stopped mid-command, titles of 0 to 81 characters, emoji, line
+  breaks, private and archived chats, Manual, Auto and Plan, the Permissions page's Never and typed deny rules, helpers, split
+  view's narrow window and missing page. Once with a scripted model on Linux, a real Mac and a real Windows machine (free; new
+  suites "chats-dry" and "chats-ai" on the test buttons), then with real Grok on the Mac and Windows buttons. Nothing in Coder
+  was changed: this was testing only.
+- **Result:** most of it matches Claude Code (90 of 107 checks on each machine; real Grok got the same results). What doesn't,
+  left for you to decide (details in `docs/tool-by-tool.md`, section 13):
+  1. A private chat can be listed and read by your other chats (its conversation shows). The page's chat list doesn't leave
+     private chats out.
+  2. An archived chat that is still running can be listed and read (Claude Code skips archived ones).
+  3. A chat whose name is over 80 characters can't be found by its name (its ref still works).
+  4. When a running chat and a closed chat share a name, the running one is picked without asking which.
+  5. A typed deny rule naming one of these four tools doesn't stop it, and in Manual it even removes the card. The
+     Permissions page's Never works. (The same problem as the scheduling tools' SC1.)
+  6. Interrupt hooks never run in a local chat: not when another chat stops it, and not for your own Stop either.
+  7. A new name's 80-character limit counts an emoji as two.
+- **Your call:** in Auto the four run with no card and no safety check (stopping another chat's work included); in Plan,
+  rename and stop ask a card and then run; unknown settings are ignored (grep refuses them); split view from Auto to a chat
+  in Bypass gets no card (Claude Code shows one).
+- **Grok cost:** $2.45 (Mac run 50903345232, Windows run 50903348977). Free scripted runs: Mac 50902384546, Windows
+  50902388614.
+
+## 2026-12-21: the task list's tools tested at every setting and limit (task_create, task_get, task_list, task_update, todo_write)
+
+- **How:** Coder's real runner in temp folders, every setting of each tool and its limits: every field and status, blockers,
+  wrong and odd inputs, 150 tasks made in parallel, the list kept across messages, a restart and a shared named list, the two
+  task hooks, the reminder, a helper, Plan mode and a blocking rule, and the old todo_write list. Once with a scripted model on
+  Linux, a real Mac and a real Windows machine (free), then with real Grok on the buttons (new suites "tasks-ai" and
+  "tasks-dry"). Nothing in Coder was changed: this was testing only. The operating system makes no difference here.
+- **Result:** 142 of 154 checks match Claude Code on every machine. What doesn't, left for you to decide (details in
+  `docs/tool-by-tool.md`, section 12):
+  1. Linking a task to one that doesn't exist says it was linked.
+  2. Looking at one task still lists a blocker that is already done.
+  3. A "task completed" hook sees the old title when the same step renames the task, so it can let it close.
+  4. A helper's tasks get lost: the chat doesn't see them, reuses their number and writes over them.
+  5. A helper also gets the old todo list tool, a second list nobody sees.
+  6. The list on the page stops at 100 tasks (it says "3/100 done" when there are 141).
+  7. The list on the page doesn't show which tasks are waiting on another.
+- **Your call:** a task that blocks itself, or two that block each other, are accepted. Keep, or refuse them?
+- **Screens:** `docs/screens/tasks-1221-checklist.png`, `docs/screens/tasks-1221-checklist-141.png`.
+- **Grok cost:** $2.44 (Mac run 50903215688, Windows run 50899921080). On the Mac, real Grok gave the same
+  results as the scripted runs.
+
+## 2026-12-21: The scheduling tools tested at every setting and limit (the tool-by-tool program: every parameter and limit)
+
+- **What:** a chat's own timers (cron_create, cron_list, cron_delete), the self-paced loop's wake-up (schedule_wakeup), the
+  cloud one (remote_trigger), and a chat making, listing and changing your Schedule page's tasks. Every cron form and wrong
+  one, one-time and repeating, the 50 cap, the 1-minute and 1-hour limits, the 60-3600 second wake-up limit, the 30-day end,
+  time zones and daylight saving, Manual and Auto, deny rules, the off switch, and what happens when the app is closed or the
+  computer sleeps (one catch-up run, at most 3 runs at once, a run still going). Nothing in Coder was changed: testing only.
+- **How:** Coder's real runner in temp folders (every task made was deleted with them). With a scripted model on Linux, a
+  real Mac and a real Windows machine (free; new button suite "sched-dry"), then with real Grok on the Mac and Windows buttons
+  (suite "sched-ai"). Plus checks of the timers firing, on a fake clock, and one Schedule page run after a real 2-second wait.
+- **Result:** 81 of 89 checks match Claude Code on all three machines. What doesn't, for you to decide (details in
+  `docs/tool-by-tool.md`, the Scheduling section):
+  1. **A deny rule typed as `CronCreate` or `ScheduleWakeup` doesn't block them, and in Manual it even skips the card:**
+     they just run. Setting them to Never on the Permissions page does work.
+  2. `*/90 * * * *` is called "every 90 minutes" but really runs once an hour.
+  3. When a second one-time timer is made, the answer doesn't list the other ones (Claude Code's does).
+  4. In a local chat, the timer's answer still mentions the old cloud limits ("effort low, 100 runs an hour").
+  5. A wake-up call missing a small field is refused, so the loop stops (Claude Code fixed this).
+  6. A timer's instructions over 4,000 characters are cut short without saying so.
+  7. One-time timers on :15 and :45 never start early, and :00/:30 only 90 seconds early (Claude Code: up to 5 minutes for
+     all four).
+  8. On the day clocks go forward, a 2:30 daily timer is announced for 1:30, fires at 3:30, and a Schedule page task skips
+     the day.
+- **Your call:** (1) closing the app ends a chat's timers for good, where Claude Code brings them back when you resume:
+  keep or restore? (2) In Auto, making timers and Schedule page tasks needs no card and no safety check, though each one
+  costs Grok runs later: keep, ask, or check?
+- **Grok cost:** $2.86 (Mac run 50902113759, Windows run 50902118523; the free runs were 50901358205 and 50901362436).
+
+## 2026-12-21: plan mode and its two tools tested at every setting and limit (group 3, "Plans")
+
+- **How:** Coder's real runner in temp folders: entering plan mode, what it lets run and what it blocks, the plan file, every
+  way to answer the plan card (Auto, Manual, keep planning with and without a note, the plan edited on the card, clear
+  context), a plan of 200,000 and 200,001 characters, Plan's safety-checker setting in each place it can be set, deny rules,
+  a second plan in the next turn, and the voice's approve path. Once with a scripted model on Linux, a real Mac and a real
+  Windows machine (free), then with real Grok on the Mac and Windows buttons (new suites "plan-ai" and "plan-dry"). Nothing in
+  Coder was changed: this was testing only.
+- **Result:** almost everything matches Claude Code (78 of 80 checks on Linux and Mac). What doesn't, left for you to decide
+  (details in `docs/tool-by-tool.md`, section 10):
+  1. If Coder asks to leave plan mode before writing any plan, the card shows an empty plan and Yes lets it start work with no
+     plan. Claude Code stopped doing that (version 2.1.352). Grok did this twice on the Mac.
+  2. With a rule that blocks exit_plan_mode, plan mode's instructions still tell Coder to call it.
+  3. Windows: writing the plan file asks you first ("Your Permissions page says to ask before Coder uses Write"), on every plan.
+     On Mac it doesn't.
+- **Your call:** the voice approves a plan into the mode picked for new chats (Auto or Manual), not one you say. Keep, or let
+  you say which? And the card's two "clear context" choices (Auto and Manual) where Claude Code has one: keep?
+- **Grok cost:** $2.02 (Windows run 50901905576, Mac run 50901910213).
+
+## 2026-12-21: the "Asking you" tools tested at every setting and limit (questions, keys, notifications, sending files)
+
+- **How:** Coder's real runner in temp folders, every setting and limit of ask_user (1 to 4 questions, 2 to 4 choices, long
+  text, previews, multi-pick, Other, notes, skip, auto-continue, Stop, bad answers), notify (shown, you looking, notifications
+  off, no app), send_user_file (missing files, folders, 30 MB, PDFs, links, outside the folder, Manual and Auto, 10 a turn) and
+  request_secret. The test plays the page's part, so no real notification went to anyone. Once with a scripted model on Linux,
+  a real Mac and a real Windows machine (free), then with real Grok on the Mac and Windows buttons (new suites "askyou-ai" and
+  "askyou-dry"). Nothing in Coder was changed: testing only.
+- **Result:** questions, notifications and file sending work as in Claude Code (76 of 83 checks on Linux and Mac, 75 on
+  Windows). What doesn't, for you to decide (details in `docs/tool-by-tool.md`, section 9):
+  1. notify accepts settings Claude Code would refuse (an unknown status, an extra field, a number as the message).
+  2. send_user_file accepts settings Claude Code would refuse (one file name instead of a list, no status, unknown values).
+  3. Windows: a rule blocking reads of a folder doesn't stop Coder from sending you a file from it.
+- **Your calls:** (a) Coder has "Question auto-continue" in Settings; Claude Code's desktop app ignores that setting and keeps
+  questions open. Keep or drop? (b) In Auto, sending you a file from outside the project folder needs no card (Manual asks),
+  same question as for Grep and Glob. (c) Coder's own limits Claude Code doesn't list: 10 files a turn, notifications cut to
+  200 characters, the Other and notes boxes 2,000 characters. Keep?
+- **Grok cost:** $2.45 (Mac run 50901066142, Windows run 50901070377).
+
 ## 2026-12-21: web_search and web_fetch tested at every setting and limit (you asked to test the Web tools at their full limit and parameters)
 
 - **How:** Coder's real runner in temp folders. The web was played by the test itself: a local stand-in site and gate that

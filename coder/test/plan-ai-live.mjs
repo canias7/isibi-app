@@ -94,6 +94,8 @@ const realSend = DRY ? null : async (req) => {
 };
 /** The scripted model: each call's args may be a function of what it knows (the plan file named in plan mode's note). */
 let dryQueue = [];
+/** Cards for the chat's own plan file (plan mode should leave it free), answered Yes by the script. */
+let planFileCards = 0;
 const planFileNamed = () => { for (let i = reqs.length - 1; i >= 0; i--) { const m = /(?:create your plan at|A plan file already exists at) (.+?)(?: using the write tool\.|\. You can read it)/.exec(reqs[i].msgs); if (m) return m[1]; } return ""; };
 const drySend = async (req) => {
   const say = (content) => ({ message: { role: "assistant", content }, usage: { in: 1, out: 1 } });
@@ -147,6 +149,12 @@ async function live(s, c, calls, { runner = null, project = "", messages = [], t
     if (pid && !answered.has(pid)) {
       answered.add(pid);
       const card = [...((st && st.events) || [])].reverse().find((e) => e.type === "permission" && e.pid === pid) || {};
+      // (A card for writing the chat's own plan file, which plan mode leaves free: answered Yes and counted, so the rest of the
+      // scenario still runs; its check, "written with no card", records the card.)
+      const pf = planFileNamed(), cp = String(card.path || "");
+      const base = (x) => String(x).replace(/^.*[\\/]/, "").toLowerCase();
+      const onPlanFile = (card.tool === "write" || card.tool === "edit") && !!pf && !!cp && base(cp) === base(pf);
+      if (onPlanFile) { planFileCards++; await r.call("POST", "/answer", { project, pid, choice: "yes" }); await sleep(150); continue; }
       let a = answers.length ? answers.shift() : { choice: "no", comment: "No to this one. Go on with the next item." };
       if (typeof a === "function") a = a(card) || { choice: "no" };
       if (a.modeFirst) await r.call("POST", "/mode", { project, mode: a.modeFirst });
@@ -453,7 +461,7 @@ for (const s of LIST) {
   if (!DRY && usd() >= MAX_USD) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
   log("\n═════ " + s.id + ": " + s.what + " ═════");
   const before = { ...usage };
-  usage.checker = 0; reqs = []; resps = [];
+  usage.checker = 0; reqs = []; resps = []; planFileCards = 0;
   let o = null, checks = [], error = "";
   try {
     const c = computer();
@@ -484,6 +492,7 @@ for (const s of LIST) {
       for (const [k, [tool, , name, expect]] of calls2.entries()) { let pass = false, detail = ""; try { [pass, detail] = expect(m2[k], c, o2); } catch (e) { detail = "not tried"; } checks.push([tool + ": " + name, pass, detail]); }
     }
     if (s.after) for (const r of s.after(o, c)) checks.push(r);
+    checks.push(check("no card for writing the chat's own plan file", planFileCards === 0, planFileCards ? planFileCards + " card(s), answered Yes by the script" : ""));
   } catch (e) { error = String((e && e.stack) || e).slice(0, 600); log("ERROR " + error); }
   const spent = { calls: usage.calls - before.calls, input: usage.input - before.input, cached: usage.cached - before.cached, output: usage.output - before.output, usd: (usage.ticks - before.ticks) / 1e10, checker: usage.checker };
   for (const [name, pass, detail] of checks) log("  " + (pass ? "PASS" : "FAIL") + "  " + name + (detail ? "  — " + String(detail).replace(/\s+/g, " ").slice(0, 220) : ""));
