@@ -677,9 +677,10 @@ test("CD397 the PowerShell tool (Claude Code's, opt-in on Linux: CODER_USE_POWER
   assert.equal(t.checks.length, 1, "read-only: checked too, as Claude Code's cloud review holds it (the owner, 2026-11-13)");
   t = await job([say("", [call("powershell", { command: "Get-ChildItem", description: "List" }, "p1")]), say("ok")], { extra: on, checker: true, rules: { allow: ["PowerShell(Get-ChildItem)"], ask: [], deny: [] } });
   assert.equal(t.checks.length, 0, "approved in full by the owner's allow rule: no check");
-  // Start-Sleep blocked in the foreground.
-  t = await job([say("", [call("powershell", { command: "Start-Sleep 30", description: "Wait" }, "p1")]), say("ok")], { extra: on });
-  assert.match(t.told("p1"), /^Blocked: standalone Start-Sleep 30\. To wait for a condition, use monitor with an until-loop \(e\.g\. `until <check>; do sleep 2; done` \u2014 monitor runs bash\)\./);
+  // Start-Sleep: blocked in the foreground until 2026-12-20; now it runs (Claude Code 2.1.349). The old words, kept:
+  const A = await import("../container/coder-agent.mjs");
+  assert.equal(A.sleepBlockFor("Start-Sleep 30", true), "");
+  assert.match(A.oldSleepBlock("Start-Sleep 30", true), /^Blocked: standalone Start-Sleep 30\. To wait for a condition, use monitor with an until-loop \(e\.g\. `until <check>; do sleep 2; done` \u2014 monitor runs bash\)\./);
   // Hooks see it as PowerShell.
   t = await job([say("", [call("powershell", { command: "Get-ChildItem", description: "List" }, "p1")]), say("ok")], { extra: on, hooks: { PreToolUse: [{ matcher: "PowerShell", hooks: [{ type: "command", command: "check.sh" }] }] } });
   assert.deepEqual([t.hookCalls[0].input.tool_name, t.hookCalls[0].input.tool_input.command], ["PowerShell", "Get-ChildItem"]);

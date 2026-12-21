@@ -169,9 +169,11 @@ test("CD274 bash in the agent: Claude Code's inputs (description shown in place 
   // grep's exit 1: no failure, no "Exit code" line, and not marked failed for the owner.
   assert.equal(reply("a2"), "(Bash completed with no output)");
   assert.equal(result("a2").ok, true);
-  assert.equal(reply("b1").startsWith("Blocked: standalone sleep 30."), true);
+  // (A long sleep runs since 2026-12-20, Claude Code 2.1.349: no "Blocked: standalone sleep 30." any more.)
+  assert.equal(/Blocked/.test(reply("b1")), false, reply("b1"));
+  assert.ok(execs.some((x) => x.command === "sleep 30" && x.longSleep === true && x.sleepFirst === false), "it ran, marked as a long sleep (it moves when a message comes), never stopped at its timeout");
   assert.equal(reply("b2"), RM_REFUSED + "Dangerous rm operation detected in `rm -rf \"$DIR\"/*`. The target '\"$DIR\"/*' is a shell variable expansion: when $DIR is unset or empty it becomes `/`, `/*` or a top-level path. This requires explicit approval and cannot be auto-allowed by permission rules.\n\nThis check does not fire on a target that cannot expand to the filesystem root: rewrite it as `\"${DIR:?}\"/*`, which makes the shell stop with an error instead of running rm when $DIR is unset or empty, or use a literal absolute path.");
-  assert.ok(!execs.some((x) => /sleep 30|rm -rf/.test(x.command)), "neither ran");
+  assert.ok(!execs.some((x) => /rm -rf/.test(x.command)), "the rm did not run");
   // Background: Claude Code's words, started and moved; the same moved command again is not started.
   assert.equal(reply("c1"), "Command running in background with ID: job1. Output is being written to: /out/bg-1.log. You will be notified when it completes. To check interim output, use read on that file path.");
   assert.equal(reply("c2"), "building\nCommand did not complete within its 2s timeout and was moved to the background (ID: job2). Output is being written to: /out/bg-2.log. You will be notified when it completes. If it is still running after 30m in the background, it will be stopped and you will be notified. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with stop_job. You did not ask for this command to run in the background: it was moved there only because it was still running at its timeout. It may be hung (waiting for input it will never get, or stuck), or it may just need more time; look at its output file to tell which, and stop it with stop_job if it is stuck. To check interim output, use read on that file path.");

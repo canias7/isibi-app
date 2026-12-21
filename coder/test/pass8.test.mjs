@@ -652,8 +652,9 @@ test("CD417 hooks meeting commands, as Claude Code's hooks reference gives them:
   const both = { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "pre.sh" }] }], PostToolUseFailure: [{ matcher: "Bash", hooks: [{ type: "command", command: "fail.sh" }] }], PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "post.sh" }] }] };
   t = await loop([say("", [call("bash", { command: "git push" }, "b1")]), say("ok")], both, { rules: { allow: [], ask: [], deny: ["Bash(git push *)"] } });
   assert.deepEqual(t.hookCalls.map((h) => h.input.hook_event_name), ["PreToolUse"], "a denial fires PreToolUse only");
-  t = await loop([say("", [call("bash", { command: "sleep 40" }, "b1")]), say("ok")], both);
-  assert.deepEqual([t.hookCalls.length, /^Blocked: standalone sleep 40/.test(t.told("b1"))], [0, true], "rejected before hooks run");
+  // (A long sleep was the example here until 2026-12-20; it runs now, Claude Code 2.1.349. An empty command instead.)
+  t = await loop([say("", [call("bash", { command: "  " }, "b1")]), say("ok")], both);
+  assert.deepEqual([t.hookCalls.length, /empty/.test(t.told("b1"))], [0, true], "rejected before hooks run: " + t.told("b1"));
   t = await loop([say("", [call("bash", { command: "printf 'a\u0007b'" }, "b1")]), say("ok")], both);
   assert.deepEqual([t.hookCalls.length, t.told("b1")], [0, "error: InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"command\"\n    ],\n    \"message\": \"command contains control characters that would be hidden in the approval dialog\"\n  }\n]"]);
   // A BASH MATCHER ON A MONITOR'S COMMAND: a Bash call; its allow and updatedInput no effect; never for a WebSocket watch, nor

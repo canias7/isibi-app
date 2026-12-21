@@ -26,10 +26,10 @@ const server = readFileSync(new URL("../container/server.mjs", import.meta.url),
 const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
 const agentSrc = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
 
-test("LF1 a background helper's blocked sleep stays in its transcript, not the main chat; its notification still comes", async () => {
+test("LF1 a background helper's refused command stays in its transcript, not the main chat; its notification still comes", async () => {
   let subN = 0, mainN = 0;
   const send = async (req) => {
-    if (isSub(req)) { subN++; return subN === 1 ? say("", [call("bash", { command: "sleep 60" }, "s1")]) : say(""); }
+    if (isSub(req)) { subN++; return subN === 1 ? say("", [call("bash", { command: "dd if=x of=/dev/sda" }, "s1")]) : say(""); }
     mainN++;
     return mainN === 1 ? say("", [call("agent", { subagent_type: "general-purpose", description: "Wait a minute", prompt: "Run sleep 60, then say done." }, "a1")]) : say("Started a helper.");
   };
@@ -41,22 +41,22 @@ test("LF1 a background helper's blocked sleep stays in its transcript, not the m
   const rows = S.helpersAdd("p-lf1", handed, Date.now, events);
   await handed[0].b.promise;
   await new Promise((ok) => setTimeout(ok, 5));
-  // Not in the main chat: no step of the helper's ("<its id>-…"), nor its "Blocked: standalone sleep 60".
+  // Not in the main chat: no step of the helper's ("<its id>-…"), nor its refusal. (A refused command; until 2026-12-20 a long sleep, which now runs: Claude Code 2.1.349.)
   assert.match(handed[0].id, /^a[0-9a-f]{16}$/);
   assert.ok(handed[0].b.entry.steps.every((e) => e.id.startsWith(handed[0].id + "-")), "its steps carry its id");
   assert.equal(events.filter((e) => typeof e.id === "string" && e.id.startsWith(handed[0].id + "-")).length, 0, "no helper step in the chat");
-  assert.ok(!JSON.stringify(events).includes("standalone sleep 60"));
+  assert.ok(!JSON.stringify(events).includes("writes straight to a device"));
   // In its transcript.
   const tr = S.helperTranscript(rows[0]);
   assert.ok(tr.count >= 1);
-  assert.match(tr.steps[0].arg, /sleep 60/);
-  assert.ok(handed[0].b.entry.steps.some((e) => e.type === "result" && /standalone sleep 60/.test(String(e.output))));
+  assert.match(tr.steps[0].arg, /dd if=x/);
+  assert.ok(handed[0].b.entry.steps.some((e) => e.type === "result" && /writes straight to a device/.test(String(e.output))));
   // Its notification, though it wrote no final answer: what happened and its last step's result.
   const news = S.takeHelperNews("p-lf1");
   assert.equal(news.length, 1);
   assert.ok(news[0].text.includes("<task-id>" + handed[0].id + "</task-id>"));
   assert.match(news[0].text, /ended without a final answer/);
-  assert.match(news[0].text, /standalone sleep 60/);
+  assert.match(news[0].text, /writes straight to a device/);
   assert.ok(!news[0].text.includes("(no report)"));
 });
 

@@ -83,7 +83,9 @@ test("DP5 (row 434) a foreground `sleep N` alone under 25 seconds runs, as in Cl
   for (const c of ["sleep 20", "sleep 2", "sleep 1", "sleep 1.5", "sleep 5 && npm test", "echo a; sleep 9"]) assert.equal(B.sleepBlocked(c), "", c);
   assert.match(B.sleepBlocked("sleep 30"), /^Blocked: standalone sleep 30\./);
   assert.equal(A.sleepBlockFor("sleep 20"), "");
-  assert.match(A.sleepBlockFor("sleep 30"), /run_in_background/);
+  // (And the long one runs too since 2026-12-20, Claude Code 2.1.349; the old words are kept in oldSleepBlock.)
+  assert.equal(A.sleepBlockFor("sleep 30"), "");
+  assert.match(A.oldSleepBlock("sleep 30"), /run_in_background/);
 });
 
 test("DP6 (row 376) WebFetch: a redirect to another host comes back with its URL; a same-host one is followed", async () => {

@@ -220,7 +220,7 @@ test("CD480 a command moved to the background at its timeout shows what it print
   const big = Buffer.from("first line\n" + "a".repeat(2500) + "\nlast line\n");
   assert.equal(C.movedSoFar(big.subarray(-4096), big.length, "/srv/bg-1.log"), "[… earlier output omitted; full output: /srv/bg-1.log]\nlast line");
   assert.equal(B.sleepBlocked("sleep 30"), "Blocked: standalone sleep 30. To wait for a condition, use monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.");
-  assert.match(A.sleepBlockFor("Start-Sleep 30", true), /use monitor with an until-loop \(e\.g\. `until <check>; do sleep 2; done` — monitor runs bash\)/);
+  assert.match(A.oldSleepBlock("Start-Sleep 30", true), /use monitor with an until-loop \(e\.g\. `until <check>; do sleep 2; done` — monitor runs bash\)/);
 });
 
 test("CD481 monitors in Claude Code's words: \"Monitor started (task …, expires in 5m …)\", and how one ended (\"stream ended\", \"ended without producing output (exit 0)\", \"script failed (exit 4)\", \"stopped\"); a deadline past an hour is refused (\"timeout_ms must be ≤ 3600000\"), one past 30 minutes cut to 30", async () => {

@@ -231,14 +231,15 @@ test("HR6 in Coder's loop: a PreToolUse hook's new input refused before the call
   const pre = (u, extra = {}) => hookOut({ hookSpecificOutput: { hookEventName: "PreToolUse", ...extra, updatedInput: u } });
   let t = await loop([say("", [call("grep", { pattern: "TODO" }, "g1"), call("grep", { pattern: "x" }, "g2"), call("bash", { command: "ls" }, "b1")]), say("done")], { PreToolUse: [{ matcher: "Grep|Bash", hooks: [{ type: "command", command: "pre.sh" }] }] }, {
     tools: { grep: (a) => "searched " + JSON.stringify(a) },
-    hookRun: (input) => input.tool_name === "Bash" ? pre({ command: "sleep 30" }) : input.tool_input.pattern === "TODO" ? pre({ pattern: "TODO", output_mode: "lines" }) : pre({ pattern: "y", sneaky: true }),
+    hookRun: (input) => input.tool_name === "Bash" ? pre({ command: "dd if=x of=/dev/sda" }) : input.tool_input.pattern === "TODO" ? pre({ pattern: "TODO", output_mode: "lines" }) : pre({ pattern: "y", sneaky: true }),
   });
   assert.match(t.answer("g1"), /^PreToolUse hook for Grep returned updatedInput that failed schema validation: \[\n/);
   assert.ok(t.answer("g1").endsWith("\n" + TAIL));
   assert.equal(t.events.find((e) => e.type === "result" && e.id === "g1").hookBlocked, true);
   assert.equal(t.answer("g2"), 'searched {"pattern":"y"}', "the unknown key dropped, the call run with the rest");
-  assert.equal(t.answer("b1"), "PreToolUse hook for Bash returned updatedInput that the tool refused: " + A.sleepBlockFor("sleep 30") + "\n" + TAIL);
-  assert.deepEqual(t.ran.filter((c) => /sleep|ls/.test(c)), [], "neither command ran");
+  // (A write straight to a device: a long sleep was the example until 2026-12-20, when it began to run, Claude Code 2.1.349.)
+  assert.equal(t.answer("b1"), "PreToolUse hook for Bash returned updatedInput that the tool refused: " + (await import("../container/coder-checks.mjs")).commandProblem("dd if=x of=/dev/sda") + "\n" + TAIL);
+  assert.deepEqual(t.ran.filter((c) => /dd if|ls/.test(c)), [], "neither command ran");
   // "defer": its updatedInput ignored, as Claude Code ignores it.
   t = await loop([say("", [call("grep", { pattern: "TODO" }, "g3")]), say("done")], { PreToolUse: [{ matcher: "Grep", hooks: [{ type: "command", command: "pre.sh" }] }] }, {
     tools: { grep: (a) => "searched " + a.pattern }, hookRun: () => pre({ pattern: "other" }, { permissionDecision: "defer" }),

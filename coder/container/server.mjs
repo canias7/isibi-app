@@ -8121,7 +8121,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         },
         // (How a chat with no bash runs a PowerShell tool: coder-agent.mjs asks before it words the tool.)
         shellsNow: () => ({ direct: !!t.direct, plan: t.plan || null, ps: t.psExe || null }),
-        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
+        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, longSleep = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
           if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) { workRoots.push(rp); rootsToLm(); } }
           // NOT WITHOUT THE ADMIN SANDBOX (fix 7): a command, the AI's or the owner's `!`, is not started; Coder's own helpers
@@ -8189,7 +8189,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // auto mode check's denial, every one still running (t.movers, moveRunning: round 6).
           // (`mover`, from coder-agent.mjs subExec: a helper's own list, so a message sent to it moves this command, deliverMidRun.)
           let moverNow = null;
-          const onMove = (fn) => { t.movable = fn; moverNow = fn; (t.movers || (t.movers = new Set())).add(fn); if (typeof mover === "function") { try { mover(fn); } catch { /* the helper's own list */ } } };
+          const onMove = (fn) => { if (longSleep === true) fn.longSleep = true; t.movable = fn; moverNow = fn; (t.movers || (t.movers = new Set())).add(fn); if (typeof mover === "function") { try { mover(fn); } catch { /* the helper's own list */ } } };
           // ITS MARK (endMarked): what it starts carries it, so a stop ends that too, and the sweep keeps it while it runs.
           const mark = tool ? "" : newMark();
           // (A STOPPED HELPER'S COMMAND ENDS NOW, live test 2026-12-02: `cut`, a helper's stop flag, from coder-agent.mjs subExec; looked
@@ -9003,6 +9003,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (!t || !t.running || t.result || t.answerDone) return send(200, { ok: false, notRunning: true });
         // (`voice: true`: voice mode's message while Coder works, read as the voice's, like another chat's. 2026-12-17.)
         if (!t.queue.some((q) => q.qid === qid)) { t.queue.push({ qid, text, at: Date.now(), read: false, ...(body.voice === true ? { peer: { fromName: VOICE_NAME, fromRef: "voice", fromChat: "", kind: "voice" } } : {}) }); if (t.queue.length > 50) t.queue.shift(); }
+        // A COMMAND THAT LEADS WITH A LONG sleep MOVES TO THE BACKGROUND WHEN A MESSAGE COMES (Claude Code 2.1.349: "they move to
+        // the background at their timeout, or when you send a message"), so Coder reads the message without waiting it out.
+        for (const fn of [...(t.movers || [])]) { if (fn && fn.longSleep === true) { try { fn("message"); } catch { /* ended meanwhile */ } } }
         return send(200, { ok: true });
       }
       // THE OWNER CHANGES THE MODE WHILE CODER WORKS (the page's mode menu, like Claude Code's): from Coder's next step on.

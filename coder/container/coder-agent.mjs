@@ -589,8 +589,19 @@ export const allowRunText = (command) => "I allowed Coder to run command " + cre
  * present", untracked files "even when the repository's git configuration sets status.showUntrackedFiles=no"): one line,
  * from the folder the command starts in; "" when git could not be asked.
  */
-/** A foreground sleep's refusal ("" when none): Claude Code 2.1.319's words for bash, the same for PowerShell. */
-export function sleepBlockFor(command, ps = false, psSleep = undefined) {
+/**
+ * A foreground sleep's refusal: none since 2026-12-20. Claude Code 2.1.349: "Changed commands with a long `sleep` to run instead
+ * of being blocked, now on every provider; they move to the background at their timeout, or when you send a message." (It
+ * refused a foreground `sleep` of 25 seconds or more from 2.1.319 to 2.1.348, and Coder with it, 2026-12-04 to 2026-12-20.)
+ * Kept as a function so its callers stay as they are; `longSleep` says which commands that rule was about.
+ */
+export function sleepBlockFor() { return ""; }
+/** A foreground command that leads with a long sleep (the old refusal's commands: `sleep N`, N of 25 or more; Start-Sleep too). */
+export function longSleep(command, ps = false) {
+  return ps ? !!psSleepWhat(command, SLEEP_BLOCK_S) : !!sleepBlocked(command);
+}
+/** The old refusal's words (2.1.319 to 2.1.348), kept for the record and the tests: no longer used to refuse. */
+export function oldSleepBlock(command, ps = false, psSleep = undefined) {
   if (!ps) return sleepBlocked(command);
   const what = psSleep === undefined ? psSleepWhat(command, SLEEP_BLOCK_S) : psSleep;
   return what ? "Blocked: " + what + ". To wait for a condition, use monitor with an until-loop (e.g. `until <check>; do sleep 2; done` \u2014 monitor runs bash). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block." : "";
@@ -1853,7 +1864,7 @@ export const CODER_TOOLS = Object.freeze([
   // and Claude Code 2.1.319's own Bash description, read and tried that day).
   { type: "function", function: {
     name: "bash",
-    description: "Run ONE shell command (bash) and get back what it printed. Each command runs in a separate process. A cd carries over to your later commands (in later messages too) when the command succeeds and stays inside the project or this chat's other repositories; outside them the next command starts back in the project's folder, and the result says \"Shell cwd was reset to …\". Environment variables do not carry over from one command to the next; the aliases, functions and PATH of the shell's startup file (~/.bashrc, as it was when this message started) are in every command. What a command prints is shown to you, not reliably to the owner: say in your answer what matters. Give `description`: what the command does, in a few plain words in active voice (\"Run the test suite\", \"Install the packages\"), never the command echoed; the owner sees it in place of the command. `timeout` in milliseconds: 120000 by default, at most 600000; a command still running then is moved to the background and you are told its id and output file (a command that starts with `sleep` is stopped instead). A command that runs on (a dev server, a watcher, a long build) goes in the background with run_in_background: true, never with &: you get its id and output file, and you are told when it ends; read its output with read on that file, stop it with stop_job. A background command keeps running after your answer, until it ends, is stopped, or reaches its time limit: 30 minutes, or with run_in_background the `timeout` you give, up to 7200000 (2 hours); you are told when it ends, even after your answer. A foreground command that starts with a `sleep` of 25 seconds or more is refused (shorter sleeps run); use monitor with an until-loop to wait on a condition. Output past 30,000 characters is saved to a file: you get its path and a preview of about 2,000 characters (its start, and its end when it is much longer), and read or grep that file for the rest. Exit code 1 from grep, rg, find, diff, test and git diff or git grep is not a failure. Commands run with no secrets in their environment; every one has GOFARTHER_CODER=1, and this chat's id and link in GOFARTHER_CODER_CHAT_ID and GOFARTHER_CODER_CHAT_URL (for a link back to this chat in a report or a post, when one is wanted). Use it for installs, tests, builds, scripts, git status/log/diff, and to find files and text (find, grep, rg); read, write and edit for files.",
+    description: "Run ONE shell command (bash) and get back what it printed. Each command runs in a separate process. A cd carries over to your later commands (in later messages too) when the command succeeds and stays inside the project or this chat's other repositories; outside them the next command starts back in the project's folder, and the result says \"Shell cwd was reset to …\". Environment variables do not carry over from one command to the next; the aliases, functions and PATH of the shell's startup file (~/.bashrc, as it was when this message started) are in every command. What a command prints is shown to you, not reliably to the owner: say in your answer what matters. Give `description`: what the command does, in a few plain words in active voice (\"Run the test suite\", \"Install the packages\"), never the command echoed; the owner sees it in place of the command. `timeout` in milliseconds: 120000 by default, at most 600000; a command still running then is moved to the background and you are told its id and output file (a long `sleep` too: it runs, and moves to the background at its timeout or when the owner sends a message). A command that runs on (a dev server, a watcher, a long build) goes in the background with run_in_background: true, never with &: you get its id and output file, and you are told when it ends; read its output with read on that file, stop it with stop_job. A background command keeps running after your answer, until it ends, is stopped, or reaches its time limit: 30 minutes, or with run_in_background the `timeout` you give, up to 7200000 (2 hours); you are told when it ends, even after your answer. Don't sleep to wait on a condition: use monitor with an until-loop. Output past 30,000 characters is saved to a file: you get its path and a preview of about 2,000 characters (its start, and its end when it is much longer), and read or grep that file for the rest. Exit code 1 from grep, rg, find, diff, test and git diff or git grep is not a failure. Commands run with no secrets in their environment; every one has GOFARTHER_CODER=1, and this chat's id and link in GOFARTHER_CODER_CHAT_ID and GOFARTHER_CODER_CHAT_URL (for a link back to this chat in a report or a post, when one is wanted). Use it for installs, tests, builds, scripts, git status/log/diff, and to find files and text (find, grep, rg); read, write and edit for files.",
     parameters: { type: "object", properties: {
       command: { type: "string", description: "The command to run" },
       description: { type: "string", description: "What the command does, in plain words (e.g. \"Run the test suite\"). The owner sees it." },
@@ -2523,7 +2534,7 @@ export function toolsFor(list, { noBg = false, inlineMax = BASH_INLINE_MAX, bgMa
     let d = t.function.description;
     const props = { ...t.function.parameters.properties };
     if (noBg) {
-      d = d.replace(/`timeout` in milliseconds: .*?\(a command that starts with `sleep` is stopped instead\)\. /, NO_BG_TIMEOUT + " ")
+      d = d.replace(/`timeout` in milliseconds: .*?\(a long `sleep` too: it runs, and moves to the background at its timeout or when the owner sends a message\)\. /, NO_BG_TIMEOUT + " ")
         .replace(/A command that runs on \(a dev server, .*?even after your answer\. /, "");
       delete props.run_in_background;
       props.timeout = { type: "integer", description: "Optional timeout in milliseconds (default 120000, at most 600000)" };
@@ -8176,7 +8187,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         if (sbx && sbx.on && sbx.why === "unavailable" && !sbx.required && !sbx.unsupported && !wantsOutside && !c.ps && !c.monitor && !convo.some((m) => m && m.role === "tool" && typeof m.content === "string" && m.content.startsWith(SANDBOX_OFF_MARK))) { refuse(sandboxOffTold(sbx.detail)); continue; }
         // NOT WITHOUT THE ADMIN SANDBOX (fix 7; deps.boxDown: why it could not start on a machine made for one).
         if (typeof deps.boxDown === "string" && deps.boxDown) { refuse(boxDownTold(deps.boxDown)); continue; }
-        // A FOREGROUND sleep OF 25 SECONDS OR MORE (Claude Code 2.1.319, tried: "Blocked: standalone sleep 30. …").
+        // (A FOREGROUND sleep OF 25 SECONDS OR MORE: refused from 2026-12-04 to 2026-12-20, as Claude Code 2.1.319 to 2.1.348 did;
+        // it runs now, 2.1.349. sleepBlockFor answers "".)
         const psSleep = c.ps && !inBg ? psSleepWhat(command, SLEEP_BLOCK_S) : "";
         const blocked = inBg ? "" : sleepBlockFor(command, !!c.ps, psSleep);
         if (blocked) { refuse(blocked); continue; }
@@ -8595,7 +8607,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         let r;
         // THE FOLDER (the owner, 2026-11-08: "lets do it the claude code way"): the command starts where the last one left
         // it, and one not asked to run in the background moves it for the next ones (deps.exec says so). One that starts
-        // with sleep is stopped at its timeout, never moved (Claude Code: "unless the command starts with sleep").
+        // with sleep moves too (Claude Code 2.1.349; until 2026-12-20 it was stopped at its timeout, "unless the command starts
+        // with sleep"); one that leads with a long sleep also moves when the owner sends a message (`longSleep`).
         const timeoutS = commandTimeoutS(c.args, timeouts);
         // ITS TIME LIMIT IN THE BACKGROUND (Claude Code in the cloud: the `timeout` given with run_in_background, up to 2 hours;
         // else 30 minutes): the machine stops it then, and Coder is told.
@@ -8603,7 +8616,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         const snapId = inBg ? "" : await snapBefore(command);
         ranAt.set(c.id, now());
         // (One started at its group's start, coder-parallel.mjs: its result, for this same command.)
-        try { r = ahead.has(c.id) ? await ahead.get(c.id) : (!c.ps && !c.monitor && !inBg && (await early.take(c.id, "bash\n" + command))) || await deps.exec({ command: c.ps ? psCommand(command, { bypass: !powershell || powershell.bypass !== false, exe: (powershell && powershell.exe) || "" }) : command, ...(c.ps ? { shown: command, ps: true } : {}), ...(hostsFor ? { hosts: hostsFor } : {}), timeoutS: inBg ? 1 : timeoutS, here: true, follow: !inBg, inBg, sleepFirst: !inBg && leadsWithSleep(command), desc, limitMs, ...(moveEarlyS(subagent, { inBg, monitor: c.monitor, sleep: leadsWithSleep(command), timeoutS }) ? { moveAfterS: BG_AGENT_MOVE_S } : {}), ...(c.monitor ? { monitor: true } : {}), ...(isLocal && !inBg && !c.monitor && !c.ps && wantsErr() ? { errTo: true } : {}), ...(sbx && sbx.outside === "retry" ? { outside: true } : sbx && sbx.retryIgnored ? { outside: "ignored" } : {}) }); }
+        try { r = ahead.has(c.id) ? await ahead.get(c.id) : (!c.ps && !c.monitor && !inBg && (await early.take(c.id, "bash\n" + command))) || await deps.exec({ command: c.ps ? psCommand(command, { bypass: !powershell || powershell.bypass !== false, exe: (powershell && powershell.exe) || "" }) : command, ...(c.ps ? { shown: command, ps: true } : {}), ...(hostsFor ? { hosts: hostsFor } : {}), timeoutS: inBg ? 1 : timeoutS, here: true, follow: !inBg, inBg, sleepFirst: false, longSleep: !inBg && !c.monitor && longSleep(command, !!c.ps), desc, limitMs, ...(moveEarlyS(subagent, { inBg, monitor: c.monitor, sleep: leadsWithSleep(command), timeoutS }) ? { moveAfterS: BG_AGENT_MOVE_S } : {}), ...(c.monitor ? { monitor: true } : {}), ...(isLocal && !inBg && !c.monitor && !c.ps && wantsErr() ? { errTo: true } : {}), ...(sbx && sbx.outside === "retry" ? { outside: true } : sbx && sbx.retryIgnored ? { outside: "ignored" } : {}) }); }
         catch (e) { r = { code: -1, output: "the command could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
         if (r && typeof r.stderr === "string" && r.stderr) bashErr.set(c.id, scrub(r.stderr));
         const files = await snapAfter(snapId, !(r && (r.background || r.notStarted)));

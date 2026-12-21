@@ -2,7 +2,7 @@
 // (container/coder-local.mjs) with a scripted model; no real model is called.
 //  LA1 a computer with no language server: no yellow warning after an edit, and the lsp tool says plainly what to install
 //  LA2 a computer WITH one: the problems it reports after an edit still reach the chat and the model
-//  LA3 sleep: refused exactly where Claude Code 2.1.336 refuses it (a leading `sleep N`, N of 25 or more), nowhere else
+//  LA3 sleep: refused where Claude Code 2.1.336 refused it until 2026-12-20; now it runs and moves at its timeout (2.1.349)
 //  LA4 the git snapshot is in a local chat's first message: a fresh runner, an old chat on a new runner, and the agent's code
 //      run from ".../Go Farther/agent/<version>/" (the over-the-air folder, a space in its path)
 //  LA5 Coder's own bundled skills (the / menu) name no vendor
@@ -120,17 +120,20 @@ test("LA2 a language server IS installed: what it reports after an edit still re
 });
 
 // ── LA3 ──────────────────────────────────────────────────────────────────────
-test("LA3 sleep is refused where the reference app refuses it (a leading sleep of 25 seconds or more) and nowhere else", async () => {
-  // Tried in Claude Code 2.1.336 on 2026-12-04, command by command, and read in its program (one rule, 25 seconds).
+test("LA3 sleep: refused from 2026-12-04 where the reference app refused it (a leading sleep of 25 seconds or more); since 2026-12-20 it runs, as in Claude Code 2.1.349, and moves to the background at its timeout", async () => {
+  // Tried in Claude Code 2.1.336 on 2026-12-04, command by command, and read in its program (one rule, 25 seconds). Its
+  // 2.1.349: "Changed commands with a long `sleep` to run instead of being blocked … they move to the background at their
+  // timeout, or when you send a message." The old rule's reach is kept (sleepBlocked, longSleep) for that message move.
   const TAIL = ". To wait for a condition, use monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.";
   assert.equal(sleepBlocked("sleep 25; echo done"), "Blocked: sleep 25 followed by: echo done" + TAIL);
-  assert.equal(sleepBlocked("sleep 25"), "Blocked: standalone sleep 25" + TAIL);
-  assert.equal(sleepBlocked("sleep 25.5 && echo x"), "Blocked: sleep 25.5 followed by: echo x" + TAIL);
   for (const ok of ["sleep 24; echo ok24", "sleep 20", "sleep 3", "sleep 5", "sleep 2", "sleep 1m; echo x", "echo a; sleep 30"]) assert.equal(sleepBlocked(ok), "", ok);
+  const A = await import("../container/coder-agent.mjs");
+  assert.equal(A.sleepBlockFor("sleep 25; echo done"), "");
+  assert.deepEqual([A.longSleep("sleep 25; echo done"), A.longSleep("sleep 24"), A.longSleep("Start-Sleep 30", true)], [true, false, true]);
   // In a local chat, through the runner.
   const c = computer();
   const { r, sent } = await runner(c, [
-    callTool("bash", { command: "sleep 25; echo done" }, "s1"),
+    callTool("bash", { command: "sleep 25; echo done", timeout: 1500 }, "s1"),
     callTool("bash", { command: "sleep 2" }, "s2"),
     callTool("bash", { command: "sleep 1; echo done" }, "s3"),
     callTool("bash", { command: "sleep 25; echo late", run_in_background: true }, "s4"),
@@ -140,18 +143,18 @@ test("LA3 sleep is refused where the reference app refuses it (a leading sleep o
     const t0 = Date.now();
     const st = await turn(r, { project: "local-la3", text: "wait a little, then say done" });
     assert.equal(st.result.status, "done", JSON.stringify(st.events).slice(-600));
-    assert.equal(resultOf(st, "s1"), "Blocked: sleep 25 followed by: echo done" + TAIL);
-    assert.ok(Date.now() - t0 < 20_000, "refused at once, not after 25 seconds");
+    assert.match(resultOf(st, "s1"), /^Command did not complete within its 2s timeout and was moved to the background \(ID: job1\)/, resultOf(st, "s1"));
+    assert.ok(Date.now() - t0 < 20_000, "moved at its timeout, not after 25 seconds");
     assert.equal(/Blocked/.test(resultOf(st, "s2")), false, "a short lone sleep runs: " + resultOf(st, "s2"));
     assert.match(resultOf(st, "s3"), /done/);
-    assert.equal(/Blocked/.test(resultOf(st, "s4")), false, "in the background it is no foreground sleep: " + resultOf(st, "s4"));
-    // What the refusal points at exists in a local chat, and the tool's own text says the same rule.
+    assert.equal(/Blocked/.test(resultOf(st, "s4")), false, "in the background: " + resultOf(st, "s4"));
     const req = JSON.parse(sent[0]), names = req.tools.map((t) => t.function.name), bash = req.tools.find((t) => t.function.name === "bash");
     // (monitor waits behind tool_search, named in the list of tools the model can fetch, as the reference app's Monitor does.)
     assert.ok(names.includes("monitor") || (names.includes("tool_search") && /\bmonitor\b/.test(JSON.stringify(req.messages))), names.join(","));
     assert.ok(bash.function.parameters.properties.run_in_background);
-    assert.match(bash.function.description, /A foreground command that starts with a `sleep` of 25 seconds or more is refused \(shorter sleeps run\); use monitor with an until-loop to wait on a condition\./);
-    assert.equal(/N of 2 or more/.test(bash.function.description), false);
+    assert.equal(/is refused \(shorter sleeps run\)|is stopped instead/.test(bash.function.description), false);
+    assert.match(bash.function.description, /a long `sleep` too: it runs, and moves to the background at its timeout or when the owner sends a message/);
+    assert.match(bash.function.description, /Don't sleep to wait on a condition: use monitor with an until-loop\./);
   } finally { r.endCommands(); await r.close(); }
 });
 
