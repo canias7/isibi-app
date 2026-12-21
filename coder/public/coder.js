@@ -264,29 +264,13 @@
       S.suggestOff = !!(r.data.prefs && r.data.prefs.suggestOff === true);
       // (The plan card's clear-context choice, the reference app's showClearContextOnPlanAccept: off unless turned on.)
       S.planClearPref = !!(r.data.prefs && r.data.prefs.showClearContextOnPlanAccept === true);
-      // (Question auto-continue, the reference app's askUserQuestionTimeout: "never" waits for an answer.)
-      S.askTimeout = ASK_TIMEOUT_MS[r.data.prefs && r.data.prefs.askTimeout] || 0;
       // (Computer control's setting, kept with the account, handed to the desktop app that enforces it. 2026-12-17.)
       if (r.data.prefs && r.data.prefs.computer && typeof cuPush === 'function') cuPush(r.data.prefs.computer);
     }
   }
-  // QUESTION AUTO-CONTINUE (the reference app's askUserQuestionTimeout, 2026-11-23): an unanswered question card that Coder waits on
-  // closes on its own after this much idle time, sending the options already picked, and Coder is told the owner may be away.
-  // As in the reference app: a countdown for the last 20 seconds, any key (or click) restarts the timer, and it does not count down
-  // while this window has focus. Only question cards time out: permission and plan cards never do.
-  const ASK_TIMEOUT_MS = { never: 0, '60s': 60000, '5m': 300000, '10m': 600000 };
-  const ASK_COUNTDOWN_MS = 20000;
-  /** Where the idle timer of the card `pid` stands: `{ left }` in ms, or null when it does not run. */
-  function askIdle(now, focused) {
-    const ms = S.askTimeout || 0;
-    const x = S.ask && S.events ? S.events[S.ask.at] : null;
-    // (A card whose job paused to wait for it, `parked`, is a background job's card: it never auto-continues, whatever the
-    // setting, and waits until answered, as the reference app's questions in background sessions do. Owner, 2026-12-07.)
-    if (!ms || GLOOPY || !x || (x.pid && S.project && S.project.parked && S.project.parked.pid === x.pid) || x.type !== 'question' || !x.pid || !askWaitsOn(x.pid) || (S.permSent && S.permSent[x.pid]) || (typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) { S.askIdleAt = null; return null; }
-    if (!S.askIdleAt || S.askIdleAt.pid !== x.pid || focused) S.askIdleAt = { pid: x.pid, at: now };
-    return { pid: x.pid, left: Math.max(0, ms - (now - S.askIdleAt.at)), ms };
-  }
-  /** Whether Coder waits on the question card `pid`: its job runs, or paused to wait for it. */
+  // NO QUESTION AUTO-CONTINUE (2026-12-21, tool-by-tool O-AY1): a question card stays open until it is answered, as in the
+  // reference desktop app (its askUserQuestionTimeout doesn't apply there). The setting, the idle timer and its countdown were
+  // taken out; an old saved value is ignored.
   // A CARD'S ANSWER (2026-12-04, the re-test: Stop was pressed while an Allow / Deny card waited; the card kept its buttons and
   // "Waiting for your approval" as soon as the next turn ran, and clicking Allow did nothing). A card waits only in its own
   // turn: one with no answer that a later message of the owner's follows was left behind by a turn that was stopped or whose
@@ -294,14 +278,6 @@
   // saved: ltCloseCards. A helper's card is the helper's own, and may still wait after the turn: not these.)
   const cardLeft = (e) => { if (!e || !e.pid || e.late || e.agent || (S.project && S.project.parked && S.project.parked.pid === e.pid)) return false; const i = S.events.indexOf(e); return i >= 0 && S.events.slice(i + 1).some((x) => x && x.type === 'user'); };
   const cardAns = (e) => (e && e.pid ? S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) || (cardLeft(e) ? { type: 'permanswer', pid: e.pid, choice: 'stop' } : null) : null);
-  const askWaitsOn = (pid) => !!(S.running || (S.project && S.project.parked && S.project.parked.pid === pid));
-  /** The card's "Needs your input" line, or its countdown in the last 20 seconds (kept across redraws). */
-  function askWaitLabel(pid) {
-    const ms = S.askTimeout || 0, a = S.askIdleAt;
-    if (!ms || !a || !pid || a.pid !== pid) return '';
-    const left = Math.max(0, ms - (Date.now() - a.at));
-    return left <= ASK_COUNTDOWN_MS ? 'Continuing without you in ' + Math.ceil(left / 1000) + 's · press any key to wait' : '';
-  }
   // THE QUESTION CARD'S BOXES (owner, 2026-12-11, mockup 41bq): Other's box and the "Add notes" box under the picked option,
   // each with its count; the notes box sits under the first picked option that is not Other.
   const ASK_BOX_MAX = 2000;
@@ -309,26 +285,7 @@
   const askNoteAt = (picked) => (picked || []).find((x) => x !== '__other') || null;
   const askNoteHTML = (q, a, sent) => '<span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" maxlength="' + ASK_BOX_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.notes || '') + '</textarea><span class="cd-ask-cnt">' + askCnt(a.notes) + '</span></span>';
   const ASK_NEEDS = '<span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span>';
-  const askWaitHTML = (pid) => { const c = askWaitLabel(pid); return '<div class="cd-ask-wait' + (c ? ' is-counting' : '') + '">' + (c || ASK_NEEDS) + '</div>'; };
-  function askTick() {
-    if (GLOOPY) return;
-    const t = askIdle(Date.now(), typeof document.hasFocus === 'function' && document.hasFocus() && !document.hidden);
-    const el = (S.root || document).querySelector('.cd-ask.is-live .cd-ask-wait');
-    if (!t) { if (el) el.innerHTML = ASK_NEEDS; return; }
-    if (el) { const c = askWaitLabel(t.pid); if (c) el.textContent = c; else el.innerHTML = ASK_NEEDS; }
-    if (el) el.classList.toggle('is-counting', t.left <= ASK_COUNTDOWN_MS);
-    if (t.left > 0) return;
-    S.askIdleAt = null;
-    const picks = S.ask ? askPicks(S.ask) : [];
-    askAnswer(t.pid, picks.some((p) => p.options.length || p.other || p.notes) ? 'answers' : 'skip', t.ms);
-  }
-  // (Each tab's copy of this code keeps its own timer: Coder's tab and Gloopy's run the same file; Gloopy's never counts.)
-  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    setInterval(askTick, 1000);
-    const restart = () => { if (S.askIdleAt) S.askIdleAt.at = Date.now(); };
-    window.addEventListener('keydown', restart, true);
-    window.addEventListener('pointerdown', restart, true);
-  }
+  const askWaitHTML = () => '<div class="cd-ask-wait">' + ASK_NEEDS + '</div>';
   // (pickV 2: a pick made on this page counts as chosen; one saved before Low became the default does not. The owner,
   // 2026-11-10: "can you do the effort level on low and make sure it's actually on low".)
   function savePick() { call('/settings', { method: 'POST', body: JSON.stringify({ ...S.pick, pickV: 2 }) }); }
@@ -2170,7 +2127,7 @@
     let warns = [];
     const save = async (field, value) => {
       const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { [field]: value } }) });
-      if (x.status === 200 && x.data && x.data.prefs) { Object.assign(prefs, x.data.prefs); note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; S.askTimeout = ASK_TIMEOUT_MS[prefs.askTimeout] || 0; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
+      if (x.status === 200 && x.data && x.data.prefs) { Object.assign(prefs, x.data.prefs); note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
       else { err = (x.data && x.data.error) || 'Not saved. Try again.'; note = ''; }
       paint();
     };
@@ -2301,8 +2258,6 @@
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
           '<select id="cdSetPagesWrite" aria-label="Pages can change things in your connected apps">' + [['marked', 'Only marked pages (default)'], ['any', 'Any page']].map(([v, l]) => opt(v, l, (prefs.pagesWriteApps || 'marked') === v)).join('') + '</select></label>' +
-        '<label class="cd-set-row"><span><b>Question auto-continue</b><br>An unanswered question card goes on with what you picked after this long away.</span>' +
-          '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
         // SKILL DESCRIPTION LENGTH (2026-12-09; the reference app's skillListingMaxDescChars, default 1536). A settings.json in
         // ~/.coder or the project that sets it counts over this.
         '<label class="cd-set-row"><span><b>Skill description length</b><br>How many characters of each skill\u2019s description Coder sees in its list of skills. A settings.json in ~/.coder or the project that sets it counts over this.</span>' +
@@ -2362,7 +2317,6 @@
       $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
-      $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
       $('cdSetKeep').onchange = async (e) => { const v = e.currentTarget.value; await save('keepChats', v === 'forever' ? 'forever' : Number(v)); S.keepChats = prefs.keepChats; refreshProjects(); };
       $('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
@@ -11281,14 +11235,14 @@
     wrap.onclick = (e) => { if (e.target === wrap || (e.target.closest && e.target.closest('[data-close]'))) close(); };
     const x = box.querySelector('[data-close]'); if (x) x.focus();
   }
-  async function askAnswer(pid, choice, afk = 0) {
+  async function askAnswer(pid, choice) {
     if (!S.project || !S.ask || (S.permSent && S.permSent[pid])) return;
     const answers = choice === 'answers' ? askPicks(S.ask) : null;
     if (answers && !answers.some((p) => p.options.length || p.other || p.notes)) return;
     S.permSent = { ...(S.permSent || {}), [pid]: choice };
     S.permErr = null;
     draw();
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, ...(answers ? { answers } : {}), ...(afk ? { afk } : {}) }) });
+    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, ...(answers ? { answers } : {}) }) });
     if (r.status !== 200) { delete S.permSent[pid]; S.permErr = { pid, text: (r.data && r.data.error) || 'Your answer could not be sent. Try again.' }; }
     if (followTakenUp(r)) return;
     draw();

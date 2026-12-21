@@ -368,7 +368,6 @@
 .cd-ask-wait{display:block;font-size:13px;font-weight:500;color:#444;background:none;border-left:2px solid #222;border-radius:0;padding:0 0 0 12px;margin:0 0 10px}
 .cd-ask-hint{color:#888}
 .cd-ask-need{background:#fdf0b8;padding:1px 4px;border-radius:3px} /* soft yellow highlighter on these words only, owner 2026-12-11, mockup 41y */
-.cd-ask-wait.is-counting{color:#a3271c;background:none}
 /* THE SECRET CARD (owner, 2026-11-06): the reference app's network-secret card, in Coder's colours. */
 /* (KEEPS ITS CARD, owner 2026-12-16: "for 6, leave it with the card": the key card, the change-a-file and run-a-command asks,
    Gloopy's paused cards.) */

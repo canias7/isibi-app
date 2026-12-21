@@ -129,15 +129,11 @@ test("DP7 (row 326) a saved or plugin skill that sets hooks keeps it, so loading
   assert.doesNotMatch(told(r, "s1"), /Launching skill/);
 });
 
-test("DP8 (rows 31, 247, 248) question auto-continue counts down on a card whose job paused, and its afk goes with the answer", () => {
-  const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /const askWaitsOn = \(pid\) => !!\(S\.running \|\| \(S\.project && S\.project\.parked && S\.project\.parked\.pid === pid\)\);/);
-  assert.match(page, /!askWaitsOn\(x\.pid\)/);
-  assert.deepEqual(PK.parkAnswer("question", { choice: "skip", afk: 60000 }), { choice: "skip", afk: 60000 });
-  assert.deepEqual(PK.parkAnswer("question", { choice: "answers", picks: [], afk: 300000 }), { choice: "answers", picks: [], afk: 300000 });
-  assert.deepEqual(PK.parkAnswer("question", { choice: "skip", afk: 5 }), { choice: "skip" });
+test("DP8 (rows 31, 247, 248) a card whose job paused waits for its answer; no auto-continue since 2026-12-21 (O-AY1), so no afk", () => {
+  assert.deepEqual(PK.parkAnswer("question", { choice: "skip", afk: 60000 }), { choice: "skip" });
+  assert.deepEqual(PK.parkAnswer("question", { choice: "answers", picks: [], afk: 300000 }), { choice: "answers", picks: [] });
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(routes, /resume: \{ pid, answer: \{[^\n]*afk: Number\(body\.afk\)/);
+  assert.doesNotMatch(routes, /body\.afk/);
 });
 
 test("DP9 (rows 139, 256, 408) a search outside the working folders asks on a card, then runs again with outside", async () => {

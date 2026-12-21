@@ -202,19 +202,17 @@ test("AC6 a waiting question card locks the box; no Type my own answer link (202
   } finally { await browser.close(); }
 });
 
-test("2026-12-07 auto-continue: nothing picked sends no answer (a skip, with the owner-may-be-away note); partial picks still go back; nothing is invented", async () => {
+test("2026-12-21 no auto-continue (O-AY1): no timer answers a card; Submit with nothing picked still sends nothing", async () => {
   const { readFileSync } = await import("node:fs");
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  const tick = ui.slice(ui.indexOf("  function askTick() {"), ui.indexOf("  // (Each tab's copy of this code"));
-  assert.match(tick, /askAnswer\(t\.pid, picks\.some\(\(p\) => p\.options\.length \|\| p\.other \|\| p\.notes\) \? 'answers' : 'skip', t\.ms\)/);
+  assert.doesNotMatch(ui, /function askTick\(|setInterval\(askTick/);
+  assert.match(ui, /const askWaitHTML = \(\) => '<div class="cd-ask-wait">' \+ ASK_NEEDS \+ '<\/div>';/);
   const askPicks = new Function(ui.slice(ui.indexOf("  const askPicks = "), ui.indexOf("\n", ui.indexOf("  const askPicks = "))) + "\nreturn askPicks;")();
   const qs = [{ options: [{ label: "A" }, { label: "B" }] }, { options: [{ label: "C" }, { label: "D" }] }];
   const fresh = { qs, answers: qs.map(() => ({ picked: [], other: "", notes: "" })) };
-  assert.ok(!askPicks(fresh).some((p) => p.options.length || p.other), "a fresh card has no picks, so the timeout skips");
+  assert.ok(!askPicks(fresh).some((p) => p.options.length || p.other), "a fresh card has no picks");
   fresh.answers[1].picked = ["1"];
   assert.deepEqual(askPicks(fresh), [{ options: [], other: "" }, { options: [1], other: "" }], "only the picked question carries a pick");
-  const { afkNote } = await import("../container/coder-askuser.mjs");
-  assert.match(afkNote(60000), /may be away from their keyboard/);
 });
 
 // NUMBER KEYS ON A QUESTION CARD (owner, 2026-12-07, as Claude Code): 1-4 pick (multi-select toggles), the next digit is

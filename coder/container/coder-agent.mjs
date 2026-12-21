@@ -62,7 +62,7 @@ import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitO
 import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
 import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
-import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews, AFK_MS, afkNote } from "./coder-askuser.mjs";
+import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews } from "./coder-askuser.mjs";
 import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE } from "./coder-webfetch.mjs";
 import { withMcpServer, guardBlock, autoIgnoresAllow, withoutAllow, hookScriptPaths } from "./coder-hooks.mjs";
 // (Claude Code's tool search in Coder's chats, its ToolSearch as tool_search: coder-toolsearch.mjs. 2026-11-14.)
@@ -4011,9 +4011,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     if (a && a.choice === "park") parkNow(pid, "question", "question", shownMode);
     const choice = a && ["answers", "skip", "chat", "stop"].includes(a.choice) ? a.choice : "none";
     const picks = choice === "answers" && Array.isArray(a.picks) ? a.picks : null;
-    const afk = (choice === "answers" || choice === "skip") && a && AFK_MS.includes(Number(a.afk)) ? { afk: Number(a.afk) } : {};
-    emit({ type: "permanswer", pid, choice, ...(picks ? { picks } : {}), ...afk });
-    return { choice, ...(picks ? { picks } : {}), ...afk, ...(choice === "chat" ? { text: String(a.text || ""), qid: String(a.qid || "") } : {}) };
+    emit({ type: "permanswer", pid, choice, ...(picks ? { picks } : {}) });
+    return { choice, ...(picks ? { picks } : {}), ...(choice === "chat" ? { text: String(a.text || ""), qid: String(a.qid || "") } : {}) };
   };
   // (Refused instead of asked: how many in a row; the last call was one. Gloopy's runs.)
   let deniedRow = 0, deniedLast = false;
@@ -9123,12 +9122,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // answers the model wrote itself. What its PostToolUse hooks get: the input the tool ran with, and its result object.)
         let keys = !gl ? answerKeys(c.args) : raw.slice(0, 4).map((q, n) => ({ key: String(q.question ?? ""), text: qs[n].text, labels: qs[n].options.map((o) => o.label), multi: qs[n].multi === true }));
         let shown = !gl ? shownInput(c.args) : null;
-        const answered = (answers, annotations, response = "", afk = 0) => {
+        const answered = (answers, annotations, response = "") => {
           if (!shown) return;
           const notes = annotations && Object.keys(annotations).length ? { annotations } : {};
           c.args = { ...shown, answers, ...notes };
-          // (afkTimeoutMs: set only when the card closed on its own after that much idle time, Claude Code's result field.)
-          toolFacts.set(c.id, { questions: shown.questions, answers, ...(String(response).trim() ? { response } : {}), ...notes, ...(afk ? { afkTimeoutMs: afk } : {}) });
+          // (No afkTimeoutMs: a card never closes on its own since 2026-12-21, O-AY1.)
+          toolFacts.set(c.id, { questions: shown.questions, answers, ...(String(response).trim() ? { response } : {}), ...notes });
         };
         // ANSWERED BY A HOOK (Claude Code: "Returning \"allow\" alone is not sufficient for these tools"; "For AskUserQuestion,
         // echo back the original questions array and add an answers object mapping each question's text to the chosen
@@ -9188,9 +9187,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
             emit({ type: "user", text: a.text.trim(), queued: true, ...(a.qid ? { qid: a.qid } : {}) });
           }
           const said = answeredText(keys, answers, annotations, { response });
-          const afk = a.afk && (a.choice === "answers" || a.choice === "skip") ? a.afk : 0;
-          answered(answers, annotations, response, afk);
-          reply(scrub(afk ? (a.choice === "answers" ? said.text + "\n\n" : "") + afkNote(afk) : said.text), { ownerAnswer: true });
+          answered(answers, annotations, response);
+          reply(scrub(said.text), { ownerAnswer: true });
           continue;
         }
         // THE CARD THAT ENDS THE TURN (as before, on GitHub, for Gloopy, or with no way to ask while working): the answers are
