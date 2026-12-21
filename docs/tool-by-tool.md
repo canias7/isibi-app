@@ -1551,9 +1551,136 @@ clock moved and the wake check called, as the app does on the system's resume).
 output: **$2.86** by xAI's own counts (Windows $1.55, Mac $1.31). The scripted runs (Linux, Mac 50901358205, Windows
 50901362436) made no AI call.
 
+## 12. The task list: task_create, task_get, task_list, task_update and todo_write (Claude Code: TaskCreate, TaskGet, TaskList, TaskUpdate and TodoWrite)
+
+Tool group 5 of the 2026-12-21 test program: every parameter and limit. **This pass only tested.** Whatever
+differs from Claude Code is listed under "Findings" (IDs TL…) for the owner to decide; nothing in the product was changed.
+
+**Claude Code's docs** (read 2026-12-21, whole pages: the tools reference's table rows and "Task tool availability" with its
+subagents and agent-teams part; interactive mode's "Task list"; env-vars `CLAUDE_CODE_ENABLE_TASKS`, `CLAUDE_CODE_ENABLE_TODO_TOOLS`
+and `CLAUDE_CODE_TASK_LIST_ID`; hooks `TaskCreated` and `TaskCompleted`; agent teams' "Assign and claim tasks"; sub-agents'
+tool filters; the claude-directory page's `tasks/`; the Agent SDK's "Track todos" page and its TypeScript reference's inputs and
+outputs for the five tools; and every changelog entry naming them, 1.0.x to 2.1.353). What they must do:
+
+- **Inputs:** TaskCreate `subject`, `description` (both required), `activeForm`, `metadata`; TaskGet `taskId`; TaskList none;
+  TaskUpdate `taskId` and any of `status` (`pending`, `in_progress`, `completed`, `deleted`), `subject`, `description`,
+  `activeForm`, `owner`, `addBlocks`, `addBlockedBy`, `metadata` (a key set to null removed). TodoWrite: `todos`, each with
+  `content`, `status`, `activeForm`, the whole list each call. Malformed TaskCreate inputs are repaired (2.1.169); `id` and
+  `task_id` read as `taskId`, `active_form` as `activeForm` (the SDK page); activeForm optional (2.1.69).
+- **The list:** ids from 1, never used again after a delete (2.1.21, 2.1.332); listed by id (2.1.119, 2.1.145); a task with
+  open blockers shows as blocked until they complete, and completing one unblocks the others; TaskGet doesn't list completed
+  blockers (2.1.332); a dependency on a task that doesn't exist is not reported as added (2.1.335); TaskGet of an unknown id
+  gives no task. (2.1.353's warning when a teammate claims a blocked task is for agent teams, which Coder doesn't have.)
+- **Hooks:** TaskCreated exit 2 or `decision: block` deletes the task and returns the message as the tool's error; TaskCompleted
+  exit 2 keeps it open; both get `task_id`, `task_subject`, `task_description`, and the new subject when the same update changes
+  it (2.1.334).
+- **Kept:** across compaction and restarts (a session's own list on disk); `CLAUDE_CODE_TASK_LIST_ID` shares one list between
+  sessions; `CLAUDE_CODE_ENABLE_TASKS=0` gives TodoWrite instead.
+- **Shown:** the task list in the status area, up to five tasks at a time, Ctrl+T to show or hide it, an in-progress task by its
+  activeForm.
+- **Helpers:** a subagent has the task tools when the session has them (foreground: the four Task tools, sharing the session's
+  list; 2.1.286 fixed foreground subagents missing them).
+
+**Coder's tools** (`coder/container/coder-tasks.mjs`, run by `coder-agent.mjs`): a copy of Claude Code 2.1.325's program (the
+same descriptions, input repairs, refusals, answers, hook inputs and reminder), kept per chat in
+`~/.coder/projects/<folder>/<chat>.tasks.json` (`.todos.json` for todo_write; a named list in `tasks/<name>.json`). The tools are
+on for every chat (the owner's choice of 2026-12-09) and deferred behind tool_search, as in Claude Code. The page draws the
+list above the turn while Coder works (owner-approved 2026-12-11), five at a time, with Ctrl+T and `/todos`.
+
+**The test** (2026-12-21): `coder/test/tasks-ai-live.mjs`, Coder's real local runner and agent loop, each scenario in a fresh
+temp folder with its own home. The task tools show no step in the chat, so each answer is read from what Coder sends the model
+next, the page's list from the chat's checklist events, and the list from its file. Two ways:
+- **Scripted, no AI call** (`TASKSAI_DRY=1`): every call made exactly as written, several in one round where a scenario says so.
+  Linux (here; also `npm test`: `coder/test/tasks-limits-1221.test.mjs`), and GitHub's real Mac and Windows (the test buttons'
+  new suite **tasks-dry**: runs 50899121200 Mac, 50899125862 Windows). 154 checks a machine; **the same 142 pass and the same 12
+  fail on all three**: the operating system makes no difference to these tools (they only read and write one file).
+- **Live, real Grok 4.7 at effort Low** (suite **tasks-ai**, paid): Mac run 50903215688 (`basic`, `deps`, `persist`, `hooks`:
+  56 of 61 checks passed, the 5 failures exactly the scripted runs' findings TL1, TL2, TL3 and TL7; no card in Manual); Windows
+  run 50899921080 (`input`, `todo`; the $1.20 cap stopped it there): Grok loaded the four tools with tool_search, every call ran
+  and the page's checklist showed them. As with the earlier tools, Grok never sends a malformed call: it turned `title`/`content`
+  into `subject`/`description`, a list into one task, a bad status into a good one, so the input repairs and refusals are checked
+  by the scripted runs. It also stopped after 8 of the 24 input calls and answered in words.
+
+| # | Parameter or limit | Claude Code | Coder (Linux, Mac, Windows; scripted, and live where it ran) | Result |
+|---|---|---|---|---|
+| 1 | task_create with subject, description, activeForm, metadata | `Task #1 created successfully: …` | the same, ids 1, 2, 3 | pass |
+| 2 | task_get | subject, status, description, blockers | `Task #1: Set up the database` / `Status: pending` / `Description: …` | pass |
+| 3 | task_list | by id, status, owner | `#1 [completed] …`, `#2 [pending] Write the REST API (helper-a)` | pass |
+| 4 | status pending → in_progress → completed; pending → completed; completed → pending | allowed | `Updated task #1 status` each | pass |
+| 5 | subject, description, activeForm, owner, metadata in one update; a metadata key set to null | changed fields named; key removed | `Updated task #2 subject, description, activeForm, owner, metadata`; on disk `{area, team}` | pass |
+| 6 | The same value again; the same status | not counted | `Updated task #2` (no field) | pass |
+| 7 | `deleted`; then task_get and task_update of it | removed; not found | `Updated task #3 deleted`; `Task not found` | pass |
+| 8 | An id never used twice | the next is 4 | `Task #4 …`; the file keeps the high mark | pass |
+| 9 | Manual and Plan mode | no card (the list is not a change to files) | no card in either | pass |
+| 10 | addBlockedBy, addBlocks (two) | linked both ways | `Updated task #2 blockedBy`; task_get `Blocks: #2, #3, #4` | pass |
+| 11 | task_list with blockers; after the blocker completes | `[blocked by #1]`; gone | the same | pass |
+| 12 | The same link again | not doubled | not doubled, no field named | pass |
+| 13 | A dependency on task 99 (none) | not reported as added (2.1.335) | **`Updated task #2 blockedBy`** | **TL1** |
+| 14 | task_get after its blocker completed | the completed blocker left out (2.1.332) | **`Blocked by: #1`** | **TL2** |
+| 15 | A task blocking itself; a cycle 1 → 4 → 1 | the docs say nothing | both accepted; #3 shows `[blocked by #3]` until it is completed | owner's call OT1 |
+| 16 | A deleted blocker | taken off the other tasks | taken off | pass |
+| 17 | Blocked tasks on the page's list | "shows as blocked in the task list" | **the page is sent only each task's text and status: nothing marks a blocked task** | **TL7** |
+| 18 | `title`+`content`; subject only; description only (95 characters); a `task` wrapper | repaired (2.1.169) | each created; the subject cut at the last space before 80 characters | pass |
+| 19 | A `tasks` list | refused with Claude Code's hint | `InputValidationError: task_create creates ONE task per call …` | pass |
+| 20 | An unknown input beside both; an activeForm that is a number | dropped, created | dropped, created | pass |
+| 21 | Empty subject and description; 5,000 and 50,000 characters; line breaks, tabs, emoji | the schema sets no minimum or maximum | created as given; the page shows 200 characters, white space as single spaces | pass |
+| 22 | `#1`, `" 2 "`, `id`, `task_id`, `active_form` | read as Claude Code reads them | read so | pass |
+| 23 | taskId a number; status `done`; an unknown input; addBlocks as text; metadata as text; task_get with no id; task_list with an input | InputValidationError | each refused in Claude Code's words, no card, no step | pass |
+| 24 | task_get `abc`, `0` | not found | `Task not found` | pass |
+| 25 | 150 creates, 50 in one round, three rounds | each its own id, listed in order | 1 to 150, no id twice; then 10 deletes and 10 completions in one round: 140 left, none back; next id 151 | pass |
+| 26 | The page's list with 141 tasks | no cap (five shown at a time) | **only the first 100 are sent to the page: the header says `3/100 done`, "+ 95 more", tasks past the 100th never show** | **TL6** |
+| 27 | A second message (no earlier messages sent); the app restarted | kept | kept; ids go on (#3) | pass |
+| 28 | `CODER_TASK_LIST_ID=team/list one` in two chats | one shared list | shared; file `tasks/team-list-one.json` | pass |
+| 29 | TaskCreated exit 2 | not created, the message as the error | `error: TaskCreated hook feedback: [command hook]: Subjects may not say BLOCKME`; list empty; next id 2 | pass |
+| 30 | TaskCompleted exit 2 | stays open, the message back | `[command hook]: Not done: tests are failing`; still pending | pass |
+| 31 | Hook inputs | `task_id`, `task_subject`, `task_description` (+ `permission_mode` for TaskCompleted) | the same | pass |
+| 32 | Completing and renaming in one update | the hook gets the new subject (2.1.334) | **the hook got the old subject, so it let the task close** | **TL3** |
+| 33 | The reminder | after 10 steps without the tools, with the list; not again for 10 | after step 10, `#1. [pending] Remind me`; the next after step 20 | pass |
+| 34 | A deny rule on `TaskCreate` | the tool removed | not offered; a call anyway: `Permission to use TaskCreate has been denied.`; task_list still works | pass |
+| 35 | A foreground helper: its tools | the four task tools | offered the four task tools, **and todo_write as well** (a second list of its own that nothing shows) | **TL5** |
+| 36 | A foreground helper: the list | the session's list, shared | the helper sees the chat's task and adds #2, **but the chat had read its list already: its next task_list doesn't show #2, its next task_create is #2 again and writes over the helper's task on disk; the page never shows it** | **TL4** |
+| 37 | todo_write (`CODER_ENABLE_TASKS=0`, or `CLAUDE_CODE_ENABLE_TASKS=0` in `~/.coder/settings.json`'s env) | TodoWrite in place of the Task tools | todo_write only; task_create `No such tool available` | pass |
+| 38 | todo_write: three items; bad status; empty content or activeForm; no activeForm; an unknown input; todos as text; extra fields in an item | replaced; refused; extra fields dropped | the same; the in-progress item shown by its activeForm | pass |
+| 39 | todo_write: all completed; 150 items; empty | kept as empty; no cap | kept as empty; **150 items: the page gets 100** (TL6); empty kept | pass / **TL6** |
+| 40 | todo_write kept between messages and restarts | kept | kept | pass |
+
+**Findings (not changed; for the owner):**
+
+- **TL1 task_update says a dependency was added when the other task doesn't exist** (`addBlockedBy: ["99"]` answers
+  `Updated task #2 blockedBy`; nothing is linked). Claude Code 2.1.335 fixed this. Repro: the scenario `deps`. Cause:
+  `updateTask` in `coder-tasks.mjs` names the field when the id is new to the task, not when a link was made.
+- **TL2 task_get still lists a blocker that is completed** (`Blocked by: #1` after #1 is done; task_list leaves it out).
+  Claude Code 2.1.332 fixed this. Repro: `deps`. Cause: `getText` prints every `blockedBy`, unlike `listTasks`.
+- **TL3 A TaskCompleted hook is given the old subject and description when the same update changes them**, so a hook that
+  checks the subject can let a task close that it should have kept open. Claude Code 2.1.334 fixed this. Repro: `hooks`.
+  Cause: `updateTask` asks the hooks before it applies the update's new fields.
+- **TL4 A helper's tasks are lost.** A foreground helper shares the chat's list file and adds its task there, but the chat read
+  its list once for that message: afterwards the chat's task_list doesn't show the helper's task, the chat's next task gets the
+  same id (#2 twice), and saving it writes over the helper's task on disk. The page never shows the helper's task. Claude Code
+  shares one list between a session and its subagents. Repro: `helper`. Cause: `coder-agent.mjs` keeps the list read at the start
+  of each run (`tasksNow`), and a helper's run has its own copy that saves to the same file.
+- **TL5 A helper is offered todo_write besides the four task tools.** Its todo_write list is its own and nothing shows it. In
+  Claude Code a session with the Task tools gives a foreground subagent the Task tools; TodoWrite is for
+  `CLAUDE_CODE_ENABLE_TASKS=0` (and a background subagent keeps TodoWrite). Repro: `helper`. Cause: helpers run with
+  `tasksOff: true` while their tool list still carries the task tools.
+- **TL6 The page's list stops at 100**: with 141 tasks the header says `3/100 done` and "+ 95 more", and tasks past the 100th
+  never show (todo_write the same). Claude Code's list has no cap; its view shows five at a time. Repro: `many`, `todo`. Cause:
+  `PAGE_ITEMS_MAX` in `coder-tasks.mjs` caps what is sent to the page. Screens: `docs/screens/tasks-1221-checklist.png` (seven
+  tasks) and `docs/screens/tasks-1221-checklist-141.png` (what 141 tasks look like).
+- **TL7 The page doesn't mark a blocked task**: the page is sent only each task's text and status, so a task waiting on another
+  looks like any pending one. Claude Code's list shows a task with open blockers as blocked. Repro: `deps`.
+
+**The owner's call:**
+- **OT1 A task that blocks itself, or two that block each other**, are accepted; such a task shows `[blocked by …]` until it is
+  completed. Claude Code's docs say nothing about either. Keep (as now), or refuse them?
+
+**Grok used:** 104 model calls (none by the safety checker), 3.50 million input tokens (3.15 million cached) and 29,600 output:
+**$2.44** by xAI's own counts (Mac $1.23, Windows $1.20). An earlier Mac press (50899916522) was cancelled while waiting for a
+machine and made no call. The scripted runs (Linux, Mac 50899121200, Windows 50899125862) made no AI call.
+
 ---
 
-## 12. Other chats: read_chat, stop_chat, rename_peer_chat and open_in_split_view (Claude Code Desktop: work across sessions, split view)
+## 13. Other chats: read_chat, stop_chat, rename_peer_chat and open_in_split_view (Claude Code Desktop: work across sessions, split view)
 
 The owner asked (2026-12-21) for the "Other chats" group to be tested at its full limits and parameters. **This pass only tested.** Whatever
 differs from Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
