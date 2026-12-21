@@ -1,4 +1,4 @@
-// CODER MADE TO MATCH CLAUDE CODE, SHEET ROWS "z4" (2026-11-23): Artifact's 16 MiB limit, its db capability and contract and
+// CODER MADE TO MATCH CLAUDE CODE, SHEET ROWS "z4" (2026-11-23): Artifact's 16 MiB limit (32 MiB since 2026-12-21), its db capability and contract and
 // result fields; /code-review --comment, /security-review, /team-onboarding, /rename and /autofix-pr; SendFeedback's review,
 // send and dismiss; plugin marketplaces by Git URL with Claude Code's download and archive limits; the role picker's {}; the
 // PushNotification facts; /clear on an ended chat. No paid calls: nothing reaches Grok or the network (fetch is faked).
@@ -23,16 +23,17 @@ const memBucket = () => { const m = new Map(); return { m, async get(k) { return
 const KEY = { CODER_TOKEN_KEY: "k".repeat(40) };
 
 // ── ARTIFACT ──
-test("Z4-1 Artifact: pages up to 16 MiB (Claude Code's limit), Gloopy keeps 512 KB; the machine reads a file up to 16 MiB", async () => {
-  assert.equal(ART.ARTIFACT_MAX, 16 * 1024 * 1024);
+// (32 MiB since 2026-12-21, PG1 of docs/tool-by-tool.md section 14: Claude Code 2.1.352 takes pages up to 32 MiB.)
+test("Z4-1 Artifact: pages up to 32 MiB (Claude Code's limit), Gloopy keeps 512 KB; the machine reads a file up to 32 MiB", async () => {
+  assert.equal(ART.ARTIFACT_MAX, 32 * 1024 * 1024);
   assert.equal(PG.PAGE_MAX, 512 * 1024, "Gloopy's pages unchanged");
   const b = memBucket();
   const big = await ART.artifactNow(KEY, b, "u1", { kind: "coder" }, { html: "<p>" + "x".repeat(2 * 1024 * 1024) + "</p>", title: "Big" });
   assert.equal(big.ok, true);
-  assert.match((await ART.artifactNow(KEY, b, "u1", { kind: "coder" }, { html: "x".repeat(ART.ARTIFACT_MAX + 1), title: "Too big" })).error, /at most 16 MiB/);
-  assert.equal(TOOLS.FILE_READ_MAX, 16 * 1024 * 1024);
-  assert.equal(R.ARTIFACT_FILE_MAX, 16 * 1024 * 1024);
-  assert.match(R.ARTIFACT_DESCRIPTION, /16 MiB or smaller/);
+  assert.match((await ART.artifactNow(KEY, b, "u1", { kind: "coder" }, { html: "x".repeat(ART.ARTIFACT_MAX + 1), title: "Too big" })).error, /at most 32 MiB/);
+  assert.equal(TOOLS.FILE_READ_MAX, 32 * 1024 * 1024);
+  assert.equal(R.ARTIFACT_FILE_MAX, 32 * 1024 * 1024);
+  assert.match(R.ARTIFACT_DESCRIPTION, /32 MiB or smaller/);
 });
 
 test("Z4-2 Artifact capabilities: db is checked, stored, kept when left out, cleared by {}; an unknown one is refused; contract latest/1.0.0; the result's fields", async () => {

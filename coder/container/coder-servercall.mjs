@@ -56,6 +56,10 @@ export function envCaller(via, fetchFn = fetch) {
     catch { return { error: "error: Coder's server could not be reached" }; }
     const j = await r.json().catch(() => null);
     if (!j || typeof j !== "object") return { error: "error: Coder's server did not answer (" + r.status + ")" };
+    // (A REPLY TO A COMMENT ON A PUBLIC PAGE, 2026-12-21, PG11: the server's "ask the owner first" comes as an error with ask: true
+    // and the page's title; both go back with it, so page_comments shows the card. They were dropped here, so a local chat's
+    // reply on a public page was refused every time, with no card.)
+    if (typeof j.error === "string" && body && body.action === "artifact_comments" && j.ask === true) return { error: j.error.startsWith("error: ") ? j.error : "error: " + j.error, ask: true, ...(typeof j.title === "string" ? { title: j.title.slice(0, 200) } : {}) };
     if (typeof j.error === "string") return { error: j.error.startsWith("error: ") ? j.error : "error: " + j.error };
     // (Artifact and the MCP resource tools take the whole answer: coder-resources.mjs, 2026-11-23.)
     // (And the plugin, skill, guide, feedback and project tools, which read their lists and fields from it: the live test of

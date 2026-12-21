@@ -202,7 +202,7 @@ test("CR9 Artifact's inputs by Claude Code's names and limits: its actions, desc
   assert.ok(!("id" in p), "url, not id, names an existing artifact");
   const bad = R.artifactInputProblem;
   assert.equal(bad({ action: "list", limit: 10, scope: "all" }), "");
-  assert.match(bad({ action: "list", title: "x" }), /only limit, scope and page_token may be passed \(not title\)/);
+  assert.match(bad({ action: "list", title: "x" }), /only limit, scope, query and page_token may be passed \(not title\)/); // (query: search by title, 2026-12-21)
   assert.match(bad({ action: "list", limit: 201 }), /limit must be a whole number from 1 to 200/);
   assert.match(bad({ action: "list", scope: "everyone" }), /scope must be/);
   assert.match(bad({ action: "nope", url: "pabcdefghij" }), /action must be one of/);
@@ -215,7 +215,8 @@ test("CR9 Artifact's inputs by Claude Code's names and limits: its actions, desc
   assert.equal(bad({ file_path: "a.html", capabilities: {} }), "", "{} (none) is accepted");
   assert.equal(bad({ file_path: "a.html", capabilities: { db: {} } }), "", "db is one Coder provides (2026-11-23)");
   assert.match(bad({ file_path: "a.html", capabilities: { camera: {} } }), /camera is not one this account can use/);
-  assert.match(bad({ file_path: "a.html", capabilities: { db: { x: 1 } } }), /db capability takes an empty config/);
+  assert.match(bad({ file_path: "a.html", capabilities: { db: { x: 1 } } }), /db capability takes \{\} or \{ rules/);
+  assert.equal(bad({ file_path: "a.html", capabilities: { db: { rules: [{ path: "votes", read: "view", write: "owner" }] } } }), "", "db with rules (the description's own example), PG3 2026-12-21");
   assert.equal(bad({ file_path: "a.html", contract: "latest" }), "");
   assert.equal(bad({ file_path: "a.html", contract: "1.0.0" }), "");
   assert.match(bad({ file_path: "a.html", contract: "2.0.0" }), /not a runtime version Coder has/);
@@ -275,7 +276,7 @@ test("CR11 the Worker's artifacts: list (newest first, limit, truncated, total, 
   const req = (body) => new Request("https://x/", { method: "POST", body: JSON.stringify(body) });
   await ART.artifactPages(req({ share: a.id, public: true }), KEY, b, "u1");
   assert.equal((await ART.artifactNow(KEY, b, "u1", meta, { op: "list" })).artifacts[0].icon, "chart");
-  assert.match((await ART.artifactNow(KEY, b, "u1", meta, { html: "x".repeat(ART.ARTIFACT_MAX + 1), title: "Big" })).error, /an artifact is at most 16 MiB/);
+  assert.match((await ART.artifactNow(KEY, b, "u1", meta, { html: "x".repeat(ART.ARTIFACT_MAX + 1), title: "Big" })).error, /an artifact is at most 32 MiB/);
   assert.equal((await ART.artifactNow(KEY, b, "u1", meta, { html: "x".repeat(PG.PAGE_MAX + 1), title: "Over Gloopy's" })).ok, true, "over 512 KB is fine for an artifact now");
 });
 

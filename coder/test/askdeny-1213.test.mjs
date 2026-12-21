@@ -10,7 +10,8 @@
 //
 // Held here:
 //  AD1 the real runner: Yes on "Use Pages" goes on to the tool and the answer; No ends the turn at the answer, with no
-//      step, no result and no words (the record the live app had).
+//      step, no result and no words (the record the live app had). (Since 2026-12-21 the Pages row's Ask is the publish's own
+//      card, after its step: one card for one call.)
 //  AD2 the page: Allow on that ask sends yes, the turn goes on, its step and answer show, and no card stays.
 //  AD3 the page: Deny on that ask leaves one quiet "Denied" line under the message (failed before: nothing), saved with
 //      the turn.
@@ -59,17 +60,19 @@ test("AD1 the real runner: Yes on \"Use Pages\" goes on to the tool and the answ
   assert.equal(yes.error, "");
   const ye = yes.events.map((e) => e.type);
   const ask = yes.events.find((e) => e.type === "permission");
-  assert.equal(ask.tool, "artifact"); assert.equal(ask.what, "Use Pages"); assert.equal(ask.why, WHY);
-  assert.ok(!yes.events.slice(0, yes.events.indexOf(ask)).some((e) => e.id === ask.id), "the ask comes before the tool has a step");
+  // (Since 2026-12-21 (PG7 of docs/tool-by-tool.md, section 14): the Pages row's Ask is the publish's own one card, naming the
+  // page, after the tool's step; until then a "Use Pages" card came first, and a second card could follow it.)
+  assert.equal(ask.tool, "artifact"); assert.match(ask.what, /^Publish the page “Link test” \(link-test\.html\)/); assert.equal(ask.why, WHY);
+  assert.equal(yes.events.filter((e) => e.type === "permission").length, 1, "one card");
   assert.equal(yes.events.find((e) => e.type === "permanswer").choice, "yes");
-  assert.ok(ye.indexOf("bash") > ye.indexOf("permanswer") && ye.includes("result") && ye.includes("done"), "after Yes: the step, its result, the answer: " + ye.join(","));
+  assert.ok(ye.indexOf("bash") < ye.indexOf("permission") && ye.indexOf("result") > ye.indexOf("permanswer") && ye.includes("done"), "the step, the card, then after Yes its result and the answer: " + ye.join(","));
   assert.equal(yes.result.status, "done");
 
   const no = runner("no");
   assert.equal(no.error, "");
   const tail = no.events.slice(no.events.findIndex((e) => e.type === "user") + 1).map((e) => e.type);
   // (2026-12-14, denyrow-1214: and the runner's mark of the turn the No ended, which the page draws as "Interrupted".)
-  assert.deepEqual(tail, ["permission", "permanswer", "interrupted"], "after No: no step, no result, no answer");
+  assert.deepEqual(tail, ["bash", "permission", "permanswer", "interrupted"], "after No: no result, no answer");
   assert.equal(no.events.find((e) => e.type === "permanswer").choice, "no");
   assert.equal(no.result.status, "done", "the turn ends, it does not fail");
   assert.equal(no.result.messages[no.result.messages.length - 1].content, "[Request interrupted by the owner for tool use]");

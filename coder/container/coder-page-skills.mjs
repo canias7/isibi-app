@@ -33,7 +33,7 @@ First: when something new is being made (a deck, a document, a design, a sheet, 
 - **Phone width**: works at about 400 px, a side gutter of at least 16 px, nothing wider than the screen; rows wrap or stack; only tables, code and diagrams may scroll sideways, each in its own overflow-x: auto box.
 - **The frame's limits**: alert(), confirm() and prompt() never show: build confirmations into the page. window.print() does nothing: no Print or "Save as PDF" button. A page can't start a download itself: offer files with the downloads capability (load page-capabilities). Forms handle submit in script with preventDefault(). No iframes of other sites; link out with real <a href>.
 - **Storage**: in the page viewer each page runs sealed in a sandbox of its own, so localStorage, sessionStorage and IndexedDB may not be there: the accessor can come back empty or throw (always in the viewer; also in a private window, with cleared or blocked site data, in previews and thumbnails). Wrap every read and write in try/catch and make the page render correctly without it. Use it only for per-viewer conveniences (a remembered tab or filter, a collapsed section, an unsent draft), never for state that must persist reliably, be shared between viewers or be read back by Coder: that belongs in a runtime capability (db or state).
-- **Size**: 16 MiB at most.
+- **Size**: 32 MiB at most.
 - **Icon**: one short generic word on the first publish (chart, calendar, recipe), never a brand.
 
 ## Design

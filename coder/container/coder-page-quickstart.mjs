@@ -59,8 +59,11 @@ export function pageTypeInputProblem(args) {
     if (!["at_create", "after_first_write"].includes(args.auto_open)) return "error: auto_open is 'at_create' or 'after_first_write'";
   }
   if (action === "list" && (args.scope === "types" || has("type") || has("type_url"))) {
-    const extra = Object.keys(args).filter((k) => !["action", "limit", "scope", "type", "type_url", "page_token", "type_query"].includes(k) && args[k] !== undefined);
-    if (extra.length) return "error: with action list, only limit, scope, type, type_query and page_token may be passed (not " + extra.join(", ") + ")";
+    const extra = Object.keys(args).filter((k) => !["action", "limit", "scope", "type", "type_url", "page_token", "type_query", "query"].includes(k) && args[k] !== undefined);
+    if (extra.length) return "error: with action list, only limit, scope, type, type_query, query and page_token may be passed (not " + extra.join(", ") + ")";
+    // (query searches the pages' titles, 2026-12-21: for the page types it is type_query.)
+    if (args.scope === "types" && has("query")) return "error: query searches your pages' titles; to narrow the page types use type_query";
+    if (has("query") && !(typeof args.query === "string" && args.query.trim() && args.query.length <= 200)) return "error: query must be the text to search the titles for (1 to 200 characters)";
     const t = has("type") ? args.type : args.type_url;
     if (args.scope === "types" && t !== undefined) return "error: scope \"types\" lists the page types; leave type out (or pass type without scope to list the pages made from it)";
     if (t !== undefined && !pageTypeIdOf(t)) return "error: type must be one of Coder's page types: " + PAGE_TYPE_IDS.map((x) => TYPE_PREFIX + x).join(", ");
@@ -95,7 +98,7 @@ export function isPageTypeCall(args) {
 
 const str = (v, max) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
 const LIMITS = { description: 1000, icon: 40, label: 60 };
-/** The biggest data file a typed page takes (its page is at most 16 MiB). */
+/** The biggest data file a typed page takes (its page is at most 32 MiB). */
 export const DATA_FILE_MAX = 8 * 1024 * 1024;
 
 /**
@@ -119,7 +122,7 @@ export async function pageTypeCall(c, h, args, done, t) {
       return done(0, r.text, { label: "Listed " + (r.types || []).length + " page types" });
     }
     const type = args.type !== undefined ? args.type : args.type_url;
-    const r = await t.ask(deps, { action: "artifact", op: "list", type: pageTypeIdOf(type), limit: args.limit === undefined ? 25 : args.limit, ...(args.page_token !== undefined ? { page_token: args.page_token } : {}) });
+    const r = await t.ask(deps, { action: "artifact", op: "list", type: pageTypeIdOf(type), limit: args.limit === undefined ? 25 : args.limit, ...(args.page_token !== undefined ? { page_token: args.page_token } : {}), ...(typeof args.query === "string" ? { query: args.query.trim() } : {}) });
     if (!r.ok) return done(1, t.answerText(r));
     const out = { artifacts: r.artifacts || [], truncated: !!r.next_page_token, total: r.total || 0, type: r.type, ...(r.next_page_token ? { next_page_token: r.next_page_token } : {}) };
     if (typeof h.facts === "function") h.facts(out);

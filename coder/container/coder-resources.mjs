@@ -28,6 +28,7 @@
 // (The listings' tokens: the same shapes as src/coder-artifact-paging.mjs; a test keeps them the same.)
 export const TOKEN_RE = /^[A-Za-z0-9_=-]{1,8192}$/, AFTER_RE = /^[A-Za-z0-9_=-]{1,4096}$/;
 import { randomUUID } from "node:crypto";
+import { inputErrorText, unknownKeysIssue } from "./coder-zodtext.mjs";
 import { runPreflight, capabilityLines } from "./coder-artifact-preflight.mjs";
 import { groupAProblem, groupACall, applyEdits, readPublishFiles, cdnVersionProblem } from "./coder-artifact-edits.mjs";
 // (Page types and quickstart, 2026-11-30: coder-page-quickstart.mjs.)
@@ -62,9 +63,12 @@ export const artifactLinkOf = (url) => { const m = /\/page\/([A-Za-z0-9]{22})(?=
  */
 export const artifactInviteOf = (url) => { const m = /(?:^|[/.])gofarther\.dev\/invite\/([A-Za-z0-9]{22})(?=$|[/?#])|^\/invite\/([A-Za-z0-9]{22})(?=$|[/?#])/i.exec(String(url || "").trim().replace(/^https?:\/\//i, "")); return m ? m[1] || m[2] : ""; };
 export const INVITE_LINK_TEXT = "This is an invitation link to a Coder page, not the page itself. It cannot be read, and Coder does not accept invitations. Ask the user to open the link in their browser, signed in to Coder, click Accept invite, and then paste the page's own link (gofarther.dev/page/...) here.";
-export const ARTIFACT_LIMITS = Object.freeze({ description: 1000, icon: 40, label: 60, limitMin: 1, limitMax: 200, limitDefault: 25 });
-/** The biggest file publish reads: the 16 MiB page, or a Markdown file a little over it. */
-export const ARTIFACT_FILE_MAX = 16 * 1024 * 1024;
+export const ARTIFACT_LIMITS = Object.freeze({ description: 1000, icon: 40, label: 60, limitMin: 1, limitMax: 200, limitDefault: 25, query: 200 });
+/** A list's search by title (2026-12-21, PG4; Claude Code 2.1.347): → an error line, or "". */
+export const queryProblem = (q) => (q === undefined || (typeof q === "string" && q.trim().length >= 1 && q.length <= ARTIFACT_LIMITS.query) ? "" : "error: query must be the text to search the titles for (1 to " + ARTIFACT_LIMITS.query + " characters)");
+/** The biggest file publish reads: the 32 MiB page (Claude Code 2.1.352: pages up to 32 MiB; 2026-12-21, PG1), or a Markdown file a
+ * little over it. */
+export const ARTIFACT_FILE_MAX = 32 * 1024 * 1024;
 const CONTRACT_RE = /^(latest|(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,5}))$/;
 
 export const ARTIFACT_DESCRIPTION = [
@@ -80,16 +84,16 @@ export const ARTIFACT_DESCRIPTION = [
   "",
   "**Browser storage**: in Coder's page viewer each page runs sealed in a sandbox of its own, so localStorage, sessionStorage and IndexedDB may not be there for it: what a page stores, when it can, lives only in that viewer's browser and never reaches other viewers, other devices or you. It can come back empty, or the accessor can throw (always in Coder's viewer, and in a private window, with cleared or blocked site data, in previews or during thumbnail capture), so wrap every read and write in try/catch and make the page render correctly without it. Use it only for per-viewer conveniences, such as a remembered tab or filter, a collapsed section or an unsent draft, and never for state that must persist reliably, be shared between viewers or be read back by you. That state belongs in a runtime capability (db or state).",
   "",
-  "**Supporting files**: a multi-file page (separate stylesheets, scripts, data, images, or further HTML pages) publishes its other files through `files`, which maps each published path to a source file. The published path is what the HTML references, relative and with no leading slash; the files are served next to the page, so relative URLs work. An HTML file in `files` is another page: start it with its own <!doctype html>, charset and viewport metas and base styles. On an update, files you pass are added or replaced, files you leave out are kept, and `null` removes one. A source is a path (relative to `root` when given), or {from, contentType} when the type cannot be inferred, or {artifact, path} to copy another of the owner's pages' published files (scripts, styles, data, fonts and images; not an HTML document). Limits: 16 MB for the page and each text file, 15 MB for each binary file; one publish sends at most 255 files, and a version holds at most 511 files and 256 MB in all, so a larger set goes up over several publishes to the same `url`. `preflight.js` at the page's root is reserved: it must be a JavaScript module of at most 8 KiB whose default export is a function, or the publish is refused. Coder runs it before each publish that sends it, against the page being published (its default export gets { html, title, version }, with no network and 2 seconds): the publish is refused when it throws or returns false.",
+  "**Supporting files**: a multi-file page (separate stylesheets, scripts, data, images, or further HTML pages) publishes its other files through `files`, which maps each published path to a source file. The published path is what the HTML references, relative and with no leading slash; the files are served next to the page, so relative URLs work. An HTML file in `files` is another page: start it with its own <!doctype html>, charset and viewport metas and base styles. On an update, files you pass are added or replaced, files you leave out are kept, and `null` removes one. A source is a path (relative to `root` when given), or {from, contentType} when the type cannot be inferred, or {artifact, path} to copy another of the owner's pages' published files (scripts, styles, data, fonts and images; not an HTML document). Limits: 32 MB for the page and each text file, 15 MB for each binary file; one publish sends at most 255 files, and a version holds at most 511 files and 256 MB in all, so a larger set goes up over several publishes to the same `url`. `preflight.js` at the page's root is reserved: it must be a JavaScript module of at most 8 KiB whose default export is a function, or the publish is refused. Coder runs it before each publish that sends it, against the page being published (its default export gets { html, title, version }, with no network and 2 seconds): the publish is refused when it throws or returns false.",
   "",
   "**Format**: author the page as .html; a .md file is made into a styled page. The file must be .html, .htm or .md and decode as UTF-8 (or as little-endian UTF-16 with its byte-order mark); a file that doesn't decode, or contains U+FFFD, is refused with the line and column to fix.",
   "",
-  "**Size**: keep the rendered page at 16 MiB or smaller; embedded data: URIs count toward that limit. There is no limit on how many pages there are.",
+  "**Size**: keep the rendered page at 32 MiB or smaller; embedded data: URIs count toward that limit. There is no limit on how many pages there are.",
   "",
   "**Calls**: `action` picks one (publish when omitted):",
   "- **publish** (the default): takes `file_path`, plus `icon` on a first publish and an optional one-sentence `description`, and with `url` updates that existing artifact in place. `title` is the fallback title for an HTML page whose file has no <title> in its first 8 KB. `pin: true` also pins the page (shown first on the owner's Pages page); pass it only when the owner asked. With `url`, `file_path` and `asset: true`, it instead uploads that local image, video, PDF, font, stylesheet, script or text file to the page's asset store; `file_paths` in place of `file_path` uploads up to 25 (a CSV, Markdown, JSON or text file goes in a call of its own), and the result gives each one's `url`: reference the file from the page by that url, exactly as given. To reuse assets another of the owner's pages holds, pass `from_url` (that page) and up to ten `asset_ids` in place of `file_path`. `label` is a short name for this publish. `public: true` also makes a public link anyone can open (only when the owner wants to share it); `public: false` takes the link away.",
   "- **read**: takes `url` (an artifact's id or link) and returns the published page's content, its title, version and versions. With `ver` it returns that older version. With `path` it fetches one published file or uploaded asset (an asset's 32-hex id) instead: a small text file comes back inline, as data, anything else is saved to a file and the result says where; with `paths` it fetches several (up to 256) in one call. With `out_dir` (and `path` or `paths`) each file is saved at <out_dir>/<published path> (an asset by its id plus its type's extension) instead; saving outside the default folder asks the owner first. `page: true` returns the rendered page in cases where a read otherwise returns something else: a page made from a type is read as its type and data (the type's own page left out), and a page someone else owns as an isolated summary; with `page: true` either comes back as the page itself.",
-  "- **list**: returns the owner's artifacts, most recently updated first, with title, url, version and last-updated time. It takes `limit` (1 to 200, 25 when left out) and `scope` set to \"mine\" (the default), \"shared\", \"all\" or \"types\" (the page types Coder can start from). With `type`, it lists the pages made from that type. \"shared\" lists the pages other people shared with the owner's account (their url is the page's link, with rel shared, its role and its owner), \"all\" both. With `url`, the scopes \"files\" and \"assets\" list that page's published files or its asset store. A listing with more after it gives `next_page_token`: pass it as `page_token` to a listing of the same scope (mine, shared, all, types, or a `type`) for the next page; an asset listing with more gives `next`: pass it as `after`. With scope \"types\", `type_query` limits the listing to the types whose name or description match that text best, ignoring case; a type that matches less well is left out, so a narrowed listing is not the whole catalog.",
+  "- **list**: returns the owner's artifacts, most recently updated first, with title, url, version, last-updated time and when the owner last opened each one (`lastOpenedAt`, null if never). `query` searches by title: only the artifacts whose title contains that text, ignoring case. It takes `limit` (1 to 200, 25 when left out) and `scope` set to \"mine\" (the default), \"shared\", \"all\" or \"types\" (the page types Coder can start from). With `type`, it lists the pages made from that type. \"shared\" lists the pages other people shared with the owner's account (their url is the page's link, with rel shared, its role and its owner), \"all\" both. With `url`, the scopes \"files\" and \"assets\" list that page's published files or its asset store. A listing with more after it gives `next_page_token`: pass it as `page_token` to a listing of the same scope (mine, shared, all, types, or a `type`) for the next page; an asset listing with more gives `next`: pass it as `after`. With scope \"types\", `type_query` limits the listing to the types whose name or description match that text best, ignoring case; a type that matches less well is left out, so a narrowed listing is not the whole catalog.",
   "- **quickstart**: takes `intent` and optionally `design_systems: false`. It is read-only: it answers which page type to start from, its instructions, and (for slides and designs) the owner's design systems.",
   "- **delete**: with `url`, permanently deletes a published artifact, which cannot be undone and stops its link working for everyone. Do this only when the owner asks for that artifact to be deleted, never on your own initiative; the owner confirms every delete.",
   "- **open**: takes `url` and shows the owner that existing artifact (its card in the chat) without changing it.",
@@ -128,6 +132,7 @@ export const ARTIFACT_TOOL = fn(ARTIFACT, ARTIFACT_DESCRIPTION, {
   page: { type: "boolean", description: "read only: true returns the rendered page in cases where a read otherwise returns something else. A typed page's read leaves out the type's own page." },
   out_dir: { type: "string", description: "read with path or paths: the folder to save into. A published file lands at <out_dir>/<published path>, an asset at <out_dir>/<its id plus its type's extension>. Left out, files are saved to the default folder; saving outside it asks the owner first." },
   page_token: { type: "string", maxLength: 8192, description: "list only: the next_page_token a listing of the same scope gave, to list the artifacts after it." },
+  query: { type: "string", minLength: 1, maxLength: ARTIFACT_LIMITS.query, description: "list only: lists only the artifacts whose title contains this text, ignoring case (a search by title)." },
   after: { type: "string", pattern: "^[A-Za-z0-9_=-]{1,4096}$", description: "list with scope 'assets' only: the next value from a previous listing, passed to continue it." },
   edits: { type: "array", minItems: 1, maxItems: 64, items: { type: "object", properties: { old_str: { type: "string", description: "Text copied exactly from the file; must occur once." }, new_str: { type: "string", description: "Its replacement; empty deletes old_str." } }, required: ["old_str", "new_str"], additionalProperties: false }, description: "publish: small changes made to the file at file_path in this same call, instead of editing the file first. Each old_str is text copied exactly from the file as it now stands and must occur in it exactly once; new_str takes its place (empty deletes it). The edits apply in order, all or none: the file is published with them and then saved with them on disk; on a miss nothing is changed or published, and the result says which edit failed. Not allowed with files." },
   files: { type: "object", description: "publish: supporting files to publish alongside the page, as a map {\"published/path\": \"source/path\" | {from, contentType} | {artifact, path, ver?} | null}. The key is what the HTML references (relative, no leading slash). null removes that path on an update; files left out are kept. {artifact, path} copies another of the owner's pages' published file (not an HTML document). preflight.js at the root must be a JavaScript module of at most 8 KiB whose default export is a function." },
@@ -427,8 +432,30 @@ export async function resourceToolCall(c, h) {
 
 // ── ARTIFACT ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 const PUBLISH_ONLY = ["auto_open", "edits", "files", "root", "asset", "file_paths", "from_url", "asset_ids", "pin", "file_path", "title", "description", "icon", "favicon", "label", "force", "capabilities", "contract", "public"];
+/**
+ * THE SETTINGS A CALL DOESN'T USE, DROPPED (2026-12-21, PG6; Claude Code's changelog: "Ignore `prompt`, `limit` and `label` on
+ * some calls that do not use them instead of failing the call"): `limit` off a list, `label` off a publish, `prompt` off a
+ * read. → a copy without them.
+ */
+export function artifactUsedArgs(args) {
+  const a = args && typeof args === "object" && !Array.isArray(args) ? { ...args } : {};
+  const action = a.action === undefined ? "publish" : a.action;
+  if (action !== "list") delete a.limit;
+  if (action !== "publish") delete a.label;
+  if (action !== "read") delete a.prompt;
+  return a;
+}
+/** A publish's card when only the Permissions page's Pages row asks (its words for a row on Ask: coder-perms.mjs toolChoiceAskWhy). */
+export const PAGES_ROW_WHY = "Your Permissions page says to ask before Coder uses Pages.";
+/** The parameters the tool takes (its schema's): any other is refused, as Claude Code's strict schema refuses one (PG2). */
+const ARTIFACT_PARAMS = new Set(Object.keys(ARTIFACT_TOOL.function.parameters.properties));
 /** Its inputs checked as Claude Code checks them: → an error line, or "". */
-export function artifactInputProblem(args) {
+export function artifactInputProblem(args0) {
+  // (AN UNEXPECTED PARAMETER, 2026-12-21, PG2: refused in Claude Code's words, "An unexpected parameter `note` was provided",
+  // before anything else, as its schema check comes first; until then one was ignored and the page published.)
+  const unknown0 = Object.keys(args0 || {}).filter((k) => !ARTIFACT_PARAMS.has(k));
+  if (unknown0.length) return inputErrorText("Artifact", [unknownKeysIssue(unknown0)]);
+  const args = artifactUsedArgs(args0);
   const action = args.action === undefined ? "publish" : args.action;
   if (artifactInviteOf(args.url)) return INVITE_LINK_TEXT;
   if (!ARTIFACT_ACTIONS.includes(action)) return "error: action must be one of " + ARTIFACT_ACTIONS.map((a) => "'" + a + "'").join(", ");
@@ -448,8 +475,9 @@ export function artifactInputProblem(args) {
   if (args.page === true && (args.path !== undefined || args.paths !== undefined)) return "error: page is for reading the page itself: leave path and paths out";
   if (action === "list" && ARTIFACT_PAGE_SCOPES.includes(args.scope)) { const extra = Object.keys(args).filter((k) => !["action", "scope", "url", "after"].includes(k) && args[k] !== undefined); if (extra.length) return "error: list with scope " + args.scope + " takes only url" + (args.scope === "assets" ? " and after" : "") + " (not " + extra.join(", ") + ")"; return artifactIdOf(args.url) ? "" : "error: list with scope " + args.scope + " takes url: the page whose " + args.scope + " to list"; }
   { const a = groupAProblem(action, args); if (a) return a; }
-  if (action === "list") { const extra = Object.keys(args).filter((k) => !["action", "limit", "scope", "page_token"].includes(k) && args[k] !== undefined); if (extra.length) return "error: with action list, only limit, scope and page_token may be passed (not " + extra.join(", ") + ")"; return ""; }
-  if (args.limit !== undefined || args.scope !== undefined) return "error: limit and scope are for action list only";
+  if (action === "list") { const extra = Object.keys(args).filter((k) => !["action", "limit", "scope", "page_token", "query"].includes(k) && args[k] !== undefined); if (extra.length) return "error: with action list, only limit, scope, query and page_token may be passed (not " + extra.join(", ") + ")"; return queryProblem(args.query); }
+  if (args.scope !== undefined) return "error: scope is for action list only";
+  if (args.query !== undefined) return "error: query is for action list only";
   if (action !== "publish") { if (args.path !== undefined || args.paths !== undefined || args.ver !== undefined || args.out_dir !== undefined || args.page !== undefined) { if (action !== "read" && action !== "delete") return "error: path, paths and ver are for action read"; } const extra = PUBLISH_ONLY.filter((k) => args[k] !== undefined); if (extra.length) return "error: " + extra.join(", ") + " " + (extra.length === 1 ? "is" : "are") + " for action publish only"; if (!artifactIdOf(args.url) && !artifactLinkOf(args.url)) return "error: " + action + " takes url: the artifact's id or link (action list gives them)"; return ""; }
   if (args.asset === true) return artifactIdOf(args.url) ? "" : "error: url is not one of Coder's artifacts (its id looks like p followed by 10 letters and digits)";
   if (typeof args.file_path !== "string" || !args.file_path.trim()) return "error: publish takes file_path: the .html, .htm or .md file to publish";
@@ -458,7 +486,9 @@ export function artifactInputProblem(args) {
   const unknown = args.capabilities ? Object.keys(args.capabilities).filter((k) => !ARTIFACT_CAPABILITY_NAMES.includes(k)) : [];
   if (unknown.length) return "error: the capabilit" + (unknown.length === 1 ? "y " : "ies ") + unknown.slice(0, 5).join(", ") + (unknown.length === 1 ? " is" : " are") + " not one this account can use (Coder's pages can use: " + ARTIFACT_CAPABILITY_NAMES.join(", ") + "). Nothing was published.";
   if (args.capabilities && args.capabilities.downloads !== undefined && (typeof args.capabilities.downloads !== "object" || args.capabilities.downloads === null || Array.isArray(args.capabilities.downloads) || Object.keys(args.capabilities.downloads).length)) return "error: the downloads capability takes an empty config ({}). Nothing was published.";
-  if (args.capabilities && args.capabilities.db !== undefined && (typeof args.capabilities.db !== "object" || args.capabilities.db === null || Array.isArray(args.capabilities.db) || Object.keys(args.capabilities.db).length)) return "error: the db capability takes an empty config ({}). Nothing was published.";
+  // (db takes {} or { rules: [...] }, 2026-12-21, PG3: the rules were refused here though the description gives that example and the
+  // server keeps and enforces them; the server checks each rule, src/coder-artifact-db.mjs dbConfigProblem.)
+  if (args.capabilities && args.capabilities.db !== undefined && (typeof args.capabilities.db !== "object" || args.capabilities.db === null || Array.isArray(args.capabilities.db) || Object.keys(args.capabilities.db).some((k) => k !== "rules") || (args.capabilities.db.rules !== undefined && !Array.isArray(args.capabilities.db.rules)))) return "error: the db capability takes {} or { rules: [...] } (each rule { path, read, write }). Nothing was published.";
   if (args.contract !== undefined) { if (typeof args.contract !== "string" || !CONTRACT_RE.test(args.contract)) return "error: contract must be 'latest' or an exact version such as 1.2.3"; if (args.contract !== "latest" && args.contract !== ARTIFACT_RUNTIME) return "error: contract " + args.contract + " is not a runtime version Coder has (it has " + ARTIFACT_RUNTIME + "; 'latest' is that one). Nothing was published."; }
   return "";
 }
@@ -533,8 +563,10 @@ export async function pageReadAsks(h, link, { id = "", via = "Artifact" } = {}) 
 /** How this account holds someone else's page, for a read's first line (two-account test 2026-12-02: a public page read as
  * "shared with this account as public", and Coder said it was shared). */
 export const theirRole = (r) => r.role === "public" ? "no, a public page by " + (r.owner || "another account") + ", not shared with you" : r.role === "editor" ? "yes, shared with this account as editor" : "no, shared with this account as " + r.role;
-async function artifactCall(c, h, args, done) {
+async function artifactCall(c, h, args0, done) {
   const { emit, reply, deps } = h;
+  // (Settings the call doesn't use are dropped, not refused: artifactUsedArgs, PG6. The unexpected ones are still refused below.)
+  const args = Object.keys(args0 || {}).every((k) => ARTIFACT_PARAMS.has(k)) ? artifactUsedArgs(args0) : args0;
   const action = args.action === undefined ? "publish" : args.action;
   const link = artifactLinkOf(args.url);
   const id = link ? "" : artifactIdOf(args.url);
@@ -542,7 +574,7 @@ async function artifactCall(c, h, args, done) {
   const ref = link ? { link } : { id };
   const verb = { publish: args.asset === true ? "Upload to page" : "Publish", list: "List pages", read: "Read page", delete: "Delete page", open: "Open page", pin: "Pin page", unpin: "Unpin page", quickstart: "Page quickstart" }[action] || "Pages";
   emit({ type: "bash", id: c.id, tool: "artifact", verb, command: action === "publish" ? (str(args.title, 80) || "artifact") + (typeof args.file_path === "string" ? " · " + h.plain(args.file_path).slice(0, 160) : "") : action === "list" ? (args.type || args.type_url || args.scope || "mine") : action === "quickstart" ? String(args.intent || "") : id || String(args.url || "") });
-  const bad = artifactInputProblem(args);
+  const bad = artifactInputProblem(args0);
   if (bad) return done(1, bad);
   const rules = h.ownRules || {};
   if (h.wholeRule(rules, "deny", "Artifact")) return done(-1, "Permission to use Artifact has been denied.", { ran: false });
@@ -575,9 +607,9 @@ async function artifactCall(c, h, args, done) {
   { const g = await groupACall(action, id, args, h, done, card); if (g !== undefined) return g; }
 
   if (action === "list") {
-    const r = await ask(deps, { action: "artifact", op: "list", limit: args.limit === undefined ? ARTIFACT_LIMITS.limitDefault : args.limit, scope: args.scope || "mine", ...(args.page_token !== undefined ? { page_token: args.page_token } : {}) });
+    const r = await ask(deps, { action: "artifact", op: "list", limit: args.limit === undefined ? ARTIFACT_LIMITS.limitDefault : args.limit, scope: args.scope || "mine", ...(args.page_token !== undefined ? { page_token: args.page_token } : {}), ...(args.query !== undefined ? { query: args.query.trim() } : {}) });
     if (!r.ok) return done(1, answerText(r));
-    const out = { artifacts: r.artifacts || [], truncated: !!r.next_page_token, total: r.total || 0, ...(r.next_page_token ? { next_page_token: r.next_page_token } : {}), ...(args.scope && args.scope !== "mine" ? { scope: args.scope } : {}) };
+    const out = { artifacts: r.artifacts || [], truncated: !!r.next_page_token, total: r.total || 0, ...(r.next_page_token ? { next_page_token: r.next_page_token } : {}), ...(args.scope && args.scope !== "mine" ? { scope: args.scope } : {}), ...(args.query !== undefined ? { query: args.query.trim() } : {}) };
     if (typeof h.facts === "function") h.facts(out);
     return done(0, JSON.stringify(out, null, 2), { label: "Listed " + out.artifacts.length + " page" + (out.artifacts.length === 1 ? "" : "s") });
   }
@@ -735,16 +767,28 @@ async function artifactCall(c, h, args, done) {
   const publicNow = pub === true || (pub === undefined && wasPublic);
   const editsNeedOk = Array.isArray(args.edits) && args.edits.length > 0 && typeof h.modeNow === "function" && h.modeNow() === "default";
   // (No "don't ask again" where the rule would never skip the card, live test 2026-12-02: capabilities, edits in Manual mode.)
-  const publishExtra = (x) => ({ ...(x || {}), review: true, ...((typeof h.noAlways === "function" && h.noAlways()) || publicNow || declares || editsNeedOk ? {} : { rules: ["Artifact"] }) });
+  // (THE PERMISSIONS PAGE'S PAGES ROW ON ASK, 2026-12-21, PG7/PG8: the chat's loop shows no "Use Pages" card of its own for it
+  // (c.rowAsk, coder-agent.mjs); the row's Ask is this card instead, one card for one publish: every publish asks, outside Plan
+  // mode, where Claude Code's own rule (the first publish of each page) holds. Reads, lists, open and pins ask nothing, as
+  // Claude Code fixed "asking for permission before reading your own artifact or its data". The owner's Ask is a card even in
+  // Auto, not the checker.)
+  // (A "don't ask again" chosen on that card saves an Artifact allow rule, which then lets private publishes through.)
+  const rowForced = c.rowAsk === true && !h.wholeRule(rules, "allow", "Artifact") && !(typeof h.modeNow === "function" && h.modeNow() === "plan");
+  const publishExtra = (x) => ({ ...(x || {}), review: !rowForced, ...((typeof h.noAlways === "function" && h.noAlways()) || publicNow || declares || editsNeedOk ? {} : { rules: ["Artifact"] }) });
   // (EDITS IN MANUAL MODE, 2026-12-02; artifacts.md: "In Manual or acceptEdits mode, Claude makes a small change to an artifact's
   // file it can't edit without your approval, such as a project file in Manual mode | Asks before publishing the change. You're
   // asked even if an allow rule covers the Artifact tool". Coder's Manual mode is "default"; a file outside the working folders
   // already asks above.)
   const pubOk = publicOkIn(deps);
-  const publicAsked = !!(wasPublic && pub !== true && key && pubOk && pubOk.has(key));
-  if (declares || editsNeedOk || pub === true || (wasPublic && !publicAsked) || (!again && firstEach)) {
+  // (AUTO MODE JUDGES EACH CHANGE, 2026-12-21, PG10; Claude Code 2.1.325: "Fixed auto mode judging only the first change to an
+  // artifact that people outside your organization can see; its yes now covers that change alone". Until then the checker's
+  // yes for the first change let every later change to the public page through unjudged. Manual's once per conversation stays.)
+  const inAuto = typeof h.modeNow === "function" && h.modeNow() === "auto";
+  const publicAsked = !inAuto && !!(wasPublic && pub !== true && key && pubOk && pubOk.has(key));
+  const ownAsk = declares || editsNeedOk || pub === true || (wasPublic && !publicAsked) || (!again && firstEach);
+  if (rowForced || ownAsk) {
     // (Each declared capability listed on the card with a one-line meaning, pages round 2: CAPABILITY_MEANINGS.)
-    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), "Coder wants to publish a page from this chat.", publishExtra(declares ? { caps: capabilityLines(args.capabilities) } : {}));
+    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), ownAsk ? "Coder wants to publish a page from this chat." : PAGES_ROW_WHY, publishExtra(declares ? { caps: capabilityLines(args.capabilities) } : {}));
     if (e !== undefined) return e;
   }
   const seen = key && h.seen ? h.seen.get(key) : undefined;
