@@ -298,7 +298,8 @@ test("DK13 every file the app's own code loads (require('./x')) is packed into t
   for (const f of readdirSync(dir).filter((n) => n.endsWith(".js") && files.includes(n))) {
     for (const m of readFileSync(new URL(f, dir), "utf8").matchAll(/require\("\.\/([^"]+)"\)/g)) {
       const want = m[1].endsWith(".js") || m[1].endsWith(".json") ? m[1] : m[1] + ".js";
-      if (!files.includes(want)) missing.push(f + " → " + want);
+      // (screen-fake.js, the test-only stand-in screen (2026-12-21), is loaded only when the app isn't packaged: never packed.)
+      if (!files.includes(want) && !(f === "main.js" && want === "screen-fake.js")) missing.push(f + " → " + want);
     }
   }
   assert.deepEqual(missing, []);

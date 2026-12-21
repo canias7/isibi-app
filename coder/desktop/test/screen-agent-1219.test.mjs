@@ -266,7 +266,9 @@ test("SH12 the app's wiring: the tools only while computer control is on, the se
   const main = read("main.js"), pre = read("voice-preload.js");
   // (2026-12-20: with App access None, or on a computer screen control doesn't run on, do_on_screen stays and refuses; the voice has no open_app2 since that day.)
   assert.match(main, /tools: VT\.voiceToolDefs\(screenWhy\(\)\),/);
-  assert.match(main, /const screenWhy = \(\) => VT\.screenRefusal\(\{ mode: compSet\(\)\.get\(\)\.mode, supported: process\.platform === "darwin" \|\| process\.platform === "win32" \}\);/);
+  assert.match(main, /const screenWhy = \(\) => VT\.screenRefusal\(\{ mode: compSet\(\)\.get\(\)\.mode, supported: screenSupported\(\) \}\);/);
+  // (2026-12-21: or the test-only stand-in screen, screen-fake.js, never in a packaged app.)
+  assert.match(main, /const screenSupported = \(\) => !!FAKE_SCREEN \|\| process\.platform === "darwin" \|\| process\.platform === "win32";/);
   assert.match(main, /ipcMain\.handle\("voice:screenHelper", voiceOnly\(/);
   assert.match(main, /ipcMain\.handle\("voice:setScreenHelper", voiceOnly\(/);
   assert.match(main, /app\.on\("before-quit", \(\) => \{\n  if \(screenAgentCtl\) screenAgentCtl\.stop\(\);/);

@@ -463,7 +463,7 @@ test("CU-feed5 the steps use the feed: no screenshot tool, look shows the screen
 // (Changed 2026-12-19: only the voice uses the screen. A chat's runner gets no live video: its "watch" is refused, CU-chat1.)
 test("CU-feed6 the app wires the feed: the probe, and the frame's sizes; no live video to a chat's runner", () => {
   const main = read("main.js"), local = read("local.js"), shot = read("computer-shot.js"), pkg = JSON.parse(read("package.json"));
-  assert.match(main, /probe: makeProbe\(/);
+  assert.match(main, /probe: SF \? null : makeProbe\(/); // (SF: the test-only stand-in screen, screen-fake.js, 2026-12-21)
   assert.doesNotMatch(main, /if \(op === "watch"\)/); assert.match(main, /if \(op === "unwatch"\) return true;/);
   assert.match(local, /push: \(frame\) => \{ try \{ child\.send\(\{ type: "computerFrame", frame \}\)/);
   assert.match(shot, /PROBE_W = 64, PROBE_H = 40/);

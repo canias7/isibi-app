@@ -43,6 +43,12 @@ const { makeCapture, makeProbe } = require("./computer-shot");
 const { makeVoiceComputer } = require("./computer-tools");
 const { makeAppList, pickAppOptions, appNameOfPath } = require("./computer-apps");
 const SA = require("./screen-agent");
+// (A STAND-IN SCREEN FOR TESTS ONLY, 2026-12-21: screen-fake.js, never in a packaged app; GOFARTHER_FAKE_SCREEN=1 from source.)
+const FAKE_SCREEN = !app.isPackaged && process.env.GOFARTHER_FAKE_SCREEN === "1" && require("./screen-fake.js").fakeScreenOn({ packaged: app.isPackaged, env: process.env });
+const SF = FAKE_SCREEN ? require("./screen-fake.js") : null;
+const fakeNative = SF ? SF.makeFakeNative({ log: (m) => console.log("[fake screen] " + m) }) : null;
+/** Screen control runs here: a Mac, Windows, or the test-only stand-in. */
+const screenSupported = () => !!FAKE_SCREEN || process.platform === "darwin" || process.platform === "win32";
 const { makeHookHub } = require("./hook-hub");
 const W = require("./wipe");
 
@@ -859,7 +865,7 @@ async function voiceAppTool(name, a) {
 }
 let voiceHeardAt = 0;
 /** Why the voice can't use the screen now ("" when it can): App access None, or not a Mac or Windows. */
-const screenWhy = () => VT.screenRefusal({ mode: compSet().get().mode, supported: process.platform === "darwin" || process.platform === "win32" });
+const screenWhy = () => VT.screenRefusal({ mode: compSet().get().mode, supported: screenSupported() });
 const voiceTools = VT.makeVoiceTools({
   page: voicePageTool,
   match: async (q) => { await voiceRecent(); return VB.matchChat(voiceChats, q, voiceTarget.chat || voiceOpenChat); },
@@ -1149,10 +1155,10 @@ function comp() {
   compNative = makeNative({ platform: process.platform, dir: __dirname, toPhys: (p) => (typeof screen.dipToScreenPoint === "function" ? screen.dipToScreenPoint(p) : p), fromPhysRect: (r) => (typeof screen.screenToDipRect === "function" ? screen.screenToDipRect(null, r) : r) });
   compCtl = makeComputer({
     settings: () => compSet().get(),
-    native: compNative,
-    capture: makeCapture({ sources: (o) => desktopCapturer.getSources(o), display: () => { const d = screen.getPrimaryDisplay(); return { id: d.id, bounds: d.bounds }; }, compose: compCompose }),
+    native: fakeNative || compNative,
+    capture: SF ? SF.makeFakeCapture() : makeCapture({ sources: (o) => desktopCapturer.getSources(o), display: () => { const d = screen.getPrimaryDisplay(); return { id: d.id, bounds: d.bounds }; }, compose: compCompose }),
     // (THE SCREEN FEED's look a few times a second, computer-feed.js: a tiny picture of the screen to tell a change.)
-    probe: makeProbe({ sources: (o) => desktopCapturer.getSources(o), display: () => { const d = screen.getPrimaryDisplay(); return { id: d.id }; } }),
+    probe: SF ? null : makeProbe({ sources: (o) => desktopCapturer.getSources(o), display: () => { const d = screen.getPrimaryDisplay(); return { id: d.id }; } }),
     overlay: compOverlay,
     isSelf: isGoFarther,
     // (Every window of Go Farther a person sees, covered in each frame: the main one, a popped-out terminal, a security-key
@@ -1177,7 +1183,7 @@ const screenAgent = () => screenAgentCtl || (screenAgentCtl = SA.makeScreenAgent
   comp: comp(),
   voice: voiceComputer(),
   settings: () => screenSet().get(),
-  callModel: SA.makeWorkerCall({ server: HOME.replace(/\/+$/, ""), auth: accountAuth, credential: () => loc().credential(), signin: (a) => loc().signin(a) }),
+  callModel: SF ? SF.makeFakeModel({ log: (m) => console.log("[fake screen] " + m) }) : SA.makeWorkerCall({ server: HOME.replace(/\/+$/, ""), auth: accountAuth, credential: () => loc().credential(), signin: (a) => loc().signin(a) }),
   report: (r) => { if (voiceOpen) toVoice("voice:report", r); },
 }));
 // (Its model and effort, for the Model tab of Screen control's panel: read and saved by the voice view only.)
@@ -1226,13 +1232,15 @@ ipcMain.on("computer:countdownDone", (e, o) => { if (!fromCompWin(e) || !o) retu
 // (The page's side: Settings, General, Computer control.)
 const macAccess = () => { try { return systemPreferences.isTrustedAccessibilityClient(false); } catch { return false; } };
 const macScreen = () => { try { return systemPreferences.getMediaAccessStatus("screen"); } catch { return "unknown"; } };
-const compView = () => ({ ...compSet().get(), platform: process.platform, supported: process.platform === "darwin" || process.platform === "win32", ...(process.platform === "darwin" ? { access: macAccess(), screen: macScreen() } : {}) });
+const compView = () => ({ ...compSet().get(), platform: process.platform, supported: screenSupported(), ...(process.platform === "darwin" ? { access: macAccess(), screen: macScreen() } : {}) });
 ipcMain.handle("computer:settings", allowed(() => compView()));
 // (SCREEN SETTINGS CHANGED DURING A CALL, 2026-12-20: the voice is told, so an open line gets the fresh tools and instructions at
 //  once, without speaking; voice-overlay.js screenChanged. App access, the lists, the screen helper, the permissions.)
 const voiceScreenChanged = () => { if (voiceOpen) toVoice("voice:screenChanged", {}); };
 const compSave = (o) => { const s = compSet().set(o || {}); if (s.mode === "none" && screenAgentCtl) screenAgentCtl.stop(); if (s.mode === "none" && compCtl) { const h = compCtl.holder(); if (h) compCtl.stop(); } voiceScreenChanged(); return compView(); };
 ipcMain.handle("computer:save", allowed((o) => compSave(o)));
+// (The stand-in screen's test hooks, 127.0.0.1:9401: tests only, screen-fake.js.)
+if (SF) app.whenReady().then(() => SF.startFakeHooks({ comp: () => compCtl, agent: () => screenAgentCtl, native: fakeNative, save: (o) => compSave(o) }));
 // THE VOICE VIEW'S SCREEN CONTROL PANEL (2026-12-19; voice-preload.js): App access (None, Limited, Full; the apps; the blocked
 // apps), the computer's apps and their real icons (computer-apps.js). Only the voice overlay may ask (voiceOnly). A change made
 // there is a patch on what is set (a field left out stays as it was), and the page is told, to keep it with the account.

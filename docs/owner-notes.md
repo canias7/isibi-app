@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: A stand-in screen to test the voice's screen tasks (your words: "before u fix those, first, test it on ur side")
+
+- **Test only, nothing changes for you.** To try the voice's screen tasks on my side (a Linux test machine, where screen
+  control doesn't run), the app run from source with GOFARTHER_FAKE_SCREEN=1 gets a pretend computer: a "Claude" app with a
+  message box, a scripted screen helper (it asks "Allow?" first, takes a moment per step, asks what to type when you didn't
+  say, and types without sending), and a way to "click" so it pauses. The voice itself is the real one, on real Grok Voice.
+- It is never on in the app you install: it isn't packed into the app, and it only turns on when the app isn't packaged.
+  A test checks both (`screen-fake-1221`).
+- No product behaviour changed yet: I used it to record what the voice does today in each case (option A), and I'm
+  reporting what failed before fixing anything.
 ## 2026-12-21: Screen control: a click takes over, not a mouse move (your words: "can we try that taking over is clicking on the screen instead of just moving the mouse")
 
 - **Moving the mouse no longer pauses the screen helper.** You can move the pointer around, scroll and type while it works.
