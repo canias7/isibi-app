@@ -210,3 +210,41 @@ test("OA2 Auto with the row on Ask: read, grep and glob outside the folders show
   for (const id of ["r1", "g1", "l1"]) assert.doesNotMatch(asked.told(id), /far away|o\.txt/, id);
   assert.match(asked.told("r2"), /foo/);
 });
+
+// ── AY3 and PW1: the same root, Windows paths (docs/tool-by-tool.md sections 9 and 10) ──
+test("AY3 Windows: send_user_file's check (read's, on the file's path) refuses a file a Read(secret/**) rule covers", async () => {
+  const rules = { allow: [], ask: [], deny: ["Read(secret/**)"] };
+  // (send_user_file asks fileToolDecision("read", …) for each file before anything is looked at: coder-agent.mjs.)
+  const d = P.fileToolDecision("read", "D:\\a\\proj\\secret\\s.txt", { rules, ...WIN, input: { path: "secret\\s.txt" } });
+  assert.equal(d.verdict, "deny");
+  assert.equal(d.why, "File is in a directory that is denied by your permission settings.");
+  assert.equal(P.fileToolDecision("read", "D:\\a\\proj\\open.txt", { rules, ...WIN }).verdict !== "deny", true);
+  assert.equal(P.fileToolDecision("read", "/a/proj/secret/s.txt", { rules, root: "/a/proj" }).why, "File is in a directory that is denied by your permission settings.");
+  const agent = (await import("node:fs")).readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
+  assert.match(agent, /c\.name === "send_user_file" && isLocal\)[\s\S]{0,6000}fileToolDecision\("read", targetFor\("read", \{ path \}\)/);
+});
+test("PW1 Windows: the chat's plan file (D:\\…) is written in Plan with no card, as on Mac and Linux; other files still ask", async () => {
+  const W = await import("../container/coder-winpath.mjs");
+  const B = await import("../container/coder-bashcheck.mjs");
+  assert.equal(W.posixFull("D:\\a\\x.md"), "/d/a/x.md"); assert.equal(W.posixFull("D:/a/x.md"), "/d/a/x.md"); assert.equal(W.posixFull("/a/x.md"), "/a/x.md"); assert.equal(W.posixFull("x.md"), "");
+  const rules = pageRules();
+  const PF = "C:\\Users\\ana\\.coder\\projects\\p\\c.plans\\fix-it.md";
+  for (const tool of ["write", "edit"]) {
+    assert.equal(P.fileToolDecision(tool, PF, { rules, ...WIN, mode: "plan", planFile: PF }).verdict, "", tool + ": the plan file, no card");
+    assert.equal(P.fileToolDecision(tool, "C:/Users/ana/.coder/projects/p/c.plans/fix-it.md", { rules, ...WIN, mode: "plan", planFile: PF }).verdict, "", tool + ": in either spelling");
+    assert.equal(P.fileToolDecision(tool, PF, { rules, ...WIN, mode: "plan", planFile: "" }).verdict, "ask", tool + ": no plan file, the page's row asks");
+    assert.equal(P.fileToolDecision(tool, "D:\\a\\proj\\other.md", { rules, ...WIN, mode: "plan", planFile: PF }).verdict, "ask", tool + ": another file asks");
+  }
+  // (Linux and Mac unchanged.)
+  assert.equal(P.fileToolDecision("write", "/h/p.md", { rules, root: "/a", mode: "plan", planFile: "/h/p.md" }).verdict, "");
+  // A command writing it (bashDecision, Accept edits): as on Linux, not "outside the working directories".
+  const bd = (pf) => P.bashDecision("echo x > C:/Users/ana/.coder/projects/p/c.plans/fix-it.md", { mode: "acceptEdits", rules: { allow: [], ask: [], deny: [] }, cwd: "D:\\a\\proj", workdirs: ["D:\\a\\proj"], real: (p) => p, home: "C:\\Users\\ana", planFile: pf });
+  assert.equal(bd(PF).verdict, "allow"); assert.equal(bd("").verdict, "ask");
+  // commandAsk: the plan file in .coder\plans is no protected-file card; another file there is.
+  const ROOT = "D:\\a\\proj", IN = ROOT + "\\.coder\\plans\\p.md";
+  const deps = { root: ROOT, home: "C:\\Users\\ana", where: (p) => (/^[A-Za-z]:/.test(p) ? p : ROOT + "\\" + p.replace(/\//g, "\\")) };
+  const ca = (cmd, pf) => A.commandAsk(cmd, deps, ROOT, { real: (p) => B.realPath(p), allowed: () => false, planFile: pf });
+  assert.equal(ca("echo x > .coder/plans/p.md", IN), null);
+  assert.equal(ca("echo x > .coder/plans/p.md", "").kind, "protected");
+  assert.equal(ca("echo x > .coder/plans/o.md", IN).kind, "protected");
+});
