@@ -30,7 +30,7 @@ import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAu
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
-import { winNetworkOrDevice, plainWinPath, driveMsys, winShown } from "./coder-winpath.mjs";
+import { winNetworkOrDevice, plainWinPath, driveMsys, winShown, posixFull } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
@@ -47,7 +47,7 @@ import { notMadeHereText, otherChatText, changedSinceAskedText, branchOfScript }
 import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree,checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, LEVELS as FINDING_LEVELS, FEEDBACK_QUEUED, FEEDBACK_MAX, enterResult, exitResult, feedbackQuietText, EXIT_BUSY_UNKNOWN, ALREADY_IN_TEXT } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
 import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote, SKIPPED_BY_CHECK, INTERRUPTED_TOOL_USE } from "./coder-parallel.mjs";
-import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, checkedAt } from "./coder-search.mjs";
+import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, fullGlobPattern, checkedAt } from "./coder-search.mjs";
 import { LSP_DESCRIPTION, LSP_PROPERTIES, LSP_REQUIRED, LSP_RESULT_MAX, needsKeeper, noticeText } from "./coder-lsp.mjs";
 import { WEB_SEARCH_TOOL, WEB_SEARCH_MODE_TOOL, WEB_SEARCH_NAME, SEARCH_UNGRANTED, searchDecision, searchAskText, searchBudget, searchMaxOf, searchRefillsOf, usedUpText, searchText, searchShown, runWebSearch, checkInput as checkSearchInput, searchModeTools, SEARCH_MODE_NOTE, hookParamsFor } from "./coder-websearch.mjs";
 import { envNet, envNetNote, webRefusal, fetchAsk as envFetchAsk, searchAsk as envSearchAsk } from "./coder-envnet.mjs";
@@ -62,8 +62,8 @@ import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitO
 import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
 import { TASK_TOOLS, isTaskTool, checkTaskInput, sharedTaskList, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
-import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews, AFK_MS, afkNote } from "./coder-askuser.mjs";
-import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE } from "./coder-webfetch.mjs";
+import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews } from "./coder-askuser.mjs";
+import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE, isMarkdownType } from "./coder-webfetch.mjs";
 import { withMcpServer, guardBlock, autoIgnoresAllow, withoutAllow, hookScriptPaths } from "./coder-hooks.mjs";
 // (Claude Code's tool search in Coder's chats, its ToolSearch as tool_search: coder-toolsearch.mjs. 2026-11-14.)
 import { TOOL_SEARCH, TOOL_SEARCH_TOOL, isDeferred, decideToolSearch, toolSearchRecord, requestTools, upfrontTools, upfrontRecord, entryName, sameTools, announcement, runToolSearch, notLoadedHint, toolSearchAnswer, stillListed, retracts, isMcpName, mcpParts, mcpDescMaxOf, XAI_TOOLS_MAX, TOOL_SEARCH_CATALOG_MAX, lockTools, heldBackRefusal } from "./coder-toolsearch.mjs";
@@ -690,8 +690,10 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   // writing", in its check of each path a file command or an output redirection writes, before its protected paths): not a
   // protected file here, wherever plansDirectory puts it (.claude/plans too); that one file, named by a plain path (not a
   // redirection's ~ or a wildcard), and not through a link.
-  const planF = typeof planFile === "string" && planFile.startsWith("/") ? planFile : "";
-  const ownPlan = (full) => !!planF && full === planF && (typeof real !== "function" || (() => { try { return real(full) === full; } catch { return false; } })());
+  // (A Windows chat's plan file, D:\…, counts too, compared in POSIX form: PW1, 2026-12-21.)
+  const planF = posixFull(planFile);
+  // (Its link check in that form too, as the bash checks look a Windows path up: realPath reads /d/… paths.)
+  const ownPlan = (full) => { const q = posixFull(full); return !!planF && q === planF && (typeof real !== "function" || (() => { try { return real(q) === q; } catch { return false; } })()); };
   const fullOf = (p) => (deps && typeof deps.where === "function" ? deps.where(p) : p);
   const seenRaw = new Set();
   const from = where0 || (deps && typeof deps.root === "string" ? deps.root : "") || "/";
@@ -2067,6 +2069,8 @@ export const HOSTS_ONLY_COMMAND = "allowed_domains applies only to a command mon
 export const HOSTS_UNCHECKED = "(Its allowed_domains were not opened: no one approved those hosts, and auto mode does not check hosts in this chat \u2014 do not retry them this turn; the owner can allow them in the environment's network settings.)";
 /** The tools whose calls Coder's permission rules check one by one (the others: only a rule on the whole tool, below). */
 // (web_search checks its own rule on the whole tool, WebSearch, in its own branch: coder-websearch.mjs, 2026-11-14.)
+/** The Pages tools that ask on their own card for the Permissions page's Ask (PG7/PG8, 2026-12-21). */
+const PAGES_OWN_CARDS = new Set(["artifact", ARTIFACT_COMMENTS, ARTIFACT_DATA]);
 const RULED_TOOLS = new Set(["bash", "monitor", "read", "write", "edit", "notebook_edit", "grep", "glob", "lsp", "web_fetch", "web_search"]);
 /** Claude Code's tools that it leaves out under permissions.denyInsteadOfPrompting (2.1.325's isEnabled; 2026-11-14). */
 export const PROMPT_TOOLS = Object.freeze(["ask_user", "enter_plan_mode", "exit_plan_mode"]);
@@ -2966,7 +2970,7 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
       const text = httpErrorText(f);
       return { code: 0, out: text, facts: { bytes: 0, code: f.statusCode, codeText: statusText(f.statusCode), result: text, durationMs: now() - t0, url } };
     }
-    page = { content: fa.text, bytes: Number(f.bytes) || 0, code: Number(f.code) || 200, codeText: String(f.codeText ?? ""), contentType: String(f.contentType || ""), binary: f.binary === true, ...(f.persistedPath ? { persistedPath: String(f.persistedPath), persistedSize: Number(f.persistedSize) || 0 } : {}) };
+    page = { content: fa.text, bytes: Number(f.bytes) || 0, code: Number(f.code) || 200, codeText: String(f.codeText ?? ""), contentType: String(f.contentType || ""), binary: f.binary === true, ...(f.extracted === true ? { extracted: true } : {}), ...(f.persistedPath ? { persistedPath: String(f.persistedPath), persistedSize: Number(f.persistedSize) || 0 } : {}) };
     pageCache.set(key, page, Number(f.cacheBytes) || Buffer.byteLength(page.content), ttl, t0);
   }
   const total = page.content.length;
@@ -2978,16 +2982,16 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   else if (rawChars > 0) {
     text = firstChars(rest, rawChars);
     const from = total - rest.length, to = from + text.length;
-    if (to < total && !page.binary) text += readOnNote(from, to, total);
+    if (to < total && (!page.binary || page.extracted)) text += readOnNote(from, to, total);
   }
-  else if (docSite(url) && page.contentType.includes("text/markdown") && rest.length < WEBFETCH_READ_CHARS) text = rest;
+  else if (docSite(url) && isMarkdownType(page.contentType) && rest.length < WEBFETCH_READ_CHARS) text = rest;
   else {
     const rd = await readPage(deps, { model, effort, prompt, content: rest, preapproved: docSite(url), lead: offset > 0 ? leadText(offset, total) : "" });
     usage = rd.usage || null;
     if (!rd.ok) return { code: 1, out: rd.error, usage };
     text = rd.text;
     const from = total - rest.length, to = from + firstChars(rest, WEBFETCH_READ_CHARS).length;
-    if (to < total && !page.binary) text += readOnNote(from, to, total);
+    if (to < total && (!page.binary || page.extracted)) text += readOnNote(from, to, total);
   }
   if (page.persistedPath) text += binaryNote(page.contentType, page.persistedSize || page.bytes, page.persistedPath);
   // (Claude Code's artifactRead: a read of one of the owner's artifacts, its version when this job recorded one.)
@@ -4004,9 +4008,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     if (a && a.choice === "park") parkNow(pid, "question", "question", shownMode);
     const choice = a && ["answers", "skip", "chat", "stop"].includes(a.choice) ? a.choice : "none";
     const picks = choice === "answers" && Array.isArray(a.picks) ? a.picks : null;
-    const afk = (choice === "answers" || choice === "skip") && a && AFK_MS.includes(Number(a.afk)) ? { afk: Number(a.afk) } : {};
-    emit({ type: "permanswer", pid, choice, ...(picks ? { picks } : {}), ...afk });
-    return { choice, ...(picks ? { picks } : {}), ...afk, ...(choice === "chat" ? { text: String(a.text || ""), qid: String(a.qid || "") } : {}) };
+    emit({ type: "permanswer", pid, choice, ...(picks ? { picks } : {}) });
+    return { choice, ...(picks ? { picks } : {}), ...(choice === "chat" ? { text: String(a.text || ""), qid: String(a.qid || "") } : {}) };
   };
   // (Refused instead of asked: how many in a row; the last call was one. Gloopy's runs.)
   let deniedRow = 0, deniedLast = false;
@@ -7590,7 +7593,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // first wildcard, or, with none, the file's own folder; a pattern starting with "~" is no full one: it is searched as it
     // is, from the search's folder. A path of "~" or "~/…" is from the home folder, as Claude Code reads a path.
     const targetFor = (name, args) => {
-      const pat = name === "glob" && typeof args.pattern === "string" && args.pattern.startsWith("/") ? splitPattern(args.pattern).baseDir : "";
+      // (A Windows chat's full pattern from a drive, D:\a\proj\src\*.js, names its folder too, split at "\" as well as "/";
+      // before, it named none, so one outside the folders showed no card: FW1, 2026-12-21.)
+      const winChat = !!driveMsys(deps.root);
+      const pat = name === "glob" && fullGlobPattern(args.pattern, winChat) ? splitPattern(args.pattern, { win: winChat }).baseDir : "";
       const named = name === "lsp" ? args.filePath : name === "notebook_edit" && typeof args.path !== "string" ? args.notebook_path : args.path;
       // (The path as the tool opens it, trimmed, ~ the home folder: toolFullPath. Round 6.)
       if (!pat) return toolFullPath(deps, typeof named === "string" && named ? named : ".");
@@ -8064,7 +8070,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       if (c.name === "exit_plan_mode" && !c.rerun && c.args && typeof c.args === "object" && !Array.isArray(c.args)) {
         const pf = await planNow();
         if (pf) { c.args = planInput(c.args, pf); c.planFile = pf.file; c.planText = pf.text; }
-        const v = checkPlanInput(c.args, { mode: modeNow(), noFile: !pf });
+        const v = checkPlanInput(c.args, { mode: modeNow(), noFile: !pf, ...(pf ? { file: pf.file, text: pf.text } : {}) });
         if (v.error) { reply(v.error + tsHint(c.name, v.error)); continue; }
       }
       // ENTER_PLAN_MODE'S INPUT (Claude Code's EnterPlanMode takes none): refused before any hook, in its words. 2026-11-14.
@@ -8216,7 +8222,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // (A LOCAL CHAT'S push_branch WITH THE GIT PUSH ROW ON ALWAYS ALLOW OR NEVER, the owner 2026-12-21, "B": that row decides,
         // in pushGate, and push_branch's own row's Ask shows no card of its own. A rule the person wrote still asks.)
         const pushRowDecides = c.name === "push_branch" && isLocal && !github && pushRowOf("Bash") !== "ask";
-        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides) || ghDefaultAsk ? cc : "");
+        const askRule0 = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides) || ghDefaultAsk ? cc : "");
+        // (PAGES, PAGE COMMENTS AND PAGE DATA ON ASK ON THE PERMISSIONS PAGE, 2026-12-21, PG7/PG8: no "Use Pages" card here; the
+        // tool asks on its own one card for what changes something (a publish, a reply, a database write), and reads ask nothing,
+        // as in Claude Code. Two cards showed for one call, and every read of the owner's own pages and data asked. A rule the
+        // person wrote still asks here.)
+        // (The row's Ask is an ask rule the page added (Artifact), or, for a name the rule reader doesn't know (ArtifactData,
+        // ArtifactComments), the page's own list: as the card's "Your Permissions page says" reads it below.)
+        const pagesRowAsk = !!askRule0 && PAGES_OWN_CARDS.has(c.name) && (pageMadeRule(ownRules, askRule0) || (!wholeRule(ownRules, "ask", cc) && !plainToolRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)));
+        if (pagesRowAsk) c.rowAsk = true;
+        const askRule = pagesRowAsk ? "" : askRule0;
         if (askRule) {
           // (In Claude Code's words since round 6: its dialog's line for a rule, "Permission rule … requires confirmation for this
           // tool." (in Auto "Ask rule … overrides auto mode …"); where no one can answer, Coder is told its ask, "Coder requested
@@ -9118,12 +9133,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // answers the model wrote itself. What its PostToolUse hooks get: the input the tool ran with, and its result object.)
         let keys = !gl ? answerKeys(c.args) : raw.slice(0, 4).map((q, n) => ({ key: String(q.question ?? ""), text: qs[n].text, labels: qs[n].options.map((o) => o.label), multi: qs[n].multi === true }));
         let shown = !gl ? shownInput(c.args) : null;
-        const answered = (answers, annotations, response = "", afk = 0) => {
+        const answered = (answers, annotations, response = "") => {
           if (!shown) return;
           const notes = annotations && Object.keys(annotations).length ? { annotations } : {};
           c.args = { ...shown, answers, ...notes };
-          // (afkTimeoutMs: set only when the card closed on its own after that much idle time, Claude Code's result field.)
-          toolFacts.set(c.id, { questions: shown.questions, answers, ...(String(response).trim() ? { response } : {}), ...notes, ...(afk ? { afkTimeoutMs: afk } : {}) });
+          // (No afkTimeoutMs: a card never closes on its own since 2026-12-21, O-AY1.)
+          toolFacts.set(c.id, { questions: shown.questions, answers, ...(String(response).trim() ? { response } : {}), ...notes });
         };
         // ANSWERED BY A HOOK (Claude Code: "Returning \"allow\" alone is not sufficient for these tools"; "For AskUserQuestion,
         // echo back the original questions array and add an answers object mapping each question's text to the chosen
@@ -9183,9 +9198,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
             emit({ type: "user", text: a.text.trim(), queued: true, ...(a.qid ? { qid: a.qid } : {}) });
           }
           const said = answeredText(keys, answers, annotations, { response });
-          const afk = a.afk && (a.choice === "answers" || a.choice === "skip") ? a.afk : 0;
-          answered(answers, annotations, response, afk);
-          reply(scrub(afk ? (a.choice === "answers" ? said.text + "\n\n" : "") + afkNote(afk) : said.text), { ownerAnswer: true });
+          answered(answers, annotations, response);
+          reply(scrub(said.text), { ownerAnswer: true });
           continue;
         }
         // THE CARD THAT ENDS THE TURN (as before, on GitHub, for Gloopy, or with no way to ask while working): the answers are
@@ -10404,8 +10418,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // THE PLAN, FOR THE OWNER'S APPROVAL (Claude Code's ExitPlanMode): "Yes, and use auto mode" or "Yes, and accept
         // edits" ends Plan mode and Coder starts in this same turn; "No, keep planning" (with what to change) keeps it on.
         // SINCE 2026-11-14 (the owner: "Do all the talk to you tools execpt for the notify one"; coder-plan.mjs) AS CLAUDE
-        // CODE'S WITH A PLAN FILE: the plan is the file's (its input carries it since its check); a card with none says Coder
-        // wants to exit plan mode (Claude Code's "simplified yes/no dialog when exiting with empty or missing plan"), and one
+        // CODE'S WITH A PLAN FILE: the plan is the file's (its input carries it since its check); a plan file not yet written,
+        // or blank, is refused at that check (Claude Code 2.1.352, coder-plan.mjs planFileMissing; 2026-12-21, PM1), and one
         // past 200,000 characters withholds approval; a plan the owner edited on the card (or a hook changed) is saved to
         // the file; Coder is told Claude Code's answer, with where its plan is kept, and plan mode's end.
         // (The mode may have changed since its check, while its hooks ran: the same refusal.)
@@ -10969,7 +10983,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // and Show in Finder, through the desktop app, which opens only the paths this chat sent (deps.sentFiles tells it).
         const args = c.args || {};
         const list = (Array.isArray(args.files) ? args.files.filter((x) => typeof x === "string" && x.trim()) : typeof args.files === "string" && args.files.trim() ? [args.files] : []).map((x) => x.trim());
-        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 300);
+        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 1000);
         const display = args.display === "render" || args.display === "attach" ? args.display : "";
         emit({ type: "bash", id: c.id, tool: "send_file", verb: "Send", command: plain(list.join(", ")).slice(0, 200) });
         if (!list.length) { const m = "error: files must name at least one file"; emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
@@ -11043,7 +11057,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // caption, and Download (Preview for a picture unless display is "attach"). "proactive" also notifies them.
         const args = c.args || {};
         const list = Array.isArray(args.files) ? args.files.filter((x) => typeof x === "string" && x.trim()) : typeof args.files === "string" && args.files.trim() ? [args.files] : [];
-        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 300);
+        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 1000);
         const display = args.display === "render" || args.display === "attach" ? args.display : "";
         emit({ type: "bash", id: c.id, tool: "files", verb: "Sent you " + (list.length === 1 ? "a file" : list.length + " files"), command: plain(list.join(", ")).slice(0, 200) });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };

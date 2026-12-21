@@ -7,7 +7,8 @@
  *   type }) over content-addressed blobs (coder/<uid>/artifacts/blob/<id>/<sha256>), so a file left out of a publish is kept
  *   without copying it. "index.html" is the page. An older version can be read (`ver`) and restored (published again as the
  *   newest).
- * - LIMITS (Claude Code's): 16 MB for the page and each text file, 15 MB for each binary file, 255 files per publish, 511
+ * - LIMITS (Claude Code's): 32 MB for the page and each text file (16 until 2026-12-21: Claude Code 2.1.352 takes pages up to
+ *   32 MiB), 15 MB for each binary file, 255 files per publish, 511
  *   files and 256 MB in a version.
  * - SERVED NEXT TO THE PAGE, with relative URLs: /api/coder/artifact-files/<uid>/<id>/<pass>/<path> (the pass in the path, so
  *   "style.css" and "img/a.png" resolve beside the page), the pass being e<until>.<sig> (the owner's 10 minutes) or k.<sig>
@@ -19,7 +20,7 @@
 import { readToken, onePage, ASSETS_PAGE } from "./coder-artifact-paging.mjs";
 import { pagePass, publicPass, PAGE_PASS_MS, PAGE_ID, pageFileKey, withCapabilities, ARTIFACT_CSP } from "./gloopy-pages.mjs";
 
-export const FILES_LIMITS = Object.freeze({ text: 16 * 1024 * 1024, binary: 15 * 1024 * 1024, perPublish: 255, perVersion: 511, versionBytes: 256 * 1024 * 1024, preflight: 8 * 1024, assetsPerPage: 500, assetBytes: 32 * 1024 * 1024 });
+export const FILES_LIMITS = Object.freeze({ text: 32 * 1024 * 1024, binary: 15 * 1024 * 1024, perPublish: 255, perVersion: 511, versionBytes: 256 * 1024 * 1024, preflight: 8 * 1024, assetsPerPage: 500, assetBytes: 32 * 1024 * 1024 });
 export const ASSET_ID = /^[0-9a-f]{32}$/;
 const PATH_OK = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[\w@%+=,~ ().\-/]{1,512}$/;
 const ns = (uid) => "coder/" + uid + "/artifacts/";

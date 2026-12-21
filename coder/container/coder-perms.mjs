@@ -14,7 +14,7 @@
 // arguments, commands with a list of safe options each (git log, grep, sed …), and a few exact ones; an unquoted glob is
 // allowed only for the commands whose every option only reads.
 import { psRuleMatches, psExactRule, psAllParts } from "./coder-ps.mjs";
-import { winPathKind, deviceDriveMsys, driveMsys, winCriticalMsys, winShown } from "./coder-winpath.mjs";
+import { winPathKind, deviceDriveMsys, driveMsys, winCriticalMsys, winShown, posixFull } from "./coder-winpath.mjs";
 import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psWriteTargets, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
 import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers } from "./coder-shell.mjs";
 import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, anchorOf, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
@@ -2506,7 +2506,8 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // writing", and "… for reading", in its check of each path a file command (mkdir, touch, rm, rmdir, mv, cp, sed, tee) or
   // an output redirection names, before its protected paths): as the scratch folder is, after the deny and ask rules; that
   // one file only, not through a link. (A target written with ~ or a wildcard, or after a cd, asks as before.)
-  const planF = typeof planFile === "string" && planFile.startsWith("/") ? normalPath(planFile) : "";
+  // (A Windows plan file, D:\…, too, read as /d/…: PW1, 2026-12-21; it never matched before.)
+  const planF = posixFull(planFile) ? normalPath(planFile) : "";
   const isPlan = (p) => !!planF && p === planF && (typeof real !== "function" || (() => { try { return real(p) === p; } catch { return false; } })());
   // EACH FILE IT WRITES (redirections, tee): in Accept edits, a file inside the project that is not protected, not named
   // with a wildcard (Claude Code: a target that "contains a glob character needs your approval"), and no link out of the
@@ -2758,7 +2759,8 @@ export function outsideWriteOf(command, opts = {}) {
  */
 /** A Tools page choice in its own words (the owner, 2026-11-28): the card's line for Ask, and the refusal for Never. */
 /** Names the owner sees for a tool where Coder's differ from Claude Code's (the owner, 2026-11-30: Artifact is "Pages"). */
-export const SHOWN_TOOL_NAME = Object.freeze({ Artifact: "Pages" });
+// (Page data and Page comments too, 2026-12-21, PG7: a card said "Use ArtifactData" where the Permissions page says "Page data".)
+export const SHOWN_TOOL_NAME = Object.freeze({ Artifact: "Pages", ArtifactData: "Page data", ArtifactComments: "Page comments" });
 /** The name a person sees for a tool (owner, 2026-11-30: nothing user-visible names Claude): the browser's tools by their
  *  own short name ("Browser: navigate"), Artifact as Pages, anything else as it is. */
 /** Each tool's Tools page row name (coder-toolchoices.mjs fills this in from its rows), so a card says "Rename chat", not
@@ -2796,8 +2798,10 @@ export function fileToolDecision(tool, path, opts = {}) {
   // (THE CHAT'S OWN PLAN FILE IN PLAN, whatever the Tools page's Write or Edit row says (the owner, 2026-11-28: Write on Ask
   // showed an Allow/Deny card before the plan card): as Claude Code lets plan mode write its plan file. That exact file only;
   // rules the owner or the repository wrote still apply.)
-  const planF = typeof o.planFile === "string" && o.planFile.startsWith("/") ? o.planFile : "";
-  if (planF && o.mode === "plan" && (tool === "write" || tool === "edit") && path === planF) rules = withoutPageRules(rules);
+  // (A Windows chat's plan file, D:\…, as its own too, both read in POSIX form: PW1, 2026-12-21. Before, only a path starting
+  // with "/" counted, so on Windows the Permissions page's Write row asked before every plan.)
+  const planF = posixFull(o.planFile);
+  if (planF && o.mode === "plan" && (tool === "write" || tool === "edit") && posixFull(path) === planF) rules = withoutPageRules(rules);
   const d = fileToolDecisionOf(tool, path, { ...o, rules });
   const name = TOOL_RULE_NAMES[tool];
   const x = d && d.rule ? parseRule(d.rule) : null;
@@ -3834,7 +3838,7 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
  * lands). `planFile`: the chat's plan file in full, or "" when it has none.
  */
 export function psPlanFile(word, { planFile = "", cwd = "/", home = "", real = null } = {}) {
-  const pf = typeof planFile === "string" && planFile.startsWith("/") ? normalPath(planFile) : "";
+  const pf = posixFull(planFile) ? normalPath(planFile) : "";
   const w = String(word ?? "");
   if (!pf || !w || /['"\u2018-\u201F`$%*?[\]]/.test(w) || w.includes("::")) return false;
   let t = w.replace(/\\/g, "/");

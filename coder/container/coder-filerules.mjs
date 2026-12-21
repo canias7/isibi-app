@@ -6,6 +6,11 @@
 // at the session's primary working directory"), `path` from the folder Coder's commands are in (its current folder, as
 // Claude Code's), and `~/` is the AI's home on Coder's machine.
 // (No node: modules here: coder-perms.mjs uses this file, and Coder's Worker loads that one. Paths are the machine's, POSIX.)
+// (A Windows chat's paths, D:\a\proj\x, are read in POSIX form, /d/a/proj/x, before any rule is matched, as Claude Code's
+// permissions docs say: "On Windows, paths are normalized to POSIX form before matching. C:\Users\alice becomes
+// /c/Users/alice". Before, a rule never matched a Windows path at all, so a Read(secret/**) deny rule let Grep search
+// secret\ and an Edit(locked/**) one let notebook_edit write there: FW2 and FW3, 2026-12-21. withPosixPaths.)
+import { driveMsys } from "./coder-winpath.mjs";
 
 /** A POSIX path without `.`, `..` or doubled slashes. */
 function normalize(p) {
@@ -272,6 +277,34 @@ export const plainPath = (p) => { const n = normalize(String(p || "/")); return 
  * to matches; an allow rule only when both do.
  */
 export function fileRuleHit(list, tool, path, kind, ctx = {}) {
+  const w = withPosixPaths(path, ctx);
+  if (w) return fileRuleHitOf(list, tool, w.path, kind, w.ctx);
+  return fileRuleHitOf(list, tool, path, kind, ctx);
+}
+/** A drive path, `D:\x`, `D:/x`, `D:` (or behind a device prefix, `\\?\D:\x`). */
+const DRIVE_PATH = /^(?:(?:[\\/]{2}[?.][\\/]|\\\?\?[\\/]))?[A-Za-z]:(?:[\\/]|$)/;
+/** A POSIX-form drive path, /d/x, as Windows spells it, D:\x (for `real`, which looks the path up on the machine). */
+const winOf = (p) => { const m = /^\/([A-Za-z])(?:\/(.*))?$/s.exec(String(p)); return m ? m[1].toUpperCase() + ":\\" + String(m[2] || "").replace(/\/+/g, "\\") : p; };
+const REAL_WRAPS = new WeakMap();
+/**
+ * A WINDOWS CHAT'S PATH AND RULE CONTEXT IN POSIX FORM (Claude Code: "On Windows, paths are normalized to POSIX form before
+ * matching"): `{ path, ctx }` with every drive path as /d/…, `real` taking and giving that form; null when neither the path
+ * nor the chat's folder is a drive path (Linux and Mac: nothing changes).
+ */
+export function withPosixPaths(path, ctx = {}) {
+  const c = ctx && typeof ctx === "object" ? ctx : {};
+  const isDrive = (x) => typeof x === "string" && DRIVE_PATH.test(x.trim());
+  if (!isDrive(path) && !isDrive(c.root) && !isDrive(c.cwd)) return null;
+  const px = (x) => (isDrive(x) ? driveMsys(x) || x : x);
+  let real = c.real;
+  if (typeof real === "function") {
+    let r = REAL_WRAPS.get(real);
+    if (!r) { const f = real; r = (q) => { const out = f(winOf(q)); return typeof out === "string" && out ? px(out) : out; }; REAL_WRAPS.set(real, r); }
+    real = r;
+  }
+  return { path: px(path), ctx: { ...c, root: px(c.root), ...(typeof c.cwd === "string" ? { cwd: px(c.cwd) } : {}), ...(typeof c.home === "string" ? { home: px(c.home) } : {}), ...(Array.isArray(c.roots) ? { roots: c.roots.map(px) } : {}), ...(typeof real === "function" ? { real } : {}) } };
+}
+function fileRuleHitOf(list, tool, path, kind, ctx = {}) {
   // WHICH SETTINGS EACH RULE CAME FROM (Claude Code: "The carve-out reaches only rules from the same source"; Bash docs pass
   // 9, a repository's `!` rule had cancelled the owner's own deny rule): `ctx.sources`, the owner's and the repository's
   // texts per list; a rule in neither (a "don't ask again" one, a hook's) is the chat's own.

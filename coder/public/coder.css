@@ -369,7 +369,6 @@
 .cd-ask-wait{display:block;font-size:13px;font-weight:500;color:#444;background:none;border-left:2px solid #222;border-radius:0;padding:0 0 0 12px;margin:0 0 10px}
 .cd-ask-hint{color:#888}
 .cd-ask-need{background:#fdf0b8;padding:1px 4px;border-radius:3px} /* soft yellow highlighter on these words only, owner 2026-12-11, mockup 41y */
-.cd-ask-wait.is-counting{color:#a3271c;background:none}
 /* THE SECRET CARD (owner, 2026-11-06): the reference app's network-secret card, in Coder's colours. */
 /* (KEEPS ITS CARD, owner 2026-12-16: "for 6, leave it with the card": the key card, the change-a-file and run-a-command asks,
    Gloopy's paused cards.) */
@@ -1986,6 +1985,10 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-pgc-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 #gfApp .cd-pgc-name { font: 600 14px Inter, system-ui, sans-serif; color: #0d1b2a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-pgc-meta { font: 12.5px Inter, system-ui, sans-serif; color: #6b6a68; }
+/* The page's icon and one-line description on its card (the owner's call O-PG2, 2026-12-21). */
+#gfApp .cd-pgc-ic { flex: none; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #f5f3ef; color: #4b5563; align-self: center; }
+#gfApp .cd-pgc-ic svg { width: 16px; height: 16px; }
+#gfApp .cd-pgc-desc { font: 13px Inter, system-ui, sans-serif; color: #2b2a28; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-pgc-more { flex: none; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font: 16px Inter, system-ui, sans-serif; color: #4b5563; background: #fff; border: 1px solid #e6e2db; border-radius: 8px; cursor: pointer; padding: 0; }
 #gfApp .cd-pgc-more:hover { background: #f5f3ef; }
 #gfApp .cd-pgc-menu { position: absolute; right: 12px; top: calc(100% - 6px); z-index: 20; min-width: 170px; display: flex; flex-direction: column; padding: 4px; background: #fff; border: 1px solid #e6e2db; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); }

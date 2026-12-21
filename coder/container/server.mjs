@@ -74,7 +74,7 @@ import { keeperCommand, serversFor, LSP_SERVERS } from "./coder-lsp.mjs";
 // (The chat's task list, Claude Code's TaskCreate, TaskGet, TaskList and TaskUpdate: the owner, 2026-11-14.)
 import { taskStore, todoStore, taskFileFor, taskToolsAvailable } from "./coder-tasks.mjs";
 // (A question card's answer, as the machine takes it: Claude Code's AskUserQuestion; the owner, 2026-11-14.)
-import { questionPicks, AFK_MS } from "./coder-askuser.mjs";
+import { questionPicks } from "./coder-askuser.mjs";
 import { parkRecord, parkAnswer } from "./coder-park.mjs";
 import { contentFrom } from "./coder-elicit.mjs";
 // (The chat's context as pieces, told in the conversation: coder-context.mjs, fix round 4.)
@@ -167,8 +167,9 @@ export function makePassword({ length = 20, symbols = true } = {}) {
   return out.join("");
 }
 // A FILE TOOL'S ANSWER (read: up to 20 PDF pages, each as a picture, like Claude Code's Read; the owner, 2026-11-08: "Yes fix that too"); a command's output keeps RAW_OUTPUT_MAX.
-// (24 MiB: an artifact's 16 MiB page comes back as base64, 2026-11-23.)
-export const TOOL_OUTPUT_MAX = 24 * 1024 * 1024;
+// (24 MiB: an artifact's 16 MiB page comes back as base64, 2026-11-23. 48 MiB since 2026-12-21 (PG1): its 32 MiB page is about
+// 43 MiB as base64.)
+export const TOOL_OUTPUT_MAX = 48 * 1024 * 1024;
 // The user the AI's commands run as (the image makes `dev`, 1001); unset in tests.
 const RUN_UID = process.env.CODER_RUN_UID ? Number(process.env.CODER_RUN_UID) : undefined;
 const RUN_GID = process.env.CODER_RUN_GID ? Number(process.env.CODER_RUN_GID) : undefined;
@@ -2041,6 +2042,8 @@ export function localTmpdirFor(env, own, { sys = os.tmpdir(), isDir = (p) => { t
   return p && isAbsolute(p) && isDir(p) ? p : sys;
 }
 /** Coder's name → the name the repository's file gives it (for what Coder is told). */
+/** Coder's own names of the settings a repository's file may set (REPO_OWN_ENV's values): taken by those names too. */
+export const REPO_OWN_CODER_NAMES = new Set(Object.values(REPO_OWN_ENV));
 export const REPO_OWN_FROM = Object.fromEntries([...Object.entries(REPO_OWN_ENV), ...Object.entries(REPO_OWN_KEYS)].map(([k, v]) => [v, k]));
 /** The chat's auto-compact settings, as coder-compact.mjs compactSettings reads them (Coder's names). */
 export const COMPACT_VARS = Object.freeze(["DISABLE_COMPACT", "DISABLE_AUTO_COMPACT", "CODER_AUTO_COMPACT_WINDOW", "CODER_AUTO_COMPACT_ENABLED"]);
@@ -2165,6 +2168,8 @@ export function repoSettings(root, { trust = false, github = false, several = fa
   // as in Claude Code, where CLAUDE_CODE_AUTO_COMPACT_WINDOW beats autoCompactWindow. Batch 14.)
   const fromVar = new Set();
   for (const { file, json: j } of repoSettingsFiles(root)) {
+    // (The Coder names this file also sets by Claude Code's name: that one wins.)
+    const fromVarCc = new Set(j.env && typeof j.env === "object" && !Array.isArray(j.env) ? Object.keys(j.env).filter((k) => Object.hasOwn(REPO_OWN_ENV, k)).map((k) => REPO_OWN_ENV[k]) : []);
     const p = j.permissions && typeof j.permissions === "object" && !Array.isArray(j.permissions) ? j.permissions : {};
     const list = (k) => (Array.isArray(p[k]) ? p[k] : []).filter((x) => typeof x === "string" && x.trim() && x.length <= 400 && ruleSaved(x.trim())).map((x) => x.trim());
     out.deny.push(...list("deny"));
@@ -2180,6 +2185,10 @@ export function repoSettings(root, { trust = false, github = false, several = fa
         if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(k) || !["string", "number", "boolean"].includes(typeof v)) continue;
         // (One of Claude Code's own command settings: Coder's of the same meaning too, REPO_OWN_ENV.)
         if (Object.hasOwn(REPO_OWN_ENV, k)) { out.own[REPO_OWN_ENV[k]] = String(v).slice(0, 4000); fromVar.add(REPO_OWN_ENV[k]); }
+        // (The same setting by Coder's own name, CODER_GLOB_HIDDEN for CLAUDE_CODE_GLOB_HIDDEN, as the person's own
+        // ~/.coder/settings.json already takes it (personOwn); Claude Code's name wins when a file gives both. Before, a
+        // project's CODER_GLOB_HIDDEN=false was passed over: FL2, 2026-12-21.)
+        else if (REPO_OWN_CODER_NAMES.has(k) && !fromVarCc.has(k)) { out.own[k] = String(v).slice(0, 4000); fromVar.add(k); }
         if (REPO_ENV_OFF.test(k)) continue;
         if (launch && launch.has(k)) continue;
         out.env[k] = String(v).slice(0, 4000);
@@ -9106,7 +9115,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (!t || !t.running || t.result || (t.asking !== pid && !(t.askingAll && t.askingAll.has(pid)))) return send(200, { ok: false, why: "That card is no longer waiting for an answer." });
         // (And the plan as the owner edited it on the plan's card, with a Yes: Claude Code's "edit it directly before Claude
         // proceeds"; coder-plan.mjs, the owner, 2026-11-14. At most PLAN_SHOW_MAX characters, as the card shows.)
-        t.answers.set(pid, { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "", ...(picks ? { picks } : {}), ...((choice === "yes" || choice === "always") && ["default", "plan", "auto"].includes(body.schedMode) ? { schedMode: body.schedMode } : {}), ...(typeof body.plan === "string" && (choice === "auto" || choice === "acceptEdits") ? { plan: body.plan.slice(0, 200_000) } : {}), ...(body.clear === true && (choice === "auto" || choice === "acceptEdits") ? { clear: true } : {}), ...(choice === "approved" || choice === "refused" ? { result: body.result.slice(0, 4000) } : {}), ...(content ? { content } : {}), ...(choice === "no" && typeof body.setting === "string" && body.setting.trim() ? { setting: body.setting.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 80) } : {}), ...((choice === "answers" || choice === "skip") && AFK_MS.includes(Number(body.afk)) ? { afk: Number(body.afk) } : {}) });
+        t.answers.set(pid, { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "", ...(picks ? { picks } : {}), ...((choice === "yes" || choice === "always") && ["default", "plan", "auto"].includes(body.schedMode) ? { schedMode: body.schedMode } : {}), ...(typeof body.plan === "string" && (choice === "auto" || choice === "acceptEdits") ? { plan: body.plan.slice(0, 200_000) } : {}), ...(body.clear === true && (choice === "auto" || choice === "acceptEdits") ? { clear: true } : {}), ...(choice === "approved" || choice === "refused" ? { result: body.result.slice(0, 4000) } : {}), ...(content ? { content } : {}), ...(choice === "no" && typeof body.setting === "string" && body.setting.trim() ? { setting: body.setting.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 80) } : {}) });
         return send(200, { ok: true });
       }
       // ITS TAKE-BACK (Claude Code: "click the ✕ on it … If Claude has already read the message, it stays in the conversation").

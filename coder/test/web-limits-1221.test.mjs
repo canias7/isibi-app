@@ -2,8 +2,8 @@
 // full limit and parameters"). Runs test/web-ai-live.mjs with its scripted model (WEBAI_DRY=1): Coder's real local runner, each
 // scenario's tool calls made exactly as written, the web played by the script's own site and gate, every check read from what the
 // tool gave the model, the site's log and what the search's and reader's requests carried.
-// The checks that fail today are the findings in docs/tool-by-tool.md (section 8), left for the owner to decide: they are listed
-// here so a change to any of them (fixed, or a new failure) shows.
+// A check that fails is a finding in docs/tool-by-tool.md (section 8): listed in KNOWN while it is open, so a change to any of
+// them (fixed, or a new failure) shows. Every check passes since the 2026-12-21 fixes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,14 +13,9 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// (scenario | check name) of today's findings; W = the finding's number in docs/tool-by-tool.md.
-const KNOWN = new Set([
-  "fetch-basic|web_fetch: content type in capitals still converted (2.1.334)", // WF1
-  "fetch-errors|web_fetch: http upgraded, the site refuses https: says it switched to HTTPS (2.1.353)", // WF2
-  "fetch-env|web_fetch: silence: Claude Code's words, \"The site or this network isn't answering.\"", // WF3
-  "search-params|web_search: a URL or *. in the list: the search still works, bare hosts sent (2.1.353)", // WS1
-  "search-params|web_search: a duplicate in the list: sent once (2.1.332)", // WS2
-]);
+// (scenario | check name) of known failures; W = the finding's number in docs/tool-by-tool.md. The five of 2026-12-21 (WF1,
+// WF2, WF3, WS1, WS2) were fixed the same day, so none is left; their unit tests: web-fixes-1221.test.mjs.
+const KNOWN = new Set([]);
 
 test("WL1221: web_search and web_fetch at every parameter and limit, through the real runner (scripted model, the script's own web)", { timeout: 900_000, skip: process.platform === "win32" ? "the Windows button runs it (suite web-dry)" : false }, () => {
   const out = mkdtempSync(join(tmpdir(), "web-dry-"));

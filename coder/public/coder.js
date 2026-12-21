@@ -264,29 +264,13 @@
       S.suggestOff = !!(r.data.prefs && r.data.prefs.suggestOff === true);
       // (The plan card's clear-context choice, the reference app's showClearContextOnPlanAccept: off unless turned on.)
       S.planClearPref = !!(r.data.prefs && r.data.prefs.showClearContextOnPlanAccept === true);
-      // (Question auto-continue, the reference app's askUserQuestionTimeout: "never" waits for an answer.)
-      S.askTimeout = ASK_TIMEOUT_MS[r.data.prefs && r.data.prefs.askTimeout] || 0;
       // (Computer control's setting, kept with the account, handed to the desktop app that enforces it. 2026-12-17.)
       if (r.data.prefs && r.data.prefs.computer && typeof cuPush === 'function') cuPush(r.data.prefs.computer);
     }
   }
-  // QUESTION AUTO-CONTINUE (the reference app's askUserQuestionTimeout, 2026-11-23): an unanswered question card that Coder waits on
-  // closes on its own after this much idle time, sending the options already picked, and Coder is told the owner may be away.
-  // As in the reference app: a countdown for the last 20 seconds, any key (or click) restarts the timer, and it does not count down
-  // while this window has focus. Only question cards time out: permission and plan cards never do.
-  const ASK_TIMEOUT_MS = { never: 0, '60s': 60000, '5m': 300000, '10m': 600000 };
-  const ASK_COUNTDOWN_MS = 20000;
-  /** Where the idle timer of the card `pid` stands: `{ left }` in ms, or null when it does not run. */
-  function askIdle(now, focused) {
-    const ms = S.askTimeout || 0;
-    const x = S.ask && S.events ? S.events[S.ask.at] : null;
-    // (A card whose job paused to wait for it, `parked`, is a background job's card: it never auto-continues, whatever the
-    // setting, and waits until answered, as the reference app's questions in background sessions do. Owner, 2026-12-07.)
-    if (!ms || GLOOPY || !x || (x.pid && S.project && S.project.parked && S.project.parked.pid === x.pid) || x.type !== 'question' || !x.pid || !askWaitsOn(x.pid) || (S.permSent && S.permSent[x.pid]) || (typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) { S.askIdleAt = null; return null; }
-    if (!S.askIdleAt || S.askIdleAt.pid !== x.pid || focused) S.askIdleAt = { pid: x.pid, at: now };
-    return { pid: x.pid, left: Math.max(0, ms - (now - S.askIdleAt.at)), ms };
-  }
-  /** Whether Coder waits on the question card `pid`: its job runs, or paused to wait for it. */
+  // NO QUESTION AUTO-CONTINUE (2026-12-21, tool-by-tool O-AY1): a question card stays open until it is answered, as in the
+  // reference desktop app (its askUserQuestionTimeout doesn't apply there). The setting, the idle timer and its countdown were
+  // taken out; an old saved value is ignored.
   // A CARD'S ANSWER (2026-12-04, the re-test: Stop was pressed while an Allow / Deny card waited; the card kept its buttons and
   // "Waiting for your approval" as soon as the next turn ran, and clicking Allow did nothing). A card waits only in its own
   // turn: one with no answer that a later message of the owner's follows was left behind by a turn that was stopped or whose
@@ -294,41 +278,17 @@
   // saved: ltCloseCards. A helper's card is the helper's own, and may still wait after the turn: not these.)
   const cardLeft = (e) => { if (!e || !e.pid || e.late || e.agent || (S.project && S.project.parked && S.project.parked.pid === e.pid)) return false; const i = S.events.indexOf(e); return i >= 0 && S.events.slice(i + 1).some((x) => x && x.type === 'user'); };
   const cardAns = (e) => (e && e.pid ? S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) || (cardLeft(e) ? { type: 'permanswer', pid: e.pid, choice: 'stop' } : null) : null);
-  const askWaitsOn = (pid) => !!(S.running || (S.project && S.project.parked && S.project.parked.pid === pid));
-  /** The card's "Needs your input" line, or its countdown in the last 20 seconds (kept across redraws). */
-  function askWaitLabel(pid) {
-    const ms = S.askTimeout || 0, a = S.askIdleAt;
-    if (!ms || !a || !pid || a.pid !== pid) return '';
-    const left = Math.max(0, ms - (Date.now() - a.at));
-    return left <= ASK_COUNTDOWN_MS ? 'Continuing without you in ' + Math.ceil(left / 1000) + 's · press any key to wait' : '';
-  }
   // THE QUESTION CARD'S BOXES (owner, 2026-12-11, mockup 41bq): Other's box and the "Add notes" box under the picked option,
   // each with its count; the notes box sits under the first picked option that is not Other.
-  const ASK_BOX_MAX = 2000;
-  const askCnt = (v) => String((v || '').length) + '/' + ASK_BOX_MAX;
+  // (Their sizes, 2026-12-21, O-AY3: Other takes 32,768 characters and the notes 8,192, as the runner and the reference app's
+  // host limits; they were 2,000 each.)
+  const ASK_BOX_MAX = 32768;
+  const ASK_NOTES_MAX = 8192;
+  const askCnt = (v, max = ASK_BOX_MAX) => String((v || '').length) + '/' + max;
   const askNoteAt = (picked) => (picked || []).find((x) => x !== '__other') || null;
-  const askNoteHTML = (q, a, sent) => '<span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" maxlength="' + ASK_BOX_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.notes || '') + '</textarea><span class="cd-ask-cnt">' + askCnt(a.notes) + '</span></span>';
+  const askNoteHTML = (q, a, sent) => '<span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" maxlength="' + ASK_NOTES_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.notes || '') + '</textarea><span class="cd-ask-cnt">' + askCnt(a.notes, ASK_NOTES_MAX) + '</span></span>';
   const ASK_NEEDS = '<span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span>';
-  const askWaitHTML = (pid) => { const c = askWaitLabel(pid); return '<div class="cd-ask-wait' + (c ? ' is-counting' : '') + '">' + (c || ASK_NEEDS) + '</div>'; };
-  function askTick() {
-    if (GLOOPY) return;
-    const t = askIdle(Date.now(), typeof document.hasFocus === 'function' && document.hasFocus() && !document.hidden);
-    const el = (S.root || document).querySelector('.cd-ask.is-live .cd-ask-wait');
-    if (!t) { if (el) el.innerHTML = ASK_NEEDS; return; }
-    if (el) { const c = askWaitLabel(t.pid); if (c) el.textContent = c; else el.innerHTML = ASK_NEEDS; }
-    if (el) el.classList.toggle('is-counting', t.left <= ASK_COUNTDOWN_MS);
-    if (t.left > 0) return;
-    S.askIdleAt = null;
-    const picks = S.ask ? askPicks(S.ask) : [];
-    askAnswer(t.pid, picks.some((p) => p.options.length || p.other || p.notes) ? 'answers' : 'skip', t.ms);
-  }
-  // (Each tab's copy of this code keeps its own timer: Coder's tab and Gloopy's run the same file; Gloopy's never counts.)
-  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    setInterval(askTick, 1000);
-    const restart = () => { if (S.askIdleAt) S.askIdleAt.at = Date.now(); };
-    window.addEventListener('keydown', restart, true);
-    window.addEventListener('pointerdown', restart, true);
-  }
+  const askWaitHTML = () => '<div class="cd-ask-wait">' + ASK_NEEDS + '</div>';
   // (pickV 2: a pick made on this page counts as chosen; one saved before Low became the default does not. The owner,
   // 2026-11-10: "can you do the effort level on low and make sure it's actually on low".)
   function savePick() { call('/settings', { method: 'POST', body: JSON.stringify({ ...S.pick, pickV: 2 }) }); }
@@ -1188,6 +1148,11 @@
   // (Page types, 2026-11-30: a filter by type, each typed page's type on its row, and "New from template", which starts a page
   // from a type with its sample content.)
   let pagesSortBy = 'updated';
+  /** A page's stored icon word as one of Coder's own icons (the owner's call O-PG2, 2026-12-21); any other word: the page icon. */
+  const PAGE_ICON_WORDS = { doc: 'doc', docs: 'doc', document: 'doc', notes: 'doc', note: 'doc', report: 'doc', text: 'doc', article: 'doc', recipe: 'doc', globe: 'globe', web: 'globe', website: 'globe', site: 'globe', map: 'globe', world: 'globe', check: 'check', checklist: 'check', todo: 'check', tasks: 'check', task: 'check', list: 'check', code: 'term', terminal: 'term', script: 'term', lock: 'lock', security: 'lock', person: 'person', people: 'person', team: 'person', user: 'person', profile: 'person', branch: 'branch', git: 'branch' };
+  const pageIconOf = (word) => ICON[PAGE_ICON_WORDS[String(word || '').trim().toLowerCase()]] || ICON.page;
+  const pageLooks = (p) => '<span class="cd-pgc-ic" aria-hidden="true">' + pageIconOf(p.icon) + '</span>';
+  const pageDesc = (p) => (typeof p.description === 'string' && p.description.trim() ? '<span class="cd-pgc-desc">' + esc(p.description.trim()) + '</span>' : '');
   async function showPagesList() {
     const body = listPage('pages', 'Pages', 'cd-pages-box');
     let shared = [];
@@ -1198,7 +1163,7 @@
     const prevHtml = (link) => '<div class="cd-pgc-prev" aria-hidden="true"><div class="cd-pgc-ph"></div>' + (pageLinkOk(link) ? '<iframe class="cd-pgc-frame" src="' + esc(link) + '" loading="lazy" tabindex="-1" referrerpolicy="no-referrer" title=""></iframe>' : '') + '</div>';
     const menuHtml = (key, items) => '<button type="button" class="cd-pgc-more" data-pg-more="' + esc(key) + '" aria-label="More actions" aria-haspopup="menu" aria-expanded="' + (menuOpen === key) + '">⋯</button>' +
       '<div class="cd-pgc-menu" role="menu"' + (menuOpen === key ? '' : ' hidden') + '>' + items + '</div>';
-    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url) + '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
+    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url) + '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
       menuHtml('s:' + p.url, '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a>') + '</div></div>').join('') + '</div>' : '';
     let menuOpen = '';
     let all = [], types = [], filter = '', picking = false, pausedAll = false;
@@ -1217,7 +1182,7 @@
         (pausedAll ? '<p class="cd-pg-paused">Replies to comments are paused on every page. They start again after you send your next message.</p>' : '') +
         (picking ? '<div class="cd-pg-templates" role="list" aria-label="Templates">' + types.map((t) => '<button type="button" class="cd-pg-tpl" role="listitem" data-pg-new="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><span>' + esc(t.description) + '</span></button>').join('') + '</div>' : '') +
         (pages.length ? '<div class="cd-pgc-grid">' + pages.map((p) => { const ok = pageLinkOk(p.link); return '<div class="cd-pgc' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"' + (ok ? ' data-pg-win="' + esc(p.link) + '" data-pg-title="' + esc(p.title) + '"' : ' data-pg-open="' + esc(p.id) + '"') + '>' + prevHtml(p.link) +
-          '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" data-tip="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (p.repliesPaused || pausedAll ? ' · Replies paused' : '') + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
+          '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" data-tip="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (p.repliesPaused || pausedAll ? ' · Replies paused' : '') + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
           menuHtml(p.id, (ok ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open in new tab</a>' : '') +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
@@ -2170,7 +2135,7 @@
     let warns = [];
     const save = async (field, value) => {
       const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { [field]: value } }) });
-      if (x.status === 200 && x.data && x.data.prefs) { Object.assign(prefs, x.data.prefs); note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; S.askTimeout = ASK_TIMEOUT_MS[prefs.askTimeout] || 0; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
+      if (x.status === 200 && x.data && x.data.prefs) { Object.assign(prefs, x.data.prefs); note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
       else { err = (x.data && x.data.error) || 'Not saved. Try again.'; note = ''; }
       paint();
     };
@@ -2301,8 +2266,6 @@
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
           '<select id="cdSetPagesWrite" aria-label="Pages can change things in your connected apps">' + [['marked', 'Only marked pages (default)'], ['any', 'Any page']].map(([v, l]) => opt(v, l, (prefs.pagesWriteApps || 'marked') === v)).join('') + '</select></label>' +
-        '<label class="cd-set-row"><span><b>Question auto-continue</b><br>An unanswered question card goes on with what you picked after this long away.</span>' +
-          '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
         // SKILL DESCRIPTION LENGTH (2026-12-09; the reference app's skillListingMaxDescChars, default 1536). A settings.json in
         // ~/.coder or the project that sets it counts over this.
         '<label class="cd-set-row"><span><b>Skill description length</b><br>How many characters of each skill\u2019s description Coder sees in its list of skills. A settings.json in ~/.coder or the project that sets it counts over this.</span>' +
@@ -2362,7 +2325,6 @@
       $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
-      $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
       $('cdSetKeep').onchange = async (e) => { const v = e.currentTarget.value; await save('keepChats', v === 'forever' ? 'forever' : Number(v)); S.keepChats = prefs.keepChats; refreshProjects(); };
       $('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
@@ -6231,7 +6193,7 @@
         const viewable = /^(pdf|png|jpe?g|gif|webp)$/i.test(ext);
         // (Coder's SendUserFile, batch 8: "attach" is a download card only; in a Coder chat a picture only, as data: addresses.)
         const preview = viewable && e.display !== 'attach' && (GLOOPY || !/^pdf$/i.test(ext));
-        out.push('<div class="cd-filecard"><span class="cd-filecard-icon">' + ICON.doc + (ext ? '<b>' + esc(ext.toUpperCase()) + '</b>' : '') + '</span><span class="cd-filecard-t"><b>' + esc(e.name || 'File') + '</b><small>' + esc(sizeWords(Number(e.size) || 0)) + (e.caption ? ' · ' + esc(String(e.caption).slice(0, 300)) : '') + '</small></span>' + (preview ? '<button type="button" class="cd-card-no cd-filecard-view" data-file-view="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Preview</button>' : '') + '<button type="button" class="cd-card-yes cd-filecard-get" data-file-get="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Download</button></div>' + fileInline(e, preview, ext));
+        out.push('<div class="cd-filecard"><span class="cd-filecard-icon">' + ICON.doc + (ext ? '<b>' + esc(ext.toUpperCase()) + '</b>' : '') + '</span><span class="cd-filecard-t"><b>' + esc(e.name || 'File') + '</b><small>' + esc(sizeWords(Number(e.size) || 0)) + (e.caption ? ' · ' + esc(String(e.caption).slice(0, 1000)) : '') + '</small></span>' + (preview ? '<button type="button" class="cd-card-no cd-filecard-view" data-file-view="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Preview</button>' : '') + '<button type="button" class="cd-card-yes cd-filecard-get" data-file-get="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Download</button></div>' + fileInline(e, preview, ext));
       }
       else if (e.type === 'sent_files') {
         // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17): under the steps line, floating, no card.
@@ -6825,7 +6787,7 @@
       const size = (Number(f.pages) > 0 ? f.pages + (Number(f.pages) === 1 ? ' page' : ' pages') + ' · ' : '') + sizeWords(Number(f.size) || 0);
       return row(n, size, '<button type="button" class="cd-sentf-btn" data-sent-open="' + esc(f.path) + '">Open</button><button type="button" class="cd-sentf-btn" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button>');
     };
-    return '<div class="cd-sentf">' + (e.caption ? '<p class="cd-sentf-cap">' + esc(String(e.caption).slice(0, 300)) + '</p>' : '') + files.map(one).join('') + (!here ? '<p class="cd-sentf-away">Open it on your computer</p>' : '') + '</div>';
+    return '<div class="cd-sentf">' + (e.caption ? '<p class="cd-sentf-cap">' + esc(String(e.caption).slice(0, 1000)) + '</p>' : '') + files.map(one).join('') + (!here ? '<p class="cd-sentf-away">Open it on your computer</p>' : '') + '</div>';
   }
   function sentLightboxHTML() {
     const v = S.sentView;
@@ -11285,14 +11247,14 @@
     wrap.onclick = (e) => { if (e.target === wrap || (e.target.closest && e.target.closest('[data-close]'))) close(); };
     const x = box.querySelector('[data-close]'); if (x) x.focus();
   }
-  async function askAnswer(pid, choice, afk = 0) {
+  async function askAnswer(pid, choice) {
     if (!S.project || !S.ask || (S.permSent && S.permSent[pid])) return;
     const answers = choice === 'answers' ? askPicks(S.ask) : null;
     if (answers && !answers.some((p) => p.options.length || p.other || p.notes)) return;
     S.permSent = { ...(S.permSent || {}), [pid]: choice };
     S.permErr = null;
     draw();
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, ...(answers ? { answers } : {}), ...(afk ? { afk } : {}) }) });
+    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, ...(answers ? { answers } : {}) }) });
     if (r.status !== 200) { delete S.permSent[pid]; S.permErr = { pid, text: (r.data && r.data.error) || 'Your answer could not be sent. Try again.' }; }
     if (followTakenUp(r)) return;
     draw();
@@ -14968,6 +14930,16 @@
     // (WHAT CODER IS DOING NOW, first: the voice answers "what's it doing?" from it at once. vmNow.)
     return { now: st.now, chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true, did: t.did } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}), ...(st.helpers ? { helpersRunning: st.helpers } : {}) };
   }
+  // A PLAN APPROVED BY VOICE (2026-12-21, tool-by-tool O-PM1, option C): into the mode the person named ("approve in Auto":
+  // approve_plan's `mode`, "auto" or "manual"); with none named, back to the mode the chat was in before planning (the one its
+  // switch goes back to with Plan off: a scheduled task's mode, else the folder's, else the start mode), never the voice's New
+  // chat picker. Answered as the plan card's "Yes, and use Auto" ('auto') or "Yes, and use Manual" ('acceptEdits').
+  function vmPlanYes(id, said) {
+    const p = vmChats().find((x) => x.id === id) || (S.project && S.project.id === id ? S.project : null) || { id };
+    const before = schedModeOf(p) || folderMode(p) || localStartMode();
+    const m = said === 'auto' || said === 'manual' ? said : before === 'auto' ? 'auto' : 'manual';
+    return m === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits';
+  }
   async function vmAnswer(id, choice, wantPlan, comment, pid) {
     const v = vmEvents(id), open = v.open;
     const cards = vmWaiting(v).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
@@ -14993,8 +14965,21 @@
     }
     // (On the open chat: the chat card's own answer, with the words as its "No, and tell Coder what to do differently".)
     if (open) { S.permNotes = { ...(S.permNotes || {}), [c.pid]: comment || '' }; await answerPerm(c.pid, choice); return { ok: true, answered: c.kind }; }
+    // (A PLAN APPROVED IN A CHAT THAT IS NOT OPEN, 2026-12-21, O-PM1: as the open chat's card does it, answerPerm: the runner is
+    // given the chat's mode first, then the approval, so the job never sits in Accept edits, a mode the switch doesn't have, and
+    // the next write in Manual is asked. Plan's flag for the chat is cleared and the folder keeps the mode.)
+    let plannedOff = null;
+    if (c.kind === 'plan' && (choice === 'auto' || choice === 'acceptEdits')) {
+      const p = vmChats().find((x) => x.id === id) || { id };
+      const want = choice === 'auto' && !S.autoOff ? 'auto' : schedModeOf(p) || 'default';
+      plannedOff = { kept: chatPlanKept(p) };
+      keepChatPlan(id, false);
+      if (p.folder) devSet(folderModeKey(p), want === 'auto' ? 'auto' : 'default');
+      if (want !== choice) await ltCall(id, 'POST', '/mode', { mode: want }).catch(() => null);
+    }
     const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
-    return r && r.status === 200 ? { ok: true, answered: c.kind } : { error: 'The answer could not be sent.' };
+    if (plannedOff && !(r && r.status === 200)) keepChatPlan(id, plannedOff.kept);
+    return r && r.status === 200 ? { ok: true, answered: c.kind, ...(plannedOff ? { mode: choice === 'auto' ? 'Auto' : 'Manual' } : {}) } : { error: 'The answer could not be sent.' };
   }
   async function vmDo(c) {
     const a = (c && c.args) || {};
@@ -15042,13 +15027,13 @@
       // as the chat card's "No, and tell Coder what to do differently" does; accept or reject a plan. No "always" by voice.)
       const ch = String(a.choice || '');
       const pid = String(a.pid || '');
-      if (ch === 'accept' || ch === 'reject') return vmAnswer(id, ch === 'accept' ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, '', pid);
+      if (ch === 'accept' || ch === 'reject') return vmAnswer(id, ch === 'accept' ? vmPlanYes(id, a.mode) : 'no', true, '', pid);
       const words = ch === 'deny_with_instruction' ? String(a.instruction || '').trim().slice(0, 2000) : '';
       if (ch === 'deny_with_instruction' && !words) return { error: 'Say what Coder should do instead.' };
       if (ch !== 'allow_once' && ch !== 'deny' && ch !== 'deny_with_instruction') return { error: 'The answer is allow_once, deny or deny_with_instruction.' };
       return vmAnswer(id, ch === 'allow_once' ? 'yes' : 'no', false, words, pid);
     }
-    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000), String(a.pid || ''));
+    if (op === 'plan') return vmAnswer(id, a.accept === true ? vmPlanYes(id, a.mode) : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000), String(a.pid || ''));
     // (THE CHAT THE VOICE WORKS IN, ON SCREEN, owner-approved 2026-12-20: the app asks when the voice starts a chat or "Talking in"
     // changes, so Coder's window follows it. Only the page changes chat: the window is not brought up, so a minimized Coder stays
     // minimized. main.js voiceFollow.)
@@ -17420,7 +17405,7 @@
     const askSend = () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'answers'); return; } const t = askReply(S.ask); if (!t) return; S.ask = null; send(t); };
     const askCount = () => { const c = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-count'); if (c && S.ask) c.textContent = askCountText(S.ask); };
     // (The boxes grow with their words, as the No field's does (tellFit), with the count top-right, red at the limit.)
-    const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); if (c) { c.textContent = askCnt(el.value); c.classList.toggle('is-full', el.value.length >= ASK_BOX_MAX); } };
+    const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); const max = el.classList.contains('cd-ask-note') ? ASK_NOTES_MAX : ASK_BOX_MAX; if (c) { c.textContent = askCnt(el.value, max); c.classList.toggle('is-full', el.value.length >= max); } };
     root.querySelectorAll('.cd-ask.is-live .cd-ask-in, .cd-ask.is-live .cd-ask-note').forEach(askBoxCount);
     const askOf = (el) => { const one = el.closest('.cd-ask-one'); return S.ask && one ? S.ask.answers[Number(one.dataset.q)] : null; };
     on('.cd-ask.is-live input[type="radio"], .cd-ask.is-live input[type="checkbox"]', 'change', (e) => {
