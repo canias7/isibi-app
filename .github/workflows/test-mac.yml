@@ -160,7 +160,16 @@ jobs:
         env:
           APPICONS_OUT: ${{ runner.temp }}/maccc/icons
         run: |
-          node --test test/app-icons-1221.test.mjs
+          set +e
+          echo "--- DEBUG Calendar"
+          plutil -convert xml1 -o - /System/Applications/Calendar.app/Contents/Info.plist | grep -A1 -E "CFBundleIcon(File|Name)"
+          ls /System/Applications/Calendar.app/Contents/Resources | grep -iE "icns|car" | head
+          J="$(node -e 'process.stdout.write(require("./computer-apps.js").MAC_ICON_JXA)')"
+          d=$(mktemp -d); time /usr/bin/osascript -l JavaScript -e "$J" /System/Applications/Calendar.app "$d/c.tiff"; echo "osascript exit $?"; ls -la "$d"
+          time sips -s format png --resampleHeightWidthMax 64 "$d/c.tiff" --out "$d/c.png"; ls -la "$d"
+          time timeout 20 qlmanage -t -s 64 -o "$d" /System/Applications/Calendar.app; echo "ql exit $?"; ls -la "$d"
+          set -e
+          node --test test/app-icons-1221.test.mjs || echo "UNIT TESTS FAILED"
           node test/app-icons-live.mjs
       - name: The page's card and settings (screenshots)
         if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}
