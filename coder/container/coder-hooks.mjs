@@ -9,7 +9,7 @@
 // is the part with no machine in it: reading the settings, matching, the input, and what a hook's output means. (No node:
 // modules: the Worker checks the owner's hooks with it.)
 import { pwshRun, PS_TERM } from "./coder-ps.mjs";
-import { ifRuleMatches, GITHUB_CONNECTOR, GITHUB_CONNECTOR_TOOLS, githubMcpName } from "./coder-perms.mjs";
+import { ifRuleMatches, GITHUB_CONNECTOR, GITHUB_CONNECTOR_TOOLS, githubMcpName, ruleNameSource } from "./coder-perms.mjs";
 import { bashResultText } from "./coder-checks.mjs";
 import { checkRewrite, bashOutputText } from "./coder-zod.mjs";
 import { REMOTE_TOOL_NAMES, REMOTE_SERVER, REMOTE_SOURCE, remoteAliases } from "./coder-servercall.mjs";
@@ -146,6 +146,8 @@ Object.assign(CC_TOOL, CRON_TOOL_CC);
 // (Coder's GitHub tools, its built-in connector "github", by their connector names, mcp__github__<tool>, as Claude Code's
 // GitHub MCP server's tools reach hooks. 2026-11-27.)
 for (const t of GITHUB_CONNECTOR_TOOLS) CC_TOOL[t] = githubMcpName(t);
+// (Typed permission rules name a tool by either name, Claude Code's or Coder's: coder-perms.mjs plainToolRule. 2026-12-21.)
+ruleNameSource(CC_TOOL);
 
 const strList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()).slice(0, 100) : null);
 

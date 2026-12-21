@@ -26,9 +26,6 @@ const KNOWN = new Set([
   "list-read|artifact: each row says when it was last opened (Claude Code 2.1.336)", // PG5
   "list-read|artifact: read with limit: ignored (Claude Code ignores it)", // PG6
   "pub-modes|artifact: Plan: its next publish doesn't ask again", // PG8
-  "data-deny|page_data: deny ArtifactData: a read refused", // PG9
-  "data-deny|page_data: deny ArtifactData: a write refused, nothing written", // PG9
-  "comments-deny|page_comments: deny ArtifactComments: refused", // PG9
   "pub-public-auto|artifact: the next change to the public page: reviewed again", // PG10
   "comments|page_comments: reply on a public page: the owner is asked first (Yes → posted)", // PG11
   "data-limits|page_data: Manual: a write asks on one card (its own); No → nothing written", // PG7

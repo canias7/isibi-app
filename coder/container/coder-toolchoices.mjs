@@ -23,7 +23,7 @@
  * connector's tools (push_branch ..., GITHUB_ROWS) are
  * carried in `toolChoices` and checked by name where Coder decides whether a call asks or is refused.
  */
-import { parseRule, GITHUB_CONNECTOR_TOOLS, githubMcpName, setRowNames } from "./coder-perms.mjs";
+import { parseRule, GITHUB_CONNECTOR_TOOLS, githubMcpName, setRowNames, registerRuleNames, ruleToolName, toolRuleName } from "./coder-perms.mjs";
 
 /**
  * EACH ROW'S STARTING VALUE (the owner, 2026-11-28, a deliberate difference from Claude Code): the Tools page is Coder's only
@@ -342,6 +342,8 @@ export function keyFolderInCommand(command, home) {
 }
 /** Every row with a value in a list: the tool rows, the command rows, the special rows. */
 const LIST_ROWS = Object.freeze([...TOOL_ROWS, ...CMD_ROWS, ...FOLDER_ROWS, ...SPECIAL_ROWS]);
+// (Every row's tool names are tools a typed rule can name, bare or `Name(*)`: coder-perms.mjs plainToolRule. 2026-12-21.)
+registerRuleNames([...TOOL_ROWS, ...GITHUB_ROWS].filter((r) => !r.shellRow).flatMap((r) => r.rules).filter((n) => n !== "mcp__*" && !parseRule(n)));
 const LIST_BY_ID = new Map(LIST_ROWS.map((r) => [r.id, r]));
 /** A row's starting value in a list. */
 export function rowDefault(row, list) {
@@ -459,6 +461,8 @@ function names(rule, n) {
   const gh = githubMcpName(n);
   if (gh && names(t, gh)) return true;
   if (n === "mcp__*") return t.startsWith("mcp__");
+  // (The same tool by its other name, Claude Code's or Coder's: cron_create names CronCreate's row. 2026-12-21.)
+  { const a = ruleToolName(t), b = toolRuleName(n); if (a && b && a === b) return true; }
   const x = parseRule(t);
   if (!x) return false;
   if (x.tool === n) return true;

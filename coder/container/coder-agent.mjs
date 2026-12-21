@@ -6515,7 +6515,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // How many files Gloopy has sent in this turn.
   let filesSent = 0;
   // (The chat's scheduled prompts and cloud scheduled tasks as the turn began, and what this turn changed: coder-schedule.mjs.)
-  const cronSt = cronState({ ...(schedule && typeof schedule === "object" ? schedule : {}), cleared: cleared === true, wakeRun: /^\(Self-paced \/loop wake-up: /.test(String(text || "")) });
+  const cronSt = cronState({ ...(schedule && typeof schedule === "object" ? schedule : {}), local: isLocal, cleared: cleared === true, wakeRun: /^\(Self-paced \/loop wake-up: /.test(String(text || "")) });
   // (send_feedback's drafts this job: coder-worktree.mjs.)
   let feedbackDrafts = 0;
   // REQUESTS SENT WITH THE OWNER'S SAVED KEYS, CHECKED (the audit, owner 2026-11-10: "do all of that"; Grok Bot checks
@@ -8257,7 +8257,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       // while in plan mode.")
       // (In Manual, a tool the owner set to Always allow, on the Tools page or the GitHub connector's, or by an allow rule on the
       // whole tool, runs with no card: the page's Always allow. 2026-11-28. Plan mode still asks.)
-      const manualAllowed = modeNow() === "default" && (pickedFor(picked.allow, c.name) || !!wholeRule(ownRules, "allow", ccTool(c.name), mcpServerOf(c.name)) || (c.name === "workflow" && !!workflowRuleFor(ownRules, "allow", c.args)));
+      const manualAllowed = modeNow() === "default" && (pickedFor(picked.allow, c.name) || !!wholeRule(ownRules, "allow", ccTool(c.name), mcpServerOf(c.name)) || !!plainToolRule(ownRules, "allow", ccTool(c.name)) || (c.name === "workflow" && !!workflowRuleFor(ownRules, "allow", c.args)));
       if (((PLAN_ASKS[c.name] && modeNow() === "plan") || (MANUAL_ASKS[c.name] && modeNow() === "default" && !subagent && !manualAllowed)) && canAsk() && !askedByRule) {
         const inPlan = modeNow() === "plan";
         const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;

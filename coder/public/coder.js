@@ -13324,7 +13324,7 @@
   // prompt waits until the current turn ends"; "No catch-up for missed fires … it fires once when the agent becomes idle". All
   // times are local. A one-shot task deletes itself after it runs; a recurring one ends 30 days after it was made, after one
   // final run. Jitter as the docs': recurring late by up to half the gap to its next run (at most 30 minutes; */5 runs 15 s
-  // early), a one-shot on :00 or :30 up to 90 s early. Each chat's tasks go with every turn (lcSched), so cron_list sees them.
+  // early), a one-shot on :00, :15, :30 or :45 up to 5 minutes early (SC7, 2026-12-21). Each chat's tasks go with every turn (lcSched), so cron_list sees them.
   // /loop goes through these tools as the reference's does; /loop off stops the loop's tasks; Esc on an empty box cancels a
   // pending wake-up ("Pending wakeup cancelled"). CODER_DISABLE_CRON (the runner says cronOff): nothing fires.
   const LCRON = new Map();
@@ -13373,21 +13373,32 @@
       if (!c.month.has(day.getMonth() + 1)) continue;
       const ok = c.domAll && c.dowAll ? true : c.domAll ? c.dow.has(wd) : c.dowAll ? c.dom.has(d) : c.dom.has(d) || c.dow.has(wd);
       if (!ok) continue;
-      for (const h of hours) for (const mi of mins) { const t = new Date(day.getFullYear(), day.getMonth(), d, h, mi).getTime(); if (t > after) return t; }
+      for (const h of hours) for (const mi of mins) { const t = lcAt(day.getFullYear(), day.getMonth(), d, h, mi); if (t > after) return t; }
     }
     return null;
+  }
+  // (A cron time's instant. One the clock skips when daylight saving starts runs once at the first minute after the jump, as
+  // container/coder-schedule.mjs cronInstant and desktop/scheduled.js do: finding SC8, 2026-12-21.)
+  function lcAt(y, mo, d, h, mi) {
+    const t = new Date(y, mo, d, h, mi).getTime(), x = new Date(t);
+    if (x.getHours() === h && x.getMinutes() === mi && x.getDate() === d) return t;
+    const want = Date.UTC(y, mo, d, h, mi), wall = (ms) => { const q = new Date(ms); return Date.UTC(q.getFullYear(), q.getMonth(), q.getDate(), q.getHours(), q.getMinutes()); };
+    let lo = Math.floor(t / 60000) * 60000 - 4 * 3600000, hi = lo + 8 * 3600000;
+    if (wall(lo) > want || wall(hi) <= want) return t;
+    while (hi - lo > 60000) { const mid = lo + Math.floor((hi - lo) / 2 / 60000) * 60000; if (wall(mid) > want) hi = mid; else lo = mid; }
+    return hi;
   }
   function lcJitter(c, next) {
     const f = (parseInt(String(c.id || '0').replace(/[^0-9a-f]/gi, '').slice(0, 8) || '0', 16) % 100000) / 100000;
     const text = String(c.cron || '').trim().split(/\s+/).join(' ');
-    if (!c.recurring) { const mi = new Date(next).getMinutes(); return mi === 0 || mi === 30 ? -Math.floor(f * 90000) : 0; }
+    if (!c.recurring) { const mi = new Date(next).getMinutes(); return mi % 15 === 0 ? -Math.floor(f * 300000) : 0; }
     if (text === '*/5 * * * *') return -15000;
     const after = lcNext(text, next);
     return after === null ? 0 : Math.floor(f * Math.min((after - next) / 2, 30 * 60000));
   }
   const lcFire = (c) => c.next + lcJitter(c, c.next);
   const lcClock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const lcWords = (c) => { const p = String(c.cron).split(' '); const rest = p[2] === '*' && p[3] === '*' && p[4] === '*'; if (p[0] === '*' && p[1] === '*' && rest) return 'every minute'; const m = /^\*\/(\d+)$/.exec(p[0]); if (m && p[1] === '*' && rest) return 'every ' + m[1] + ' minutes'; if (/^\d+$/.test(p[0]) && p[1] === '*' && rest) return 'every hour at :' + p[0].padStart(2, '0'); if (/^\d+$/.test(p[0]) && /^\d+$/.test(p[1]) && rest) return 'every day at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); if (p.slice(0, 4).every((v) => /^\d+$/.test(v)) && p[4] === '*' && Number(p[3]) >= 1 && Number(p[3]) <= 12) return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(p[3]) - 1] + ' ' + Number(p[2]) + ' at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); return 'cron “' + c.cron + '”'; };
+  const lcWords = (c) => { const p = String(c.cron).split(' '); const stp = (f) => { const s = /^\*\/(\d+)$/.exec(f || ''); return s ? Number(s[1]) : 0; }; if (stp(p[0]) >= 60) p[0] = '0'; if (stp(p[1]) >= 24) p[1] = '0'; if (p[0] === '*/1') p[0] = '*'; const rest = p[2] === '*' && p[3] === '*' && p[4] === '*'; if (p[0] === '*' && p[1] === '*' && rest) return 'every minute'; const m = /^\*\/(\d+)$/.exec(p[0]); if (m && p[1] === '*' && rest && 60 % Number(m[1]) === 0) return 'every ' + m[1] + ' minutes'; if (/^\d+$/.test(p[0]) && p[1] === '*' && rest) return 'every hour at :' + p[0].padStart(2, '0'); if (/^\d+$/.test(p[0]) && /^\d+$/.test(p[1]) && rest) return 'every day at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); if (p.slice(0, 4).every((v) => /^\d+$/.test(v)) && p[4] === '*' && Number(p[3]) >= 1 && Number(p[3]) <= 12) return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(p[3]) - 1] + ' ' + Number(p[2]) + ' at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); return 'cron “' + c.cron + '”'; };
   // (What every local turn carries: the chat's tasks as they stand, for cron_list, cron_delete and the 50 cap.)
   function lcSched(id) {
     const x = LCRON.get(id);

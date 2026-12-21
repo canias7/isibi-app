@@ -22,10 +22,6 @@ const KNOWN = new Set([
   "read|read_chat: an archived chat whose runner still runs: not reachable (Claude Code skips archived sessions)", // OC2
   "read|read_chat: a chat whose title is 100 characters, by its whole title (Claude Code: a session answers to its name)", // OC3
   "rename|read_chat: then that name is two chats: refused, with refs", // OC4
-  "perms-deny|read_chat: read_chat denied", // OC5
-  "perms-deny|stop_chat: stop_chat denied", // OC5
-  "perms-deny|open_in_split_view: open_in_split_view denied", // OC5
-  "perms-deny|rename_peer_chat: rename_peer_chat denied", // OC5
   "stop|its Interrupt hook got source \"session\" (Claude Code: Claude in another session stops the turn)", // OC6
   "stop|(control) the owner's own Stop on that chat runs its Interrupt hook", // OC6
   "stop|(control) the owner's Stop while the model answers runs the Interrupt hook", // OC6
