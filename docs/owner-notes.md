@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: The transcript no longer looks like a box
+
+On your Mac the transcript looked like a square: its top edge cut the older lines off half-visible, in a straight line.
+The older lines now fade out to nothing at the top, so there's no edge.
+
 ## 2026-12-21: Screen control's effort is now its own tab in the voice view (your words: "user can't choose effort level")
 
 - **Screen control's panel (the screen icon on the left) now has two tabs: "Model  Grok 4.7 ›" and "Effort  Medium ›".**
