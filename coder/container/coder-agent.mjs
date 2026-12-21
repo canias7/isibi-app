@@ -30,7 +30,7 @@ import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAu
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
-import { winNetworkOrDevice, plainWinPath, driveMsys, winShown } from "./coder-winpath.mjs";
+import { winNetworkOrDevice, plainWinPath, driveMsys, winShown, posixFull } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
@@ -47,7 +47,7 @@ import { notMadeHereText, otherChatText, changedSinceAskedText, branchOfScript }
 import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree,checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, LEVELS as FINDING_LEVELS, FEEDBACK_QUEUED, FEEDBACK_MAX, enterResult, exitResult, feedbackQuietText, EXIT_BUSY_UNKNOWN, ALREADY_IN_TEXT } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
 import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote, SKIPPED_BY_CHECK, INTERRUPTED_TOOL_USE } from "./coder-parallel.mjs";
-import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, checkedAt } from "./coder-search.mjs";
+import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, fullGlobPattern, checkedAt } from "./coder-search.mjs";
 import { LSP_DESCRIPTION, LSP_PROPERTIES, LSP_REQUIRED, LSP_RESULT_MAX, needsKeeper, noticeText } from "./coder-lsp.mjs";
 import { WEB_SEARCH_TOOL, WEB_SEARCH_MODE_TOOL, WEB_SEARCH_NAME, SEARCH_UNGRANTED, searchDecision, searchAskText, searchBudget, searchMaxOf, searchRefillsOf, usedUpText, searchText, searchShown, runWebSearch, checkInput as checkSearchInput, searchModeTools, SEARCH_MODE_NOTE, hookParamsFor } from "./coder-websearch.mjs";
 import { envNet, envNetNote, webRefusal, fetchAsk as envFetchAsk, searchAsk as envSearchAsk } from "./coder-envnet.mjs";
@@ -63,7 +63,7 @@ import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWo
 import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
 import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews, AFK_MS, afkNote } from "./coder-askuser.mjs";
-import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE } from "./coder-webfetch.mjs";
+import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE, isMarkdownType } from "./coder-webfetch.mjs";
 import { withMcpServer, guardBlock, autoIgnoresAllow, withoutAllow, hookScriptPaths } from "./coder-hooks.mjs";
 // (Claude Code's tool search in Coder's chats, its ToolSearch as tool_search: coder-toolsearch.mjs. 2026-11-14.)
 import { TOOL_SEARCH, TOOL_SEARCH_TOOL, isDeferred, decideToolSearch, toolSearchRecord, requestTools, upfrontTools, upfrontRecord, entryName, sameTools, announcement, runToolSearch, notLoadedHint, toolSearchAnswer, stillListed, retracts, isMcpName, mcpParts, mcpDescMaxOf, XAI_TOOLS_MAX, TOOL_SEARCH_CATALOG_MAX, lockTools, heldBackRefusal } from "./coder-toolsearch.mjs";
@@ -690,8 +690,10 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   // writing", in its check of each path a file command or an output redirection writes, before its protected paths): not a
   // protected file here, wherever plansDirectory puts it (.claude/plans too); that one file, named by a plain path (not a
   // redirection's ~ or a wildcard), and not through a link.
-  const planF = typeof planFile === "string" && planFile.startsWith("/") ? planFile : "";
-  const ownPlan = (full) => !!planF && full === planF && (typeof real !== "function" || (() => { try { return real(full) === full; } catch { return false; } })());
+  // (A Windows chat's plan file, D:\…, counts too, compared in POSIX form: PW1, 2026-12-21.)
+  const planF = posixFull(planFile);
+  // (Its link check in that form too, as the bash checks look a Windows path up: realPath reads /d/… paths.)
+  const ownPlan = (full) => { const q = posixFull(full); return !!planF && q === planF && (typeof real !== "function" || (() => { try { return real(q) === q; } catch { return false; } })()); };
   const fullOf = (p) => (deps && typeof deps.where === "function" ? deps.where(p) : p);
   const seenRaw = new Set();
   const from = where0 || (deps && typeof deps.root === "string" ? deps.root : "") || "/";
@@ -2966,7 +2968,7 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
       const text = httpErrorText(f);
       return { code: 0, out: text, facts: { bytes: 0, code: f.statusCode, codeText: statusText(f.statusCode), result: text, durationMs: now() - t0, url } };
     }
-    page = { content: fa.text, bytes: Number(f.bytes) || 0, code: Number(f.code) || 200, codeText: String(f.codeText ?? ""), contentType: String(f.contentType || ""), binary: f.binary === true, ...(f.persistedPath ? { persistedPath: String(f.persistedPath), persistedSize: Number(f.persistedSize) || 0 } : {}) };
+    page = { content: fa.text, bytes: Number(f.bytes) || 0, code: Number(f.code) || 200, codeText: String(f.codeText ?? ""), contentType: String(f.contentType || ""), binary: f.binary === true, ...(f.extracted === true ? { extracted: true } : {}), ...(f.persistedPath ? { persistedPath: String(f.persistedPath), persistedSize: Number(f.persistedSize) || 0 } : {}) };
     pageCache.set(key, page, Number(f.cacheBytes) || Buffer.byteLength(page.content), ttl, t0);
   }
   const total = page.content.length;
@@ -2978,16 +2980,16 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   else if (rawChars > 0) {
     text = firstChars(rest, rawChars);
     const from = total - rest.length, to = from + text.length;
-    if (to < total && !page.binary) text += readOnNote(from, to, total);
+    if (to < total && (!page.binary || page.extracted)) text += readOnNote(from, to, total);
   }
-  else if (docSite(url) && page.contentType.includes("text/markdown") && rest.length < WEBFETCH_READ_CHARS) text = rest;
+  else if (docSite(url) && isMarkdownType(page.contentType) && rest.length < WEBFETCH_READ_CHARS) text = rest;
   else {
     const rd = await readPage(deps, { model, effort, prompt, content: rest, preapproved: docSite(url), lead: offset > 0 ? leadText(offset, total) : "" });
     usage = rd.usage || null;
     if (!rd.ok) return { code: 1, out: rd.error, usage };
     text = rd.text;
     const from = total - rest.length, to = from + firstChars(rest, WEBFETCH_READ_CHARS).length;
-    if (to < total && !page.binary) text += readOnNote(from, to, total);
+    if (to < total && (!page.binary || page.extracted)) text += readOnNote(from, to, total);
   }
   if (page.persistedPath) text += binaryNote(page.contentType, page.persistedSize || page.bytes, page.persistedPath);
   // (Claude Code's artifactRead: a read of one of the owner's artifacts, its version when this job recorded one.)
@@ -7595,7 +7597,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // first wildcard, or, with none, the file's own folder; a pattern starting with "~" is no full one: it is searched as it
     // is, from the search's folder. A path of "~" or "~/…" is from the home folder, as Claude Code reads a path.
     const targetFor = (name, args) => {
-      const pat = name === "glob" && typeof args.pattern === "string" && args.pattern.startsWith("/") ? splitPattern(args.pattern).baseDir : "";
+      // (A Windows chat's full pattern from a drive, D:\a\proj\src\*.js, names its folder too, split at "\" as well as "/";
+      // before, it named none, so one outside the folders showed no card: FW1, 2026-12-21.)
+      const winChat = !!driveMsys(deps.root);
+      const pat = name === "glob" && fullGlobPattern(args.pattern, winChat) ? splitPattern(args.pattern, { win: winChat }).baseDir : "";
       const named = name === "lsp" ? args.filePath : name === "notebook_edit" && typeof args.path !== "string" ? args.notebook_path : args.path;
       // (The path as the tool opens it, trimmed, ~ the home folder: toolFullPath. Round 6.)
       if (!pat) return toolFullPath(deps, typeof named === "string" && named ? named : ".");

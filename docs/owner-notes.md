@@ -9,6 +9,53 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: grep, glob and notebook_edit: all seven findings fixed, notebook errors in Claude Code's words, Ask for outside reads in Auto
+
+- **Fixed** (the seven from the test below; details in `docs/tool-by-tool.md`, sections 5 to 7):
+  1. Grep: a file filter like `*.{js,ts},*.md` now finds the files.
+  2. Grep: `hello$` now matches in a file with Windows line endings.
+  3. Glob: a pattern starting with `./` now works.
+  4. Glob's hidden and ignored-file switches: Coder reads its own settings files (`.coder/settings.json`,
+     `~/.coder/settings.json`), not `.claude/`, and there they already worked by Claude Code's names; the test had used
+     `.claude/`. Coder's own names (`CODER_GLOB_HIDDEN`, `CODER_GLOB_NO_IGNORE`) now work in a project's file too.
+  5. Windows: Glob with a full `D:\...` path finds the files, and one outside the folder asks first, as on Mac and Linux.
+  6. Windows: Grep pointed at a folder blocked by a Read rule is refused, as on Mac and Linux.
+  7. Windows: a rule blocking edits to a folder stops notebook edits there before any card, as on Mac and Linux. The cause
+     was shared: permission rules never matched a Windows path. They now read it the way Claude Code does (`D:\a\x` as
+     `/d/a/x`), so every file tool's Read and Edit rules work on Windows.
+- **Notebook errors:** a wrong edit mode or cell type is now refused in Claude Code's exact words.
+- **Two more Windows fixes from the same cause:** a Read rule now stops sending a blocked file with send_user_file, and the
+  chat's own plan file is written in Plan mode with no extra card, as on Mac and Linux.
+- **Sending a file from outside the chat's folders** (send_user_file) now follows the same Permissions row in every mode:
+  Always allow sends, Ask shows the card, Never refuses (before, Auto always sent it). Password and key folders still have
+  their own rule.
+- **Permissions page:** "Reading files outside this chat's folders" now offers Ask in the Auto list too (Always allow /
+  Ask / Never, still starting on Always allow). On Ask, reading, grep and glob outside the chat's folders show the same
+  card as in Manual. Manual is unchanged.
+- **Checked:** new tests (`coder/test/files-fix-1221.test.mjs`), the scripted suite passes every check on Linux (141 of
+  141); real Windows runs 50899348196 and 50905627834 and Mac runs 50899352788 and 50905673153 (141 of 141 checks each); Windows's
+  Asking-you run 50905642564 and Plan run 50905660538 pass these fixes (what still fails there is other open items). Scripted, no
+  AI cost. Not deployed.
+
+## 2026-12-21: the five web_search and web_fetch problems fixed, and fetched PDFs read as text
+
+- **web_fetch, capitals:** a page whose type is written in capitals (`TEXT/HTML`) is now turned into text like any other web
+  page, as in Claude Code.
+- **web_fetch, http switched to https:** when an `http://` address is switched to https and the site refuses, the error now
+  says the switch was made, names both addresses, and suggests reaching a plain-http site with curl.
+- **web_fetch, a silent site:** the error now reads in full "No data for 30s. The site or this network isn't answering.", as
+  in Claude Code.
+- **web_search, site lists:** a site written as a full address (`https://docs.python.org/3/`) or as `*.python.org` is now
+  sent to Grok's search as the plain site name, so the search no longer fails with "invalid domains". A site listed twice
+  is sent once.
+- **web_fetch, PDFs and pictures (your decision: match Claude Code):** a fetched PDF's text now goes to the page reader,
+  page by page, instead of its raw bytes. A scanned PDF with no text says so and points to the saved file, which the read
+  tool can open as pages. A picture is named as an image saved at its path, never handed over as bytes. The file is still
+  saved either way.
+- **Checked:** new unit tests (with a real PDF of known text), and the whole free scripted web test now passes every check on Linux (it listed the five
+  problems as known failures before). Real Mac and Windows (free "web-dry" suite): RUNS_PLACEHOLDER. No paid run.
+  Details: `docs/tool-by-tool.md`, section 8, "The fixes".
+
 ## 2026-12-21: Pages (artifact, page comments, page data) tested at every setting and limit
 
 - **How:** Coder's real runner in temp folders, talking to the Worker's own code for local chats on storage of its own, so

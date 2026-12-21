@@ -856,7 +856,7 @@ temp folder with its own home, Bash denied on Mac and Linux so Grep and Glob are
 | 6 | `-o` | only the match | `1:foo` | pass |
 | 7 | `type: py` | ripgrep's type | `b.py` only | pass |
 | 8 | `glob: *.{js,ts}`; `*.js *.md` (space) | braces; split at spaces | 2 files each | pass |
-| 9 | `glob: *.{js,ts},*.md` | works (2.1.334) | **No files found** | **FG1** |
+| 9 | `glob: *.{js,ts},*.md` | works (2.1.334) | 3 files (was: No files found) | **FG1 fixed** 2026-12-21 |
 | 10 | `path`: a folder; one file | the folder; lines without a file name | `src` only; `1:const foo = 1;` | pass |
 | 11 | `-A 1`, `-B 2`, `-C 1`, `context 2`, `--` between groups | ripgrep's context | exact lines and `--` | pass |
 | 12 | `-C 0` beside `-A 1` | `-A` kept (2.1.332) | kept | pass |
@@ -872,7 +872,7 @@ temp folder with its own home, Bash denied on Mac and Linux so Grep and Glob are
 | 22 | `interface\{\}`; unescaped `interface{}` | matches; ripgrep's diagnostic | matches; `ripgrep rejected the pattern … regex parse error` | pass |
 | 23 | `\$\d+`, `a\.b`, `\bcat\b`, unicode `文件`, `-i` on `NAÏVE`, a pattern starting with `-` | ripgrep's regex | all matched as ripgrep does (`-x` sent as `-e -x`) | pass |
 | 24 | Invalid regex `foo(`; a line break without multiline; a null byte | diagnostics; refused | each refused in its words | pass |
-| 25 | `hello$` in a CRLF file | matches (2.1.346) | **No matches found** | **FG2** |
+| 25 | `hello$` in a CRLF file | matches (2.1.346) | `1:hello` (was: No matches found) | **FG2 fixed** 2026-12-21 |
 | 26 | Empty pattern | every file | every file | pass |
 | 27 | `.gitignore`'d files; one named as `path`; hidden; `.git` | skipped; searched; searched; left out unless named | the same | pass |
 | 28 | A binary file | "binary file matches" | `binary file matches (found "\0" byte around offset 11)` | pass |
@@ -883,7 +883,7 @@ temp folder with its own home, Bash denied on Mac and Linux so Grep and Glob are
 | 33 | An unknown parameter (`include`) | InputValidationError | `An unexpected parameter \`include\` was provided` (scripted). Live, Grok sent `glob` instead | pass |
 | 34 | Time limit (`CODER_GLOB_TIMEOUT_SECONDS=0.001`) | an error saying it timed out, not "no matches" | `Ripgrep search timed out after 0.001 seconds…` | pass |
 | 35 | Manual: inside no card; a folder outside; a link leading outside | free; asked | free; a card "Coder wants to search …, which is outside the working folders." (No → not run) | pass |
-| 36 | `Read(secret/**)` deny: a search of the folder; `path: secret` | hidden; refused | Linux and Mac: hidden; "Permission to read …/secret has been denied." **Windows: `path: secret` searched it (`Found 1 file s.txt`)** | **FW2** |
+| 36 | `Read(secret/**)` deny: a search of the folder; `path: secret` | hidden; refused | Linux, Mac and (since the fix) Windows: hidden; "Permission to read …\secret has been denied." (Windows had searched it) | **FW2 fixed** 2026-12-21 |
 | 37 | Auto: a folder outside, or a link leading outside | (auto mode's classifier reviews actions) | searched with no card and no safety-checker call (live, Mac and Windows) | owner's call O1 |
 
 ## 6. glob (Claude Code: Glob)
@@ -906,15 +906,15 @@ off, the 100 cap with Claude Code's note, its errors.
 | 4 | 150 files | 100 and a note | 100 and `(Showing 100 of 150 matching files; 50 more are not listed. …)` | pass |
 | 5 | 8,000 files, 4,000 matching | the cap with the count | `(Showing 100 of 4000 matching files; 3900 more …)` in 0.7 s | pass |
 | 6 | `path`: relative, absolute, with spaces, a missing folder, a file | | found; `Directory does not exist: nope. Note: …`; `Path is not a directory: plain.txt` | pass |
-| 7 | `./src/*.ts` | works (2.1.334) | **No files found** | **FL1** |
-| 8 | An absolute pattern (`/…/proj/src/*.js`) | works | Linux and Mac: found. **Windows (`D:\…\proj\src\*.js`): No files found** | **FW1** |
+| 7 | `./src/*.ts` | works (2.1.334) | `src/a.ts` (was: No files found) | **FL1 fixed** 2026-12-21 |
+| 8 | An absolute pattern (`/…/proj/src/*.js`) | works | found on Linux, Mac and (since the fix) Windows (`D:\…\proj\src\*.js`) | **FW1 fixed** 2026-12-21 |
 | 9 | A symlink loop | no hang | `No files found` | pass |
 | 10 | An unknown parameter | InputValidationError | the same (scripted); live, Grok left it out | pass |
 | 11 | `CLAUDE_CODE_GLOB_HIDDEN=false`, `CLAUDE_CODE_GLOB_NO_IGNORE=false` in the environment Coder starts with | hidden and ignored left out | left out | pass |
-| 12 | The same in the project's `.claude/settings.json` (trusted folder) or `~/.claude/settings.json` | left out (settings files' `env` apply) | **still listed** | **FL2** |
+| 12 | The same in Coder's settings files, the project's `.coder/settings.json` (trusted folder) or `~/.coder/settings.json`, by Claude Code's names or Coder's | left out (settings files' `env` apply) | left out (Coder reads no `.claude/` files, by the owner's choice of 2026-12-08; the test had written there; a project file's Coder names were also passed over, now taken) | **FL2 fixed** 2026-12-21 |
 | 13 | Time limit | timed out, said so | `Ripgrep search timed out after 0.001 seconds…` | pass |
 | 14 | `Read(secret/**)` deny | hidden | hidden | pass |
-| 15 | Manual: a folder outside; an absolute pattern outside | asked | a card. **Windows, an absolute pattern outside: no card, "No files found"** (part of FW1) | pass / **FW1** |
+| 15 | Manual: a folder outside; an absolute pattern outside | asked | a card, on Windows too since the fix (had shown none) | pass (**FW1 fixed**) |
 | 16 | Auto: a folder outside | (classifier) | listed with no card and no checker call (live, Mac and Windows) | owner's call O1 |
 
 ## 7. notebook_edit (Claude Code: NotebookEdit)
@@ -939,7 +939,7 @@ in nbformat 4.5+; JSON written with one-space indent as Jupyter does; BOM, CRLF 
 | 6 | `insert` after a cell (markdown); with no `cell_id` (code) | after it; at the start | after it, id `512ec768`; first, `outputs: []`, `execution_count: null` | pass |
 | 7 | `insert` without `cell_type` | refused | `Cell type is required when using edit_mode=insert.` | pass |
 | 8 | `delete` by id; `cell-99`; an unknown id; `replace` with no id | | `Deleted cell pic`; `Cell with index 99 does not exist…`; `Cell with ID "nope" not found…`; `Cell ID must be specified…` | pass |
-| 9 | `edit_mode: move`; `cell_type: raw` | InputValidationError | refused in Coder's own words (`edit_mode must be "replace", "insert" or "delete"`). Live, Grok sent `replace` and `markdown` instead and the edit ran | pass (wording: O2) |
+| 9 | `edit_mode: move`; `cell_type: raw` | InputValidationError | refused in Claude Code's words since the fix (`InputValidationError: [ { "code": "invalid_value", … "path": ["edit_mode"], "message": "Invalid option: expected one of \"replace\"\|\"insert\"\|\"delete\"" } ]`; had been Coder's own words). Live, Grok sent `replace` and `markdown` instead and the edit ran | pass (**O2 done** 2026-12-21) |
 | 10 | Not `.ipynb`; invalid JSON; cells without a source; a missing notebook; nbformat 3 | refused | each refused in Claude Code's words; nbformat 3 "not a valid Jupyter notebook" (unchanged) | pass |
 | 11 | A relative `notebook_path` | the tool text asks for an absolute one | resolved from the folder and edited | pass |
 | 12 | nbformat 4.4 | `cell-0`; an inserted cell gets no id | the same | pass |
@@ -951,10 +951,30 @@ in nbformat 4.5+; JSON written with one-space indent as Jupyter does; BOM, CRLF 
 | 18 | Manual: inside | a card | "Do you want to make this edit to …?" (Yes → edited) | pass |
 | 19 | Outside the folder (Manual and Auto) | asked | "Coder wants to edit …, which is outside the working folders." (No → unchanged) | pass |
 | 20 | `.vscode/` (protected) | asked | "Coder requested permissions to edit … which is a sensitive file." | pass |
-| 21 | `Edit(locked/**)` deny rule | refused | Linux and Mac: refused before any card. **Windows: a card, and on Yes the notebook was edited** | **FW3** |
+| 21 | `Edit(locked/**)` deny rule | refused | refused before any card on Linux, Mac and (since the fix) Windows (had shown a card and edited on Yes) | **FW3 fixed** 2026-12-21 |
 | 22 | Auto: inside | no card | no card, edited | pass |
 
-**Findings (not changed; for the owner):**
+**Fixed 2026-12-21** (the owner: fix all seven, and O2 in Claude Code's words). What changed, then each finding as it was
+found. Tests: `coder/test/files-fix-1221.test.mjs`; the scripted suite (`files-limits-1221.test.mjs`) now expects every
+check to pass (141 of 141 on Linux). Real machines, suite files-dry on the fix: Windows run 50899348196 (141 of 141 checks passed), Mac run 50899352788 (141 of 141 passed).
+- **FG1:** Grep's `glob` is split at commas outside braces (`coder-search.mjs` grepGlobs).
+- **FG2:** ripgrep runs with `--crlf`, so `$` matches before `\r\n`; count lines read with their `\r`.
+- **FL1:** a leading `./` (`.\` on Windows) is taken off a Glob pattern.
+- **FL2:** the test had put the switches in `.claude/settings.json`, which Coder never reads (it reads `.coder/` and
+  `~/.coder/`, the owner's choice of 2026-12-08). In Coder's files they worked by Claude Code's names; a project file's
+  `CODER_GLOB_HIDDEN` / `CODER_GLOB_NO_IGNORE` (Coder's own names) were passed over and now apply too.
+- **FW1:** on Windows a full pattern from a drive is split at `\` as well as `/`, so its folder is searched, and a folder
+  outside the working folders shows the outside card (`splitPattern`, `fullGlobPattern`, and the loop's targetFor).
+- **FW2, FW3:** the permission rules matched no Windows path at all (`D:\a\proj\x` against rules counted in `/`). They are
+  now matched in POSIX form, `/d/a/proj/x`, as Claude Code's permissions docs say ("On Windows, paths are normalized to POSIX
+  form before matching"), at the root (`coder-filerules.mjs` withPosixPaths), so every file tool's Read and Edit rules work on
+  Windows; Linux and Mac are unchanged.
+- **O2:** an `edit_mode` or `cell_type` NotebookEdit doesn't have is refused as Claude Code's schema refuses it,
+  "InputValidationError:" and zod's issue list.
+- Also (the owner, same day): the Permissions page's "Reading files outside this chat's folders" offers **Ask in the Auto
+  list** too (still Always allow to start); on Ask, read, grep and glob outside the folders show the outside card in Auto.
+
+**Findings (as found, before the fix):**
 
 - **FG1 Grep's `glob` with a brace list and a comma** (`*.{js,ts},*.md`) finds nothing; Claude Code 2.1.334 fixed this.
   Repro: the scenario `grep-params`. Cause: `coder-search.mjs` keeps a glob that holds `{` and `}` whole, so the comma after
@@ -979,7 +999,7 @@ in nbformat 4.5+; JSON written with one-space indent as Jupyter does; BOM, CRLF 
   notebook. On Linux and Mac it is refused before any card. Repro: `nb-perms` on Windows. The same family as the bash
   section's open item (a typed `Edit(.git/**)` deny rule on a Windows folder shows the card instead).
 
-**The owner's call:**
+**The owner's call:** (O2 done, above; O1 left as it is)
 - **O1 Auto: Grep and Glob outside the working folders run with no card and no safety-checker call** (live on Mac and Windows: a
   folder outside, a link leading outside, a Glob of the folder above). Manual asks. The read tool does the same in Auto. Claude
   Code's auto mode hands actions to its classifier; its docs don't say plainly whether a plain read outside is reviewed.
@@ -996,8 +1016,9 @@ output: **$3.35** by xAI's own counts (Windows $1.65, Mac $1.70). The scripted r
 
 ## 8. web_search and web_fetch (Claude Code: WebSearch and WebFetch)
 
-The owner, 2026-12-21: test the Web tools "at their full limit and parameters". **This pass only tested.** Whatever differs
-from Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+The owner, 2026-12-21: test the Web tools "at their full limit and parameters". The first pass only tested; whatever differed
+from Claude Code is listed under "Findings". **All five findings were fixed the same day** (each marked "fixed" below, with the
+runs that check it).
 
 **Claude Code's docs** (read 2026-12-21, in full: the tools reference's "WebFetch tool behavior" and "WebSearch tool behavior"
 with the session search limit and the web-fetch subagent, the permissions page's WebFetch rules and "Allow or deny every
@@ -1053,7 +1074,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 1 | An HTML page | Markdown, script and style removed | `Fruit page / Fruit ===== / … FRUIT=banana`, no script or style text | pass |
 | 2 | A table with an empty cell | kept (2.1.323) | `\| 1 \|  \| 3 \|` | pass |
 | 3 | `http://` | upgraded to https | went out as https | pass |
-| 4 | Content type `TEXT/HTML` | converted (2.1.334) | **the raw HTML reaches the reader** (`<html><body><h1>Caps</h1>…`) | **WF1** |
+| 4 | Content type `TEXT/HTML` | converted (2.1.334) | was: the raw HTML reached the reader. Now: `Caps / ==== / PAGEID=caps` | **WF1 fixed** |
 | 5 | Request headers | `Claude-User…`; Accept prefers Markdown | `Coder-User (gofarther.dev; …)`; `text/markdown, text/html, */*` | pass (own name) |
 | 6 | A pre-approved docs site's Markdown under 100,000 characters | given as it is, no reader | given as it is | pass |
 | 7 | gzip; UTF-8 (`ünïcödé 文件 🚀`); JSON; an empty page | read | read | pass |
@@ -1063,7 +1084,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 11 | A loop; 11 in a row | `Too many redirects (exceeded 10)` | the same | pass |
 | 12 | A redirect to a blocked site; a blocked site | (Anthropic's safety check) | `pornhub.com is on the blocked-site list, so it was not fetched…` | pass (own list) |
 | 13 | 404; 429 with Retry-After 120; 500 | a normal result naming the status | `The server returned HTTP 429 Too Many Requests. Retry-After: 120 …`, body not read | pass |
-| 14 | http upgraded, the site refuses https | says it switched to HTTPS (2.1.353) | **`error: proxy refused the connection`**, nothing about the switch | **WF2** |
+| 14 | http upgraded, the site refuses https | says it switched to HTTPS (2.1.353) | was: `error: proxy refused the connection` only. Now: `proxy refused the connection. WebFetch switched http://… to HTTPS (https://…) before fetching, and the site refused the HTTPS connection. …` | **WF2 fixed** |
 | 15 | `localhost:8080`; a dotless host | refused, curl suggested | `WebFetch cannot fetch localhost or other hostnames without a dot. To reach a local server, use bash with curl instead.` | pass |
 | 16 | `127.0.0.1`; a name resolving to 127.0.0.1 (real, no gate) | (not refused) | `that address is on a private network` | pass (own refusal) |
 | 17 | `user:pw@` in the URL; a URL over 2,000 characters | `Invalid URL`, before any card | the same; no card in Manual | pass |
@@ -1079,7 +1100,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 27 | The reader gives no answer | an error (2.1.321) | `The model that reads the content gave no answer. Trying again may work.` | pass |
 | 28 | An answer over 50,000 characters | saved to a file | `Output too large (58.6KB). Full output saved to: …` | pass |
 | 29 | `CODER_WEBFETCH_DEADLINE_MS=3000`, a page that drips | the deadline | `Fetch did not complete within the 3s deadline` | pass |
-| 30 | `CODER_WEBFETCH_SILENCE_MS=1500`, a page that stalls | `No data for 2s. The site or this network isn't answering.` | **`No data for 2s`** (the second sentence missing) | **WF3** |
+| 30 | `CODER_WEBFETCH_SILENCE_MS=1500`, a page that stalls | `No data for 2s. The site or this network isn't answering.` | was: `No data for 2s` only. Now the same as Claude Code | **WF3 fixed** |
 | 31 | The same stalled page again at once | (2.1.300, cloud) | `… failed moments ago, so it was not fetched again` | pass |
 | 32 | `CODER_WEBFETCH_CACHE_TTL_MS=1000` | fetched again after it | fetched again | pass |
 | 33 | `CODER_DISABLE_WEB_FETCH=1` | tool off; WebSearch stays | `WebFetch is turned off by CODER_DISABLE_WEB_FETCH.`; web_search ran | pass |
@@ -1102,8 +1123,8 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 3 | `allowed_domains: ["docs.python.org"]` | only those hosts | sent to Grok's search, only docs.python.org links (live) | pass |
 | 4 | `blocked_domains: ["nodejs.org"]` | none from it | sent as `excluded_domains`, no nodejs.org link | pass |
 | 5 | Both lists | refused | `Cannot specify both allowed_domains and blocked_domains in the same request` | pass |
-| 6 | A URL or `*.` in a list (`https://docs.python.org/3/`, `*.python.org`) | works (2.1.353) | Coder's own filter reads them, but they are sent to Grok's search as written. **Live: `400 invalid domains for allowed_domains: https://docs.python.org/3/, *.python.org`, the search fails** | **WS1** |
-| 7 | A duplicate in a list | works (2.1.332) | sent twice; live, Grok's search took it and ran | **WS2** (harmless today) |
+| 6 | A URL or `*.` in a list (`https://docs.python.org/3/`, `*.python.org`) | works (2.1.353) | was: sent to Grok's search as written (live: `400 invalid domains for allowed_domains`). Now sent as `docs.python.org`, `python.org` | **WS1 fixed** |
+| 7 | A duplicate in a list | works (2.1.332) | was: sent twice. Now sent once | **WS2 fixed** |
 | 8 | An empty list | works | no list sent, the search ran | pass |
 | 9 | Six domains (Grok's search takes 5) | works | kept by Coder's own filter, no list sent to Grok | pass |
 | 10 | A 1-character query; none; `mode: turbo`; an unknown field; a list as a string | InputValidationError | the same (scripted) | pass |
@@ -1113,7 +1134,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 14 | Auto | (classifier) | no card, the checker called; live, a real search | pass |
 | 15 | `WebSearch` deny | refused | `Permission to use WebSearch has been denied.`, no search | pass |
 
-**Findings (not changed; for the owner):**
+**Findings (all five fixed 2026-12-21; see "The fixes" below):**
 
 - **WF1 web_fetch doesn't convert a page whose content type is in capitals** (`TEXT/HTML`): the raw HTML goes to the reader.
   Claude Code 2.1.334 fixed this. Repro: `fetch-basic`, every machine. Cause: `coder-webfetch.mjs` fetchPage tests
@@ -1129,10 +1150,38 @@ log says what was really requested. On the buttons, one scenario also fetches re
 - **WS2 web_search sends a duplicate domain twice** (Claude Code 2.1.332 cleans the list). Grok's search accepted it live, so
   nothing fails today. Repro: `search-params`.
 
+**The fixes (2026-12-21):**
+- **WF1 fixed:** content-type checks no longer care about capitals (`isHtmlType`, `isMarkdownType` in `coder-webfetch.mjs`;
+  the page's conversion to Markdown, its cache size and the docs sites' Markdown check in `coder-agent.mjs` use them).
+- **WF2 fixed:** when an `http://` address was switched to https and the first request's connection is refused or broken
+  (the gate's refusal, connection refused or reset, a TLS failure), the error keeps its own words and adds
+  `WebFetch switched <http address> to HTTPS (<https address>) before fetching, and the site refused the HTTPS connection. The
+  site may serve only plain HTTP, which WebFetch does not fetch; use bash with curl to reach it.` (Claude Code's changelog gives
+  no wording; this is Coder's.) An https address, a redirect, or any other error (the silence limit, a host not found) says
+  nothing of a switch.
+- **WF3 fixed:** `No data for <n>s. The site or this network isn't answering.`, Claude Code's errors page word for word.
+- **WS1 and WS2 fixed:** `searchDomains` in `coder-websearch.mjs` makes each list entry a bare domain before it goes to Grok's
+  search (scheme, user name, port, path, query, leading `*.` and `www.`, trailing dot and capitals dropped; an international
+  name in its ASCII form; an entry that is no domain left out), then keeps each domain once. Five or fewer after that are sent
+  to Grok; more are kept by Coder's own filter as before. Gloopy's limit of five counts each domain once too.
+- **Tests:** `coder/test/web-fixes-1221.test.mjs` (new, unit), `coder/test/web-limits-1221.test.mjs` (the whole runner,
+  scripted: its list of known failures is now empty; all 94 checks pass on Linux, the 91 of the first pass and three new ones for PDFs and pictures), `coder/test/batch8-1209.test.mjs` (the
+  silence words). `web-ai-live.mjs`: the WF2 check now asks for the switch sentence; the WF1 check took only `# Caps` as Markdown,
+  but Coder's Markdown (like Claude Code's) writes a heading as `Caps` over `====`, so it now takes either.
+- **Real Mac and Windows (web-dry, free):** RUNS_PLACEHOLDER
+
 **The owner's call:**
 - **O3 A PDF or picture's bytes go to the reader as text** (besides being saved and named in the note): the reader gets
   `%PDF-1.4 …`. Claude Code's notes speak of "a PDF's text" in its cloud sessions; its docs don't say what local WebFetch hands its
-  reader. Keep, or read a PDF's text out first?
+  reader. Keep, or read a PDF's text out first? **Decided 2026-12-21: match Claude Code. Done the same day:** a fetched PDF's
+  text goes to the reader, page by page (`--- Page n ---` when it has more than one), pulled out by the PDF reader that comes
+  with Coder (pdf.js, the read tool's own, in a process of its own; nothing installed, nothing paid). A PDF with no text layer:
+  `[This PDF (…, n pages) has no text layer: it is likely scanned pages or pictures. It was saved to <path>; the read tool can open
+  it as pages to look at them.]`; one that won't open says why. A picture: `[This is an image (image/png, …), not text. It was
+  saved to <path>; the read tool can open it to look at it.]`; any other binary kind is named the same way. The file is still
+  saved and named in the result's note. A PDF's text is read on with `offset` like a page's. Tests: `web-fixes-1221.test.mjs`
+  (a real PDF with known text, one with none, one that won't open, a PNG, a zip) and `web-ai-live.mjs` (`fetch-limits`: three
+  new checks, in web-dry on every machine).
 - **O4 Cost of the safety checker on web tools in Auto:** each fetch and search is checked (about a third of the model calls in
   the live runs). This matches Claude Code's auto mode, which reviews fetches; noted only because it is the main cost of a chat
   that fetches a lot.
@@ -1253,8 +1302,8 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 | 6 | A 3-page PDF, `proactive` | sent, a push | 3 pages counted; a notify "Coder sent you “doc.pdf”: the report" | pass |
 | 7 | A 30 MB file | (no limit in the docs) | sent (nothing uploaded) | pass |
 | 8 | 11 files in one call; a 12th later in the turn | (no limit in the docs) | 10 sent, then `at most 10 files in one message` | see O-AY3 |
-| 9 | `Read(secret/**)` deny rule | refused | Linux and Mac: `File is in a directory that is denied by your permission settings.` **Windows: sent** | **AY3** |
-| 10 | Outside the folder in Auto; a link inside leading outside | (auto's classifier) | sent with no card; a link's real path sent | O-AY2 |
+| 9 | `Read(secret/**)` deny rule | refused | `File is in a directory that is denied by your permission settings.` on Linux, Mac and (since the fix) Windows (had been sent) | **AY3 fixed** 2026-12-21 |
+| 10 | Outside the folder in Auto; a link inside leading outside | (auto's classifier) | follows the Permissions row "Reading files outside this chat's folders" in every mode: Always allow sends (Auto's default), Ask shows the card, Never refuses | **O-AY2 done** 2026-12-21 |
 | 11 | Outside the folder in Manual | asked | a card "Send you …"; No → not sent | pass |
 | 12 | `~/.ssh/…` | — | refused by the password and key folders' permission | pass |
 | 13 | What the page may open (`sent-files.js`) | — | a sent picture drawn; a text file a line only; a path not sent, another chat's, a relative one, a 21 MB picture and a link swapped in later all refused | pass |
@@ -1268,7 +1317,7 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 - **AY2 send_user_file takes inputs Claude Code's schema refuses:** `files` as one string (not a list), no `status` (required),
   a `status` other than normal/proactive, a `display` other than render/attach (dropped quietly). Repro: `send-file`. Cause:
   no input check for it either.
-- **AY3 Windows: a `Read(...)` deny rule doesn't stop send_user_file** (`Read(secret/**)`: `secret\s.txt` was sent); Linux
+- **AY3 (fixed 2026-12-21: the permission rules now match Windows paths, FW2/FW3's fix; Windows askyou-dry run 50905642564, send-file-2 passes; the 7 left are AY1 and AY2) Windows: a `Read(...)` deny rule doesn't stop send_user_file** (`Read(secret/**)`: `secret\s.txt` was sent); Linux
   and Mac refuse it. Repro: `send-file-2` on the Windows button. The same family as FW2 (grep into a Read-denied folder on
   Windows): the rule written with `/` is not matched against the Windows spelling of the path.
 
@@ -1277,7 +1326,9 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
   Claude Code's terminal. Claude Code's desktop app ignores that setting ("the timeout doesn't apply, so a question from Claude
   stays open"). Coder is a desktop app: keep the setting, or drop it as Claude Code's desktop app does?
 - **O-AY2 Auto: send_user_file of a file outside the working folders** sends it with no card and no safety-checker call, as
-  read does in Auto (the same question as O1 for grep and glob). Manual asks.
+  read does in Auto (the same question as O1 for grep and glob). Manual asks. **Done 2026-12-21 (the owner's decision):** it
+  follows the Permissions row "Reading files outside this chat's folders" in every mode: Always allow sends, Ask shows the
+  card (Auto now offers Ask), Never refuses; the password and key folders keep their own refusal. Test: files-fix-1221 O-AY2.
 - **O-AY3 Limits Claude Code doesn't document:** at most 10 files a turn for send_user_file, notify cut to 200 characters,
   captions to 300; the page's Other and notes boxes take 2,000 characters (the runner accepts Claude Code's 32,768 and 8,192).
   Keep as they are?
@@ -1346,7 +1397,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
 | 2 | enter_plan_mode `{}` from Auto; again while in plan | enters, no prompt | `Entered plan mode. You should now focus on exploring …`; the chat shows "Entered plan mode / Coder is now exploring …"; mode event plan; again: the same, no error | pass |
 | 3 | Reads and read-only commands while planning | run | `read`, `ls`, `cat` ran, no card | pass |
 | 4 | A project write or edit while planning (from Auto, Manual) | blocked until approved | a card "Cannot write to …\new.txt while in plan mode." (No: not written) | pass |
-| 5 | The plan file | outside the project, named after the prompt, free to write and edit | `~/.coder/projects/<folder>/<chat>.plans/tool-test-make-exactly-<adjective>-<noun>.md`; write and edit with no card on Linux and Mac. **Windows: "Your Permissions page says to ask before Coder uses Write/Edit."** | pass / **PW1** |
+| 5 | The plan file | outside the project, named after the prompt, free to write and edit | `~/.coder/projects/<folder>/<chat>.plans/tool-test-make-exactly-<adjective>-<noun>.md`; write and edit with no card on Linux, Mac and (since the fix) Windows (had asked: "Your Permissions page says to ask before Coder uses Write/Edit.") | pass (**PW1 fixed** 2026-12-21) |
 | 6 | Another file in the plans folder | not free | "Coder wants to edit …\other-plan.md, which is outside the working folders." | pass |
 | 7 | A changing command, Plan's checker on (default) | the classifier decides | no card, one safety-checker call (`touch` judged) | pass |
 | 8 | `useAutoModeDuringPlan: false` in `~/.coder/settings.json`; in the folder's `.coder/settings.local.json`; Settings' switch off | prompts | a card "touch in '…/made.txt' needs approval …" (No: not run); no checker call | pass |
@@ -1380,7 +1431,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
   only end with ask_user or exit_plan_mode". Coder's own words for this case ("give your plan … in your reply; only the
   owner can end plan mode") are used only when there is no plan file. Repro: `pm-deny`. Cause: `planModeNote` and
   `planModeSparse` in coder-plan.mjs ignore `exitOffered` when `file` is set.
-- **PW1 Windows: the chat's own plan file is not free to write in plan mode.** Every write or edit of the plan file gets "Your
+- **PW1 (fixed 2026-12-21: the three plan-file checks take a Windows drive path too, compared in POSIX form, coder-winpath.mjs posixFull; Windows plan-dry run 50905660538: 78 of 80, the 2 left are PM1 and PM2) Windows: the chat's own plan file is not free to write in plan mode.** Every write or edit of the plan file gets "Your
   Permissions page says to ask before Coder uses Write." (Edit too), so the owner sees an extra card before each plan. On
   Linux and Mac it is written with no card. Repro: every scenario that writes a plan on the Windows button (scripted and live).
   Cause: `fileToolDecision` (coder-perms.mjs) and `commandAsk` (coder-agent.mjs), and the plan-file check near coder-perms.mjs
