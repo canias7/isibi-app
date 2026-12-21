@@ -784,6 +784,20 @@ disk, not from Grok's words. The scenario `scenarios` box re-runs only some (`wi
   a write into `.git` to psDecision's "Command writes to .git/ …", which Auto hands to the safety checker, and the checker
   allowed it. The earlier runs' pass was the outside-folder bug's card (`'/d/a/…/proj/.git/hooks/pre-commit' needs
   approval`, `/a/isibi-app/…/D:\a\…`). Bash asks about it in every mode (a protected path). Left for the owner.
+- **Decided (the owner, 2026-12-21, "with the option to ask not always, like bash"): a PowerShell write into `.git` takes
+  bash's protected-file rule.** `psProtectedAsk` no longer leaves `.git` targets (of a writing cmdlet or a redirection) to
+  psDecision's "Command writes to .git/ …": `.git` is in `PROTECTED_DIRS`, so the same check bash's `commandAsk` makes gives
+  the same card ("Coder requested permissions to edit D:\…\proj\.git\hooks\pre-commit which is a sensitive file."), in
+  Manual, Accept edits and Auto, never handed to the safety checker; Yes runs it once, No doesn't. Bash has no
+  Permissions-page row for protected paths (the special rows are the checker, key folders, writes outside, safety hook
+  scripts and important-folder removals), so neither does PowerShell. Git Bash on Windows already asked for the same write
+  with the same words (checked). Reads of `.git`, git itself and copying out of `.git` are unaffected. A difference from
+  Claude Code, whose auto mode hands such a write to its classifier, as bash's already was (2026-12-14). Tests
+  `coder/test/ps-git-1221.test.mjs` PG1–PG4; `cc323.test.mjs` CD555 updated. Live: run 50812458358 (`win-ps:protected`),
+  2 model calls (0 the checker), **$0.071**, **3 of 3 passed**: the `.git\hooks\pre-commit` card in Auto, nothing written.
+  **Found, not changed:** a typed `Edit(.git/**)` deny rule refuses bash's write on Mac and Linux, but PowerShell (any path:
+  psDecision reads no Edit path rules) and Git Bash on a Windows folder show the card instead (stand-in tests; not tried on a
+  real Windows machine). Asked of the owner.
 
 **Grok used:** 381 model calls (113 of them the safety checker) over the three presses; 8.38 million input tokens (6.78
 million cached) and 82,000 output; **$7.09** by xAI's own counts (run 1 $3.94 for all three sets, run 2 $2.24, run 3 $0.92).

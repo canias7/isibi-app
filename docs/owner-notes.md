@@ -9,6 +9,32 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: PowerShell asks before writing into .git, like bash (your words: "with the option to ask not always, like bash")
+
+- **A PowerShell write into `.git` (like `.git\hooks\pre-commit` or `.git\config`) now asks you first, in Manual and in
+  Auto.** It uses the same card as bash: "Coder requested permissions to edit D:\…\proj\.git\hooks\pre-commit which is a
+  sensitive file." Yes runs it, No doesn't. Before, in Auto, PowerShell let the safety checker decide, and the checker let a
+  hook write through.
+- It is now the exact same rule bash uses for protected files (`.git`, `.husky`, `.vscode`, `.npmrc`, `.envrc`, shell startup
+  files …). PowerShell already asked for the others; `.git` was the one left out.
+- **Unchanged:** reading `.git\config`, `git status`, `git log`, copying a file out of `.git`, and normal writes inside the
+  folder still run with no card. Bash is unchanged.
+- Git Bash on Windows was already asking for the same write, with the same card words (checked again with tests).
+
+Good to know: bash has no Permissions-page row for protected files. It shows this card every time, in every mode. So
+PowerShell now does the same. There is no "Never" switch for it on the page.
+
+**Found, not changed (for you to decide):** the only way to make bash *refuse* such a write is a rule you type yourself, like
+`Edit(.git/**)` on Never. Bash on Mac and Linux follows that rule. In the tests, PowerShell (for any file) and Git Bash on
+Windows don't: they show the card instead of refusing. Not tried on a real Windows machine yet. Make them follow typed Edit
+rules too?
+
+Tests: `coder/test/ps-git-1221.test.mjs` (PG1–PG4); `cc323.test.mjs` updated for the new card.
+Tried live on a real Windows machine with Grok (Windows test button, bash-ai, PowerShell alone, `win-ps:protected`, run
+50812458358, **$0.07**): **3 of 3 passed**. `Set-Content -Path .git\hooks\pre-commit` in Auto got the card "Coder requested
+permissions to edit D:\a\_temp\…\proj\.git\hooks\pre-commit which is a sensitive file.", and nothing was written; the
+safety checker was not called. The `.npmrc` and `$PROFILE` cards are as before. On the branch; not deployed.
+
 ## 2026-12-21: PowerShell asks like bash, and Windows paths look like Windows paths (your words: "make powershell ask too, switch the window way")
 
 The two things left open by this morning's Windows test.
@@ -36,7 +62,7 @@ card in Auto and nothing was written; `Copy-Item … C:\coder-outside-test\b.txt
 **Found, not changed (for you to decide):** in Auto, a PowerShell write into `.git\hooks\pre-commit` ran with **no card**:
 the safety checker let it through. Bash asks about the same write every time (it is a protected file). This was hidden
 until this morning's fix, because every PowerShell write in the folder asked as if outside it. Make PowerShell ask for
-`.git` writes in Auto too, like bash?
+`.git` writes in Auto too, like bash? **Done** (your answer "like bash": the entry above).
 
 ## 2026-12-21: git push's "Always allow" really works now (your answer: "B")
 
