@@ -3,6 +3,20 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Screen control on a live-video model (owner, 2026-12-21)
+
+**Status:** on hold. Screen control waits; the owner plans to move it to an OpenAI model later (like ChatGPT's Skydive:
+one model that hears the voice and watches a live video of the screen while it acts).
+
+- Why: Grok takes still pictures only, so the screen helper works step by step (act, look, think) and is slow; it got lost
+  in an app's sidebar for minutes in the owner's test. The app already watches the screen like a video (3 times a second,
+  computer-feed.js) and has a "live-video" slot for a model that takes a stream; no model we use has it yet.
+- Found in testing on 2026-12-21 and left for then: spoken "still clicking" chatter (Skydive shows short text on the
+  screen instead), no way to add to a running task, "what do you see" refused while a task waits, the helper's report
+  mixed into the person's words in the transcript, the voice reading its own guidance aloud, a "menu bar" permission
+  question, starting before the person finished, app names misheard ("Cloud" for "Claude").
+- Done before the hold: click to take over (not mouse moves), the Effort row, the Full crash fix, the Dock icon.
+
 ## SSO (single sign-on) for teams (owner, 2026-12-20)
 
 **Status:** later, when Go Farther is sold to companies and teams.

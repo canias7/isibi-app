@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: Screen control on hold
+
+You decided to wait on screen control and move it to an OpenAI model later (Skydive-style: live video of the screen
+while it acts). What testing found today and was left for then is in `docs/future-changes.md`. Next: back to testing
+Coder's tools.
+
 ## 2026-12-21: Fixed: no Go Farther icon in the Dock while the app is open on a Mac (you: "when i open the app , doesnt show on the bottom")
 
 - **What happened:** the voice view (and computer control's orange border) are made to float on every desktop and over apps
