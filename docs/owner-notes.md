@@ -9,6 +9,30 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: Bash tested on a real Mac and real Windows machines with Grok (your words: "run it on mac and windows too")
+
+The Linux bash test of yesterday, now on GitHub's Mac and Windows machines, with real Grok (effort Low). It is a new choice on
+the Mac and Windows test buttons, **bash-ai**, with a box to run only some of its scenarios. It runs Coder's own local runner
+in throwaway folders; nothing dangerous was run for real.
+
+**Mac (zsh):** everything passed: commands and failures, pipes, quoting, colours, odd file names, `cd`, timeouts moving to
+the background, the 10-minute cap, a command waiting for input, big output saved to a file, a server in the background, a
+long sleep moved by your message, `.npmrc`/`~/.zshrc`/`.git/hooks` asking first, git and a test run, the Permissions page's
+ordinary rows running and its risky rows refused.
+
+**Windows: a real bug, fixed.** In a Windows chat, **every** file change inside the chat's own folder asked first, in Auto
+too, as if it were outside the folder (`touch`, `mkdir`, `> file`, and in PowerShell `New-Item`, `Copy-Item`, `Out-File`).
+Coder read the folder's name one way and the command's paths another. Both Git Bash and PowerShell are fixed; after the fix
+everything passed on Windows too, in Git Bash and with PowerShell alone. Also fixed: in PowerShell, writing to your profile
+(`$PROFILE`) ran without asking; now it asks, like any change outside the chat's folder.
+
+**For you to decide:** in PowerShell, a write to a file named by some other variable (`Out-File $x`) is still left to the
+safety check; in bash the same asks you. Make PowerShell ask too?
+
+Cost: about **$7.09** of Grok over 3 presses (more than planned: the first press ran every scenario on all three set-ups).
+Tests: `coder/test/bash-win-1221.test.mjs`, `coder/desktop/test/bashai-1221.test.mjs`; results in `docs/tool-by-tool.md`, "Mac
+and Windows live, 2026-12-21". On the branch; not deployed. The Windows desktop app gets the fix with the next deploy.
+
 ## 2026-12-21: "Throw away changes" on the Permissions page (your answer "A")
 
 The risky row "git reset --hard, git clean -fd" is now called **Throw away changes**. Its line under the name: "Throw away
