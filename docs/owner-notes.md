@@ -24,8 +24,10 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
      every publish; Plan asks only before the first publish of each page.
   10. In Auto, every change to a public page goes to the safety checker, not just the first.
   11. Replying to a comment on a public page from the desktop app now shows the card (it used to be refused every time).
-- **Not in this change:** deny rules on Page data and Page comments (another fix covers deny rules for every tool), and
-  your call on showing icons and descriptions in the Pages list.
+  - Your call on the Pages list (option B): each page's card shows its icon on the left and its description as one line
+    under the name (pictures: `docs/screens/pages-looks-1221-light.png` and `-dark.png`). What Pages ask in Manual is
+    settled by item 8 (as Claude Code does).
+- **Not in this change:** deny rules on Page data and Page comments (another fix covers deny rules for every tool).
 - **Checked:** the whole Pages run again with a scripted model (no AI call) on Linux, a real Mac and a real Windows machine:
   RESULT_SUMMARY. New tests for each fix. No paid run, nothing deployed.
 

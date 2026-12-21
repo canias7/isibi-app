@@ -2045,12 +2045,17 @@ runtime (db, state, sample, downloads from a viewer's browser).
   **Fixed 2026-12-21: `envCaller` keeps the server's `ask` and the page's title for page_comments, so the card shows (Yes posts the reply).**
 
 **The owner's call:**
-- **O-PG1 What Pages and Page data ask in Manual.** Today the Permissions page's Ask covers every action (list, read, open,
+- **O-PG1 What Pages and Page data ask in Manual.** (Settled by the PG8 fix: match Claude Code.) Today the Permissions page's Ask covers every action (list, read, open,
   publish, data reads). Claude Code doesn't ask to read your own pages or data, and lets a new private page from a typed
   prompt through in some modes. Keep Ask for everything, or ask only for publishes/writes/deletes?
   (2026-12-21: the PG8 fix follows Claude Code: reads ask nothing, and Pages, Page comments and Page data on Ask ask before
   each publish, reply and data write. This can still be changed if the owner wants Ask to cover reads again.)
 - **O-PG2 Icon and description in the Pages list.** They are kept but not shown. Show them, or leave the list as it is?
+  **Done 2026-12-21 (the owner chose B, from a mockup):** each card on the Pages page, "Shared with you" too, shows the
+  page's icon on the left (Coder's own icon for the stored word, else the page icon, on a soft 30×30 square) and its
+  description as one line between the name and the details (cut with "…"; left out when there is none). The Worker's list
+  now sends both. Test `coder/test/pages-looks-1221.test.mjs`; pictures `docs/screens/pages-looks-1221-light.png` and
+  `docs/screens/pages-looks-1221-dark.png`.
 
 **Grok used:** 174 model calls (1 by the safety checker), 5.28 million input tokens (4.86 million cached) and 28,300
 output: **$3.45** by xAI's own counts (Mac $1.89, Windows $1.55), a little over the $3 aimed for (the last scenario
