@@ -107,13 +107,13 @@ test("CU-line1 one chat at a time: the next waits, goes when the first lets go, 
   assert.equal(await d, false);
   clearTimeout(keep);
 });
-test("CU-take1 the person's mouse takes over; the app's own moves don't", () => {
-  const k = C.makeTakeover({ graceMs: 100, minPx: 6 });
+test("CU-take1 the person's click takes over; a move never does; the app's own clicks don't", () => {
+  const k = C.makeTakeover({ graceMs: 100 });
   k.ours(500, 500, 1000);
   assert.equal(k.move(500, 500, 1050), false, "the app's move");
   assert.equal(k.move(502, 501, 1300), false, "a tremble");
-  assert.equal(k.move(700, 650, 1400), true, "the person");
-  assert.equal(k.click(1050), false); assert.equal(k.click(2000), true);
+  assert.equal(k.move(700, 650, 1400), false, "the person's move alone (2026-12-21)");
+  assert.equal(k.click(1050), false, "the app's own click"); assert.equal(k.click(2000), true, "the person's click");
   const e = C.makeEscTwice(800);
   assert.equal(e.down(0), false); assert.equal(e.down(500), true); assert.equal(e.down(2000), false); assert.equal(e.down(3500), false);
 });
@@ -227,11 +227,12 @@ test("CU-run5 one chat at a time: the second waits for the first's turn to end",
   comp.forget("b"); assert.equal(comp.holder(), null);
   assert.equal(shows.at(-1), null, "the border goes");
 });
-test("CU-run6 the person moves the mouse: paused until they say to go on", async () => {
+test("CU-run6 the person clicks: paused until they say to go on", async () => {
   const { comp } = rig({ mode: "full" });
   await comp.act("c", "look", {});
-  assert.equal(comp.mouse(100, 100, Date.now() + 5000), false, "first sighting");
-  assert.equal(comp.mouse(400, 400, Date.now() + 6000), true);
+  assert.equal(comp.mouse(100, 100, Date.now() + 5000), false, "a move");
+  assert.equal(comp.mouse(400, 400, Date.now() + 6000), false, "a move far away: still not taking over");
+  assert.equal(comp.mouse(NaN, NaN, Date.now() + 6000, true), true, "a click");
   const r = await comp.act("c", "click", { x: 5, y: 5 });
   assert.match(r.error, /took over the mouse/);
   assert.equal(comp.resume("c"), true);

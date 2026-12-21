@@ -91,7 +91,7 @@ test("CR-voice2 resume_computer counts only when the person spoke after the paus
   //  screen helper's steps do.)
   assert.equal((await r.comp.act("voice", "look", {})).ok, true);
   r.tick(400);
-  r.comp.mouse(10, 10, r.now()); assert.equal(r.comp.mouse(80, 80, r.tick(50)), true);
+  r.comp.mouse(10, 10, r.now()); assert.equal(r.comp.mouse(NaN, NaN, r.tick(50), true), true);
   assert.equal(JSON.parse(await v("resume_computer", {})).error, TT.SPOKE_TEXT);
   assert.equal((await r.comp.act("voice", "look", {})).ok, false, "still paused");
   t = r.tick(1000);
@@ -314,17 +314,18 @@ test("CR-idle1 an idle holder lets the next in line go by itself (a timer), and 
   advance(600); await null; await null;
   assert.equal(got, true, "B got the line with nothing asking about it");
   assert.equal(line.holder().who, "B");
-  // In the computer: the mouse move right after the hand-over starts watching, it doesn't pause B.
+  // In the computer: a click right after the hand-over starts watching, it doesn't pause B (and a move never does, 2026-12-21).
   const r = rig({ idleMs: 1000 });
   await r.comp.act("A", "look", {});
   let bDone = null;
   const bp = r.comp.act("B", "look", {}).then((x) => { bDone = x; });
   r.tick(5000);
-  assert.equal(r.comp.mouse(200, 200, r.now()), false, "the move that hands it over");
+  assert.equal(r.comp.mouse(NaN, NaN, r.now(), true), false, "the click that comes with the hand-over");
   await bp;
   assert.equal(bDone.ok, true, "B's step went ahead");
   assert.equal(r.comp.paused("B"), null);
-  assert.equal(r.comp.mouse(500, 500, r.tick(100)), true, "a later move is the person's");
+  assert.equal(r.comp.mouse(500, 500, r.tick(100)), false, "a later move alone is not taking over");
+  assert.equal(r.comp.mouse(NaN, NaN, r.tick(100), true), true, "a later click is the person's");
   assert.match(src("computer.js"), /idleT = setT\(\(\) => \{ idleT = null; idleCheck\(\); arm\(\); \}/);
 });
 

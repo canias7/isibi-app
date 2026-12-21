@@ -177,7 +177,7 @@ test("VF-tag2 a step the screen Model holds: Esc (stop) takes the tag away; a pa
   // A pause (the person took the mouse) is kept after the step lets go: the next step is still refused.
   r = rig();
   await r.comp.act("voice", "look", {});
-  r.tick(400); r.comp.mouse(10, 10, r.now()); assert.equal(r.comp.mouse(80, 80, r.tick(50)), true);
+  r.tick(400); r.comp.mouse(10, 10, r.now()); assert.equal(r.comp.mouse(NaN, NaN, r.tick(50), true), true);
   assert.equal(r.comp.letGo("voice"), true);
   assert.equal(r.overlay.on, false);
   assert.ok(r.comp.paused("voice"), "still paused");

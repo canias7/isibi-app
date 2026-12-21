@@ -1105,7 +1105,7 @@ ipcMain.handle("voice:event", allowed((o) => {
 // The voice can see the screen and use the mouse and keyboard in the person's apps, as the setting allows (App access: None,
 // Limited or Full, kept with the account; the page hands it here). Only the voice since 2026-12-19 (the owner: "Computer use
 // (the screen) belongs to the voice only"): a chat's step is refused, computerForChat. One at a time;
-// while it works a glowing border and a tag show over everything (computer-overlay.html); the person moving the mouse pauses it;
+// while it works a glowing border and a tag show over everything (computer-overlay.html); the person clicking pauses it (a move alone doesn't, 2026-12-21);
 // Esc twice or the tag's Stop stops it.
 const hookHub = makeHookHub(() => require("uiohook-napi"));
 let compStore = null, compCtl = null, compWin = null, compHelper = null, compNative = null, compWatching = false, compCount = 0, voiceComp = null;
@@ -1191,16 +1191,16 @@ app.on("before-quit", () => {
 });
 // (THE VOICE'S LINE CLOSED, 2026-12-20: hung up, dropped or lost. Nothing is on the computer for it any more.)
 ipcMain.on("voice:lineClosed", (e) => { if (fromVoice(e)) voiceLetGo(); });
-// (The person's mouse and Esc, watched only while computer control works.)
-const compMove = (e) => { if (!compCtl || !e) return; const p = process.platform === "win32" && typeof screen.screenToDipPoint === "function" ? screen.screenToDipPoint({ x: e.x, y: e.y }) : { x: e.x, y: e.y }; compCtl.mouse(p.x, p.y, Date.now(), false); };
+// (The person's clicks and Esc, watched only while computer control works. A click (any button) takes over; since 2026-12-21
+//  a move alone doesn't (owner: "the mouse is too sensitive"), so moves aren't listened to at all.)
 const compClick = () => { if (compCtl) compCtl.mouse(NaN, NaN, Date.now(), true); };
 const compKey = (e) => { if (compCtl && e && e.keycode === 1) compCtl.escape(Date.now()); };
 function compWatch(on) {
   if (on === compWatching) return;
   try {
     const h = hookHub.uIOhook;
-    if (on) { h.on("mousemove", compMove); h.on("mousedown", compClick); h.on("keydown", compKey); h.start(); }
-    else { h.removeListener("mousemove", compMove); h.removeListener("mousedown", compClick); h.removeListener("keydown", compKey); h.stop(); }
+    if (on) { h.on("mousedown", compClick); h.on("keydown", compKey); h.start(); }
+    else { h.removeListener("mousedown", compClick); h.removeListener("keydown", compKey); h.stop(); }
     compWatching = on;
   } catch { compWatching = false; /* no watcher: the tag's Stop still stops it */ }
 }

@@ -50,7 +50,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
   const unseen = new Set(); // who: its last acting step came back without a picture
   // (Per caller, audit 2026-12-18: one chat's pause or stop is never another's, and a stop is not lost when another caller is
   //  stopped later. Each is cleared by that caller's own endTurn / forget / resume.)
-  const paused = new Map(); // who → { who, at } after the person moved the mouse while it held the computer
+  const paused = new Map(); // who → { who, at } after the person clicked while it held the computer
   const stopped = new Set(); // who was stopped (Esc twice, the voice key, the tag's Stop), until its turn ends
   let lastStopped = null;
   // (The app's own key presses, 2026-12-18: the watcher sees them like the person's, so two Escapes pressed by a step stopped
@@ -68,7 +68,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
   const show = () => {
     const h = line.holder();
     if (lastHolder !== null && (!h || h.who !== lastHolder) && !keepPause) paused.delete(lastHolder);
-    // (A new holder starts with the mouse watched afresh: the move that handed it the line is not the person taking over.)
+    // (A new holder starts with the mouse watched afresh.)
     if ((h ? h.who : null) !== lastHolder) takeover.reset();
     lastHolder = h ? h.who : null;
     if (feed) feed.hold(!!h);
@@ -319,12 +319,15 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
         if (dd.verdict === "ask") return askOf(who, name, dd);
         if (dd.app !== d.app && held(who, name, dd.app, ctx)) return gateOf(name, dd.app);
         takeover.ours(q.x, q.y, now() + 1500);
-        await native.drag(p.x, p.y, q.x, q.y);
+        // (A click is what takes over, 2026-12-21: the step's own button presses are never the person's, however slow it is.)
+        takeover.press(true);
+        try { await native.drag(p.x, p.y, q.x, q.y); } finally { takeover.press(false, now()); }
       } else {
         const button = name === "right_click" ? "right" : "left", count = name === "double_click" ? 2 : 1;
         quiet(500);
         const mods = a.modifiers ? C.parseKeys(String(a.modifiers) + "+a").mods || [] : [];
-        await native.click(p.x, p.y, button, count, mods);
+        takeover.press(true);
+        try { await native.click(p.x, p.y, button, count, mods); } finally { takeover.press(false, now()); }
       }
     } catch (e) { return fail("The step couldn't be done on this computer: " + String((e && e.message) || e).slice(0, 300)); }
     line.touch(who);
@@ -401,14 +404,16 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     stoppedAt: (who) => (stopped.has(who) ? stoppedAt.get(who) || 0 : 0),
     /** When the stop that holds everyone now was made (0 when none does). */
     halted: () => (halted ? halted.at || 1 : 0),
-    /** The real mouse moved (or clicked): the person takes over at once. */
+    /** The real mouse: a click (any button) is the person taking over at once; a move alone never is (owner, 2026-12-21: "the
+     *  mouse is too sensitive"). The app's own clicks, made within a step, aren't counted. */
     mouse(x, y, at = now(), click = false) {
       const before = lastHolder;
       const h = line.holder();
       if (!h || paused.has(h.who)) return false;
-      // (The holder changed just now, an idle one let go: this move only starts watching.)
-      if (h.who !== before) { takeover.reset(); takeover.move(x, y, at); return false; }
-      const theirs = click ? takeover.click(at) : takeover.move(x, y, at);
+      if (!click) return false;
+      // (The holder changed just now, an idle one let go: watching starts afresh.)
+      if (h.who !== before) { takeover.reset(); return false; }
+      const theirs = takeover.click(at);
       if (theirs) { paused.set(h.who, { who: h.who, at }); show(); }
       return theirs;
     },

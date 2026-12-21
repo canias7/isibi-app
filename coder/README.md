@@ -4395,7 +4395,11 @@ and `desktop/computer-win.ps1`, the person's answers for it, `allow_app` and `re
 on GitHub's real Mac and Windows: the test buttons' suite "rules" (`desktop/test/computer-rules-live.mjs`).
 
 - Computer control holder idle: a chat or the voice that does nothing on the computer for 2 minutes (`IDLE_MS`) lets the next
-  in line go, by a timer. The mouse move that hands the line over is not taken as the person taking over.
+  in line go, by a timer. A click that comes with the hand-over is not taken as the person taking over.
+- Computer control taking over (2026-12-21): the person's click, any mouse button, pauses it at once (`makeTakeover` in
+  `desktop/computer.js`; main.js listens to `mousedown` and Esc only). Moving the mouse, scrolling and typing don't pause it
+  (Claude Code's computer use pauses on none of them; its Esc stops). The app's own clicks and drags, during the step and 350 ms
+  after it ends, are not counted. Tests: `desktop/test/click-takeover-1221.test.mjs`; live, the limits suite.
 - Computer control waiting in line: at most 10 minutes (`WAIT_MS`), then that step is not done.
 - Computer control countdown: 3 seconds (`RISKY_PAUSE_MS`) with a Stop before a step that sends or deletes: the model marks it,
   a button named Send, Delete and the like, a key press of Return, cmd+Return or ctrl+Return in an app that isn't a terminal,

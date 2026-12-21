@@ -228,8 +228,8 @@ test("AD-stop2 a pause is per caller: an old pause doesn't turn off taking over 
   const { comp, tick, now } = rig();
   assert.equal((await comp.act("A", "look", {})).ok, true);
   tick(400); // (within the line's idle time, 1 s here)
-  assert.equal(comp.mouse(10, 10, now()), false, "first sighting");
-  assert.equal(comp.mouse(60, 60, tick(100)), true, "the person takes over from A");
+  assert.equal(comp.mouse(60, 60, tick(100)), false, "a move alone");
+  assert.equal(comp.mouse(NaN, NaN, tick(100), true), true, "the person's click takes over from A");
   assert.ok(comp.paused("A"));
   assert.match((await comp.act("A", "look", {})).error, /Paused/);
   // A stays idle; B takes the computer: A loses its pause with it.
@@ -237,8 +237,8 @@ test("AD-stop2 a pause is per caller: an old pause doesn't turn off taking over 
   assert.equal((await comp.act("B", "look", {})).ok, true, "B gets the computer after A went idle");
   assert.equal(comp.paused("A"), null, "A's pause went with the computer");
   tick(400);
-  assert.equal(comp.mouse(60, 60, now()), false, "where the pointer was: not a move");
-  assert.equal(comp.mouse(80, 80, tick(100)), true, "taking over works for B");
+  assert.equal(comp.mouse(80, 80, tick(100)), false, "a move alone");
+  assert.equal(comp.mouse(NaN, NaN, tick(100), true), true, "taking over works for B");
   assert.ok(comp.paused("B")); assert.equal(comp.paused().who, "B");
   assert.match((await comp.act("B", "look", {})).error, /Paused/);
   assert.equal(comp.resume(), true, "Resume on the tag: the holder's pause");

@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: Screen control: a click takes over, not a mouse move (your words: "can we try that taking over is clicking on the screen instead of just moving the mouse")
+
+- **Moving the mouse no longer pauses the screen helper.** You can move the pointer around, scroll and type while it works.
+- **Clicking anywhere (any mouse button) takes over at once**, as moving did before: the helper pauses, the tag says
+  "paused: you have the mouse", and it goes on when you say "go on" (or press Resume on the tag).
+- **Typing doesn't take over.** I checked Claude Code's computer use: its docs only say Esc stops it. Moving, clicking or
+  typing doesn't pause it there. So typing stays like Claude Code. Clicking is the one change from Claude Code, because you
+  asked for it.
+- **Unchanged:** Esc twice stops it, Stop on the tag, the 3-second countdown before a send or delete, Resume and "go on".
+- The helper's own clicks and drags are never taken as yours, even when a step is slow. A click you make in the split second
+  while it is clicking itself isn't seen (click again).
+- Mac and Windows both: the same watcher (the app's key and mouse hook) sees clicks on both.
+- The user guide (Screen control, "Taking over and stopping") says it now.
+
 ## 2026-12-21: PowerShell asks before writing into .git, like bash (your words: "with the option to ask not always, like bash")
 
 - **A PowerShell write into `.git` (like `.git\hooks\pre-commit` or `.git\config`) now asks you first, in Manual and in

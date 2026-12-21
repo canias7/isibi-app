@@ -16,8 +16,8 @@
 //     changes the Limited list.
 //   - One chat at a time: the first to act holds the computer; another waits in line, and goes when the first is done (its
 //     turn ended, the voice closed, or it stayed idle for IDLE_MS).
-//   - The Skydive rules (owner-approved): the person moving the real mouse takes over at once (actions pause until they say
-//     go on); a few seconds' pause with a chance to stop before a step that sends a message or deletes for good; Esc twice,
+//   - The Skydive rules (owner-approved): the person clicking the real mouse takes over at once (actions pause until they say
+//     go on; since 2026-12-21 a click, not a move); a few seconds' pause with a chance to stop before a step that sends a message or deletes for good; Esc twice,
 //     the voice key, or the tag's Stop stops it.
 //   - A frame's size (about 1372x887, aspect kept) and the mapping between its pixels and the screen's points.
 // computer-native.js does the clicks and keys on each system; main.js wires the overlay (computer-overlay.html) and the screen feed (computer-feed.js).
@@ -289,23 +289,22 @@ function makeLine({ now = () => Date.now(), idleMs = IDLE_MS, waitMs = WAIT_MS, 
 
 // ── THE PERSON TAKES OVER ──
 /**
- * Moving the real mouse takes over at once (Skydive rule 1). The app's own moves are told first (`ours(x, y, until)`); a move
- * or click the person made, away from where the app put the pointer, pauses the work. → `move(x, y, at)` true when it is the
- * person's.
+ * A CLICK takes over (Skydive rule 1; owner, 2026-12-21: "the mouse is too sensitive ... taking over is clicking on the screen
+ * instead of just moving the mouse"). Any mouse button pressed by the person pauses the work at once; moving the mouse, scrolling
+ * and typing don't (the reference app pauses on none of them: Esc stops it). The app's own steps are told first
+ * (`ours(x, y, until)`): a click from then until a moment after is the app's. → `click(at)` true when it is the person's;
+ * `move()` is never the person taking over.
  */
-function makeTakeover({ graceMs = 350, minPx = 6 } = {}) {
-  let quietUntil = 0, lastX = null, lastY = null;
+function makeTakeover({ graceMs = 350 } = {}) {
+  let quietUntil = 0, pressing = 0;
   return {
-    ours(x, y, until) { if (Number.isFinite(x) && Number.isFinite(y)) { lastX = x; lastY = y; } quietUntil = Math.max(quietUntil, Number(until) || 0); },
-    move(x, y, at) {
-      if (at <= quietUntil + graceMs) { lastX = x; lastY = y; return false; }
-      if (lastX === null) { lastX = x; lastY = y; return false; }
-      const far = Math.hypot(x - lastX, y - lastY) >= minPx;
-      lastX = x; lastY = y;
-      return far;
-    },
-    click(at) { return at > quietUntil + graceMs; },
-    reset() { quietUntil = 0; lastX = null; lastY = null; },
+    ours(x, y, until) { quietUntil = Math.max(quietUntil, Number(until) || 0); },
+    /** A step that presses a mouse button itself (click, drag): `press(true)` before, `press(false, at)` when it ended. Every
+     *  click in between is the app's, however long the step takes; the grace runs on from its end. */
+    press(on, at) { if (on) pressing++; else { pressing = Math.max(0, pressing - 1); quietUntil = Math.max(quietUntil, Number(at) || 0); } },
+    move() { return false; },
+    click(at) { return !pressing && at > quietUntil + graceMs; },
+    reset() { quietUntil = 0; },
   };
 }
 /** Esc twice within ESC_GAP_MS stops computer control (Skydive rule 5). `down(at)` → true on the second. */

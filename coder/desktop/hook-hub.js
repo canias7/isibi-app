@@ -1,5 +1,5 @@
 // ONE LOW-LEVEL KEY AND MOUSE WATCHER, SHARED (2026-12-17): voice mode's key (voice-key.js) and computer control (the person
-// moving the mouse takes over; Esc twice stops) both listen to uiohook-napi, which runs once per app. Each user starts and stops
+// a click takes over; Esc twice stops) both listen to uiohook-napi, which runs once per app. Each user starts and stops
 // it; it really stops only when no one needs it. Nothing is kept or sent: the events are looked at and dropped.
 "use strict";
 

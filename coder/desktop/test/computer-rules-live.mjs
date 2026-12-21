@@ -271,13 +271,13 @@ function runInElectron() {
         log("open_app2 again", a2);
         await sleep(1500);
         const w = await windowOf(MAC ? /^TextEdit/ : /notepad/i);
-        // (The person's hand on the mouse, as the watcher reports it.)
-        comp.mouse(100, 100, Date.now() + 5000); const took = comp.mouse(400, 400, Date.now() + 5100);
+        // (The person's click, as the watcher reports it: since 2026-12-21 a click takes over, a move alone doesn't.)
+        comp.mouse(100, 100, Date.now() + 5000); const took = comp.mouse(NaN, NaN, Date.now() + 5100, true);
         const paused = comp.paused("voice");
         const b1 = JSON.parse(await voice("look2", {}));
         const res = JSON.parse(await voice("resume_computer", {}));
         const b2 = JSON.parse(await voice("look2", {}));
-        log("mouse took over:", took, "paused:", paused, "look2 while paused:", b1, "resume_computer:", res, "look2 after:", b2);
+        log("the click took over:", took, "paused:", paused, "look2 while paused:", b1, "resume_computer:", res, "look2 after:", b2);
         comp.forget("voice");
         await closeText();
         // (The person's voice heard after the question, as the overlay will hand it in: then the answer counts.)
@@ -288,7 +288,7 @@ function runInElectron() {
         const g3 = a3.ask ? JSON.parse(await voice3("allow_app", { app: TEXT_APP, answer: "once" }, { personSpokeAt: Date.now() })) : null;
         const a4 = JSON.parse(await voice3("open_app2", { name: TEXT_APP }));
         const w3 = await waitFor(() => windowOf(MAC ? /^TextEdit/ : /notepad/i), 6000);
-        comp3.mouse(100, 100, Date.now() + 5000); comp3.mouse(400, 400, Date.now() + 5100);
+        comp3.mouse(NaN, NaN, Date.now() + 5100, true);
         await sleep(5300);
         const res3 = JSON.parse(await voice3("resume_computer", {}, { personSpokeAt: Date.now() }));
         const b3 = JSON.parse(await voice3("look2", {}));
@@ -564,15 +564,15 @@ function runInElectron() {
         const bp = comp.act("idleB", "look", {}, { label: "Chat B" }).then((r) => { bDone = r; });
         await sleep(5000);
         const afterIdle = bDone;
-        // A person's hand on the mouse, as the watcher reports it (two moves apart).
+        // A person's click, as the watcher reports it (the first only starts watching after a hand-over).
         const now = Date.now() + 1000;
-        comp.mouse(200, 200, now); const took = comp.mouse(500, 500, now + 50);
+        comp.mouse(NaN, NaN, now, true); const took = comp.mouse(NaN, NaN, now + 50, true);
         await Promise.race([bp, sleep(3000)]);
-        log("B after 5 s with A idle (idle 1.5 s):", afterIdle, "the mouse move:", took, "holder", comp.holder(), "paused", comp.paused("idleB"), "B's step", brief(bDone));
+        log("B after 5 s with A idle (idle 1.5 s):", afterIdle, "the click:", took, "holder", comp.holder(), "paused", comp.paused("idleB"), "B's step", brief(bDone));
         const stuck = afterIdle === null;
         const pausedNew = !!comp.paused("idleB") && bDone && !bDone.ok && /took over the mouse/.test(String(bDone.error));
         comp.forget("idleA"); comp.forget("idleB");
-        result(10, stuck || pausedNew ? "TRUE" : "FALSE", "with idle 1.5 s, B still waiting 5 s later: " + stuck + "; then one mouse move: holder → " + JSON.stringify(comp.holder() || "(forgotten)") + ", B paused by that same move: " + !!pausedNew + " (B's step: " + brief(bDone) + ")");
+        result(10, stuck || pausedNew ? "TRUE" : "FALSE", "with idle 1.5 s, B still waiting 5 s later: " + stuck + "; then the person's click: holder → " + JSON.stringify(comp.holder() || "(forgotten)") + ", B paused by that same click: " + !!pausedNew + " (B's step: " + brief(bDone) + ")");
       });
 
       // ═════ 11 ═════
@@ -590,7 +590,7 @@ function runInElectron() {
         await sleep(30);
         const stopAt = Date.now() - t0;
         const st = comp.stop();
-        comp.mouse(50, 50, Date.now() + 2000); comp.mouse(600, 600, Date.now() + 2050);
+        comp.mouse(NaN, NaN, Date.now() + 2050, true);
         const r = await p;
         const ms = Date.now() - t0;
         const read = MAC ? await sh("/usr/bin/osascript", ["-e", 'tell application "TextEdit" to get text of front document']) : null;
@@ -602,7 +602,7 @@ function runInElectron() {
         comp.forget("c11");
         await closeText();
         if (txt === null) return result(11, "UNTESTABLE", "couldn't read the text back; step " + brief(r) + " in " + ms + " ms");
-        result(11, len >= 3000 ? "TRUE" : "FALSE", "Stop 30 ms after the paste itself began (" + stopAt + " ms into the step; stop() → " + st + ") and a mouse move: the step answered " + brief(r) + " after " + ms + " ms; " + TEXT_APP + " holds " + len + " of 3000 characters");
+        result(11, len >= 3000 ? "TRUE" : "FALSE", "Stop 30 ms after the paste itself began (" + stopAt + " ms into the step; stop() → " + st + ") and a click: the step answered " + brief(r) + " after " + ms + " ms; " + TEXT_APP + " holds " + len + " of 3000 characters");
       });
 
       // ═════ 12 ═════

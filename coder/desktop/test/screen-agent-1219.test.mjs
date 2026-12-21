@@ -171,7 +171,7 @@ test("SH5 stop works mid-task: the model call is cut off and nothing more is don
 
 test("SH6 the person taking the mouse pauses it; their \"go on\", one answer_screen_task call, carries on", async () => {
   const r = rig();
-  const m = model([[["look"]], [["click", { x: 5, y: 5 }]], [["finish", { summary: "Clicked." }]]], { before: (n) => { if (n === 2) { r.comp.mouse(100, 100, r.now() + 5000); r.comp.mouse(400, 400, r.now() + 6000); } } });
+  const m = model([[["look"]], [["click", { x: 5, y: 5 }]], [["finish", { summary: "Clicked." }]]], { before: (n) => { if (n === 2) { r.comp.mouse(NaN, NaN, r.now() + 6000, true); } } });
   const { a } = agentOf(r, m);
   const w = await a.runTask({ task: "Click" });
   assert.equal(w.state, "waiting"); assert.equal(w.needs, "resume");

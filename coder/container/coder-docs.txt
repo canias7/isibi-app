@@ -749,7 +749,7 @@ In the desktop app, only the voice can see your screen and use the mouse and key
 
 ### Taking over and stopping
 
-- Move the mouse and you take over at once: the voice pauses until you say to go on, out loud or with Resume on the tag.
+- Click anywhere and you take over at once: the voice pauses until you say to go on, out loud or with Resume on the tag. Just moving the mouse, scrolling or typing doesn’t pause it.
 
 - Before a step that sends a message or deletes for good, including pressing Return in an app that isn't a terminal, a 3-second countdown with a Stop shows. If another app comes to the front meanwhile, nothing is sent.
 

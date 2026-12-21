@@ -15,7 +15,7 @@
 // The fixture app (written to the out folder and started as a second Electron): a text area, a field that refuses paste, Send,
 // Delete permanently and Ok buttons, a scroll box, a drag pad, 400 small buttons, and a patch that turns black on request (for
 // look's wait). It reports what it gets (keys, values, clicks, scrolls, mouse down and up, in screen points) on its stdout.
-// The checker's own tools (not the app's): Electron's clipboard and cursor position, and a person's mouse moves and Esc presses
+// The checker's own tools (not the app's): Electron's clipboard and cursor position, and a person's mouse moves, clicks and Esc presses
 // sent by a separate osascript / PowerShell, as a real person's would come.
 //
 //   node test/computer-limits-live.mjs        (from coder/desktop, after npm ci)
@@ -227,9 +227,9 @@ function runInElectron() {
       const capture = makeCapture({ sources: (o) => desktopCapturer.getSources(o), display: () => { const x = screen.getPrimaryDisplay(); return { id: x.id, bounds: x.bounds }; }, compose: compCompose });
       const probe = makeProbe({ sources: (o) => desktopCapturer.getSources(o), display: () => { const x = screen.getPrimaryDisplay(); return { id: x.id }; } });
       const comp = makeComputer({ settings: () => settingsNow, native, capture, probe, overlay: compOverlay, isSelf, selfRects: () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w !== compWin && w !== compHelper && w.isVisible() && !w.isMinimized()).map((w) => w.getBounds()) });
-      let hookSeen = { move: 0, key: 0, esc: 0 };
+      let hookSeen = { move: 0, click: 0, key: 0, esc: 0 };
       const compMove = (e) => { hookSeen.move++; if (!e) return; const p = WIN && typeof screen.screenToDipPoint === "function" ? screen.screenToDipPoint({ x: e.x, y: e.y }) : { x: e.x, y: e.y }; comp.mouse(p.x, p.y, Date.now(), false); };
-      const compClick = () => { comp.mouse(NaN, NaN, Date.now(), true); };
+      const compClick = () => { hookSeen.click++; comp.mouse(NaN, NaN, Date.now(), true); };
       const compKey = (e) => { hookSeen.key++; if (e && e.keycode === 1) { hookSeen.esc++; comp.escape(Date.now()); } };
       let hookError = "";
       function compWatch(on) {
@@ -245,7 +245,7 @@ function runInElectron() {
       ipcMain.on("computer:resume", (e) => { if (compWin && e.sender === compWin.webContents) { overlayLog.push(["ipc-resume"]); comp.resume(); } });
       ipcMain.on("computer:interactive", (e, yes) => { if (compWin && e.sender === compWin.webContents) { overlayLog.push(["interactive", yes]); compWin.setIgnoreMouseEvents(!yes, { forward: true }); } });
       ipcMain.on("computer:countdownDone", (e, o) => { if (!compWin || e.sender !== compWin.webContents || !o) return; overlayLog.push(["countdownDone", o.go]); const ok = compCounts.get(String(o.id || "")); if (ok) { compCounts.delete(String(o.id)); ok(o.go === true); } });
-      // (A pause nobody asked for: the app's own pointer moves taken for the person's. Logged, resumed, the step tried once more,
+      // (A pause nobody asked for: the app's own clicks taken for the person's. Logged, resumed, the step tried once more,
       // and a check at the end fails if any happened, so the rest of the run still tests what it should.)
       const unexpectedPauses = [];
       let expectPause = false;
@@ -845,19 +845,29 @@ function runInElectron() {
         comp.endTurn("chatL");
       }
 
-      // ═════ the person moves the mouse: it pauses; Resume on the tag ═════
+      // ═════ the person moves the mouse: nothing pauses (2026-12-21); the person clicks: it pauses; Resume on the tag ═════
       {
         await act("look", {});
         await sleep(700);
-        expectPause = true;
         const h0 = { ...hookSeen };
         await personMoves();
         await sleep(900);
-        log("the watcher saw", { moves: hookSeen.move - h0.move, keys: hookSeen.key - h0.key, hookError, watching: compWatching });
-        const sawIt = !!comp.paused();
+        log("the watcher saw (moves only)", { moves: hookSeen.move - h0.move, clicks: hookSeen.click - h0.click, keys: hookSeen.key - h0.key, hookError, watching: compWatching });
         check("the person moves the real mouse: the watcher sees it (uiohook)", hookSeen.move > h0.move, "moves seen " + (hookSeen.move - h0.move) + (hookError ? "; watcher error: " + hookError : ""));
-        check("the person moves the real mouse: computer control pauses at once", sawIt, JSON.stringify(comp.paused()));
-        if (!sawIt) { note("pausing by the logic alone (comp.mouse), as main.js's handler would"); comp.mouse(100, 100, Date.now() + 5000); comp.mouse(400, 400, Date.now() + 6000); }
+        check("the person only moves the real mouse: computer control does NOT pause (a click takes over, not a move)", !comp.paused(), JSON.stringify(comp.paused()));
+        if (comp.paused()) comp.resume();
+        const rm = await act("look", {});
+        check("after the person's move: steps still work", rm.ok, rm.error || "");
+        expectPause = true;
+        const h1 = { ...hookSeen };
+        const padAt = mid(R0.pad);
+        log("the person clicks in the fixture:", (await personClick(padAt.x, padAt.y, d.scaleFactor, B)).code);
+        await sleep(900);
+        log("the watcher saw (the click)", { moves: hookSeen.move - h1.move, clicks: hookSeen.click - h1.click, keys: hookSeen.key - h1.key, hookError, watching: compWatching });
+        const sawIt = !!comp.paused();
+        check("the person clicks the real mouse: the watcher sees it (uiohook)", hookSeen.click > h1.click, "clicks seen " + (hookSeen.click - h1.click) + (hookError ? "; watcher error: " + hookError : ""));
+        check("the person clicks the real mouse: computer control pauses at once", sawIt, JSON.stringify(comp.paused()));
+        if (!sawIt) { note("pausing by the logic alone (comp.mouse with a click), as main.js's handler would"); comp.mouse(NaN, NaN, Date.now() + 5000, true); }
         const n0 = did.length;
         const r = await act("click", toV(mid(R0.pad)));
         check("paused: the next step is refused (\"the person took over the mouse\") and not done", !r.ok && /took over the mouse/.test(r.error) && did.length === n0, r.error || r.text);
@@ -1024,7 +1034,7 @@ function runInElectron() {
         check("switched to None while working: the next step is refused", !r.ok && /off|stopped|App access is set to None/.test(r.error), r.error || r.text);
         comp.endTurn("lim");
       }
-      check("no pause nobody asked for: the app's own pointer moves were never taken for the person's", unexpectedPauses.length === 0, JSON.stringify(unexpectedPauses));
+      check("no pause nobody asked for: the app's own clicks and moves were never taken for the person's", unexpectedPauses.length === 0, JSON.stringify(unexpectedPauses));
       log("UI issues found:", uiIssues.length ? uiIssues : "none");
       log("Known limits (reported, not failing):", known.length ? known.map((k) => k.name) : "none");
     } catch (e) {
