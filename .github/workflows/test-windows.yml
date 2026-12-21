@@ -34,9 +34,9 @@ on:
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, plan-ai, plan-dry, sched-ai, sched-dry]
+        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, plan-ai, plan-dry, sched-ai, sched-dry, chats-ai, chats-dry]
       scenarios:
-        description: "bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
+        description: "bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
         default: "all"
 
@@ -46,7 +46,7 @@ permissions:
 jobs:
   shells:
     name: "Commands on Windows (${{ matrix.setup }})"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -100,7 +100,7 @@ jobs:
 
   desktop:
     name: "The desktop app's unit tests on Windows"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -130,7 +130,7 @@ jobs:
   # frames and the log are kept as the run's artifact "computer-control-windows".
   computer:
     name: "Computer control on a real Windows screen"
-    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' }}
+    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' }}
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
@@ -532,4 +532,49 @@ jobs:
         with:
           name: sched-ai-windows-${{ inputs.suite }}
           path: ${{ runner.temp }}/sched-ai
+          if-no-files-found: warn
+
+  # THE OTHER-CHAT TOOLS AT THEIR FULL PARAMETERS AND LIMITS ON WINDOWS (2026-12-21; the tool-by-tool group "Other chats":
+  # read_chat, stop_chat, rename_peer_chat and open_in_split_view, tested "at its full limits and parameters"). The desktop app's
+  # own code for open chats (desktop/local.js: one real runner process per chat, each in its own temp folder, reaching each other
+  # through the app's peer calls), the page's answers played by the script: coder/test/chats-ai-live.mjs. chats-ai: the chat
+  # under test on real Grok at effort Low, the other chats scripted (PAID, stops starting scenarios past CHATSAI_MAX_USD);
+  # chats-dry: a scripted model, no AI call. The key goes in as an environment variable of the paid step only; nothing prints it.
+  chatsai:
+    name: "The other-chat tools at their limits on Windows (${{ inputs.suite }})"
+    if: ${{ inputs.suite == 'chats-ai' || inputs.suite == 'chats-dry' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The tools at their limits (scripted model, no AI call)
+        if: ${{ inputs.suite == 'chats-dry' }}
+        env:
+          CHATSAI_DRY: "1"
+          CHATSAI_ONLY: ${{ inputs.scenarios }}
+          CHATSAI_OUT: ${{ runner.temp }}/chats-ai
+        run: node test/chats-ai-live.mjs
+      - name: The tools at their limits (real Grok calls)
+        if: ${{ inputs.suite == 'chats-ai' }}
+        env:
+          CHATSAI_ONLY: ${{ inputs.scenarios }}
+          CHATSAI_MAX_USD: "1.2"
+          CHATSAI_OUT: ${{ runner.temp }}/chats-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/chats-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chats-ai-windows-${{ inputs.suite }}
+          path: ${{ runner.temp }}/chats-ai
           if-no-files-found: warn
