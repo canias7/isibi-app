@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: Screen control's effort is now its own tab in the voice view (your words: "user can't choose effort level")
+
+- **Screen control's panel (the screen icon on the left) now has two tabs: "Model  Grok 4.7 ›" and "Effort  Medium ›".**
+  Point at or click Effort and a column opens beside it: Low, Medium, High, Extra high, each with its short line, and a ✓ on
+  the one in use. Pick one and it is saved at once; the tab then shows it (for example "Effort  High ›").
+- Before, there was one tab "Model  Grok 4.7 · Medium ›". Its column showed only "Grok 4.7", and the efforts opened only from a
+  third column when you pointed at Grok 4.7, which was easy to miss.
+- Model › now shows just the models (Grok 4.7 ✓). The choice is saved the same way as before, to the screen helper's own
+  settings, and used on its next task.
+- Works with Screen control on or off, on Mac and Windows (and the tabs still show on Linux). The column fits on the screen,
+  above the bottom controls and clear of Coder's window (checked at 1440x900 and 1280x720).
+- The user guide (/docs) says Model and Effort now.
+
 ## 2026-12-21: PowerShell asks before writing into .git, like bash (your words: "with the option to ask not always, like bash")
 
 - **A PowerShell write into `.git` (like `.git\hooks\pre-commit` or `.git\config`) now asks you first, in Manual and in
