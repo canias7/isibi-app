@@ -2,8 +2,8 @@
 # written on Linux, where it could only be tried with stand-ins. This runs it on a real Windows machine.
 #
 # It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
-# It deploys nothing and changes nothing. Only the suite "screen-ai" makes AI calls (paid, real Grok; 2026-12-20); every other
-# test makes none (the model in them is a script).
+# It deploys nothing and changes nothing. Only the suites "screen-ai" and "bash-ai" make AI calls (paid, real Grok; 2026-12-20,
+# 2026-12-21); every other test makes none (the model in them is a script).
 #
 # Three set-ups, each running real commands through the real local runner
 # (coder/test/win-real-1205.wintest.mjs):
@@ -30,11 +30,15 @@ on:
         type: choice
         options: [all, computer]
       suite:
-        description: "Computer control: basic (Notepad), limits (every action and safety rule at its limits), both, rules (how each safety rule behaves on this screen), or screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs; PAID, the owner's approval each time; runs computer control only)"
+        description: "Computer control: basic (Notepad), limits (every action and safety rule at its limits), both, rules (how each safety rule behaves on this screen), or screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs; runs computer control only). Or bash-ai: the bash and PowerShell tools at their limits on real Grok calls (coder/test/bash-ai-live.mjs; runs only that). screen-ai and bash-ai are PAID, the owner's approval each time"
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai]
+        options: [basic, limits, both, rules, screen-ai, bash-ai]
+      scenarios:
+        description: "bash-ai only: which scenarios, comma-separated (all, or e.g. basics,timing)"
+        required: false
+        default: "all"
 
 permissions:
   contents: read
@@ -42,7 +46,7 @@ permissions:
 jobs:
   shells:
     name: "Commands on Windows (${{ matrix.setup }})"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -96,7 +100,7 @@ jobs:
 
   desktop:
     name: "The desktop app's unit tests on Windows"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -126,6 +130,7 @@ jobs:
   # frames and the log are kept as the run's artifact "computer-control-windows".
   computer:
     name: "Computer control on a real Windows screen"
+    if: ${{ inputs.suite != 'bash-ai' }}
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
@@ -204,4 +209,51 @@ jobs:
         with:
           name: computer-control-windows
           path: ${{ runner.temp }}/wincc
+          if-no-files-found: warn
+
+  # THE BASH AND POWERSHELL TOOLS AT THEIR LIMITS ON A REAL WINDOWS MACHINE, WITH REAL GROK (2026-12-21; the owner: "run it on mac
+  # and windows too"). Coder's real local runner and agent loop in temp folders, Grok 4.7 at effort Low: coder/test/bash-ai-live.mjs.
+  #   gitbash    Git for Windows present, as the machine comes: the bash tool in Git Bash
+  #   nogitbash  Git Bash hidden (as in the shells job): the PowerShell tool alone
+  # Paid: about a dollar a set, and each stops starting scenarios past BASHAI_MAX_USD. The key goes in as an environment variable
+  # of that step only; the script takes it out of its own environment and nothing prints it.
+  bashai:
+    name: "The ${{ matrix.setup == 'gitbash' && 'bash tool (Git Bash)' || 'PowerShell tool (no Git Bash)' }} at its limits on Windows (real Grok)"
+    if: ${{ inputs.suite == 'bash-ai' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        setup: [gitbash, nogitbash]
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: This machine's shells
+        run: |
+          Write-Output "pwsh $($PSVersionTable.PSVersion) | git: $((Get-Command git -ErrorAction SilentlyContinue).Source) | Git Bash: $(Test-Path 'C:\Program Files\Git\bin\bash.exe') | node $(node --version)"
+          Write-Output "profile: $PROFILE (exists: $(Test-Path $PROFILE))"
+          exit 0
+      - name: The tool at its limits (real Grok calls)
+        env:
+          WIN_SETUP: ${{ matrix.setup }}
+          BASHAI_ONLY: ${{ inputs.scenarios }}
+          BASHAI_MAX_USD: "1.2"
+          BASHAI_OUT: ${{ runner.temp }}/bash-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/bash-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: bash-ai-windows-${{ matrix.setup }}
+          path: ${{ runner.temp }}/bash-ai
           if-no-files-found: warn

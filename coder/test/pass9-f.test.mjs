@@ -71,7 +71,7 @@ test("CD499 the page takes a step that never ran out of its group and out of the
   assert.equal(neverRan({ code: -1, output: "x", notRun: "auto mode's check had no usable answer" }), true);
   assert.equal(neverRan({ code: -1, output: "PreToolUse:Bash hook error: [p.sh]: no", hookBlocked: true }), true);
   assert.equal(neverRan({ code: -1, output: "Not run: you said: later", denied: true }), true);
-  assert.equal(neverRan({ code: -1, output: "Blocked by auto mode · [Irreversible Local Destruction] deletes files" }), true);
+  assert.equal(neverRan({ code: -1, output: "Blocked by the safety check · [Irreversible Local Destruction] deletes files" }), true);
   // In the list of steps: flushed alone, between the groups before and after it.
   assert.match(ui, /if \(e\.id && lastStep\[e\.id\] !== i\) return;\n[\s\S]{0,2400}if \(neverRan\(results\[e\.id\]\) \|\| \(!GLOOPY && stateOf\(e, i\) === 'gone'\)\) \{ flush\(\); group\.push\(\[e, i\]\); flush\(\); return; \}\n(?:\s+if \(!GLOOPY\) return turnAdd\(\[e, i\]\);\n)?\s+group\.push\(\[e, i\]\);/);
   // Its own row says why in a word: "not run" where it said "exit -1".

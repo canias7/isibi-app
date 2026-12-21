@@ -372,7 +372,8 @@ export function unavailableWhy(e) {
 /** No verdict (Claude Code's "… is temporarily unavailable (rate-limited), so auto mode cannot determine the safety of …"). */
 export const checkUnavailable = (model, what, why = "") => (model || "The classifier") + " is temporarily unavailable" + (why ? " (" + why + ")" : "") + ", so auto mode cannot determine the safety of " + what + " right now. Wait a moment and then try this action again. If it keeps failing, continue with other tasks that don't require this action and come back to it later. " + READ_ONLY_NOTE;
 /** What the chat shows under a blocked step (Claude Code: "Blocked by auto mode"). */
-export const blockedShown = (rule, reason) => "Blocked by auto mode · [" + rule + "]" + (reason ? " " + reason : "");
+// (Owner, 2026-12-21: "change it to blocked by the safety check": it said "auto mode" in Manual too.)
+export const blockedShown = (rule, reason) => "Blocked by the safety check · [" + rule + "]" + (reason ? " " + reason : "");
 /**
  * AT THE LIMIT OF BLOCKS, CLAUDE CODE 2.1.325'S OWN FALLBACK (round 6, the owner: "do what claude code does"; its denial limits,
  * lH = { maxConsecutive: 3, maxTotal: 20 }, and its xVn): the block that brings them to 3 in a row, or to 20 in the chat, is not

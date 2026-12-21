@@ -618,7 +618,9 @@ function normalPath(p) {
   // (An absolute Windows drive path, `C:\Windows\x` or `C:/Windows/x`, joined after the folder a command runs in, is that place
   // on the drive in Git Bash's spelling, /c/Windows/x, never a name inside the working folder: Claude Code reads it so.
   // coder-winpath.mjs driveMsys. 2026-12-19.)
-  { const m = /(?:^|\/)((?:[\\/]{2}[?.][\\/]|\\\?\?[\\/])?[A-Za-z]:(?:[\\/][^]*)?)$/.exec(String(p)); const d = m ? driveMsys(m[1]) : ""; if (d) p = d; }
+  // (The LAST such path in it, so one joined after a Windows folder, D:\a\proj/C:/x, is C:/x, never a name inside D:\a\proj:
+  // the Windows live test, 2026-12-21.)
+  { const t = String(p); let at = -1; for (const m of t.matchAll(/(?:^|\/)(?=(?:[\\/]{2}[?.][\\/]|\\\?\?[\\/])?[A-Za-z]:(?:[\\/]|$))/g)) at = m.index + m[0].length; const d = at >= 0 ? driveMsys(t.slice(at)) : ""; if (d) p = d; }
   const out = [];
   for (const seg of String(p).split("/")) {
     if (!seg || seg === ".") continue;
@@ -630,7 +632,15 @@ function normalPath(p) {
 /** Whether a full path is inside one of the working folders (the project, the chat's other repositories). */
 export function insideWork(path, workdirs) {
   if (!path) return false;
-  return (workdirs || []).some((d) => d && (path === d || path.startsWith(d.replace(/\/+$/, "") + "/")));
+  // (A WINDOWS WORKING FOLDER, `D:\a\proj`: a command's paths are read in Git Bash's spelling, /d/a/proj/x (normalPath), so the
+  // folder is too, letters in any case as Windows names them. Before, every write inside the folder of a Windows chat was
+  // "outside the working directories" and asked, in Auto too: the Windows live test, 2026-12-21.)
+  return (workdirs || []).some((d) => {
+    if (!d) return false;
+    const w = driveMsys(d);
+    if (w) { const a = String(path).toLowerCase(), b = w.replace(/\/+$/, "").toLowerCase(); return a === b || a.startsWith(b + "/"); }
+    return path === d || path.startsWith(d.replace(/\/+$/, "") + "/");
+  });
 }
 /** The folder part of a glob's path, before its first wildcard ("src/*.js" → "src"). */
 function globBase(text) { const k = text.search(/[*?[{]/); const head = k < 0 ? text : text.slice(0, k); return head.includes("/") ? head.slice(0, head.lastIndexOf("/")) || "/" : "."; }

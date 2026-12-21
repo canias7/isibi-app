@@ -4,7 +4,8 @@
 # "Computer control on a real Windows screen" job.
 #
 # It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
-# It deploys nothing and changes nothing outside the runner. Only the suite "screen-ai" makes AI calls (paid, real Grok; 2026-12-20).
+# It deploys nothing and changes nothing outside the runner. Only the suites "screen-ai" and "bash-ai" make AI calls (paid, real Grok;
+# 2026-12-20, 2026-12-21).
 #
 # Steps: the macOS version, the screen's size and scale (Retina or not); the permissions (Accessibility, Screen Recording,
 # Automation) for the processes involved, and an attempt to grant them in the runner's own TCC databases (GitHub's Mac images
@@ -22,11 +23,15 @@ on:
         required: true
         default: "main"
       suite:
-        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), or screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs; PAID, the owner's approval each time)"
+        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs), or bash-ai (the bash tool at its limits in zsh on real Grok calls, coder/test/bash-ai-live.mjs); screen-ai and bash-ai are PAID, the owner's approval each time"
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai]
+        options: [basic, limits, both, rules, screen-ai, bash-ai]
+      scenarios:
+        description: "bash-ai only: which scenarios, comma-separated (all, or e.g. basics,timing)"
+        required: false
+        default: "all"
 
 permissions:
   contents: read
@@ -34,6 +39,7 @@ permissions:
 jobs:
   computer:
     name: "Computer control on a real Mac screen (${{ matrix.os }}, ${{ matrix.tcc }})"
+    if: ${{ inputs.suite != 'bash-ai' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -168,4 +174,46 @@ jobs:
         with:
           name: computer-control-mac-${{ matrix.os }}-${{ matrix.tcc }}
           path: ${{ runner.temp }}/maccc
+          if-no-files-found: warn
+
+  # THE BASH TOOL AT ITS LIMITS ON A REAL MAC, WITH REAL GROK (2026-12-21; the owner: "run it on mac and windows too"). Coder's
+  # real local runner and agent loop in temp folders, the commands in zsh (the Mac's default shell), Grok 4.7 at effort Low:
+  # coder/test/bash-ai-live.mjs. Paid: about a dollar a full run, and it stops starting scenarios past BASHAI_MAX_USD. The key goes
+  # in as an environment variable of that step only; the script takes it out of its own environment and nothing prints it.
+  bashai:
+    name: "The bash tool at its limits on a real Mac (zsh, real Grok)"
+    if: ${{ inputs.suite == 'bash-ai' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: This Mac's shells
+        run: |
+          sw_vers; uname -m
+          echo "login shell: $(dscl . -read ~/ UserShell 2>/dev/null) | SHELL=$SHELL"
+          /bin/zsh --version; /bin/bash --version | head -1; git --version; node --version; command -v seq curl python3 || true
+          exit 0
+      - name: The bash tool at its limits (real Grok calls)
+        env:
+          BASHAI_SET: mac
+          BASHAI_ONLY: ${{ inputs.scenarios }}
+          BASHAI_MAX_USD: "1.2"
+          BASHAI_OUT: ${{ runner.temp }}/bash-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/bash-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: bash-ai-mac
+          path: ${{ runner.temp }}/bash-ai
           if-no-files-found: warn
