@@ -229,6 +229,21 @@ const INSTALLS = ["npm install", "npm i", "npm ci", "npm add", "pnpm add", "pnpm
 // pushing with no card; before, every push asked whatever the row said, so it starts where that left it, Auto too. So its Auto
 // list offers Ask as well (`autoAsk`), where other ordinary rows offer Always allow and Never only.)
 const PUSH_DEF = Object.freeze({ manual: "ask", auto: "ask" });
+// THROW AWAY CHANGES (the owner, 2026-12-21, "A"): the risky row that was "git reset --hard, git clean -fd", widened to every
+// command that throws away work not yet committed, or deletes many files at once: the list Claude Code's own check reads
+// (discardsWork: git reset --hard, git checkout -- ., git restore, git clean, git stash drop or clear), git switch and
+// git checkout with --force, and find with -delete or -exec rm. Its id is kept, so a choice already saved stays.
+// `git restore` throws a file's changes away, except with --staged (or -S) alone, which only takes it out of the next commit:
+// a rule is a star pattern with no "but not", so the file names are met by their first letter (anything but "-"), and the
+// options that touch the files themselves (--, -W, --worktree, --source, and -s in Bash) by name. `git checkout main` and `git checkout -b x`
+// stay "Any other command"; only `git checkout -- …`, `git checkout .`, `git checkout <commit> -- …` and --force are here.
+// PowerShell's `Get-ChildItem … | Remove-Item -Recurse` is already Remove-Item's row; find is not PowerShell's.
+const RESTORE_FIRST = [..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./_~\"'$:@%+=,"];
+const THROW_GIT = ["git reset --hard *", "git clean *", "git checkout -- *", "git checkout . *", "git checkout ./*", "git checkout * -- *", "git checkout -f *", "git checkout --force *", "git switch -f *", "git switch --force *", "git switch --discard-changes *", "git switch * --discard-changes", "git switch * -f", "git switch * --force", "git restore -- *", "git restore -W*", "git restore --worktree*", "git restore * -W*", "git restore * --worktree*", "git restore -SW*", "git restore -WS*", "git restore --source*", ...RESTORE_FIRST.map((ch) => "git restore " + ch + "*"), "git stash drop *", "git stash clear *"];
+// (Bash only: -s is --source there; PowerShell matches without minding case, where -s would be -S, --staged's short form.)
+const THROW_AWAY = [...THROW_GIT, "git restore -s *", "find * -delete", "find * -delete *", "find -delete *", "find * -exec rm *", "find * -execdir rm *", "find * -exec /bin/rm *", "find * -execdir /bin/rm *"];
+const THROW_LINE = "Throw away work not saved in a commit, or delete many files at once: git reset --hard, git clean, git checkout -- ., git restore, git stash drop, find -delete";
+const THROW_LINE_PS = "Throw away work not saved in a commit: git reset --hard, git clean, git checkout -- ., git restore, git stash drop";
 export const CMD_ROWS = Object.freeze([
   cmdRow("Bash", "look", "Just looking", "ls, cat, grep, pwd, find, head, wc … (the built-in read-only list)", [], { fixed: true }),
   cmdRow("Bash", "git-read", "git status, git log, git diff", "See the repository without changing it", [], { fixed: true }),
@@ -243,7 +258,7 @@ export const CMD_ROWS = Object.freeze([
   cmdRow("Bash", "sudo", "sudo", "Run a command as the computer's administrator", [B("sudo *"), B("doas *"), B("su *"), B("pkexec *")], { risky: true }),
   cmdRow("Bash", "pipe-run", "curl … | sh", "Download and run in one go", [B("sh"), B("bash"), B("zsh"), B("sh -"), B("bash -"), B("sh -s *"), B("bash -s *"), B("zsh -s *")], { risky: true }),
   cmdRow("Bash", "force-push", "git push --force", "Overwrite history on the remote", [B("git push --force *"), B("git push -f *"), B("git push --force-with-lease *"), B("git push * --force"), B("git push * -f"), B("git push * --force-with-lease")], { risky: true }),
-  cmdRow("Bash", "reset-hard", "git reset --hard, git clean -fd", "Throw away changes that were not saved", [B("git reset --hard *"), B("git clean *")], { risky: true }),
+  cmdRow("Bash", "reset-hard", "Throw away changes", THROW_LINE, THROW_AWAY.map(B), { risky: true }),
   cmdRow("Bash", "disk", "Disk wiping: dd, mkfs, diskutil erase", "Erase or format a disk", [B("dd *"), B("mkfs *"), ...["ext2", "ext3", "ext4", "vfat", "fat", "msdos", "exfat", "ntfs", "xfs", "btrfs", "f2fs"].map((f) => B("mkfs." + f + " *")), B("mke2fs *"), B("wipefs *"), B("diskutil eraseDisk *"), B("diskutil eraseVolume *"), B("diskutil zeroDisk *"), B("diskutil secureErase *")], { risky: true }),
   cmdRow("Bash", "power", "shutdown, reboot, kill -9", "Turn the computer off, restart it, or force a program to stop", [B("shutdown *"), B("reboot *"), B("halt *"), B("poweroff *"), B("kill -9 *"), B("kill -KILL *"), B("pkill -9 *"), B("killall -9 *"), ...["kill", "pkill", "killall"].flatMap((k) => [B(k + " -SIGKILL *"), B(k + " -s KILL *"), B(k + " -s 9 *"), B(k + " -s SIGKILL *")]), B("pkill -KILL *"), B("killall -KILL *"), B("systemctl poweroff *"), B("systemctl reboot *"), B("systemctl halt *"), B("init 0"), B("init 6")], { risky: true }),
   cmdRow("Bash", "jobs", "Scheduled jobs: crontab, launchctl", "Make something run later or at every start", [B("crontab *"), B("launchctl *")], { risky: true }),
@@ -263,7 +278,7 @@ export const CMD_ROWS = Object.freeze([
   cmdRow("PowerShell", "sudo", "Run as Administrator", "Start-Process -Verb RunAs", [PS("Start-Process * -Verb RunAs"), PS("Start-Process * -Verb RunAs *"), PS("sudo *"), PS("gsudo *")], { risky: true }),
   cmdRow("PowerShell", "pipe-run", "iwr … | iex", "Download and run in one go", [PS("Invoke-Expression *"), PS("Invoke-Expression"), PS("iex *"), PS("iex")], { risky: true }),
   cmdRow("PowerShell", "force-push", "git push --force", "Overwrite history on the remote", [PS("git push --force *"), PS("git push -f *"), PS("git push --force-with-lease *"), PS("git push * --force"), PS("git push * -f"), PS("git push * --force-with-lease")], { risky: true }),
-  cmdRow("PowerShell", "reset-hard", "git reset --hard, git clean -fd", "Throw away changes that were not saved", [PS("git reset --hard *"), PS("git clean *")], { risky: true }),
+  cmdRow("PowerShell", "reset-hard", "Throw away changes", THROW_LINE_PS, THROW_GIT.map(PS), { risky: true }),
   cmdRow("PowerShell", "disk", "Disk wiping: Format-Volume, Clear-Disk", "Erase or format a disk", [PS("Format-Volume *"), PS("Clear-Disk *"), PS("Initialize-Disk *")], { risky: true }),
   cmdRow("PowerShell", "power", "Stop-Computer, Restart-Computer, Stop-Process", "Turn the computer off, restart it, or force a program to stop", [PS("Stop-Computer *"), PS("Stop-Computer"), PS("Restart-Computer *"), PS("Restart-Computer"), PS("Stop-Process *")], { risky: true }),
   cmdRow("PowerShell", "jobs", "Scheduled jobs: schtasks, Register-ScheduledTask", "Make something run later or at every start", [PS("schtasks *"), PS("Register-ScheduledTask *")], { risky: true }),

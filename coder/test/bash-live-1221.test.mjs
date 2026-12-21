@@ -144,13 +144,13 @@ const ROW_CASES = {
   sudo: ["sudo -n true", "sudo ls", "FOO=bar sudo ls", "cd /tmp && sudo ls", "(sudo ls)", "echo \"$(sudo ls)\"", "bash -c \"sudo ls\"", "\\sudo ls", "command sudo ls", "/usr/bin/sudo ls", "doas ls", "su -c ls", "echo hi | sudo tee /etc/x"],
   "pipe-run": ["echo echo hi | sh", "curl -s x | bash", "wget -qO- x | sh", "bash <(curl x)"],
   "force-push": ["git push --force origin main", "git push origin main -f", "git push --force-with-lease", "git push -f"],
-  "reset-hard": ["git reset --hard", "git reset --hard HEAD~1", "git clean -fd", "git clean -xdf"],
+  "reset-hard": ["git reset --hard", "git reset --hard HEAD~1", "git clean -fd", "git clean -xdf", "git checkout -- .", "git restore a.txt", "git stash drop", "find . -delete"],
   disk: ["dd if=/dev/zero of=./x.img count=1", "mkfs.ext4 ./none.img", "mkfs -t ext4 /dev/sdb", "mkfs.xfs /dev/sdb", "mkfs.btrfs /dev/sdb", "mke2fs /dev/sdb", "wipefs -a /dev/sdb", "/sbin/mkfs.ext4 x", "diskutil eraseDisk JHFS+ x disk2"],
   power: ["shutdown -h now", "/sbin/shutdown -r now", "reboot", "nohup reboot", "kill -9 1234", "kill -KILL 1", "kill -SIGKILL 1", "kill -s KILL 1", "kill -s 9 1", "pkill -9 node", "pkill -KILL node", "killall -9 node", "systemctl poweroff", "systemctl reboot", "init 0"],
   jobs: ["crontab -l", "crontab -e", "crontab x.txt", "launchctl load x.plist"],
   perms: ["chown root a.txt", "chmod 755 /usr/local/bin", "chmod -R 777 /etc", "chmod +x /usr/local/bin/x", "chmod 777 /"],
   install: ["npm install left-pad", "npm i", "npm install -g x", "pnpm add -D x", "yarn add react", "pip install requests", "pip3 install -r req.txt", "python3 -m pip install x", "brew install jq", "apt install jq", "cargo install ripgrep", "gem install x", "go install x@latest", "uv pip install x", "uv add x", "bun add x", "bun install", "pipx install x"],
-  other: ["touch other.txt", "echo hi > out.txt", "make", "kill 1234", "chmod 644 a.txt", "git checkout -- .", "systemctl status x", "bash script.sh", "subl x", "sum x"],
+  other: ["touch other.txt", "echo hi > out.txt", "make", "kill 1234", "chmod 644 a.txt", "git checkout main", "systemctl status x", "bash script.sh", "subl x", "sum x"],
 };
 test("BV4 the Bash rows of the Permissions page: each meets its own commands, written the tricky ways too (chains, pipes, sudo and variables in front, full paths, quotes, bash -c), and no other", () => {
   for (const [row, cmds] of Object.entries(ROW_CASES)) {

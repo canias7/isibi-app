@@ -90,7 +90,7 @@ test("SA3 in Auto, a local chat's file-changing command goes to the checker thro
       assert.match(String(req.messages[0].content), /on the owner's own computer/);
       assert.match(String(req.messages[1].content), /touch made-/);
       assert.equal(existsSync(join(c.proj, "made-" + verdict + ".txt")), verdict === "allow");
-      if (verdict === "block") assert.ok(st.events.some((e) => /Blocked by auto mode/.test(String(e.output || e.text || ""))), "the block is shown");
+      if (verdict === "block") assert.ok(st.events.some((e) => /Blocked by the safety check/.test(String(e.output || e.text || ""))), "the block is shown");
       r.close();
     } finally { c.done(); }
   }
