@@ -28,11 +28,13 @@ test("GF1 githubRepoOf: owner/repo from github.com addresses only", () => {
   for (const bad of ["", "/tmp/origin.git", "https://gitlab.com/ana/shop.git", "https://github.com.evil.dev/ana/shop", "https://github.com/ana", null]) assert.equal(G.githubRepoOf(bad), "", String(bad));
 });
 
-test("GF2 the AI's push and pull request always ask: aiPushWhy, wired before the checker for local chats, Auto too", () => {
+// (Since 2026-12-21, the owner's "B": a plain push asks only while the Permissions page's git push row is on Ask, its default;
+// push-row-1221.test.mjs. A pull request still always asks.)
+test("GF2 the AI's push and pull request ask: aiPushWhy, wired before the checker for local chats, Auto too", () => {
   for (const c of ["git push", "git push -u origin HEAD", "cd x && git -C sub push origin main", "git -c a=b push", "gh pr create --title x", "npm test; gh  pr create"]) assert.ok(G.aiPushWhy(c), c);
   for (const c of ["git status", "git log --grep push", "git stash push -m x", "gh pr view 3", "echo pushed", "npm run push-docs"]) assert.equal(G.aiPushWhy(c), "", c);
   const at = AGENT.indexOf("if (ask && ask.allow.every((a) => ownerSaid(convo, a))) ask = null;");
-  const wire = AGENT.indexOf("if (!ask && onLocal && !c.rerun) { const pw = aiPushWhy(command);");
+  const wire = AGENT.indexOf("if (!ask && onLocal && !c.rerun && !(plainGitPush(command) && pushRowOf(c.ps ? \"PowerShell\" : \"Bash\") === \"allow\")) { const pw = aiPushWhy(command, ");
   const checker = AGENT.indexOf("let wantsCheck = !c.rerun && !!checker");
   assert.ok(at > 0 && wire > at && checker > wire, "after the owner's-words skip (so it can't be skipped), before the checker (so Auto asks)");
   assert.match(AGENT, /import \{ aiPushWhy[^}]*\} from "\.\/local-git\.mjs";/);

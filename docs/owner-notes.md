@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: git push's "Always allow" really works now (your answer: "B")
+
+On the Permissions page, the **git push** row now decides what happens when Coder pushes. Before, a rule from 2026-12-10
+("Coder never pushes on its own") made every push ask, so setting git push to Always allow did nothing.
+
+- **Ask** (where it starts, in Manual and in Auto): Coder asks before it pushes, as before. The Auto list now offers Ask
+  for this one row, so it can start there.
+- **Always allow**: Coder pushes with no card, in Manual and in Auto. The safety checker still looks first where it looks
+  at any Always allow command (Auto; Manual too while "Check every Always allow command" is on).
+- **Never**: every push is refused.
+- Coder's own **Push branch** tool (GitHub chats) follows the same row.
+- **Unchanged:** a force push is still its own risky row (Ask or Never only), opening a pull request still asks, and the
+  check for passwords and keys still runs before any push.
+- **Fixed too:** the push card said "Pushing to GitHub" for any remote. It now says where the push goes, like "Pushing to
+  gitlab.com asks first.", or just "Pushing asks first." when it can't tell.
+- If you had the old Bash row on Always allow, git push was moved over to Always allow in the Auto list back then. That
+  saved choice now really pushes without asking there; set the row to Ask if you want the card.
+
+Tested with new automatic tests on a real git remote on this computer (no AI call): Always allow pushes with no card in
+Manual and Auto, Ask asks, Never refuses, force push unchanged, Push branch follows the row, the secret check still stops a
+push with a key, and the card names gitlab.com for a GitLab remote. Not yet tried live with Grok in the app.
+
 ## 2026-12-21: Bash tested at its full limits, and every command row of the Permissions page (your words: "start testing bash", then "base the command testing on the Permissions page's command list too")
 
 Tested with real Grok (effort Low, about 23 short chats, about $2.30) through the test copy's server, each in a fresh temp

@@ -225,11 +225,15 @@ const cmdRow = (shell, key, name, line, rules, extra = {}) => Object.freeze({ id
 // (The other everyday installers, added 2026-12-21 when the rows were tested command by command: `uv pip install x`, `bun add x`
 // and `pipx install x` were "Any other command" before.)
 const INSTALLS = ["npm install", "npm i", "npm ci", "npm add", "pnpm add", "pnpm install", "pnpm i", "yarn add", "yarn install", "pip install", "pip3 install", "python -m pip install", "python3 -m pip install", "brew install", "apt install", "apt-get install", "gem install", "cargo install", "go install", "uv pip install", "uv add", "uv tool install", "pipx install", "bun add", "bun install", "bun i", "poetry add", "conda install", "composer require"];
+// (GIT PUSH STARTS AT ASK IN BOTH LISTS, the owner 2026-12-21, "B": the row decides a local chat's push now, its Always allow
+// pushing with no card; before, every push asked whatever the row said, so it starts where that left it, Auto too. So its Auto
+// list offers Ask as well (`autoAsk`), where other ordinary rows offer Always allow and Never only.)
+const PUSH_DEF = Object.freeze({ manual: "ask", auto: "ask" });
 export const CMD_ROWS = Object.freeze([
   cmdRow("Bash", "look", "Just looking", "ls, cat, grep, pwd, find, head, wc … (the built-in read-only list)", [], { fixed: true }),
   cmdRow("Bash", "git-read", "git status, git log, git diff", "See the repository without changing it", [], { fixed: true }),
   cmdRow("Bash", "git-commit", "git commit, git add", "Save changes in the repository", [B("git commit *"), B("git add *")]),
-  cmdRow("Bash", "git-push", "git push", "Send commits to GitHub or another remote", [B("git push *")]),
+  cmdRow("Bash", "git-push", "git push", "Send commits to GitHub or another remote", [B("git push *")], { def: PUSH_DEF, autoAsk: true }),
   cmdRow("Bash", "npm", "npm, pnpm, yarn", "Running scripts: npm run, npm test, npx …", [B("npm run *"), B("npm test *"), B("npm start *"), B("npx *"), B("pnpm run *"), B("pnpm test *"), B("pnpm exec *"), B("pnpm dlx *"), B("yarn run *"), B("yarn test *")]),
   cmdRow("Bash", "run", "python, node", "Run a script or a program", [B("python *"), B("python3 *"), B("node *")]),
   cmdRow("Bash", "files", "mkdir, cp, mv", "Make folders, copy and move files", [B("mkdir *"), B("cp *"), B("mv *")]),
@@ -249,7 +253,7 @@ export const CMD_ROWS = Object.freeze([
   cmdRow("PowerShell", "look", "Just looking", "Get-ChildItem, Get-Content, Select-String … (the built-in read-only list)", [], { fixed: true }),
   cmdRow("PowerShell", "git-read", "git status, git log, git diff", "See the repository without changing it", [], { fixed: true }),
   cmdRow("PowerShell", "git-commit", "git commit, git add", "Save changes in the repository", [PS("git commit *"), PS("git add *")]),
-  cmdRow("PowerShell", "git-push", "git push", "Send commits to GitHub or another remote", [PS("git push *")]),
+  cmdRow("PowerShell", "git-push", "git push", "Send commits to GitHub or another remote", [PS("git push *")], { def: PUSH_DEF, autoAsk: true }),
   cmdRow("PowerShell", "npm", "npm, pnpm, yarn", "Running scripts: npm run, npm test, npx …", [PS("npm run *"), PS("npm test *"), PS("npm start *"), PS("npx *"), PS("pnpm run *"), PS("pnpm test *"), PS("pnpm exec *"), PS("pnpm dlx *"), PS("yarn run *"), PS("yarn test *")]),
   cmdRow("PowerShell", "run", "python, node", "Run a script or a program", [PS("python *"), PS("python3 *"), PS("py *"), PS("node *")]),
   cmdRow("PowerShell", "files", "New-Item, Copy-Item, Move-Item", "Make folders, copy and move files", [PS("New-Item *"), PS("Copy-Item *"), PS("Move-Item *")]),
@@ -337,7 +341,7 @@ export function rowChoices(row, list) {
   if (!row) return [];
   if (row.fixed) return [row.fixed];
   if (row.special || row.risky) return ["ask", "deny"];
-  if (list === "auto") return ["allow", "deny"];
+  if (list === "auto") return row.autoAsk ? ["allow", "ask", "deny"] : ["allow", "deny"];
   return row.choices ? [...row.choices] : ["allow", "ask", "deny"];
 }
 /** A value fitted to what a row offers in a list (Auto's Ask is Always allow; a risky row's Always allow is Ask). */
@@ -374,7 +378,8 @@ export function migrateChoices(x) {
       if (r.shell !== shell || r.fixed) continue;
       // (Except "mkdir, cp, mv" in the Manual list: with the old Bash row on Always allow, mv still asked (2026-12-14, mv-asks),
       // so that row stays at Ask rather than letting mv run unasked. The owner can set it to Always allow.)
-      if (v === "allow" && !r.risky) { if (!r.id.endsWith(":files")) out[r.id] = "allow"; out[AUTO_PREFIX + r.id] = "allow"; }
+      // (Nor git push, since 2026-12-21: its Always allow now pushes with no card, which the old Bash row never did.)
+      if (v === "allow" && !r.risky && !r.id.endsWith(":git-push")) { if (!r.id.endsWith(":files")) out[r.id] = "allow"; out[AUTO_PREFIX + r.id] = "allow"; }
       if (v === "deny") { out[r.id] = "deny"; out[AUTO_PREFIX + r.id] = "deny"; }
     }
   }
@@ -495,7 +500,8 @@ function applyList(r, c, list) {
   // whole shell would refuse the rows set to Always allow too. Every row's rules, for that check: `rowRules`.
   // (`softAsk`: an ordinary row's ask rules. A rule the owner wrote, or a card's "don't ask again", that allows the command
   // comes first, as a rule they wrote set a row aside before: coder-agent.mjs.)
-  tc.otherDeny = []; tc.rowRules = {}; tc.softAsk = [];
+  // (`gitPush`: the git push row's value per shell, for the push card the machine shows itself: coder-agent.mjs pushRowOf.)
+  tc.otherDeny = []; tc.rowRules = {}; tc.softAsk = []; tc.gitPush = {};
   for (const shell of ["Bash", "PowerShell"]) {
     const other = CMD_ROWS.find((x) => x.shell === shell && x.other);
     const ov = val(other) || rowDefault(other, list);
@@ -503,6 +509,7 @@ function applyList(r, c, list) {
     for (const row of CMD_ROWS) {
       if (row.shell !== shell || row.fixed || row.other) continue;
       const v = val(row) || rowDefault(row, list);
+      if (row.id === "cmd:" + shell.toLowerCase() + ":git-push") tc.gitPush[shell] = v;
       const kind = v === "ask" && !row.risky && ov !== "allow" ? "" : v;
       // (An ordinary row's Ask adds no ask rule the person already allows in the same words, Bash(mv *) say: their rule comes
       // first, as the machine's softAsk yield would have it anyway.)

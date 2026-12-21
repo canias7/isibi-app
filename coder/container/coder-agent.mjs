@@ -133,7 +133,7 @@ import { ARTIFACT_COMMENTS, ARTIFACT_COMMENTS_CC, ARTIFACT_COMMENTS_TOOL, artifa
 RESOURCE_CC_TOOL[ARTIFACT_COMMENTS] = ARTIFACT_COMMENTS_CC;
 // (Claude Code's ArtifactData, round 2 2026-11-30: coder-artifact-data.mjs.)
 import { ARTIFACT_DATA, ARTIFACT_DATA_CC, ARTIFACT_DATA_TOOL, artifactDataCall } from "./coder-artifact-data.mjs";
-import { aiPushWhy, aiMergeWhy, aiPushRefusedWhy } from "./local-git.mjs";
+import { aiPushWhy, aiMergeWhy, aiPushRefusedWhy, plainGitPush, pushHostOf, pushWhy } from "./local-git.mjs";
 import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { checkSchedule, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
@@ -2430,7 +2430,7 @@ export function localTool(t) {
   // (send_user_file, 2026-12-17: its own words, and what differs on the owner's computer.)
   if (t.function.name === "send_user_file") return { ...t, function: { ...t.function, description: SEND_USER_FILE_DESCRIPTION.replace(" Each file is at most 5 MB.", "") + SEND_USER_FILE_LOCAL_NOTE } };
   // (A local GitHub chat's two, 2026-12-10: their words for the person's own folder; nothing is pushed for Coder at a turn's end.)
-  if (t.function.name === "push_branch") return { ...t, function: { ...t.function, description: "Commit what is in the folder and push this chat's own branch (coder/<chat>) to GitHub. The owner is always asked first. Nothing is pushed for you otherwise: call it when the owner asks for a push. Never pushes the default branch. message: the commit's title (optional)." } };
+  if (t.function.name === "push_branch") return { ...t, function: { ...t.function, description: "Commit what is in the folder and push this chat's own branch (coder/<chat>) to GitHub. The owner is asked first unless the Permissions page lets pushes go. Nothing is pushed for you otherwise: call it when the owner asks for a push. Never pushes the default branch. message: the commit's title (optional)." } };
   if (t.function.name === "pull_request") return { ...t, function: { ...t.function, description: "Push this chat's own branch and open a DRAFT pull request on GitHub into the default branch (or base). The owner is always asked first. Use it ONLY when the owner asks for a pull request. Write a clear title and a description: what changed, why, how to test it. The answer gives its number and address. Coder never merges; the owner merges on GitHub.", parameters: { type: "object", properties: { title: { type: "string" }, body: { type: "string" }, base: { type: "string", description: "The branch to merge into. Leave it out for the repository's default branch." } }, required: ["title", "body"] } } };
   const f = t.function, d = swapWords(f.description, LOCAL_TOOL_WORDS);
   let params = f.parameters;
@@ -4859,6 +4859,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   const specialOf = (k) => { if (github) return ""; const sp = ownRules.toolChoices && ownRules.toolChoices.special; const v = sp && sp[k]; return v === "ask" || v === "deny" ? v : ""; };
   // (The safety checker's Ask: a block shows the person its reason on the card, where someone can answer.)
   const checkerAsks = () => specialOf("checker") === "ask" && canAsk();
+  // THE GIT PUSH ROW (Permissions page, the owner 2026-12-21, "B"): its value in the chat's list now, per shell, "ask" (the
+  // default, and where the page sends none), "allow" or "deny". Always allow lets a local chat's plain push go with no push card
+  // (the safety checker still looks where it looks at any Always allow command); Ask keeps the card; Never is refused by the
+  // row's deny rule. push_branch follows the Bash row too.
+  const pushRowOf = (shell = "Bash") => { const g = ownRules.toolChoices && ownRules.toolChoices.gitPush; const v = g && g[shell]; return v === "allow" || v === "deny" ? v : "ask"; };
   // READING FILES OUTSIDE THIS CHAT'S FOLDERS (the Permissions page's Folders section, the owner 2026-12-15): a row in each
   // list, Manual Always allow / Ask / Never (Ask to start), Auto Always allow / Never (Always allow to start). It took the
   // place of General's switch, `outsideReadsAsk`, which still decides where the page sends no lists (Coder's own tests, a
@@ -6036,7 +6041,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // (Its card and hooks are the GitHub tool's, mcp__github__<tool>, never Bash's. 2026-11-27.)
     const ghTool = githubMcpName(kind) || kind;
     // (A LOCAL CHAT'S push_branch AND pull_request, 2026-12-10: asked about first every time, in every mode, Auto and bypass
-    // too, as the AI's own git push is (local-git.mjs aiPushWhy); no rule or earlier word skips it. With no one to ask: not run.)
+    // too, as the AI's own git push is (local-git.mjs aiPushWhy); since 2026-12-21 push_branch skips the card when its own row
+    // or the git push row is Always allow (below). With no one to ask: not run.)
     if (isLocal && !github) {
       // (SECRETS IN WHAT IT WOULD PUSH, owner-approved 2026-12-19: what the machine will commit and the unpushed commits are
       // scanned first; a hit asks on the secret card in place of the push card, in every mode, and "It's fine, continue" is
@@ -6048,8 +6054,30 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       // (THE TOOLS PAGE'S CHOICE, owner 2026-12-11: Ask by default; a card already answered for this call (its row's Ask) is
       // not shown again, and Always allow on its row, or an allow rule on the whole tool, lets it go. Never refused it above.)
       if (c && c.ghAsked === true) return { go: true };
+      // (push_branch FOLLOWS THE GIT PUSH ROW too, the owner 2026-12-21, "B": its Never refuses it, whatever push_branch's own
+      // row says; its Always allow lets it go with no card, the safety checker looking first where it looks at an Always allow
+      // command (Auto; Manual and Plan with "Check every Always allow command" on). A pull request keeps its card.)
+      const pushRow = kind === "push_branch" ? pushRowOf("Bash") : "ask";
+      if (pushRow === "deny") return { go: false, why: "Not run: \"git push\" is set to Never on the Permissions page." };
       if (pickedFor(picked.allow, kind) || wholeRule(ownRules, "allow", ghTool) || wholeRule(ownRules, "allow", kind)) return { go: true };
-      const why = kind === "pull_request" ? aiPushWhy("gh pr create") : aiPushWhy("git push");
+      if (pushRow === "allow") {
+        const m = modeNow();
+        if (checker && (modeChecks(m) || (guardEvery(m) && guardAllOn()))) {
+          const command = pushCommandOf(kind, title);
+          const v = await checkAction(deps, { model, convo, skipId: id, context, notes: checkerNotes, action: actionShown("bash", { command }), mode: m === "plan" ? "plan" : "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
+          if (v && v.usage) usage.push(v.usage);
+          const askWhy = v && v.error ? "The safety checker could not decide about this push." : v && v.decision === "block" && checkerAsks() ? checkerAskWhy(v.rule, v.reason) : "";
+          if (v && !v.error && v.decision === "block" && !askWhy) { const why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : ""); const more = c ? await deniedHooks(c, why0) : ""; return { go: false, why: autoDenied(why0) + more, shown: blockedShown(v.rule, v.reason) }; }
+          if (askWhy) {
+            if (!canAsk()) return { go: false, why: "Not run: " + askWhy.charAt(0).toLowerCase() + askWhy.slice(1) + " No one could be asked." };
+            const a = await askOwner({ tool: "bash", hookTool: ghTool, id, what: scrub(command).slice(0, 300), why: askWhy, kind: "push", strict: true });
+            const o = a ? answerOutcome(a) : "no";
+            if (o !== "go") return { go: false, outcome: o, a, why: o === "said" ? saidReply(a) : REJECTED };
+          }
+        }
+        return { go: true };
+      }
+      const why = kind === "pull_request" ? aiPushWhy("gh pr create") : pushWhy(pushHostOf("git push", deps.root || ""));
       const card = { tool: "bash", hookTool: ghTool, id, what: scrub(pushCommandOf(kind, title)).slice(0, 300), why, kind: "push", strict: true };
       if (!canAsk()) return { go: false, why: "Not run: " + why.charAt(0).toLowerCase() + why.slice(1) + " No one could be asked." };
       const a = await askOwner(card);
@@ -8132,7 +8160,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           c.split = f.chat; c.splitNoCard = splitSkipsCard({ mode: modeNow(), fromThis: f.fromThis });
         }
         const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !(readOnly && readOnly.main === true) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
-        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard) || ghDefaultAsk ? cc : "");
+        // (A LOCAL CHAT'S push_branch WITH THE GIT PUSH ROW ON ALWAYS ALLOW OR NEVER, the owner 2026-12-21, "B": that row decides,
+        // in pushGate, and push_branch's own row's Ask shows no card of its own. A rule the person wrote still asks.)
+        const pushRowDecides = c.name === "push_branch" && isLocal && !github && pushRowOf("Bash") !== "ask";
+        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides) || ghDefaultAsk ? cc : "");
         if (askRule) {
           // (In Claude Code's words since round 6: its dialog's line for a rule, "Permission rule … requires confirmation for this
           // tool." (in Auto "Ask rule … overrides auto mode …"); where no one can answer, Coder is told its ask, "Coder requested
@@ -8433,13 +8464,17 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           if (ow && (dec.verdict === "allow" || planInstead) && !sbxAuto) ask = { kind: "outside", paths: [ow.path], allow: [allowRunText(command)], why: ow.why, note: "it changes " + ow.path + ", outside this chat's folders", github: ow.why };
         }
         if (ask && ask.allow.every((a) => ownerSaid(convo, a))) ask = null;
-        // (A LOCAL CHAT'S PUSH OR PULL REQUEST, 2026-12-10, the owner's plan D: always asked about first, Auto too, and no rule
-        // or earlier word skips it; local-git.mjs aiPushWhy. Its card's Yes runs it once.)
+        // (A LOCAL CHAT'S PUSH OR PULL REQUEST, 2026-12-10, the owner's plan D: asked about first, Auto too, and no other rule
+        // or earlier word skips it; local-git.mjs aiPushWhy. Its card's Yes runs it once. Since 2026-12-21 a plain push skips it
+        // when the git push row is Always allow: below.)
         // (A LOCAL GITHUB CHAT NEVER MERGES, 2026-12-10, as the cloud never did: gh pr merge and GitHub's merge API are refused.)
         if (onLocal && deps.localGh) { const mw = aiMergeWhy(command) || aiPushRefusedWhy(command); if (mw) { refuse("error: " + mw); continue; } }
         // (And a commit of Coder's own is made on the chat's branch, never on the default one.)
         if (onLocal && deps.localGh && typeof deps.beforeChange === "function" && /(^|[^\w.\/-])git\b[^\n;|&]*\scommit\b/.test(command)) { try { await deps.beforeChange(); } catch { /* the command still goes to its check */ } }
-        if (!ask && onLocal && !c.rerun) { const pw = aiPushWhy(command); if (pw) ask = { kind: "push", paths: [], allow: [allowRunText(command)], why: pw, note: pw.replace(/\.$/, "").toLowerCase(), github: pw }; }
+        // (Since 2026-12-21, the owner's "B": only while the git push row is on Ask; on Always allow a plain push goes on to the
+        // row's rule and the checker as any Always allow command does. A force push and a pull request still ask. The card names
+        // the remote's host, not always GitHub.)
+        if (!ask && onLocal && !c.rerun && !(plainGitPush(command) && pushRowOf(c.ps ? "PowerShell" : "Bash") === "allow")) { const pw = aiPushWhy(command, pushHostOf(command, where0 || deps.root || "")); if (pw) ask = { kind: "push", paths: [], allow: [allowRunText(command)], why: pw, note: pw.replace(/\.$/, "").toLowerCase(), github: pw }; }
         // SECRETS IN A COMMIT OR A PUSH (secretGate above, owner-approved 2026-12-19): a git commit's staged lines and a git push's
         // commits are scanned before anything else may let the command run; a hit asks on the secret card in every mode, and
         // "It's fine, continue" is this command's one-time Yes (the push card it would also have had included).

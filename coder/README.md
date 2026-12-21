@@ -3939,7 +3939,7 @@ A local chat whose folder's `origin` is on github.com gets the cloud's `push_bra
 (`container/coder-agent.mjs` `LOCAL_GH_TOOLS`, `localToolOff`; the runner's deps from `container/server.mjs`
 `localGhDeps`). Its own branch: before the first edit (or a `git commit` of Coder's) the folder moves off the default
 branch onto `coder/<chat id, 12 characters>` with the work (`local-git.mjs` `ensureChatBranch`); a branch the person
-chose is kept. `push_branch` and `pull_request` always ask first, in every mode, Auto and Bypass too (`pushGate`, a
+chose is kept. `push_branch` and `pull_request` ask first, in every mode, Auto and Bypass too (`pushGate`, a
 `strict` card), then push only that branch with the person's git (`localPushNow`; the default branch, main and master
 count as protected). `pull_request` then calls Coder's Worker (`/api/coder/environment`, action `pull_request` with
 `localRepo` and `head`, `src/coder-envapi.mjs` `localPrOpen`) with the desktop credential; the Worker opens a draft pull
@@ -3947,6 +3947,19 @@ request with the person's sealed GitHub token, refuses a read-only repository, t
 and saves `meta.pr` so Recents shows the number. The chat shows "Pushed to the branch …" and "Draft pull request #N
 opened …". `gh pr merge` and GitHub's merge API are refused (`aiMergeWhy`). Auto-fix, @coder and review: the next section.
 Tests: `test/gh-tools-local-1210.test.mjs`.
+
+**The git push row decides (2026-12-21, the owner's "B").** Before, every push of Coder's in a local chat (its Bash or
+PowerShell `git push`, and `push_branch`) asked, whatever the Permissions page said. Now the page's **git push** row
+decides: **Ask** (the default, in the Manual and the Auto list; its Auto list offers Ask, unlike the other ordinary rows,
+`autoAsk`) shows the push card; **Always allow** pushes with no card, the safety checker looking first where it looks at
+any Always allow command (Auto; Manual and Plan with "Check every Always allow command" on); **Never** refuses. The
+machine reads the row's value from `toolChoices.gitPush` (`coder-agent.mjs` `pushRowOf`); only a plain push counts
+(`local-git.mjs` `plainGitPush`): a force push keeps its own risky row, and `gh pr create` and `pull_request` keep their
+card. `push_branch` follows the Bash row (its Never refuses it whatever push_branch's own row says; its Always allow skips
+push_branch's own Ask card). The secret scan still runs first. The card names the remote's host as written in the
+repository's settings (`pushHostOf`, `hostOfUrl`): "Pushing to gitlab.com asks first.", or "Pushing asks first." when
+unknown. An old Bash row on Always allow, moved over to the command rows, no longer turns git push on. Tests:
+`test/push-row-1221.test.mjs`, BV7 in `test/bash-live-1221.test.mjs`.
 
 **Pushing with the GitHub connection made in the app (2026-12-10).** Push and Pull on the Changes card, Create PR,
 `push_branch`, and the card's "GitHub has newer changes" fetch use the person's GitHub connection in Coder, as the old

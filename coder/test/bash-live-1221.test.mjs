@@ -208,7 +208,7 @@ test("BV6 every Bash row, every setting, in Manual and in Auto: what runs, asks 
   try {
     for (const row of bashRows) {
       const key = row.id.split(":")[2];
-      if (key === "git-push") continue; // (always asks: BV7)
+      if (key === "git-push") continue; // (its own test, with a real remote: BV7)
       for (const list of ["manual", "auto"]) {
         const mode = list === "manual" ? "default" : "auto";
         for (const v of row.fixed ? ["fixed"] : rowChoices(row, list)) {
@@ -248,13 +248,49 @@ test("BV6 every Bash row, every setting, in Manual and in Auto: what runs, asks 
 });
 
 // ── BV7 ──────────────────────────────────────────────────────────────────────
-test("BV7 the git push row: a push always asks in a local chat, whatever the row says (the owner's rule of 2026-12-10, Coder never pushes on its own)", async () => {
+// (Since 2026-12-21, the owner's "B": the git push row decides a local chat's push. Before, every push asked whatever the row
+// said, the rule of 2026-12-10. More in push-row-1221.test.mjs.)
+test("BV7 the git push row decides: Always allow pushes with no card (Manual and Auto, the checker looking), Ask asks, Never refuses; force push unchanged; the card names the remote's host", { timeout: 300_000 }, async () => {
   const c = await computer();
+  const git = (...a) => spawnSync("git", a, { cwd: c.proj, encoding: "utf8" });
+  const pushed = () => git("ls-remote", "origin", "refs/heads/main").stdout.trim();
   try {
-    for (const [mode, page] of [["default", { "cmd:bash:git-push": "allow" }], ["auto", {}], ["default", { "cmd:bash:git-push": "ask" }]]) {
+    // Ask (the default in both lists): a card, its host unknown for a remote on this computer.
+    for (const [mode, page] of [["default", {}], ["auto", {}], ["default", { "cmd:bash:git-push": "ask" }], ["auto", { "auto:cmd:bash:git-push": "ask" }]]) {
       const t = await c.turn(mode, [callTool("bash", { command: "git push origin main" })], { page });
-      assert.deepEqual(t.cards, ["Pushing to GitHub always asks first."], mode + " " + JSON.stringify(page));
+      assert.deepEqual(t.cards, ["Pushing asks first."], mode + " " + JSON.stringify(page));
     }
+    assert.equal(pushed(), "", "every card answered no: nothing pushed");
+    // Always allow: no card. Manual: the checker looks (with "Check every Always allow command" on), not with it off. Auto: it looks.
+    assert.equal(outcome(await c.turn("default", [callTool("bash", { command: "git push origin main" })], { page: { "cmd:bash:git-push": "allow" } })), "ran+checked");
+    assert.ok(pushed(), "pushed");
+    git("commit", "-q", "--allow-empty", "-m", "two", "--no-gpg-sign");
+    assert.equal(outcome(await c.turn("default", [callTool("bash", { command: "git push origin main" })], { page: { "cmd:bash:git-push": "allow", guardAll: "off" } })), "ran");
+    git("commit", "-q", "--allow-empty", "-m", "three", "--no-gpg-sign");
+    assert.equal(outcome(await c.turn("auto", [callTool("bash", { command: "git push origin main" })], { page: { "auto:cmd:bash:git-push": "allow" } })), "ran+checked");
+    assert.equal(pushed().split(/\s/)[0], git("rev-parse", "HEAD").stdout.trim(), "Auto's push reached the remote");
+    // The checker still stops one in Auto.
+    c.box.verdict = '{"decision":"block","reason":"the owner said not to push"}';
+    git("commit", "-q", "--allow-empty", "-m", "four", "--no-gpg-sign");
+    assert.equal(outcome(await c.turn("auto", [callTool("bash", { command: "git push origin main" })], { page: { "auto:cmd:bash:git-push": "allow" } })), "refused+checked");
+    c.box.verdict = '{"decision":"allow"}';
+    // Never: refused, in both lists.
+    assert.equal(outcome(await c.turn("default", [callTool("bash", { command: "git push origin main" })], { page: { "cmd:bash:git-push": "deny" } })), "refused");
     assert.equal(outcome(await c.turn("auto", [callTool("bash", { command: "git push origin main" })], { page: { "auto:cmd:bash:git-push": "deny" } })), "refused");
+    // A force push is its own row's, as before: Manual asks, Auto refuses, even with git push on Always allow.
+    assert.equal(outcome(await c.turn("default", [callTool("bash", { command: "git push --force origin main" })], { page: { "cmd:bash:git-push": "allow" } })), "ask");
+    assert.equal(outcome(await c.turn("auto", [callTool("bash", { command: "git push -f origin main" })], { page: { "auto:cmd:bash:git-push": "allow" } })), "refused");
+    // The card names where the push goes: a GitLab remote, as written in the repository's settings.
+    git("remote", "add", "gl", "https://gitlab.com/ana/shop.git");
+    const gl = await c.turn("default", [callTool("bash", { command: "git push gl main" })]);
+    assert.deepEqual(gl.cards, ["Pushing to gitlab.com asks first."]);
+    // The secret scan still runs before an Always allow push: its card, in place of none.
+    const key = "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8";
+    writeFileSync(join(c.proj, "cfg.js"), "const t = \"" + key + "\";\n");
+    git("add", "cfg.js"); git("commit", "-q", "-m", "cfg", "--no-gpg-sign");
+    const sec = await c.turn("default", [callTool("bash", { command: "git push origin main" })], { page: { "cmd:bash:git-push": "allow" } });
+    assert.equal(sec.cards.length, 1, JSON.stringify(sec.cards));
+    assert.match(sec.cards[0], /secret/i);
+    assert.notEqual(pushed().split(/\s/)[0], git("rev-parse", "HEAD").stdout.trim(), "answered no: the secret was not pushed");
   } finally { await c.done(); }
 });

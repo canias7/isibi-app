@@ -662,7 +662,7 @@ real: stand-ins on PATH, and every card answered No.
 | Just looking | `ls -la`, `cat a \| grep x`, `wc`, `gh pr list` | runs (locked) | runs (locked) | ran | – |
 | git status, log, diff | `git status`, `git log`, `git diff` | runs (locked) | runs (locked) | ran | – |
 | git commit, git add | `/usr/bin/git add .`, `GIT_AUTHOR_NAME=x git commit`, `bash -c "git add a.txt"`, `timeout 9 git commit` | checked then runs (no check with "Check every Always allow command" off) / card / refused | checked then runs / refused | ran | – |
-| git push | `env FOO=1 git push`, `timeout 5 git push`, `/usr/bin/git push`, `git push origin :old` | **always a card**, whatever the row says | **always a card** / refused | card ("Pushing to GitHub always asks first."), then pushed on Yes | owner's call (see below) |
+| git push | `env FOO=1 git push`, `timeout 5 git push`, `/usr/bin/git push`, `git push origin :old` | checked then pushed, no card (no check with the switch off) / card / refused | checked then pushed, no card / card (Ask, the default in both lists) / refused | card ("Pushing to GitHub always asks first."), then pushed on Yes | **fixed** (owner's "B", 2026-12-21): the row decides now; before, every push asked whatever it said. Its card names the remote's host ("Pushing to gitlab.com asks first.", "Pushing asks first." when unknown); push_branch follows the row too; force push and the secret scan unchanged |
 | npm, pnpm, yarn | `npm test`, `npx --no-install`, `pnpm test`, `nice npm test` | checked then runs (checked even with the switch off: a broad rule) / card / refused | checked then runs / refused | ran | – |
 | python, node | `python3 -c`, `/usr/bin/python3 -V`, `node -e` | the same as npm | the same as npm | ran | – |
 | mkdir, cp, mv | `mkdir -p "dir with space"`, `/bin/mkdir` | checked then runs / card / refused | checked then runs / refused | ran | – |
@@ -685,9 +685,9 @@ download row there too (they were "Any other command"). The Windows test button 
 next Windows change.
 
 **The owner's call:**
-1. **git push's Always allow does nothing in a local chat**: the rule of 2026-12-10 ("Coder never pushes on its own")
-   asks for every push, so the row's Always allow still shows a card. Keep the rule and grey the row's Always allow, or
-   let the row decide? Its card also says "Pushing to GitHub" for a push to any remote.
+1. ~~**git push's Always allow does nothing in a local chat**~~ Decided 2026-12-21 ("B"): the row decides. Always allow
+   pushes with no card (Manual and Auto, the checker looking where it looks at any Always allow command), Ask asks (the
+   default, now in the Auto list too), Never refuses; push_branch follows it; the card names the remote's host.
 2. **A form that sets a row aside, as in Claude Code**: `git -C . push`, `git -c x=y push -f` and `git --no-pager push`
    are "Any other command", as Claude Code's docs say of its own rules ("isn't a security boundary"). Coder already reads
    full paths and `bash -c` more strictly than Claude Code. Make `git -C`/`-c` count too?

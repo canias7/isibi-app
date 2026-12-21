@@ -221,19 +221,61 @@ export async function localGit(path, body, { cwd, env = process.env, run = null,
   return b ? { status: 200, body: b } : { status: 404, body: { error: "not found" } };
 }
 
-/** THE AI NEVER PUSHES ON ITS OWN (2026-12-10, the owner's plan D): in a local chat, a command of Coder's that pushes to a
- * remote (git push, with any options before "push") or opens a pull request (gh pr create) is asked about first in every
- * mode, Auto too, and no rule or earlier word skips it. The card's reason, or "". Any part of the command counts. */
-export function aiPushWhy(command) {
+/** A LOCAL CHAT'S PUSH ASKS FIRST (2026-12-10, the owner's plan D; since 2026-12-21, the owner's "B", only while the
+ * Permissions page's git push row is on Ask, its default): in a local chat, a command of Coder's that pushes to a remote
+ * (git push, with any options before "push") or opens a pull request (gh pr create) is asked about first in every mode, Auto
+ * too, and no other rule or earlier word skips it. The row's Always allow lets a plain push go (coder-agent.mjs pushRowOf);
+ * a force push and a pull request still ask. The card's reason, or "". Any part of the command counts. `host`: where the push
+ * goes (pushHostOf), named on the card; "" says only "Pushing". */
+const GIT_PUSH_RE = /(^|[^\w.\/-])git(\s+(-C\s+\S+|-c\s+\S+|--?[\w-]+(=\S+)?))*\s+push\b/;
+export function aiPushWhy(command, host = "") {
   const s = String(command || "");
   if (/(^|[^\w.-])gh\s+pr\s+create\b/.test(s)) return "Opening a pull request on GitHub always asks first.";
-  if (/(^|[^\w.\/-])git(\s+(-C\s+\S+|-c\s+\S+|--?[\w-]+(=\S+)?))*\s+push\b/.test(s)) return "Pushing to GitHub always asks first.";
+  if (GIT_PUSH_RE.test(s)) return pushWhy(host);
   return "";
+}
+/** The push card's line: "Pushing to gitlab.com asks first.", or "Pushing asks first." where the remote's host is unknown. */
+export const pushWhy = (host = "") => (String(host || "").trim() ? "Pushing to " + String(host).trim().slice(0, 120) + " asks first." : "Pushing asks first.");
+/** Whether a command's push is a plain git push the git push row decides: no pull request, no force (`+ref`, -f …) in any part. */
+export function plainGitPush(command) {
+  const s = String(command || "");
+  if (/(^|[^\w.-])gh\s+pr\s+create\b/.test(s) || !GIT_PUSH_RE.test(s)) return false;
+  for (const part of s.split(/&&|\|\||;|\||\n/)) {
+    const m = /(^|[^\w.\/-])git(\s+(-C\s+\S+|-c\s+\S+|--?[\w-]+(=\S+)?))*\s+push\b(.*)$/.exec(part);
+    if (!m) continue;
+    const words = (m[5] || "").trim().split(/\s+/).filter(Boolean);
+    if (words.some((w) => /^(--force|--force-with-lease(=.*)?|--force-if-includes|--mirror)$/.test(w) || (/^-[a-zA-Z]+$/.test(w) && w.includes("f")) || /^\+/.test(w))) return false;
+  }
+  return true;
+}
+/** The host a command's git push goes to: its remote's URL (written in the command, or the named remote's, else origin's or
+ * the only remote's) read in `cwd`; "" when unknown. "github.com", "gitlab.com", "git.example.com". */
+export function pushHostOf(command, cwd, env = process.env) {
+  const m = /(^|[^\w.\/-])git(\s+(-C\s+\S+|-c\s+\S+|--?[\w-]+(=\S+)?))*\s+push\b([^\n;&|]*)/.exec(String(command || ""));
+  if (!m) return "";
+  const target = (m[5] || "").trim().split(/\s+/).filter((w) => w && !w.startsWith("-"))[0] || "";
+  const git = (args) => { try { return execFileSync("git", args, { cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0" }, timeout: 5000, stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).toString().trim(); } catch { return ""; } };
+  let url = target && /[:/]/.test(target) ? target : "";
+  if (!url && cwd) {
+    let name = target;
+    if (!name) { const all = git(["remote"]).split(/\s+/).filter(Boolean); name = all.includes("origin") ? "origin" : all.length === 1 ? all[0] : ""; }
+    // (As written in the repository's settings, before any insteadOf: the host the person knows the remote by.)
+    if (name) url = git(["config", "--get", "remote." + name + ".pushurl"]) || git(["config", "--get", "remote." + name + ".url"]);
+  }
+  return hostOfUrl(url);
+}
+/** A remote URL's host: https://h/…, ssh://user@h:22/…, user@h:path; "" for a local path. */
+export function hostOfUrl(url) {
+  const u = String(url || "").trim();
+  let m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?(\[[^\]]+\]|[^/:]+)/i.exec(u);
+  if (m) return /^file$/i.test(u.split(":")[0]) ? "" : m[1].toLowerCase();
+  m = /^(?:[^@/\s]+@)?([a-z0-9.-]+\.[a-z]{2,}|[a-z0-9-]+):(?!\/)/i.exec(u);
+  return m && !/^[a-z]$/i.test(m[1]) ? m[1].toLowerCase() : "";
 }
 
 // A LOCAL GITHUB CHAT'S OWN BRANCH, PUSH AND PULL REQUEST (2026-12-10, the cloud's GitHub tools brought back for local chats):
 // a chat whose folder is a clone with a github.com origin works on a branch of its own, coder/<chat>, from its first change, and
-// never commits to GitHub's default branch. Coder's push_branch pushes that branch (always asked first: coder-agent.mjs
+// never commits to GitHub's default branch. Coder's push_branch pushes that branch (asked first while the git push row is on Ask: coder-agent.mjs
 // pushGate), and pull_request opens a draft pull request through Coder's server, which holds the person's GitHub sign-in.
 // The default branch counts as protected: nothing is ever pushed to it from here, and nothing is merged.
 /** The chat's own branch: coder/<the chat's id, short>. */
