@@ -18,7 +18,7 @@ import tls from "node:tls";
 import zlib from "node:zlib";
 import { isIP } from "node:net";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { docSitePath, domainRuleMatches } from "./coder-webfetch-sites.mjs";
 import { siteCategory } from "./coder-browser-safety.mjs";
@@ -1151,7 +1151,8 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
         const binary = binaryType(contentType);
         if (binary) {
           const ext = EXTENSIONS[String(contentType).split(";")[0].trim().toLowerCase()] || "bin";
-          const file = join(scratch, "webfetch-" + now() + "-" + Math.random().toString(36).slice(2, 8) + "." + ext);
+          // (Whole, with its drive: on Windows "\\tmp\\…" is on the project's drive, and the PDF reader runs elsewhere.)
+          const file = resolve(scratch, "webfetch-" + now() + "-" + Math.random().toString(36).slice(2, 8) + "." + ext);
           try { await mkdir(scratch, { recursive: true, mode: 0o700 }); await writeFile(file, body, { flag: "wx", mode: 0o600 }); persistedPath = file; persistedSize = body.length; } catch { /* not saved */ }
           if (persistedPath) await markDownloaded(persistedPath, { platform, ...(mark ? { mark } : {}), now });
         }
@@ -1195,7 +1196,7 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
  */
 export const PDF_TEXT_PAGES_MAX = 2000;
 export async function pdfText(file, { pages = pdfPages, timeoutMs = 60_000 } = {}) {
-  const r = await pages({ file, first: 0, last: 0, asked: true, free: PDF_TEXT_PAGES_MAX, max: PDF_TEXT_PAGES_MAX, dir: "", timeoutMs });
+  const r = await pages({ file: resolve(String(file)), first: 0, last: 0, asked: true, free: PDF_TEXT_PAGES_MAX, max: PDF_TEXT_PAGES_MAX, dir: "", timeoutMs });
   if (!r || !r.ok) return { ok: false, why: String((r && r.why) || "error"), detail: String((r && r.detail) || "").replace(/\s+/g, " ").trim().slice(0, 160) };
   if (!Array.isArray(r.pages)) return { ok: false, why: "pages", total: r.total };
   const parts = r.pages.filter((p) => p && String(p.text || "").trim());
