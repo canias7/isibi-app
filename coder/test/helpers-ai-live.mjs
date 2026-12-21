@@ -37,6 +37,7 @@ const ONLY = String(process.env.HELPERSAI_ONLY || "all").split(/[\s,]+/).filter(
 const MAX_USD = Number(process.env.HELPERSAI_MAX_USD || 1.5);
 const OUT = process.env.HELPERSAI_OUT || join(tmpdir(), "helpers-ai");
 const QUIET = process.env.HELPERSAI_QUIET === "1";
+process.env.CODER_WT_DEBUG = "1"; // TEMP-WTDEBUG
 mkdirSync(OUT, { recursive: true });
 const LOG = join(OUT, "helpers-ai-" + SET + ".log");
 const log = (...a) => { const s = a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" "); if (!QUIET) console.log(s); appendFileSync(LOG, s + "\n"); };
@@ -175,6 +176,8 @@ function computer() {
   mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj, { recursive: true });
   return { top, home, proj, p: (...x) => join(proj, ...x) };
 }
+/** A path Git Bash printed (/d/a/x) as Windows reads it (D:/a/x); any other path as it is. */
+const winPath = (p) => (WIN && /^\/[a-z]\//i.test(String(p || "")) ? String(p)[1].toUpperCase() + ":" + String(p).slice(2) : String(p || ""));
 const put = (file, text) => { mkdirSync(join(file, ".."), { recursive: true }); writeFileSync(file, text); };
 /** The project's settings file's env (Claude Code: "env" in settings.json; Coder reads .coder/settings.json, and .claude/'s). */
 const settingsEnv = (c, env) => { for (const d of [".coder", ".claude"]) put(c.p(d, "settings.json"), JSON.stringify({ env })); };
@@ -339,7 +342,9 @@ const SCEN = [
         ["a change: the result names its worktree path and branch", () => [/worktree/i.test(t1) && /branch/i.test(t1), outOf(a).slice(-300)]],
         ["a change: the chat's folder untouched", () => [!existsSync(c.p("wt.txt")), existsSync(c.p("wt.txt")) ? "wt.txt in the chat's folder" : "absent"]],
         ["a change: the worktree kept (git worktree list)", () => [wtl.trim().split("\n").length >= 2, wtl.slice(0, 300)]],
-        ["no change: no worktree left for it", () => { const p2 = pwd2.trim().split("\n")[0]; return [!!p2 && p2 !== c.proj && !existsSync(p2), "pwd " + p2 + " exists " + (p2 ? existsSync(p2) : "?") + " · " + outOf(b).slice(-160)]; }],
+        // (On Windows Git Bash's pwd says /d/a/…: read as D:/a/… to look for it. What git says of a worktree left behind is in
+        // the detail: HL10.)
+        ["no change: no worktree left for it", () => { const p2 = winPath(pwd2.trim().split("\n")[0]); const left = !!p2 && existsSync(p2); return [!!p2 && p2 !== c.proj && !left, "pwd " + p2 + " exists " + (p2 ? left : "?") + (left ? " · its git status: " + JSON.stringify(git(p2, "status", "--porcelain", "--ignored", "-uall").stdout.slice(0, 400)) + " · worktrees: " + JSON.stringify(git(c.proj, "worktree", "list", "--porcelain").stdout.slice(0, 600)) : "") + " · " + outOf(b).slice(-160)]; }],
       ];
     },
   },

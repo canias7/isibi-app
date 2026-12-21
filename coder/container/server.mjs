@@ -1709,7 +1709,11 @@ export function readMonitor(j, { flood = MONITOR_FLOOD, now = Date.now() } = {})
       j.suppressed = (j.suppressed || 0) + 1;
       j.lastSuppressed = now;
       if (j.floodAt === undefined) j.floodAt = now;
-      if (now - j.floodAt > MONITOR_FLOOD_MS && !j.end && !j.stopping) { j.floodNote = monitorFlooded(j.suppressed, Math.round((now - j.floodAt) / 1000)); stopJob(j, "flood"); }
+      // (HL6, 2026-12-21: ended at once, not when its processes are gone. A stopping job leaves the background list, so in the
+      // second or two before it was found gone, a chat with nothing else running showed nothing running and nothing to tell,
+      // and the page stopped waiting: the stop reached Coder only with the owner's next message. Now it is news at once and
+      // wakes the chat, as a deadline does; stopJob still ends its processes.)
+      if (now - j.floodAt > MONITOR_FLOOD_MS && !j.end && !j.stopping) { j.floodNote = monitorFlooded(j.suppressed, Math.round((now - j.floodAt) / 1000)); stopJob(j, "flood"); if (JOBS.get(j.pid) === j) jobEnded(j.pid, null); else if (!j.end) j.end = { code: null, why: "flood", at: now }; }
     }
   }
   if (j.pending.length > MONITOR_PENDING) j.pending.splice(0, j.pending.length - MONITOR_PENDING);
