@@ -280,10 +280,13 @@
   const cardAns = (e) => (e && e.pid ? S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) || (cardLeft(e) ? { type: 'permanswer', pid: e.pid, choice: 'stop' } : null) : null);
   // THE QUESTION CARD'S BOXES (owner, 2026-12-11, mockup 41bq): Other's box and the "Add notes" box under the picked option,
   // each with its count; the notes box sits under the first picked option that is not Other.
-  const ASK_BOX_MAX = 2000;
-  const askCnt = (v) => String((v || '').length) + '/' + ASK_BOX_MAX;
+  // (Their sizes, 2026-12-21, O-AY3: Other takes 32,768 characters and the notes 8,192, as the runner and the reference app's
+  // host limits; they were 2,000 each.)
+  const ASK_BOX_MAX = 32768;
+  const ASK_NOTES_MAX = 8192;
+  const askCnt = (v, max = ASK_BOX_MAX) => String((v || '').length) + '/' + max;
   const askNoteAt = (picked) => (picked || []).find((x) => x !== '__other') || null;
-  const askNoteHTML = (q, a, sent) => '<span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" maxlength="' + ASK_BOX_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.notes || '') + '</textarea><span class="cd-ask-cnt">' + askCnt(a.notes) + '</span></span>';
+  const askNoteHTML = (q, a, sent) => '<span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" maxlength="' + ASK_NOTES_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.notes || '') + '</textarea><span class="cd-ask-cnt">' + askCnt(a.notes, ASK_NOTES_MAX) + '</span></span>';
   const ASK_NEEDS = '<span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span>';
   const askWaitHTML = () => '<div class="cd-ask-wait">' + ASK_NEEDS + '</div>';
   // (pickV 2: a pick made on this page counts as chosen; one saved before Low became the default does not. The owner,
@@ -6183,7 +6186,7 @@
         const viewable = /^(pdf|png|jpe?g|gif|webp)$/i.test(ext);
         // (Coder's SendUserFile, batch 8: "attach" is a download card only; in a Coder chat a picture only, as data: addresses.)
         const preview = viewable && e.display !== 'attach' && (GLOOPY || !/^pdf$/i.test(ext));
-        out.push('<div class="cd-filecard"><span class="cd-filecard-icon">' + ICON.doc + (ext ? '<b>' + esc(ext.toUpperCase()) + '</b>' : '') + '</span><span class="cd-filecard-t"><b>' + esc(e.name || 'File') + '</b><small>' + esc(sizeWords(Number(e.size) || 0)) + (e.caption ? ' · ' + esc(String(e.caption).slice(0, 300)) : '') + '</small></span>' + (preview ? '<button type="button" class="cd-card-no cd-filecard-view" data-file-view="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Preview</button>' : '') + '<button type="button" class="cd-card-yes cd-filecard-get" data-file-get="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Download</button></div>' + fileInline(e, preview, ext));
+        out.push('<div class="cd-filecard"><span class="cd-filecard-icon">' + ICON.doc + (ext ? '<b>' + esc(ext.toUpperCase()) + '</b>' : '') + '</span><span class="cd-filecard-t"><b>' + esc(e.name || 'File') + '</b><small>' + esc(sizeWords(Number(e.size) || 0)) + (e.caption ? ' · ' + esc(String(e.caption).slice(0, 1000)) : '') + '</small></span>' + (preview ? '<button type="button" class="cd-card-no cd-filecard-view" data-file-view="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Preview</button>' : '') + '<button type="button" class="cd-card-yes cd-filecard-get" data-file-get="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Download</button></div>' + fileInline(e, preview, ext));
       }
       else if (e.type === 'sent_files') {
         // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17): under the steps line, floating, no card.
@@ -6777,7 +6780,7 @@
       const size = (Number(f.pages) > 0 ? f.pages + (Number(f.pages) === 1 ? ' page' : ' pages') + ' · ' : '') + sizeWords(Number(f.size) || 0);
       return row(n, size, '<button type="button" class="cd-sentf-btn" data-sent-open="' + esc(f.path) + '">Open</button><button type="button" class="cd-sentf-btn" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button>');
     };
-    return '<div class="cd-sentf">' + (e.caption ? '<p class="cd-sentf-cap">' + esc(String(e.caption).slice(0, 300)) + '</p>' : '') + files.map(one).join('') + (!here ? '<p class="cd-sentf-away">Open it on your computer</p>' : '') + '</div>';
+    return '<div class="cd-sentf">' + (e.caption ? '<p class="cd-sentf-cap">' + esc(String(e.caption).slice(0, 1000)) + '</p>' : '') + files.map(one).join('') + (!here ? '<p class="cd-sentf-away">Open it on your computer</p>' : '') + '</div>';
   }
   function sentLightboxHTML() {
     const v = S.sentView;
@@ -17370,7 +17373,7 @@
     const askSend = () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'answers'); return; } const t = askReply(S.ask); if (!t) return; S.ask = null; send(t); };
     const askCount = () => { const c = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-count'); if (c && S.ask) c.textContent = askCountText(S.ask); };
     // (The boxes grow with their words, as the No field's does (tellFit), with the count top-right, red at the limit.)
-    const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); if (c) { c.textContent = askCnt(el.value); c.classList.toggle('is-full', el.value.length >= ASK_BOX_MAX); } };
+    const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); const max = el.classList.contains('cd-ask-note') ? ASK_NOTES_MAX : ASK_BOX_MAX; if (c) { c.textContent = askCnt(el.value, max); c.classList.toggle('is-full', el.value.length >= max); } };
     root.querySelectorAll('.cd-ask.is-live .cd-ask-in, .cd-ask.is-live .cd-ask-note').forEach(askBoxCount);
     const askOf = (el) => { const one = el.closest('.cd-ask-one'); return S.ask && one ? S.ask.answers[Number(one.dataset.q)] : null; };
     on('.cd-ask.is-live input[type="radio"], .cd-ask.is-live input[type="checkbox"]', 'change', (e) => {

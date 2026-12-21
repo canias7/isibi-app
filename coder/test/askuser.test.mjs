@@ -378,7 +378,7 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   assert.match(h, /<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input<\/span><span class="cd-ask-hint"> · answer above to continue<\/span><\/div>$/);
   assert.deepEqual(S0.ask.answers.map((x) => x.picked), [[], []], "nothing starts chosen (owner, 2026-12-07)");
   assert.doesNotMatch(h, / checked/, "no option is checked when the card opens");
-  assert.match(h, /maxlength="2000"/, "the Other box takes 2,000 characters, as its count shows (2026-12-11)");
+  assert.match(h, /maxlength="32768"/, "the Other box takes 32,768 characters, as its count shows (2026-12-21, O-AY3)");
   assert.doesNotMatch(h, /maxlength="500"/);
   h = html({ ...S0, permSent: { p1abcdef: "answers" } });
   assert.match(h, /data-ask-skip="0" disabled>Skip<\/button>/);
@@ -482,10 +482,10 @@ test("AQ12 Claude Code's limits on the card: no length cap on a question, a head
   assert.deepEqual([Q.ANSWER_MAX, Q.NOTES_MAX, Q.CARD_FRAME_MAX], [32768, 8192, 48000]);
   // Gloopy's own card keeps its caps, as before.
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  // (Since 2026-12-11 the page's boxes take 2,000 each, as their N/2000 count shows; the machine still takes as much as above.)
+  // (Since 2026-12-21, O-AY3, the page's boxes take as much as the machine: Other 32,768, notes 8,192, as their counts show.)
   assert.match(ui, /class="cd-ask-in" rows="1" placeholder="Type your own answer" maxlength="' \+ ASK_BOX_MAX \+ '"/);
-  assert.match(ui, /class="cd-ask-note" rows="1" placeholder="' \+ \(q\.previews \? 'Add notes on this design' : 'Add notes'\) \+ '" maxlength="' \+ ASK_BOX_MAX \+ '"/);
-  assert.match(ui, /const ASK_BOX_MAX = 2000;/);
+  assert.match(ui, /class="cd-ask-note" rows="1" placeholder="' \+ \(q\.previews \? 'Add notes on this design' : 'Add notes'\) \+ '" maxlength="' \+ ASK_NOTES_MAX \+ '"/);
+  assert.match(ui, /const ASK_BOX_MAX = 32768;\n  const ASK_NOTES_MAX = 8192;/);
 });
 
 test("AQ13 the page's previews and notes field, as Claude Code's dialog has them: the chosen option's preview in a monospace box (\"No preview available\" for one with none, none for Other), \"Notes:\" with \"Add notes on this design\", the notes sent with the picks and shown once answered", async () => {
@@ -503,7 +503,7 @@ test("AQ13 the page's previews and notes field, as Claude Code's dialog has them
   assert.doesNotMatch(h, /cd-ask-note"|Notes:/);
   S0.ask.answers[0].picked = ["0"]; h = html(S0);
   assert.match(h, /<pre class="cd-ask-pv">&lt;b&gt;1,284&lt;\/b&gt;<\/pre>/, "the first option, once chosen, shows its preview (escaped)");
-  assert.match(h, /<b>Compact<\/b><span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="Add notes on this design" maxlength="2000" autocomplete="off"><\/textarea><span class="cd-ask-cnt">0\/2000<\/span><\/span>/, "the notes box under the picked option (2026-12-11)");
+  assert.match(h, /<b>Compact<\/b><span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="Add notes on this design" maxlength="8192" autocomplete="off"><\/textarea><span class="cd-ask-cnt">0\/8192<\/span><\/span>/, "the notes box under the picked option (2026-12-11)");
   assert.equal(askPreviewHTML(helpers.askQuestions(card)[0], ["1"]), '<pre class="cd-ask-pv"><span class="cd-ask-pv-none">No preview available</span></pre>');
   assert.equal(askPreviewHTML(helpers.askQuestions(card)[0], ["__other"]), '<pre class="cd-ask-pv" hidden></pre>');
   S0.ask.answers[0].notes = "  bigger  ";

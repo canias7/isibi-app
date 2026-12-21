@@ -19,7 +19,7 @@ const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"
 test("QC1 source: no link, no Notes field, boxes with counts, the card's look", () => {
   assert.doesNotMatch(ui, /Type my own answer<\/button>/);
   assert.doesNotMatch(ui, /<span>Notes:<\/span>/);
-  assert.match(ui, /const ASK_BOX_MAX = 2000;/);
+  assert.match(ui, /const ASK_BOX_MAX = 32768;/);
   assert.match(ui, /placeholder="Type your own answer"[^\n]*<span class="cd-ask-cnt">' \+ askCnt\(a\.other\)/);
   assert.match(ui, /class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note"/);
   // (Floating since 2026-12-16, floatcards-1216: no box round the card, no lines between its choices; the whole chat's width,
@@ -83,7 +83,7 @@ test("QC2 in the browser: Add notes only under the picked option, it moves, grow
     assert.equal(await card.locator("[data-ask-own]").count(), 0);
     assert.equal(await card.locator(".cd-ask-note").count(), 0, "no notes box before a pick");
     assert.equal(await card.locator(".cd-ask-notes").count(), 0);
-    assert.equal(await card.locator(".cd-ask-other .cd-ask-cnt").innerText(), "0/2000");
+    assert.equal(await card.locator(".cd-ask-other .cd-ask-cnt").innerText(), "0/32768");
     if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.setViewportSize({ width: 1100, height: 1500 }); await card.screenshot({ path: path.join(SHOTS, "qcard-unpicked.png") }); }
     await card.locator('input[value="2"]').check();
     assert.equal(await card.locator(".cd-ask-note").count(), 1);
@@ -96,7 +96,7 @@ test("QC2 in the browser: Add notes only under the picked option, it moves, grow
     await note.fill("Use this one, but make the sage a bit darker on the buttons so they stand out more, keep the linen background very light, and put the charcoal type on the menu prices too.");
     assert.ok((await note.evaluate((x) => x.offsetHeight)) > h0, "the box grows with its words");
     assert.equal(await note.evaluate((x) => x.scrollHeight <= x.clientHeight + 2), true, "no scroll inside");
-    assert.match(await card.locator(".cd-ask-nbox .cd-ask-cnt").innerText(), /^\d+\/2000$/);
+    assert.match(await card.locator(".cd-ask-nbox .cd-ask-cnt").innerText(), /^\d+\/8192$/);
     if (SHOTS) await card.screenshot({ path: path.join(SHOTS, "qcard-picked.png") });
     await card.locator(".cd-ask-go").click();
     for (let t = 0; t < 50 && !st.answers.length; t++) await new Promise((r) => setTimeout(r, 100));

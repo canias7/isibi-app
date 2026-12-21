@@ -10967,7 +10967,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // and Show in Finder, through the desktop app, which opens only the paths this chat sent (deps.sentFiles tells it).
         const args = c.args || {};
         const list = (Array.isArray(args.files) ? args.files.filter((x) => typeof x === "string" && x.trim()) : typeof args.files === "string" && args.files.trim() ? [args.files] : []).map((x) => x.trim());
-        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 300);
+        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 1000);
         const display = args.display === "render" || args.display === "attach" ? args.display : "";
         emit({ type: "bash", id: c.id, tool: "send_file", verb: "Send", command: plain(list.join(", ")).slice(0, 200) });
         if (!list.length) { const m = "error: files must name at least one file"; emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
@@ -11041,7 +11041,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // caption, and Download (Preview for a picture unless display is "attach"). "proactive" also notifies them.
         const args = c.args || {};
         const list = Array.isArray(args.files) ? args.files.filter((x) => typeof x === "string" && x.trim()) : typeof args.files === "string" && args.files.trim() ? [args.files] : [];
-        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 300);
+        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 1000);
         const display = args.display === "render" || args.display === "attach" ? args.display : "";
         emit({ type: "bash", id: c.id, tool: "files", verb: "Sent you " + (list.length === 1 ? "a file" : list.length + " files"), command: plain(list.join(", ")).slice(0, 200) });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
