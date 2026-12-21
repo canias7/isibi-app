@@ -28,7 +28,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Approving a plan by voice** (your call on O-PM1, option C): you can say the mode ("approve it in Auto"); if you don't,
   the chat goes back to the mode it was in before planning, not the mode picked for new chats. A chat that isn't open now
   lands straight in that mode, so in Manual the next change is asked first.
-- **Checked:** Linux (`npm test`), and the free scripted suites on a real Mac and Windows: RUNLIST. Details and run numbers in
+- **Checked:** Linux (`npm test`), and the free scripted suites on a real Mac and Windows: Mac 83 of 83 and Windows 82 of 83 for Asking you (runs 50908300528, 50908413391), Mac 85 of 85 and Windows 75 of 85 for Plans (runs 50910631924, 50910647683); every check left failing on Windows is AY3 or PW1. Details and run numbers in
   `docs/tool-by-tool.md` (sections 9 and 10). The Windows-only issues AY3 and PW1 are being fixed separately.
 
 ## 2026-12-21: The scheduling tools tested at every setting and limit (the tool-by-tool program: every parameter and limit)

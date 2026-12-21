@@ -1261,14 +1261,14 @@ and hands send_user_file's paths to the desktop app's own `sent-files.js` to che
 
 **Findings:**
 
-- **AY1 — fixed 2026-12-21 (FIXRUNS).** notify now has Claude Code's PushNotification schema as its input check
+- **AY1 — fixed 2026-12-21 (askyou-dry: Mac run 50908300528, 83 of 83; Windows run 50908413391, 82 of 83, the one left AY3).** notify now has Claude Code's PushNotification schema as its input check
   (`coder-inputs.mjs` `checkNotifyInput`: `message` a string, `status` only `proactive` and optional, no other key), refused
   before any hook in Claude Code's InputValidationError words; an empty message is still "write the message". Was:
 - **AY1 notify takes inputs Claude Code's schema refuses:** a `status` other than `proactive`, an unknown parameter (`title`),
   and a non-string `message` (`42`, sent as "42") are all sent. Claude Code refuses each with InputValidationError. Repro: the
   scenario `notify` (scripted). Cause: notify has no input check in `coder-inputs.mjs` (only ask_user, grep, glob and a few
   others do). Live, Grok never sends such values.
-- **AY2 — fixed 2026-12-21 (FIXRUNS).** send_user_file now has Claude Code's SendUserFile schema as its input check
+- **AY2 — fixed 2026-12-21 (askyou-dry: Mac run 50908300528, 83 of 83; Windows run 50908413391, 82 of 83, the one left AY3).** send_user_file now has Claude Code's SendUserFile schema as its input check
   (`checkSendUserFileInput`: `files` a list of strings, `caption` optional, `status` normal/proactive and required, `display`
   render/attach and optional, no other key); an empty list is still "files must name at least one file". Was:
 - **AY2 send_user_file takes inputs Claude Code's schema refuses:** `files` as one string (not a list), no `status` (required),
@@ -1383,7 +1383,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
 
 **Findings (not changed; for the owner):**
 
-- **PM1 — fixed 2026-12-21 (FIXRUNS).** exit_plan_mode is refused before any hook or card while the plan file is not
+- **PM1 — fixed 2026-12-21 (plan-dry: Mac run 50910631924, 85 of 85; Windows run 50910647683, 75 of 85, the 10 left all PW1).** exit_plan_mode is refused before any hook or card while the plan file is not
   written or holds only blanks, in Claude Code 2.1.352's words ("No plan file found at <path>. Please write your plan to this
   file before calling ExitPlanMode.", with Coder's tool name): `coder-plan.mjs` `planFileMissing`, checked in `checkPlanInput`.
   Was:
@@ -1392,7 +1392,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
   plan mode and starts work with no plan. Claude Code 2.1.352 fixed exactly this ("asking you to approve a blank plan when
   Claude hadn't saved the plan to its file"). Repro: scenario `pm-manual`, all three machines and live on Windows. Cause:
   coder-agent.mjs keeps 2.0.68's "simplified yes/no dialog when exiting with empty or missing plan".
-- **PM2 — fixed 2026-12-21 (FIXRUNS).** `planModeNote` and `planModeSparse` respect `exitOffered` with a plan file too
+- **PM2 — fixed 2026-12-21 (plan-dry: Mac run 50910631924, 85 of 85; Windows run 50910647683, 75 of 85, the 10 left all PW1).** `planModeNote` and `planModeSparse` respect `exitOffered` with a plan file too
   (Phase 5 "Hand Over To The Owner"); `planKind` has a fourth kind, `file-reply`, so a change to it brings the whole note
   back. Was:
 - **PM2 With exit_plan_mode denied, plan mode's note still says to call it.** A deny rule (`ExitPlanMode`) leaves the tool
