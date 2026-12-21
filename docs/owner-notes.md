@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: the five web_search and web_fetch problems fixed
+
+- **web_fetch, capitals:** a page whose type is written in capitals (`TEXT/HTML`) is now turned into text like any other web
+  page, as in Claude Code.
+- **web_fetch, http switched to https:** when an `http://` address is switched to https and the site refuses, the error now
+  says the switch was made, names both addresses, and suggests reaching a plain-http site with curl.
+- **web_fetch, a silent site:** the error now reads in full "No data for 30s. The site or this network isn't answering.", as
+  in Claude Code.
+- **web_search, site lists:** a site written as a full address (`https://docs.python.org/3/`) or as `*.python.org` is now
+  sent to Grok's search as the plain site name, so the search no longer fails with "invalid domains". A site listed twice
+  is sent once.
+- **Checked:** new unit tests, and the whole free scripted web test now passes every check on Linux (it listed the five
+  problems as known failures before). Real Mac and Windows (free "web-dry" suite): RUNS_PLACEHOLDER. No paid run.
+  Details: `docs/tool-by-tool.md`, section 8, "The fixes".
+
 ## 2026-12-21: web_search and web_fetch tested at every setting and limit (you asked to test the Web tools at their full limit and parameters)
 
 - **How:** Coder's real runner in temp folders. The web was played by the test itself: a local stand-in site and gate that

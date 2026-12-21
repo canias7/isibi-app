@@ -120,6 +120,15 @@ export function blockedFetchHost(hostIn, allowDomains = []) {
 export const BLOCKED_SITE = (host) => host + " is on the blocked-site list, so it was not fetched. The person can allow it with a WebFetch(domain:" + host + ") rule.";
 /** A tunnel the gate refused for any reason but a block (Claude Code 2.1.325's ProxyConnectRefusedError, word for word). */
 export const PROXY_REFUSED = "proxy refused the connection";
+/**
+ * AN http:// ADDRESS SWITCHED TO HTTPS THAT THE SITE REFUSED (2026-12-21, finding WF2; Claude Code 2.1.353: "Fixed WebFetch not
+ * saying that it had switched an `http://` address to HTTPS when the site refused the connection"): the error says so, after
+ * its own words. Only for the first request (not a redirect) and only when the connection itself was refused or broken.
+ */
+export const HTTPS_SWITCHED = (asked, upgraded) => " WebFetch switched " + asked + " to HTTPS (" + upgraded + ") before fetching, and the site refused the HTTPS connection. The site may serve only plain HTTP, which WebFetch does not fetch; use bash with curl to reach it.";
+const REFUSED_CODES = new Set(["ECONNREFUSED", "ECONNRESET", "EPIPE", "ERR_PROXY_TUNNEL", "EPROTO", "ERR_SSL_WRONG_VERSION_NUMBER", "ERR_SSL_PROTOCOL_ERROR", "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION", "ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE", "ERR_TLS_CERT_ALTNAME_INVALID", "DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "CERT_HAS_EXPIRED"]);
+/** Whether a request's error is the connection refused or broken (the cases HTTPS_SWITCHED is added to). */
+export const connectionRefused = (e) => !!e && (REFUSED_CODES.has(String(e.code || "")) || /^ERR_SSL_/.test(String(e.code || "")) || String(e.message || "") === PROXY_REFUSED || String(e.message || "") === "socket hang up");
 // (Claude Code's "The small, fast model that reads the content gave no answer. Trying again may work.": Coder's reader is
 // the chat's own model at the chat's effort, so its kind is left out.)
 export const NO_ANSWER = "The model that reads the content gave no answer. Trying again may work.";
@@ -226,8 +235,8 @@ export function webFetchSettings(vars, nameOf = (n) => n) {
 }
 /** A fetch with no data for this long fails (batch 8 WF1; the reference app's default, 30 s). */
 export const WEBFETCH_SILENCE_MS = 30_000;
-/** Its words: "No data for 30s". */
-export const NO_DATA = (ms) => "No data for " + Math.round(ms / 1000) + "s";
+/** Its words, whole (2026-12-21, finding WF3; Claude Code's errors page): "No data for 30s. The site or this network isn't answering." */
+export const NO_DATA = (ms) => "No data for " + Math.round(ms / 1000) + "s. The site or this network isn't answering.";
 
 // ── CLAUDE CODE'S PRE-APPROVED DOCUMENTATION SITES AND ITS RULES' DOMAINS ─────
 // (coder-webfetch-sites.mjs: Coder's Worker loads them with the permission rules, and it has no Node modules.)
@@ -937,6 +946,10 @@ export function htmlToMarkdown(html) {
 
 // ── THE FETCH (run in the tools script) ──────────────────────────────────────
 /** Claude Code's binary kinds: any but text/*, JSON, XML, JavaScript and form data. */
+/** A content type that is HTML, whatever its capitals ("TEXT/HTML; charset=UTF-8"); finding WF1, Claude Code 2.1.334. */
+export const isHtmlType = (contentType) => String(contentType || "").toLowerCase().includes("text/html");
+/** A content type that is Markdown, whatever its capitals. */
+export const isMarkdownType = (contentType) => String(contentType || "").toLowerCase().includes("text/markdown");
 export function binaryType(contentType) {
   if (!contentType) return false;
   const n = String(contentType).split(";")[0].trim().toLowerCase();
@@ -1122,6 +1135,8 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
       catch (e) {
         if (ac.signal.aborted) throw requestError(DEADLINE_HIT(dl), "EDEADLINE");
         if (e && e.code === "ENOTFOUND") throw requestError(NOT_RESOLVED(String(e.message || "getaddrinfo ENOTFOUND " + host), new URL(current).hostname), "ENOTFOUND");
+        // (An http:// address switched to https whose site refused it: said so, finding WF2.)
+        if (hops === 0 && current !== asked && /^http:/i.test(asked) && connectionRefused(e)) throw requestError(String((e && e.message) || e).replace(/\.?$/, ".") + HTTPS_SWITCHED(asked, current), e.code);
         throw e;
       }
       const status = res.status, h = res.headers || {};
@@ -1140,8 +1155,10 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
           if (persistedPath) await markDownloaded(persistedPath, { platform, ...(mark ? { mark } : {}), now });
         }
         const raw = body.toString("utf-8");
-        let text = contentType.includes("text/html") ? htmlToMarkdown(raw) : raw;
-        const cacheBytes = contentType.includes("text/html") ? Buffer.byteLength(text) : body.length;
+        // (A content type in capitals, "TEXT/HTML", is HTML too: finding WF1, Claude Code 2.1.334.)
+        const html = isHtmlType(contentType);
+        let text = html ? htmlToMarkdown(raw) : raw;
+        const cacheBytes = html ? Buffer.byteLength(text) : body.length;
         // (Coder's tools script hands back at most WEBFETCH_CARRY_CHARS of it.)
         let cut = false;
         if (text.length > WEBFETCH_CARRY_CHARS) { text = text.slice(0, WEBFETCH_CARRY_CHARS) + CONTENT_TRUNCATED; cut = true; }

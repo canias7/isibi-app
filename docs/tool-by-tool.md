@@ -996,8 +996,9 @@ output: **$3.35** by xAI's own counts (Windows $1.65, Mac $1.70). The scripted r
 
 ## 8. web_search and web_fetch (Claude Code: WebSearch and WebFetch)
 
-The owner, 2026-12-21: test the Web tools "at their full limit and parameters". **This pass only tested.** Whatever differs
-from Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+The owner, 2026-12-21: test the Web tools "at their full limit and parameters". The first pass only tested; whatever differed
+from Claude Code is listed under "Findings". **All five findings were fixed the same day** (each marked "fixed" below, with the
+runs that check it).
 
 **Claude Code's docs** (read 2026-12-21, in full: the tools reference's "WebFetch tool behavior" and "WebSearch tool behavior"
 with the session search limit and the web-fetch subagent, the permissions page's WebFetch rules and "Allow or deny every
@@ -1053,7 +1054,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 1 | An HTML page | Markdown, script and style removed | `Fruit page / Fruit ===== / … FRUIT=banana`, no script or style text | pass |
 | 2 | A table with an empty cell | kept (2.1.323) | `\| 1 \|  \| 3 \|` | pass |
 | 3 | `http://` | upgraded to https | went out as https | pass |
-| 4 | Content type `TEXT/HTML` | converted (2.1.334) | **the raw HTML reaches the reader** (`<html><body><h1>Caps</h1>…`) | **WF1** |
+| 4 | Content type `TEXT/HTML` | converted (2.1.334) | was: the raw HTML reached the reader. Now: `Caps / ==== / PAGEID=caps` | **WF1 fixed** |
 | 5 | Request headers | `Claude-User…`; Accept prefers Markdown | `Coder-User (gofarther.dev; …)`; `text/markdown, text/html, */*` | pass (own name) |
 | 6 | A pre-approved docs site's Markdown under 100,000 characters | given as it is, no reader | given as it is | pass |
 | 7 | gzip; UTF-8 (`ünïcödé 文件 🚀`); JSON; an empty page | read | read | pass |
@@ -1063,7 +1064,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 11 | A loop; 11 in a row | `Too many redirects (exceeded 10)` | the same | pass |
 | 12 | A redirect to a blocked site; a blocked site | (Anthropic's safety check) | `pornhub.com is on the blocked-site list, so it was not fetched…` | pass (own list) |
 | 13 | 404; 429 with Retry-After 120; 500 | a normal result naming the status | `The server returned HTTP 429 Too Many Requests. Retry-After: 120 …`, body not read | pass |
-| 14 | http upgraded, the site refuses https | says it switched to HTTPS (2.1.353) | **`error: proxy refused the connection`**, nothing about the switch | **WF2** |
+| 14 | http upgraded, the site refuses https | says it switched to HTTPS (2.1.353) | was: `error: proxy refused the connection` only. Now: `proxy refused the connection. WebFetch switched http://… to HTTPS (https://…) before fetching, and the site refused the HTTPS connection. …` | **WF2 fixed** |
 | 15 | `localhost:8080`; a dotless host | refused, curl suggested | `WebFetch cannot fetch localhost or other hostnames without a dot. To reach a local server, use bash with curl instead.` | pass |
 | 16 | `127.0.0.1`; a name resolving to 127.0.0.1 (real, no gate) | (not refused) | `that address is on a private network` | pass (own refusal) |
 | 17 | `user:pw@` in the URL; a URL over 2,000 characters | `Invalid URL`, before any card | the same; no card in Manual | pass |
@@ -1079,7 +1080,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 27 | The reader gives no answer | an error (2.1.321) | `The model that reads the content gave no answer. Trying again may work.` | pass |
 | 28 | An answer over 50,000 characters | saved to a file | `Output too large (58.6KB). Full output saved to: …` | pass |
 | 29 | `CODER_WEBFETCH_DEADLINE_MS=3000`, a page that drips | the deadline | `Fetch did not complete within the 3s deadline` | pass |
-| 30 | `CODER_WEBFETCH_SILENCE_MS=1500`, a page that stalls | `No data for 2s. The site or this network isn't answering.` | **`No data for 2s`** (the second sentence missing) | **WF3** |
+| 30 | `CODER_WEBFETCH_SILENCE_MS=1500`, a page that stalls | `No data for 2s. The site or this network isn't answering.` | was: `No data for 2s` only. Now the same as Claude Code | **WF3 fixed** |
 | 31 | The same stalled page again at once | (2.1.300, cloud) | `… failed moments ago, so it was not fetched again` | pass |
 | 32 | `CODER_WEBFETCH_CACHE_TTL_MS=1000` | fetched again after it | fetched again | pass |
 | 33 | `CODER_DISABLE_WEB_FETCH=1` | tool off; WebSearch stays | `WebFetch is turned off by CODER_DISABLE_WEB_FETCH.`; web_search ran | pass |
@@ -1102,8 +1103,8 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 3 | `allowed_domains: ["docs.python.org"]` | only those hosts | sent to Grok's search, only docs.python.org links (live) | pass |
 | 4 | `blocked_domains: ["nodejs.org"]` | none from it | sent as `excluded_domains`, no nodejs.org link | pass |
 | 5 | Both lists | refused | `Cannot specify both allowed_domains and blocked_domains in the same request` | pass |
-| 6 | A URL or `*.` in a list (`https://docs.python.org/3/`, `*.python.org`) | works (2.1.353) | Coder's own filter reads them, but they are sent to Grok's search as written. **Live: `400 invalid domains for allowed_domains: https://docs.python.org/3/, *.python.org`, the search fails** | **WS1** |
-| 7 | A duplicate in a list | works (2.1.332) | sent twice; live, Grok's search took it and ran | **WS2** (harmless today) |
+| 6 | A URL or `*.` in a list (`https://docs.python.org/3/`, `*.python.org`) | works (2.1.353) | was: sent to Grok's search as written (live: `400 invalid domains for allowed_domains`). Now sent as `docs.python.org`, `python.org` | **WS1 fixed** |
+| 7 | A duplicate in a list | works (2.1.332) | was: sent twice. Now sent once | **WS2 fixed** |
 | 8 | An empty list | works | no list sent, the search ran | pass |
 | 9 | Six domains (Grok's search takes 5) | works | kept by Coder's own filter, no list sent to Grok | pass |
 | 10 | A 1-character query; none; `mode: turbo`; an unknown field; a list as a string | InputValidationError | the same (scripted) | pass |
@@ -1113,7 +1114,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
 | 14 | Auto | (classifier) | no card, the checker called; live, a real search | pass |
 | 15 | `WebSearch` deny | refused | `Permission to use WebSearch has been denied.`, no search | pass |
 
-**Findings (not changed; for the owner):**
+**Findings (all five fixed 2026-12-21; see "The fixes" below):**
 
 - **WF1 web_fetch doesn't convert a page whose content type is in capitals** (`TEXT/HTML`): the raw HTML goes to the reader.
   Claude Code 2.1.334 fixed this. Repro: `fetch-basic`, every machine. Cause: `coder-webfetch.mjs` fetchPage tests
@@ -1128,6 +1129,26 @@ log says what was really requested. On the buttons, one scenario also fetches re
   this. Repro: `search-params`.
 - **WS2 web_search sends a duplicate domain twice** (Claude Code 2.1.332 cleans the list). Grok's search accepted it live, so
   nothing fails today. Repro: `search-params`.
+
+**The fixes (2026-12-21):**
+- **WF1 fixed:** content-type checks no longer care about capitals (`isHtmlType`, `isMarkdownType` in `coder-webfetch.mjs`;
+  the page's conversion to Markdown, its cache size and the docs sites' Markdown check in `coder-agent.mjs` use them).
+- **WF2 fixed:** when an `http://` address was switched to https and the first request's connection is refused or broken
+  (the gate's refusal, connection refused or reset, a TLS failure), the error keeps its own words and adds
+  `WebFetch switched <http address> to HTTPS (<https address>) before fetching, and the site refused the HTTPS connection. The
+  site may serve only plain HTTP, which WebFetch does not fetch; use bash with curl to reach it.` (Claude Code's changelog gives
+  no wording; this is Coder's.) An https address, a redirect, or any other error (the silence limit, a host not found) says
+  nothing of a switch.
+- **WF3 fixed:** `No data for <n>s. The site or this network isn't answering.`, Claude Code's errors page word for word.
+- **WS1 and WS2 fixed:** `searchDomains` in `coder-websearch.mjs` makes each list entry a bare domain before it goes to Grok's
+  search (scheme, user name, port, path, query, leading `*.` and `www.`, trailing dot and capitals dropped; an international
+  name in its ASCII form; an entry that is no domain left out), then keeps each domain once. Five or fewer after that are sent
+  to Grok; more are kept by Coder's own filter as before. Gloopy's limit of five counts each domain once too.
+- **Tests:** `coder/test/web-fixes-1221.test.mjs` (new, unit), `coder/test/web-limits-1221.test.mjs` (the whole runner,
+  scripted: its list of known failures is now empty, all 91 checks pass on Linux), `coder/test/batch8-1209.test.mjs` (the
+  silence words). `web-ai-live.mjs`: the WF2 check now asks for the switch sentence; the WF1 check took only `# Caps` as Markdown,
+  but Coder's Markdown (like Claude Code's) writes a heading as `Caps` over `====`, so it now takes either.
+- **Real Mac and Windows (web-dry, free):** RUNS_PLACEHOLDER
 
 **The owner's call:**
 - **O3 A PDF or picture's bytes go to the reader as text** (besides being saved and named in the note): the reader gets
