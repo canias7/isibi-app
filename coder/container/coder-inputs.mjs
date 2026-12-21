@@ -19,6 +19,7 @@ import { checkInput as checkWebSearchInput } from "./coder-websearch.mjs";
 import { checkAskUserInput } from "./coder-askuser.mjs";
 // (And tool_search, Claude Code's ToolSearch: its query and max_results, refused quietly. 2026-11-14; coder-toolsearch.mjs.)
 import { checkToolSearchInput } from "./coder-toolsearch.mjs";
+import { zodIssues, fromJsonSchema, failedText } from "./coder-zod.mjs";
 // (Not request_secret: in Claude Code it is its MCP server's tool, whose input Claude Code takes as any object and its server
 // checks when called, after the PreToolUse hooks. Coder's loop checks it then.)
 
@@ -48,7 +49,27 @@ export function checkStopJobInput(args) {
   return { args: a };
 }
 
-export const INPUT_CHECKS = { stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput };
+/**
+ * THE OTHER-CHAT TOOLS' INPUT (O3, the owner's call of 2026-12-21: as Claude Code's built-in tools, as Coder's grep and glob):
+ * read_chat, stop_chat, rename_peer_chat and open_in_split_view refuse a parameter they don't have, and a missing or mistyped
+ * one, in the same words ("InputValidationError: <tool> failed due to the following issue: An unexpected parameter `x` was
+ * provided"), before any hook, card or run. What their own checks say (an empty `to`, a title too long) is unchanged.
+ */
+const CHAT_TOOL_PARAMS = Object.freeze({
+  read_chat: [{ to: { type: "string" } }, ["to"]],
+  stop_chat: [{ to: { type: "string" } }, ["to"]],
+  rename_peer_chat: [{ to: { type: "string" }, title: { type: "string" } }, ["to", "title"]],
+  open_in_split_view: [{ chat: { type: "string" } }, ["chat"]],
+});
+const chatToolCheck = (name) => (args) => {
+  const [properties, required] = CHAT_TOOL_PARAMS[name];
+  const a = args && typeof args === "object" && !Array.isArray(args) ? args : {};
+  const issues = zodIssues(fromJsonSchema({ type: "object", properties, required, additionalProperties: false }), a);
+  return issues.length ? { error: "error: InputValidationError: " + failedText(name, issues) } : { args: a };
+};
+export const checkChatToolInput = (name, args) => (Object.hasOwn(CHAT_TOOL_PARAMS, name) ? chatToolCheck(name)(args) : { args });
 
-/** A tool's input check, when it has one (these seven tools). */
+export const INPUT_CHECKS = { read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput };
+
+/** A tool's input check, when it has one (these tools). */
 export const inputCheckFor = (name) => (Object.prototype.hasOwnProperty.call(INPUT_CHECKS, name) && typeof INPUT_CHECKS[name] === "function" ? INPUT_CHECKS[name] : null);

@@ -9,7 +9,7 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-21: six problems with the "Other chats" tools fixed (private and archived chats, long names, shared names, Interrupt hooks, emoji names)
+## 2026-12-21: the "Other chats" tools fixed (private and archived chats, long names, shared names, Interrupt hooks, emoji names, unknown settings, split view to a Bypass chat)
 
 - **Private chats stay private.** Your other chats can no longer list, read, message, rename, stop or open a private chat in
   split view. Before, the page's list of chats included it and its conversation could be read.
@@ -23,10 +23,13 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   Coder's own stop ended the hook the moment it started, and the turn's cleanup removed the file the hook reads.
 - **Names count characters.** A new name's 80-character limit counts an emoji as one character, everywhere a chat is
   renamed.
+- **Your calls, done:** these four tools now refuse a setting they don't have (or a missing one), in the same words as grep
+  and glob, as Claude Code's own tools do. And opening a chat in split view from a chat in Auto asks first when the other
+  chat is in Bypass permissions, as Claude Code does (other chats in Auto still open with no question). Kept as they are, as
+  you decided: no card for these tools in Auto, and rename and stop asking a card in Plan.
 - **Checked:** the full scripted test on this machine, a real Mac (run RUNMAC) and a real Windows machine (run RUNWIN), all
   free (no AI calls); new tests in `coder/test/chats-fix-1221.test.mjs`, including the page in a real browser. Details in
-  `docs/tool-by-tool.md`, section 13. Still open there: typed deny rules for these tools (fixed separately for every tool)
-  and your four calls.
+  `docs/tool-by-tool.md`, section 13. Still open there: typed deny rules for these tools (fixed separately for every tool).
 
 ## 2026-12-21: Pages (artifact, page comments, page data) tested at every setting and limit
 

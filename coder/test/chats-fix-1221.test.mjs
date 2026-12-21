@@ -160,6 +160,65 @@ test("OC2 the desktop app keeps archived chats out of the other chats' reach; th
   assert.match(page, /DESKTOP_LOCAL\.archived\(\{ chat: id, archived: !!archived \}\)/, "archiving tells the app (as before)");
 });
 
+test("O4 open_in_split_view from Auto to a chat in Bypass asks with a card, as Claude Code; Auto to any other chat, and Manual's own rules, as before", async () => {
+  const { runCoder } = await import("../container/coder-agent.mjs");
+  const SP = await import("../container/coder-splitview.mjs");
+  const { applyToolChoices } = await import("../container/coder-toolchoices.mjs");
+  assert.equal(SP.splitBypassAsks({ mode: "auto", other: "bypassPermissions" }), true);
+  assert.equal(SP.splitBypassAsks({ mode: "auto", other: "" }), false);
+  assert.equal(SP.splitBypassAsks({ mode: "default", other: "bypassPermissions" }), false, "Manual asks by its row anyway");
+  assert.equal(SP.splitBypassAsks({ mode: "bypassPermissions", other: "bypassPermissions" }), false);
+  assert.deepEqual(SP.splitAckValue({ ok: true, chats: [{ id: "local-b", title: "B", mode: "bypassPermissions" }, { id: "local-c", title: "C", mode: "auto" }] }).chats, [{ id: "local-b", title: "B", mode: "bypassPermissions" }, { id: "local-c", title: "C" }]);
+  const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
+  const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
+  const chats = [{ id: "local-b", title: "Bypass chat", mode: "bypassPermissions" }, { id: "local-c", title: "Plain chat" }, { id: "local-k", title: "Kid chat", from: "local-me", mode: "bypassPermissions" }];
+  const job = async (chat, mode, answer = "no") => {
+    const events = [], asked = []; let n = 0;
+    const steps = [say("", [call("tool_search", { query: "select:open_in_split_view", max_results: 5 }, "ts")]), say("", [call("open_in_split_view", { chat }, "c1")]), say("Done.")];
+    const waiting = new Map();
+    await runCoder({
+      send: async () => steps[Math.min(n++, steps.length - 1)], exec: async () => ({ code: 0, output: "ok\n" }),
+      emit: (e) => { events.push(e); if (e.type === "splitview") waiting.set(e.sid, e); },
+      here: () => "/work/shop", root: "/work/shop", chatId: "local-me", where: (q) => (q.startsWith("/") ? q : "/work/shop/" + q),
+      ask: async (card) => { asked.push(card); return { choice: answer }; },
+      splitAck: async (sid) => { const e = waiting.get(sid); return !e ? null : SP.splitAckValue(e.op === "list" ? { ok: true, self: { id: "local-me", title: "Me" }, chats } : { ok: true, title: chat }); },
+    }, { text: "open it", mode, messages: [], rules: applyToolChoices({}, {}, { starting: true }), local: { folder: "/work/shop", platform: "darwin", os: "Darwin 24.0", shell: "/bin/zsh", git: true } });
+    return { events, cards: events.filter((e) => e.type === "permission" && e.tool === "open_in_split_view"), opened: [...waiting.values()].filter((e) => e.op === "open").map((e) => e.chat) };
+  };
+  let r = await job("Bypass chat", "auto");
+  assert.equal(r.cards.length, 1, "Auto, the other chat in Bypass: a card");
+  assert.equal(r.cards[0].what, "Open Bypass chat in split view?");
+  assert.equal(r.cards[0].why, SP.SPLIT_BYPASS_WHY);
+  assert.deepEqual(r.opened, [], "No: not opened");
+  r = await job("Bypass chat", "auto", "yes");
+  assert.deepEqual(r.opened, ["local-b"], "Yes: opened");
+  r = await job("Kid chat", "auto");
+  assert.equal(r.cards.length, 1, "even a chat started from this one, when it is in Bypass");
+  r = await job("Plain chat", "auto");
+  assert.deepEqual([r.cards.length, r.opened], [0, ["local-c"]], "Auto to a chat not in Bypass: no card (O1 kept)");
+  r = await job("Plain chat", "default", "yes");
+  assert.equal(r.cards.length, 1, "Manual asks as before");
+  assert.match(read("public/coder.js"), /\.\.\.\(x\.mode === 'bypassPermissions' \? \{ mode: 'bypassPermissions' \} : \{\}\) \}\)\);/, "the page says which chat is in Bypass");
+});
+
+test("O3 read_chat, stop_chat, rename_peer_chat and open_in_split_view refuse an unknown parameter, a missing one and a wrong type in grep's words, before any card; their own checks are unchanged", async () => {
+  const I = await import("../container/coder-inputs.mjs");
+  const S = await import("../container/coder-search.mjs");
+  const chk = (n, a) => I.inputCheckFor(n)(a);
+  assert.equal(chk("read_chat", { to: "Docs", limit: 3 }).error, "error: InputValidationError: read_chat failed due to the following issue:\nAn unexpected parameter `limit` was provided");
+  assert.equal(chk("open_in_split_view", { chat: "Docs", side: "left" }).error, "error: InputValidationError: open_in_split_view failed due to the following issue:\nAn unexpected parameter `side` was provided");
+  assert.equal(chk("stop_chat", {}).error, "error: InputValidationError: stop_chat failed due to the following issue:\nThe required parameter `to` is missing");
+  assert.equal(chk("rename_peer_chat", { to: "Docs" }).error, "error: InputValidationError: rename_peer_chat failed due to the following issue:\nThe required parameter `title` is missing");
+  assert.match(chk("read_chat", { to: 12345 }).error, /^error: InputValidationError: read_chat failed due to the following issue:\nThe parameter `to` type is expected as `string` but provided as `number`$/);
+  // (Grep's own words for the same thing: the same shape.)
+  assert.equal(S.checkGrepInput({ pattern: "x", limit: 3 }).error, "error: InputValidationError: Grep failed due to the following issue:\nAn unexpected parameter `limit` was provided");
+  // What passes goes on to the tools' own checks as before.
+  assert.deepEqual(chk("read_chat", { to: "Docs" }), { args: { to: "Docs" } });
+  assert.deepEqual(chk("stop_chat", { to: "" }), { args: { to: "" } }, "an empty to: the tool's own \"give to\"");
+  assert.deepEqual(chk("rename_peer_chat", { to: "Docs", title: "x".repeat(81) }).args.title.length, 81, "the length: the tool's own check");
+  assert.deepEqual(chk("open_in_split_view", { chat: "Docs" }), { args: { chat: "Docs" } });
+});
+
 // THE PAGE (OC1): a private chat in the page's list (S.projects) is not handed to the other chats' tools, nor to split view,
 // and its record is not read from the page's memory. (The split view harness of splittool-1215.test.mjs.)
 const require = createRequire(import.meta.url);
@@ -251,6 +310,8 @@ test("OC1 page: \"list\" leaves out a private chat (and an archived one); \"read
     assert.ok(await p.evaluate((id) => window.CoderView._state.projects.some((x) => x.id === id), PRIV_ID), "the private chat is in the page's list");
     await p.evaluate((id) => { window.__script["local-a"] = [[{ type: "chatpeer", sid: "qlist01", op: "list" }, { type: "chatpeer", sid: "qread01", op: "read", chat: id }, { type: "chatpeer", sid: "qread02", op: "read", chat: "local-b" }, { type: "splitview", sid: "slist01", op: "list" }, { type: "splitview", sid: "sopen01", op: "open", chat: id }], { wait: "qread01", events: [{ type: "done", text: "Listed." }] }]; }, PRIV_ID);
     await addPriv();
+    // (O4: a chat whose record is in Bypass is marked so in split view's list.)
+    await p.evaluate(() => { const S = window.CoderView._state; S.projects = S.projects.map((x) => (x.id === "local-c" ? { ...x, mode: "bypassPermissions" } : x)); });
     await send(p, "List my chats.");
     const list = await answerOf(p, "qlist01");
     assert.equal(list.choice, "chatpeer");
@@ -261,7 +322,7 @@ test("OC1 page: \"list\" leaves out a private chat (and an archived one); \"read
     const other = await answerOf(p, "qread02");
     assert.equal(other.value.ok, true); assert.equal(other.value.title, "Auth fix");
     const sl = await answerOf(p, "slist01");
-    assert.deepEqual(sl.value.chats.map((x) => x.id), ["local-b", "local-c"]);
+    assert.deepEqual(sl.value.chats.map((x) => [x.id, x.mode || ""]), [["local-b", ""], ["local-c", "bypassPermissions"]]);
     const so = await answerOf(p, "sopen01");
     assert.deepEqual(so.value, { ok: false, why: "gone" });
     assert.deepEqual(errors, []);

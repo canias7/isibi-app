@@ -58,7 +58,7 @@ import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCr
 // THE SCHEDULE PAGE'S TASKS FROM A LOCAL CHAT (2026-12-15): list_scheduled_tasks, create_scheduled_task, update_scheduled_task.
 import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, schedTaskCall, schedTaskVerb, schedTaskMode } from "./coder-schedtasks.mjs";
 // ANOTHER CHAT IN SPLIT VIEW, FROM A LOCAL CHAT (2026-12-15): open_in_split_view, answered by the page (coder-splitview.mjs).
-import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat } from "./coder-splitview.mjs";
+import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat, splitBypassAsks, SPLIT_BYPASS_WHY } from "./coder-splitview.mjs";
 import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
 import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
@@ -8218,19 +8218,21 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           const f = await splitFind(splitAsker({ emit, ack: deps.splitAck, local: isLocal && !subagent }), c.args);
           if (f.error) { emit({ type: "bash", id: c.id, tool: "splitview", verb: "Split view", command: scrub(String((c.args && c.args.chat) || "")).slice(0, 120) }); emit({ type: "result", id: c.id, code: 1, output: f.error }); reply(f.error); continue; }
           c.split = f.chat; c.splitNoCard = splitSkipsCard({ mode: modeNow(), fromThis: f.fromThis });
+          // (Auto, and the other chat in Bypass: a card all the same, as the reference app shows one. O4, 2026-12-21.)
+          c.splitBypass = splitBypassAsks({ mode: modeNow(), other: f.chat && f.chat.mode });
         }
         const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !(readOnly && readOnly.main === true) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
         // (A LOCAL CHAT'S push_branch WITH THE GIT PUSH ROW ON ALWAYS ALLOW OR NEVER, the owner 2026-12-21, "B": that row decides,
         // in pushGate, and push_branch's own row's Ask shows no card of its own. A rule the person wrote still asks.)
         const pushRowDecides = c.name === "push_branch" && isLocal && !github && pushRowOf("Bash") !== "ask";
-        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides) || ghDefaultAsk ? cc : "");
+        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides) || ghDefaultAsk || c.splitBypass === true ? cc : "");
         if (askRule) {
           // (In Claude Code's words since round 6: its dialog's line for a rule, "Permission rule … requires confirmation for this
           // tool." (in Auto "Ask rule … overrides auto mode …"); where no one can answer, Coder is told its ask, "Coder requested
           // permissions to use <tool>, but you haven't granted it yet.".)
           // (A connector tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers it; any other
           // connector tool: an allow with a changed input does not, as the rule still asks about it: hookYesIgnored.)
-          const ruleCard = { tool: c.name, id: c.id, what: scrub(c.name === SPLIT_TOOL_NAME && c.split ? splitAskWhat(c.split.title) : PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : RULE_ASK_WHAT[c.name] ? RULE_ASK_WHAT[c.name](c.args || {}) : "Use " + shownTool(cc)).slice(0, 300), ...(c.name === "create_scheduled_task" && schedTaskMode(c.args && c.args.mode) ? { schedMode: schedTaskMode(c.args && c.args.mode) } : {}), ...workflowRawScript(c), why: ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
+          const ruleCard = { tool: c.name, id: c.id, what: scrub(c.name === SPLIT_TOOL_NAME && c.split ? splitAskWhat(c.split.title) : PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : RULE_ASK_WHAT[c.name] ? RULE_ASK_WHAT[c.name](c.args || {}) : "Use " + shownTool(cc)).slice(0, 300), ...(c.name === "create_scheduled_task" && schedTaskMode(c.args && c.args.mode) ? { schedMode: schedTaskMode(c.args && c.args.mode) } : {}), ...workflowRawScript(c), why: c.splitBypass === true && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? SPLIT_BYPASS_WHY : ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
           // (Where no one can answer, its PermissionRequest hooks still decide: noOneHooks, fix round 4, D5.)
           // (AUTO-FIX'S STEP, WHATEVER THE ANSWER: live, 2026-11-25, its card showed and no "GitHub · Auto-fix" step ever did.)
           const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;

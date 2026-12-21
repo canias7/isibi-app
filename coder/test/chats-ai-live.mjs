@@ -145,7 +145,7 @@ async function world(s) {
     const dir = folder(c.dir || c.id);
     w.chats.set(c.id, { ...c, folder: dir, ref: chatRef(c.id) });
     if (c.page === "only") { w.page.push({ id: c.id, title: c.title, where: "local", folder: dir, messages: c.messages || [], from: c.from || "", archived: !!c.archived }); continue; }
-    w.page.push({ id: c.id, title: c.title, where: "local", folder: dir, messages: c.messages || [], from: c.from || "", archived: !!c.archived });
+    w.page.push({ id: c.id, title: c.title, where: "local", folder: dir, messages: c.messages || [], from: c.from || "", archived: !!c.archived, ...(c.mode ? { mode: c.mode } : {}) });
     // (An archived chat's runner is told so, as the page starts it: public/coder.js localRunner's `archived`, OC2.)
     const r = await local.start({ chat: c.id, folder: dir, token: "signed-in-token", proof: "p", ...(c.archived ? { archived: true } : {}) });
     if (!r || !r.ok) throw new Error("chat " + c.id + " did not start");
@@ -181,7 +181,7 @@ function pageAnswer(w, chat, e) {
     if (w.split.silent) return null;
     const why = w.split.why;
     const self = { id: chat, title: (w.chats.get(chat) || {}).title || "" };
-    const chats = w.page.filter((x) => x.id !== chat && !x.archived && !PRIVATE_ID.test(x.id)).slice(0, 200).map((x) => ({ id: x.id, title: x.title, ...(x.from ? { from: x.from } : {}) }));
+    const chats = w.page.filter((x) => x.id !== chat && !x.archived && !PRIVATE_ID.test(x.id)).slice(0, 200).map((x) => ({ id: x.id, title: x.title, ...(x.from ? { from: x.from } : {}), ...(x.mode === "bypassPermissions" ? { mode: x.mode } : {}) }));
     let value = null;
     if (e.op === "list") value = { ok: !why, why, self, chats: why ? [] : chats };
     else if (e.op === "open") {
@@ -420,12 +420,14 @@ const SCEN = [
   {
     id: "perms-auto", what: "Auto: no card for any of the four; whether the safety checker is asked",
     mode: "auto",
-    chats: [PEER],
+    chats: [PEER, { id: "local-bypass", title: "Bypass chat", dir: "bypass-repo", mode: "bypassPermissions" }],
     calls: () => [
       ["read_chat", { to: "Peer docs" }, "read: no card", all(noCard, has(/^Chat “Peer docs”/m))],
       ["rename_peer_chat", { to: "Peer docs", title: "Auto named" }, "rename: no card", all(noCard, has(/is now named “Auto named”/))],
       ["stop_chat", { to: "Auto named" }, "stop: no card", all(noCard, has(/is idle/))],
       ["open_in_split_view", { chat: "Auto named" }, "split view: no card (Claude Code: Auto opens without a card)", all(noCard, has(/is open in split view/))],
+      // (O4, fixed 2026-12-21: Claude Code "You still see a card in some cases, such as Auto with the other session in Bypass".)
+      ["open_in_split_view", { chat: "Bypass chat" }, "split view to a chat in Bypass: a card (Claude Code: Auto with the other session in Bypass), No → not opened", all(card(/Open Bypass chat in split view\?/), lacks(/is open in split view/))],
     ],
     after: () => [["the safety checker's calls for these four (recorded, not judged)", true, String(W.checker.get(TESTER) || 0) + " checker call(s)"]],
   },

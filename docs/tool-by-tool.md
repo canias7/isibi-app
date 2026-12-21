@@ -1746,7 +1746,7 @@ call. Two ways:
 | 10 | An archived chat whose runner still runs | skipped; "can't deliver to an archived session" | **listed and read**. **Fixed 2026-12-21:** not listed, not found; send_message, rename and stop refused | **OC2** fixed |
 | 11 | This chat itself | "never lists the session you're asking from" | not found | pass |
 | 12 | Unknown name, unknown ref, `to` empty or left out, `to` a number | | `error: no chat on this computer is called …`; `error: give to …` | pass |
-| 13 | An unknown parameter (`limit: 3`) | (not said for Desktop's tools) | ignored, the chat read | owner's call O3 |
+| 13 | An unknown parameter (`limit: 3`) | (not said for Desktop's tools) | ignored, the chat read. **Fixed 2026-12-21 (O3):** refused, "InputValidationError: read_chat failed due to the following issue: An unexpected parameter `limit` was provided" | O3 fixed |
 | 14 | 205 chats not running | the 20 most recent by default | the page hands 200: the 200th read, the 205th not found | pass (recorded) |
 | 15 | Read wakes nothing | | the other chats' models were not called | pass |
 | 16 | read_chat while the chat works (a 45 s command) | | `· busy`, "Its latest steps in the turn now: - Ran Wait a while (test)" | pass |
@@ -1773,11 +1773,11 @@ call. Two ways:
 | 37 | Unknown; itself; empty | | titles listed; "is this chat"; `give chat` | pass |
 | 38 | A chat started from this one | no card (unless Plan) | no card in Manual; a card in Plan | pass |
 | 39 | Window under 1,000 pixels; not the desktop app; no page answers; the chat removed before opening | | "needs … at least 1000 pixels wide"; "works only in Coder's desktop app"; "no Coder window answered"; "no longer in the owner's list" | pass |
-| 40 | An unknown parameter (`side`) | | ignored, opened | owner's call O3 |
-| 41 | Auto, the other chat in Bypass | "You still see a card" | no card (Coder doesn't look at the other chat's mode; read from the code) | owner's call O4 |
+| 40 | An unknown parameter (`side`) | | ignored, opened. **Fixed 2026-12-21 (O3):** refused, "An unexpected parameter `side` was provided" | O3 fixed |
+| 41 | Auto, the other chat in Bypass | "You still see a card" | no card (Coder doesn't look at the other chat's mode; read from the code). **Fixed 2026-12-21 (O4):** a card, "Open … in split view?" | O4 fixed |
 
-**Findings** (as found; OC1, OC2, OC3, OC4, OC6 and OC7 fixed on 2026-12-21, under each; OC5 is fixed with the written deny
-rules of every tool). The fixes were checked with the scripted suite on Linux (`npm test`), a real Mac (run RUNMAC) and a real
+**Findings** (as found; OC1, OC2, OC3, OC4, OC6 and OC7 fixed on 2026-12-21, under each, and the owner's calls O3 and O4
+below; OC5 is fixed with the written deny rules of every tool). The fixes were checked with the scripted suite on Linux (`npm test`), a real Mac (run RUNMAC) and a real
 Windows machine (run RUNWIN), and piece by piece in `chats-fix-1221.test.mjs` (the page's part of OC1 in a real browser).
 
 - **OC1 A private chat can be listed and read by the owner's other chats.** list_agents names it and read_chat shows its
@@ -1822,16 +1822,18 @@ Windows machine (run RUNWIN), and piece by piece in `chats-fix-1221.test.mjs` (t
   **Fixed 2026-12-21:** characters are counted (an emoji is one) by rename_peer_chat, the chat's runner, the page's save and
   the Worker's rename, so a name of up to 80 emoji is taken whole and found by it.
 
-**The owner's call:**
-- **O1 Auto: the four run with no card and no safety-checker call.** Claude Code's Auto also opens split view and archives
-  without a card; its docs don't say whether its classifier reviews a stop or a rename of another session. stop_chat ends
-  another chat's work: keep, ask, or send it to the checker?
-- **O2 Plan mode: rename_peer_chat and stop_chat ask a card and run on Yes.** They change another chat, not this one's files.
-  Keep, or refuse them in Plan?
-- **O3 Unknown parameters are ignored** by all four (Coder's grep and glob refuse one, as Claude Code's built-in tools do;
-  Claude Code's docs say nothing for Desktop's session tools). Refuse them too?
-- **O4 Split view from Auto to a chat in Bypass**: Claude Code still shows a card; Coder doesn't look at the other chat's mode.
-  Add that card?
+**The owner's calls (decided 2026-12-21):**
+- **O1 Auto: the four run with no card and no safety-checker call.** Decided: **keep** as it is.
+- **O2 Plan mode: rename_peer_chat and stop_chat ask a card and run on Yes.** Decided: **keep** as it is.
+- **O3 Unknown parameters were ignored** by all four. Decided: match Claude Code's built-in tools. **Done 2026-12-21:** the four
+  refuse a parameter they don't have, a missing one and a wrong type before any hook or card, in the words Coder's grep and
+  glob use ("InputValidationError: read_chat failed due to the following issue: An unexpected parameter `limit` was provided";
+  `container/coder-inputs.mjs`). Their own checks (an empty `to`, a title over 80 characters) are unchanged.
+- **O4 Split view from Auto to a chat in Bypass** had no card; Claude Code still shows one. Decided: match Claude Code. **Done
+  2026-12-21:** the page tells which chat is in Bypass permissions in split view's list, and a chat in Auto then asks with the
+  card "Open … in split view?" ("The other chat is in Bypass permissions mode, so opening it in split view asks first, even in
+  Auto."), even for a chat started from this one. Any other chat in Auto opens with no card, as before (O1). Local chats offer
+  no Bypass mode on the page today, so this only matters for a chat whose record says Bypass.
 
 **Grok used:** 105 model calls (none by the safety checker), 3.59 million input tokens (3.20 million cached) and 15,200
 output: **$2.45** by xAI's own counts (Mac $1.27, Windows $1.18). The scripted runs (Linux, Mac 50902384546, Windows

@@ -4,7 +4,7 @@
 // folders), each scenario's tool calls made exactly as written, every check read from what the tool returned, the cards and the
 // other chats' own state.
 // The checks that fail today are the findings in docs/tool-by-tool.md ("Other chats") still open: OC5 (written deny rules,
-// fixed apart for every tool) and the owner's call O3. OC1, OC2, OC3, OC4, OC6 and OC7 were fixed on 2026-12-21
+// fixed apart for every tool). OC1, OC2, OC3, OC4, OC6 and OC7, and the owner's calls O3 and O4, were fixed on 2026-12-21
 // (chats-fix-1221.test.mjs). They are listed here so a change to any of them (fixed, or a new failure) shows.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,8 +21,6 @@ const KNOWN = new Set([
   "perms-deny|stop_chat: stop_chat denied", // OC5
   "perms-deny|open_in_split_view: open_in_split_view denied", // OC5
   "perms-deny|rename_peer_chat: rename_peer_chat denied", // OC5
-  "read|read_chat: an unknown parameter: refused, as Coder's grep refuses one (recorded)", // owner's call O3
-  "split|open_in_split_view: an unknown parameter", // owner's call O3
 ]);
 
 test("OC1221: read_chat, stop_chat, rename_peer_chat and open_in_split_view at every parameter and limit, through the desktop app's runners (scripted model)", { timeout: 900_000, skip: process.platform === "win32" ? "the Windows button runs it (suite chats-dry)" : false }, () => {
