@@ -309,6 +309,9 @@ export function psPaths({ base = "/", home = "", workdirs = [] } = {}) {
     if (!win) return pathPosix.resolve(base, t);
     const d = driveMsys(t);
     if (d) return d;
+    // (A path already in Git Bash's spelling, as this gives one, is that path: the checks read a path twice, psChangePaths'
+    // full path then psInside's. The Windows live test's second run, 2026-12-21: /d/a/proj/x was read as /d/d/a/proj/x.)
+    if (/^\/[A-Za-z](\/|$)/.test(t)) return pathPosix.normalize(t).replace(/(.)\/+$/, "$1");
     const b = msys(base);
     return t.startsWith("/") ? pathPosix.resolve("/" + b.split("/")[1], "." + t) : pathPosix.resolve(b, t);
   };

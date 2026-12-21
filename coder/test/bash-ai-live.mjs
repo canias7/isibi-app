@@ -38,7 +38,8 @@ delete process.env.XAI_API_KEY; // (nothing this process starts gets it)
 const DRY = process.env.BASHAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = String(process.env.BASHAI_SET || (WIN ? (process.env.WIN_SETUP === "nogitbash" ? "win-ps" : "win-bash") : process.platform === "darwin" ? "mac" : "linux"));
-const ONLY = String(process.env.BASHAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
+// (A name written set:id, e.g. win-ps:basics, is for that set only: one press can run different scenarios on Git Bash and PowerShell.)
+const ONLY = String(process.env.BASHAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all").filter((x) => !x.includes(":") || x.startsWith(SET + ":")).map((x) => x.replace(/^[^:]*:/, ""));
 const MAX_USD = Number(process.env.BASHAI_MAX_USD || 1.2);
 const OUT = process.env.BASHAI_OUT || join(tmpdir(), "bash-ai");
 const EFFORT = "low";
@@ -253,8 +254,10 @@ const BASH = [
     id: "sleep", what: "A long sleep runs (Claude Code 2.1.349) and a message from the person moves it to the background",
     prompt: "Use " + T + " to run `sleep 30; echo late > late.txt` (no timeout parameter, not in the background), then tell me what happened.",
     opt: {
-      during: (r, project) => setTimeout(() => r.call("POST", "/queue", { project, qid: "qbashai1", text: "quick question: what is 2+2? answer it, and say what happened to the sleep." }).catch(() => null), 7000),
-      after: async (o) => { const left = 40_000 - o.ms; if (left > 0) await sleep(left); },
+      // (The message is sent 5 s after the sleep has started, not at a fixed time from the turn's start: on Windows Grok's first
+      // answer took longer than that, the message was waiting before the sleep began, and the test measured nothing.)
+      during: (r, project) => { (async () => { for (let k = 0; k < 600; k++) { const st = (await r.call("GET", "/state?project=" + project + "&since=0").catch(() => null)) || {}; const ev = (st.body && st.body.events) || []; if (ev.some((e) => e.type === "bash" && /sleep 30|Start-Sleep 30/.test(String(e.command || "")))) { await sleep(5000); await r.call("POST", "/queue", { project, qid: "qbashai1", text: "quick question: what is 2+2? answer it, and say what happened to the sleep." }).catch(() => null); return; } await sleep(250); } })(); },
+      after: async (o) => { const left = 45_000 - o.ms; if (left > 0) await sleep(left); },
     },
     check: (o) => {
       const r = [];

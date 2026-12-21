@@ -39,8 +39,11 @@ test("BW1 Git Bash: writes inside a Windows folder run; outside still asks; any 
 
 test("BW2 PowerShell's paths: inside a Windows folder, outside it, other drives, ~; Mac and Linux unchanged", () => {
   const P = psPaths({ base: W, home: HOME, workdirs: [W] });
-  const cases = [[".npmrc", "/d/a/_temp/b/proj/.npmrc", true], [".git\\hooks\\pre-commit", "/d/a/_temp/b/proj/.git/hooks/pre-commit", true], ["made\\b.txt", "/d/a/_temp/b/proj/made/b.txt", true], ["'a b.txt'", "/d/a/_temp/b/proj/a b.txt", true], ["d:\\A\\_TEMP\\B\\PROJ\\x", "/d/A/_TEMP/B/PROJ/x", true], ["..\\out.txt", "/d/a/_temp/b/out.txt", false], ["C:\\Windows\\x", "/c/Windows/x", false], ["\\x", "/d/x", false], ["~\\Documents\\p.ps1", "/d/a/_temp/b/home/Documents/p.ps1", false]];
+  const cases = [[".npmrc", "/d/a/_temp/b/proj/.npmrc", true], [".git\\hooks\\pre-commit", "/d/a/_temp/b/proj/.git/hooks/pre-commit", true], ["made\\b.txt", "/d/a/_temp/b/proj/made/b.txt", true], ["'a b.txt'", "/d/a/_temp/b/proj/a b.txt", true], ["d:\\A\\_TEMP\\B\\PROJ\\x", "/d/A/_TEMP/B/PROJ/x", true], ["..\\out.txt", "/d/a/_temp/b/out.txt", false], ["C:\\Windows\\x", "/c/Windows/x", false], ["\\top\\x", "/d/top/x", false], ["~\\Documents\\p.ps1", "/d/a/_temp/b/home/Documents/p.ps1", false]];
   for (const [t, full, inside] of cases) { assert.equal(P.full(t), full, t); assert.equal(P.inside(P.full(t)), inside, t); }
+  // (Read twice, as the outside-folder check does — psChangePaths gives full paths, psInside reads each again — a path is the
+  // same path: the second Windows run, where every PowerShell write in the folder still asked.)
+  for (const [t, full, inside] of cases) { assert.equal(P.full(P.full(t)), full, t + " read twice"); assert.equal(P.inside(P.full(P.full(t))), inside, t + " read twice"); }
   assert.equal(P.win, true);
   const L = psPaths({ base: "/tmp/p/sub", home: "/home/ana", workdirs: ["/tmp/p"] });
   assert.equal(L.win, false);
