@@ -30,7 +30,7 @@ import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAu
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
-import { winNetworkOrDevice, plainWinPath, driveMsys, winShown } from "./coder-winpath.mjs";
+import { winNetworkOrDevice, plainWinPath, driveMsys, winShown, posixFull } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
@@ -47,7 +47,7 @@ import { notMadeHereText, otherChatText, changedSinceAskedText, branchOfScript }
 import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree,checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, LEVELS as FINDING_LEVELS, FEEDBACK_QUEUED, FEEDBACK_MAX, enterResult, exitResult, feedbackQuietText, EXIT_BUSY_UNKNOWN, ALREADY_IN_TEXT } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
 import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote, SKIPPED_BY_CHECK, INTERRUPTED_TOOL_USE } from "./coder-parallel.mjs";
-import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, checkedAt } from "./coder-search.mjs";
+import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, fullGlobPattern, checkedAt } from "./coder-search.mjs";
 import { LSP_DESCRIPTION, LSP_PROPERTIES, LSP_REQUIRED, LSP_RESULT_MAX, needsKeeper, noticeText } from "./coder-lsp.mjs";
 import { WEB_SEARCH_TOOL, WEB_SEARCH_MODE_TOOL, WEB_SEARCH_NAME, SEARCH_UNGRANTED, searchDecision, searchAskText, searchBudget, searchMaxOf, searchRefillsOf, usedUpText, searchText, searchShown, runWebSearch, checkInput as checkSearchInput, searchModeTools, SEARCH_MODE_NOTE, hookParamsFor } from "./coder-websearch.mjs";
 import { envNet, envNetNote, webRefusal, fetchAsk as envFetchAsk, searchAsk as envSearchAsk } from "./coder-envnet.mjs";
@@ -60,10 +60,10 @@ import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, schedTask
 // ANOTHER CHAT IN SPLIT VIEW, FROM A LOCAL CHAT (2026-12-15): open_in_split_view, answered by the page (coder-splitview.mjs).
 import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat, splitBypassAsks, SPLIT_BYPASS_WHY } from "./coder-splitview.mjs";
 import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
-import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
+import { TASK_TOOLS, isTaskTool, checkTaskInput, sharedTaskList, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
-import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews, AFK_MS, afkNote } from "./coder-askuser.mjs";
-import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE } from "./coder-webfetch.mjs";
+import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews } from "./coder-askuser.mjs";
+import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS, blockedFetchHost, BLOCKED_SITE, isMarkdownType } from "./coder-webfetch.mjs";
 import { withMcpServer, guardBlock, autoIgnoresAllow, withoutAllow, hookScriptPaths } from "./coder-hooks.mjs";
 // (Claude Code's tool search in Coder's chats, its ToolSearch as tool_search: coder-toolsearch.mjs. 2026-11-14.)
 import { TOOL_SEARCH, TOOL_SEARCH_TOOL, isDeferred, decideToolSearch, toolSearchRecord, requestTools, upfrontTools, upfrontRecord, entryName, sameTools, announcement, runToolSearch, notLoadedHint, toolSearchAnswer, stillListed, retracts, isMcpName, mcpParts, mcpDescMaxOf, XAI_TOOLS_MAX, TOOL_SEARCH_CATALOG_MAX, lockTools, heldBackRefusal } from "./coder-toolsearch.mjs";
@@ -690,8 +690,10 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   // writing", in its check of each path a file command or an output redirection writes, before its protected paths): not a
   // protected file here, wherever plansDirectory puts it (.claude/plans too); that one file, named by a plain path (not a
   // redirection's ~ or a wildcard), and not through a link.
-  const planF = typeof planFile === "string" && planFile.startsWith("/") ? planFile : "";
-  const ownPlan = (full) => !!planF && full === planF && (typeof real !== "function" || (() => { try { return real(full) === full; } catch { return false; } })());
+  // (A Windows chat's plan file, D:\…, counts too, compared in POSIX form: PW1, 2026-12-21.)
+  const planF = posixFull(planFile);
+  // (Its link check in that form too, as the bash checks look a Windows path up: realPath reads /d/… paths.)
+  const ownPlan = (full) => { const q = posixFull(full); return !!planF && q === planF && (typeof real !== "function" || (() => { try { return real(q) === q; } catch { return false; } })()); };
   const fullOf = (p) => (deps && typeof deps.where === "function" ? deps.where(p) : p);
   const seenRaw = new Set();
   const from = where0 || (deps && typeof deps.root === "string" ? deps.root : "") || "/";
@@ -2067,6 +2069,8 @@ export const HOSTS_ONLY_COMMAND = "allowed_domains applies only to a command mon
 export const HOSTS_UNCHECKED = "(Its allowed_domains were not opened: no one approved those hosts, and auto mode does not check hosts in this chat \u2014 do not retry them this turn; the owner can allow them in the environment's network settings.)";
 /** The tools whose calls Coder's permission rules check one by one (the others: only a rule on the whole tool, below). */
 // (web_search checks its own rule on the whole tool, WebSearch, in its own branch: coder-websearch.mjs, 2026-11-14.)
+/** The Pages tools that ask on their own card for the Permissions page's Ask (PG7/PG8, 2026-12-21). */
+const PAGES_OWN_CARDS = new Set(["artifact", ARTIFACT_COMMENTS, ARTIFACT_DATA]);
 const RULED_TOOLS = new Set(["bash", "monitor", "read", "write", "edit", "notebook_edit", "grep", "glob", "lsp", "web_fetch", "web_search"]);
 /** Claude Code's tools that it leaves out under permissions.denyInsteadOfPrompting (2.1.325's isEnabled; 2026-11-14). */
 export const PROMPT_TOOLS = Object.freeze(["ask_user", "enter_plan_mode", "exit_plan_mode"]);
@@ -2966,7 +2970,7 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
       const text = httpErrorText(f);
       return { code: 0, out: text, facts: { bytes: 0, code: f.statusCode, codeText: statusText(f.statusCode), result: text, durationMs: now() - t0, url } };
     }
-    page = { content: fa.text, bytes: Number(f.bytes) || 0, code: Number(f.code) || 200, codeText: String(f.codeText ?? ""), contentType: String(f.contentType || ""), binary: f.binary === true, ...(f.persistedPath ? { persistedPath: String(f.persistedPath), persistedSize: Number(f.persistedSize) || 0 } : {}) };
+    page = { content: fa.text, bytes: Number(f.bytes) || 0, code: Number(f.code) || 200, codeText: String(f.codeText ?? ""), contentType: String(f.contentType || ""), binary: f.binary === true, ...(f.extracted === true ? { extracted: true } : {}), ...(f.persistedPath ? { persistedPath: String(f.persistedPath), persistedSize: Number(f.persistedSize) || 0 } : {}) };
     pageCache.set(key, page, Number(f.cacheBytes) || Buffer.byteLength(page.content), ttl, t0);
   }
   const total = page.content.length;
@@ -2978,16 +2982,16 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   else if (rawChars > 0) {
     text = firstChars(rest, rawChars);
     const from = total - rest.length, to = from + text.length;
-    if (to < total && !page.binary) text += readOnNote(from, to, total);
+    if (to < total && (!page.binary || page.extracted)) text += readOnNote(from, to, total);
   }
-  else if (docSite(url) && page.contentType.includes("text/markdown") && rest.length < WEBFETCH_READ_CHARS) text = rest;
+  else if (docSite(url) && isMarkdownType(page.contentType) && rest.length < WEBFETCH_READ_CHARS) text = rest;
   else {
     const rd = await readPage(deps, { model, effort, prompt, content: rest, preapproved: docSite(url), lead: offset > 0 ? leadText(offset, total) : "" });
     usage = rd.usage || null;
     if (!rd.ok) return { code: 1, out: rd.error, usage };
     text = rd.text;
     const from = total - rest.length, to = from + firstChars(rest, WEBFETCH_READ_CHARS).length;
-    if (to < total && !page.binary) text += readOnNote(from, to, total);
+    if (to < total && (!page.binary || page.extracted)) text += readOnNote(from, to, total);
   }
   if (page.persistedPath) text += binaryNote(page.contentType, page.persistedSize || page.bytes, page.persistedPath);
   // (Claude Code's artifactRead: a read of one of the owner's artifacts, its version when this job recorded one.)
@@ -3349,21 +3353,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   const searchFresh = !offered && !github && cleared === true && !(Array.isArray(messages) && messages.length > 0) && !takeUp;
   const webBudget = deps.searchBudget && typeof deps.searchBudget.tryConsume === "function" ? deps.searchBudget : searchBudget({ keep: github ? null : deps.searchKeep || null, fresh: searchFresh, max: searchMaxOf(searchLimits && searchLimits.max), refills: searchRefillsOf(searchLimits && searchLimits.refills, searchPerTurn || unattendedRun ? 0 : undefined), now });
   // THE CHAT'S TASK LIST (Claude Code's TaskCreate, TaskGet, TaskList and TaskUpdate; the owner, 2026-11-14: "Do all the talk
-  // to you tools execpt for the notify one"; coder-tasks.mjs): read once a job, when first needed, from the chat's own file
+  // to you tools execpt for the notify one"; coder-tasks.mjs): read at each call from the chat's own file
   // (deps.tasks), and written back after each change, as Claude Code keeps a session's list between turns; a job with no file
   // keeps it for itself. Each change shows in the chat's checklist.
-  let taskState = null;
-  // (PARALLEL UPDATES LOSE NOTHING, batch 7 2026-12-09; the reference fixed task dependencies or metadata lost when several
-  // updates ran at once: two task calls in one round both found the list unread, each read it, and the second read replaced
-  // the list the first had already changed. The list is read once, by one shared promise, and saves go out one after another.)
-  let taskLoading = null, taskSaving = Promise.resolve();
-  const tasksNow = async () => {
-    if (taskState) return taskState;
-    if (!taskLoading) taskLoading = (async () => { let st; try { st = readTasks(deps.tasks && typeof deps.tasks.load === "function" ? await deps.tasks.load() : null); } catch { st = emptyTasks(); } if (!taskState) taskState = st; return taskState; })();
-    return taskLoading;
-  };
-  const saveTasks = () => (taskSaving = taskSaving.then(async () => { try { if (taskState && deps.tasks && typeof deps.tasks.save === "function") await deps.tasks.save(taskState); } catch { /* kept for this job */ } }));
-  const showTasks = () => emit({ type: "todo", items: pageItems(taskState, scrub) });
+  // (ONE LIST FOR THE CHAT AND ITS HELPERS, TL4 2026-12-21: each task call reads the list fresh from its file, one call after
+  // another on a queue shared with the helpers' runs, which get the same deps.tasks; coder-tasks.mjs sharedTaskList. Until then
+  // each run read it once and kept its own copy, so a helper's task was not seen by the chat and was written over.)
+  const taskList = sharedTaskList(deps.tasks || null);
+  const showTasks = (st) => emit({ type: "todo", items: pageItems(st, scrub) });
   // CLAUDE CODE'S TodoWrite IN THEIR PLACE (CLAUDE_CODE_ENABLE_TASKS=0, Coder's CODER_ENABLE_TASKS: `tasksOff`; 2026-11-14): the
   // chat's todo list, read once a job when first needed (deps.todos), written back after each call.
   let todoState = null;
@@ -4011,9 +4008,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     if (a && a.choice === "park") parkNow(pid, "question", "question", shownMode);
     const choice = a && ["answers", "skip", "chat", "stop"].includes(a.choice) ? a.choice : "none";
     const picks = choice === "answers" && Array.isArray(a.picks) ? a.picks : null;
-    const afk = (choice === "answers" || choice === "skip") && a && AFK_MS.includes(Number(a.afk)) ? { afk: Number(a.afk) } : {};
-    emit({ type: "permanswer", pid, choice, ...(picks ? { picks } : {}), ...afk });
-    return { choice, ...(picks ? { picks } : {}), ...afk, ...(choice === "chat" ? { text: String(a.text || ""), qid: String(a.qid || "") } : {}) };
+    emit({ type: "permanswer", pid, choice, ...(picks ? { picks } : {}) });
+    return { choice, ...(picks ? { picks } : {}), ...(choice === "chat" ? { text: String(a.text || ""), qid: String(a.qid || "") } : {}) };
   };
   // (Refused instead of asked: how many in a row; the last call was one. Gloopy's runs.)
   let deniedRow = 0, deniedLast = false;
@@ -6462,7 +6458,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // ("edits your working tree during your own turn, so rewinding restores its edits as usual"). The owner, 2026-12-07.
         // The chat's own snapshots are untouched: a helper just never adds one.)
         const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
-        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, skipAsks, skipList: skippedAsks, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, ...helperCheckFor(), tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        // (A FOREGROUND HELPER OF A CHAT WITH THE TASK TOOLS IS NOT OFFERED todo_write, TL5 2026-12-21: Claude Code gives it the
+        // session's four Task tools, and TodoWrite only where the session has it, CLAUDE_CODE_ENABLE_TASKS=0. A background one keeps it.)
+        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs)) || (t.function.name === "todo_write" && subBg === false && !todosOn)))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, skipAsks, skipList: skippedAsks, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, ...helperCheckFor(), tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -7185,7 +7183,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // has task_update and its last 10 steps used neither task_create nor task_update, and no reminder came in them: "The task
     // tools haven't been used recently. …", with the tasks on the list. (After the notes of the modes, as Claude Code's
     // todo_reminders come after its plan_mode and auto_mode. Fix round 3, 2026-11-14.)
-    if (!offered && chatTools.some((t) => t && t.function && t.function.name === "task_update") && taskReminderDue(convo)) convo.push({ role: "user", appNote: true, content: taskReminderNote((await tasksNow()).tasks) });
+    if (!offered && chatTools.some((t) => t && t.function && t.function.name === "task_update") && taskReminderDue(convo)) convo.push({ role: "user", appNote: true, content: taskReminderNote(await taskList.run(async (st) => st.tasks.slice())) });
     // (And its todo_reminder for todo_write, with CLAUDE_CODE_ENABLE_TASKS=0.)
     if (!offered && chatTools.some((t) => t && t.function && t.function.name === "todo_write") && todoReminderDue(convo)) convo.push({ role: "user", appNote: true, content: todoReminderNote(await todosNow()) });
     // (The request's tools: roundTools, above.)
@@ -7597,7 +7595,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // first wildcard, or, with none, the file's own folder; a pattern starting with "~" is no full one: it is searched as it
     // is, from the search's folder. A path of "~" or "~/…" is from the home folder, as Claude Code reads a path.
     const targetFor = (name, args) => {
-      const pat = name === "glob" && typeof args.pattern === "string" && args.pattern.startsWith("/") ? splitPattern(args.pattern).baseDir : "";
+      // (A Windows chat's full pattern from a drive, D:\a\proj\src\*.js, names its folder too, split at "\" as well as "/";
+      // before, it named none, so one outside the folders showed no card: FW1, 2026-12-21.)
+      const winChat = !!driveMsys(deps.root);
+      const pat = name === "glob" && fullGlobPattern(args.pattern, winChat) ? splitPattern(args.pattern, { win: winChat }).baseDir : "";
       const named = name === "lsp" ? args.filePath : name === "notebook_edit" && typeof args.path !== "string" ? args.notebook_path : args.path;
       // (The path as the tool opens it, trimmed, ~ the home folder: toolFullPath. Round 6.)
       if (!pat) return toolFullPath(deps, typeof named === "string" && named ? named : ".");
@@ -8071,7 +8072,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       if (c.name === "exit_plan_mode" && !c.rerun && c.args && typeof c.args === "object" && !Array.isArray(c.args)) {
         const pf = await planNow();
         if (pf) { c.args = planInput(c.args, pf); c.planFile = pf.file; c.planText = pf.text; }
-        const v = checkPlanInput(c.args, { mode: modeNow(), noFile: !pf });
+        const v = checkPlanInput(c.args, { mode: modeNow(), noFile: !pf, ...(pf ? { file: pf.file, text: pf.text } : {}) });
         if (v.error) { reply(v.error + tsHint(c.name, v.error)); continue; }
       }
       // ENTER_PLAN_MODE'S INPUT (Claude Code's EnterPlanMode takes none): refused before any hook, in its words. 2026-11-14.
@@ -8225,7 +8226,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // (A LOCAL CHAT'S push_branch WITH THE GIT PUSH ROW ON ALWAYS ALLOW OR NEVER, the owner 2026-12-21, "B": that row decides,
         // in pushGate, and push_branch's own row's Ask shows no card of its own. A rule the person wrote still asks.)
         const pushRowDecides = c.name === "push_branch" && isLocal && !github && pushRowOf("Bash") !== "ask";
-        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides) || ghDefaultAsk || c.splitBypass === true ? cc : "");
+        const askRule0 = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides) || ghDefaultAsk || c.splitBypass === true ? cc : "");
+        // (PAGES, PAGE COMMENTS AND PAGE DATA ON ASK ON THE PERMISSIONS PAGE, 2026-12-21, PG7/PG8: no "Use Pages" card here; the
+        // tool asks on its own one card for what changes something (a publish, a reply, a database write), and reads ask nothing,
+        // as in Claude Code. Two cards showed for one call, and every read of the owner's own pages and data asked. A rule the
+        // person wrote still asks here.)
+        // (The row's Ask is an ask rule the page added (Artifact), or, for a name the rule reader doesn't know (ArtifactData,
+        // ArtifactComments), the page's own list: as the card's "Your Permissions page says" reads it below.)
+        const pagesRowAsk = !!askRule0 && PAGES_OWN_CARDS.has(c.name) && (pageMadeRule(ownRules, askRule0) || (!wholeRule(ownRules, "ask", cc) && !plainToolRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)));
+        if (pagesRowAsk) c.rowAsk = true;
+        const askRule = pagesRowAsk ? "" : askRule0;
         if (askRule) {
           // (In Claude Code's words since round 6: its dialog's line for a rule, "Permission rule … requires confirmation for this
           // tool." (in Auto "Ask rule … overrides auto mode …"); where no one can answer, Coder is told its ask, "Coder requested
@@ -9127,12 +9137,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // answers the model wrote itself. What its PostToolUse hooks get: the input the tool ran with, and its result object.)
         let keys = !gl ? answerKeys(c.args) : raw.slice(0, 4).map((q, n) => ({ key: String(q.question ?? ""), text: qs[n].text, labels: qs[n].options.map((o) => o.label), multi: qs[n].multi === true }));
         let shown = !gl ? shownInput(c.args) : null;
-        const answered = (answers, annotations, response = "", afk = 0) => {
+        const answered = (answers, annotations, response = "") => {
           if (!shown) return;
           const notes = annotations && Object.keys(annotations).length ? { annotations } : {};
           c.args = { ...shown, answers, ...notes };
-          // (afkTimeoutMs: set only when the card closed on its own after that much idle time, Claude Code's result field.)
-          toolFacts.set(c.id, { questions: shown.questions, answers, ...(String(response).trim() ? { response } : {}), ...notes, ...(afk ? { afkTimeoutMs: afk } : {}) });
+          // (No afkTimeoutMs: a card never closes on its own since 2026-12-21, O-AY1.)
+          toolFacts.set(c.id, { questions: shown.questions, answers, ...(String(response).trim() ? { response } : {}), ...notes });
         };
         // ANSWERED BY A HOOK (Claude Code: "Returning \"allow\" alone is not sufficient for these tools"; "For AskUserQuestion,
         // echo back the original questions array and add an answers object mapping each question's text to the chosen
@@ -9192,9 +9202,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
             emit({ type: "user", text: a.text.trim(), queued: true, ...(a.qid ? { qid: a.qid } : {}) });
           }
           const said = answeredText(keys, answers, annotations, { response });
-          const afk = a.afk && (a.choice === "answers" || a.choice === "skip") ? a.afk : 0;
-          answered(answers, annotations, response, afk);
-          reply(scrub(afk ? (a.choice === "answers" ? said.text + "\n\n" : "") + afkNote(afk) : said.text), { ownerAnswer: true });
+          answered(answers, annotations, response);
+          reply(scrub(said.text), { ownerAnswer: true });
           continue;
         }
         // THE CARD THAT ENDS THE TURN (as before, on GitHub, for Gloopy, or with no way to ask while working): the answers are
@@ -10413,8 +10422,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // THE PLAN, FOR THE OWNER'S APPROVAL (Claude Code's ExitPlanMode): "Yes, and use auto mode" or "Yes, and accept
         // edits" ends Plan mode and Coder starts in this same turn; "No, keep planning" (with what to change) keeps it on.
         // SINCE 2026-11-14 (the owner: "Do all the talk to you tools execpt for the notify one"; coder-plan.mjs) AS CLAUDE
-        // CODE'S WITH A PLAN FILE: the plan is the file's (its input carries it since its check); a card with none says Coder
-        // wants to exit plan mode (Claude Code's "simplified yes/no dialog when exiting with empty or missing plan"), and one
+        // CODE'S WITH A PLAN FILE: the plan is the file's (its input carries it since its check); a plan file not yet written,
+        // or blank, is refused at that check (Claude Code 2.1.352, coder-plan.mjs planFileMissing; 2026-12-21, PM1), and one
         // past 200,000 characters withholds approval; a plan the owner edited on the card (or a hook changed) is saved to
         // the file; Coder is told Claude Code's answer, with where its plan is kept, and plan mode's end.
         // (The mode may have changed since its check, while its hooks ran: the same refusal.)
@@ -10530,40 +10539,45 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // tool_response). An input a PreToolUse hook rewrote is checked again, as the call was.
         const v = checkTaskInput(c.name, c.args);
         if (v.error) { reply(v.error); continue; }
-        const a = v.args, st = await tasksNow();
-        if (c.name === "task_create") {
-          const task = createTask(st, a);
-          // TASKCREATED HOOKS (Claude Code's hooks reference: "Runs when a task is being created via the TaskCreate tool"; one
-          // that blocks, by exit code 2 or decision "block", "Rolls back the task creation", and Claude Code "returns your
-          // message to Claude as the tool's error": a failed call, so PostToolUseFailure, not PostToolUse).
-          const o = await runHooks("TaskCreated", "", { task_id: task.id, task_subject: task.subject, task_description: task.description });
-          if (o && o.decision === "block" && o.blocks.length) {
-            deleteTask(st, task.id);
+        const a = v.args;
+        // (true: the call failed as a TaskCreated hook said, and the rest of this step is skipped, as before.)
+        const failed = await taskList.run(async (st, saveTasks) => {
+          if (c.name === "task_create") {
+            const task = createTask(st, a);
+            // TASKCREATED HOOKS (Claude Code's hooks reference: "Runs when a task is being created via the TaskCreate tool"; one
+            // that blocks, by exit code 2 or decision "block", "Rolls back the task creation", and Claude Code "returns your
+            // message to Claude as the tool's error": a failed call, so PostToolUseFailure, not PostToolUse).
+            const o = await runHooks("TaskCreated", "", { task_id: task.id, task_subject: task.subject, task_description: task.description });
+            if (o && o.decision === "block" && o.blocks.length) {
+              deleteTask(st, task.id);
+              await saveTasks();
+              resultsSeen.set(c.id, { type: "result", id: c.id, code: 1 });
+              reply("error: " + o.blocks.join("\n"));
+              return true;
+            }
             await saveTasks();
-            resultsSeen.set(c.id, { type: "result", id: c.id, code: 1 });
-            reply("error: " + o.blocks.join("\n"));
-            continue;
+            showTasks(st);
+            toolFacts.set(c.id, createdFacts(task));
+            reply(createdText(task));
+          } else if (c.name === "task_get") {
+            const t = findTask(st, a.taskId);
+            toolFacts.set(c.id, getFacts(t, st));
+            reply(getText(t, st));
+          } else if (c.name === "task_list") {
+            const tasks = listTasks(st);
+            toolFacts.set(c.id, { tasks });
+            reply(listText(tasks));
+          } else {
+            // TASKCOMPLETED HOOKS (Claude Code: "Runs when a task is being marked as completed"; exit code 2: "the task is not
+            // marked as completed and the stderr message is fed back to the model as feedback", as the call's answer).
+            const r = await updateTask(st, a, { beforeComplete: async (t) => { const o = await runHooks("TaskCompleted", "", { task_id: a.taskId, task_subject: t.subject, task_description: t.description }); return o && o.decision === "block" ? o.blocks : []; } });
+            if (r.changed) { await saveTasks(); showTasks(st); }
+            toolFacts.set(c.id, r.data);
+            reply(updateText(r.data));
           }
-          await saveTasks();
-          showTasks();
-          toolFacts.set(c.id, createdFacts(task));
-          reply(createdText(task));
-        } else if (c.name === "task_get") {
-          const t = findTask(st, a.taskId);
-          toolFacts.set(c.id, getFacts(t));
-          reply(getText(t));
-        } else if (c.name === "task_list") {
-          const tasks = listTasks(st);
-          toolFacts.set(c.id, { tasks });
-          reply(listText(tasks));
-        } else {
-          // TASKCOMPLETED HOOKS (Claude Code: "Runs when a task is being marked as completed"; exit code 2: "the task is not
-          // marked as completed and the stderr message is fed back to the model as feedback", as the call's answer).
-          const r = await updateTask(st, a, { beforeComplete: async (t) => { const o = await runHooks("TaskCompleted", "", { task_id: a.taskId, task_subject: t.subject, task_description: t.description }); return o && o.decision === "block" ? o.blocks : []; } });
-          if (r.changed) { await saveTasks(); showTasks(); }
-          toolFacts.set(c.id, r.data);
-          reply(updateText(r.data));
-        }
+          return false;
+        });
+        if (failed) continue;
       } else if (c.name === "pr_comments") {
         // From GitHub (strangers can write there) nothing is posted as the owner.
         if (github) { reply("error: comments cannot be posted on the owner's behalf in a job started from GitHub; put the findings in your answer instead"); continue; }
@@ -10973,7 +10987,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // and Show in Finder, through the desktop app, which opens only the paths this chat sent (deps.sentFiles tells it).
         const args = c.args || {};
         const list = (Array.isArray(args.files) ? args.files.filter((x) => typeof x === "string" && x.trim()) : typeof args.files === "string" && args.files.trim() ? [args.files] : []).map((x) => x.trim());
-        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 300);
+        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 1000);
         const display = args.display === "render" || args.display === "attach" ? args.display : "";
         emit({ type: "bash", id: c.id, tool: "send_file", verb: "Send", command: plain(list.join(", ")).slice(0, 200) });
         if (!list.length) { const m = "error: files must name at least one file"; emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
@@ -11047,7 +11061,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // caption, and Download (Preview for a picture unless display is "attach"). "proactive" also notifies them.
         const args = c.args || {};
         const list = Array.isArray(args.files) ? args.files.filter((x) => typeof x === "string" && x.trim()) : typeof args.files === "string" && args.files.trim() ? [args.files] : [];
-        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 300);
+        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 1000);
         const display = args.display === "render" || args.display === "attach" ? args.display : "";
         emit({ type: "bash", id: c.id, tool: "files", verb: "Sent you " + (list.length === 1 ? "a file" : list.length + " files"), command: plain(list.join(", ")).slice(0, 200) });
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };

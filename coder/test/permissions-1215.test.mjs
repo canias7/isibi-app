@@ -217,13 +217,14 @@ test("PM10 connectors: one choice per tool; a tool its maker marks always-ask ca
 });
 
 // ── THE PAGE ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-test("PM15 reading outside is a Folders row (Manual Ask, Auto Always allow); changing outside a special permission (Ask in both)", () => {
+test("PM15 reading outside is a Folders row (Manual Ask, Auto Always allow, Ask offered in both); changing outside a special permission (Ask in both)", () => {
   const rd = FOLDER_ROWS.find((r) => r.id === OUTSIDE_READ);
   assert.equal(rd.name, "Reading files outside this chat's folders");
   assert.deepEqual([rowDefault(rd, "manual"), rowDefault(rd, "auto")], ["ask", "allow"]);
   assert.deepEqual(rowChoices(rd, "manual").sort(), ["allow", "ask", "deny"]);
-  assert.deepEqual(rowChoices(rd, "auto").sort(), ["allow", "deny"]);
-  assert.match(changeToolChoice({}, OUTSIDE_READ, "ask", "auto").error, /Always allow or Never/);
+  // (Auto offers Ask too since 2026-12-21, the owner: "yes add ask to auto too"; still Always allow to start.)
+  assert.deepEqual(rowChoices(rd, "auto").sort(), ["allow", "ask", "deny"]);
+  assert.ok(!changeToolChoice({}, OUTSIDE_READ, "ask", "auto").error);
   const wr = SPECIAL_ROWS.find((r) => r.id === "special:outsideWrite");
   assert.equal(wr.name, "Changing files outside this chat's folders");
   assert.deepEqual([rowDefault(wr, "manual"), rowDefault(wr, "auto")], ["ask", "ask"]);
@@ -425,8 +426,16 @@ test("PM13 connectors, folders and special rows: a maker-flagged tool's Always a
     await page.waitForFunction(() => /Reading files outside this chat's folders, Always allow \(Manual\)/.test(document.querySelector(".cd-tl-saved").textContent));
     assert.equal(store.choices[OUTSIDE_READ], "allow");
     await page.click('[data-pm-list="auto"]');
-    assert.deepEqual(await page.$$eval(rd + " option", (o) => o.map((x) => x.value).sort()), ["allow", "deny"]);
+    // (Auto offers Ask too since 2026-12-21, the owner: "yes add ask to auto too"; it starts on Always allow and Ask is saved
+    // in the Auto list.)
+    assert.deepEqual(await page.$$eval(rd + " option", (o) => o.map((x) => x.value).sort()), ["allow", "ask", "deny"]);
     assert.equal(await page.$eval(rd + " select", (x) => x.value), "allow");
+    await page.selectOption(rd + " select", "ask");
+    await page.waitForFunction(() => /Reading files outside this chat's folders, Ask \(Auto\)/.test(document.querySelector(".cd-tl-saved").textContent));
+    assert.equal(store.choices["auto:" + OUTSIDE_READ], "ask");
+    if (process.env.PM_SHOT) await page.locator(rd).screenshot({ path: process.env.PM_SHOT });
+    await page.selectOption(rd + " select", "allow");
+    await page.waitForFunction(() => /Reading files outside this chat's folders, Always allow \(Auto\)/.test(document.querySelector(".cd-tl-saved").textContent));
     const wr = '#cdPm-special .cd-tl-row[data-tool="special:outsideWrite"]';
     assert.deepEqual(await page.$$eval(wr + " option", (o) => o.map((x) => x.value).sort()), ["ask", "deny"]);
     assert.equal(await page.$eval(wr + " select", (x) => x.value), "ask", "Ask in Auto to start");

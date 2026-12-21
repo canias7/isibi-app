@@ -1,8 +1,8 @@
 // GREP, GLOB AND NOTEBOOK_EDIT AT THEIR FULL PARAMETERS AND LIMITS, NO AI CALL (2026-12-21; the owner: "just test them at their
 // full limit and parameters"). Runs test/files-ai-live.mjs with its scripted model (FILESAI_DRY=1): Coder's real local runner,
 // each scenario's tool calls made exactly as written, every check read from the tool's answer and the disk.
-// The checks that fail today are the findings in docs/tool-by-tool.md (sections 5 to 7), left for the owner to decide: they are
-// listed here so a change to any of them (fixed, or a new failure) shows.
+// The checks that failed were the findings in docs/tool-by-tool.md (sections 5 to 7); all fixed 2026-12-21. KNOWN lists any
+// still open, so a change to any of them (fixed, or a new failure) shows.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,14 +12,9 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// (scenario | check name) of today's findings; FL = the finding's number in docs/tool-by-tool.md.
-const KNOWN = new Set([
-  "grep-params|grep: glob: a brace list then a comma (Claude Code 2.1.334)", // FG1
-  "grep-regex|grep: CRLF file: hello$ matches (Claude Code 2.1.346)", // FG2
-  "glob|glob: a pattern starting with ./ (Claude Code 2.1.334)", // FL1
-  "glob-env|glob: hidden and ignored left out", // FL2
-  "glob-env-home|glob: hidden and ignored left out", // FL2
-]);
+// (scenario | check name) of the findings still open; FL = the finding's number in docs/tool-by-tool.md. All seven (FG1, FG2,
+// FL1, FL2, FW1, FW2, FW3) were fixed on 2026-12-21 (files-fix-1221.test.mjs), so none is left.
+const KNOWN = new Set([]);
 
 test("FL1221: grep, glob and notebook_edit at every parameter and limit, through the real runner (scripted model)", { timeout: 900_000, skip: process.platform === "win32" ? "the Windows button runs it (suite files-dry)" : false }, () => {
   const out = mkdtempSync(join(tmpdir(), "files-dry-"));

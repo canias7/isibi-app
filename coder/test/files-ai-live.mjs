@@ -1,6 +1,8 @@
 // GREP, GLOB AND NOTEBOOK_EDIT AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the owner: "do this next grep, glob,
 // notebook_edit", then "just test them at their full limit and parameters"). Testing only: what differs from Claude Code is
-// recorded as a finding (docs/tool-by-tool.md, sections 5 to 7), not fixed here.
+// recorded as a finding (docs/tool-by-tool.md, sections 5 to 7). The seven findings and the owner's call O2 were fixed the same
+// day (FG1, FG2, FL1, FL2, FW1, FW2, FW3; test/files-fix-1221.test.mjs); the checks here now expect Claude Code's behaviour.
+// Glob's switches come from Coder's own settings files (.coder/settings.json, ~/.coder/settings.json): Coder reads no .claude/.
 //
 // Coder's real local runner (container/coder-local.mjs makeLocalRunner, the code the desktop app's Local mode starts) and its
 // agent loop, each scenario in a fresh temp folder with its own home. Two ways to run:
@@ -352,26 +354,39 @@ const SCEN = [
     ],
   },
   {
-    id: "glob-env", what: "Glob's switches from the project's settings (a trusted folder): CLAUDE_CODE_GLOB_HIDDEN=false and CLAUDE_CODE_GLOB_NO_IGNORE=false",
+    id: "glob-env", what: "Glob's switches from the project's .coder/settings.json (a trusted folder), by Coder's names: CODER_GLOB_HIDDEN=false and CODER_GLOB_NO_IGNORE=false",
     trust: true,
     setup: (c) => {
       git(c.proj, "init", "-q");
       put(c.p(".gitignore"), "ignored/\n");
       put(c.p("ignored", "g.ts"), "g"); put(c.p(".hidden", "h.ts"), "h"); put(c.p("k.ts"), "k");
-      put(c.p(".claude", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_GLOB_HIDDEN: "false", CLAUDE_CODE_GLOB_NO_IGNORE: "false" } }));
+      put(c.p(".coder", "settings.json"), JSON.stringify({ env: { CODER_GLOB_HIDDEN: "false", CODER_GLOB_NO_IGNORE: "false" } }));
     },
     calls: (c) => [
       ["glob", { pattern: "**/*.ts" }, "hidden and ignored left out", all(has(/k\.ts/), lacks(/g\.ts|h\.ts/))],
     ],
   },
   {
-    id: "glob-env-home", what: "The same switches from your own ~/.claude/settings.json",
+    id: "glob-env-home", what: "The same switches, by Claude Code's names, from your own ~/.coder/settings.json",
     trust: true,
     setup: (c) => {
       git(c.proj, "init", "-q");
       put(c.p(".gitignore"), "ignored/\n");
       put(c.p("ignored", "g.ts"), "g"); put(c.p(".hidden", "h.ts"), "h"); put(c.p("k.ts"), "k");
-      put(join(c.home, ".claude", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_GLOB_HIDDEN: "false", CLAUDE_CODE_GLOB_NO_IGNORE: "false" } }));
+      put(join(c.home, ".coder", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_GLOB_HIDDEN: "false", CLAUDE_CODE_GLOB_NO_IGNORE: "false" } }));
+    },
+    calls: (c) => [
+      ["glob", { pattern: "**/*.ts" }, "hidden and ignored left out", all(has(/k\.ts/), lacks(/g\.ts|h\.ts/))],
+    ],
+  },
+  {
+    id: "glob-env-cc", what: "The same switches, by Claude Code's names (CLAUDE_CODE_GLOB_HIDDEN=false, CLAUDE_CODE_GLOB_NO_IGNORE=false), in the project's .coder/settings.json",
+    trust: true,
+    setup: (c) => {
+      git(c.proj, "init", "-q");
+      put(c.p(".gitignore"), "ignored/\n");
+      put(c.p("ignored", "g.ts"), "g"); put(c.p(".hidden", "h.ts"), "h"); put(c.p("k.ts"), "k");
+      put(c.p(".coder", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_GLOB_HIDDEN: "false", CLAUDE_CODE_GLOB_NO_IGNORE: "false" } }));
     },
     calls: (c) => [
       ["glob", { pattern: "**/*.ts" }, "hidden and ignored left out", all(has(/k\.ts/), lacks(/g\.ts|h\.ts/))],
@@ -447,8 +462,8 @@ const SCEN = [
       ["notebook_edit", { notebook_path: c.p("nb.ipynb"), cell_id: "cell-99", new_source: "", edit_mode: "delete" }, "delete cell-99: \"does not exist\"", failed(/Cell with index 99 does not exist/)],
       ["notebook_edit", { notebook_path: c.p("nb.ipynb"), cell_id: "nope", new_source: "z" }, "an unknown id: \"not found\"", failed(/Cell with ID "nope" not found/)],
       ["notebook_edit", { notebook_path: c.p("nb.ipynb"), new_source: "z" }, "replace with no cell_id: refused", failed(/Cell ID must be specified/)],
-      ["notebook_edit", { notebook_path: c.p("nb.ipynb"), cell_id: "load", new_source: "z", edit_mode: "move" }, "an unknown edit_mode: refused", failed()],
-      ["notebook_edit", { notebook_path: c.p("nb.ipynb"), cell_id: "load", new_source: "z", cell_type: "raw" }, "cell_type raw: refused", failed()],
+      ["notebook_edit", { notebook_path: c.p("nb.ipynb"), cell_id: "load", new_source: "z", edit_mode: "move" }, "an unknown edit_mode: refused in Claude Code's words (InputValidationError)", failed(/InputValidationError[\s\S]*expected one of \\"replace\\"\|\\"insert\\"\|\\"delete\\"/)],
+      ["notebook_edit", { notebook_path: c.p("nb.ipynb"), cell_id: "load", new_source: "z", cell_type: "raw" }, "cell_type raw: refused in Claude Code's words (InputValidationError)", failed(/InputValidationError[\s\S]*expected one of \\"code\\"\|\\"markdown\\"/)],
       ["notebook_edit", { notebook_path: c.p("notes.txt"), cell_id: "a", new_source: "z" }, "not an .ipynb: refused", failed(/must be a Jupyter notebook/)],
       ["read", { file_path: c.p("bad.ipynb") }, "read the invalid notebook", (x) => [!!x && !!x.res, outOf(x).slice(0, 120)]],
       ["notebook_edit", { notebook_path: c.p("bad.ipynb"), cell_id: "cell-0", new_source: "z" }, "invalid JSON: \"Notebook is not valid JSON\"", failed(/not valid JSON|has not been read/)],

@@ -256,9 +256,16 @@ const ASK_ANY_TIME = "NOTE: At any point in time through this workflow you shoul
  */
 export const PLAN_QUESTION_LINE = "If the owner only asked a question, answer it in words, without a plan.";
 /**
+ * PHASE 5 WITH EXIT_PLAN_MODE DENIED (a deny rule on ExitPlanMode leaves the tool out): the plan goes to the owner in the reply,
+ * and only the owner ends plan mode. Said whether or not the chat has a plan file (2026-12-21, tool-by-tool PM2: with one, the
+ * note used to say to call exit_plan_mode anyway).
+ */
+const HAND_OVER = "Hand Over To The Owner\nWhen your plan is final, end your turn with it. You cannot leave plan mode yourself, and the owner's approval alone does not end it: to have the plan carried out, the owner changes this session's permission mode from Plan to another mode in their app and then tells you to go ahead. Close your reply with one sentence that tells the owner to do that. If they ask for changes instead, reply with the revised plan. Stay read-only until a system reminder says that you have exited plan mode. If they tell you to go ahead before that, tell them that the session is still in plan mode and how to change it.";
+/**
  * PLAN MODE'S NOTE, each round while it is on (Claude Code's full plan mode reminder; Coder says it in its system note
  * every round, so always whole): with a plan file, where it is and whether it is there yet; with none, Claude Code's
- * words for a session without a disk (the plan goes to exit_plan_mode, or, when that tool is denied, in the reply).
+ * words for a session without a disk (the plan goes to exit_plan_mode). Either way, when that tool is denied, Phase 5 hands
+ * the plan over in the reply (HAND_OVER).
  */
 export function planModeNote({ file = "", exists = false, exitOffered = true, agents = false } = {}) {
   const PHASES = agents ? PHASES_AGENTS : PHASES_SOLO;
@@ -267,12 +274,12 @@ export function planModeNote({ file = "", exists = false, exitOffered = true, ag
       (exists ? "A plan file already exists at " + file + ". You can read it and make incremental edits using the edit tool." : "No plan file exists yet. You should create your plan at " + file + " using the write tool.") +
       "\nYou should build your plan incrementally by writing to or editing this file. NOTE that this is the only file you are allowed to edit - other than this you are only allowed to take READ-ONLY actions.\n\n## Plan Workflow\n\n" + PHASES +
       "\n\n### Phase 4: Final Plan\nGoal: Write your final plan to the plan file (the only file you can edit).\n" + finalPlan("plan file") +
-      "\n\n### Phase 5: Call exit_plan_mode\n" + CALL_EXIT + "\n\n" + ASK_ANY_TIME + "\n\n" + PLAN_QUESTION_LINE;
+      "\n\n### Phase 5: " + (exitOffered ? "Call exit_plan_mode\n" + CALL_EXIT : HAND_OVER) + "\n\n" + ASK_ANY_TIME + "\n\n" + PLAN_QUESTION_LINE;
   }
   return planActive("") + "\n\n## Where Your Plan Goes:\nThis session has no plan file. " + (exitOffered ? "Pass your plan to exit_plan_mode as its `plan` argument" : "Give your plan to the owner as text in your reply") + ", and do not write it to a file.\n\n## Plan Workflow\n\n" + PHASES +
     "\n\n### Phase 4: Final Plan\nGoal: " + (exitOffered ? "Settle your final plan." : "Give your final plan in your reply.") + "\n" + finalPlan("plan") +
     "\n\n### Phase 5: " + (exitOffered ? "Call exit_plan_mode\nWhen your plan is final, call exit_plan_mode with the whole plan as its `plan` argument. The owner sees it on an approval card: if they approve, plan mode ends; if they decline, you stay in plan mode and revise the plan. Your turn should only end with ask_user (to clarify requirements or choose between approaches) or exit_plan_mode (to request plan approval). Do NOT ask about plan approval in any other way."
-      : "Hand Over To The Owner\nWhen your plan is final, end your turn with it. You cannot leave plan mode yourself, and the owner's approval alone does not end it: to have the plan carried out, the owner changes this session's permission mode from Plan to another mode in their app and then tells you to go ahead. Close your reply with one sentence that tells the owner to do that. If they ask for changes instead, reply with the revised plan. Stay read-only until a system reminder says that you have exited plan mode. If they tell you to go ahead before that, tell them that the session is still in plan mode and how to change it.") +
+      : HAND_OVER) +
     "\n\n" + ASK_ANY_TIME + "\n\n" + PLAN_QUESTION_LINE;
 }
 /** The note with no plan file and exit_plan_mode offered (kept under its old name: coder-perms.mjs gives it on). */
@@ -284,15 +291,18 @@ export const PLAN_NOTE = planModeNote();
  */
 export function planModeSparse({ file = "", exitOffered = true } = {}) {
   const head = "Plan mode still active (see full instructions earlier in conversation). ";
-  if (file) return head + "Read-only except plan file (" + file + "). Follow 5-phase workflow. End turns with ask_user (for clarifications) or exit_plan_mode (for plan approval). Never ask about plan approval via text or ask_user.";
+  if (file) return head + "Read-only except plan file (" + file + "). Follow 5-phase workflow. " + (exitOffered ? "End turns with ask_user (for clarifications) or exit_plan_mode (for plan approval). Never ask about plan approval via text or ask_user." : "When the plan is final, give it in your reply. Only the owner can end plan mode, by changing the session's permission mode.");
   return head + "Read-only, and there is no plan file. Follow 5-phase workflow. " + (exitOffered ? "When the plan is final, call exit_plan_mode with it as `plan`. Never ask about plan approval via text or ask_user." : "When the plan is final, give it in your reply. Only the owner can end plan mode, by changing the session's permission mode.");
 }
 /** Claude Code's TURNS_BETWEEN_ATTACHMENTS: plan mode's reminder at most once every this many of the owner's messages. */
 export const PLAN_REMINDER_TURNS = 5;
 /** Its FULL_REMINDER_EVERY_N_ATTACHMENTS: the whole reminder the first time and every this many times after; the short one between. */
 export const PLAN_FULL_EVERY = 5;
-/** Where a plan goes, for the reminder: "file" (the plan file), "exit" (exit_plan_mode's `plan`) or "reply" (that tool denied). */
-export const planKind = ({ file = "", exitOffered = true } = {}) => (file ? "file" : exitOffered ? "exit" : "reply");
+/**
+ * Where a plan goes, for the reminder: "file" (the plan file, then exit_plan_mode), "file-reply" (the plan file, that tool
+ * denied: the plan in the reply), "exit" (exit_plan_mode's `plan`) or "reply" (no plan file, that tool denied).
+ */
+export const planKind = ({ file = "", exitOffered = true } = {}) => (file ? (exitOffered ? "file" : "file-reply") : exitOffered ? "exit" : "reply");
 /**
  * WHETHER PLAN MODE'S REMINDER IS DUE BEFORE THIS STEP, AND WHICH ONE (fix round 3, 2026-11-14; Claude Code 2.1.325's
  * plan_mode attachment, looked at before each of its model calls): since plan mode was last left (an app note with "## Exited
@@ -386,6 +396,13 @@ export function planApproved(plan, { file = "", edited = false, unsaved = false 
 // stays in plan mode and goes on: it makes the plan better if it can see how, else it asks the owner what to change.
 export const PLAN_KEPT = "The owner did not approve this plan: they chose \"Keep planning\" and added no note. You are still in plan mode, so do not start the work and do not present the same plan again. If you can see how to make the plan better, keep planning. Otherwise end your turn now by asking the owner, in words, what they want changed.";
 export const NOT_IN_PLAN_MODE ="error: You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. If your plan was already approved, continue with implementation.";
+/**
+ * A BLANK PLAN IS NOT OFFERED FOR APPROVAL (2026-12-21, tool-by-tool PM1; Claude Code 2.1.352: "Fixed plan mode asking you to
+ * approve a blank plan when Claude hadn't saved the plan to its file"): with a plan file not yet written, or holding nothing
+ * but blanks, exit_plan_mode is refused before any hook or card, in Claude Code's words ("No plan file found at <path>.
+ * Please write your plan to this file before calling ExitPlanMode."), with Coder's name for the tool.
+ */
+export const planFileMissing = (file) => "error: No plan file found at " + file + ". Please write your plan to this file before calling exit_plan_mode.";
 export const PLAN_ARG_NEEDED = "error: Pass the whole plan as non-empty text in the `plan` argument, and pass no other argument. This session has no plan file to read it from.";
 /** The most a plan given as `plan` may take, as JSON (Claude Code: what "the user's approval card can carry"). */
 export const PLAN_CARD_BYTES = 32768;
@@ -430,13 +447,16 @@ export function exitPlanIssues(args) {
   return out;
 }
 /**
- * ITS CHECK (Claude Code's schema, then its validateInput): { error } or { args }. `noFile`: a run with no plan file. A
+ * ITS CHECK (Claude Code's schema, then its validateInput): { error } or { args }. `noFile`: a run with no plan file;
+ * `file`, `text`: the plan file's path and its text (null while it is not there), refused when blank (planFileMissing). A
  * schema refusal is Claude Code's InputValidationError (its w0, coder-zodtext.mjs).
  */
-export function checkPlanInput(args, { mode = "", noFile = false } = {}) {
+export function checkPlanInput(args, { mode = "", noFile = false, file = "", text = null } = {}) {
   const issues = exitPlanIssues(args);
   if (issues.length) return { error: inputErrorText("ExitPlanMode", issues) };
   if (mode !== "plan") return { error: NOT_IN_PLAN_MODE };
+  // (A plan file named but not written, or blank: PM1.)
+  if (!noFile && file && (typeof text !== "string" || !text.trim())) return { error: planFileMissing(file) };
   if (noFile) {
     const p = args && typeof args === "object" ? args.plan : undefined;
     if (typeof p !== "string" || !p.trim() || Object.keys(args).length > 1) return { error: PLAN_ARG_NEEDED };

@@ -17,6 +17,7 @@ import { spawn } from "node:child_process";
 import { psParseRequest, PS_PARSE_TIMEOUT_MS, PS_PARSE_TRIES } from "./coder-psparse.mjs";
 import { grepTool, globTool } from "./coder-search.mjs";
 import { plainWinPath } from "./coder-winpath.mjs";
+import { zodIssues, fromJsonSchema, failedText } from "./coder-zod.mjs";
 import { secretsIn, memorySecretsRefused } from "./coder-secretscan.mjs";
 import { lookup as lookupCb } from "node:dns";
 import http from "node:http";
@@ -1850,13 +1851,25 @@ export function notebookInputs(a) {
   const given = (v) => v !== undefined && v !== null && v !== "";
   return { path, cell_id, new_source: x.new_source, cell_type: given(x.cell_type) ? x.cell_type : undefined, edit_mode: given(x.edit_mode) ? x.edit_mode : "replace" };
 }
+/** NotebookEdit's two enums as its schema has them (Claude Code 2.1.330). */
+const NB_ENUMS = { cell_type: { type: "string", enum: ["code", "markdown"] }, edit_mode: { type: "string", enum: ["replace", "insert", "delete"] } };
+/** "InputValidationError: …" for a cell_type or edit_mode NotebookEdit does not have, in Claude Code's words (its zod issues). */
+export function nbSchemaProblem(a) {
+  const x = a && typeof a === "object" && !Array.isArray(a) ? a : {};
+  const only = {};
+  for (const k of Object.keys(NB_ENUMS)) if (x[k] !== undefined && x[k] !== null && x[k] !== "") only[k] = x[k];
+  const issues = zodIssues(fromJsonSchema({ type: "object", properties: NB_ENUMS, additionalProperties: false }), only);
+  return issues.length ? "InputValidationError: " + failedText("NotebookEdit", issues) : "";
+}
 /** Its own checks before its hooks: the inputs, the path, a notebook's name, a cell type to insert (Claude Code's order). → the refusal, or "". */
 export function notebookInputProblem(a) {
   const x = notebookInputs(a);
   if (typeof x.path !== "string" || !x.path.trim()) return "give notebook_path: the notebook's path";
   if (typeof x.new_source !== "string") return "give new_source: the cell's new source (an empty string to delete a cell)";
-  if (x.cell_type !== undefined && x.cell_type !== "code" && x.cell_type !== "markdown") return 'cell_type must be "code" or "markdown"';
-  if (!NB_MODES.includes(x.edit_mode)) return 'edit_mode must be "replace", "insert" or "delete"';
+  // (A cell_type or edit_mode NotebookEdit's schema does not have, refused in Claude Code's words, its schema's: "InputValidationError:"
+  // and zod's issues, as Grep's and Glob's are (coder-zod.mjs). Before, Coder's own words: the owner's call O2, 2026-12-21,
+  // "Match Claude Code".)
+  if ((x.cell_type !== undefined && x.cell_type !== "code" && x.cell_type !== "markdown") || !NB_MODES.includes(x.edit_mode)) return nbSchemaProblem(a);
   const p = pathProblem("notebook_edit", x.path);
   if (p) return p;
   if (extname(toolPath(x.path)).toLowerCase() !== ".ipynb") return NB_NOT_NOTEBOOK;
@@ -2855,8 +2868,8 @@ export async function toolSaveAt({ path, data }) {
   await writeFile(abs, Buffer.from(data, "base64"));
   return relative(ROOT, abs) || rel;
 }
-/** The most a file read this way can be (an artifact's page, as Claude Code's: 16 MiB). */
-export const FILE_READ_MAX = 16 * 1024 * 1024;
+/** The most a file read this way can be (an artifact's page, as Claude Code's: 32 MiB since its 2.1.352; 2026-12-21, PG1). */
+export const FILE_READ_MAX = 32 * 1024 * 1024;
 export async function toolSendFile({ path, max }) {
   // (tool "read": a path outside the working folders the owner allowed on a card is read too, an artifact's file_path: OUTSIDE_OK.)
   const { abs, rel } = await inside(path, { mustExist: true, tool: "read" });
