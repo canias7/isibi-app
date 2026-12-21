@@ -9,6 +9,29 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: "Throw away changes" on the Permissions page (your answer "A")
+
+The risky row "git reset --hard, git clean -fd" is now called **Throw away changes**. Its line under the name: "Throw away
+work not saved in a commit, or delete many files at once: git reset --hard, git clean, git checkout -- ., git restore, git
+stash drop, find -delete". It is the same row, so if you had already set it, your choice stays.
+
+**Now in it** (they were "Any other command" before): `git checkout -- .` and `git checkout .`, `git checkout HEAD -- file`,
+`git checkout -f` and `git switch -f`, `git restore file`, `git stash drop` and `git stash clear`, `find … -delete` and
+`find … -exec rm`. Also written the tricky ways: after `&&` or a pipe, with a variable in front, as `/usr/bin/git`, inside
+`bash -c "…"`.
+
+**Left out on purpose** (harmless): `git checkout main`, `git checkout -b x`, `git restore --staged file` (only takes a
+file out of the next commit), `git stash`, a plain `find`.
+
+Like the other risky rows: **Ask or Never only, never Always allow**. Starts at Ask in Manual and Never in Auto. The
+PowerShell list has the same row for the git commands; deleting a folder there (`Get-ChildItem … | Remove-Item`) stays in
+the Remove-Item row, so it is not counted twice. The safety checker still looks at everything as before.
+
+Not covered yet: `git -C folder restore file` (the same as your open question about `git -C . push`).
+
+Tests: `coder/test/throwaway-1221.test.mjs` (new, no AI call): every command meets the row, the harmless ones don't, and
+through the real runner Ask shows a card, Never refuses, and nothing was thrown away. On a branch; not deployed.
+
 ## 2026-12-21: "Blocked by the safety check"
 
 A step the safety check refuses now says "Blocked by the safety check", with "Why:" and the reason under it. It said
@@ -46,8 +69,8 @@ unicode; a password prompt never hangs.
    out that choice), or let the row decide? The card also says "Pushing to GitHub" for any remote.
 2. `git -C . push` or `git -c x=y push -f` count as "Any other command" (the reference app's rules miss them too). Make them
    count as push / force push?
-3. `git checkout -- .`, `git restore .` and `find . -delete` throw work away but are "Any other command". Put them in the
-   "git reset --hard" and "rm" rows?
+3. ~~`git checkout -- .`, `git restore .` and `find . -delete` throw work away but are "Any other command".~~ Done: your
+   "A", the "Throw away changes" row (entry above).
 4. In Manual, when the safety checker's Never refuses something, the message says "Blocked by auto mode".
 
 Details: docs/tool-by-tool.md, "Live test 2026-12-20" and "Permissions rows, 2026-12-21" under "4. bash". Tests:
