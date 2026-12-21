@@ -14,9 +14,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 On the Permissions page, the **git push** row now decides what happens when Coder pushes. Before, a rule from 2026-12-10
 ("Coder never pushes on its own") made every push ask, so setting git push to Always allow did nothing.
 
-- **Ask** (where it starts in Manual): Coder asks before it pushes, as before. In Auto the row offers only Always allow
-  (where it starts there, the safety checker looking at each push first) or Never (owner, 2026-12-21: "keep it in auto and
-  never").
+- **Ask** (where it starts, in Manual and in Auto): Coder asks before it pushes, as before. The Auto list now offers Ask
+  for this one row, so it can start there.
 - **Always allow**: Coder pushes with no card, in Manual and in Auto. The safety checker still looks first where it looks
   at any Always allow command (Auto; Manual too while "Check every Always allow command" is on).
 - **Never**: every push is refused.

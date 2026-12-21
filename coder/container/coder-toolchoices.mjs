@@ -225,10 +225,10 @@ const cmdRow = (shell, key, name, line, rules, extra = {}) => Object.freeze({ id
 // (The other everyday installers, added 2026-12-21 when the rows were tested command by command: `uv pip install x`, `bun add x`
 // and `pipx install x` were "Any other command" before.)
 const INSTALLS = ["npm install", "npm i", "npm ci", "npm add", "pnpm add", "pnpm install", "pnpm i", "yarn add", "yarn install", "pip install", "pip3 install", "python -m pip install", "python3 -m pip install", "brew install", "apt install", "apt-get install", "gem install", "cargo install", "go install", "uv pip install", "uv add", "uv tool install", "pipx install", "bun add", "bun install", "bun i", "poetry add", "conda install", "composer require"];
-// (GIT PUSH, the owner 2026-12-21, "B": the row decides a local chat's push now, its Always allow pushing with no card. Manual
-// starts at Ask. Auto keeps Always allow and Never only, like the other ordinary rows (owner, 2026-12-21: "keep it in auto and
-// never"): it starts at Always allow, and Auto's safety checker still reviews each push first.)
-const PUSH_DEF = Object.freeze({ manual: "ask", auto: "allow" });
+// (GIT PUSH STARTS AT ASK IN BOTH LISTS, the owner 2026-12-21, "B": the row decides a local chat's push now, its Always allow
+// pushing with no card; before, every push asked whatever the row said, so it starts where that left it, Auto too. So its Auto
+// list offers Ask as well (`autoAsk`), where other ordinary rows offer Always allow and Never only.)
+const PUSH_DEF = Object.freeze({ manual: "ask", auto: "ask" });
 // THROW AWAY CHANGES (the owner, 2026-12-21, "A"): the risky row that was "git reset --hard, git clean -fd", widened to every
 // command that throws away work not yet committed, or deletes many files at once: the list Claude Code's own check reads
 // (discardsWork: git reset --hard, git checkout -- ., git restore, git clean, git stash drop or clear), git switch and
@@ -248,7 +248,7 @@ export const CMD_ROWS = Object.freeze([
   cmdRow("Bash", "look", "Just looking", "ls, cat, grep, pwd, find, head, wc … (the built-in read-only list)", [], { fixed: true }),
   cmdRow("Bash", "git-read", "git status, git log, git diff", "See the repository without changing it", [], { fixed: true }),
   cmdRow("Bash", "git-commit", "git commit, git add", "Save changes in the repository", [B("git commit *"), B("git add *")]),
-  cmdRow("Bash", "git-push", "git push", "Send commits to GitHub or another remote", [B("git push *")], { def: PUSH_DEF }),
+  cmdRow("Bash", "git-push", "git push", "Send commits to GitHub or another remote", [B("git push *")], { def: PUSH_DEF, autoAsk: true }),
   cmdRow("Bash", "npm", "npm, pnpm, yarn", "Running scripts: npm run, npm test, npx …", [B("npm run *"), B("npm test *"), B("npm start *"), B("npx *"), B("pnpm run *"), B("pnpm test *"), B("pnpm exec *"), B("pnpm dlx *"), B("yarn run *"), B("yarn test *")]),
   cmdRow("Bash", "run", "python, node", "Run a script or a program", [B("python *"), B("python3 *"), B("node *")]),
   cmdRow("Bash", "files", "mkdir, cp, mv", "Make folders, copy and move files", [B("mkdir *"), B("cp *"), B("mv *")]),
@@ -268,7 +268,7 @@ export const CMD_ROWS = Object.freeze([
   cmdRow("PowerShell", "look", "Just looking", "Get-ChildItem, Get-Content, Select-String … (the built-in read-only list)", [], { fixed: true }),
   cmdRow("PowerShell", "git-read", "git status, git log, git diff", "See the repository without changing it", [], { fixed: true }),
   cmdRow("PowerShell", "git-commit", "git commit, git add", "Save changes in the repository", [PS("git commit *"), PS("git add *")]),
-  cmdRow("PowerShell", "git-push", "git push", "Send commits to GitHub or another remote", [PS("git push *")], { def: PUSH_DEF }),
+  cmdRow("PowerShell", "git-push", "git push", "Send commits to GitHub or another remote", [PS("git push *")], { def: PUSH_DEF, autoAsk: true }),
   cmdRow("PowerShell", "npm", "npm, pnpm, yarn", "Running scripts: npm run, npm test, npx …", [PS("npm run *"), PS("npm test *"), PS("npm start *"), PS("npx *"), PS("pnpm run *"), PS("pnpm test *"), PS("pnpm exec *"), PS("pnpm dlx *"), PS("yarn run *"), PS("yarn test *")]),
   cmdRow("PowerShell", "run", "python, node", "Run a script or a program", [PS("python *"), PS("python3 *"), PS("py *"), PS("node *")]),
   cmdRow("PowerShell", "files", "New-Item, Copy-Item, Move-Item", "Make folders, copy and move files", [PS("New-Item *"), PS("Copy-Item *"), PS("Move-Item *")]),

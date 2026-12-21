@@ -40,8 +40,8 @@ test("PM1 the rows and their starting values: ordinary commands Ask / Always all
     for (const r of ls) {
       if (r.fixed) { assert.equal(rowDefault(r, "manual"), "allow"); continue; }
       if (r.risky) { assert.deepEqual(rowChoices(r, "manual"), ["ask", "deny"]); assert.deepEqual(rowChoices(r, "auto"), ["ask", "deny"]); assert.equal(rowDefault(r, "manual"), "ask"); assert.equal(rowDefault(r, "auto"), "deny"); continue; }
-      // (git push: Manual starts on Ask; Auto keeps Always allow / Never, starting on Always allow: the owner, 2026-12-21.)
-      if (r.id.endsWith(":git-push")) { assert.equal(rowDefault(r, "auto"), "allow", r.id); assert.deepEqual(rowChoices(r, "auto"), ["allow", "deny"]); assert.equal(rowDefault(r, "manual"), "ask"); continue; }
+      // (git push starts on Ask in Auto too, and offers it there: the owner's "B", 2026-12-21, push-row-1221.test.mjs.)
+      if (r.id.endsWith(":git-push")) { assert.equal(rowDefault(r, "auto"), "ask", r.id); assert.deepEqual(rowChoices(r, "auto"), ["allow", "ask", "deny"]); assert.equal(rowDefault(r, "manual"), "ask"); continue; }
       assert.equal(rowDefault(r, "manual"), "ask", r.id); assert.equal(rowDefault(r, "auto"), "allow", r.id);
       assert.ok(!rowChoices(r, "auto").includes("ask"), "the Auto list is Always allow or Never: " + r.id);
     }

@@ -3950,8 +3950,8 @@ Tests: `test/gh-tools-local-1210.test.mjs`.
 
 **The git push row decides (2026-12-21, the owner's "B").** Before, every push of Coder's in a local chat (its Bash or
 PowerShell `git push`, and `push_branch`) asked, whatever the Permissions page said. Now the page's **git push** row
-decides: **Ask** (the Manual list's default; the Auto list keeps Always allow, its default, and Never only, like the
-other ordinary rows) shows the push card; **Always allow** pushes with no card, the safety checker looking first where it looks at
+decides: **Ask** (the default, in the Manual and the Auto list; its Auto list offers Ask, unlike the other ordinary rows,
+`autoAsk`) shows the push card; **Always allow** pushes with no card, the safety checker looking first where it looks at
 any Always allow command (Auto; Manual and Plan with "Check every Always allow command" on); **Never** refuses. The
 machine reads the row's value from `toolChoices.gitPush` (`coder-agent.mjs` `pushRowOf`); only a plain push counts
 (`local-git.mjs` `plainGitPush`): a force push keeps its own risky row, and `gh pr create` and `pull_request` keep their
