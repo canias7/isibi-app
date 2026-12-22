@@ -12,54 +12,20 @@
 // kind, entry paths that must stay inside, symlinks that leave a plugin skipped, commit pins, submodules, engines,
 // dependencies (auto-installed, listed, pruned, never disabled while needed), renames and validation.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, lstatSync, statSync, realpathSync, rmSync, copyFileSync, readlinkSync, renameSync, cpSync } from "node:fs";
-import { join, resolve, isAbsolute, relative, sep, dirname } from "node:path";
+import { join, resolve, isAbsolute, relative, sep, dirname, basename } from "node:path";
 import { execFile } from "node:child_process";
 import { gitUrlError, gitRefError, gitSafetyArgs, gitSafeEnv } from "./plugin-git-safety.mjs";
+import { MARKET_NAME_RE, marketplaceNameError, parseV, satisfies, validRange } from "./plugin-rules.mjs";
+export { MARKET_NAME_RE };
 
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
-const readJson = (f) => { try { const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" ? j : null; } catch { return null; } };
+const readJson = (f) => { try { const j = JSON.parse(readFileSync(f, "utf8").replace(/^\uFEFF/, "")); return j && typeof j === "object" ? j : null; } catch { return null; } };
 const writeJson = (f, j) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(j, null, 2) + "\n"); };
 const seg = (x) => String(x || "").replace(/[^A-Za-z0-9_.-]/g, "-").replace(/^\.+/, "_").slice(0, 80) || "_";
 export const PLUGIN_NAME_RE = /^[a-z0-9][a-z0-9_.-]{0,63}$/i;
-export const MARKET_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
 // ── NAMES ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Reserved marketplace names (marketplace-reference.md "Reserved names"): official, community and directory names. */
-export const RESERVED_NAMES = Object.freeze(["claude-code-marketplace", "claude-code-plugins", "claude-plugins-official", "anthropic-marketplace", "anthropic-plugins", "agent-skills", "anthropic-agent-skills", "life-sciences", "knowledge-work-plugins", "claude-for-legal", "claude-for-financial-services", "financial-services-plugins", "first-party-plugins", "claude-tag-plugins", "claude-community", "claude-plugins-community", "healthcare", "anthropic-plugin-directory", "claude-plugin-directory"]);
-/** Names used for plugins that don't come from a marketplace. */
-export const INTERNAL_NAMES = Object.freeze({ inline: "--plugin-dir session plugins", builtin: "built-in plugins", "skills-dir": "plugins loaded from .coder/skills/", synced: "plugins synced from your account", "claude-plugin-test": "plugin tests" });
-const spelling = (n) => String(n).toLowerCase().replace(/\.+$/, "").replace(/[^a-z0-9_]/g, "-");
-/** A source an official name may come from: github or git under github.com/anthropics/. */
-export const officialSource = (src) => {
-  const s = obj(src);
-  if (s.source === "github") return /^anthropics\//i.test(String(s.repo || ""));
-  if (s.source === "git") return /^(https:\/\/github\.com\/|git@github\.com:)anthropics\//i.test(String(s.url || ""));
-  return false;
-};
-/**
- * Whether a marketplace may have this name from this source: null, or the reason it can't (the reference wording). Run when
- * one is added and again on every load, so a marketplace that now fails stops loading with its plugins.
- */
-export function marketplaceNameError(name, src = null) {
-  const n = String(name || "");
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f‎‏‪-‮⁦-⁩]/.test(n)) return "Marketplace name cannot contain control or bidirectional-formatting characters";
-  if (/[^\x20-\x7e]/.test(n)) return "Marketplace name impersonates an official Anthropic/Claude marketplace";
-  if (!MARKET_NAME_RE.test(n) || n.includes("..")) return "Marketplace name \"" + n.slice(0, 80) + "\" is not valid: letters, digits, ., _ and -, starting with a letter or digit, and no ..";
-  const low = n.toLowerCase();
-  if (Object.prototype.hasOwnProperty.call(INTERNAL_NAMES, low)) return "Marketplace name \"" + low + "\" is reserved for " + INTERNAL_NAMES[low];
-  if (low.startsWith("claudeai-")) return "Cannot add marketplace \"" + n + "\": names starting with \"claudeai-\" are reserved for marketplaces hosted on claude.ai";
-  if (RESERVED_NAMES.includes(low)) return officialSource(src) ? null : "Marketplace is registered from an untrusted source: the name " + low + " is reserved for official marketplaces, which come only from github.com/anthropics/";
-  const sp = spelling(low);
-  const twin = RESERVED_NAMES.find((r) => spelling(r) === sp);
-  if (twin) return "\"" + n + "\" is another spelling of \"" + twin + "\", a reserved marketplace name";
-  // (Look-alikes: "official-claude-plugins", "claude-plugins-v2", "anthropic-official"...)
-  const words = sp.split(/[-_]+/);
-  const brand = words.some((w) => w === "claude" || w === "anthropic" || w === "anthropics");
-  const stems = RESERVED_NAMES.map((r) => spelling(r)).flatMap((r) => [r, r.replace(/-[^-]+$/, "")]).filter((r) => /claude|anthropic/.test(r));
-  if (brand && (words.includes("official") || stems.some((r) => sp.startsWith(r + "-") || sp.endsWith("-" + r)))) return "Marketplace name impersonates an official Anthropic/Claude marketplace";
-  return null;
-}
+export { RESERVED_NAMES, INTERNAL_NAMES, officialSource, marketplaceNameError } from "./plugin-rules.mjs";
 /**
  * Whether a marketplace on this computer still loads: its name (above), then its recorded git address, checked again on every
  * load like the reference app ("Marketplace <name> is added but ignored. Its git URL can't be used: <reason>"). → null or why.
@@ -146,35 +112,7 @@ export function entryPathError(p) {
 }
 
 // ── VERSIONS ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const parseV = (v) => { const m = /^v?(\d+)(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?(?:-([\w.-]+))?/.exec(String(v || "").trim()); if (!m) return null; const n = (x) => (x === undefined || /[xX*]/.test(x) ? null : +x); return { M: +m[1], m: n(m[2]), p: n(m[3]), pre: m[4] || "" }; };
-const cmp = (a, b) => (a.M - b.M) || ((a.m || 0) - (b.m || 0)) || ((a.p || 0) - (b.p || 0)) || (a.pre && !b.pre ? -1 : !a.pre && b.pre ? 1 : a.pre < b.pre ? -1 : a.pre > b.pre ? 1 : 0);
-/** Whether `version` is in the semver `range` (^ ~ >= > <= < = x, spaces for AND, || for OR). A pre-release only when the range opts in. */
-export function satisfies(version, range) {
-  const v = parseV(version);
-  if (!v) return false;
-  const r = String(range || "").trim();
-  if (!r || r === "*") return !v.pre;
-  return r.split("||").some((alt) => {
-    const parts = alt.trim().split(/\s+/).filter(Boolean);
-    if (!parts.length) return !v.pre;
-    let preOk = false;
-    const ok = parts.every((part) => {
-      const m = /^(\^|~|>=|<=|>|<|=)?(.*)$/.exec(part), op = m[1] || "", w = parseV(m[2]);
-      if (!w) return false;
-      if (w.pre && w.M === v.M && (w.m || 0) === (v.m || 0) && (w.p || 0) === (v.p || 0)) preOk = true;
-      const lo = { M: w.M, m: w.m || 0, p: w.p || 0, pre: w.pre };
-      if (op === ">=") return cmp(v, lo) >= 0;
-      if (op === ">") return cmp(v, lo) > 0;
-      if (op === "<=") return cmp(v, lo) <= 0;
-      if (op === "<") return cmp(v, lo) < 0;
-      if (op === "^") { if (cmp(v, lo) < 0) return false; return w.M > 0 ? v.M === w.M : (w.m || 0) > 0 ? v.M === 0 && v.m === w.m : v.M === 0 && v.m === 0 && v.p === (w.p || 0); }
-      if (op === "~") { if (cmp(v, lo) < 0) return false; return v.M === w.M && (w.m === null || v.m === w.m); }
-      return v.M === w.M && (w.m === null || v.m === w.m) && (w.p === null || v.p === w.p) && (!w.pre || v.pre === w.pre);
-    });
-    return ok && (!v.pre || preOk);
-  });
-}
-export const validRange = (r) => typeof r === "string" && r.trim().split(/\|\||\s+/).filter(Boolean).every((p) => /^(\^|~|>=|<=|>|<|=)?v?\d+(\.(\d+|[xX*]))?(\.(\d+|[xX*]))?(-[\w.-]+)?$/.test(p) || p === "*");
+export { satisfies, validRange } from "./plugin-rules.mjs";
 /** The engines check: an entry's `engines.coder` range against Coder's version → null or the reason. */
 export function enginesError(entry, coderVersion) {
   const e = entry && entry.engines;
@@ -331,7 +269,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
     const j = f && readJson(f);
     if (!j) return { error: "Marketplace file not found or not valid JSON" + (f ? ": " + f : "") };
     if (!Array.isArray(j.plugins)) return { error: "marketplace.json needs a plugins list" };
-    return { name: String(j.name || ""), plugins: j.plugins, renames: obj(j.renames), dir: s.source === "file" ? dirname(dirname(f)) : s.source === "url" ? null : join(rec.installLocation, ...subPath), metadata: obj(j.metadata) };
+    return { name: String(j.name || ""), plugins: j.plugins, renames: obj(j.renames), dir: s.source === "file" ? (/^\.(?:coder|claude)-plugin$/.test(basename(dirname(f))) ? dirname(dirname(f)) : dirname(f)) : s.source === "url" ? null : join(rec.installLocation, ...subPath), metadata: obj(j.metadata) };
   };
 
   /** Fetches a source's copy into place. → { ok, installLocation, catalog } or { error }. */
@@ -516,6 +454,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       if (name !== name0) warnings.push("\"" + name0 + "\" is now \"" + name + "\"");
       // (Dependencies: the same marketplace unless named; a needed one that fails undoes this install.)
       const auto = [];
+      const undo = () => { for (const x of [fullId, ...auto]) api.removePlugin(x, { force: true, keepData: true }); };
       for (const [list, opt] of [[manifest.dependencies, false], [manifest.optionalDependencies, true], [entry.dependencies, false]]) {
         for (const d of Array.isArray(list) ? list : []) {
           const dn = typeof d === "string" ? d : obj(d).name;
@@ -524,11 +463,11 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
           if (dMk !== mkName && !installed().plugins[dName + "@" + dMk]) {
             const msg = "Dependency \"" + dName + "@" + dMk + "\" (required by " + fullId + ") is in marketplace \"" + dMk + "\", which is not in the allowlist: install it first";
             if (opt) { warnings.push(msg); continue; }
-            api.removePlugin(fullId, { force: true });
+            undo();
             return { error: msg };
           }
           const r = await api.installPlugin(dName + "@" + dMk, { requiredBy: fullId, range: typeof d === "object" ? String(obj(d).version || "") : "", optional: opt, parentOn: startsOn, _seen });
-          if (r.error) { if (opt) { warnings.push("Optional dependency " + dName + ": " + r.error); continue; } api.removePlugin(fullId, { force: true }); return { error: "Dependency " + dName + "@" + dMk + ": " + r.error }; }
+          if (r.error) { if (opt) { warnings.push("Optional dependency " + dName + ": " + r.error); continue; } undo(); return { error: "Dependency " + dName + "@" + dMk + ": " + r.error }; }
           if (!r.already) auto.push(r.id, ...(r.autoInstalled || []));
         }
       }
@@ -557,7 +496,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       return { ok: true };
     },
     /** Removes a plugin (refused while another needs it, unless forced), its files and its switch. */
-    removePlugin(id, { force = false } = {}) {
+    removePlugin(id, { force = false, keepData = false } = {}) {
       const all = installed(), v = all.plugins[id];
       if (!v) return { error: "Plugin \"" + id + "\" is not installed" };
       if (!force) { const need = api.dependentsOf(id); if (need.length) return { error: "Can't remove \"" + id + "\": " + need.join(", ") + " depend" + (need.length === 1 ? "s" : "") + " on it." }; }
@@ -565,6 +504,8 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       if (e.installPath && String(e.installPath).startsWith(join(base, "cache") + sep)) rmSync(e.installPath, { recursive: true, force: true });
       delete all.plugins[id];
       writeJson(installedF, all);
+      // (Its data folder goes with it, plugins-reference.md "Persistent data directory", 2026-12-22: it stayed for good.)
+      if (!keepData) rmSync(join(base, "data", String(id).replace(/[^A-Za-z0-9_-]/g, "-")), { recursive: true, force: true });
       try { setEnabled(id, null); } catch { /* settings unreadable: left as is */ }
       return { ok: true };
     },

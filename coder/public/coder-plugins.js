@@ -247,6 +247,8 @@
   // ── THE PLUGINS PAGE's PIECES (2026-12-09, "match the reference app") ───────
   /** A plugin's shown name: its displayName, else its name. */
   const shownName = (p) => String((p && p.displayName) || (p && p.name) || '');
+  /** What came with an install, or could not: the plugins it needs, and connectors there was no room for. */
+  const cameWith = (d) => (d && d.dependencies && d.dependencies.length ? ' It needs ' + d.dependencies.join(', ') + ', installed with it.' : '') + (d && d.connectorsLeft && d.connectorsLeft.length ? ' No room for its ' + (d.connectorsLeft.length > 1 ? 'connectors ' : 'connector ') + d.connectorsLeft.join(', ') + ': you have the most connectors there can be. Remove one, then update the plugin.' : '');
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
   /**
    * WILL INSTALL (the reference app's install view): the components the plugin is known to hold (a built-in or installed one),
@@ -285,12 +287,13 @@
       const id = p.id || p.name;
       if (p.notLoaded) out.push({ id, what: 'Not loaded: ' + p.notLoaded + '.', help: 'Remove one of the two plugins, or turn the other one off, then send a new message.' });
       if (p.hooksLeftOut) out.push({ id, what: 'Its hooks were not run: ' + p.hooksLeftOut + ' has the same name, and its hooks run instead.', help: 'Turn ' + p.hooksLeftOut + ' off, or remove it, to run this plugin’s hooks.' });
-      if (p.localServers && p.localServers.length) out.push({ id, what: 'Not installed here: ' + plural(p.localServers.length, 'connector') + ' that run' + (p.localServers.length === 1 ? 's' : '') + ' a command on a computer (' + p.localServers.join(', ') + ').', help: 'They work in a local chat on your computer, where the plugin’s command can run.' });
       if (p.skipped && p.skipped.length) out.push({ id, what: 'Parts left out: ' + p.skipped.join(', ') + '.', help: 'Their paths point outside the plugin’s folder. Ask the plugin’s author to fix them, then choose Update.' });
       const need = Object.entries(p.userConfig || {}).filter(([, o]) => o && o.required && (o.sensitive ? !o.set : o.value === '' || o.value == null)).map(([k, o]) => o.title || k);
       if (need.length) out.push({ id, what: 'Needs settings: ' + need.join(', ') + '.', help: 'Open its Settings on the Installed tab and fill them in.' });
     }
     for (const mk of markets || []) if (mk.refreshError) out.push({ id: mk.name, what: 'The marketplace could not be refreshed: ' + mk.refreshError, help: 'Its last saved list is shown' + (mk.lastUpdated ? ' (from ' + dayOf(mk.lastUpdated) + ')' : '') + '. Check its address, then choose Update on the Marketplaces tab.' });
+    // (What its list holds that could not be read, 2026-12-22: before, those plugins were missing without a word.)
+    for (const mk of markets || []) if (mk.leftOut && mk.leftOut.count) out.push({ id: mk.name, what: plural(mk.leftOut.count, 'entry', 'entries') + ' of its list left out: ' + mk.leftOut.first.join('; ') + (mk.leftOut.count > mk.leftOut.first.length ? '; and ' + (mk.leftOut.count - mk.leftOut.first.length) + ' more' : '') + '.', help: 'Ask the marketplace’s owner to fix its list, then choose Update on the Marketplaces tab.' });
     return out;
   }
   // CODER'S OWN MARKETPLACE (owner, 2026-12-09): served by this copy's Worker; anyone who added another one keeps it.
@@ -327,7 +330,7 @@
       (tokensLine(p.tokens) ? '<small class="cpx-tok">' + esc(tokensLine(p.tokens)) + '</small>' : '') +
       (p.notLoaded ? '<small class="cpx-err">Not loaded: ' + esc(p.notLoaded) + '</small>' : '') +
       (p.hooksLeftOut ? '<small class="cpx-err">Hooks not run: ' + esc(p.hooksLeftOut) + ' has the same name</small>' : '') +
-      (p.localServers ? '<small>Connectors that run a local command (not on Coder yet): ' + esc(p.localServers.join(', ')) + '</small>' : '') +
+      (p.localServers ? '<small>Connectors that run on your computer: ' + esc(p.localServers.join(', ')) + '</small>' : '') +
       (linksHTML(p) ? '<span class="cpx-links">' + linksHTML(p) + '</span>' : '') +
       (p.userConfig ? '<button type="button" class="cpx-link" data-pp="cfg" data-pp-name="' + esc(p.id) + '">' + (v.cfg === p.id ? 'Hide settings' : 'Settings') + '</button>' + (v.cfg === p.id ? cfgForm(p) : '') : '') + '</div>' +
       (v.busy === id ? '<span class="cpx-on">…</span>' : '<span class="cpx-acts"><button type="button" class="cpx-star' + (p.favorite ? ' on' : '') + '" data-pp="fav" data-pp-name="' + esc(id) + '" aria-pressed="' + !!p.favorite + '" aria-label="' + esc((p.favorite ? 'Unpin ' : 'Pin ') + id) + '" data-tip="' + (p.favorite ? 'Favourite: pinned on top' : 'Pin on top') + '">' + (p.favorite ? '★' : '☆') + '</button>' + (HERE && v.sync && p.enabled !== false ? '<label class="cpx-here" data-tip="Load ' + esc(p.name) + '@synced in chats on this computer (saved in ~/.coder/settings.json)"><input type="checkbox" class="cd-switch" role="switch" data-pp-here="' + esc(p.name) + '"' + (v.sync.all !== false && !(v.sync.off || []).includes(String(p.name).toLowerCase()) ? ' checked' : '') + (v.sync.all === false ? ' disabled' : '') + '> This computer</label>' : '') + (p.marketplace ? '<button type="button" class="cpx-btn" data-pp="update" data-pp-name="' + esc(p.id) + '">Update</button>' : '') + '<label class="cx-switch" data-tip="' + (p.enabled === false ? 'Off: turn on' : 'On: turn off') + '"><input type="checkbox" role="switch" data-pp-on="' + esc(id) + '" aria-label="' + esc(id + ' on') + '"' + (p.enabled === false ? '' : ' checked') + '><span></span></label><button type="button" class="cpx-btn cpx-rm" data-pp="remove" data-pp-name="' + esc(id) + '">Remove</button></span>') + '</li>';
@@ -335,6 +338,8 @@
     /** INSTALLED, GROUPED (the reference app's): favourites on top, then the rest, then "Not used recently", then the plugins switched off, folded. */
     const installedHTML = () => {
       const all = v.installed.filter(match);
+      if (!v.loaded) return '<p class="gf-none cpx-empty">Loading…</p>';
+      if (v.err && !v.installed.length) return ''; // (The line above says what went wrong: not "none installed".)
       if (!all.length) return '<p class="gf-none cpx-empty">' + (v.installed.length ? 'No installed plugin matches.' : 'No plugins installed yet. Find some in Discover.') + '</p>';
       const now = Date.now(), on = all.filter((p) => p.enabled !== false), off = all.filter((p) => p.enabled === false);
       const stale = (p) => !p.favorite && p.lastUsed && now - p.lastUsed > RECENT;
@@ -362,6 +367,8 @@
     };
     const staleHTML = (mk) => mk.refreshError ? '<div class="cpx-warn cpx-stale" role="status">Couldn’t refresh ' + esc(mk.name) + ': ' + esc(mk.refreshError) + ' Showing its last saved list' + (mk.lastUpdated ? ', from ' + esc(dayOf(mk.lastUpdated)) : '') + '.</div>' : '';
     const discoverHTML = () => {
+      if (!v.loaded) return '<p class="gf-none cpx-empty">Loading…</p>';
+      if (v.err && !v.catalog.length) return '';
       const list = discoverItems();
       const warn = v.markets.filter((mk) => mk.refreshError).map(staleHTML).join('');
       if (!v.catalog.length && !v.markets.some((mk) => mk.plugins.length) && !v.q) return warn + '<div class="cpx-empty-box"><p class="gf-none cpx-empty">No plugins yet.</p><button type="button" class="cpx-btn cpx-go" data-pp="add-official">Add the Go Farther marketplace</button></div>';
@@ -438,11 +445,13 @@
       const q = box.querySelector('.cpx-q'); q.oninput = () => { v.q = q.value; const at = q.selectionStart; paint(); if (hubbed) return; const n = box.querySelector('.cpx-q'); n.focus(); try { n.setSelectionRange(at, at); } catch (e) {} };
       const form = box.querySelector('[data-pp-mkform]');
       // (Adding asks first, with the trust warning: the reference app's "Trust marketplace and continue".)
+      // (What is typed stays when the page is drawn again: a search, or an answer that arrives, emptied it. 2026-12-22.)
+      if (form) form.elements.src.oninput = () => { v.src = form.elements.src.value; };
       if (form) form.onsubmit = (ev) => { ev.preventDefault(); v.src = form.elements.src.value.trim(); if (!v.src) return; v.ask = { kind: 'mk-add', src: v.src }; v.note = ''; paint(); };
       box.querySelectorAll('[data-pp-on]').forEach((b) => { b.onchange = async () => {
         const id = b.dataset.ppOn; v.busy = ''; b.disabled = true;
         const r = await X.call('/plugins/' + encodeURIComponent(id) + '/enabled', { method: 'POST', body: JSON.stringify({ enabled: b.checked }) });
-        v.note = r && r.status === 200 ? id + (b.checked ? ' is on in your chats.' : ' is off: its skills, agents, hooks and connectors are not used until you turn it on.') : (r && r.data && r.data.error) || 'That did not work. Try again.';
+        v.note = r && r.status === 200 ? id + (b.checked ? ' is on in your chats.' + (r.data && r.data.alsoOn && r.data.alsoOn.length ? ' Also on, because it needs ' + (r.data.alsoOn.length > 1 ? 'them' : 'it') + ': ' + r.data.alsoOn.join(', ') + '.' : '') : ' is off: its skills, agents, hooks and connectors are not used until you turn it on.') : (r && r.data && r.data.error) || 'That did not work. Try again.';
         await load(); paint(); redraw();
       }; });
       box.querySelectorAll('[data-pp-here]').forEach((b) => { b.onchange = async () => {
@@ -460,7 +469,16 @@
         ev.preventDefault();
         const id = f.dataset.ppCfg, p = v.installed.find((x) => x.id === id), values = {};
         for (const [k, o] of Object.entries((p && p.userConfig) || {})) { const el = f.elements[k]; if (!el) continue; values[k] = o.type === 'boolean' ? el.checked : el.value; }
+        const btn = f.querySelector('button[type="submit"]'); if (btn) btn.disabled = true;
         const r = await X.call('/plugins/' + encodeURIComponent(id) + '/config', { method: 'POST', body: JSON.stringify({ values }) });
+        // (Not saved: the form keeps what was typed, a secret included, and says why. It was emptied. 2026-12-22.)
+        if (!r || r.status !== 200) {
+          v.note = '';
+          let say = f.querySelector('.cpx-err'); if (!say) { say = document.createElement('p'); say.className = 'cpx-err'; say.setAttribute('role', 'alert'); f.append(say); }
+          say.textContent = (r && r.data && r.data.error) || 'These settings could not be saved. Try again.';
+          if (btn) btn.disabled = false;
+          return;
+        }
         v.note = r && r.status === 200 ? 'Saved the settings of ' + id + '.' + (r.data && r.data.missing && r.data.missing.length ? ' Still needed: ' + r.data.missing.join(', ') + '.' : '') : (r && r.data && r.data.error) || 'That did not work.';
         await load(); paint();
       }; });
@@ -514,7 +532,7 @@
           v.busy = '';
           const d = (r && r.data) || {};
           // (Update on a marketplace updates its installed plugins too, and says which it left for you: the reference app's.)
-          v.note = c ? (r && r.status === 200 ? d.note || pn + '@' + mk + ' is installed for all your chats.' + (d.added && d.added.length ? ' Sign in to ' + d.added.join(' and ') + ' in Connectors.' : '') : failText(pn + '@' + mk, r)) :
+          v.note = c ? (r && r.status === 200 ? d.note || pn + '@' + mk + ' is installed for all your chats.' + (d.added && d.added.length ? ' Sign in to ' + d.added.join(' and ') + ' in Connectors.' : '') + cameWith(d) : failText(pn + '@' + mk, r)) :
             r && r.status === 200 ? 'Updated the marketplace ' + mk + '.' + (d.updated && d.updated.length ? ' Updated ' + d.updated.join(', ') + '.' : '') + (d.same && d.same.length ? ' Already up to date: ' + d.same.join(', ') + '.' : '') + (d.left && d.left.length ? ' Left for you: ' + d.left.map((x) => x.id + ' (' + x.reason + ')').join(', ') + '.' : '') : d.error || 'That did not work. Try again.';
           if (c && typeof o.onDone === 'function') o.onDone(!!(r && r.status === 200));
           await load(); paint(); redraw();
@@ -524,7 +542,7 @@
           v.busy = name; paint();
           const r = await X.call('/plugins/' + encodeURIComponent(name) + '/update', { method: 'POST' });
           v.busy = '';
-          v.note = r && r.status === 200 && r.data ? (r.data.note || (r.data.updated ? name + ' is updated.' : name + ' is up to date.')) + (r.data.updated ? ' It loads in your chats’ next message.' : '') : (r && r.data && r.data.error) || 'That did not work. Try again.';
+          v.note = r && r.status === 200 && r.data ? (r.data.note || (r.data.updated ? name + ' is updated.' : name + ' is up to date.')) + (r.data.updated ? ' It loads in your chats’ next message.' + cameWith(r.data) : '') : (r && r.data && r.data.error) || 'That did not work. Try again.';
           await load(); paint(); redraw();
           return;
         }
@@ -641,7 +659,7 @@
           (chat && typeof chat.issues === 'function' ? chat.issues() || [] : []).map((t) => '<div class="cx-note cpx-err sk-issue" role="status">' + esc(t) + '</div>').join('') +
           (v.failed || []).map((f) => '<div class="cx-note cpx-err sk-failed" role="status">The plugin ' + esc(f.plugin) + ' failed to load (' + esc(f.reason) + '), so its skills are not available' + (f.skills.length ? ': ' + esc(f.skills.map((n) => '/' + n).join(', ')) : '') + '.</div>').join('') : '') +
         (v.tab === 'yours' && (!chat || chat.noChat) ? '<div class="cx-note">Open a chat to see its folder’s own skills too.</div>' : '') +
-        '<div class="cx-table"><div class="cx-row cx-head"><div class="cx-name">Skill</div><div class="cx-tcol">From</div><div class="cx-scol"></div></div>' + (rows || (v.loaded ? '<div class="cx-empty sk-empty">' + esc(none) + '</div>' : '<div class="cx-empty">Loading…</div>')) + '</div>';
+        '<div class="cx-table"><div class="cx-row cx-head"><div class="cx-name">Skill</div><div class="cx-tcol">From</div><div class="cx-scol"></div></div>' + (rows || (v.loaded && v.err && (v.tab === 'discover' || !all.length) ? '' : v.loaded ? '<div class="cx-empty sk-empty">' + esc(none) + '</div>' : '<div class="cx-empty">Loading…</div>')) + '</div>';
     };
     const detailView = (s) => {
       const t = v.text[low(s.name)];
@@ -657,7 +675,7 @@
         (s.source === 'saved' ? '<button type="button" class="cx-btn" data-sk="remove" data-sk-name="' + esc(s.name) + '">Remove</button>' : '') + '</div></div>' +
         (v.note ? '<div class="cx-note" role="status">' + esc(v.note) + '</div>' : '') +
         '<p class="cx-desc sk-full">' + esc(String(s.description || 'No description.')) + '</p>' +
-        '<div class="cx-ph">How to run it</div><p class="cx-desc sk-how">Type <code>/' + esc(s.name) + '</code> in the message box' + (s.hint ? ', then what it asks for: <code>/' + esc(s.name) + ' ' + esc(s.hint) + '</code>' : '') + '. Coder also loads it by itself when a task matches.</p>' +
+        '<div class="cx-ph">How to run it</div><p class="cx-desc sk-how">Type <code>/' + esc(s.name) + '</code> in the message box' + (s.hint ? ', then what it asks for: <code>/' + esc(s.name) + ' ' + esc(s.hint) + '</code>' : '') + (s.manual ? '. It runs only when you type it.</p>' : '. Coder also loads it by itself when a task matches.</p>') +
         (where ? '<div class="cx-ph">Where it lives</div><p class="cx-desc sk-where">' + esc(where) + '</p>' : '') +
         '<div class="cx-ph">Its instructions</div>' + (body ? '<pre class="sk-text" tabindex="0" aria-label="The skill’s instructions, read-only">' + esc(body) + (s.cut ? '\n…' : '') + '</pre>' + (s.cut ? '<p class="cx-desc">The first part is shown. The whole text is in its file.</p>' : '')
           : '<p class="cx-desc">' + (t === null || v.fresh === 'asking' ? 'Loading…' : s.source === 'builtin' ? 'One of Coder’s own skills: its text is part of Coder and isn’t shown here.'

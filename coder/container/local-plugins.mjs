@@ -17,10 +17,10 @@ import { join, resolve, isAbsolute, basename } from "node:path";
 import { pluginMonitorsOf } from "./coder-pluginmonitors.mjs";
 import { marketplaceLoadError, satisfies } from "./local-plugin-install.mjs";
 import { lspServerNames } from "./coder-lsp-plugins.mjs";
-import { frontMatter, nameOk, skillFrom } from "./coder-skills.mjs";
+import { frontMatter, nameOk, skillFrom, SKILLS_MAX } from "./coder-skills.mjs";
 import { drivePathSlashed } from "./coder-winpath.mjs";
 
-const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 5_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" ? j : null; } catch { return null; } };
+const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 5_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8").replace(/^\uFEFF/, "")); return j && typeof j === "object" ? j : null; } catch { return null; } };
 const readText = (f, max = 1_000_000) => { try { const st = statSync(f); return st.isFile() && st.size <= max ? readFileSync(f, "utf8") : null; } catch { return null; } };
 const list = (d) => { try { return readdirSync(d).sort(); } catch { return []; } };
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
@@ -65,7 +65,7 @@ const withVars = (text, root, data, opts = null) => withUserConfig(String(text |
  * becomes a placeholder"; its changelog: "not using the option's declared default"): the value saved under pluginConfigs in
  * ~/.coder/settings.json (or ~/.claude/settings.json), else the option's `default`. → { KEY: text }. 2026-12-09.
  */
-export function pluginOptionValues(home, id, manifest, { raw = false } = {}) {
+export function pluginOptionValues(home, id, manifest, { raw = false, given = null } = {}) {
   const decl = manifest && manifest.userConfig && typeof manifest.userConfig === "object" && !Array.isArray(manifest.userConfig) ? manifest.userConfig : {};
   const saved = {};
   for (const f of [join(String(home || ""), ".claude", "settings.json"), join(String(home || ""), ".coder", "settings.json")]) {
@@ -73,6 +73,8 @@ export function pluginOptionValues(home, id, manifest, { raw = false } = {}) {
     const o = j && j.pluginConfigs && j.pluginConfigs[id] && j.pluginConfigs[id].options;
     if (o && typeof o === "object") Object.assign(saved, o);
   }
+  // (`given`: an account plugin's values, saved on the account and sent with its files. 2026-12-22.)
+  if (given && typeof given === "object") Object.assign(saved, given);
   const out = {};
   for (const [k, d] of Object.entries(decl).slice(0, 100)) {
     if (!/^[A-Za-z_]\w*$/.test(k) || !d || typeof d !== "object") continue;
@@ -161,12 +163,12 @@ export function dependenciesOf(manifest, ownMk) {
   return out;
 }
 
-/** One plugin's parts from its folder. */
-export function readPlugin(home, id, root) {
+/** One plugin's parts from its folder. (`dataDir` and `options`: an account plugin's own data folder and saved values.) */
+export function readPlugin(home, id, root, { dataDir = "", options = null } = {}) {
   const manifest = readJson(join(root, ".coder-plugin", "plugin.json")) || readJson(join(root, ".claude-plugin", "plugin.json")) || {};
   const ns = typeof manifest.name === "string" && NAME_RE.test(manifest.name) ? manifest.name : id.split("@")[0];
-  const data = pluginDataDir(home, id);
-  const opts = pluginOptionValues(home, id, manifest);
+  const data = dataDir || pluginDataDir(home, id);
+  const opts = pluginOptionValues(home, id, manifest, { given: options });
   const p = { id, plugin: ns, root, data, description: typeof manifest.description === "string" ? manifest.description.replace(/\s+/g, " ").slice(0, 300) : "", skills: [], agents: [], hooks: null, servers: {}, skillIssues: [], ...(manifest.lspServers !== undefined ? { lspDeclared: manifest.lspServers } : {}) };
   // (A "skills" path of "." is the plugin's own folder, holding one SKILL.md: the reference's changelog. 2026-12-09.)
   const skillDirs = [join(root, "skills"), ...manifestPaths(root, manifest.skills), ...((Array.isArray(manifest.skills) ? manifest.skills : [manifest.skills]).some((x) => typeof x === "string" && /^\.\/?$/.test(x.trim())) ? [root] : [])];
@@ -188,7 +190,8 @@ export function readPlugin(home, id, root) {
   };
   for (const d of skillDirs) {
     if (existsSync(join(d, "SKILL.md"))) { skillOne(d, basename(d)); continue; }
-    for (const n of list(d).slice(0, 100)) skillOne(join(d, n), n);
+    // (A folder of hundreds of skills loads whole, as a project's does: SKILLS_MAX. It stopped at 100. 2026-12-22.)
+    for (const n of list(d).slice(0, SKILLS_MAX)) skillOne(join(d, n), n);
   }
   // (COMMANDS AND AGENTS, components.md and manifest-reference.md "How each key combines with its default location",
   // 2026-12-15: "When you set commands, the default commands/ directory isn't scanned", and the same for agents, with the
@@ -201,7 +204,7 @@ export function readPlugin(home, id, root) {
   p.deps = dependenciesOf(manifest, String(id).split("@")[1] || "");
   const addCommand = (name, body, desc) => {
     const full = ns + ":" + name;
-    if (body === null || p.skills.some((s) => s.name.toLowerCase() === full.toLowerCase()) || p.skills.length >= 200) return;
+    if (body === null || p.skills.some((s) => s.name.toLowerCase() === full.toLowerCase()) || p.skills.length >= SKILLS_MAX) return;
     p.skills.push({ name: full, description: desc || (skillFrom(body, full, root, { plugin: true, command: true }) || {}).description || "", body: withVars(body, root, data, opts), source: "plugin " + ns, plugin: id, root, data, dir: root });
   };
   const ignoredDefault = (key, folder, paths) => { const d = join(root, folder); if (isDir(d) && !paths.some((f) => insideOf(d, f))) issues.push("Default " + folder + "/ folder is ignored because the manifest sets \"" + key + "\""); };
@@ -265,7 +268,10 @@ export function readPlugin(home, id, root) {
   const servers = { ...obj((readJson(join(root, ".mcp.json")) || {}).mcpServers) };
   if (manifest.mcpServers && typeof manifest.mcpServers === "object" && !Array.isArray(manifest.mcpServers)) Object.assign(servers, manifest.mcpServers);
   else for (const f of manifestPaths(root, manifest.mcpServers)) { const j = readJson(f) || {}; Object.assign(servers, obj(j.mcpServers || j)); }
-  p.servers = withServerOptions(servers, pluginOptionValues(home, id, manifest, { raw: true }));
+  p.servers = withServerOptions(servers, pluginOptionValues(home, id, manifest, { raw: true, given: options }));
+  // (The web ones whose address holds a value filled in here: the account can't keep such a connector, so an account plugin's are
+  // started on this computer. 2026-12-22.)
+  p.filledUrls = Object.keys(servers).filter((k) => typeof obj(servers[k]).url === "string" && servers[k].url.includes("${"));
   // (Monitors: experimental.monitors, else a top-level monitors, else monitors/monitors.json. coder-pluginmonitors.mjs, 2026-12-09.)
   const mon = pluginMonitorsOf(root, manifest, readJson, ns);
   p.monitors = mon.monitors;
@@ -396,7 +402,10 @@ export function syncedParts(parts, { home, sync, localNames = [], readUnpacked =
   const pluginAgents = (Array.isArray(P.agents) ? P.agents : []).filter(ok).map(re).slice(0, 30);
   // (Unpacked: every plugin the account has on, so turning one off here never deletes its data folder.)
   const unpack = (Array.isArray(P.files) ? P.files : []).filter((f) => f && typeof f.id === "string" && f.enabled !== false).map((f) => ({ ...f, id: syncedName(f.id) + "@" + SYNCED }));
-  const pluginFiles = (Array.isArray(P.files) ? P.files : []).filter(ok).map((f) => { const r = re(f); delete r.key; delete r.base; return { ...r, enabled: true }; });
+  const pluginFiles = (Array.isArray(P.files) ? P.files : []).filter(ok).map((f) => { const r = re(f); delete r.key; delete r.base; delete r.options; delete r.stamp; return { ...r, enabled: true }; });
+  // (EVERY PLUGIN OF THE ACCOUNT KEEPS ITS DATA FOLDER, on or off: only an uninstall deletes it. Until 2026-12-22 turning one
+  // off on the account deleted it.)
+  const dataFolders = (Array.isArray(P.files) ? P.files : []).filter((f) => f && typeof f.data === "string").map((f) => f.data.split("/").pop());
   const plugins = [];
   // (Their monitors, from the unpacked folder: `readMonitors(root)` → readPlugin's { monitors, errors }. 2026-12-09.)
   const pluginMonitors = [];
@@ -408,12 +417,45 @@ export function syncedParts(parts, { home, sync, localNames = [], readUnpacked =
   }
   if (typeof readUnpacked === "function") for (const f of pluginFiles) {
     const servers = {};
-    // (Remote servers already come as the account's connectors: only the ones that run a command here.)
-    for (const [k, v] of Object.entries(obj(readUnpacked(f.root)))) if (v && typeof v === "object" && typeof v.url !== "string") servers[k] = v;
+    // (Remote servers already come as the account's connectors: only the ones that run a command here, and those whose address
+    // is filled in here, unpackedServers below.)
+    for (const [k, v] of Object.entries(obj(readUnpacked(f.root)))) if (v && typeof v === "object" && (typeof v.url !== "string" || v.filledHere === true)) { const { filledHere: _f, ...own } = v; servers[k] = own; }
     const ns = (pluginHooks.find((h) => h.id === f.id) || pluginAgents.find((a) => a.id === f.id) || {}).plugin || syncedName(f.id);
     if (Object.keys(servers).length) plugins.push({ id: f.id, plugin: ns, root: f.root, data: f.data, servers });
   }
-  return { pluginHooks, pluginAgents, pluginFiles, pluginMonitors, plugins, unpack, names: [...new Set([...pluginHooks, ...pluginAgents, ...pluginFiles].map((x) => syncedName(x.id)))] };
+  return { pluginHooks, pluginAgents, pluginFiles, pluginMonitors, plugins, unpack, dataFolders, names: [...new Set([...pluginHooks, ...pluginAgents, ...pluginFiles].map((x) => syncedName(x.id)))] };
+}
+
+/** An unpacked account plugin's servers that start here: those that run a command, and web ones whose address is filled in here. */
+export const unpackedServers = (p) => Object.fromEntries(Object.entries(obj(p && p.servers)).filter(([, v]) => v && typeof v === "object").map(([k, v]) => [k, typeof v.url === "string" && Array.isArray(p.filledUrls) && p.filledUrls.includes(k) ? { ...v, filledHere: true } : v]));
+/**
+ * THE ACCOUNT PLUGINS' SKILLS, FROM THEIR UNPACKED FOLDERS (2026-12-22). The Worker sends a skill's text only: cut at 20,000
+ * characters, without its header (disable-model-invocation, allowed-tools, arguments, context: fork ...) and with paths of
+ * Coder's old cloud machines, so a skill's own files and scripts could not be found. A plugin unpacked here gives all its skills
+ * as this computer's plugins do; one that isn't (a built-in one, or its files not fetched yet) keeps the Worker's.
+ * `read`: [{ id (the account's id), parts (readPlugin's) }].
+ */
+export function withUnpackedSkills(skills, read, home) {
+  const by = new Map(read.map((r) => [String(r.id).toLowerCase(), r]));
+  const out = [], done = new Set();
+  const add = (r) => { if (done.has(r)) return; done.add(r); for (const s of r.parts.skills) out.push({ ...s, plugin: r.id }); };
+  for (const s of Array.isArray(skills) ? skills : []) {
+    const r = s && typeof s.plugin === "string" ? by.get(s.plugin.toLowerCase()) : null;
+    if (r) { add(r); continue; }
+    if (s && typeof s.plugin === "string" && String(s.body || "").includes(CLOUD_HOME + "/")) out.push({ ...s, body: toSyncedPaths(s.body, home) }); else out.push(s);
+  }
+  for (const r of read) add(r);
+  return out;
+}
+/**
+ * WHOSE EACH DATA FOLDER IS (2026-12-22): ~/.coder/plugins/synced/data-owners.json, { folder: account }. A computer two accounts
+ * use keeps the data folders of the one not signed in. Notes `mine` as this account's → the folders of other accounts.
+ */
+export function othersDataFolders(home, account, mine) {
+  const f = join(syncedHome(home), "data-owners.json"), was = obj(readJson(f)), now = { ...was };
+  if (account) for (const n of mine) now[n] = account;
+  if (JSON.stringify(now) !== JSON.stringify(was)) { try { mkdirSync(syncedHome(home), { recursive: true }); writeFileSync(f, JSON.stringify(now) + "\n"); } catch { /* next time */ } }
+  return Object.keys(now).filter((n) => now[n] !== account);
 }
 
 /**
@@ -462,7 +504,9 @@ export function accountPluginParts(via, fetchFn = fetch, { timeoutMs = 5000 } = 
         if (!r.ok) return last;
         const j = await r.json().catch(() => null);
         if (!j || !Array.isArray(j.hooks) || !Array.isArray(j.agents) || !Array.isArray(j.files)) return last;
-        last = { hooks: j.hooks.slice(0, 30), agents: j.agents.slice(0, 30), files: j.files.slice(0, 30) };
+        // (`real`: the Worker answered, so an empty list is one with no plugins, not one that could not be read. `keepData`, the
+        // data folders kept after an uninstall, was dropped here until 2026-12-22, so "Keep data" kept nothing.)
+        last = { real: true, account: typeof j.account === "string" ? j.account.slice(0, 40) : "", keepData: Array.isArray(j.keepData) ? j.keepData.slice(0, 100) : [], hooks: j.hooks.slice(0, 30), agents: j.agents.slice(0, 30), files: j.files.slice(0, 30) };
         return last;
       } catch { return last; }
     },
