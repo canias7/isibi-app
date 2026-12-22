@@ -1,0 +1,97 @@
+/* ONE APP, THREE PLACES (2026-12-22; one-view.js). Every rule is under html.gf-one, which only the desktop app's new layout sets
+   (its switch is off by default). Today's colours; the dark ones are here too, from html[data-theme]: this sheet is not one of
+   those coder-dark.css is made from. */
+html.gf-one { --o-top: 62px; --o-w: 300px; --o-line: #e4e0d8; --o-text: #1f1e1c; --o-dim: #6b665e; --o-sq: #fdfcfa; --o-on: #e3ded5; --o-tile: #1f1e1c; --o-tilet: #ffffff; }
+html.gf-one[data-theme="dark"] { --o-line: #47453f; --o-text: #ececea; --o-dim: #a09c93; --o-sq: #2f2e2b; --o-on: #45433e; --o-tile: #1b1b1a; --o-tilet: #ffffff; }
+
+/* The three squares: free-standing, above the sidebar, centred on its width; not part of it. */
+html.gf-one .gf-shell { position: relative; }
+.gf-places { display: none; }
+html.gf-one .gf-places { display: flex; justify-content: center; gap: 12px; position: absolute; z-index: 45; left: 0; top: 12px; width: var(--o-w); pointer-events: none; }
+.gf-place { pointer-events: auto; width: 38px; height: 38px; box-sizing: border-box; padding: 0; border: 1px solid var(--o-line); border-radius: 12px; display: grid; place-items: center; background: var(--o-sq); color: var(--o-text); cursor: pointer; }
+.gf-place svg { width: 18px; height: 18px; }
+.gf-place:hover { background: var(--o-on); }
+.gf-place[aria-current] { background: var(--o-on); border-color: var(--o-on); }
+/* (Coder's is its logo: the black tile with the white mark.) */
+.gf-place[data-place="coder"] svg { box-sizing: border-box; width: 24px; height: 24px; padding: 3px; border-radius: 6px; background: var(--o-tile); color: var(--o-tilet); }
+.gf-place:focus-visible { outline: 2px solid var(--o-text); outline-offset: 2px; }
+
+/* The sidebar's panel starts under them. */
+html.gf-one body .gf-sidewrap { flex-direction: column; box-sizing: border-box; width: var(--o-w); margin-top: var(--o-top); border-top: 1px solid var(--o-line); border-right: 1px solid var(--o-line); border-radius: 0 20px 0 0; overflow: hidden; }
+html.gf-one body .gf-sidewrap .gf-rail, html.gf-one body .gf-sidewrap .gf-colbrand { display: none; }
+html.gf-one body .gf-sidewrap .gf-col { width: auto; flex: 1; padding-top: 10px; }
+
+/* Settings (over the whole window) has the same squares above its own menu. */
+html.gf-one body.cd-set-open .gf-places { z-index: 61; }
+html.gf-one #gfApp .cd-set-page .cd-set-nav { width: var(--o-w); margin-top: var(--o-top); border-top: 1px solid var(--o-line); border-radius: 0 20px 0 0; }
+
+/* The Assistant's side: a sidebar with only the profile and Settings, which are the whole app's, "Coming soon" at the right.
+   Coder's page stays laid out, only not shown (Settings, which is drawn in it, is). */
+html.gf-one.gf-one-away .gf-col, html.gf-one.gf-one-away body:not(.cd-set-open) #gfApp, html.gf-one.gf-one-away #gfSplit { visibility: hidden; }
+html.gf-one.gf-one-away .gf-col .gf-me { visibility: visible; }
+html.gf-one .gf-soon { position: absolute; top: 0; right: 0; bottom: 0; left: var(--o-w); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--o-text); text-align: center; }
+html.gf-one .gf-soon[hidden] { display: none; }
+.gf-soon h1 { margin: 0; font-size: 22px; font-weight: 600; }
+.gf-soon p { margin: 0; font-size: 15px; color: var(--o-dim); }
+
+/* Settings, Profile: two-factor and the deletions. */
+.gf-one-prof { margin-top: 16px; }
+.gf-one-more { padding: 0 18px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; border: 0 !important; }
+.gf-one-more p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--o-dim); }
+.gf-one-in { font: inherit; font-size: 14px; width: 230px; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--o-line); border-radius: 9px; background: var(--o-sq); color: var(--o-text); }
+.gf-one-qr { background: #fff; padding: 8px; border-radius: 10px; }
+#gfApp .cd-set-mini.gf-one-red { background: #b3261e; border-color: #b3261e; color: #fff; }
+#gfApp .cd-set-mini.gf-one-red:disabled { opacity: .45; cursor: default; }
+
+/* Coder's voice in the message box: the box keeps its size; its row is +, the wave, the word, mute, (Stop), (Send), ✕. */
+html.gf-one #gfApp .cd-compose.is-cvoice { flex-wrap: wrap; align-items: center; }
+html.gf-one #gfApp .cd-compose.is-cvoice textarea { flex: 1 0 100%; margin-bottom: 0; }
+html.gf-one #gfApp .cd-nl-form.is-cvoice { padding-bottom: 10px; }
+html.gf-one #gfApp .cd-nl-form.is-cvoice > .cd-send { position: static; } /* (New chat keeps its Send in the corner: with the voice on it is in the row) */
+html.gf-one #gfApp .cd-compose.is-cvoice > .cd-stop, html.gf-one #gfApp .cd-compose.is-cvoice > .cd-send { margin-left: 6px; }
+html.gf-one #gfApp .cd-compose.is-cvoice > .cd-stop { display: grid; }
+.gf-cv-wave { flex: 1 1 0; min-width: 0; height: 28px; margin: 0 14px 0 30px; display: flex; align-items: center; justify-content: space-between; gap: 1px; overflow: hidden; color: var(--o-text); }
+.gf-cv-wave i { flex: 0 1 5px; min-width: 1px; border-radius: 3px; background: currentColor; }
+.gf-cv-word { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; font: 500 14px/1.3 Inter, system-ui, sans-serif; color: var(--o-text); }
+#gfCvPops { flex: none; width: 10px; }
+#gfApp .cd-vbtn.gf-cv-b { margin-left: 0; }
+#gfApp .cd-vbtn.gf-cv-mute, #gfApp .cd-vbtn.gf-cv-b { background: #f1efeb; color: #1f1e1c; }
+#gfApp .cd-vbtn.gf-cv-b:hover, #gfApp .cd-vbtn.gf-cv-b[aria-expanded="true"] { background: #e3ded5; }
+#gfApp .cd-vbtn.gf-cv-mute[aria-pressed="true"] { background: #fdecea; color: #b42318; }
+#gfApp .cd-vbtn.gf-cv-end { background: #1f1e1c; color: #fff; }
+html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-mute, html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b { background: #343330; color: #ececea; }
+html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-mute[aria-pressed="true"] { background: #4a2320; color: #ffb4a9; }
+html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-end { background: #e6e5e2; color: #1f1e1c; }
+html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b:hover, html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b[aria-expanded="true"] { background: #4a4843; }
+/* Options: small pills floating over the box's right end. */
+.gf-cv-pop { position: absolute; z-index: 40; right: 0; bottom: calc(100% + 10px); max-width: 100%; display: flex; align-items: flex-end; justify-content: flex-end; gap: 10px; font: 14px/1.3 Inter, system-ui, sans-serif; color: var(--o-text); }
+.gf-cv-tabs { flex: none; width: 200px; display: flex; flex-direction: column; gap: 7px; }
+.gf-cv-list { flex: 0 1 190px; min-width: 0; max-height: min(320px, 45vh); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 7px; padding: 2px; }
+.gf-cv-list small { flex: none; padding: 2px 14px 0; font-size: 12px; color: var(--o-dim); text-align: left; }
+.gf-cv-tab { flex: none; box-sizing: border-box; height: 38px; display: flex; align-items: center; border: 1px solid var(--o-line); border-radius: 19px; background: var(--o-sq); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.gf-cv-tab.is-on { border-color: var(--o-text); }
+.gf-cv-tab.is-on > button, .gf-cv-tab.is-on > button:hover { background: none; }
+.gf-cv-tab > button { font: inherit; font-weight: 500; color: inherit; border: 0; background: none; cursor: pointer; height: 100%; flex: 1; min-width: 0; padding: 0 14px 0 15px; display: flex; align-items: center; gap: 8px; border-radius: 19px; text-align: left; }
+.gf-cv-tab > button > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-cv-tab em, .gf-cv-tab i { font-style: normal; font-weight: 400; color: var(--o-dim); }
+.gf-cv-tab > button.gf-cv-play { flex: none; width: 34px; padding: 0; justify-content: center; font-size: 11px; color: var(--o-dim); }
+.gf-cv-tab > button:hover { background: var(--o-on); }
+.gf-cv-tab > button:focus-visible { outline: 2px solid var(--o-text); outline-offset: 1px; }
+.gf-cv-box { flex: 0 1 230px; box-sizing: border-box; padding: 12px 15px; border: 1px solid var(--o-line); border-radius: 19px; background: var(--o-sq); box-shadow: 0 2px 8px rgba(0,0,0,.08); text-align: left; }
+.gf-cv-box input { width: 100%; margin: 8px 0 4px; accent-color: var(--o-text); }
+.gf-cv-box div { display: flex; justify-content: space-between; font-size: 12px; color: var(--o-dim); }
+/* The words being said now: one plain grey line (two at most) above the box; not part of the chat. */
+.gf-cv-line { box-sizing: border-box; padding: 0 14px 8px; font: 14px/20px Inter, system-ui, sans-serif; color: var(--o-dim); text-align: left; max-height: 48px; overflow: hidden; }
+.gf-cv-line:empty { display: none; }
+.gf-cv-line b { font-weight: 600; margin-right: 4px; }
+.cd-set-range { width: 160px; accent-color: var(--o-text); }
+
+/* A small window (or the page zoomed in): the sidebar slides in over the chat, under the squares, which stay. */
+@media (max-width: 760px) {
+  html.gf-one #gfApp { padding-top: var(--o-top); box-sizing: border-box; }
+  html.gf-one #gfApp .cd-set-page .cd-set-nav { width: auto; margin-top: 0; border-radius: 0; }
+  html.gf-one #gfApp .cd-page { top: var(--o-top); }
+  html.gf-one .gf-soon { left: 0; }
+  html.gf-one.gf-one-away body .gf-sidewrap { top: auto; margin: 0; transform: none; border: 0; border-radius: 0; background: none; box-shadow: none; transition: none; z-index: 3; }
+  html.gf-one.gf-one-away body .gf-sidewrap .gf-col > :not(.gf-me) { display: none; }
+}

@@ -65,7 +65,7 @@ test("D4 main.js: no call that hides the Dock is left; both floating windows go 
   assert.match(main, /voiceWin = new BrowserWindow\(V\.overlayOptions\([^\n]*\n[\s\S]{0,400}floatEverywhere\(voiceWin, \{ app \}\)/);
   assert.match(main, /compWin = new BrowserWindow\(compOverlayOptions\(b, [^\n]*\n\s*floatEverywhere\(compWin, \{ app \}\)/);
   // The Dock icon brings the voice view and Coder back (a minimized Coder too).
-  assert.match(main, /app\.on\("activate", \(\) => \{ keepDock\(app\); voiceShow\(\);[^\n]*win\.isMinimized\(\)\) win\.restore\(\)/);
+  assert.match(main, /app\.on\("activate", \(\) => \{ keepDock\(app\); if \(ONE\) \{ oneFront\(\); return; \} voiceShow\(\);[^\n]*win\.isMinimized\(\)\) win\.restore\(\)/);
   // The Dock's Quit quits: before-quit marks quitting first, so the voice view doesn't refuse to close.
   assert.match(main, /app\.on\("before-quit", \(e\) => \{\n\s*quitting = true;/);
   assert.match(main, /voiceWin\.on\("close", \(e\) => \{ if \(!quitting\) e\.preventDefault\(\); \}\)/);

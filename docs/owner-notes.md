@@ -9,6 +9,44 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: edit and write match Claude Code on three more details
+
+- **Emptied lines.** When an edit takes out everything on a line, the line goes too. Before, a blank line stayed.
+- **Spaces at line ends.** Edit and write leave them out of new text, except in Markdown files (`.md`, `.mdx`). Spaces already in the file stay.
+- **A file Coder had not read.** After an edit of a memory file it hadn't read, Coder is shown the lines around the change. Any other file must still be read first.
+- **One thing kept different.** Claude Code also joins two lines when an edit takes out only the end of a line, such as a comment. Coder doesn't: that can break code.
+
+Tests: `edit-rules-1222.test.mjs`, and `edit-rules` in the scripted runs. Details in `docs/tool-by-tool.md`, end of section 3. No paid calls.
+
+## 2026-12-22: the new layout, one app with three places (off for now)
+
+- Three square icons at the top left: Assistant (coming soon), Screen control and Coder. They stay in the same spot on the screen
+  when you switch, wherever the window is, small or filling the screen.
+- Your profile and Settings are at the bottom left of both Coder and the Assistant.
+- Coder is a normal window again, light or dark, with its own sidebar under the icons. More is gone: Permissions is in Settings. Settings
+  also has your profile, theme, language, the voice's options and the two delete buttons. Updates show in the sidebar.
+- Screen control is the dark command center, for the screen only. Clicking its icon turns it on; leaving turns it off and stops what it was
+  doing. Its model and effort are at the bottom right. The ✕ goes back to Coder.
+- Coder has its own voice, from the round button in the message box: a wave, what it is doing, options (voice, speed, volume), mute and ✕.
+  It works in the chat you have open, and also from New chat. The two voices can't do each other's jobs.
+- It is off until you say so; today's app looks and works as before. Tried in the real app on a test computer with a made-up voice, not
+  yet on a real Mac or Windows computer. How to turn it on: "The new layout" in `coder/README.md`.
+- Pictures: `docs/screens/one-view-1222-*.png`.
+
+## 2026-12-22: Activity, saved environments and the Background window, tested at every limit
+
+- The three were tried on the real page and in the real desktop app, with no AI call. The main things that didn't work are fixed:
+- **Background window:** a chat could show another chat's running work, and its Stop button. "Stop all" could go on in the chat you opened next.
+  Stop on something that had just ended gave an error. A finished command's output could not be opened after 3 hours. The window now keeps
+  itself up to date while it is open, stays where you are reading, and hides your environment's secret values.
+- **Saved environments:** a wrong line in the variables was dropped without a word; now the form says which line. With many environments the
+  list ran off the screen. A full disk looked like a save that worked. A damaged file made the next save wipe every environment.
+- **Chats already started keep their folders and network limit** when you edit or delete their environment. Before, an old chat could lose its
+  limit after the app was reopened, or stop with "That environment is gone". Deleting one also deletes its variables, so those chats go on without them.
+- **Activity:** a blocked step older than the newest 2,000 lines was not found; now it is. It also reads well on a phone.
+- The guide has a new part, "Saved environments". Row by row: `docs/features/activity-environments-background.md`.
+  Pictures: `docs/screens/2026-12-22-env-menu-before.png` and `-after.png`, `2026-12-22-env-wrong-line-after.png`, `2026-12-22-activity-phone-after.png`.
+
 ## 2026-12-22: the security review and the security scan, tested at their limits
 
 - Tried every way to start and use them, in the real desktop app too, with a scripted model (no paid call). What didn't work is fixed:
@@ -50,7 +88,7 @@ Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; st
 
 ## 2026-12-22: the connector tools, tested at every limit
 
-- Tested with pretend connectors, free: every tool a connector gives Coder, its files, refresh, waiting, and renaming a chat.
+- Tested with pretend connectors on Linux, a real Mac and real Windows, free (179 of 179 checks on each): every tool a connector gives Coder, its files, refresh, waiting, and renaming a chat.
   About twenty problems were found and fixed. The ones you could have met:
 - **A long answer from a connector was cut at 50,000 characters and the rest was lost.** It now goes to a file Coder can read. PDFs, sounds and extra pictures are saved too.
 - **In Bypass, a rule of yours that says "ask" on a whole tool didn't ask.** It does now.
@@ -82,6 +120,7 @@ Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; st
 - **A folder with many shared connectors asked about them in a box taller than the window,** so its buttons couldn't be reached. The list now scrolls.
 - A mistyped line of keys in Add local connector was dropped without a word. Now it says which line, without showing the key.
 - Hooks: the ones for "when a chat ends" never ran on your computer; your list of web addresses hooks may call wasn't followed; the same hook in two plugins ran only once; and some hooks weren't told the model, attached files or connector.
+- **The sandbox on a Mac cut commands off from every site, allowed ones too,** and put stray lines in each command's answer. The real Mac run found it. Fixed.
 - Hooks on Windows, found by its test run: a hook that ran past its time limit was given up on but its program went on running, and a variable a hook kept for later commands was lost. Both fixed.
 - What was checked, and what is still open: `docs/features/connectors-hooks-sandbox.md`.
 

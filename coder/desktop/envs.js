@@ -90,6 +90,31 @@ function parseVars(text) {
 }
 
 /**
+ * WHY THE VARIABLES BOX CAN'T BE SAVED ("" when it can; 2026-12-22): a line that is not KEY=value, one past 500 lines and
+ * anything over a size were dropped without a word, so a chat ran without them. The reason names the line by its number only,
+ * never its words: a value may be secret, and the reason is shown and may be logged. A name the app sets itself (PATH, HOME,
+ * CODER_...) is taken, and the app's own value stays, as before.
+ */
+const VARS_MAX = 64_000, VALUE_MAX = 32_000, LINES_MAX = 500, FOLDERS_MAX = 20;
+const count = (n) => n.toLocaleString("en-US");
+function varsProblem(text) {
+  const t = String(text || "");
+  if (t.length > VARS_MAX) return "The variables are too long: " + count(VARS_MAX) + " characters at most.";
+  const lines = t.split(/\r?\n/);
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  if (lines.length > LINES_MAX) return "The variables can have " + LINES_MAX + " lines at most.";
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line || line.startsWith("#")) continue;
+    const at = line.indexOf("="), k = at > 0 ? line.slice(0, at).trim() : "";
+    if (/^export\s+[A-Za-z_]/.test(k)) return "Line " + (i + 1) + " of the variables: leave out “export”. Write it as KEY=value.";
+    if (!ENV_NAME.test(k) || k.length > 200) return "Line " + (i + 1) + " of the variables is not KEY=value. A name has only letters, digits and _, and does not start with a digit.";
+    if (line.length - at - 1 > VALUE_MAX) return "Line " + (i + 1) + " of the variables is too long: a value can have " + count(VALUE_MAX) + " characters at most.";
+  }
+  return "";
+}
+
+/**
  * THE VARIABLES ARE KEPT ENCRYPTED (2026-12-05; the desktop docs: "Variables you save here are stored encrypted on your
  * machine"). `safe` is Electron's safeStorage (the system's own keychain: Keychain on macOS, DPAPI on Windows, the desktop's
  * secret store on Linux). In the file an environment has `varsEnc` (base64 of the encrypted text) and no `vars`; they are
@@ -123,10 +148,16 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
   };
   const namesOf = (e) => (typeof e.varsEnc === "string" && e.varsEnc ? (Array.isArray(e.varNames) ? e.varNames.filter((k) => typeof k === "string" && ENV_NAME.test(k)) : []) : Object.keys(parseVars(e.vars).vars));
   const blank = () => ({ seeded: false, envs: [], uses: [], chats: {}, settings: {} });
+  // (A FILE THAT CAN'T BE READ IS NEVER WRITTEN OVER, 2026-12-22: it was taken for an empty one, so the next save wiped every
+  // environment. Not JSON: it is put aside as local-envs.json.damaged, and a new one starts. Not readable now: `unread`, and
+  // nothing is written until it is.)
   const read = () => {
+    let text = "";
+    try { text = fs.readFileSync(file, "utf8"); } catch (e) { return e && e.code === "ENOENT" ? blank() : { ...blank(), unread: true }; }
     try {
-      const v = JSON.parse(fs.readFileSync(file, "utf8"));
-      if (!v || typeof v !== "object") return blank();
+      let v = null;
+      try { v = JSON.parse(text); } catch { v = null; }
+      if (!v || typeof v !== "object" || Array.isArray(v)) { try { fs.renameSync(file, file + ".damaged"); return blank(); } catch { return { ...blank(), unread: true }; } }
       const s = { seeded: v.seeded === true, envs: Array.isArray(v.envs) ? v.envs.filter((e) => e && ENV_ID.test(e.id)) : [], uses: Array.isArray(v.uses) ? v.uses.filter((u) => u && typeof u.path === "string") : [], chats: v.chats && typeof v.chats === "object" ? v.chats : {}, settings: v.settings && typeof v.settings === "object" ? v.settings : {} };
       // (A file from before 2026-12-05, or one saved while there was no keychain: its plain variables are encrypted now and the
       // file written again, so nothing stays in plain text. Not written: they stay as they are, and nothing is lost.)
@@ -136,10 +167,23 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
         if (moved) write(s);
       }
       return s;
-    } catch { return blank(); }
+    } catch { return { ...blank(), unread: true }; }
   };
   // (Written beside the file and moved over it, so a crash mid-write never leaves half a file.)
-  const write = (s) => { try { fs.mkdirSync(paths.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(s), { mode: 0o600 }); fs.renameSync(t, file); return true; } catch { return false; } };
+  const write = (s) => { if (s.unread) return false; try { fs.mkdirSync(paths.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(s), { mode: 0o600 }); fs.renameSync(t, file); return true; } catch { return false; } };
+  // (What the person asked for is never said done when it is not on the disk. 2026-12-22.)
+  const mustWrite = (s, what) => { if (!write(s)) throw new Error("The environment could not be " + what + ": this computer could not write its file. Check the free space on its disk, then try again."); };
+  /**
+   * CHATS ALREADY STARTED KEEP THEIR FOLDERS AND NETWORK ACCESS (2026-12-22; the card says "Changes apply to new chats", and
+   * deleting one, "Chats started from it keep working"): a chat reads its environment again each time its program starts, so
+   * after the app was reopened an edit moved it to other folders or lifted its network limit, and a deleted one ended it with
+   * "That environment is gone". What the environment was is kept with each such chat (`was`, the first time it changes). Its
+   * variables are not: they are the environment's as it is now, and go with it, so no copy of a secret stays behind.
+   */
+  const keepWas = (s, e) => {
+    for (const c of Object.values(s.chats)) if (c && c.env === e.id && !c.was) c.was = { name: e.name, folders: [...e.folders], network: networkOf(e) };
+  };
+  const wasOf = (c) => (c && c.was && typeof c.was === "object" && Array.isArray(c.was.folders) && c.was.folders.length ? c.was : null);
   const newId = () => "env-" + crypto.randomBytes(6).toString("hex");
   const view = (e) => ({ id: e.id, name: e.name, folders: e.folders.map((p) => ({ path: p, label: folders.show(p), name: paths.basename(p) || p, trusted: folders.isTrusted(p) })), varNames: namesOf(e), worktree: !!e.worktree, auto: !!e.auto, description: cleanDesc(e.description), network: networkOf(e) });
 
@@ -147,11 +191,13 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
     const name = String((o && o.name) || "").trim().slice(0, 80);
     if (!name) throw new Error("Give the environment a name.");
     const list = Array.isArray(o.folders) ? o.folders.map(String) : [];
-    const fs2 = [...new Set(list)].slice(0, 20);
+    const fs2 = [...new Set(list)];
     if (!fs2.length) throw new Error("Add a folder for Coder to work in.");
+    if (fs2.length > FOLDERS_MAX) throw new Error("An environment can have " + FOLDERS_MAX + " folders at most.");
     for (const p of fs2) if (!folders.isTrusted(p)) throw new Error("Only a trusted folder can be used.");
     // (`vars` not a string: the form never opened them, so an edit leaves them exactly as they are.)
-    const vars = typeof o.vars === "string" ? o.vars.slice(0, 64_000) : null;
+    const vars = typeof o.vars === "string" ? o.vars : null;
+    { const why = vars ? varsProblem(vars) : ""; if (why) throw new Error(why); }
     // (`description` or `network` not given: an older page that doesn't know them, so an edit leaves them as they are.)
     return { name, folders: fs2, vars, worktree: o.worktree === true, ...(typeof o.description === "string" ? { description: cleanDesc(o.description) } : {}), ...(o.network && typeof o.network === "object" ? { network: cleanNetwork(o.network) } : {}) };
   }
@@ -182,21 +228,25 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
         const e = s.envs.find((x) => x.id === o.id);
         if (!e) throw new Error("That environment is gone.");
         const { vars, ...rest } = c;
+        if (JSON.stringify([e.folders, networkOf(e)]) !== JSON.stringify([rest.folders, rest.network || networkOf(e)])) keepWas(s, e);
         Object.assign(e, rest, { auto: false });
         if (vars !== null) put(e, vars);
-        write(s); return view(e);
+        mustWrite(s, "saved"); return view(e);
       }
       if (s.envs.length >= MAX_ENVS) throw new Error("You have too many environments. Delete one first.");
       const { vars, ...rest } = c;
       const e = { id: newId(), ...rest, auto: false };
       put(e, vars || "");
-      s.envs.push(e); s.seeded = true; write(s); return view(e);
+      s.envs.push(e); s.seeded = true; mustWrite(s, "saved"); return view(e);
     },
-    remove(id) { const s = read(); const n = s.envs.length; s.envs = s.envs.filter((x) => x.id !== id); write(s); return s.envs.length < n; },
+    remove(id) { const s = read(), e = s.envs.find((x) => x.id === id); if (!e) { if (s.unread) mustWrite(s, "deleted"); return false; } keepWas(s, e); s.envs = s.envs.filter((x) => x !== e); mustWrite(s, "deleted"); return true; },
     // A chat started in a folder: counted for the environments made for you.
     used(p) { if (typeof p !== "string" || !p) return; const s = read(); s.uses = [{ path: p, at: now() }, ...s.uses].slice(0, USES_MAX); write(s); },
     // The chat's environment and Worktree choice, remembered so its runner starts the same way after the app restarts.
-    remember(chat, o) { if (!CHAT_ID.test(String(chat || ""))) return; const s = read(); s.chats[chat] = { env: ENV_ID.test(String(o.env || "")) ? o.env : "", worktree: o.worktree === true }; const keys = Object.keys(s.chats); if (keys.length > 1000) delete s.chats[keys[0]]; write(s); },
+    remember(chat, o) { if (!CHAT_ID.test(String(chat || ""))) return; const s = read(); s.chats[chat] = { env: ENV_ID.test(String(o.env || "")) ? o.env : "", worktree: o.worktree === true }; const keys = Object.keys(s.chats);
+      // (1,000 at most: one with nothing to remember goes first, so a chat's folders and network limit are the last to be forgotten.)
+      if (keys.length > 1000) delete s.chats[keys.find((k) => k !== chat && !(s.chats[k] && (s.chats[k].env || s.chats[k].worktree || s.chats[k].wt))) || keys[0]];
+      write(s); },
     // THE WORKTREE SETTINGS (the desktop docs: "set Worktree location in Settings > Code", "You can also set a Branch prefix …
     // Desktop prepends it to every worktree branch name"). "" = the default (<project>/.coder/worktrees/, no prefix).
     settings() { const st = read().settings; return { worktreeLocation: typeof st.worktreeLocation === "string" ? st.worktreeLocation : "", branchPrefix: typeof st.branchPrefix === "string" ? st.branchPrefix : "" }; },
@@ -247,6 +297,13 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
     chat(chat) { const c = read().chats[String(chat || "")]; return c && typeof c === "object" ? { env: String(c.env || ""), worktree: c.worktree === true } : null; },
     // (For the runner's start, in the main process only: the variables decrypted. `locked`: they could not be opened.)
     raw(id) { const e = read().envs.find((x) => x.id === id); if (!e) return null; const v = open(e); const { varsEnc, varNames, ...rest } = e; void varsEnc; void varNames; return { ...rest, folders: [...e.folders], vars: v.text, network: networkOf(e), ...(v.ok ? {} : { locked: true }) }; },
+    // (The same for a chat already started from it: the folders and network access it was started with, the variables as they are
+    // now; an environment deleted since gives it no variables. `gone`: nothing is kept of it. 2026-12-22.)
+    rawFor(chat, id) {
+      const c = read().chats[String(chat || "")], was = c && c.env === id ? wasOf(c) : null, e = this.raw(id);
+      if (!was) return e;
+      return { ...(e || { id, vars: "", worktree: false }), name: String((e && e.name) || was.name || ""), folders: was.folders.map(String), network: networkOf(was) };
+    },
     // THE FORM'S (the one place the page gets values, as it did before: the edit form's own box): the variables of one
     // environment as text, and how this computer keeps them. `id` "": a new environment, only how they will be kept.
     vars(id) {
@@ -257,4 +314,4 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
   };
 }
 
-module.exports = { makeEnvs, parseVars, siteProblem, cleanNetwork, networkOf, AUTO_MAX, MONTH_MS, ENV_ID, KEEP_MS };
+module.exports = { makeEnvs, parseVars, varsProblem, siteProblem, cleanNetwork, networkOf, AUTO_MAX, MONTH_MS, ENV_ID, KEEP_MS };

@@ -278,14 +278,14 @@ test("SG-8 the app's wiring: guarded IPC; the voice no longer goes through Coder
   assert.doesNotMatch(main, /voicePage\.ask\("(session|tts|sample|auth)"/, "no longer through Coder's page");
   assert.match(main, /auth: accountAuth,/, "the screen helper's model calls use the app's sign-in too");
   assert.match(main, /return \{ token: t\.token, expiresAt: t\.expiresAt, url: t\.url, model: t\.model,/, "only the token's own fields go on");
-  assert.match(main, /if \(account\(\)\.signedIn\(\)\) createWindow\(\);\n  voiceShow\(\);/);
+  assert.match(main, /if \(account\(\)\.signedIn\(\)\) createWindow\(\);\n[^\n]*\n  if \(!ONE \|\| !account\(\)\.signedIn\(\)\) voiceShow\(\);/);
   assert.match(main, /function coderOpen\(at\) \{\n  \/\/ [^\n]*\n  if \(!account\(\)\.signedIn\(\)\) \{ voiceShow\(\); return; \}/);
   assert.match(main, /if \(kind === "out"\) \{ coderSignedOut\(\); toVoice\("voice:account", account\(\)\.view\(\)\); \}/);
   assert.match(main, /coderLogo = null; coderState = "open";/);
   // (No greeting since 2026-12-20: the voice view is told the account only.)
-  assert.match(main, /async function accountIn\(\) \{\n  await account\(\)\.loadName\(\)\.catch\(\(\) => ""\);\n  toVoice\("voice:account", account\(\)\.view\(\)\);/);
+  assert.match(main, /async function accountIn\(\) \{\n  await account\(\)\.loadName\(\)\.catch\(\(\) => ""\);\n  if \(ONE\) voiceEnd\(\); else toVoice\("voice:account", account\(\)\.view\(\)\);/);
   assert.doesNotMatch(main, /greet:|SI\.greeting|"voice:tts"/);
-  assert.match(main, /if \(account\(\)\.oauthWaiting\(\)\) \{ voiceShow\(\); accountClaim\(id\); return; \}/);
+  assert.match(main, /if \(account\(\)\.oauthWaiting\(\)\) \{ if \(!ONE \|\| !account\(\)\.signedIn\(\)\) voiceShow\(\); accountClaim\(id\); return; \}/);
   assert.match(main, /if \(r\.url\) \{ shell\.openExternal\(r\.url\); return \{ ok: true, waiting: true, provider: r\.provider \}; \}/);
   assert.match(main, /account: account\(\)\.view\(\) \};/, "the overlay learns who is signed in, never a token");
   assert.match(pre, /account: \{\n    get: \(\) => ipcRenderer\.invoke\("account:page"\),/);

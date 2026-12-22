@@ -115,7 +115,7 @@ test("CD292 (docs check: Claude Code's tasks list shows a background task's outp
   assert.match(ui, /data-bg-out="' \+ esc\(b\.id\) \+ '" aria-expanded="/);
   assert.match(ui, /'<div class="cd-bg-file">Full output: <code>' \+ esc\(o\.file\) \+ '<\/code><\/div>'/);
   assert.match(ui, /call\('\/projects\/' \+ encodeURIComponent\(id\) \+ '\/background\?output=' \+ encodeURIComponent\(o\.id\)\)/);
-  assert.match(ui, /if \(!o\.error && bgList\(\)\.some\(\(b\) => b\.id === o\.id\)\) S\.bgOutTimer = setTimeout\(bgOutTick, BG_OUT_POLL_MS\);/);
+  assert.match(ui, /if \(bgList\(\)\.some\(\(b\) => b\.id === o\.id\)\) S\.bgOutTimer = setTimeout\(bgOutTick, BG_OUT_POLL_MS\);/);
   assert.match(ui, /stopBgWatch\(\); stopBgOut\(\); S\.bgOut = null;/, "closed when another chat opens");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /\.cd-bg-outlines \{ margin: 0; max-height: 220px; overflow: auto;/);
