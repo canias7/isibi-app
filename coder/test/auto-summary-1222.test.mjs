@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { withChat, chromium, say, callTool, seesText, waitFor, mine, chatText, openChat, send, lastUser } from "./chat-harness.mjs";
+import { withChat, chromium, say, callTool, seesText, waitFor, mine, chatText, openChat, send } from "./chat-harness.mjs";
 
 const skip = { skip: !chromium && "playwright not installed" };
 const words = (req) => (req.messages || []).map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content || ""))).join("\n");
@@ -44,7 +44,7 @@ test("AS2 a summary that fails: the chat goes on, no message is lost, and the ne
   let sums = 0, broken = true;
   // (A summary refused once is asked for again in a plainer way, with no tools: that one fails too.)
   const own = (req) => (req.tools || []).some((t) => (t.name || (t.function && t.function.name)) === "bash");
-  const answer = (req) => { if (isSum(req) || (!own(req) && broken)) { sums++; if (broken) throw new Error("the service had a problem"); return say("<summary>THE SUMMARY at last.</summary>"); } if (!own(req)) return say("ok"); const q = lastUser(req), r = say("Re " + q.slice(0, 40) + "."); return q === "one" ? big(r) : r; };
+  const answer = (req) => { if (isSum(req) || (!own(req) && broken)) { sums++; if (broken) throw new Error("the service had a problem"); return say("<summary>THE SUMMARY at last.</summary>"); } if (!own(req)) return say("ok"); const q = (req.messages || []).filter((m) => m.role === "user" && typeof m.content === "string" && !m.content.startsWith("(Note from")).at(-1).content, r = say("Re " + q.slice(0, 40) + "."); return q === "one" || q === "two" ? big(r) : r; };
   answer.all = true;
   await withChat(answer, async ({ p, SHOP, chats, errors }) => {
     await openChat(p, SHOP, "Fixed the cart total."); await send(p, "one"); await quiet(p, "Re one.");

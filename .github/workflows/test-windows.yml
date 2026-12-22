@@ -722,6 +722,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # (The scenarios app-*, 2026-12-22: the page's own, in a real browser.)
+      - name: A browser for the page's scenarios
+        if: ${{ inputs.suite == 'github-dry' && (inputs.scenarios == 'all' || contains(inputs.scenarios, 'app-')) }}
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install chromium
       - name: The tools at their limits (scripted model, no AI call)
         if: ${{ inputs.suite == 'github-dry' }}
         env:

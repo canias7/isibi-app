@@ -571,12 +571,14 @@ export const prFiles = (token, repo, n, fetchFn = fetch) => ghPages(token, "/rep
 export async function prStatuses(token, repo, fetchFn = fetch) {
   const r = await gh(token, "/repos/" + repo + "/pulls?state=all&per_page=100&sort=updated&direction=desc", { fetchFn });
   if (!r.ok || !Array.isArray(r.data)) return null;
-  const out = [], seen = new Set();
+  // (An open one wins over a closed or merged one of the same branch: a comment on the old one made it the newest, and the chat
+  // showed "closed" while its pull request was open. 2026-12-22.)
+  const out = new Map(), live = (x) => x.state === "open" || x.state === "draft";
   for (const p of r.data) {
     const b = p && p.head && typeof p.head.ref === "string" ? p.head.ref : "";
-    if (!b || seen.has(b) || (p.head.repo && p.head.repo.full_name && p.head.repo.full_name.toLowerCase() !== repo.toLowerCase())) continue;
-    seen.add(b);
-    out.push({ branch: b, number: Number(p.number) || 0, state: p.merged_at ? "merged" : p.state === "closed" ? "closed" : p.draft ? "draft" : "open" });
+    if (!b || (p.head.repo && p.head.repo.full_name && p.head.repo.full_name.toLowerCase() !== repo.toLowerCase())) continue;
+    const x = { branch: b, number: Number(p.number) || 0, state: p.merged_at ? "merged" : p.state === "closed" ? "closed" : p.draft ? "draft" : "open" };
+    if (!out.has(b) || (live(x) && !live(out.get(b)))) out.set(b, x);
   }
-  return out;
+  return [...out.values()];
 }

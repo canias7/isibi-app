@@ -161,3 +161,16 @@ test("SG8 another chat clicked while the new one is being opened: it stays open,
     await p.waitForFunction(() => document.querySelector("#cdIn") && document.querySelector("#cdIn").value === "Make a page");
   });
 });
+
+test("SG9 a branch's open pull request wins over an older closed one someone commented on later; branch names with # @ + and accents reach GitHub whole", async () => {
+  const { prStatuses, branchNameOk, branchAt } = await import("../src/coder-github.mjs");
+  const pr = (number, state, ref, x = {}) => ({ number, state, head: { ref, repo: { full_name: "ana/shop" } }, ...x });
+  const f = async () => new Response(JSON.stringify([pr(3, "closed", "fix#12"), pr(8, "open", "fix#12"), pr(2, "closed", "b", { merged_at: "2026-12-01" }), pr(1, "closed", "b")]), { status: 200 });
+  assert.deepEqual(await prStatuses("t", "ana/shop", f), [{ branch: "fix#12", number: 8, state: "open" }, { branch: "b", number: 2, state: "merged" }]);
+  for (const b of ["fix#12", "deps/@types/node", "a+b", "été/plage"]) assert.equal(branchNameOk(b), b);
+  for (const b of ["-x", "a..b", "a b", "a~1", "x.lock", "x.lock/y", "a:b", "@{u}", "/a", "a/", "a\\b", "@", ""]) assert.equal(branchNameOk(b), "", b);
+  const asked = [];
+  const g = async (u, o) => { asked.push([(o && o.method) || "GET", String(u)]); return new Response(JSON.stringify({ object: { sha: "a".repeat(40) } }), { status: 200 }); };
+  assert.deepEqual(await branchAt("t", "ana/shop", "fix#12", "été/x", g), { ok: true });
+  assert.match(asked[0][1], /\/git\/ref\/heads\/fix%2312$/);
+});

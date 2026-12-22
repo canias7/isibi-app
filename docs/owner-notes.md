@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: starting chats, GitHub projects, rewind and split view at their limits
+
+- **Two serious ones, fixed:**
+  - If a new chat could not be made (no internet), its first message went to the chat you had open before, in another folder. Now it stays in the box, with the reason.
+  - After 50 newer chats, an older folder was forgotten, and its chats said "Only a trusted folder can be used". Folders you trust now stay trusted.
+- Starting: Enter twice makes one chat. A folder that holds your home folder can't be trusted (your home folder already couldn't).
+- GitHub projects:
+  - A list that can't be loaded says why, with Try again. It used to say "No repositories yet."
+  - Branches with #, @, + or accents show now. With hundreds of branches it says how many there are.
+  - Starting from an old copy (GitHub away, or access taken away) says so in the chat.
+  - Two chats started together in one repository both work. A download cut off half way is done again.
+  - Code review and Auto-fix are switches now.
+- Rewind: a long message comes back whole. Switching chats in the middle no longer mixes them up. If it can't be saved, nothing changes and it says why.
+- Split view: what you typed in a pane is kept when it closes.
+- Automatic summaries: tested in the middle of work, failing, and three in a row. Nothing to fix.
+- The full list is in `docs/features/chats-github-rewind.md`. Pictures: `docs/screens/chats-1222-*`.
+
 ## 2026-12-22: the desktop app at its limits, and the new layout on real Windows
 
 - The new layout (still off for now) ran on a real Windows computer (GitHub's), light and dark, at 100 and 150 percent: dragging, snapping, maximizing, the taskbar and closing work, and the three icons stay put.
