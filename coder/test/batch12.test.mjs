@@ -58,8 +58,9 @@ test("B12 L-machine-11: names that start with two dots are ordinary names; ../ s
 test("B12 L-machine-22: read and edit refuse two different paths, before hooks", async () => {
   const T = await import("../container/coder-tools.mjs");
   for (const name of ["read", "edit"]) {
-    assert.match(T.fileInputProblem(name, { path: ".env", file_path: "notes.txt", old_string: "a", new_string: "b" }), /An unexpected parameter `file_path` was provided/);
-    assert.doesNotMatch(T.fileInputProblem(name, { path: "a.txt", file_path: "a.txt", old_string: "a", new_string: "b" }), /unexpected parameter/);
+    const more = name === "edit" ? { old_string: "a", new_string: "b" } : {}; // (each tool's own inputs only: another's is refused itself, 2026-12-22)
+    assert.match(T.fileInputProblem(name, { path: ".env", file_path: "notes.txt", ...more }), /An unexpected parameter `file_path` was provided/);
+    assert.doesNotMatch(T.fileInputProblem(name, { path: "a.txt", file_path: "a.txt", ...more }), /unexpected parameter/);
   }
 });
 
