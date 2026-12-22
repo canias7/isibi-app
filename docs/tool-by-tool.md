@@ -619,6 +619,7 @@ The same test, computers and comparison as read's (section 1); permissions, hook
 **Kept apart, on purpose:** when the old text is the end of a line that keeps other text (a comment after code), Claude Code takes that line break too
 and joins the next line on (`five` without `ive`, then `six`, became `fsix`); with `replace_all` it then takes only the places at a line's end and still says all
 were replaced. Coder keeps the break of a line that keeps text, and replaces every place. **Not confirmed:** spaces before a lone CR (kept).
+Runs (`files-dry`): Linux 487 of 487, Mac 493 of 493 (run 51112633978), Windows 501 of 501 (run 51112659292).
 
 ---
 
