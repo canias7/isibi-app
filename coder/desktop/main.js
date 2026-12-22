@@ -5,7 +5,7 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BaseWindow, BrowserWindow, WebContentsView, View, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, powerSaveBlocker, screen, globalShortcut, systemPreferences, desktopCapturer } = require("electron");
+const { app, BaseWindow, BrowserWindow, WebContentsView, View, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, powerSaveBlocker, screen, nativeTheme, globalShortcut, systemPreferences, desktopCapturer } = require("electron");
 const CW = require("./coder-window");
 const os = require("node:os");
 const fs = require("node:fs");
@@ -321,6 +321,9 @@ function coderOpen(at) {
 let place = OV.FIRST;
 /** Where the page has the three icons (its points), told by the page. */
 let oneRect = null;
+/** Where the window was when Screen control was picked, { content, zoom }: the icons go there. And whether it filled the screen. */
+let oneSpot = null, oneFull = false;
+function oneFill() { if (oneFull && place !== "screen" && win && !win.isDestroyed() && !win.isFullScreen()) { oneFull = false; win.setFullScreen(true); } }
 /** The window at the front, made again if it was closed. */
 function oneWindow() {
   if (!win || win.isDestroyed()) { runHidden = false; createWindow(); return; }
@@ -342,13 +345,15 @@ function oneGo(to) {
   place = to;
   if (to === "screen") {
     if (was !== "screen") voiceEnd();
+    oneSpot = win && !win.isDestroyed() ? { content: win.getContentBounds(), zoom: coderZoomNow(win) } : null; // (as the person sees it, before it leaves full screen)
     voiceShow();
     if (win && !win.isDestroyed()) {
-      // (A window filling a Mac's whole screen leaves that first; hidden in it, an empty black screen would stay.)
-      if (win.isFullScreen()) { const w = win; w.once("leave-full-screen", () => { if (place === "screen" && !w.isDestroyed()) w.hide(); }); w.setFullScreen(false); } else win.hide();
+      // (A window filling a Mac's whole screen leaves that first; hidden in it, an empty black screen would stay. Coming back
+      //  fills the screen again, so the icons are where they were.)
+      if (win.isFullScreen()) { const w = win; oneFull = true; w.once("leave-full-screen", () => { if (w.isDestroyed()) return; if (place === "screen") w.hide(); else oneFill(); }); w.setFullScreen(false); } else win.hide();
     }
   } else {
-    oneWindow();
+    oneWindow(); oneFill();
     if (to !== "coder" || voicePlace() !== "coder") voiceEnd(); // (Screen control's, or the sign-in card)
   }
   oneTell(); trayUpdate();
@@ -365,9 +370,9 @@ function oneClosed() {
   trayUpdate();
 }
 /** The voice view's screen: the window's. */
-function oneDisplay() { const d = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay(); return d.bounds; }
+function oneDisplay() { const d = oneSpot ? screen.getDisplayMatching(oneSpot.content) : win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay(); return d.bounds; }
 /** What the voice view needs of the new layout: which places, and where the icons go. */
-const oneView = () => ({ places: OV.PLACES, now: "screen", at: OV.squaresAt({ content: win && !win.isDestroyed() ? win.getContentBounds() : null, rect: oneRect, zoom: coderZoomNow(win), display: oneDisplay() }), perms: screenPermsMissing() });
+const oneView = () => ({ places: OV.PLACES, now: "screen", at: OV.squaresAt({ content: oneSpot ? oneSpot.content : win && !win.isDestroyed() ? win.getContentBounds() : null, rect: oneRect, zoom: oneSpot ? oneSpot.zoom : coderZoomNow(win), display: oneDisplay() }), perms: screenPermsMissing() });
 /** A Mac hasn't allowed Screen Recording or Accessibility yet, with App access on: the voice view opens on its Permissions. */
 const screenPermsMissing = () => process.platform === "darwin" && compSet().get().mode !== "none" && (!macAccess() || macScreen() !== "granted");
 const fromBar = (e) => !!win && !win.isDestroyed() && !!win.coderBar && e.sender === win.coderBar.webContents;
@@ -1468,7 +1473,8 @@ ipcMain.handle("voice:pageLook", allowed(() => look().saved()));
 const oneOnly = (f) => allowed((o) => { if (!ONE) throw new Error("not allowed"); return f(o === undefined || o === null ? {} : o); });
 ipcMain.handle("one:place", oneOnly(() => ({ place })));
 ipcMain.handle("one:go", oneOnly((to) => { oneGo(String(to || "")); return { place }; }));
-ipcMain.handle("one:squares", oneOnly((o) => { const x = Number(o.x), y = Number(o.y); if (Number.isFinite(x) && Number.isFinite(y)) oneRect = { x, y }; return true; }));
+// (`dark`: the page's colours now, so the window's own title bar goes with them.)
+ipcMain.handle("one:squares", oneOnly((o) => { const x = Number(o.x), y = Number(o.y); if (Number.isFinite(x) && Number.isFinite(y)) oneRect = { x, y }; nativeTheme.themeSource = o.dark === true ? "dark" : "light"; return true; }));
 ipcMain.handle("one:setLook", oneOnly((o) => look().set({ theme: o.theme, language: o.language })));
 ipcMain.handle("one:voice", oneOnly((o) => {
   if (o.op === "start") return coderVoiceStart();

@@ -25,8 +25,10 @@ html.gf-one body .gf-sidewrap .gf-col { width: auto; flex: 1; padding-top: 10px;
 html.gf-one body.cd-set-open .gf-places { z-index: 61; }
 html.gf-one #gfApp .cd-set-page .cd-set-nav { width: var(--o-w); margin-top: var(--o-top); border-top: 1px solid var(--o-line); border-radius: 0 20px 0 0; }
 
-/* The Assistant's side: an empty sidebar, "Coming soon" at the right. Coder's page stays laid out, only not shown. */
-html.gf-one.gf-one-away .gf-col, html.gf-one.gf-one-away #gfApp, html.gf-one.gf-one-away #gfSplit { visibility: hidden; }
+/* The Assistant's side: a sidebar with only the profile and Settings, which are the whole app's, "Coming soon" at the right.
+   Coder's page stays laid out, only not shown (Settings, which is drawn in it, is). */
+html.gf-one.gf-one-away .gf-col, html.gf-one.gf-one-away body:not(.cd-set-open) #gfApp, html.gf-one.gf-one-away #gfSplit { visibility: hidden; }
+html.gf-one.gf-one-away .gf-col .gf-me { visibility: visible; }
 html.gf-one .gf-soon { position: absolute; top: 0; right: 0; bottom: 0; left: var(--o-w); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--o-text); text-align: center; }
 html.gf-one .gf-soon[hidden] { display: none; }
 .gf-soon h1 { margin: 0; font-size: 22px; font-weight: 600; }
@@ -90,5 +92,6 @@ html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b:hover, html[data-theme="dark"] #
   html.gf-one #gfApp .cd-set-page .cd-set-nav { width: auto; margin-top: 0; border-radius: 0; }
   html.gf-one #gfApp .cd-page { top: var(--o-top); }
   html.gf-one .gf-soon { left: 0; }
-  html.gf-one.gf-one-away .gf-sidewrap { display: none; }
+  html.gf-one.gf-one-away body .gf-sidewrap { top: auto; margin: 0; transform: none; border: 0; border-radius: 0; background: none; box-shadow: none; transition: none; z-index: 3; }
+  html.gf-one.gf-one-away body .gf-sidewrap .gf-col > :not(.gf-me) { display: none; }
 }

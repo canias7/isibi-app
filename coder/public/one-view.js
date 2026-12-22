@@ -55,6 +55,7 @@
     if (!known(id)) return;
     if (id !== 'coder') quietDictation();
     if (id === now) { if (document.body.classList.contains('cd-set-open')) shutPage(); return; }
+    if (!known(now).side && document.body.classList.contains('cd-set-open')) shutPage(); // (Settings opened from the Assistant)
     show(id);
     Promise.resolve(one.go(id)).catch(() => {});
   }
@@ -62,7 +63,7 @@
   one.onPlace((id) => { if (id !== 'coder') quietDictation(); show(id); });
   Promise.resolve(one.place()).then((r) => { if (r) show(r.place); }, () => {});
   // (Coder's keys, Esc that stops a job say, do nothing while another side shows.)
-  window.addEventListener('keydown', (e) => { if (!known(now).side && !nav.contains(e.target)) e.stopImmediatePropagation(); }, true);
+  window.addEventListener('keydown', (e) => { if (!known(now).side && !nav.contains(e.target) && !document.body.classList.contains('cd-set-open') && !(e.target.closest && e.target.closest('.gf-me'))) e.stopImmediatePropagation(); }, true);
 
   // ── CODER'S VOICE, IN THE MESSAGE BOX ── the app runs it (desktop/main.js coderVoiceStart: the voice view's own engine, its window
   // never shown) and sends what to draw; coder.js puts these pieces in its box and draws again when it starts or ends.
@@ -163,10 +164,11 @@
   function tellSquares() {
     const f = nav.firstElementChild && nav.firstElementChild.getBoundingClientRect();
     if (!f || !f.width) return;
-    const k = f.left + ',' + f.top; if (k === told) return;
-    told = k; Promise.resolve(one.squares({ x: f.left, y: f.top })).catch(() => {});
+    const dark = root.dataset.theme === 'dark', k = f.left + ',' + f.top + ',' + dark; if (k === told) return;
+    told = k; Promise.resolve(one.squares({ x: f.left, y: f.top, dark })).catch(() => {});
   }
   window.addEventListener('resize', tellSquares);
+  new MutationObserver(tellSquares).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   new MutationObserver(tellSquares).observe(document.getElementById('gfShell'), { attributes: true, attributeFilter: ['hidden', 'class'] });
 
   // The name and picture at the bottom left open the profile; the gear, Settings.

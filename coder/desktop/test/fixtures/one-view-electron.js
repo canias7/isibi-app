@@ -99,10 +99,50 @@ async function voices(o) {
   await click(p, "#cdVoiceMode"); await until(async () => (await now()).mics === 1, "the voice again"); await click(p, "#gfCvEnd"); await until(async () => (await now()).mics === 0, "it ending"); o.ended = await js(p, "!!document.querySelector('#cdVoiceMode')");
 }
 
+/** WHERE THE ICONS ARE, IN EVERY STATE OF THE WINDOW: as it starts, moved, small, on a second screen, filling the screen; and the
+ *  window dragged by its own title bar with a real mouse. In each state: Coder, Assistant, Screen control, Coder again. */
+const { execFile } = require("child_process");
+const sh = (c, a) => new Promise((ok) => execFile(c, a, { timeout: 20000 }, (e, out, err) => ok({ ok: !e, out: String(out || "").trim(), err: String(err || (e && e.message) || "").trim() })));
+const jxa = (s) => sh("osascript", ["-l", "JavaScript", "-e", s]);
+const MAC = process.platform === "darwin";
+async function drag(x1, y1, x2, y2) {
+  if (MAC) return jxa('ObjC.import("CoreGraphics"); function ev(t, x, y) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, t, $.CGPointMake(x, y), 0)); delay(0.05); } ev(5, ' + x1 + ", " + y1 + "); ev(1, " + x1 + ", " + y1 + "); for (var i = 1; i <= 12; i++) ev(6, " + x1 + " + (" + (x2 - x1) + ") * i / 12, " + y1 + " + (" + (y2 - y1) + ") * i / 12); ev(2, " + x2 + ", " + y2 + '); "done"');
+  await sh("xdotool", ["mousemove", x1, y1, "mousedown", "1"].map(String)); for (let i = 1; i <= 12; i++) { await sh("xdotool", ["mousemove", Math.round(x1 + (x2 - x1) * i / 12), Math.round(y1 + (y2 - y1) * i / 12)].map(String)); await wait(30); }
+  return sh("xdotool", ["mouseup", "1"]);
+}
+async function moves(o) {
+  const kept = [screen.getAllDisplays, screen.getPrimaryDisplay, screen.getDisplayMatching];
+  if (process.env.ONE_VIEW_TWO) { // (a made-up second screen: the real one is twice as wide, and Electron is told it is two)
+    const real = screen.getPrimaryDisplay(), half = Math.floor(real.bounds.width / 2), H = real.bounds.height, mk = (id, x) => ({ ...real, id, bounds: { x, y: 0, width: half, height: H }, workArea: { x, y: 0, width: half, height: H }, size: { width: half, height: H }, workAreaSize: { width: half, height: H } });
+    const two = [mk(1, 0), mk(2, half)]; screen.getAllDisplays = () => two; screen.getPrimaryDisplay = () => two[0]; screen.getDisplayMatching = (r) => (r.x + r.width / 2 >= half ? two[1] : two[0]);
+  }
+  const p = await until(page, "the page"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
+  const w = win(), pic = async (n) => { if (SHOTS && MAC) await sh("screencapture", ["-x", path.join(SHOTS, n + ".png")]); };
+  const here = async () => { const c = w.getContentBounds(), z = p.getZoomFactor(), r = await rect(p, "#gfPlaces [data-place=assistant]"); return [c.x + r[0] * z, c.y + r[1] * z].map(Math.round); };
+  o.states = [];
+  const round = async (name) => {
+    await wait(700); const s = { name, full: w.isFullScreen(), bounds: w.getBounds(), content: w.getContentBounds(), coder: await here() }; o.at = name; await pic(name + "-coder");
+    await click(p, "#gfPlaces [data-place=assistant]"); await wait(300); s.assistant = await here(); await pic(name + "-assistant");
+    await click(p, "#gfPlaces [data-place=screen]"); const v = await until(over, "the voice view"); await until(() => v.isVisible() && !w.isVisible(), "Screen control, " + name); await until(() => js(v.webContents, "!document.getElementById('places').hidden && document.body.classList.contains('on')"), "its icons"); await wait(1200);
+    const r = await rect(v.webContents, "#places [data-place=assistant]"), b = v.getBounds(); s.screen = [b.x + r[0], b.y + r[1]]; s.voice = b; await pic(name + "-screen");
+    await click(v.webContents, "#places [data-place=coder]"); await until(() => w.isVisible() && !v.isVisible(), "Coder again, " + name); if (s.full) await until(() => w.isFullScreen(), "full screen again"); await wait(MAC && s.full ? 2500 : 700); s.back = await here(); o.states.push(s);
+  };
+  const area = screen.getPrimaryDisplay().workArea;
+  w.setBounds({ x: area.x + 40, y: area.y + 30, width: Math.min(1100, area.width - 80), height: Math.min(700, area.height - 60) }); await round("normal");
+  // By its title bar, with the mouse.
+  { const b = w.getBounds(), c = w.getContentBounds(), y = c.y - 12; o.title = c.y - b.y; w.focus(); const r = await drag(c.x + 500, y, c.x + 580, y + 40); await wait(900); const n = w.getContentBounds(); o.dragged = [n.x - c.x, n.y - c.y]; o.dragSaid = r.err;
+    if (MAC) { const t = await jxa('var p = Application("System Events").processes.whose({ unixId: ' + process.pid + ' })[0]; var w = p.windows.whose({ name: "Go Farther" })[0]; JSON.stringify(w.buttons().map(function (b) { return [b.subrole(), b.position(), b.size()]; }))'); try { o.buttons = JSON.parse(t.out); } catch { o.buttonsSaid = t.err || t.out; } o.icons = await here(); } }
+  await round("dragged");
+  w.setBounds({ x: area.x + 120, y: area.y + 60, width: 640, height: 520 }); await round("small");
+  if (process.env.ONE_VIEW_TWO) { const d = screen.getAllDisplays()[1].bounds; w.setBounds({ x: d.x + 90, y: d.y + 50, width: 1000, height: 700 }); await round("second screen"); [screen.getAllDisplays, screen.getPrimaryDisplay, screen.getDisplayMatching] = kept; } // (one again: filling the screen fills the real one)
+  w.setBounds({ x: area.x + 60, y: area.y + 40, width: Math.min(1100, area.width - 80), height: Math.min(700, area.height - 60) }); await wait(500); w.setFullScreen(true); await until(() => w.isFullScreen(), "full screen"); await wait(MAC ? 2500 : 500); await round("full screen");
+}
+
 (async () => {
   try {
     await app.whenReady();
     const o = {};
+    if (process.env.ONE_VIEW_MOVES) { o.all = 1; await moves(o); return done(o); }
     if (process.env.ONE_VIEW_VOICE) { await voices(o); return done(o); }
     if (process.env.GOFARTHER_ONE_VIEW !== "1") {
       const v = await until(over, "the voice view"); await until(() => js(v.webContents, "!!window.VoiceOverlay"), "its page"); await wait(1500);
@@ -153,4 +193,4 @@ async function voices(o) {
     o.closed = false; w.close(); await wait(3000); done(o);
   } catch (e) { let at = ""; try { at = await js(page(), "document.documentElement.className + ' ' + document.body.innerText.slice(0, 300)"); } catch { /* none */ } done({ error: String(e && e.stack || e), at }); }
 })();
-setTimeout(() => done({ error: "too long" }), 80000);
+setTimeout(() => done({ error: "too long" }), 110000);

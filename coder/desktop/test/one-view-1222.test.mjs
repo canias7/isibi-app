@@ -66,10 +66,10 @@ const electron = (() => { for (const d of [join(here, ".."), join(here, "..", ".
 const xvfb = process.platform === "linux" && !process.env.DISPLAY;
 const runnable = electron && process.platform !== "win32" && (!xvfb || spawnSync("sh", ["-c", "command -v xvfb-run"]).status === 0);
 const SCALE = Number(process.env.ONE_VIEW_SCALE) || 1; // (2, with ONE_VIEW_SHOTS=<folder>, for the pictures)
-function run(on, { w = 1440, h = 900, voice = false } = {}) {
+function run(on, { w = 1440, h = 900, voice = false, moves = false } = {}) {
   const args = ["--no-sandbox", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required", "--force-device-scale-factor=" + SCALE, "--user-data-dir=" + mkdtempSync(join(tmpdir(), "one-ud-")), join(here, "fixtures", "one-view-electron.js")];
-  const env = { ...process.env, GOFARTHER_ONE_VIEW: on ? "1" : "0", ...(voice ? { ONE_VIEW_VOICE: "1" } : {}) };
-  const r = xvfb ? spawnSync("xvfb-run", ["-a", "-s", `-screen 0 ${w * SCALE}x${h * SCALE}x24`, electron, ...args], { encoding: "utf8", timeout: 100000, env }) : spawnSync(electron, args, { encoding: "utf8", timeout: 100000, env });
+  const env = { ...process.env, GOFARTHER_ONE_VIEW: on ? "1" : "0", ...(voice ? { ONE_VIEW_VOICE: "1" } : {}), ...(moves ? { ONE_VIEW_MOVES: "1", ONE_VIEW_TWO: "1" } : {}) };
+  const r = xvfb ? spawnSync("xvfb-run", ["-a", "-s", `-screen 0 ${w * SCALE}x${h * SCALE}x24`, ...(moves ? ["sh", "-c", 'openbox & sleep 1; "$@"; r=$?; kill $!; exit $r', "sh"] : []), electron, ...args], { encoding: "utf8", timeout: 120000, env }) : spawnSync(electron, args, { encoding: "utf8", timeout: 100000, env });
   const line = String(r.stdout || "").split("\n").find((l) => l.startsWith("ONE-RESULT "));
   assert.ok(line, "the run said what it saw: " + String(r.stderr || "").slice(-1500));
   const o = JSON.parse(line.slice(11));
@@ -112,4 +112,17 @@ test("V6 in Electron, the two voices: each its own tools and rules; it never spe
   assert.doesNotMatch(o.screen.instructions, /\bCoder\b|Booking app|send_to_chat/); assert.equal(o.screen.asked, 0); assert.equal(o.screenHistory, 0, "nothing of Coder's talk");
   assert.equal(o.screenVoice, "rex", "one shared voice setting");
   assert.deepEqual([o.after.open, o.after.mics], [0, 0]); assert.equal(o.ended, true);
+});
+
+/** The icons are at one place on the screen in Coder, the Assistant, Screen control and Coder again. */
+function still(o) {
+  for (const s of o.states) for (const k of ["assistant", "screen", "back"]) for (const i of [0, 1]) assert.ok(Math.abs(s[k][i] - s.coder[i]) <= 2, s.name + ", " + k + ": " + JSON.stringify(s));
+}
+const desk = runnable && process.platform === "linux" && ["openbox", "xdotool"].every((c) => spawnSync("sh", ["-c", "command -v " + c]).status === 0);
+test("V7 in Electron, with a real window manager: the icons stay put with the window moved, dragged by its title bar, small, on a second screen and filling the screen", { skip: !desk && "no Electron, openbox or xdotool", timeout: 130000 }, () => {
+  const o = run(true, { w: 2880, moves: true });
+  assert.deepEqual(o.states.map((s) => s.name), ["normal", "dragged", "small", "second screen", "full screen"]);
+  still(o);
+  assert.ok(Math.abs(o.dragged[0] - 80) <= 4 && Math.abs(o.dragged[1] - 40) <= 4, "the title bar moves it: " + o.dragged + " " + o.dragSaid);
+  assert.equal(o.states[4].full, true); assert.ok(o.states[3].voice.x >= 1440, "the voice view is on the window's screen: " + JSON.stringify(o.states[3].voice));
 });

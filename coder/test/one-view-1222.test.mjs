@@ -44,7 +44,7 @@ test("O2 the squares: Assistant, Screen control, Coder; icons only, named, with 
   assert.deepEqual(await p.$$eval(".gf-place svg", (s) => s.map((x) => x.innerHTML)), await p.evaluate((l) => l.map((h) => { const d = document.createElement("div"); d.innerHTML = h; return d.firstElementChild.innerHTML; }), VP.map((x) => x.icon)), "the same drawings");
   assert.deepEqual(require("../desktop/one-view.js").PLACES, seen.map((x) => x[0]));
   assert.equal(await p.$eval("#gfPlaces", (b) => !document.getElementById("gfSideWrap").contains(b)), true);
-  assert.deepEqual(await p.evaluate(() => window.__one.at), { x: 81, y: 12 }, "the app knows where they are");
+  assert.deepEqual(await p.evaluate(() => window.__one.at), { x: 81, y: 12, dark: true }, "the app knows where they are");
   // Screen control is the app's own view: the page only asks for it, and stays as it was.
   await p.click(sq("screen"));
   assert.deepEqual(await p.evaluate(() => window.__one.calls), [["go", "screen"]]);
@@ -55,12 +55,20 @@ test("O2 the squares: Assistant, Screen control, Coder; icons only, named, with 
 test("O3 the Assistant: an empty sidebar and Coming soon; Coder's chat stays as it was; the keys don't reach it", { skip }, async () => {
   for (const dark of [false, true]) {
     const { p, ctx, errors } = await site({ open: "c1", dark });
-    await p.fill("#cdIn", "half a mess");
+    await p.fill("#cdIn", "half a mess"); const foot = await box(p, ".gf-me");
     await p.click(sq("assistant"));
     assert.match(await p.innerText("#gfSoon"), /^Assistant\s+Coming soon$/);
     assert.equal(await p.$eval("#gfColTools", (e) => getComputedStyle(e).visibility), "hidden");
     assert.equal(await p.$eval("#cdForm", (e) => getComputedStyle(e).visibility), "hidden");
     assert.deepEqual(await p.evaluate(() => window.__one.calls), [["go", "assistant"]]);
+    // The profile and Settings are the whole app's: here too, same place, same behaviour; the rest of the sidebar is empty.
+    assert.deepEqual(await box(p, ".gf-me"), foot); assert.deepEqual(await p.$$eval(".gf-col *", (l) => l.filter((e) => getComputedStyle(e).visibility === "visible" && !e.closest(".gf-me")).length), 0);
+    for (const [press, page] of [["#gfGear", "settings"], ["#gfEmail", "profile"]]) {
+      await p.click(press); await p.waitForSelector('.cd-set-page'); await p.waitForFunction((x) => { const b = document.querySelector('.cd-set-nav .is-on, .cd-set-nav [aria-current]'); return b && b.dataset.set === x; }, page);
+      assert.equal(await p.isVisible(".cd-set-page"), true); assert.deepEqual(await covered(p, "#gfPlaces"), []);
+      await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); assert.match(await p.innerText("#gfSoon"), /^Assistant/);
+    }
+    await p.evaluate(() => { window.__one.calls.length = 0; });
     await p.keyboard.type("x");
     assert.deepEqual([await box(p, sq("assistant")).then((b) => b.l), await box(p, "#gfSideWrap").then((b) => b.t)], [81, 62]);
     // (The app sends the page back to Coder: a chat's notification, say.)
@@ -127,6 +135,15 @@ test("O7 a small window: the squares stay, the sidebar slides in under them", { 
   await p.evaluate(() => dispatchEvent(new CustomEvent("gf:side", { detail: true }))); await p.waitForTimeout(400);
   const s = await box(p, "#gfSideWrap"); assert.equal(s.l, 0); assert.ok(s.t >= 62);
   assert.deepEqual(await covered(p, "#gfPlaces"), []); assert.deepEqual(await covered(p, "#gfColTools"), []);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("O7b the Assistant in a small window has the profile and Settings too; from its Settings to Coder closes them", { skip }, async () => {
+  const { p, ctx, errors } = await site({ width: 640, height: 560, open: "c1" });
+  await p.click(sq("assistant")); assert.deepEqual(await covered(p, ".gf-me"), []); assert.ok((await box(p, ".gf-me")).t > 480);
+  await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); await p.click(sq("coder"));
+  await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); assert.equal(await p.isVisible("#cdForm"), true); assert.equal(await p.isVisible("#gfSoon"), false);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
