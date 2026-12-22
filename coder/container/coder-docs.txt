@@ -275,6 +275,8 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Safety hook scripts. When one of your hooks that runs before a tool (PreToolUse) or before a question (PermissionRequest) runs a script, such as scripts/guard.sh, any change to that script follows Permissions (in the sidebar, under More), Special permissions, "Editing safety hook scripts": a Write, an Edit, or a command that writes it (in bash or PowerShell). Ask (the start, in every mode): a card "Coder wants to change your hook script …. Allow?", even when the rest of the page would let the edit run. Never: refused. Only your own setting counts: a project's files can't change it.
 
+- When a chat ends (SessionEnd): runs as the chat's work on this computer is closed, for example when you quit the app. It has 1.5 seconds; give the hook its own timeout for more, up to a minute.
+
 - A hook whose pattern (its matcher) is not valid blocks the steps it would check, and the chat says which setting is wrong. Settings won't save one.
 
 ### Activity: what Coder did
@@ -322,6 +324,8 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 ### What each tool may do
 
 - A connector's page lists its tools, each set to Always allow, Needs approval or Blocked. Tools that only read start as Always allow, the rest as Needs approval.
+
+- A connector on this computer has Turn off and Turn on on its page too. One shared by the folder's .mcp.json waits for your yes: Use or Don’t use, there or when Coder asks before the chat's first message.
 
 - A Blocked tool is never offered. A tool whose service asks for your OK every time always asks, whatever it's set to.
 
@@ -627,11 +631,11 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 ### Keeping the computer awake
 
-- If the computer sleeps through a task's time, that run is skipped (a missed run is caught up once when it wakes). Turn on Keep computer awake in Settings, General, Desktop app, so it doesn't sleep when idle while the app is open. Closing the laptop lid still puts it to sleep.
+- If the computer sleeps through a task's time, that run is skipped (a missed run is caught up once when it wakes). Turn on Keep computer awake in Settings, General, Desktop app, so it doesn't sleep when idle while the app is open. Closing the laptop lid still puts it to sleep, and on battery some Windows laptops still go to sleep after a few minutes.
 
 ### Finished chats
 
-- The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes.
+- The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes. If a chat broke off instead (an error, or it ran out of time), the notification says it stopped, and why. Clicking a notification opens that chat.
 
 ## Read only folders
 

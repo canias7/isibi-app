@@ -231,6 +231,39 @@ Different on purpose: Claude Code's permission rules (`Read(...)` deny rules, a 
   - **Added** (the owner: "ok yes"): the PARTIAL note ends with "Do not answer from this part alone if the answer may be further in the file." (`PARTIAL_HINT`), as Claude Code's real note does ("Do NOT answer from this page alone if the answer may be further in the file"). CD204 checks it.
 - **Outside read, seen in the recording (2:07), done on the owner's word** ("do it like this"): the line over a group of steps said "5 steps" and "a command failed" when the failed step was a read. Claude Code's docs and changelog name each kind in a collapsed group ("Ran 3 shell commands", "Read N files", "Searched for", "Listed N directories"; "a call that did not run" must not read as if it ran) but never show a failure's words. Now the line names each kind in the order they came ("Ran 1 command, read 4 files"; `groupWords` in `public/coder.js`) and what failed by its kind ("a read failed", "2 edits failed", "2 steps failed" for mixed kinds). Test CD236.
 
+### Full pass, 2026-12-22: read at every parameter and limit
+
+Tested by `coder/test/files-ai-live.mjs` with a scripted model (no AI call; scenarios in `files-rwe-scenarios.mjs`), through Coder's
+real local runner, on Linux (also `npm test`), a real Mac and real Windows: 464 of 464 checks on Linux, 470 of 470 on the Mac (run 51079435583), 478 of 478 on
+Windows (run 51069622551); grep's, glob's and notebook_edit's are among them.
+Compared with Claude Code's tools reference ("Read tool behavior", "Large files", "Non-UTF-8 files"), permissions, permission modes, hooks and
+changelog pages, and side by side with Claude Code 2.1.355's own Read. **Fixed** means it failed before this pass.
+
+| Parameter or limit | Expected | Result |
+|---|---|---|
+| `offset`, `limit` in range; the last line; past the end | those lines, their numbers, how to go on; past the end is said, not an error | pass |
+| `offset` 0 or below, `limit` 0; text numbers ("5") | the whole file; taken as numbers | pass |
+| `offset` "abc", 1.5; `limit` {}; `allow_large` "maybe"; an unknown input; no `path` or a number for it | "InputValidationError: Read failed due to the following issue: …" | **fixed** (the first four read the whole file, an unknown input was dropped) |
+| No limit on 2,500 lines | 2,000 lines, then a PARTIAL view note | pass |
+| 256 KB exactly; one byte over; with a range; with `allow_large` | its first part; refused with the ways to go on; read; all of it | pass |
+| About 100,000 characters (25,000 tokens) a call; a longer range | whole lines only; refused, nothing cut | pass |
+| A line of 90,000 characters; of 120,000 | whole; refused by itself, whole with `allow_large` | pass |
+| The person's own size (`CODER_FILE_READ_MAX_OUTPUT_TOKENS`, or its `CLAUDE_CODE_` name) | holds for a whole read, a range and a part of a very big file | **fixed** for files over 20 MB |
+| A file over 20 MB: a range; `offset` alone; its last line | the same line numbers as any file; 2,000 lines; right | **fixed** (a lone CR and U+2028 counted as lines; `offset` alone was an error) |
+| UTF-8 with a mark, UTF-16LE with one, CRLF, emoji | the text | pass |
+| UTF-16LE with no mark | its words, with the note that edit and write refuse it | **fixed** (shown with a NUL between letters) |
+| UTF-16LE with an odd number of bytes | the text, and a note on the last byte | **fixed** (nothing said) |
+| UTF-16BE, Windows-1252, NUL bytes | shown with a note | pass (the note's words brought up to date) |
+| PNG, a tiny one, a broken one; .zip, .xlsx | the picture; enlarged; refused; refused by kind | pass |
+| PDF: 2 pages, 25 with no `pages`, "3", "24-25", 20 pages, 21, past the end, "1,3", "0", "5-3", broken | text of each page; refused in words where it can't | pass |
+| Notebook: cells and outputs; behind a byte-order mark; an error whose traceback is plain text; an unknown output | all cells; the same; shown; named | **fixed** (the last three: raw JSON, lost, silent) |
+| Notebook over 256 KB of cells | refused with how to read some: `offset` is the first cell, `limit` how many; then not editable, as not read whole | **fixed** (only a `jq` command was named) |
+| Empty file, blank lines, the same file twice | said; numbered; the content again | pass |
+| A folder, a missing file, `a.txt/b.txt`, a missing `app.js` beside `app.ts` | plain words; "Did you mean app.ts?" | **fixed** (the suggestion; only edit had it) |
+| Links, a broken link, a pipe, /dev/zero, NUL, CON, a Windows pipe | followed inside; refused at once | pass |
+| Odd names, `~`, null bytes, 4,096 characters, 300-letter names, `\\?\` and `/c/…` paths | opened, or refused in plain words | pass |
+| On Windows, `file.txt::$DATA` or `file.txt:x` (a hidden stream) | refused: it is another name for a file that a deny rule or the protected list would not know | **fixed** |
+
 ---
 
 ## 2. write (Claude Code: Write)
@@ -368,6 +401,36 @@ Tests: CD257 (fails on the old code) and CD255's answer with its note; 266 pass,
 Outside write (on the separate list; the owner: "Yes fix that"; done, CD261): the page numbered a list Grok writes with a blank line between its items "1. 1. 1." (each item drawn as its own list, from 1): now one list, from its first item's own number, as Markdown (CommonMark) has it; the line over a group of steps counted steps, not files ("Wrote 6 files" for five, calc.py twice): now each file once for each kind, as Claude Code's group line counts its `readFilePaths` (a set; seen in Claude Code 2.1.319's own program: `readCount: readFilePaths.size > 0 ? readFilePaths.size : readOperationCount`).
 
 **Retested live after deploy 71** (recording 18; the test chat on canias7/testingforclaude, one message with Grok): a command and a write over the same file in one answer: "error: mod.txt has been modified since read, either by a command or by something running in the background. Read it again before attempting to write it." (as Claude Code); after the round's note showed the change, a write without reading again: "The file mod.txt has been updated successfully. …" (as Claude Code); a folder: "error: afolder is a directory, not a file. To create a file inside it, include the file name in path."; three writes to two files: "Wrote 2 files"; Grok's list "2) … 3) … 4) …": numbered 2, 3, 4. **Found:** its "5) `…`" with two lines under it (no blank line) showed "5)" as plain text: a block was a list only when every line had a mark; now a line with no mark carries on the item above it, as in Markdown (CD262). Write is on the docs page (/docs), beside Read (CD248).
+
+### Full pass, 2026-12-22: write at every parameter and limit
+
+The same test, computers and comparison as read's (section 1).
+
+| Parameter or limit | Expected | Result |
+|---|---|---|
+| A new file, in folders that don't exist; empty content; CRLF or a byte-order mark given | made exactly as given | pass |
+| No `content`; a number or an object for it; an unknown input | InputValidationError, no file | **fixed** (an unknown input was ignored and the file written) |
+| `file_path`, `file_text`, a stray `description` | taken, and said | pass |
+| 273,000 characters in one call; over 1,000,000 | every byte; refused, nothing written (Coder's own limit) | pass |
+| A folder; `a.txt/b.txt`; a 300-letter name; a null byte | refused in plain words | **fixed** (the second gave a raw system error) |
+| A file never read; read in part (PARTIAL view); changed since; saved again with the same words | refused; refused; refused, theirs kept; replaced | pass |
+| A file only a helper read, and the reverse; a file a helper changed since | read it first; each has its own record | **fixed** (they shared one: a chat could replace a file it never saw, or undo a helper's edit; a fork starts with a copy of the chat's) |
+| UTF-8 mark, UTF-16LE | kept | pass |
+| Windows-1252, UTF-16BE, NUL bytes | refused, nothing written | pass (the refusal's end was cut off: **fixed**) |
+| Read-only and executable files; a link; a linked folder; a broken link | as Claude Code: replaced keeping its mode; refused; written inside; refused | pass |
+| Windows: a path past 260 letters; NUL and `con.txt`; a name ending in a dot; `a.txt:hid`; `w<h?>.txt` | written; the rest refused in plain words (a file already there under a device's name, as newer Windows allows, can still be changed) | **fixed** (device names, ending dots and hidden streams) |
+| Mac and Windows: the same file by another case | one file, one reading record | **fixed** |
+| The change shown, on a computer without `diff` | its lines | **fixed** (none were shown, and a hook got an empty patch) |
+
+**Permissions (write and edit together).** Manual, Plan, Auto, Accept edits and Bypass, each inside the folder, outside it, through a link that leads
+outside, and on protected folders and files (also by another case or a link): cards and refusals as documented, each card answered No and Yes. The
+person's own allow, ask and deny rules, by folder, by another spelling and through a link; a Read deny rule stops edits too. **Fixed:** an
+`Edit(docs/**)` allow rule let an edit there run, but a new file there still asked, because of the Permissions page's Ask for Write.
+**Hooks** on all three: the full path, a block, changed input, the result with its patch, and none for a call its own checks refuse: pass.
+
+**Already proven on all three systems by other suites, not repeated here:** undo and /undo (`code-dry`: undo-basic, -person, -edges, -fail,
+-many, -off), links and hook scripts there, memory files; helpers' edits outside the folder (`helpers-dry`); every Permissions page row in every mode
+(`modes-dry`); plan mode's own file (`plan-dry`).
 
 ## 3. edit (Claude Code: Edit)
 
@@ -522,6 +585,31 @@ The /docs page has an Edit section now (what you see, how edit finds the text, w
 | 3 | gofarther.dev/docs | Read, Write and Edit; Edit's six parts in the list | live |
 
 Seen once, outside edit: the setup's saved copy could not be made ("Fly.io did not start saving it in time"; Fly.io and the saved copy were removed on 2026-12-03). The setup ran because a copy only serves the Coder version that made it (`cacheUsable`: `c.image !== s.image`), and deploy 74 is a new one; the next new chat runs the setup and tries again. The first time in the recorded live tests (seven saved, two used).
+
+### Full pass, 2026-12-22: edit at every parameter and limit
+
+The same test, computers and comparison as read's (section 1); permissions, hooks and undo are under write (section 2).
+
+| Parameter or limit | Expected | Result |
+|---|---|---|
+| One match; none; another case; two; `replace_all` with many and with none; matches that would overlap | replaced; refused, untouched; refused with the count; all; refused; never overlap | pass |
+| The same old and new text | "No changes to make" | pass |
+| `replace_all` "maybe"; an unknown input; no `new_string`; a number for `old_string` | InputValidationError | **fixed** (the first replaced once, the second was ignored) |
+| Empty `old_string`: a file with text; an empty one; none | refused; filled; made, with its folder | pass |
+| Straight quotes against curly ones; `\u00e9` written out; `$&`; tabs and spaces at a line's end; 250 lines out at once | matched and kept curly; é; plain text; exact; done | pass |
+| CRLF file matched with plain breaks | saved as CRLF | pass |
+| **A file with both line endings** | every other line keeps its own | **fixed** (the whole file was rewritten in the commoner ending) |
+| UTF-8 mark, UTF-16LE, a lone CR, no final newline | kept | pass |
+| UTF-16LE with an odd number of bytes | refused, untouched | **fixed** (saving dropped the last byte) |
+| UTF-16 with no mark or big-endian, NUL bytes, Windows-1252 | refused, untouched | pass |
+| 11 MB; 257 MB | edited; refused as too large | pass |
+| Never read | refused, a file over 256 KB too | **fixed** (a bigger one was let through) |
+| Changed since read: the text still fits; is gone; is now there twice; the file is deleted | made, and said; read again first; the same; does not exist | pass |
+| Coder's own settings file left broken by an edit | refused, on Windows too | **fixed** on Windows (its paths were not recognised) |
+| A notebook | refused, `notebook_edit` named | pass |
+
+**Differences kept, for a decision:** Claude Code takes a line's newline away with it when `new_string` empties the line, drops spaces at line ends
+in `new_string` outside Markdown files, and shows the lines around the change after an edit of a file it had not read. Coder does exactly what the call says.
 
 ---
 

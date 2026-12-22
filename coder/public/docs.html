@@ -347,6 +347,7 @@
           <li><b>When you stop Coder</b> (<code>Interrupt</code>): runs when a turn is stopped, by the Stop button, Esc, the voice or the phone, by another chat, by your No, or by the safety checker. It gets <code>source</code> (<code>user</code>, <code>session</code> for another chat, <code>system</code> for a check or the app), <code>reason</code> (<code>stop</code>, <code>permission_denied</code>, <code>other</code>) and, when known, <code>via</code> (<code>terminal</code> for this window, <code>client</code> for the voice, the phone or another chat). Set <code>matcher</code> to a <code>source</code> to pick which ones. It's for logging or tidying up: what it prints is not used, and the stop never waits on it. It may run for 30 seconds unless you give it a <code>timeout</code>.</li>
           <li><b>When Coder's answer is shown</b> (<code>MessageDisplay</code>): runs for each answer, with <code>turn_id</code>, <code>message_id</code>, <code>index</code> (<code>0</code>), <code>final</code> (<code>true</code>) and the whole answer in <code>delta</code>. Answer with <code>{"hookSpecificOutput": {"hookEventName": "MessageDisplay", "displayContent": "…"}}</code> to show other text in its place (an empty one hides it), for example to strip formatting. Only what you see changes: Coder keeps its own words. If the hook fails or takes longer than 10 seconds, the answer is shown as it was. No <code>matcher</code>.</li>
           <li><b>Safety hook scripts.</b> When one of your hooks that runs before a tool (<code>PreToolUse</code>) or before a question (<code>PermissionRequest</code>) runs a script, such as <code>scripts/guard.sh</code>, any change to that script follows <b>Permissions</b> (in the sidebar, under <b>More</b>), <b>Special permissions</b>, "Editing safety hook scripts": a Write, an Edit, or a command that writes it (in bash or PowerShell). <b>Ask</b> (the start, in every mode): a card "Coder wants to change your hook script …. Allow?", even when the rest of the page would let the edit run. <b>Never</b>: refused. Only your own setting counts: a project's files can't change it.</li>
+          <li><b>When a chat ends</b> (<code>SessionEnd</code>): runs as the chat's work on this computer is closed, for example when you quit the app. It has 1.5 seconds; give the hook its own <code>timeout</code> for more, up to a minute.</li>
           <li>A hook whose pattern (its <code>matcher</code>) is not valid blocks the steps it would check, and the chat says which setting is wrong. Settings won't save one.</li>
         </ul>
 
@@ -386,6 +387,7 @@
         <h3 id="conn-perms">What each tool may do</h3>
         <ul>
           <li>A connector's page lists its tools, each set to <b>Always allow</b>, <b>Needs approval</b> or <b>Blocked</b>. Tools that only read start as Always allow, the rest as Needs approval.</li>
+          <li>A connector on this computer has <b>Turn off</b> and <b>Turn on</b> on its page too. One shared by the folder's <code>.mcp.json</code> waits for your yes: <b>Use</b> or <b>Don’t use</b>, there or when Coder asks before the chat's first message.</li>
           <li>A Blocked tool is never offered. A tool whose service asks for your OK every time always asks, whatever it's set to.</li>
         </ul>
 
@@ -648,12 +650,12 @@
 
         <h3 id="st-awake">Keeping the computer awake</h3>
         <ul>
-          <li>If the computer sleeps through a task's time, that run is skipped (a missed run is caught up once when it wakes). Turn on Keep computer awake in Settings, General, Desktop app, so it doesn't sleep when idle while the app is open. Closing the laptop lid still puts it to sleep.</li>
+          <li>If the computer sleeps through a task's time, that run is skipped (a missed run is caught up once when it wakes). Turn on Keep computer awake in Settings, General, Desktop app, so it doesn't sleep when idle while the app is open. Closing the laptop lid still puts it to sleep, and on battery some Windows laptops still go to sleep after a few minutes.</li>
         </ul>
 
         <h3 id="st-done">Finished chats</h3>
         <ul>
-          <li>The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes.</li>
+          <li>The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes. If a chat broke off instead (an error, or it ran out of time), the notification says it stopped, and why. Clicking a notification opens that chat.</li>
         </ul>
       </section>
 

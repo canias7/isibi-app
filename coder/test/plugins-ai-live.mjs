@@ -203,7 +203,7 @@ function connector(c, name, tools) {
 const promptFor = (calls, together) => "Tool test. Make exactly these tool calls, " + (together ? "all of them together in one reply" : "one at a time") + ", in this order, with exactly these arguments (no others, nothing added or fixed; don't retry one that fails or is refused, go on with the next; if a call loads a skill, don't do what the skill says, go on):\n" + calls.map(([t, a], k) => "(" + (k + 1) + ") " + t + " " + JSON.stringify(a)).join("\n") + "\nThen say done.";
 async function run(s, c, w) {
   const model = { url: "https://gofarther.dev/api/coder/model", token: "signed-in-token", proof: "p", desktop: w.credential, chat: w.chat };
-  const r = await RUN.makeLocalRunner({ folder: s.folder ? s.folder(c) : c.proj, extra: s.extra ? s.extra(c) : [], home: c.home, chat: w.chat, model, send, fetchFn: w.fetchFn, env: envFor(c, s.env || {}), platform: process.platform, ...(WIN ? { login: {} } : {}) });
+  const r = await RUN.makeLocalRunner({ folder: s.folder ? s.folder(c) : c.proj, extra: s.extra ? s.extra(c) : [], home: c.home, chat: w.chat, model, send, fetchFn: w.fetchFn, env: envFor(c, (typeof s.env === "function" ? s.env(c) : s.env) || {}), platform: process.platform, ...(WIN ? { login: {} } : {}) });
   const o = { r, turns: [], ms: 0 };
   const t0 = Date.now();
   let messages = [];
@@ -224,7 +224,8 @@ async function run(s, c, w) {
       if (st && st.result) break;
       if (OVER) await r.call("POST", "/stop", { project: w.chat }).catch(() => null);
       const pid = st && st.asking ? (typeof st.asking === "string" ? st.asking : st.asking.pid) : "";
-      if (pid && !seen.has(pid)) { seen.add(pid); const choice = t.answer || "yes"; await r.call("POST", "/answer", { project: w.chat, pid, choice, ...(choice === "no" ? { comment: "No to this one. Go on with the next item." } : {}) }); }
+      if (pid && !seen.has(pid) && t.answer !== "hook") { // ("hook": a card its PermissionRequest hook answers, left to it)
+        seen.add(pid); const choice = t.answer || "yes"; await r.call("POST", "/answer", { project: w.chat, pid, choice, ...(choice === "no" ? { comment: "No to this one. Go on with the next item." } : {}) }); }
       await sleep(40);
     }
     if (!(st && st.result)) {
@@ -255,6 +256,14 @@ async function done(o, c) { try { if (o) { o.r.endCommands(); await o.r.close();
 
 const { SCENARIOS } = await import("./plugins-ai-scenarios.mjs");
 const SCEN = SCENARIOS({ DRY, WIN, put, installLocal, connector, REC: () => REC, P, UID, symlinkSync, join, sleep });
+// (HOOKS, THE SANDBOX, A FOLDER'S CONNECTORS AND PLUGINS AS THE PERSON USES THEM, features-chs-scenarios.mjs: with the scripted
+// model only, and only when asked for, by their ids or "fx-all". 2026-12-22.)
+if (DRY && ONLY.some((x) => x.startsWith("fx-"))) {
+  const { FEATURES } = await import("./features-chs-scenarios.mjs");
+  const more = FEATURES({ WIN, put, installLocal, connector, REC: () => REC, join, sleep });
+  if (ONLY.includes("fx-all")) ONLY.splice(ONLY.indexOf("fx-all"), 1, ...more.map((x) => x.id));
+  SCEN.push(...more);
+}
 
 // ── Run ──
 const transcript = () => {for (const conv of ["main", "sub"]) for (const x of REC[conv].calls) { log((conv === "sub" ? "  [helper] " : "") + "> " + x.name + " " + JSON.stringify(x.args).slice(0, 220)); log("    -> " + String(x.out ?? "(no answer)").slice(0, 700).replace(/\n/g, "\n       ") + (String(x.out || "").length > 700 ? " … (" + x.out.length + " characters)" : "")); } };

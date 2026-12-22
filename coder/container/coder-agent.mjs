@@ -1188,7 +1188,11 @@ export function subJobsToStop(started, { background = false, stopped = false, wo
 // running, and their commands ran to "Completed". As Claude Code's TaskStop aborts the agent's tool call in flight, the
 // command it is running is handed its stop (`cut`, which Coder's service watches and ends the command on), and a card it is
 // waiting on is withdrawn (`gone`, answered as a stop) once the helper is stopped.)
-export function subExec(started, d, movers = null, asker = "") {
+// (A HELPER'S OWN RECORD OF WHAT IT READ, `reads` { id, fork }, 2026-12-22: Claude Code's subagent works in its own context, so
+// a file it read is not one the chat has seen, nor the other way round. They shared one record: the chat could replace a file
+// only its helper had read, or write its old copy over what a helper had just changed, without a word. A fork starts with a
+// copy of its parent's record, as it does with its conversation. Coder's service keeps each: server.mjs seenDirFor.)
+export function subExec(started, d, movers = null, asker = "", reads = null) {
   const run = d && d.exec;
   if (typeof run !== "function") return d;
   const stop = d && typeof d.stopped === "function" ? d.stopped : null;
@@ -1202,8 +1206,11 @@ export function subExec(started, d, movers = null, asker = "") {
     // while it runs. coder-agents.mjs deliverMidRun.)
     let mine = null;
     const o2 = o && !o.tool && (movers || asker) ? { ...o, ...(movers ? { mover: (fn) => { mine = fn; movers.add(fn); } } : {}), ...(asker ? { asker: String(asker) } : {}) } : o;
+    // (A helper of a helper names its own record first; its parent's name then says which one a fork copies.)
+    const seenAs = !(o && o.tool && !o.hook && reads && reads.id) ? null : !o.seenAs ? { seenAs: String(reads.id), ...(reads.fork ? { seenFork: true } : {}) } : o.seenFork === true ? { seenFork: String(reads.id) } : null;
+    const o3 = seenAs ? { ...o2, ...seenAs } : o2;
     let r;
-    try { r = await run(stop && o2 && !o2.tool ? { ...o2, cut: stop } : o2); } finally { if (mine) movers.delete(mine); }
+    try { r = await run(stop && o3 && !o3.tool ? { ...o3, cut: stop } : o3); } finally { if (mine) movers.delete(mine); }
     try { if (r && r.pid && o && !o.tool && (o.inBg === true || o.monitor === true || typeof r.jobId === "string")) started.push({ pid: r.pid, monitor: o.monitor === true }); } catch { /* not noted */ }
     return r;
   } };
@@ -1909,7 +1916,7 @@ export const NOTEBOOK_EDIT_PARAMS = {
 export const SEARCH_TOOLS = Object.freeze([searchToolDef("grep"), searchToolDef("glob")]);
 export const CODER_TOOLS = Object.freeze([
   // PICTURES, PDFs AND NOTEBOOKS too (owner item 1, 2026-11-07).
-  fn("read", "Read a file in the project (or in " + SCRATCH + ", a scratch folder for crops and conversions that is never saved to the branch). Text: with line numbers, up to about 100,000 characters a call: a longer file gives its first part (PARTIAL view) and how to read more with offset and limit; a whole file over 256 KB is refused (read a part, or grep); allow_large reads all of it, or a long range, in one call when you truly need it at once. An empty file, or an offset past the end, says so. Use this instead of cat. A picture (PNG, JPG, GIF, WebP; a screenshot you took, say): shown to you as a picture. A PDF: each page's text, and each page shown to you as a picture too; pages \"1-5\" picks pages, at most " + PDF_PAGES_MAX + " at a time, and is needed for a PDF of over " + PDF_PAGES_FREE + " pages. A Jupyter notebook (.ipynb): its cells with their outputs, pictures in them shown.", { path: FILE_PATH, offset: { type: "integer" }, limit: { type: "integer" }, pages: { type: "string", description: "PDF pages, e.g. \"3\" or \"1-5\"" }, allow_large: { type: "boolean", description: "read the whole file, or a long range, in one call (sized to the room left in this job); only when you truly need it all at once" } }, ["path"]),
+  fn("read", "Read a file in the project (or in " + SCRATCH + ", a scratch folder for crops and conversions that is never saved to the branch). Text: with line numbers, up to about 100,000 characters a call: a longer file gives its first part (PARTIAL view) and how to read more with offset and limit; a whole file over 256 KB is refused (read a part, or grep); allow_large reads all of it, or a long range, in one call when you truly need it at once. An empty file, or an offset past the end, says so. Use this instead of cat. A picture (PNG, JPG, GIF, WebP; a screenshot you took, say): shown to you as a picture. A PDF: each page's text, and each page shown to you as a picture too; pages \"1-5\" picks pages, at most " + PDF_PAGES_MAX + " at a time, and is needed for a PDF of over " + PDF_PAGES_FREE + " pages. A Jupyter notebook (.ipynb): its cells with their outputs, pictures in them shown; for one too big for a read, offset is the first cell (from 1) and limit how many.", { path: FILE_PATH, offset: { type: "integer" }, limit: { type: "integer" }, pages: { type: "string", description: "PDF pages, e.g. \"3\" or \"1-5\"" }, allow_large: { type: "boolean", description: "read the whole file, or a long range, in one call (sized to the room left in this job); only when you truly need it all at once" } }, ["path"]),
   fn("edit", "Change a file by replacing an exact piece of text (old_string) with new text (new_string). old_string must match the file exactly, spaces and indentation included, and appear only once, unless replace_all is true (then every place changes). Copy it from what read showed without read's line-number prefix (the number and the tab before each line): that is not part of the file. Keep old_string short: the few lines that make it unique are enough. With an empty old_string, a new file is made with new_string. Use this instead of sed.", { path: FILE_PATH, old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" } }, ["path", "old_string", "new_string"]),
   fn("notebook_edit", NOTEBOOK_EDIT_PROMPT, NOTEBOOK_EDIT_PARAMS, ["notebook_path", "new_source"]),
   fn("write", "Write a whole file: a new one, or an existing one replaced in full (it is not appended to or merged). Read an existing file in this conversation before you replace it: a write to an existing file you have not read fails with an error, and a file you read only part of (a PARTIAL view) must be read whole first. A new file needs no read. For a change to part of a file, use edit instead. At most about 90,000 characters per call; for a longer file write the start, then add the rest with edit.", { path: FILE_PATH, content: { type: "string" } }, ["path", "content"]),
@@ -2131,6 +2138,18 @@ export const FORK_NO_PLAN_EXIT = "error: a fork runs under its parent's permissi
  * the cap of 80 is gone, and Gloopy keeps its own, gloopyConnectorTools), each with its connector (`server`) and its own
  * search hint (`searchHint`, its server's `_meta["anthropic/searchHint"]`).
  */
+/**
+ * WHAT WAS SENT WITH A MESSAGE, for its UserPromptSubmit hooks (Claude Code 2.1.348: "an attachments array for images and
+ * documents sent with the prompt. Each entry has a type of image or document, and can have a media_type and a saved image's
+ * file_path"): the pictures, then the attached files; nothing when there are none. 2026-12-22.
+ */
+export function promptAttachments(images, files) {
+  const list = [
+    ...(Array.isArray(images) ? images : []).filter((x) => x && typeof x.type === "string" && /^image\//.test(x.type)).slice(0, 4).map((x) => ({ type: "image", media_type: x.type, ...(typeof x.path === "string" && x.path ? { file_path: x.path } : {}) })),
+    ...(Array.isArray(files) ? files : []).filter((f) => f && typeof f === "object").slice(0, 20).map((f) => ({ type: "document", ...(/\.pdf$/i.test(String(f.name || "")) ? { media_type: "application/pdf" } : {}), ...(typeof f.path === "string" && f.path ? { file_path: f.path } : {}) })),
+  ];
+  return list.length ? { attachments: list } : {};
+}
 export function connectorTools(list) {
   // (A local chat's own server's tool keeps its case, mcp__<server>__<Tool>: local-mcp.mjs, 2026-12-15.)
   return (Array.isArray(list) ? list : []).filter((t) => t && typeof t.name === "string" && /^mcp__[A-Za-z0-9_-]{1,59}$/.test(t.name))
@@ -2146,6 +2165,8 @@ export function connectorTools(list) {
       ...(typeof t.connector === "string" && t.connector.trim() ? { connector: t.connector.trim().slice(0, 64) } : {}),
       ...(typeof t.tool === "string" && t.tool ? { tool: t.tool.slice(0, 100) } : {}),
       ...(t.failed === true ? { failed: true } : {}),
+      // (This computer's own server: its name and where its settings came from, for its hooks' mcp_server. 2026-12-22.)
+      ...(t.mcpFrom && typeof t.mcpFrom === "object" && typeof t.mcpFrom.name === "string" ? { mcpFrom: { name: t.mcpFrom.name.slice(0, 200), source: String(t.mcpFrom.source || "").slice(0, 20) } } : {}),
       parameters: t.parameters && typeof t.parameters === "object" && !Array.isArray(t.parameters) && t.parameters.type === "object" ? t.parameters : { type: "object", properties: {} } }));
 }
 /**
@@ -4400,7 +4421,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // (`agent`: in one of Coder's subagents, its id and type, Claude Code's agent_id and agent_type on every hook that fires there.)
   // (The model a PreModelSwitch hook kept, for the turn's result: the Worker keeps it as the chat's model. 2026-11-27.)
   let modelKept = "";
-  const hookCtx = () => ({ session: String(deps.chatId || ""), cwd: String((typeof deps.here === "function" && deps.here()) || deps.root || ""), mode: hookMode(), effort: String(effort || ""), promptId, ...(subagent && typeof subagent === "object" && subagent.id ? { agent: { id: subagent.id, type: subagent.type || "" } } : {}) });
+  const hookCtx = () => ({ session: String(deps.chatId || ""), cwd: String((typeof deps.here === "function" && deps.here()) || deps.root || ""), mode: hookMode(), effort: String(effort || ""), promptId, model: String(model || ""), contextSize: modelWindow(model), ...(subagent && typeof subagent === "object" && subagent.id ? { agent: { id: subagent.id, type: subagent.type || "" } } : {}) });
   // (Where a file tool's short path and ~ lead, for its hooks: read's, write's and edit's path in full, as Claude Code's hooks get
   // it, coder-hooks.mjs hookPath. Round 6.)
   const pathAt = () => ({ cwd: hookCtx().cwd, home: String(deps.home || "") });
@@ -4561,7 +4582,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     const list = [...(hookList.length ? hooksFor(typeof skip === "function" ? hookList.filter((h) => !skip(h)) : hookList, event, value, call) : []), ...(Array.isArray(more) && more.length ? hooksFor(more, event, value, call) : [])];
     if (!list.length) return null;
     // (An MCP tool's server, as Claude Code's tool events carry it: mcp_server, coder-hooks.mjs withMcpServer. D2 of recheck 3.)
-    const input = hookInput(event, { ...hookCtx(), transcript: transcriptNow() }, withMcpServer(event, extra, (n) => (mcpByName.get(n) || {}).connector));
+    const input = hookInput(event, { ...hookCtx(), transcript: transcriptNow() }, withMcpServer(event, extra, (n) => { const t = mcpByName.get(n) || {}; return t.mcpFrom || t.connector; }));
     // (A Bash matcher's hook on a Monitor command gets a Bash call, Claude Code 2.1.314: asBashInput.)
     const inputFor = (h) => (h.asBash ? asBashInput(input) : input);
     // (A guard hook whose matcher does not compile blocks, background or not: guardBlock, safety item 5 of 2026-12-15.)
@@ -5290,7 +5311,10 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // (Decided at the chat's first request, as Claude Code keeps its tool list: a later rule doesn't add or drop them.)
   const declaredBefore = (Array.isArray(messages) ? messages : []).find((m) => m && Array.isArray(m.toolsDeclared));
   // (A Tools page choice by the call's name: Claude Code's name, Coder's own, or "mcp__*" for any connector's tool.)
-  const pickedFor = (set, name) => !!set.size && (set.has(ccTool(name)) || set.has(name) || (set.has("mcp__*") && typeof name === "string" && (name.startsWith("mcp__"))));
+  const pickedFor = (set, name) => !!set.size && (set.has(ccTool(name)) || set.has(name) || (set.has("mcp__*") && typeof name === "string" && name.startsWith("mcp__") && !(set === picked.ask && mcpByName.has(name))));
+  // (A CONNECTOR'S TOOL FOLLOWS ITS OWN SETTING, NOT THE HIDDEN "Connector tools" ROW'S ASK, 2026-12-22: that row is no longer on the
+  // Permissions page but its starting Ask still went with every message, so in Manual a tool set to Always allow on its
+  // connector's page asked every time, its card naming a page with no such row.)
   // (ON WINDOWS THEY ARE THERE FROM THE START, 2026-12-06: the reference's tools reference, "On Windows, it's part of the
   // default tool set"; a local chat on a Windows computer gets both, and Never on the Tools page (a deny rule) takes either away.)
   const winSearch = isLocal && String(local.platform || "") === "win32";
@@ -5795,7 +5819,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   const ownSaid = () => (typeof ownWords === "string" && ownWords.trim() ? ownWords : typeof shown === "string" && shown.trim() ? shown : text);
   if (typeof text === "string" && text.trim()) {
     const typed = (typeof shown === "string" && shown.trim() ? shown : text).trim();
-    const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...titleOn() }) : null;
+    const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...promptAttachments(images, attached), ...titleOn() }) : null;
     if (up && (up.stop || up.decision === "block")) {
       emit({ type: opening === "note" ? "note" : "user", text: typed, ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, who === "Gloopy" ? 10 : 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
       const why = up.stop ? up.stop.reason : up.reason;
@@ -6690,13 +6714,13 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       agentHooks: (def) => agentHooksOf(def, { trusted: repoTrusted === true || (!!def && def.ownTrust === true) }),
       note: (t) => emit({ type: "note", text: scrub(String(t)).slice(0, 400), warn: true }),
       hookStart: async (id, type) => { const o = hookList.length ? await runHooks("SubagentStart", type, { agent_id: id, agent_type: type }) : null; return o ? o.context : []; },
-      hookStop: async ({ agentId, type, active, last, messages: subMsgs, hooks: fmStop }) => {
+      hookStop: async ({ agentId, type, active, last, messages: subMsgs, hooks: fmStop, model: subModel }) => {
         if (!hookList.length && !(Array.isArray(fmStop) && fmStop.length)) return "";
         // (agent_transcript_path: "the subagent's own transcript stored in a nested subagents/ folder", written now;
         // background_tasks and session_crons: "scoped to the parent session, not the subagent". 2026-11-27.)
         let agentTranscript = "";
         if (typeof deps.transcript === "function" && Array.isArray(subMsgs)) { try { agentTranscript = String(deps.transcript(subMsgs, { model, agent: String(agentId || "") }) || ""); } catch { agentTranscript = ""; } }
-        const o = await runHooks("SubagentStop", type, { stop_hook_active: active, agent_id: agentId, agent_type: type, agent_transcript_path: agentTranscript, last_assistant_message: scrub(last).slice(0, 20000), background_tasks: backgroundTasks(jobs, agentBg), session_crons: sessionCrons(cronSt, { local: isLocal }) }, null, Array.isArray(fmStop) ? okHooks(fmStop) : null);
+        const o = await runHooks("SubagentStop", type, { stop_hook_active: active, agent_id: agentId, agent_type: type, agent_transcript_path: agentTranscript, last_assistant_message: scrub(last).slice(0, 20000), background_tasks: backgroundTasks(jobs, agentBg), session_crons: sessionCrons(cronSt, { local: isLocal }), ...(subModel ? { model: String(subModel), context_window: { context_window_size: modelWindow(subModel) } } : {}) }, null, Array.isArray(fmStop) ? okHooks(fmStop) : null);
         if (!o || o.stop) return "";
         if (o.decision === "block") return markUntrusted(o.blocks.join("\n") || o.reason || "", "hook output").text;
         return o.context.length ? markUntrusted("SubagentStop hook feedback:\n" + o.context.join("\n"), "hook output").text : "";
@@ -6724,7 +6748,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
         // (A FOREGROUND HELPER OF A CHAT WITH THE TASK TOOLS IS NOT OFFERED todo_write, TL5 2026-12-21: Claude Code gives it the
         // session's four Task tools, and TodoWrite only where the session has it, CLAUDE_CODE_ENABLE_TASKS=0. A background one keeps it.)
-        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), ...(Array.isArray(subForked) ? { forkedSkills: subForked } : {}), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs)) || (t.function.name === "todo_write" && subBg === false && !todosOn)))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), planExit: modeNow() === "plan" ? planExit : modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, skipAsks, skipList: skippedAsks, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, ...helperCheckFor(), tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), ...(Array.isArray(subForked) ? { forkedSkills: subForked } : {}), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || ""), agentId ? { id: String(agentId), fork: !!fork } : null), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs)) || (t.function.name === "todo_write" && subBg === false && !todosOn)))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), planExit: modeNow() === "plan" ? planExit : modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, skipAsks, skipList: skippedAsks, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, ...helperCheckFor(), tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -10357,6 +10381,13 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // (Relative deny and ask rules apply in the chat's other working folders too: Claude Code 2.1.325. Round 3.)
         // (And the mode, for the words of a rule on the whole of write or edit: Claude Code's differ in Auto. Round 5.)
         let fileDec = fileTarget && !github ? fileToolDecision(c.name, fileTarget, { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), input: args, mode: modeNow(), planFile: planPath(), roots: workdirs.slice(1) }) : null;
+        // (AN EDIT RULE OF THE PERSON'S OWN THAT ALLOWS THE FILE COMES BEFORE THE PERMISSIONS PAGE'S ASK FOR WRITE OR NOTEBOOK EDIT, as it
+        // does for Edit's own row: Claude Code's "Edit rules apply to all built-in tools that edit files". Edit(docs/**) let an
+        // edit there run while a new file there asked. A rule they wrote that asks still asks. 2026-12-22.)
+        if (editsFile && fileDec && fileDec.verdict === "ask" && pageMadeRule(ownRules, fileDec.rule)) {
+          const own = withoutPageRules(ownRules);
+          if (fileRuleHit((own && own.allow) || [], "Edit", fileTarget, "allow", { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), roots: workdirs.slice(1) })) fileDec = fileToolDecision(c.name, fileTarget, { rules: own, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), input: args, mode: modeNow(), planFile: planPath(), roots: workdirs.slice(1) });
+        }
         // (What this check saw of a search's path, its links, which the search makes sure are still so before it runs: Claude
         // Code's stash at its permission check, re-checked by its search. coder-search.mjs's checkedAt and searchRoot. Round 3.)
         const searchSaw = (c.name === "grep" || c.name === "glob") && fileTarget ? checkedAt(fileTarget) : null;
