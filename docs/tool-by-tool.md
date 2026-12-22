@@ -1557,8 +1557,13 @@ offered, three were past the run's budget), 50981267360 (PM4 and PM7: every row 
 (PM8, 7 of 7). The app: see section 11. Tests: `plan-ai-live.mjs` (scenarios `pm-hook-…`, `pm-dir…`, `pm-helper…`, `pm-fork`),
 `gap-pages-sched-1222.test.mjs`, `pass6.test.mjs`.
 
-**Still not covered:** a fork's refusal (PM6) and the hook rows `pm-hook-enter`, `-auto`, `-bare` and `-empty` with real Grok (the
-budget; all pass scripted on the three systems).
+**The leftovers with real Grok** (Windows, later on 2026-12-22, $0.845 more): `pm-hook-enter` and `pm-hook-auto` whole (run 50993939850, 19 of 20;
+the one that failed was cut by the budget), `pm-hook-bare` and `pm-hook-empty` whole (run 50994897964; its 12 of 12 counts `pm-fork`, which the
+budget had cut and whose checks were too easy to pass: stricter since).
+
+**Still not covered:** a fork's refusal (PM6) with real Grok. In run 50995619950 (2 of 4, cut by the budget) the fork started, made two tool calls and
+showed no plan card, and the chat stayed in Plan; the run ended before the fork's report. A fork isn't offered exit_plan_mode, so one that looks
+for it is told there is none, and one that calls it anyway is refused; both pass scripted.
 
 **Difference, not changed:** a helper has no plan file here; its plan goes in the call, at most 32 KB.
 
@@ -1734,8 +1739,14 @@ the clamps pass; see below), 50982151566 (O2: every row passes; the Plan rows pa
 characters) is therefore proved by the scripted runs only.
 
 **Still not testable:** the computer really asleep. The test machines are virtual and can't be put to sleep and woken; the
-clock moved and the wake check called stand in for it, as before. SC1 (deny rules), SC8 (daylight saving) and "Yes in Plan" with
-real Grok were left for the budget; all pass scripted on the three systems.
+clock moved and the wake check called stand in for it, as before.
+
+**The leftovers with real Grok** (Windows, later on 2026-12-22, $0.604 more; runs 50993957623, 2 of 5, the rest cut by the budget, and 50995244919,
+10 of 10): **SC1**, a typed deny rule in Manual takes cron_create and schedule_wakeup out of the chat (Grok then tried
+create_scheduled_task instead, a tool of its own, which asked on its card); typed allow rules in Manual run both with no card; typed ask rules in
+Auto ask on a card each, and No schedules nothing. **SC8**, `30 2 14 3 *` once, in New York, where that time doesn't exist on 2027-03-14: set for
+03:00, and told as 01:55, five minutes sooner on the clock's own count, as every one-shot on the half hour is moved a little. **Yes in Plan**: the
+timer and the task are made and the chat stays in Plan.
 
 **Grok used:** 138 model calls (none by the safety checker), 4.19 million input tokens (3.78 million cached) and 26,250
 output: **$2.86** by xAI's own counts (Windows $1.55, Mac $1.31). The scripted runs (Linux, Mac 50901358205, Windows
@@ -2285,7 +2296,8 @@ PG7 and PG8 pass; Grok put seven deliberately wrong values right itself, and fif
 refusal to see), 50982116475 (inviting: every row passes), 50984699604 (a comment sent from a page, 9 of 9). In all **$3.31**.
 
 **Still not covered:** the page types past `quickstart` and the notice itself (PG12) with real Grok (the budget; both pass scripted); a deployed Worker under real load (nothing was deployed; the runtime is the same, its memory was sampled, not
-capped). PG10 and PG11 with real Grok (the budget; both pass scripted). There is no "connection lost" notice to test: a chat asks
+capped). PG10 and PG11 with real Grok (the budget; both pass scripted). None of the four was reached by the later paid runs of 2026-12-22 either; `watch-notice`,
+`pub-public-auto`, `comments-manual` and the new, shorter `types-short` are ready for it, about $0.50 together. There is no "connection lost" notice to test: a chat asks
 for its notices with each message and keeps no connection open.
 
 **Findings** (PG1 to PG8, PG10 and PG11 fixed on 2026-12-21, each line below; PG9 is left to the fix of every tool's deny rules):
