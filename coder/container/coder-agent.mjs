@@ -22,7 +22,7 @@
 // message continues from the same messages.
 import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied, keyFolderOf, keyFolderInCommand } from "./coder-toolchoices.mjs";
 import { localFilesIn, ownFileTools, approvedConnectors, rememberConnector, fileAskLine, fileRefused, fileNoOne } from "./coder-connfile.mjs";
-import { isMemoryPath, ownMemoryWrite, memoryOffWrite, MEMORY_OFF_WRITE } from "./memory-files.mjs";
+import { isMemoryPath, isMemoryDir, memoryDirOf, ownMemoryWrite, memoryOffWrite, MEMORY_OFF_WRITE } from "./memory-files.mjs";
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
 export { viewedFile };
@@ -31,7 +31,7 @@ const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
 import { winNetworkOrDevice, plainWinPath, driveMsys, winShown, posixFull, isFullPath, relInside } from "./coder-winpath.mjs";
-import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
+import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, realDrivePath, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
 import { createHash, randomUUID } from "node:crypto";
@@ -7671,8 +7671,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       if (movesFolder(x)) return false;
       const here = typeof deps.here === "function" ? String(deps.here() || "") : "";
       if (commandAsk(cmd, deps, here, { real: (q) => realPath(q), allowed: () => false })) return false;
-      if (readBlock && readBlockWhy(cmd, { cwd: here || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (q) => realPath(q), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [deps.memFile, pathPosix.dirname(deps.memFile)] : [])], exists: (q) => pathExists(q) })) return false;
-      return bashDecision(cmd, { mode: "plan", rules: ownRules, cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }).verdict === "allow";
+      if (readBlock && readBlockWhy(cmd, { cwd: here || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (q) => realPath(q), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [memoryDirOf(deps.memFile) + "/MEMORY.md", memoryDirOf(deps.memFile)] : [])], exists: (q) => pathExists(q) })) return false;
+      return bashDecision(cmd, { mode: "plan", rules: ownRules, cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) }).verdict === "allow";
     };
     const startAhead = (x) => {
       const descIn = [x.args.description, x.args.command_description].find((d) => typeof d === "string" && d.trim());
@@ -7939,7 +7939,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       if (x.name === "bash") {
         if (!runsAhead(x, true, hooked) || (emailMark && await emailRefused("Bash", x.args, emailMark, { cwd: here || deps.root || "" }))) return;
         const command = x.args.command;
-        const ctxB = { cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), isDir: (q) => isFolder(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" };
+        const ctxB = { cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), isDir: (q) => isFolder(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) };
         if (!checker || mode0 !== "auto" || hookAllow || autoRulesCover(command, ctxB)) { early.start(x.id, "bash\n" + command, () => startAhead(x)); return; }
         const dec = bashDecision(command, { mode: "auto", rules: ownRules, ...ctxB, input: x.args, byCommand: fileEdits !== false });
         if (dec.verdict !== "allow" || dec.byRule || discardsWork(command)) return;
@@ -8544,7 +8544,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // Monitor rule as written: namedForMonitor. Claude Code's own ask for the command, without auto mode, is its cloud's
         // "default", Accept edits with such commands asked about (decideIn("acceptEdits", false)): its card after a mode switch
         // while auto mode checked the command, and what Coder is told at the limit of blocks where no one can answer. Round 6.)
-        const decideIn = async (m, byCmd, rIn = null) => { const r0 = rIn || ownRules, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), isDir: (p) => isFolder(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "", ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
+        const decideIn = async (m, byCmd, rIn = null) => { const r0 = rIn || ownRules, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), isDir: (p) => isFolder(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile), ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
         let dec = github ? { verdict: "allow" } : tooLongToRead ? await (async () => { let d0 = null; try { d0 = await decideIn(modeB, fileEdits !== false); } catch { d0 = null; } return d0 && d0.verdict === "deny" && d0.rule ? d0 : { verdict: "ask", why: "", suggest: null }; })() : await decideIn(modeB, fileEdits !== false);
         if (dec.verdict === "deny") { const sh = c.ps ? "PowerShell" : "Bash"; refuse(dec.rule === sh && pageMadeRule(ownRules, sh) ? toolChoiceDenied(sh) : dec.why); continue; }
         // A COMMAND ROW'S ASK YIELDS TO THE OWNER'S OWN ALLOW RULE (the Permissions page, 2026-12-15): Bash(npm run *) asks for
@@ -8645,7 +8645,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // permissions.blockReadsOutsideWorkingDirectories): a command that reads outside the project, or can't be traced, is
         // asked about in every mode (Claude Code: they "prompt even in auto mode"; no rule approves one).
         if (!ask && readBlock && !c.ps) {
-          const rb = readBlockWhy(command, { cwd: where0 || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (p) => realPath(p), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [deps.memFile, pathPosix.dirname(deps.memFile)] : [])], exists: (p) => pathExists(p) });
+          const rb = readBlockWhy(command, { cwd: where0 || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (p) => realPath(p), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [memoryDirOf(deps.memFile) + "/MEMORY.md", memoryDirOf(deps.memFile)] : [])], exists: (p) => pathExists(p) });
           if (rb) { const w = rb.charAt(0).toLowerCase() + rb.slice(1).replace(/\.$/, ""); ask = { kind: "readblock", paths: [], allow: [allowRunText(command)], why: rb, note: w, github: w }; }
         }
         // PASSWORD AND KEY FOLDERS (Special permissions, the owner 2026-12-15): a command that names one (~/.ssh, ~/.aws …) is
@@ -8686,7 +8686,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           let ow = null;
           const inOwn = (p) => [SCRATCH, ...sbxWritable].some((d) => p === d || p.startsWith(d.replace(/\/+$/, "") + "/"));
           if (c.ps) { const out = psChangePaths(await psParse(command), command, psAbs).find((p) => !psInside(p) && !inOwn(p)); if (out) ow = { why: needsWhy("PowerShell command writing to", out, workdirs), path: out }; }
-          else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" });
+          else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) });
           // (Named on the card and in a refusal the Windows way in a Windows chat, D:\a\x, not /d/a/x: winShown, 2026-12-21.)
           const owShown = ow ? winShown(ow.path, workdirs) : "";
           if (ow && specialOf("outsideWrite") === "deny") { refuse(outsideNeverWhy(false, owShown)); continue; }
@@ -8775,7 +8775,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // a read-only one too, as Claude Code's classifier reviews plan mode's commands "instead of prompting you"; the owner,
         // 2026-12-16, "Match Claude Code". The Manual list's Ask still asks: no mode auto-approves an ask rule.)
         const planRetryCheck = modeB === "plan" && planChecks && !!sbx && sbx.outside === "retry" && dec.verdict === "allow" && !readBlock && !retryAllowedByRules(command, ownRules);
-        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && (!dec.byRule || planInstead) && (!!protToChecker || !!hookScriptCmd || planRetryCheck || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !roSkip && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }))) || planInstead)));
+        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && (!dec.byRule || planInstead) && (!!protToChecker || !!hookScriptCmd || planRetryCheck || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !roSkip && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) }))) || planInstead)));
         // (Auto mode turned off, in a job from GitHub: no checker may approve, and no one can answer a card there; Claude
         // Code's session then starts in "default", where a run that can't ask is denied what needs approval, and a read-only
         // command runs unreviewed, as no review runs outside auto mode.)
@@ -10055,7 +10055,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // write or an edit there needs no card in any mode, though it sits in ~/.coder; a deny rule still refuses it, below.
         // With memory off, a write into a memory folder is refused, with that reason, and not asked about. memwrite-1216.)
         const memTarget = editsFile && typeof args.path === "string" && !github ? targetFor(c.name, args) : "";
-        const ownMemory = !!memTarget && typeof deps.memFile === "string" && !!deps.memFile && ownMemoryWrite(memTarget, args.path, deps.memFile, (x) => realPath(x));
+        const ownMemory = !!memTarget && typeof deps.memFile === "string" && !!deps.memFile && ownMemoryWrite(memTarget, args.path, deps.memFile, (x) => (driveMsys(deps.root) ? realDrivePath(x) : realPath(x)));
         if (memTarget && !ownMemory && memoryOffWrite(memTarget, deps.memDirOff)) {
           emit({ type: "bash", id: c.id, tool: c.name, verb: spec.verb, command: scrub(visibleChars(memTarget)).slice(0, 300) });
           emit({ type: "result", id: c.id, code: 1, ran: false, output: MEMORY_OFF_WRITE });
@@ -10133,7 +10133,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         const targetOf = () => targetFor(c.name, args);
         // (The chat's plan file stays readable: Claude Code's "Plan files for current session are allowed for reading". 2026-11-14.)
         // (And Coder's own memory file, as Claude Code keeps its own memory files readable under the block. 2026-11-19.)
-        if (readBlock && READ_TOOLS.has(c.name) && !(planPath() && targetOf() === planPath()) && !(typeof deps.memFile === "string" && deps.memFile && (isMemoryPath(targetOf(), deps.memFile) || pathPosix.normalize(String(targetOf() || "")).replace(/\/+$/, "") === pathPosix.dirname(deps.memFile)))) {
+        if (readBlock && READ_TOOLS.has(c.name) && !(planPath() && targetOf() === planPath()) && !(typeof deps.memFile === "string" && deps.memFile && (isMemoryPath(targetOf(), deps.memFile) || isMemoryDir(targetOf(), deps.memFile)))) {
           const full = targetOf();
           // (A folder only the repository's settings add doesn't count, as for the write block: Bash docs pass 9, Claude Code's
           // settings reference lets one through either block only from "your user or managed settings" or /add-dir.)

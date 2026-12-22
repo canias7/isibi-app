@@ -876,7 +876,7 @@ test("CD222 after a job's summary, Coder's instructions and memory come fresh fr
   assert.deepEqual(ctxNotes(reqs.at(-1)), ["(Note from Coder's app, not the owner:\nAs you answer the owner's questions, you can use the following context:\nCONTEXT FROM DISK: CODER.md now says use tabs)"], "the next step has it fresh");
   // On Coder's machine it is made again from the repository's files and the memory file (server.mjs).
   const src = (await import("node:fs")).readFileSync(HERE("container/server.mjs"), "utf8");
-  assert.match(src, /freshContext: async \(\) => contextFor\(await topNotes\(dir, notes\), \(await readMemory\(memFile\)\) \?\? "", later\),/);
+  assert.match(src, /freshContext: async \(\) => contextFor\(await topNotes\(dir, notes\), \(await readMemory\(memFile, RUN_UID, LOCAL \? MEMORY_RAW_MAX : MEMORY_MAX\)\) \?\? "", later\),/);
 });
 
 test("CD223 an instruction file loads without its block-level HTML comments, as Claude Code's CODER.md does (\"Block-level HTML comments (<!-- maintainer notes -->) in CODER.md files are stripped before the content is injected into Claude's context … Comments inside code blocks are preserved. When you open a CODER.md file directly with the Read tool, comments remain visible\"); a long file's \"read the rest from line N\" still names the file's own line", async () => {

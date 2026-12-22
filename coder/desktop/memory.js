@@ -12,7 +12,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 
 const NAME = /^[A-Za-z0-9_][\w.-]{0,99}\.md$/;
-const FILE_MAX = 200_000, FILES_MAX = 100;
+const FILE_MAX = 200_000;
 
 /** The runner's own name for a project's lasting folder (container/coder-local.mjs projectKey). */
 function projectKey(folder) { return String(folder || "").replace(/[^A-Za-z0-9]/g, "-").slice(0, 200) || "-"; }
@@ -34,6 +34,21 @@ function mainCheckout(folder) {
   } catch { return folder; }
 }
 /**
+ * WHOSE MEMORY A FOLDER HAS (2026-12-22, FC14; the reference app: "all worktrees and subdirectories within the same repo share
+ * one auto memory directory. Outside a git repo, the project root is used instead"): the repository the folder is in, a
+ * worktree's main checkout; else the folder itself. The same as coder-local.mjs's.
+ */
+function memoryProject(folder) {
+  for (let at = folder; ; ) {
+    const dot = path.join(at, ".git");
+    let st = null; try { st = fs.lstatSync(dot); } catch { st = null; }
+    if (st && (st.isFile() || fs.existsSync(path.join(dot, "HEAD")))) return mainCheckout(at);
+    const up = path.dirname(at);
+    if (up === at) return folder;
+    at = up;
+  }
+}
+/**
  * WHICH LASTING FOLDER IS THIS PROJECT'S (2026-12-04): two folders whose paths differ only by punctuation (my-app, my/app)
  * have the same name here and shared one memory. The plain name's folder now says whose it is (project.json); another
  * folder with the same name gets its own, the name with a short hash of its path. `claim`: say so on disk (a save, the
@@ -52,49 +67,123 @@ function projectBase(home, real, { claim = false } = {}) {
   if (claim) {
     // (Memories already here are from before folders were told apart: another folder with this name starts from a copy.)
     let shared = [];
-    try { shared = fs.readdirSync(path.join(first, "memory")).filter((n) => NAME.test(n)).slice(0, FILES_MAX); } catch { shared = []; }
+    try { shared = fs.readdirSync(path.join(first, "memory")).filter((n) => NAME.test(n)); } catch { shared = []; }
     try { fs.mkdirSync(first, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(first, MARK), JSON.stringify({ folder: real, ...(shared.length ? { shared } : {}) })); } catch { /* claimed at the next use */ }
   }
   return { base: first };
 }
-/** Where a folder's memories are: `dir`, and `only` (names) when it is read from the folder it shared before. */
+/**
+ * MEMORIES KEPT SOMEWHERE ELSE BEFORE (a worktree's or a sub folder's own), brought into the project's: the same as
+ * coder-local.mjs's pendingMemories, adoptMemories, oldMemoryPlaces and adoptOld, which say how.
+ */
+function pendingMemories(fromDir, toDir, { once = true, only = null } = {}) {
+  if (path.resolve(fromDir) === path.resolve(toDir)) return [];
+  let since = 0;
+  if (once) try { since = fs.statSync(path.join(fromDir, ".moved")).mtimeMs; } catch { since = 0; }
+  let names = [];
+  try { if (!fs.lstatSync(fromDir).isDirectory()) return []; names = fs.readdirSync(fromDir); } catch { return []; }
+  return names.filter((n) => { if (!NAME.test(n) || (only && !only.includes(n))) return false; try { const st = fs.lstatSync(path.join(fromDir, n)); return st.isFile() && st.size > 0 && st.mtimeMs > since; } catch { return false; } }).sort();
+}
+function adoptMemories(fromDir, toDir, { once = true, only = null } = {}) {
+  const names = pendingMemories(fromDir, toDir, { once, only }), renamed = new Map();
+  if (!names.length) return 0;
+  let n = 0, all = true;
+  try { fs.mkdirSync(toDir, { recursive: true, mode: 0o700 }); } catch { return 0; }
+  for (const name of names) {
+    if (name === "MEMORY.md") continue;
+    try {
+      const src = path.join(fromDir, name), buf = fs.readFileSync(src);
+      for (let i = 1; ; i++) {
+        const to = i === 1 ? name : name.slice(0, -3).slice(0, 90) + "-" + i + ".md", dst = path.join(toDir, to);
+        let st = null; try { st = fs.lstatSync(dst); } catch { st = null; }
+        if (st && !(st.isFile() && st.size === buf.length && fs.readFileSync(dst).equals(buf))) continue;
+        if (!st) { fs.copyFileSync(src, dst, fs.constants.COPYFILE_EXCL); n++; }
+        if (i > 1) renamed.set(name, to);
+        break;
+      }
+    } catch { all = false; }
+  }
+  if (names.includes("MEMORY.md")) try {
+    const dst = path.join(toDir, "MEMORY.md");
+    let text = fs.readFileSync(path.join(fromDir, "MEMORY.md"), "utf8"), have = "";
+    for (const [was, now] of renamed) text = text.split("](" + was + ")").join("](" + now + ")");
+    let st = null; try { st = fs.lstatSync(dst); } catch { st = null; }
+    if (st && !st.isFile()) throw new Error("not a plain file");
+    if (st) have = fs.readFileSync(dst, "utf8");
+    if (!have.trim()) { fs.writeFileSync(dst, text); n++; }
+    else if (!have.includes(text.trim())) {
+      const here = new Set(have.split(/\r?\n/).map((l) => l.trim()));
+      const more = text.split(/\r?\n/).filter((l) => !((l.includes("](") || /^\s*#/.test(l)) && here.has(l.trim()))).join("\n").trim();
+      if (more) { fs.writeFileSync(dst, have.replace(/\n*$/, "\n") + more + "\n"); n++; }
+    }
+  } catch { all = false; }
+  if (once && all) try { fs.writeFileSync(path.join(fromDir, ".moved"), toDir + "\n"); } catch { /* looked at again the next time: nothing is copied twice */ }
+  return n;
+}
+function oldMemoryPlaces(home, folder) {
+  const b = projectBase(home, folder), dir = path.join(b.base, "memory");
+  return b.from && !fs.existsSync(dir) ? [{ dir: path.join(b.from, "memory"), only: b.names, own: dir }] : [{ dir, only: null }];
+}
+function adoptOld(o, toDir) {
+  const n = adoptMemories(o.dir, toDir, { only: o.only, once: !o.only });
+  if (o.own) try { fs.mkdirSync(o.own, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(o.own, ".moved"), toDir + "\n"); } catch { /* the next time */ }
+  return n;
+}
+/**
+ * Where a folder's memories are: `dir`, and `only` (names) when it is read from the folder it shared before. (Memories still
+ * under a sub folder's or a worktree's own name are brought over first, here too: this page showed none of them until a chat
+ * ran in that folder.)
+ */
 function memoryPlace(home, folder, opts) {
   let real = folder;
   try { real = fs.realpathSync(folder); } catch { real = folder; }
-  const b = projectBase(home, mainCheckout(real), opts);
-  const dir = path.join(b.base, "memory");
-  if (!b.from || fs.existsSync(dir)) return { dir, only: null };
-  // (Its own folder's first use: what the shared one held then is copied in, so no memory is lost.)
-  if (!(opts && opts.claim)) return { dir: path.join(b.from, "memory"), only: new Set(b.names) };
-  try {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    for (const n of b.names) { const f = path.join(b.from, "memory", n); if (plain(f)) fs.copyFileSync(f, path.join(dir, n)); }
-  } catch { /* starts empty */ }
+  const owner = memoryProject(real), at = (o) => { const b = projectBase(home, owner, o); return { b, dir: path.join(b.base, "memory") }; };
+  let { b, dir } = at(opts);
+  const old = owner === real ? [] : oldMemoryPlaces(home, real).filter((o) => pendingMemories(o.dir, dir, { only: o.only, once: !o.only }).length);
+  const claim = !!(opts && opts.claim) || old.length > 0;
+  if (claim) ({ b, dir } = at({ claim: true }));
+  if (b.from && !fs.existsSync(dir)) {
+    // (Its own folder's first use: what the shared one held then is copied in, so no memory is lost.)
+    if (!claim) return { dir: path.join(b.from, "memory"), only: new Set(b.names) };
+    adoptMemories(path.join(b.from, "memory"), dir, { once: false, only: b.names });
+  }
+  for (const o of old) adoptOld(o, dir);
   return { dir, only: null };
 }
 const memoryDir = (home, folder, opts) => memoryPlace(home, folder, opts).dir;
 const plain = (f) => { try { const st = fs.lstatSync(f); return st.isFile() && !st.isSymbolicLink() ? st : null; } catch { return null; } };
 
+const TOO_LONG = "It is too long to show here (over " + FILE_MAX.toLocaleString("en-US") + " characters). Open the file on this computer to see it.";
+/** A file's text to show, { why } when it can't be shown, or null when it is not there. (FILE_MAX counts characters, as a save does; a character is 4 bytes at most.) */
+function shownText(f) {
+  let st = null; try { st = fs.lstatSync(f); } catch { return null; }
+  if (st.isSymbolicLink()) return { why: "It is a link, which isn't followed." };
+  if (!st.isFile()) return { why: "It is not a plain file." };
+  const long = { why: TOO_LONG };
+  if (st.size > FILE_MAX * 4) return long;
+  try { const t = fs.readFileSync(f, "utf8"); return t.length > FILE_MAX ? long : t; } catch { return { why: "It could not be read." }; }
+}
 /**
  * AUTO MEMORY FORCED ON OR OFF FOR A FOLDER (2026-12-16, the Memory page's switch): the person's switch for a folder is the
- * lowest say. The folder's .coder/settings.json and .coder/settings.local.json (autoMemoryEnabled, or CODER_DISABLE_AUTO_MEMORY
+ * lowest say, but for `autoMemoryEnabled: true` in their own ~/.coder/settings.json, which is only the usual. That file (a
+ * `false` there, or its `env`; `home`, FC13, 2026-12-22) comes next: it turned nothing off here, or in the chats. The folder's .coder/settings.json and .coder/settings.local.json (autoMemoryEnabled, or CODER_DISABLE_AUTO_MEMORY
  * / CODER_DISABLE_CODER_MDS in their `env`, under Claude Code's names too; the local file over the shared one), then the
  * variables the app started with, decide over it, as the runner's memoryOn does (container/server.mjs). → null when the switch
  * decides, else { on, why }.
  */
 const VAR_ON = /^(1|true|yes|on)$/i, VAR_OFF = /^(0|false|no|off)$/i;
 const MEM_VARS = { CODER_DISABLE_AUTO_MEMORY: "CODER_DISABLE_AUTO_MEMORY", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "CODER_DISABLE_AUTO_MEMORY", CODER_DISABLE_CODER_MDS: "CODER_DISABLE_CODER_MDS", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "CODER_DISABLE_CODER_MDS", CODER_AUTO_MEMORY_ENABLED: "CODER_AUTO_MEMORY_ENABLED" };
-function memoryForced(folder, env) {
+function memoryForced(folder, env, home = "") {
   const vars = {}, from = {};
-  for (const f of ["settings.json", "settings.local.json"]) {
-    const file = path.join(folder, ".coder", f), st = plain(file);
+  for (const [file, said, own] of [...(home ? [[path.join(home, ".coder", "settings.json"), "~/.coder/settings.json", true]] : []), ...["settings.json", "settings.local.json"].map((f) => [path.join(folder, ".coder", f), ".coder/" + f, false])]) {
+    const st = plain(file);
     if (!st || st.size > 1_000_000) continue;
     let j = null;
     try { j = JSON.parse(fs.readFileSync(file, "utf8")); } catch { j = null; }
     if (!j || typeof j !== "object" || Array.isArray(j)) continue;
     const set = new Set();
-    if (j.env && typeof j.env === "object" && !Array.isArray(j.env)) for (const [k, v] of Object.entries(j.env)) if (MEM_VARS[k] && String(v ?? "").trim()) { vars[MEM_VARS[k]] = String(v); from[MEM_VARS[k]] = k + " in .coder/" + f; set.add(MEM_VARS[k]); }
-    if (typeof j.autoMemoryEnabled === "boolean" && !set.has("CODER_AUTO_MEMORY_ENABLED")) { vars.CODER_AUTO_MEMORY_ENABLED = String(j.autoMemoryEnabled); from.CODER_AUTO_MEMORY_ENABLED = "autoMemoryEnabled in .coder/" + f; }
+    if (j.env && typeof j.env === "object" && !Array.isArray(j.env)) for (const [k, v] of Object.entries(j.env)) if (MEM_VARS[k] && String(v ?? "").trim()) { vars[MEM_VARS[k]] = String(v); from[MEM_VARS[k]] = k + " in " + said; set.add(MEM_VARS[k]); }
+    if (typeof j.autoMemoryEnabled === "boolean" && !(own && j.autoMemoryEnabled) && !set.has("CODER_AUTO_MEMORY_ENABLED")) { vars.CODER_AUTO_MEMORY_ENABLED = String(j.autoMemoryEnabled); from.CODER_AUTO_MEMORY_ENABLED = "autoMemoryEnabled in " + said; }
   }
   // (The app's own environment, which the chats start with: Coder's name over Claude Code's.)
   const e = env && typeof env === "object" ? env : {};
@@ -117,20 +206,23 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
   const ok = (folder) => typeof folder === "string" && path.isAbsolute(folder) && isTrusted(folder);
   const NOT = { ok: false, why: "That folder is not one you trusted on this computer." };
   return {
-    /** { ok, folder, dir, files: { "<name>.md": text }, forced? }: MEMORY.md first, then the topic files by name; `forced`: memoryForced. */
+    /**
+     * { ok, folder, dir, files: { "<name>.md": text }, skipped?, forced? }: MEMORY.md first, then every topic file by name (only
+     * the first 100 were, and the rest left out without a word: FC16, 2026-12-22); `skipped`: those not shown, each
+     * { name, why }; `forced`: memoryForced.
+     */
     list(folder) {
       if (!ok(folder)) return NOT;
       const { dir, only } = memoryPlace(home, folder);
       let names = [];
-      try { names = fs.readdirSync(dir).filter((n) => NAME.test(n) && (!only || only.has(n))).sort((a, b) => (a === "MEMORY.md" ? -1 : b === "MEMORY.md" ? 1 : a < b ? -1 : 1)).slice(0, FILES_MAX); } catch { names = []; }
-      const files = {};
+      try { names = fs.readdirSync(dir).filter((n) => NAME.test(n) && (!only || only.has(n))).sort((a, b) => (a === "MEMORY.md" ? -1 : b === "MEMORY.md" ? 1 : a < b ? -1 : 1)); } catch { names = []; }
+      const files = {}, skipped = [];
       for (const n of names) {
-        const st = plain(path.join(dir, n));
-        if (!st || st.size > FILE_MAX) continue;
-        try { files[n] = fs.readFileSync(path.join(dir, n), "utf8"); } catch { /* skipped */ }
+        const got = shownText(path.join(dir, n));
+        if (typeof got === "string") files[n] = got; else if (got) skipped.push({ name: n, why: got.why });
       }
-      const forced = memoryForced(folder, env);
-      return { ok: true, folder, dir, files, ...(forced ? { forced } : {}) };
+      const forced = memoryForced(folder, env, home);
+      return { ok: true, folder, dir, files, ...(skipped.length ? { skipped } : {}), ...(forced ? { forced } : {}) };
     },
     /**
      * THE INSTRUCTION FILES ON THIS COMPUTER, FOR THE MEMORY PAGE'S INSTRUCTIONS / RULES TAB (owner, 2026-12-16: the cloud
@@ -146,19 +238,24 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
      * A folder's file or rule whose link leads out of the folder is marked `out`: chats don't load it (the runner's
      * linkedOpen: an outside import, which Coder has no approval for). 200 KB each.
      * { ok, home, personal: text | null, rules: { name: text }, folder?, project: { "CODER.md" | ".coder/CODER.md" |
-     * "CODER.local.md": text }, projectRules: { "sub/name.md": text }, links: { personal?, rules, project?, projectRules? } }.
+     * "CODER.local.md": text }, projectRules: { "sub/name.md": text }, links: { personal?, rules, project?, projectRules? },
+     * skipped?: [{ where, name, why }], those whose text is too long to show (given here as "") }.
      */
     instructions(folder) {
       const real = (f) => { try { return fs.realpathSync(f); } catch { return null; } };
       // (A file's text through its links, or null; with `link`, where it really is when that is not where it was asked for.)
       const read = (f, top) => {
         let st; try { st = fs.statSync(f); } catch { return null; }
-        if (!st.isFile() || st.size > FILE_MAX) return null;
-        let text; try { text = fs.readFileSync(f, "utf8"); } catch { return null; }
+        if (!st.isFile()) return null;
+        // (One too long to show is said, `skipped`, not passed over as if it weren't there. FC16's kind, 2026-12-22.)
+        if (st.size > FILE_MAX * 4) return { text: "", why: TOO_LONG };
+        let text, why; try { text = fs.readFileSync(f, "utf8"); } catch { return null; }
+        if (text.length > FILE_MAX) { text = ""; why = TOO_LONG; }
         const to = real(f), asked = path.join(real(path.dirname(f)) || path.dirname(f), path.basename(f));
         const linked = !!to && (to !== asked || isLink(f) || throughLink(f, top));
-        return { text, ...(linked ? { link: { to, ...(top.inside && !insideOf(to, top.inside) ? { out: true } : {}) } } : {}) };
+        return { text, ...(why ? { why } : {}), ...(linked ? { link: { to, ...(top.inside && !insideOf(to, top.inside) ? { out: true } : {}) } } : {}) };
       };
+      const skipped = [];
       const rulesIn = (dir, top) => {
         const out = {}, links = {}, been = new Set();
         let count = 0;
@@ -171,7 +268,7 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
             const f = path.join(d, n);
             let st; try { st = fs.statSync(f); } catch { continue; }
             if (st.isDirectory()) { if (depth < RULES_DEPTH) walk(f, pre + n + "/", depth + 1); }
-            else if (st.isFile() && NAME.test(n)) { const t = read(f, top); if (t) { out[pre + n] = t.text; count++; if (t.link) links[pre + n] = t.link; } }
+            else if (st.isFile() && NAME.test(n)) { const t = read(f, top); if (t) { out[pre + n] = t.text; count++; if (t.why) skipped.push({ where: top.inside ? "prule" : "rule", name: pre + n, why: t.why }); if (t.link) links[pre + n] = t.link; } }
           }
         };
         walk(dir, "", 0);
@@ -180,13 +277,16 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
       const homeTop = { base: home };
       const pf = read(path.join(home, ".coder", "CODER.md"), homeTop), pr = rulesIn(path.join(home, ".coder", "rules"), homeTop);
       const out = { ok: true, home, personal: pf ? pf.text : null, rules: pr.out, links: { rules: pr.links, ...(pf && pf.link ? { personal: pf.link } : {}) } };
+      if (pf && pf.why) skipped.push({ where: "personal", name: "CODER.md", why: pf.why });
+      if (skipped.length) out.skipped = skipped;
       if (folder) {
         if (!ok(folder)) return { ...out, why: NOT.why };
         const top = { base: folder, inside: real(folder) || folder };
         out.folder = folder; out.project = {}; out.links.project = {};
-        for (const n of ["CODER.md", ".coder/CODER.md", "CODER.local.md"]) { const t = read(path.join(folder, ...n.split("/")), top); if (t) { out.project[n] = t.text; if (t.link) out.links.project[n] = t.link; } }
+        for (const n of ["CODER.md", ".coder/CODER.md", "CODER.local.md"]) { const t = read(path.join(folder, ...n.split("/")), top); if (t) { out.project[n] = t.text; if (t.why) skipped.push({ where: "project", name: n, why: t.why }); if (t.link) out.links.project[n] = t.link; } }
         const rr = rulesIn(path.join(folder, ".coder", "rules"), top);
         out.projectRules = rr.out; out.links.projectRules = rr.links;
+        if (skipped.length) out.skipped = skipped;
       }
       return out;
     },
@@ -282,4 +382,4 @@ const plainDir = (d) => { try { const st = fs.lstatSync(d); return st.isDirector
 /** A file's text now: null when it is not there, false when it is a link or not a plain file. */
 const readNow = (f) => { let st; try { st = fs.lstatSync(f); } catch { return null; } if (!st.isFile() || st.isSymbolicLink()) return false; try { return fs.readFileSync(f, "utf8"); } catch { return false; } };
 
-module.exports = { makeMemory, memoryForced, memoryDir, projectKey, projectBase, mainCheckout, NAME, FILE_MAX };
+module.exports = { makeMemory, memoryForced, memoryDir, projectKey, projectBase, mainCheckout, memoryProject, adoptMemories, NAME, FILE_MAX };

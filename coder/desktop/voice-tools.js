@@ -84,9 +84,10 @@ const CHAT_TOOLS = new Set(["read_chat2", "stop_updates"]);
 const toolNames = () => TOOL_DEFS.map((t) => t.name);
 
 /** A short text of Coder's MEMORY.md for a folder, for the voice's instructions (kept short). */
+// (Not with memory turned off by the computer's variables or a settings file: FC13, 2026-12-22.)
 function memoryText(memo, folder, max = 1500) {
   if (!folder) return "";
-  try { const r = memo.list(folder); const t = r && r.ok && r.files && r.files["MEMORY.md"]; return t ? "Coder's memory notes for " + path.basename(folder) + " (MEMORY.md):\n" + String(t).slice(0, max) : ""; } catch { return ""; }
+  try { const r = memo.list(folder); if (r && r.forced && r.forced.on === false) return ""; const t = r && r.ok && r.files && r.files["MEMORY.md"]; return t ? "Coder's memory notes for " + path.basename(folder) + " (MEMORY.md):\n" + String(t).slice(0, max) : ""; } catch { return ""; }
 }
 
 // ── WHEN THE SCREEN CAN'T BE USED (live tests 2026-12-20) ──
