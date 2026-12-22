@@ -3020,7 +3020,8 @@ Pictures: `docs/screens/feedback-1222-card.png` (the card), `feedback-1222-revie
 
 ### Fixed on 2026-12-22
 
-Checked by the free suite **feedback-dry** on real machines, no AI call: RUNLINE
+Checked by the free suite **feedback-dry** on real machines, no AI call: Mac run 50948669285 and
+Windows run 50948673464, 213 checks each: **201 pass and the same 12 fail on both, and on Linux**.
 The checks still failing there are drafted feedback's (FO2, FO3, FO4, FO8, FO10, FO12, FO13, FO16) and O-FO3. Tests:
 `feedback-fixes-1222.test.mjs` (new), `feedback-limits-1222.test.mjs`, `feedback-page-1222.test.mjs`.
 
@@ -3049,7 +3050,7 @@ The checks still failing there are drafted feedback's (FO2, FO3, FO4, FO8, FO10,
   isn't offered the role picker.
 
 Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-card-stopped.png`, `onboarding-1222-shared-mine.png`,
-`onboarding-1222-shared.png`, `onboarding-1222-roles.png`, `feedback-1222-report-sent.png`.
+`onboarding-1222-shared.png`, `onboarding-1222-roles.png`, `feedback-1222-report-sent.png`, `permissions-1222-sharing.png`.
 
 ## 20. The built-in browser: tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, file_upload, upload_image, update_plan, gif_creator, preview_start, request_access, browser_batch (Claude Code: the desktop app's Browser pane tools and Claude in Chrome's)
 
