@@ -513,6 +513,42 @@ You don't have to wait for Coder to finish before you write the next message.
 
 - Esc, or the Stop button, stops Coder. What is still queued then goes next.
 
+## Your own instructions and helpers
+
+Files Coder reads at the start of a chat, so you don't have to repeat yourself. They stay on your computer.
+
+### Instruction files
+
+- ~/.coder/CODER.md is for every chat. In a project, CODER.md or .coder/CODER.md is for everyone who works on it, and CODER.local.md is for you alone. The Memory page's Instructions tab shows and changes them; /init writes a project's first one with you.
+
+- Rules are more of the same, one .md file per topic, in ~/.coder/rules/ or the project's .coder/rules/, in sub folders too. A rule with paths: at its top is given to Coder only when it works on a file that matches.
+
+- Coder reads yours first, then those in the folders above the project, then the project's. A sub folder's own CODER.md comes when Coder works on a file in it.
+
+- AGENTS.md is read when there is no CODER.md in the project or above it.
+
+- Files are read again when a chat starts, when you clear it and when a long conversation is summarized. Text between <!-- and --> is left out.
+
+### Imports, links and long files
+
+- @docs/style.md in an instruction file brings in that file, and what it imports, up to four deep. The path is from the file it is written in; @~/notes.md is from your home folder.
+
+- A project's file can bring in one from outside its folder only while Trust this folder's settings is on (Permissions). Until then the chat says which one was left out. Your own files in ~/.coder can import from anywhere.
+
+- An instruction file over 4 MB, or one that is not text, is not loaded, and the chat says so. A long one makes Coder follow it less well, so the chat warns you.
+
+### Your own helpers
+
+- A helper is a .md file in ~/.coder/agents/ (all your projects) or a project's .coder/agents/. At its top, between two --- lines, it has a name and a description; the rest is its instructions. Coder starts one by itself when its description fits the task, or when you name it with @.
+
+- It can also have tools, disallowedTools, model, effort, permissionMode, maxTurns, memory (user, project or local), skills, isolation: worktree, background, mcpServers, hooks and color. What you leave out follows the chat. A value Coder doesn't know is passed by.
+
+- With two of the same name, the project's is used, then yours; one named like a built-in helper replaces it.
+
+- /agents lists them all, and names each file that is not used and why. A helper you add or change can be used right away.
+
+- A helper never gets more than the chat allows: your Ask and Block rules hold for it, and in Manual its changes ask you too. A helper that came with a project can loosen that (permissionMode: acceptEdits or auto), run hooks or start connectors only while Trust this folder's settings is on; your own can. With permissionMode: dontAsk, what would ask you is refused instead.
+
 ## Output styles and side questions
 
 An output style changes how Coder talks to you. Default is Coder as it always is.

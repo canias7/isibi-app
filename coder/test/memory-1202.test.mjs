@@ -52,7 +52,7 @@ test("MR1 personal rules: saved per account from Coder's chat, read back, delete
 test("MR2 the Worker sends the personal rules with each message (not for a job from GitHub)", () => {
   assert.match(routes, /const personalRulesP = soon\(async \(\) => \(body\.fromGithub === true \? \{\} : readPersonalRules\(bucket, uid\)\)\);/);
   assert.match(routes, /personalRules: Object\.keys\(personalRules\)\.length \? personalRules : undefined/);
-  assert.match(server, /personalInstructions\(dir, body\.personal, body\.personalRules, \{ excludes: mdExcludes, withhold: insWithhold, home: LOCAL \? LOCAL\.home : "", local: !!LOCAL \}\)/);
+  assert.match(server, /personalInstructions\(dir, own \? own\.personal : body\.personal, own \? own\.personalRules : body\.personalRules, \{ excludes: mdExcludes, withhold: insWithhold, home: LOCAL \? LOCAL\.home : "", local: !!LOCAL \}\)/);
 });
 
 // ── 2. HOW THEY LOAD ──
@@ -83,10 +83,10 @@ test("MR3 rules without paths load at the start, after the personal file and bef
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
-test("MR4 none without a repository's folder still loads the rules; a long rule is cut; the machine adds them first", async () => {
+test("MR4 none without a repository's folder still loads the rules; a long rule with no paths is whole; the machine adds them first", async () => {
   const p = await personalInstructions("", "", { "x.md": "y".repeat(NOTE_ONE_MAX + 10) });
   assert.equal(p.notes.length, 1);
-  assert.match(p.notes[0].text, /is cut here, past 40,000 characters\]$/);
+  assert.equal(p.notes[0].text.length, NOTE_ONE_MAX + 10);
   assert.equal(personalRuleName("x.md"), "Personal rule x.md");
   assert.match(server, /if \(personal\.notes\.length\) ins\.notes\.unshift\(\.\.\.personal\.notes\);/);
   assert.match(server, /if \(personal\.later\.length\) ins\.later\.unshift\(\.\.\.personal\.later\);/);

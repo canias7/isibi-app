@@ -79,6 +79,10 @@
       <a class="dc-sub" href="#oc-list">Listing them with /list-agents</a>
       <a class="dc-sub" href="#oc-split">Two chats side by side</a>
       <a href="#while-working">Writing while Coder works</a>
+      <a href="#own">Your own instructions and helpers</a>
+      <a class="dc-sub" href="#own-files">Instruction files</a>
+      <a class="dc-sub" href="#own-imports">Imports, links and long files</a>
+      <a class="dc-sub" href="#own-helpers">Your own helpers</a>
       <a href="#styles">Output styles and side questions</a>
       <a class="dc-sub" href="#style-pick">Choosing a style</a>
       <a class="dc-sub" href="#style-files">Your own styles</a>
@@ -548,6 +552,36 @@
           <li>To take one back, click its <b>✕</b>. To take them all back, press the Up key in the message box. The words go back in the box, so you can change them and send them again.</li>
           <li>To send now, press Ctrl+Enter (⌘+Enter on a Mac). A command that is running moves to the background; otherwise Coder stops what it is writing and reads your message.</li>
           <li>Esc, or the Stop button, stops Coder. What is still queued then goes next.</li>
+        </ul>
+      </section>
+
+      <section id="own">
+        <h2>Your own instructions and helpers</h2>
+        <p class="dc-lead">Files Coder reads at the start of a chat, so you don't have to repeat yourself. They stay on your computer.</p>
+
+        <h3 id="own-files">Instruction files</h3>
+        <ul>
+          <li><code>~/.coder/CODER.md</code> is for every chat. In a project, <code>CODER.md</code> or <code>.coder/CODER.md</code> is for everyone who works on it, and <code>CODER.local.md</code> is for you alone. The Memory page's Instructions tab shows and changes them; <code>/init</code> writes a project's first one with you.</li>
+          <li>Rules are more of the same, one <code>.md</code> file per topic, in <code>~/.coder/rules/</code> or the project's <code>.coder/rules/</code>, in sub folders too. A rule with <code>paths:</code> at its top is given to Coder only when it works on a file that matches.</li>
+          <li>Coder reads yours first, then those in the folders above the project, then the project's. A sub folder's own <code>CODER.md</code> comes when Coder works on a file in it.</li>
+          <li><code>AGENTS.md</code> is read when there is no <code>CODER.md</code> in the project or above it.</li>
+          <li>Files are read again when a chat starts, when you clear it and when a long conversation is summarized. Text between <code>&lt;!--</code> and <code>--&gt;</code> is left out.</li>
+        </ul>
+
+        <h3 id="own-imports">Imports, links and long files</h3>
+        <ul>
+          <li><code>@docs/style.md</code> in an instruction file brings in that file, and what it imports, up to four deep. The path is from the file it is written in; <code>@~/notes.md</code> is from your home folder.</li>
+          <li>A project's file can bring in one from outside its folder only while <b>Trust this folder's settings</b> is on (Permissions). Until then the chat says which one was left out. Your own files in <code>~/.coder</code> can import from anywhere.</li>
+          <li>An instruction file over 4 MB, or one that is not text, is not loaded, and the chat says so. A long one makes Coder follow it less well, so the chat warns you.</li>
+        </ul>
+
+        <h3 id="own-helpers">Your own helpers</h3>
+        <ul>
+          <li>A helper is a <code>.md</code> file in <code>~/.coder/agents/</code> (all your projects) or a project's <code>.coder/agents/</code>. At its top, between two <code>---</code> lines, it has a <code>name</code> and a <code>description</code>; the rest is its instructions. Coder starts one by itself when its description fits the task, or when you name it with @.</li>
+          <li>It can also have <code>tools</code>, <code>disallowedTools</code>, <code>model</code>, <code>effort</code>, <code>permissionMode</code>, <code>maxTurns</code>, <code>memory</code> (user, project or local), <code>skills</code>, <code>isolation: worktree</code>, <code>background</code>, <code>mcpServers</code>, <code>hooks</code> and <code>color</code>. What you leave out follows the chat. A value Coder doesn't know is passed by.</li>
+          <li>With two of the same name, the project's is used, then yours; one named like a built-in helper replaces it.</li>
+          <li><code>/agents</code> lists them all, and names each file that is not used and why. A helper you add or change can be used right away.</li>
+          <li>A helper never gets more than the chat allows: your Ask and Block rules hold for it, and in Manual its changes ask you too. A helper that came with a project can loosen that (<code>permissionMode: acceptEdits</code> or <code>auto</code>), run hooks or start connectors only while <b>Trust this folder's settings</b> is on; your own can. With <code>permissionMode: dontAsk</code>, what would ask you is refused instead.</li>
         </ul>
       </section>
 
