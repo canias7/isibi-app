@@ -1747,6 +1747,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-fv-code { border: 1px solid #46443f }
 #gfApp .cd-fv-l i { color: #a4a09a }
 #gfApp .cd-fv-l.is-add { background: #2b2e2b }
+#gfApp .cd-fv-info { color: #a3a29e }
+#gfApp .cd-fv-pic img { background: #716f6b }
 #gfApp .cd-fv-cut { color: #a4a09a }
 #gfApp .cd-fe-ta { color: #ecebeb }
 #gfApp .cd-fv-head .cd-fe-st { color: #a4a09a }

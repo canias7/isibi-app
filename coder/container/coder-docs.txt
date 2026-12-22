@@ -691,6 +691,22 @@ Type /security-scan in a chat to check the whole folder for security risks. It o
 
 - To check only your latest changes, use /security-review instead. It needs a git repository.
 
+## The Files pane
+
+In the desktop app, the Files button at the top of a chat lists the files of the chat's folder. Click one to see it; a text file can be changed there too.
+
+### Pictures
+
+- PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG files are shown as pictures, fitted to the pane, with their size in pixels and in bytes. Click the picture for its full size, and again to fit it.
+
+- See-through parts have a grey behind them, so white and black drawings both show.
+
+- An SVG is shown as a picture only: scripts in it don't run and it loads nothing from the internet. See text shows its text, which you can change; See picture goes back.
+
+- A picture that changes on disk is shown again after Coder's turn, or when you come back to the window.
+
+- Pictures up to 20 MB and 100 million pixels are shown. A larger one, an empty or damaged one, a file that isn't a picture in spite of its name, and a link to a file outside the chat's folder say so in a line instead.
+
 ## Pages
 
 The Pages screen, in the sidebar, lists the pages Coder published for you from your chats, and under Shared with you the ones other people shared. Click a page to open it.
@@ -742,6 +758,10 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 - These are not the chat's own timers (cron_create, /loop), which repeat a prompt inside the chat while the app is open. They come back when the app opens again (runs missed while it was closed are skipped, and a /loop that set its own pace is started again by hand).
 
 ### A task's options
+
+- Schedule: how often it runs. Once runs it a single time, at the date and time you set (it starts at the next full hour); a time that has already passed is refused. After it ran it is Completed. A repeating task can be changed to Once in its Edit form, and back.
+
+- The date and time are your computer's local time. If the clocks skip that hour (the start of daylight saving), it runs an hour later on the clock; if they repeat it, the first time. If you travel to another time zone it still runs at the same moment, shown in the time there.
 
 - Worktree, in the new task's form and in a task's Edit form (off to start): each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
 

@@ -72,13 +72,32 @@ Before and after: `docs/screens/heavy-1222-pane-server-gone-*.png`.
 | 300,000 letters on one line | opens | pass, 44 ms | `files` |
 | 6,000 lines; 6 MB in 60 lines | the first part, and what is said is true | **fixed**: said "the first 5000 of 42 lines" | `files`, HP4 |
 | Changed or deleted by another program while open | seen when you come back to the window; your own edit is never lost | **fixed**: seen only after Coder's next turn | `files` |
-| A picture | "Can't show this file" | as built (open question 2) | `files` |
+| A picture (added 2026-12-22, see below) | shown | pass | `files`, FP, FV |
+
+### Pictures in Files
+
+`FP` = `coder/desktop/test/desk-pictures-1222.test.mjs` (the app's side), `FV` = `coder/test/files-pictures-1222.test.mjs` (the pane, over the app's real
+file reading). Pictures: `docs/screens/files-picture-1222-*.png`.
+
+| What | Expected | Result | Test |
+|---|---|---|---|
+| PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG | shown, fitted, with pixels and bytes | pass | FP1, FV1, `files` |
+| Click, or Enter and Space | full size in a box that scrolls, the clicked place in sight; again: fitted. A picture that already fits has nothing to press | pass | FV2 |
+| See-through parts | one grey behind them, at least 3 to 1 against white and against black | pass | FV4 |
+| An SVG | a picture only: no script, nothing loaded from outside; See text and See picture | pass | FV3, `files` |
+| Changed or deleted on disk | shown again after a turn or on coming back to the window; one that didn't change is not sent again | pass | FP4, FV2, `files` |
+| Over 20 MB, or over 100 million pixels | a line with its own size and the limit | pass | FP2, FV1 |
+| Empty, damaged, or not a picture in spite of its name | a line | pass | FP2, FV1, `files` |
+| A picture with another picture's name (a JPEG called .png) | shown, and said | pass | FP2, FV1, `files` |
+| A link to a file outside the chat's folder, or through a linked folder; `..`; a folder that isn't trusted | not read | pass | FP3 |
+| Keyboard and screen reader | the picture has its name, its size and what pressing it does; the button or row keeps the keyboard when the pane is drawn again (**fixed**: it was lost at each click) | pass | FV2, FV3 |
+| Light and dark, narrow, both looks | fits | pass | FV4 |
 
 ## Open questions
 
 1. **Each chat used since the app opened keeps its program, about 50 MB, until the app is closed.** 20 chats is about 1 GB. Ending the
    ones idle for long would free it, but other chats could no longer read or message them until they are opened.
-2. **Pictures in the Files pane.** It shows text only.
+2. Pictures in the Files pane: done on 2026-12-22, above.
 3. **Back and Forward in the Browser pane.** Decided and built on 2026-12-22: `coder/desktop/test/browser-history-1222.test.mjs` (BH1 to BH3), `coder/test/browser-tabs-1217.test.mjs` (TB9 to TB11), part `pane`.
 4. **Steps past 4,000.** They could be kept apart and shown with "Show earlier", instead of let go.
 5. **The chat list reads each chat's record.** Past about 1,000 chats this may meet the server's limit of reads for one request.
