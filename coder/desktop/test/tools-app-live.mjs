@@ -8,6 +8,7 @@
 // TOOLSAPP_ONLY: parts, comma-separated ("usd=0.6" lowers the stop): ask, send, notify, tasks, helpers, web, notebook, chats.
 // TOOLSAPP_OUT: the log, results and pictures. Nothing else is reachable: every address but gofarther.dev (this file's own server)
 // is refused by the proxy the app is given.
+import { createRequire } from "node:module";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, readdirSync, statSync, existsSync, rmSync, realpathSync } from "node:fs";
 import { createServer as httpServer } from "node:http";
 import { createServer as tlsServer } from "node:https";
@@ -158,7 +159,8 @@ const PROXY = "http://127.0.0.1:" + proxy.address().port;
 
 // ── The app ──
 const DESKTOP = fileURLToPath(new URL("../", import.meta.url));
-const EXE = process.env.TOOLSAPP_ELECTRON || (WIN ? join(DESKTOP, "node_modules/electron/dist/electron.exe") : MAC ? join(DESKTOP, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron") : join(DESKTOP, "node_modules/electron/dist/electron"));
+// (Asked of the package itself: it fetches the app the first time it is asked.)
+const EXE = process.env.TOOLSAPP_ELECTRON || createRequire(import.meta.url)("electron");
 let app = null, appLog = "";
 class Tab {
   constructor(ws) { this.ws = ws; this.n = 0; this.w = new Map(); ws.onmessage = (m) => { const j = JSON.parse(m.data); if (j.id && this.w.has(j.id)) { const [ok, no] = this.w.get(j.id); this.w.delete(j.id); if (j.error) no(new Error(j.error.message)); else ok(j.result); } }; ws.onclose = () => { for (const [, no] of this.w.values()) no(new Error("the page is gone")); this.w.clear(); }; }
