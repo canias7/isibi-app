@@ -1122,7 +1122,7 @@ function voiceWindow() {
   voiceWin.loadFile(path.join(__dirname, "voice.html"));
   // (The voice view is the app: only quitting closes it, 2026-12-19.)
   voiceWin.on("close", (e) => { if (!quitting) e.preventDefault(); });
-  voiceWin.on("closed", () => { voiceWin = null; voiceOpen = false; });
+  const made = voiceWin; voiceWin.on("closed", () => { if (voiceWin && voiceWin !== made) return; voiceWin = null; voiceOpen = false; }); // (never a newer one's)
   // IT CRASHED (2026-12-22): a dead window over the whole screen took every click, or showed nothing, until the app was quit. What it
   // was doing stops, as when it is left; then it is made again. In the new layout the person is back in Coder.
   wc.on("render-process-gone", (_e, d) => { if (quitting || (d && d.reason === "clean-exit") || !voiceWin || voiceWin.isDestroyed() || voiceWin.webContents !== wc) return; setTimeout(voiceCrashed, 100); });

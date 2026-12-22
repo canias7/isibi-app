@@ -2,6 +2,7 @@
 // Loaded by one-view-electron.js: the app's own main.js, whole, with a made-up account and nothing on the network. Each case
 // writes what it saw on `o`; the tests judge it. What would leave the app (links, message boxes) is noted, never done.
 "use strict";
+const { BrowserWindow } = require("electron");
 const path = require("path"), fs = require("fs");
 
 /** Electron with its tray, links and message boxes noted. Before main.js reads it. */
@@ -110,7 +111,7 @@ const CASES = {
   /** The voice view crashes: nothing is left over the screen, and what it was doing stops. */
   async voicecrash(o, h) {
     const { js, until, wait, click, win, over } = h, one = process.env.GOFARTHER_ONE_VIEW === "1", p = await ready(h);
-    const on = () => until(() => over() && over().isVisible() && js(over().webContents, "document.body.classList.contains('on')"), "the voice view");
+    const on = () => until(() => over() && over().isVisible() && js(over().webContents, "document.body.classList.contains('on')"), "the voice view").catch(async (e) => { const v = over(); throw new Error(e.message + " " + JSON.stringify([o, !!v, v && v.isVisible(), v && v.webContents.isCrashed(), v && v.webContents.isLoading(), BrowserWindow.getAllWindows().map((x) => [x.webContents.getURL().slice(-12), x.isVisible()]), v && await js(v.webContents, "document.body.className").catch(String), await js(p, "document.documentElement.dataset.place + ' ' + document.activeElement.outerHTML.slice(0, 80)")])); });
     if (one) {
       await click(p, ".gf-item[data-chat=c1]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the button"); await wait(2500);
       await click(p, "#cdVoiceMode"); await until(() => js(p, "!!document.querySelector('.is-cvoice')"), "Coder's voice");
