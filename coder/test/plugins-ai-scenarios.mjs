@@ -320,6 +320,42 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
     ],
   }));
   list.push(S({
+    id: "skill-fork-again", what: "a forked skill called again by the helper running it (Claude Code's changelog: a fixed infinite loop): not forked again",
+    setup: (c) => {
+      c.skill("fork-loop", D("Forked") + "\ncontext: fork\nbackground: false", "FORK-LOOP-TASK [$ARGUMENTS]");
+      c.skill("fork-b", D("Forked too") + "\ncontext: fork\nbackground: false", "FORK-B-TASK");
+    },
+    turns: [
+      { calls: [["skill", { skill: "fork-loop", args: "one" }, "the helper's report comes back", /completed/]], sub: [["skill", { skill: "fork-loop", args: "one" }], ["skill", { skill: "fork-loop", args: "two" }]] },
+      { calls: [["skill", { skill: "fork-loop", args: "three" }, "again, through a second forked skill", /completed/]], sub: [["skill", { skill: "fork-b" }], ["skill", { skill: "fork-loop", args: "three" }]] },
+    ],
+    more: (o) => {
+      const calls = sub().calls, of = (name, args) => String((calls.find((x) => x.args.skill === name && (x.args.args || "") === args) || {}).out || "(no such call)");
+      const out = (i) => [of("fork-loop", "one"), of("fork-loop", "two"), of("fork-b", ""), of("fork-loop", "three")][i];
+      return [
+        ["the same skill, the same words: told it is its own task, no second helper", () => [/You are the subagent running the skill fork-loop now/.test(out(0)), out(0)]],
+        ["with other words: loaded in that helper, no second helper", () => [/^Launching skill: fork-loop[\s\S]*FORK-LOOP-TASK \[two\]/.test(out(1)), out(1)]],
+        ["another forked skill still forks", () => [/completed/.test(out(2)), out(2)]],
+        ["and that one can't fork the first again", () => [/^Launching skill: fork-loop[\s\S]*FORK-LOOP-TASK \[three\]/.test(out(3)), out(3)]],
+      ];
+    },
+  }));
+  list.push(S({
+    id: "skill-compact", what: "a skill's text is kept when the chat is summarized (/compact), and a scheduled task's words may start with /skill",
+    setup: (c) => { c.skill("kept", D("Kept past a summary"), "KEPT-SKILL-TEXT [$ARGUMENTS]"); c.skill("nightly", D("Run at night"), "NIGHTLY-TEXT [$ARGUMENTS]"); },
+    turns: [
+      { calls: [["skill", { skill: "kept", args: "a" }, "loaded", loadedText(/KEPT-SKILL-TEXT \[a\]/)]] },
+      { text: "And hello.", calls: [] },
+      { text: "/compact", compact: true, calls: [] },
+      { calls: [["read", { file_path: "none.txt" }, "the chat goes on after the summary", (out) => [!!out, out]]] },
+      { text: "/nightly the build", calls: [] },
+    ],
+    more: (o) => [
+      ["after the summary the skill's text is there, once", () => { const t = JSON.stringify(o.turns[3].messages.map((m) => m.content)); return [(t.match(/KEPT-SKILL-TEXT/g) || []).length === 1 && /invoked earlier/.test(t), t.slice(0, 600)]; }],
+      ["words that start with /nightly run that skill, with what follows", () => { const t = JSON.stringify(o.turns[4].messages); return [/NIGHTLY-TEXT \[the build\]/.test(t), t.slice(-400)]; }],
+    ],
+  }));
+  list.push(S({
     id: "skill-shell", live: true, what: "commands in a skill's text: allowed, needing approval, denied, failing",
     setup: (c) => {
       c.skill("sh-ok", D("Runs a command"), "OUT[ !`echo SHELL-RAN` ] LIT[KEY=!`echo no`]\n```!\necho BLOCK-RAN\n```\nEND");
