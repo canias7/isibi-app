@@ -121,9 +121,9 @@ function arithNonLiteral(text) {
  */
 /** How deep brackets may nest before a command counts as one Coder cannot read (2026-11-19: deeper ran out of stack). */
 export const NEST_MAX = 50;
-export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
+export function parseShell(source, { scriptDepth = 0, nest = 0, fold = FOLD_NAMES } = {}) {
   const s = String(source == null ? "" : source);
-  const out = [];
+  const out = [], hidden = [];
   let ok = true;
   let i = 0;
   let topIndex = 0;
@@ -163,12 +163,13 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
   // dangerous removal found in one that it is "inside a command substitution"; coder-bashcheck.mjs. 2026-11-14, round 3.)
   function nested(text, depth, inScript = false, subst = false) {
     if (nest >= NEST_MAX) { fail(); return; }
-    const r = parseShell(text, { scriptDepth, nest: nest + 1 });
+    const r = parseShell(text, { scriptDepth, nest: nest + 1, fold });
     if (!r.ok) fail();
     loopVars.push(...r.loopVars); if (r.flow) flow = true;
     for (const why of r.complex) noteComplex(why);
     if (r.dangling) dangling = true;
     if (r.background) background = true;
+    hidden.push(...r.hidden);
     const id = ++groupSeq;
     for (const c of r.commands) out.push({ ...c, depth: c.depth + depth, inScript: c.inScript || inScript, top: -1, groups: [id, ...(c.groups || [])], ...(subst ? { inSubst: true } : {}) });
   }
@@ -177,11 +178,12 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
   // rule and no rm check saw it, and bash runs it). How many there were.
   function subsOf(text, depth) {
     if (nest >= NEST_MAX) { fail(); return 0; }
-    const r = parseShell(": " + text, { scriptDepth, nest: nest + 1 });
+    const r = parseShell(": " + text, { scriptDepth, nest: nest + 1, fold });
     if (!r.ok) fail();
     loopVars.push(...r.loopVars); if (r.flow) flow = true;
     for (const why of r.complex) noteComplex(why);
     if (r.background) background = true;
+    hidden.push(...r.hidden);
     const id = ++groupSeq;
     let n = 0;
     for (const c of r.commands) if (c.depth > 0) { n++; out.push({ ...c, depth: c.depth + depth, top: -1, groups: [id, ...(c.groups || [])] }); }
@@ -323,12 +325,13 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
       const h = pendingHeredocs.shift();
       if (s[i] === "\n") i++;
       let found = false;
+      const from = i;
       while (i <= s.length) {
         const end = s.indexOf("\n", i);
         const line = s.slice(i, end < 0 ? s.length : end);
         const cmp = h.strip ? line.replace(/^\t+/, "") : line;
-        if (cmp === h.delim) { i = end < 0 ? s.length : end; found = true; break; }
-        if (!h.quoted && /\$\(|`/.test(line)) { const r = nest >= NEST_MAX ? { ok: false, commands: [] } : parseShell(line.replace(/^[^$`]*/, "").replace(/^([^$`]|\$[^(])+/, ""), { scriptDepth, nest: nest + 1 }); if (!r.ok) fail(); for (const c of r.commands) out.push({ ...c, depth: depth + 1, top: -1 }); }
+        if (cmp === h.delim) { h.redirect.body = s.slice(from, i); i = end < 0 ? s.length : end; found = true; break; }
+        if (!h.quoted && /\$\(|`/.test(line)) { const r = nest >= NEST_MAX ? { ok: false, commands: [], hidden: [] } : parseShell(line.replace(/^[^$`]*/, "").replace(/^([^$`]|\$[^(])+/, ""), { scriptDepth, nest: nest + 1, fold }); if (!r.ok) fail(); hidden.push(...r.hidden); for (const c of r.commands) out.push({ ...c, depth: depth + 1, top: -1 }); }
         if (end < 0) { i = s.length; break; }
         i = end + 1;
       }
@@ -392,8 +395,9 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
         skipBlanks();
         if (op === "<<" || op === "<<-") {
           const w = readWord(depth);
-          pendingHeredocs.push({ delim: w.text, quoted: w.quoted || /["'\\]/.test(w.raw), strip: op === "<<-" });
-          redirects.push({ op, fd, heredoc: true });
+          const redirect = { op, fd, heredoc: true };
+          pendingHeredocs.push({ delim: w.text, quoted: w.quoted || /["'\\]/.test(w.raw), strip: op === "<<-", redirect });
+          redirects.push(redirect);
           continue;
         }
         const target = readWord(depth);
@@ -437,7 +441,7 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
       // Reserved words that only open or close a compound are not the command.
       // (bash's `time` keyword takes `-p`, and `--`, before the command: `time -p git push` runs `git push`. Pass 8: the -p
       // was left as the command, so a deny rule on `git push` missed it.)
-      while (words.length && RESERVED_LEAD.has(words[0].text) && !words[0].quoted) { const lead = words[0].text; words = words.slice(1); if (lead !== "!" && lead !== "time") flow = true; if (lead === "{") noteComplex(GROUP_BRACES); if (lead === "time") while (words.length && !words[0].quoted && (words[0].text === "-p" || words[0].text === "--")) words = words.slice(1); }
+      while (words.length && RESERVED_LEAD.has(words[0].text) && !words[0].quoted) { const lead = words[0].text; words = words.slice(1); if (lead !== "!" && lead !== "time") flow = true; if (lead === "coproc" && words.length > 2 && words[1].text === "{" && !words[1].quoted && NAME.test(words[0].text)) words = words.slice(1); if (lead === "{") noteComplex(GROUP_BRACES); if (lead === "time") while (words.length && !words[0].quoted && (words[0].text === "-p" || words[0].text === "--")) words = words.slice(1); }
       while (words.length && RESERVED_END.has(words[words.length - 1].text) && !words[words.length - 1].quoted && words.length === 1) { words = []; flow = true; }
       if (c.compoundSkip) {
         flow = true;
@@ -450,6 +454,7 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
       // A COMMAND NAME WRITTEN $'…' (Claude Code's "command head" check, 2.1.322): with an operand after it, not an option,
       // it says so; past the words it looks through (HEAD_WRAPPERS), "after" the last one, unless `command -v` only looks
       // the name up. Its rules can't match such a name either (`quotedHead`, coder-perms.mjs).
+      if (fold) words = foldNames(words);
       const lw = leadWords(words);
       if (lw.length) {
         const operand = (ws) => ws.some((f) => !/^[-+]/.test(f.text));
@@ -522,31 +527,46 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
   // SCRIPTS GIVEN TO A SHELL WITH -c: read as commands too (Claude Code: "a script passed to sh, bash, zsh, or a similar
   // POSIX shell with -c"); a double-quoted one's variables are the outer shell's, already in its text.
   if (scriptDepth < 3) {
+    // (`shown` false: a command named inside another program's words, for the rules only; its own reading's reasons are not
+    // the command's.)
+    const script = (c, text, extra, shown = true) => {
+      const r = parseShell(text, { scriptDepth: scriptDepth + 1, nest: nest + 1, fold });
+      if (shown) {
+        if (!r.ok) ok = false;
+        loopVars.push(...r.loopVars); if (r.flow) flow = true;
+        for (const why of r.complex) noteComplex(why);
+        if (r.dangling) dangling = true;
+        if (r.background) background = true;
+      }
+      hidden.push(...r.hidden);
+      for (const sc of r.commands) (shown ? out : hidden).push({ ...sc, depth: c.depth + 1, inScript: true, ...extra, top: -1 });
+    };
     for (const c of [...out]) {
       // (Past wrappers too, `sudo sh -c …`, `env bash -c …`, `timeout 5 sh -c …`, and past the shell's other options,
       // `bash -euo pipefail -c …`, `bash -c -- …`: Claude Code's `Ktn` and `$er`; Bash docs pass 9, its rm check missed them.)
       const w = unwrapped(c.words);
       const prog = w[0] ? basename(w[0].text) : "";
-      if (!SHELLS.has(prog)) continue;
-      let k = 1, wantC = false;
-      if (prog === "busybox" && w[1] && SHELLS.has(w[1].text)) k = 2;
-      for (; k < w.length; k++) {
-        const a = w[k].text;
-        if (a === "--" || a === "-") { k++; break; }
-        if (/^--(rcfile|init-file)$/.test(a)) { k++; continue; }
-        if (a.startsWith("--")) continue;
-        if (/^[-+][A-Za-z]+$/.test(a)) { if (a[0] === "-" && a.includes("c")) wantC = true; k += (a.match(/[oO]/g) || []).length; continue; }
-        break;
+      if (SHELLS.has(prog)) {
+        let k = 1, wantC = false;
+        if (prog === "busybox" && w[1] && SHELLS.has(w[1].text)) k = 2;
+        for (; k < w.length; k++) {
+          const a = w[k].text;
+          if (a === "--" || a === "-") { k++; break; }
+          if (/^--(rcfile|init-file)$/.test(a)) { k++; continue; }
+          if (a.startsWith("--")) continue;
+          if (/^[-+][A-Za-z]+$/.test(a)) { if (a[0] === "-" && a.includes("c")) wantC = true; k += (a.match(/[oO]/g) || []).length; continue; }
+          break;
+        }
+        const x = wantC ? w[k] : null;
+        if (x) { script(c, x.text, { scriptQuote: x.raw.startsWith("\"") ? "double" : x.raw.startsWith("'") ? "single" : "none", scriptArgs: w.slice(k + 1).map((y) => y.text) }); continue; }
       }
-      const script = wantC ? w[k] : null;
-      if (!script) continue;
-      const r = parseShell(script.text, { scriptDepth: scriptDepth + 1, nest: nest + 1 });
-      if (!r.ok) ok = false;
-      loopVars.push(...r.loopVars); if (r.flow) flow = true;
-      for (const why of r.complex) noteComplex(why);
-      if (r.dangling) dangling = true;
-      if (r.background) background = true;
-      for (const sc of r.commands) out.push({ ...sc, depth: c.depth + 1, inScript: true, scriptQuote: script.raw.startsWith("\"") ? "double" : script.raw.startsWith("'") ? "single" : "none", scriptArgs: w.slice(k + 1).map((x) => x.text), top: -1 });
+      // A COMMAND WRITTEN OUT INSIDE ANOTHER PROGRAM'S WORDS (`hidden`, 2026-12-22): eval's words, a trap's, `su -c`'s, a
+      // here-document or here-string a shell reads, `cmd /c`'s, `powershell -Command`'s … Each is plain text the rules can read,
+      // and `eval "curl x"` got past a deny rule on curl that `sh -c "curl x"` met. For deny and ask rules only (coder-perms.mjs
+      // commandHit): what the command needs in order to run is as before.
+      for (const t of runTexts(prog, w, c.redirects)) script(c, t, {}, false);
+      const past = runWords(progName(w[0] ? w[0].text : "").toLowerCase(), w);
+      if (past && past.length) { hidden.push({ words: past, redirects: [], depth: c.depth + 1, inScript: true, top: -1 }); const inner = past.map((y) => y.raw).join(" "); script(c, inner, {}, false); }
     }
   }
   // (A $"…" or $'…' anywhere, and a subshell, after the reasons above: Claude Code gives those first.)
@@ -554,7 +574,50 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
   if (sawAnsiC) noteComplex(ESCAPE_CODES);
   if (operators) noteComplex(SHELL_OPERATORS);
   complex.sort((a, b) => (LATE.get(a) || 0) - (LATE.get(b) || 0));
-  return { ok, commands: out, loopVars, dangling, complex, background, flow };
+  return { ok, commands: out, hidden, loopVars, dangling, complex, background, flow };
+}
+
+/**
+ * CASE ON MAC AND WINDOWS (2026-12-22): their disks take `CURL`, `Git` and `RM` for curl, git and rm, so a command written so ran
+ * past every rule and check that knows the program by its name. There, a program these checks know is read by its small-letter
+ * name, wrappers' too (`SUDO RM x`). Only these names: a program of the person's own (Rscript, ./Build.sh) stays as written.
+ */
+export const FOLD_NAMES = process.platform === "darwin" || process.platform === "win32";
+const KNOWN_NAMES = new Set(("[ awk base64 bash basename brew builtin bun bunx busybox cargo cat cd chflags chgrp chmod chown chrt cmd command comm composer cp crontab csplit curl cut dash date dd deno df diff dirname docker doas du echo egrep env exec expand export fd fgrep file find flock fmt fold gem gh git go grep gunzip gzip head helm install ionice jq kill killall ksh kubectl launchctl less ln ls make mkdir mkfs mktemp more mv nano nc ncat nice nl nohup node npm npx nsenter od open openssl osascript paste patch perl php pip pip3 pipx pkexec pkill pnpm poetry powershell printf ps pushd pwd pwsh python python3 rclone readlink realpath reboot rename rg rm rmdir robocopy rsync ruby scp script sed setsid sftp sh shasum shred shutdown sort split ssh stat stdbuf strace su sudo tac tail tar taskkill taskset tee telnet terraform test time timeout touch tr trash truncate ts-node uniq unlink unshare unxz unzip uv uvx vi vim watch wc wget which xargs xxd xz yarn yq zip zsh systemctl wsl icacls takeown reg diskutil defaults").split(" "));
+function foldNames(words) {
+  for (let guard = 0; guard < 8; guard++) {
+    const at = unwrapSteps(words).map((st) => st[0]).find((x) => { if (!x) return false; const n = progName(x.text), l = n.toLowerCase(); return n !== l && KNOWN_NAMES.has(l); });
+    const k = at ? words.indexOf(at) : -1;
+    if (k < 0) return words;
+    const n = progName(at.text), low = (t) => { const e = t.lastIndexOf(n); return e < 0 ? t : t.slice(0, e) + n.toLowerCase() + t.slice(e + n.length); };
+    words = words.map((x, j) => (j === k ? { ...x, text: low(x.text), raw: low(x.raw) } : x));
+  }
+  return words;
+}
+/** The command texts a program is given to run, as plain text it holds (see `hidden` in parseShell). */
+function runTexts(prog, w, redirects) {
+  const name = progName(w[0] ? w[0].text : prog).toLowerCase(), rest = w.slice(1), join = (ws) => ws.map((x) => x.text).join(" ");
+  const out = [];
+  const after = (re) => { const k = rest.findIndex((x) => re.test(x.text)); return k < 0 ? [] : rest.slice(k + 1); };
+  if (name === "eval") out.push(join(rest[0] && rest[0].text === "--" ? rest.slice(1) : rest));
+  else if (name === "trap") { const x = rest.find((y) => y.text !== "--"); if (x && !/^-/.test(x.text)) out.push(x.text); }
+  else if (name === "su" || name === "runuser" || name === "fish" || name === "script") { const long = rest.find((x) => /^--command=/.test(x.text)); const x = long ? long.text.slice(10) : (after(/^(-[a-z]*c|--command)$/)[0] || {}).text; if (x) out.push(x); }
+  else if (name === "cmd") out.push(join(after(/^\/{1,2}[ck]$/i)).replace(/\^(.)/g, "$1"));
+  else if (name === "powershell" || name === "pwsh") out.push(join(after(/^[-/](c|co|com|comm|comma|comman|command)$/i)));
+  else if (name === "osascript") for (const x of rest) for (const m of x.text.matchAll(/do shell script\s+"((?:[^"\\]|\\.)*)"/g)) out.push(m[1].replace(/\\(.)/g, "$1"));
+  const fed = SHELLS.has(name) || name === "fish" ? !rest.some((x) => !/^[-+]/.test(x.text) && x.text !== "/dev/stdin") || rest.some((x) => x.text === "-s") : (name === "source" || name === ".") && rest.some((x) => x.text === "/dev/stdin");
+  if (fed) for (const r of redirects || []) { if (typeof r.body === "string") out.push(r.body); else if (r.op === "<<<" && r.target) out.push(r.target.text); }
+  return out.filter((t) => t && t.trim());
+}
+/** Programs that run the words after their own settings as a command, beyond the wrappers Claude Code's tables hold: those words. */
+const RUNS_WORDS = Object.freeze({ busybox: [], toybox: [], arch: ["-e", "-d"], caffeinate: ["-t", "-w"], winpty: [], "systemd-run": ["-p", "-u", "-M", "-H", "--unit", "--property", "--slice", "--uid", "--gid", "--machine", "--host", "--description", "-E", "--setenv"], "dbus-run-session": ["--config-file", "--dbus-daemon"], "ssh-agent": ["-a", "-E", "-t", "-P", "-O"], "sandbox-exec": ["-f", "-n", "-p", "-D"], coproc: [], proxychains: ["-f"], proxychains4: ["-f"], "xvfb-run": ["-n", "-s", "-e", "-f", "-p", "-w"], fakeroot: ["-l", "-s", "-i"], chroot: [] });
+function runWords(name, w) {
+  const vals = ownOf(RUNS_WORDS, name);
+  if (!vals) return null;
+  let k = 1;
+  while (k < w.length && /^-/.test(w[k].text)) { if (w[k].text === "--") { k++; break; } k += vals.includes(w[k].text) ? 2 : 1; }
+  if (name === "chroot") k++;
+  return w.slice(k);
 }
 
 /** The words a command really runs, past leading `NAME=value` assignments. */

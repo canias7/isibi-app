@@ -751,7 +751,11 @@ export async function shellHistoryOf(bucket, uid, repo) {
  * /permissions): kept on their account, never in the repository; Coder gets them with each message.
  */
 const rulesKey = (uid, repo) => ["coder", uid, "rules", String(repo).replace(/[^A-Za-z0-9._-]+/g, "__") + ".json"].join("/");
-export const RULES_MAX = 200;
+// (1,000 of each kind since 2026-12-22, 200 before. A list that was full dropped its oldest rule for a new one, with no word: a
+// "Never" rule could go that way. A rule typed into a full list is refused, saying so; only an "Always allow" from a card
+// still takes the place of the oldest allow rule, which at worst asks again.)
+export const RULES_MAX = 1000;
+export const rulesFull = (kind) => "This folder has " + RULES_MAX.toLocaleString("en-US") + " " + (kind === "deny" ? "Never" : kind === "ask" ? "Ask" : "Always allow") + " rules already: remove one first.";
 /** THE TOOLS PAGE'S CHOICES (the owner, 2026-11-24): per owner, beside their other settings; only rows they changed. */
 const toolsKey = (uid) => ["coder", uid, "tools.json"].join("/");
 export async function toolChoicesOf(bucket, uid) {
@@ -871,7 +875,8 @@ async function changeRulesNow(bucket, uid, repo, kind, list, { remove = false, a
   else {
     // add: only add (a job's report); never take a rule off another list, so an allow never erases a Never rule.
     if (!add) for (const k of ["allow", "ask", "deny"]) if (k !== kind) now[k] = now[k].filter((x) => !want.includes(x));
-    now[kind] = [...new Set([...now[kind], ...want])].slice(-RULES_MAX);
+    const all = [...new Set([...now[kind], ...want])];
+    now[kind] = kind === "allow" && add ? all.slice(-RULES_MAX) : all.slice(0, RULES_MAX);
   }
   await putJson(bucket, rulesKey(uid, repo), now);
   return now;
@@ -2186,6 +2191,8 @@ export async function handleCoder(request, env, ctx, deps) {
     // the command itself, Bash(command:…), or one naming no known tool, is saved with its warning, as Claude Code does.)
     if (ruleProblem(rule)) return json({ error: ruleProblem(rule) }, 400);
     if (!ruleSaved(rule)) return json({ error: "Coder knows rules like Bash(npm test *), Bash(git push *), Bash(run_in_background:true), Bash, WebFetch(domain:example.com), WebFetch, Read(./.env), Edit(src/**), Read, Edit, Write, Grep, Glob or Monitor" }, 400);
+    // (A full list: said, and nothing changed; the rule stays where it was.)
+    if (body.remove === undefined) { const was = await rulesOf(bucket, uid, r); if (was[kind].length >= RULES_MAX && !was[kind].includes(rule)) return json({ error: rulesFull(kind) }, 400); }
     const rules = await changeRules(bucket, uid, r, kind, [rule], { remove: body.remove !== undefined });
     await tellRunning(r, rules);
     // A RULE CLAUDE CODE KEEPS BUT WARNS ABOUT (Bash docs pass 5: its error reference, "Has a wildcard before the rest of the

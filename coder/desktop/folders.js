@@ -66,7 +66,7 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
     // (Claude Code keeps trust in the home folder for one session only), never a path the page made up.
     trust(p) {
       const list = read(), x = list.find((y) => y.path === p);
-      if (!x || (home && p === home) || folderProblem(p, { home, paths })) return false;
+      if (!x || folderProblem(p, { home, paths })) return false;
       x.trusted = true; delete x.readOnly; write(list);
       // (A copy of a GitHub repository the app cloned: its repository is trusted from here on. 2026-12-13.)
       const r = wtRepo(p);
@@ -78,13 +78,13 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
     // (its hooks, connectors, plugins). The same checks as trust; trust() later lifts it. Never over a folder already trusted.
     readOnly(p) {
       const list = read(), x = list.find((y) => y.path === p);
-      if (!x || (home && p === home) || folderProblem(p, { home, paths })) return false;
+      if (!x || folderProblem(p, { home, paths })) return false;
       if (x.trusted === true) return true;
       x.readOnly = true; write(list);
       return true;
     },
     /** A folder on the list kept as read only (and not trusted since). */
-    isReadOnly(p) { return typeof p === "string" && !(home && p === home) && isDir(p) && read().some((x) => x.path === p && x.readOnly === true && x.trusted !== true) && !folderProblem(p, { home, paths }); },
+    isReadOnly(p) { return typeof p === "string" && isDir(p) && read().some((x) => x.path === p && x.readOnly === true && x.trusted !== true) && !folderProblem(p, { home, paths }); },
     /** Did the person say yes to "Trust this folder?" for a copy of this GitHub repository (owner/repo)? */
     repoTrusted: (r) => repoTrusted(repoName(r)),
     // A CHAT WITH NO FOLDER (2026-12-10; the reference app starts a local session with "Choose folder" left empty): a fresh,
@@ -248,7 +248,7 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
     // (Phase 2: a Local chat starts only in a folder on the list, trusted, still there, and never the home folder.)
     // (A chat's own worktree of a repository, made by clone above, stays trusted when it has left the list's 50, but only
     // when its repository is one you trusted: being under ~/.coder/worktrees is not enough. 2026-12-13.)
-    isTrusted(p) { return typeof p === "string" && !(home && p === home) && isDir(p) && (read().some((x) => x.path === p && x.trusted === true) || (!!this.worktreeInfo(p) && repoTrusted(this.worktreeInfo(p).repo) && real(p) === p && fs.existsSync(paths.join(p, ".git")) && !folderProblem(p, { home, paths }))); },
+    isTrusted(p) { return typeof p === "string" && !holdsHome(p, home, paths) && isDir(p) && (read().some((x) => x.path === p && x.trusted === true) || (!!this.worktreeInfo(p) && repoTrusted(this.worktreeInfo(p).repo) && real(p) === p && fs.existsSync(paths.join(p, ".git")) && !folderProblem(p, { home, paths }))); },
     // CHECKED WHEN THE FOLDER IS CHOSEN (2026-12-03): why a Local chat can't work in it ("" when it can), the same checks the
     // runner makes (container/server.mjs localDirProblem), so a refusal shows in the trust dialog, not on the first message.
     // No check of the folder's parent: on this computer the folder itself is the project (the cloud's /work check is not
@@ -334,6 +334,26 @@ function innerName(d, p, paths = path) {
   return "";
 }
 
+/**
+ * WHETHER `p` IS THE HOME FOLDER ("home") OR HAS IT INSIDE ("above": the disk itself, /Users, C:\\Users), or "" (2026-12-22). By
+ * the folders themselves, not the letters of their paths: a home folder reached through a link, in other letters (Mac, Windows) or
+ * by its short Windows name was not known for home and could be trusted, and so could every folder above it, which holds more.
+ */
+function holdsHome(p, home, paths = path) {
+  if (!home || typeof p !== "string" || !p) return "";
+  const fold = (x) => { const t = paths.resolve(x); return paths.sep === "\\" || process.platform === "darwin" ? t.toLowerCase() : t; };
+  const id = (x) => { try { const s = fs.statSync(x, { bigint: true }); return s.ino ? s.dev + ":" + s.ino : ""; } catch { return ""; } };
+  const want = new Set([p, real(p)].map(fold)), wantId = id(p);
+  for (const from of new Set([home, real(home)])) {
+    for (let at = paths.resolve(from), k = 0; k < 100; k++) {
+      if (want.has(fold(at)) || (wantId && id(at) === wantId)) return k ? "above" : "home";
+      const up = paths.dirname(at);
+      if (up === at) break;
+      at = up;
+    }
+  }
+  return "";
+}
 /** Why a Local chat can't work in `p` ("" when it can). */
 function folderProblem(p, { home = "", paths = path } = {}) {
   if (typeof p !== "string" || !paths.isAbsolute(p)) return "This isn't a folder on this computer.";
@@ -342,7 +362,8 @@ function folderProblem(p, { home = "", paths = path } = {}) {
   if (st.isSymbolicLink()) return "This is a link to another folder. Choose the folder it leads to.";
   if (!st.isDirectory()) return "This isn't a folder.";
   if (real(p) !== p) return "This folder leads somewhere else. Choose " + real(p) + " instead.";
-  if (home && p === home) return "Your home folder can't be trusted. Choose a folder inside it.";
+  const wide = holdsHome(p, home, paths);
+  if (wide) return wide === "home" ? "Your home folder can't be trusted. Choose a folder inside it." : "This folder has your whole home folder in it, so it can't be trusted. Choose a folder inside your home folder.";
   try { fs.accessSync(p, fs.constants.R_OK | fs.constants.X_OK); } catch { return "This folder can't be opened by your account."; }
   return "";
 }
@@ -368,4 +389,4 @@ function folderGrants(p, { paths = path } = {}) {
   return out;
 }
 
-module.exports = { makeFolders, repoName, branchName, OFFLINE, MAX, folderProblem, folderGrants, githubAuthEnv, CONNECT_GITHUB, GIT_MISSING, cloneError, runGit };
+module.exports = { holdsHome, makeFolders, repoName, branchName, OFFLINE, MAX, folderProblem, folderGrants, githubAuthEnv, CONNECT_GITHUB, GIT_MISSING, cloneError, runGit };
