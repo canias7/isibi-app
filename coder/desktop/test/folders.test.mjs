@@ -108,5 +108,13 @@ test("L6 the worktrees inside a chat's copy are counted however git spells their
     assert.equal(st.inside, 1); assert.deepEqual(st.files, [".coder/worktrees/inner/work.txt"]);
     assert.equal(await f.drop(p), false, "not removed unasked");
     assert.ok(existsSync(path.join(inner, "work.txt")));
+    // THE HOME FOLDER IN OTHER LETTERS (Windows' USERPROFILE as c:\\users\\Me, a Mac's HOME): the app's path is then not git's.
+    if (odd !== p) {
+      const h2 = path.join(path.dirname(home), path.basename(home).toUpperCase()), p2 = path.join(h2, path.relative(home, p)), f2 = makeFolders({ file: path.join(home, "app", "two.json"), home: h2 });
+      const said = git(p2, "worktree", "list", "--porcelain").split(/\r?\n/).filter((l) => l.startsWith("worktree ")).map((l) => path.normalize(l.slice(9)));
+      console.log("L6 home in other letters: " + h2 + "\nL6 git then lists: " + said.join(" | ") + "\nL6 home in other letters, found by the letters alone: " + said.some((d) => [p2, realpathSync.native(p2)].some((t) => d.startsWith(t + path.sep))) + "; by the app's own path alone: " + said.some((d) => d.startsWith(p2 + path.sep)));
+      const s2 = await f2.worktreeState(p2); assert.equal(s2.inside, 1); assert.deepEqual(s2.files, [".coder/worktrees/inner/work.txt"]);
+      assert.equal(await f2.drop(p2), false); assert.ok(existsSync(path.join(inner, "work.txt")));
+    }
   } finally { rmSync(home, { recursive: true, force: true, maxRetries: 5 }); }
 });
