@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: all the tool fixes checked together before a release
+
+- **Why:** nine groups of tools (files, web, questions, plans, scheduling, tasks, other chats, pages, helpers) were tested and fixed
+  side by side. This checked the merged result: every automated test, the changes read against each other, and the free test runs
+  on a real Mac and a real Windows machine (all checks pass on both; no paid call).
+- **Found and fixed, only visible once everything was together:**
+  - A chat's timed prompts, kept since yesterday when the app closes, ran **twice** after reopening it (more with split view open):
+    several copies of the page each took them back. Now one does, and split view's second chat shares its timers.
+  - A private chat's timed prompts were saved on the computer. They no longer are.
+  - "Delete all data on this computer" left the saved timed prompts behind. It deletes them now.
+  - A helper (a copy of the chat) whose work folder couldn't be made stayed on the list as running.
+- **Decided:** 20 helpers at once stays the limit, and the Explore and Plan helpers keep their commands.
+- **Tests:** several failed only now and then on a busy machine; the cause was fixed in each. The test runner itself could lose its
+  last lines, and one test repaired the file it was checking, which hid a real failure. Both are fixed.
+
 ## 2026-12-22: stopping programs, long files and code lookups fixed, mostly on Windows
 
 - **Stop really stops (Windows and Mac):** when Coder stopped a background program on Windows it said "stopped" while the program kept
