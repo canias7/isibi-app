@@ -7,6 +7,13 @@ Tried on 2026-12-22 with a scripted model (no paid call). Four tests hold it:
 - `coder/test/server-limits-1222.test.mjs` (SL1 to SL7): the whole Worker on a storage of its own (`server-standin.mjs`).
 - `coder/desktop/test/heavy-pane-1222.test.mjs` (HP1 to HP5): the pane's and the file reader's own code.
 
+Runs: Linux, all eight parts. Windows (`tools-app-dry`): 51167924939 (`pane,files,many,list,network,long`: 37 of 39; of the two that
+failed, one was the dev server's words below, fixed, and one a file name of the test's that Windows does not allow) and 51171779112
+(`pane,files`: 31 of 31 with both put right). `kills` and `disk` run on Linux only, and so do the counts of memory and programs.
+Not run on a Mac: suite `tools-app-dry`, scenarios `pane,files,many,list,network,long`.
+
+Not tried in the real app: a bad certificate (its words are held by HP1) and the question before a site that is not on this computer.
+
 What was already proven and is not repeated: `docs/tool-by-tool.md` sections 1 and 20, `docs/features/*.md`.
 
 ## Heavy use
