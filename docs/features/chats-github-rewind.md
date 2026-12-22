@@ -5,7 +5,8 @@ repository on the same disk in GitHub's place, and a scripted model. On Linux an
 
 Tests: `SF` = `coder/desktop/test/start-folders-1222.test.mjs`, `SG` = `coder/test/start-github-1222.test.mjs`, `RW` and `SP` =
 `coder/test/rewind-split-1222.test.mjs`, `AS` = `coder/test/auto-summary-1222.test.mjs`. "Earlier" = a test that was already there.
-On Windows: the Windows button, suite `github-dry`, scenarios `app-folders,app-start,app-rewind,app-summary`.
+On Windows: the Windows button, suite `github-dry`, scenarios `app-folders,app-start,app-rewind,app-summary`: 50 of 50 (run 51170613814).
+For a Mac: the same files with `node --test`; not run there yet.
 
 ## Starting a chat
 
