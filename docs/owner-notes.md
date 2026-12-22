@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: two privacy and safety gaps closed: links on Windows, and memory in voice
+
+- **Links on Windows:** a folder can hold a link (a shortcut the system follows) to a place outside it. On Windows, Coder's commands didn't notice, so
+  they could change or read files outside the chat's folder without asking, even files a rule said never to read. Now they ask, and the rules
+  hold, as on a Mac. Tried on a real Windows machine before (16 of 37 checks passed) and after (all 37).
+- **Memory in voice:** with only a folder's own memory switch off, the voice still read that folder's memory. Now off means off in voice too, at
+  once, also during a talk. This part needs a new desktop app and a deploy; after the update, open Coder once so the voice knows the switches.
+- **Also:** on Windows, Coder's file tools now open paths written the Git Bash way (`/d/project/file`).
+- Free scripted tests only; not yet tried by hand in the installed app.
+
 ## 2026-12-22: stopping programs on Windows, the rest of it
 
 - **A server a command leaves running** (started with `&`) now stays in the Background list on Windows until it ends, and can be stopped, as

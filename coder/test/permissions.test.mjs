@@ -508,6 +508,6 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   assert.match(page, /else if \(e\.type === 'permission'\) \{ out\.push\(permFrom\(e, permHTML\(e\)\)\);/);
   assert.match(page, /state === 'wait' \? '<span class="cd-st cd-st-wait">waiting for you<\/span>'/);
   assert.match(page, /call\('\/permissions\?' \+ \(isLocal \? 'chat=' \+ encodeURIComponent\(who\.chat\) : 'repo=' \+ encodeURIComponent\(repo\)\)\)/);
-  assert.ok(!/localStorage/.test(page.slice(page.indexOf("THE PERMISSION MODE (the owner")).replace(/  function devGet\(k\) [^\n]*\n  function devSet\(k, v\) [^\n]*\n/, "").replace(/  const pmOpenRead = [^\n]*\n  const pmOpenSave = [^\n]*\n/, "")), "nothing kept in the browser (but a local chat's device settings: devGet, devSet; and which Permissions groups are open, 2026-12-17)");
+  assert.ok(!/localStorage/.test(page.slice(page.indexOf("THE PERMISSION MODE (the owner")).replace(/  function devGet\(k\) [^\n]*\n  function devSet\(k, v\) [^\n]*\n  function devAll\(pre\) [^\n]*\n/, "").replace(/  const pmOpenRead = [^\n]*\n  const pmOpenSave = [^\n]*\n/, "")), "nothing kept in the browser (but a local chat's device settings: devGet, devSet; and which Permissions groups are open, 2026-12-17)");
   for (const c of [".cd-mode-btn", ".cd-modes", ".cd-mode-row", ".cd-perm ", ".cd-perm-opt", ".cd-plan-body", ".cd-st-wait", ".cd-rules-add"]) assert.ok(css.includes(c + (c.endsWith(" ") ? "" : " ")) || css.includes(c + ","), c);
 });
