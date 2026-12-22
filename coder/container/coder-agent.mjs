@@ -98,7 +98,7 @@ const checkAction = async (deps, a = {}) => {
   return v;
 };
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -3610,7 +3610,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     let nh = null, nb = null;
     try { nh = typeof deps.hooksNow === "function" ? deps.hooksNow() : null; } catch { nh = null; }
     // (A change after the first look waits for the ConfigChange hooks when there are any: configNow.)
-    const applyHooks = Array.isArray(nh) && nh !== hooksSeen ? ((v) => () => { hookList = [...okHooks(v), ...skillHooks]; })(nh) : null;
+    const applyHooks = Array.isArray(nh) && nh !== hooksSeen ? ((v) => () => { hookList = [...okHooks(v), ...agentOwnHooks, ...skillHooks]; })(nh) : null;
     const firstLook = hooksSeen === null;
     if (applyHooks) hooksSeen = nh;
     try { nb = typeof deps.blocksNow === "function" ? deps.blocksNow() : null; } catch { nb = null; }
@@ -4168,11 +4168,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   };
   // WHAT AN ANSWER MEANS for the step that asked (Claude Code: No without a note stops the turn; No with a note goes on
   // with it; Stop stops; no answer before the job's time limit ends the job; an answer that never came counts as No).
-  const saidReply = (a) => (a && (a.denied || a.hookDenied || a.unseen || a.bySetting) ? a.comment : REJECTED_SAID + a.comment);
+  // (A BACKGROUND HELPER'S CARD, ANSWERED No WITHOUT WORDS: that call is refused and the helper goes on, as Claude Code's
+  // "deny that one tool call without stopping the subagent"; before, the helper ended there. 2026-12-22.)
+  const helperNo = !!subagent && typeof subagent === "object" && subagent.background === true;
+  const saidReply = (a) => (a && (a.denied || a.hookDenied || a.unseen || a.bySetting) ? a.comment : a && !a.comment && helperNo ? REJECTED_HELPER : REJECTED_SAID + a.comment);
   const saidShown = (a) => (a && a.bySetting ? "Not run: " + settingNeverLine(a.bySetting) : a && a.unseen ? "Not run: the chat's turn had ended, so you could not be asked." : a && a.hookDenied ? "Not run: your PermissionRequest hook said no" + (a.hookWhy ? ": " + a.hookWhy : ".") : a && a.skipped ? SKIPPED_SHOWN : a && a.denied ? "Not run: refused without asking you (Settings: refuse instead of asking)." : "Not run: you said no.");
   // (What the step carries: refused without asking, or a hook's no, for the page's mark on it.)
   const saidMarks = (a) => (a && a.hookDenied ? { hookDenied: true } : a && a.denied ? { denied: true } : {});
-  const answerOutcome = (a) => (a.choice === "stop" ? "stop" : a.choice === "none" ? (now() - started > maxMs ? "time" : "no") : a.choice === "no" ? (a.comment ? "said" : "no") : "go");
+  const answerOutcome = (a) => (a.choice === "stop" ? "stop" : a.choice === "none" ? (now() - started > maxMs ? "time" : "no") : a.choice === "no" ? (a.comment || helperNo ? "said" : "no") : "go");
   // The owner's note with a Yes, given to Coder after the step's result (Claude Code: "runs the action, then sends your comment").
   // (A note goes with Yes and No only: Claude Code's "don't ask again" and "switch to auto mode" take none. Bash docs pass 8.)
   // AS CLAUDE CODE SENDS IT (fix round 3, 2026-11-14): exactly as the owner typed it, as their own text after the call's result
@@ -4200,6 +4203,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   const keepSkillHooks = () => { try { if (deps.skillHooks && typeof deps.skillHooks.set === "function") deps.skillHooks.set(skillHooks); } catch { /* this job only */ } };
   if (cleared === true) keepSkillHooks();
   let hookList = [...okHooks(hooks), ...skillHooks];
+  // (A HELPER'S OWN FRONTMATTER HOOKS stay when the settings files' hooks are read again (freshRules): before, the first look, at
+  // a helper's first step in a local chat, put the settings' hooks in their place, so they never ran. 2026-12-22.)
+  const agentOwnHooks = subagent ? okHooks(hooks).filter((h) => h.source === "agent") : [];
   /** A skill just invoked: its frontmatter hooks join the chat's (once per skill), within Claude Code's limits per source. */
   const skillInvoked = (sk) => {
     // (A plugin monitor with `when: on-skill-invoke:<skill>` starts the first time that skill runs: server.mjs
