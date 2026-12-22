@@ -41,6 +41,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Honest reasons:** "rate limit, wait 30 minutes", "connect GitHub again" or a repository's own rule, not "no such repository".
 - **Private chats:** opening a pull request is refused before anything is pushed. Pushing and pulling still work there: the guide
   only rules out pages and pull requests, and the test had read the wrong part of the guide.
+- **Checked:** 496 automatic checks here, on a real Mac and on a real Windows machine, all passed, and the cards in a real browser.
+  No paid run, and nothing is live yet.
 - **Still yours to decide:** the six questions in `docs/tool-by-tool.md`, section 18. Nothing about them changed.
 
 ## 2026-12-22: the plugin and skill problems fixed, all but your three calls
