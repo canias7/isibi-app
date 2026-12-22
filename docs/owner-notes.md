@@ -23,7 +23,10 @@ All the fixes from testing Coder's tools (the entries below) go to `main`, to go
 Windows. The ones that matter most are the Windows safety fixes. What's new: `coder/desktop/release-notes/0.1.88.md`.
 The first try (0.1.87) didn't go out: two tests stopped the site's update, and GitHub never gave the build a Mac.
 
-Not in it: the questions still waiting on you. A few checks with the real AI are still to do.
+Not in it: the questions still waiting on you.
+
+**The last checks with the real AI, done the same day ($0.98 at most of $1.50):** skills that run in a helper, GitHub from a helper and in a worktree, the
+role picker in plain words, and the browser as the default. All behaved as they should.
 
 ## 2026-12-22: the whole test set, run once on one version
 

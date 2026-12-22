@@ -2876,7 +2876,9 @@ Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and P
     before answered normally six times; the budget ended it before its checks were counted.
   - Run 50980318376 (no check counted, the budget ended it; $0.188): forked skills. Its record shows one waited for, one in the background and one with
     a missing agent, each answered rightly, and PS31.
-- **Still untested live:** PS31's fix with real Grok, and the forked skills' checks counted to the end (about $0.30); tool_search with skills
+- **Forked skills counted to the end, real Grok on Windows, run 51046188853: 5 of 5, $0.173.** The waited-for helper did its task with no call
+  to a skill, so the loop of PS31 didn't come back. (`skill-fork-again`, the call forced, is scripted only.)
+- **Still untested live:** tool_search with skills
   (`skill-tools`, about $0.18). All pass scripted.
 
 ---
@@ -3492,8 +3494,8 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
 - **The GitHub App's one-repository token:** the test used the person's own connection; needs the App's key in a test account.
 - **The 2-minute timer inside the packaged app:** needs the app open and signed in. The page's own timer is tested since the gap pass (below).
 - **reply_review end to end:** cloud jobs are paused; needs them back.
-- **Not reached live, scripted only:** a helper's GitHub tools (`words-helper`), and a worktree with the project's settings and hook (`words-worktree`): cut by the
-  budget twice; about $0.45 for both.
+- **Reached live later the same day** (real Grok on Windows, run 51046415822, 8 of 8, $0.385): a helper's GitHub tools (`words-helper`), and a worktree
+  with the project's settings and hook (`words-worktree`).
 
 **Grok used:** 96 model calls (3 by the safety checker), 2.76 million input tokens (2.26 million cached) and 14,900 output: **$2.22** by
 xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no AI call.
@@ -3788,7 +3790,7 @@ Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-card-stopped
 - **Real Grok on a Mac, run 50979363290: 5 of 5 checks, $0.089.** The onboarding guide shared on one card, its page, Stop sharing, and
   `/team-onboarding`.
 - **Scripted, `feedback-dry`:** 201 of 213 on Windows (run 50976452219) and on a Mac (run 50976379349). The 12 that fail are the known findings, most of them held for the owner.
-- **Not run again live:** the role picker asked for in ordinary words (`role-words`, about $0.15); it passes scripted.
+- **Run again live:** the role picker asked for in ordinary words (`role-words`): real Grok on Windows, run 51046445651, 8 of 8, $0.131.
 
 ## 20. The built-in browser: tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, file_upload, upload_image, update_plan, gif_creator, preview_start, request_access, browser_batch (Claude Code: the desktop app's Browser pane tools and Claude in Chrome's)
 
@@ -4075,7 +4077,9 @@ page's errors, started a dev server, and told the person about a page that gave 
   `browser-dry`: Windows run 50981840426, 813 of 815 checks; Mac run 50979019115, 804 of 806. The two that fail are the known findings (helpers and tabs_close_mcp).
 - **Real Grok on a Mac, run 50976494351: 10 of 11 checks, $0.516.** Uploading a file, a download (one card, then kept), a page that opens in a new
   window, a password box (refused by the tool, left empty, and the person told to type it), a bad certificate named as the reason, and "Use the browser by
-  default" with a site denied by a rule. The one that failed is the extra step above, fixed since; the fix is checked by a scripted run only (about $0.14 live).
+  default" with a site denied by a rule. The one that failed is the extra step above, fixed since; the fix was then run with real
+  Grok on Windows (run 51046431482, $0.142): no extra step, no card, the right price, and the denied site left alone and told. Its budget ended the run before its
+  checks were counted; this is read from its record.
 
 ---
 
