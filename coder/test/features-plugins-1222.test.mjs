@@ -264,3 +264,12 @@ test("FP12 this computer's own installer: a list beside its plugins, a byte-orde
     api.removePlugin("kit@near"); assert.ok(!existsSync(data));
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
+
+test("FP13 Windows: an account plugin's folder, written with /, is one of the person's plugin folders written with \\; a neighbour is not", async () => {
+  // (isAbsolute is this system's: the module is read with node:path's Windows half, as a Windows computer has it.)
+  const src = readFileSync(new URL("../container/coder-pluginpath.mjs", import.meta.url), "utf8").replace('import { isAbsolute } from "node:path";', 'import { win32 } from "node:path"; const { isAbsolute } = win32;');
+  const m = await import("data:text/javascript," + encodeURIComponent(src));
+  m.setLocalPluginHomes(["D:\\Users\\ana\\.coder\\plugins"]);
+  for (const p of ["D:/Users/ana/.coder/plugins/synced/cache/a/b/1", "D:\\Users\\ana\\.coder\\plugins\\cache\\a", "d:/users/ana/.coder/plugins"]) assert.equal(m.pluginPathOk(p), true, p);
+  for (const p of ["D:/Users/ana/.coder/plugins-other/x", "D:/Users/ana/.coder/plugins/../x", "C:/Users/ana/.coder/plugins/x", "/etc/passwd"]) assert.equal(m.pluginPathOk(p), false, p);
+});

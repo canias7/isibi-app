@@ -2219,6 +2219,8 @@ export function capEffort(effort, cap) {
  * goes over the person's own ~/.claude/settings.json `env` (settings precedence: local project, shared project, user).
  */
 let LOCAL_LAUNCH = null;
+export const REPO_RULES_MAX = 1000;
+export const TOO_MANY_RULES = "This folder's .coder settings have more than 1,000 ask or deny rules: the first 1,000 of each are used, and none of its allow rules.";
 export function repoSettings(root, { trust = false, github = false, several = false, launch = LOCAL_LAUNCH } = {}) {
   const out = { deny: [], ask: [], allow: [], dirs: [], env: {}, own: {}, held: [], blockReads: false, blockWrites: false, autoOff: false, defaultMode: "", plansDir: "", mdExcludes: [], attribution: null, language: "", maxEffort: "", editDiffOff: false, workflowsOff: false, workflowSize: "", agent: "" };
   // (None from a job started from GitHub, and none in a chat with several repositories: Claude Code's cloud session then works
@@ -2294,7 +2296,11 @@ export function repoSettings(root, { trust = false, github = false, several = fa
     for (const k of ["coderMdExcludes"]) for (const x of Array.isArray(j[k]) ? j[k] : []) if (typeof x === "string" && x.trim() && x.length <= 400) out.mdExcludes.push(x.trim());
   }
   const cap = (a, n) => [...new Set(a)].slice(0, n);
-  out.deny = cap(out.deny, 200); out.ask = cap(out.ask, 200); out.allow = cap(out.allow, 200); out.dirs = cap(out.dirs, 20); out.mdExcludes = cap(out.mdExcludes, 100);
+  // (A folder's file may have up to 1,000 rules of a kind. When its deny or ask rules don't all fit, its allow rules are left out
+  // too, as a chat's session rules do it: an allow never opens what a rule left out refused. 200 until 2026-12-22, the rest
+  // dropped with no word.)
+  if (new Set(out.deny).size > REPO_RULES_MAX || new Set(out.ask).size > REPO_RULES_MAX) { out.allow = []; out.tooMany = true; }
+  out.deny = cap(out.deny, REPO_RULES_MAX); out.ask = cap(out.ask, REPO_RULES_MAX); out.allow = cap(out.allow, REPO_RULES_MAX); out.dirs = cap(out.dirs, 20); out.mdExcludes = cap(out.mdExcludes, 100);
   return out;
 }
 /** Claude Code's warning for what waits for trust ("Ignoring 2 permissions.allow entries from .claude/settings.json: this workspace has not been trusted. …"), with Coder's way to trust. */
@@ -7560,6 +7566,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     t.ownerRules = body.rules && typeof body.rules === "object" ? { allow: body.rules.allow, ask: body.rules.ask, deny: body.rules.deny } : null;
     t.rulesNext = null; t.hooksNext = null; t.blocksNext = null;
     for (const h of repoSet.held) t.events.push({ at: Date.now(), type: "note", text: heldNote(h, !!LOCAL) });
+    if (repoSet.tooMany) t.events.push({ at: Date.now(), type: "note", text: TOO_MANY_RULES });
     // (The Tools page's choices, sent beside the rules: coder-toolchoices.mjs, 2026-11-24.)
     t.toolsPage = body.toolsPage && typeof body.toolsPage === "object" ? body.toolsPage : null;
     if (t.toolsPage && body.rules && typeof body.rules === "object") body.rules.toolsPage = t.toolsPage;

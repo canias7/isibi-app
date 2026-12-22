@@ -12,7 +12,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 ## 2026-12-22: skills, plugins and marketplaces, tested to their limits
 
 - **A plugin on your account now works fully in chats on your computer.** Before, its skills couldn't find their own scripts, long ones were cut, their
-  settings were ignored, and a plugin with more than 50 skills lost the rest.
+  settings were ignored, and a plugin with more than 50 skills lost the rest. On Windows, its hooks did nothing.
 - Turning a plugin off no longer deletes what it had saved. "Keep data" really keeps it, and uninstalling really removes it.
 - A plugin that needs another one brings it along. If it can't, nothing is half installed. An update changes its connectors too.
 - Two changes at the same moment both stay, and a problem in our storage can't wipe your list of plugins or skills.

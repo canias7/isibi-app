@@ -8,7 +8,7 @@ Tests: `FP` = `coder/test/features-plugins-1222.test.mjs` (server and installer)
 in a real local chat (run by `features-plugins-live-1222.test.mjs`; on the Windows and Mac buttons: suite `plugins-dry`, scenarios
 `fp-all` or their ids). Already proven before: `docs/tool-by-tool.md` section 16 and `docs/features/connectors-hooks-sandbox.md`.
 
-Runs: RUNSLINE Not run on a Mac: suite `plugins-dry`, scenarios `fp-all`. Pictures: `docs/screens/plugins-phone-1222-before.png` and
+Runs: Windows 57 of 57 (51150241840); Linux the same, in the test above. Not run on a Mac: suite `plugins-dry`, scenarios `fp-all`. Pictures: `docs/screens/plugins-phone-1222-before.png` and
 `-after.png`.
 
 ## A plugin of the account, in a chat on this computer
@@ -20,7 +20,7 @@ Runs: RUNSLINE Not run on a Mac: suite `plugins-dry`, scenarios `fp-all`. Pictur
 | A skill over 20,000 characters | Whole, to 256 KB | **Fixed**: cut | fp-life |
 | Its commands in subfolders, with arguments | `/plugin:folder:name` | **Fixed**: missing | fp-life |
 | Its settings in its connectors | The saved values | **Fixed**: the defaults, and an empty secret | fp-life |
-| Its helpers and hooks | Run | Works | fp-life |
+| Its helpers and hooks | Run | Works; **fixed on Windows**: its hooks, `bin/` and monitors weren't told or given the plugin's folder | fp-life, FP13 |
 | Over 50 skills in one plugin (130) | All | **Fixed**: past 50 missing | fp-many |
 | Off, updated, on, removed while the chat is open | From the next message; every part goes | Works | fp-life |
 | Its data folder | Kept when off and on update; goes on uninstall; kept with Keep data | **Fixed**: turning off or another account signing in deleted it, Keep data kept nothing, the last plugin's was never deleted | fp-life, FP10 |

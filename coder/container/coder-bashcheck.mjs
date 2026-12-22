@@ -202,7 +202,7 @@ const WIN_DRIVE = /^(?:([A-Za-z]):(?=[\\/]|$)|\/(?:cygdrive\/)?([A-Za-z])(?=\/|$
  * seen, and `D:\x` was no path at all. A link to another computer is not followed there (looking would contact it): its place
  * is given as `//server/share/…`. A drive mounted in a folder is that folder. "" as realPath.
  */
-function realWinPath(p, { lstat, readlink, max }) {
+function realWinPath(p, { lstat, readlink, max, long }) {
   const m = WIN_DRIVE.exec(p), msys = !m[1], sep = !msys && p.includes("\\") ? "\\" : "/";
   const split = (x) => x.split(/[\\/]+/).filter((y) => y && y !== ".");
   const todo = split(p.slice(m[0].length));
@@ -219,7 +219,8 @@ function realWinPath(p, { lstat, readlink, max }) {
     let st = null;
     try { st = lstat(at); } catch { st = null; }
     if (!st) { todo.unshift(seg); return out(); }
-    if (!st.isSymbolicLink()) { cur.push(seg); continue; }
+    // (A short 8.3 name, ENV~1, by the long one the disk keeps for it: a deny rule on .env knew only that one. 2026-12-22.)
+    if (!st.isSymbolicLink()) { let name = seg; if (/~\d/.test(seg)) { try { name = pathWin.basename(String(long(at))) || seg; } catch { name = seg; } } cur.push(name); continue; }
     if (++hops > max) return "";
     let to = "";
     try { to = plainWinPath(String(readlink(at))); } catch { return ""; }
@@ -232,8 +233,8 @@ function realWinPath(p, { lstat, readlink, max }) {
   }
   return out();
 }
-export function realPath(p, { lstat = lstatSync, readlink = readlinkSync, max = 40, win = WIN } = {}) {
-  if (win && typeof p === "string" && WIN_DRIVE.test(p)) return realWinPath(p, { lstat, readlink, max });
+export function realPath(p, { lstat = lstatSync, readlink = readlinkSync, max = 40, win = WIN, long = realpathSync.native } = {}) {
+  if (win && typeof p === "string" && WIN_DRIVE.test(p)) return realWinPath(p, { lstat, readlink, max, long });
   if (typeof p !== "string" || !p.startsWith("/")) return "";
   const todo = p.split("/").filter((x) => x && x !== ".");
   let cur = "", hops = 0;
@@ -266,7 +267,7 @@ export function realPath(p, { lstat = lstatSync, readlink = readlinkSync, max = 
 }
 /**
  * WHERE A WINDOWS PATH REALLY IS (2026-12-22, FC24): `/c/x/y`, every link and junction on the way followed, given back in that
- * spelling; what is not there yet as it is named; "" for a link that leads nowhere. (Its names as the disk has them, short 8.3 ones made long, for the memory folder; realPath keeps them as written.)
+ * spelling; what is not there yet as it is named; "" for a link that leads nowhere. (Its names as the disk has them, short 8.3 ones made long, and what is not there yet too, for the memory folder.)
  */
 export function realDrivePath(p, { real = realpathSync.native, lstat = lstatSync } = {}) {
   const rest = [];
@@ -517,7 +518,7 @@ export function dangerousRm(command, { cwd = "/", home = "/home/dev", workdirs =
   // (A positional parameter the command gives a value itself, with `set -- …` or in a function it defines: Claude Code
   // flags `$1` only when nothing does.)
   const positionalGiven = /(^|[;&|\n({]\s*)set\s+--\s+[^\s;&|$`]/.test(src) || /(^|[\s;&|({])[A-Za-z_][A-Za-z0-9_]*\s*\(\s*\)\s*\{|(^|[\s;&|({])function\s+[A-Za-z_]/.test(src);
-  for (const c of r.commands) {
+  for (const c of [...r.commands, ...r.hidden]) {
     const w = unwrapped(c.words);
     const prog = w[0] ? basename(w[0].text) : "";
     const at = atFor(c);
