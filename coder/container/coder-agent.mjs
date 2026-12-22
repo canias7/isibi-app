@@ -344,7 +344,8 @@ export function toolFullPath(deps, p) {
   if (typeof p !== "string") return p;
   // (A device-prefixed drive path is read as the plain drive path, as the tools open it: coder-winpath.mjs, 2026-12-19.)
   const n = plainWinPath(p.trim());
-  const home = deps && typeof deps.home === "string" && deps.home.startsWith("/") ? deps.home.replace(/\/+$/, "") || "/" : "";
+  // (A Windows home too, C:\Users\x: `~/…` was read as a folder called ~ in the project, where the tool opens the home folder. FC24, 2026-12-22.)
+  const home = deps && isFullPath(deps.home) ? deps.home.replace(/[\\/]+$/, "") || "/" : "";
   const q = home && (n === "~" || n.startsWith("~/")) ? (n === "~" ? home : home.replace(/\/$/, "") + n.slice(1)) : n || ".";
   return deps && typeof deps.where === "function" ? deps.where(q) : q;
 }
