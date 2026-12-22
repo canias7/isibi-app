@@ -625,7 +625,8 @@ were replaced. Coder keeps the break of a line that keeps text, and replaces eve
 `constrest`). Coder keeps them there.
 
 **Not confirmed:** spaces before a lone CR (kept).
-Runs (`files-dry`): Linux 487 of 487, Mac 493 of 493 (run 51112633978), Windows 501 of 501 (run 51112659292).
+Runs (`files-dry`): Linux 493 of 493, Windows 507 of 507 (run 51123352054). Mac: 493 of 493 (run 51112633978) before spaces were kept in the middle of a line;
+not run since, as no Mac was free.
 
 ---
 
