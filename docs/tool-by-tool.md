@@ -1503,7 +1503,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
   `plan`, while the refusal asked for `plan`; Grok called it empty six times in a row (run 50982134730). Helpers now get the form
   that takes the plan (`coder-agents.mjs` `subagentTools`). A scripted run could not see it: a script passes `plan` anyway.
 
-**Runs:** plan-dry: Mac 50981894065 (160 of 160, before PM8), Windows 50983678252 (164 of 164). Real Grok on Windows: 50980105902 (38
+**Runs:** plan-dry: Mac 50986549579 (160 of 160), Windows 50983678252 (164 of 164). Real Grok on Windows: 50980105902 (38
 of 44: PM1 and PM2 and the hook rows pass; two rows Grok called in another order, one asks for a call to a tool that is no longer
 offered, three were past the run's budget), 50981267360 (PM4 and PM7: every row passes; the helper past the budget), 50983660698
 (PM8, 7 of 7). The app: see section 11. Tests: `plan-ai-live.mjs` (scenarios `pm-hook-…`, `pm-dir…`, `pm-helper…`, `pm-fork`),
@@ -2208,7 +2208,7 @@ browser tab's). Not looked at in the browser in this pass.
   JSON is taken as before.
 - **PG15 A big upload was given up after 30 seconds** whatever the connection. It now has the time a slow connection (1 Mbit/s) needs.
 
-**Runs:** pages-dry: Linux 314 of 314, Mac 50981874385 (314 of 314), Windows 50978330647 (313 of 313). The memory: `pages-workerd-live.mjs`, 11
+**Runs:** pages-dry: Linux 314 of 314, Mac 50981874385 and Windows 50986603727 (314 of 314 each). The memory: `pages-workerd-live.mjs`, 11
 of 11 on Linux (not part of `npm test`: it needs the runtime installed). Real Grok on Windows: 50980066897 (48 of 70: PG1, PG3, PG4,
 PG7 and PG8 pass; Grok put seven deliberately wrong values right itself, and fifteen rows were past the budget), 50981289061
 (assets: every row passes; types mostly past the budget), 50981308012 (PG9: with the deny rule the tool isn't offered, so there is no
