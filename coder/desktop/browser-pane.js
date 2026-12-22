@@ -476,7 +476,7 @@ function guardSession(ses) {
   return true;
 }
 
-function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads"), downloadsDir = () => path.join(os.homedir(), "Downloads"), isMac = process.platform === "darwin" }) {
+function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", sessionOf = (p) => { try { const s = require("electron").session; return s && s.fromPartition ? s.fromPartition(p) : null; } catch { return null; } }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads"), downloadsDir = () => path.join(os.homedir(), "Downloads"), isMac = process.platform === "darwin" }) {
   // Each chat's tabs (by its chat id; a caller that names no chat, by its folder): key → { key, folder, chat, tabs: Map(id →
   // { id, view, wc, console, network, win }), sel }.
   const sets = new Map();
@@ -498,7 +498,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   }
   const selTab = (s) => s.tabs.get(s.sel) || null;
   const tabList = (s) => [...s.tabs.values()].map((t) => ({ id: t.id, url: t.wc.getURL(), title: t.wc.getTitle() }));
-  const snap = (s) => { const t = selTab(s); return { folder: s.folder, ...(s.chat ? { chat: s.chat } : {}), url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", tabs: tabList(s), sel: t ? t.id : 0 }; };
+  const snap = (s) => { const t = selTab(s); return { folder: s.folder, ...(s.chat ? { chat: s.chat } : {}), url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", tabs: tabList(s), sel: t ? t.id : 0, ...(t && t.broken ? { broken: t.broken } : {}) }; };
   const tell = (s, extra = {}) => send("desk:browser", { ...snap(s), ...extra });
   /** A new tab in this chat's pane (the lowest free id), selected unless `select` is false. */
   function newTab(s, { select = true, adopt = null } = {}) {
@@ -510,7 +510,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const wc = view.webContents;
     // (hand: who used the page last, "coder" or "person"; busy: Coder's steps running in it; news: what to tell Coder of with
     //  its next result; dialog: the page's open alert or question; held: files offered during Coder's steps, waiting for a Yes.)
-    const t = { id, view, wc, set: s, console: [], network: [], trail: [], went: 0, secrets: s.secrets || (s.secrets = new Set()), hand: "", busy: 0, news: [], opened: [], dialog: null, held: [], failed: null, kept: false, frameNos: new Map(), frameHosts: new Map() };
+    const t = { id, view, wc, set: s, console: [], network: [], trail: [], went: 0, broken: null, secrets: s.secrets || (s.secrets = new Set()), hand: "", busy: 0, news: [], opened: [], dialog: null, held: [], failed: null, kept: false, frameNos: new Map(), frameHosts: new Map() };
     s.tabs.set(id, t);
     if (select || !s.sel) s.sel = id;
     // (A web page that sends the tab to a file: or custom-scheme address itself is stopped too. A local file the person opened in
@@ -542,9 +542,11 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     try { wc.on("will-frame-navigate", (e) => { const url = e && (e.url || (e.frame && e.frame.url)); if (url && !e.isMainFrame && nonWebScheme(url) && !/^(?:file|about|data|blob)$/i.test(nonWebScheme(url))) { try { e.preventDefault(); } catch { /* gone */ } } }); } catch { /* a test's view */ }
     try { guardSession(wc.session); } catch { /* a test's view */ }
     try { watchDownloads(wc.session); } catch { /* a test's view */ }
-    try { wc.on("did-fail-load", (_e, code, desc, url, main) => { if (main !== false && code !== -3) t.failed = { code: desc || String(code), url: String(url || "") }; }); } catch { /* a test's view */ }
+    // (`broken`: what the person sees in place of a page that did not load or stopped working, which was a blank white pane still called
+    //  Live; the view is put aside while it is so. Until the tab goes somewhere, or is reloaded. 2026-12-22.)
+    try { wc.on("did-fail-load", (_e, code, desc, url, main) => { if (main === false || code === -3) return; t.failed = { code: desc || String(code), url: String(url || "") }; if (!live()) return; t.broken = { why: "This page didn’t open: " + loadWords(desc || code) + "." }; place(); tell(s); }); } catch { /* a test's view */ }
     // (Its process ended: it crashed, or another tab's stuck page that shared it was ended. Coder's next step opens it again.)
-    try { wc.on("render-process-gone", () => { t.gone = true; t.dialog = null; }); } catch { /* a test's view */ }
+    try { wc.on("render-process-gone", () => { t.gone = true; t.dialog = null; if (!live() || t.ending) return; t.broken = { why: "This page stopped working. Reload it to go on." }; place(); tell(s); }); } catch { /* a test's view */ }
     try { wc.on("will-prevent-unload", () => { t.kept = true; }); } catch { /* a test's view */ }
     // (The person's own mouse and keys in the page, apart from Coder's: a dialog or a file that follows is then theirs.)
     try { wc.on("before-mouse-event", (_e, m) => { if (!t.busy && m && m.type === "mouseDown") t.hand = "person"; }); wc.on("before-input-event", (_e, k) => { if (!t.busy && k && k.type === "keyDown") t.hand = "person"; }); } catch { /* a test's view */ }
@@ -556,7 +558,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     // (A page that changes its address itself, as a search's results do, keeps the address bar right too.)
     wc.on("did-navigate-in-page", (_e, _url, main) => { if (main !== false && live()) tell(s); });
     wc.on("page-title-updated", () => { if (live()) tell(s); });
-    try { wc.on("did-start-navigation", (e, _u, same, main) => { if (e && e.isMainFrame !== undefined ? e.isMainFrame && !e.isSameDocument : main && !same) t.startedAt = Date.now(); if (live()) place(); }); } catch { /* a test's view */ }
+    try { wc.on("did-start-navigation", (e, _u, same, main) => { if (e && e.isMainFrame !== undefined ? e.isMainFrame && !e.isSameDocument : main && !same) { t.startedAt = Date.now(); if (t.broken && live()) { t.broken = null; tell(s); } } if (live()) place(); }); } catch { /* a test's view */ }
     // (Cmd/Ctrl+T and Cmd/Ctrl+W while the tab's own page has the keys: a new tab, or this one closed, as the strip's + and x.)
     try {
       wc.on("before-input-event", (e, input) => {
@@ -628,7 +630,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     for (const s of sets.values()) for (const t of s.tabs.values()) {
       try {
         if (t.win !== w) { w.contentView.addChildView(t.view); t.win = w; }
-        const on = s.key === shown && t.id === s.sel && bounds && bounds.width > 0 && bounds.height > 0 && !!t.wc.getURL();
+        const on = s.key === shown && t.id === s.sel && bounds && bounds.width > 0 && bounds.height > 0 && !!t.wc.getURL() && !t.broken;
         t.view.setBounds(on ? bounds : park);
         t.view.setVisible(true);
       } catch { /* window gone */ }
@@ -694,7 +696,17 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     return { ok: true, url: v.wc.getURL(), title: v.wc.getTitle(), element: { tag: s(el.tag, 40), path: s(el.path, 500), text: s(el.text, 300), html: s(el.html, 1500) } };
   }
   async function pickCancel({ folder, chat }) { const v = selTab(setOf(chat, String(folder || ""))); if (v) await v.wc.executeJavaScript(PICK_CANCEL_JS).catch(() => {}); return { ok: true }; }
-  async function clearData() { for (const s of sets.values()) for (const t of s.tabs.values()) { await t.wc.session.clearStorageData(); return { ok: true }; } return { ok: true }; }
+  /** Clear browsing data: the cookies, storage and saved files of every site, whether or not a tab is open now (2026-12-22: with none open
+   *  since the app started, nothing was cleared, though the pane said it was). */
+  async function clearData() {
+    let ses = null;
+    for (const s of sets.values()) for (const t of s.tabs.values()) if (!ses) ses = t.wc.session;
+    ses = ses || sessionOf(partition);
+    if (!ses) throw new Error("The browsing data could not be cleared.");
+    await ses.clearStorageData();
+    for (const f of ["clearCache", "clearAuthCache"]) if (typeof ses[f] === "function") await ses[f]();
+    return { ok: true };
+  }
 
   // FOR CODER: one folder's pane, answering what coder-chrome.mjs asks of a browser.
   async function settle(wc) { const end = Date.now() + 10000; while (wc.isLoading() && Date.now() < end) await wait(100); }
@@ -754,8 +766,10 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   async function unstick(t) {
     if (t.dialog) closeDialog(t);
     if (await alive(t, LEAVE_MS)) return;
+    t.ending = true; // (ended on purpose, to go elsewhere: not a page that stopped working)
     try { t.wc.forcefullyCrashRenderer(); } catch { /* gone */ }
     await new Promise((r) => setTimeout(r, 200));
+    t.ending = false;
   }
   /** Opens an address for Coder and says what came of it (2026-12-22, BR5): a page that did not load is an error, never "Opened". */
   async function goTo(t, url, ms = LOAD_MS) {

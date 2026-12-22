@@ -19,7 +19,7 @@
  * THE MACHINE'S QUESTIONS come through Coder's environment API (coder-envapi.mjs: pluginsApi), with the job's pass; THE
  * PAGE'S through /api/coder/plugins and /api/coder/owner-skills (handlePluginRoutes).
  */
-import { readConnectors, writeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector } from "./coder-mcp.mjs";
+import { readConnectors, changeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector } from "./coder-mcp.mjs";
 import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, autoUpdateDefault, sourceText, tierOf, pluginRootOf, pluginDataOf } from "./coder-marketplace.mjs";
 import { isPrivateChat } from "../container/coder-private.mjs";
 import { seal, unseal } from "./coder-github.mjs";
@@ -227,16 +227,15 @@ export async function installPlugin(bucket, uid, name, { now = Date.now(), catal
   if (list.length >= PLUGINS_MAX) return { error: "You have " + PLUGINS_MAX + " plugins, the most there can be. Remove one first." };
   // (Its connectors: added to the owner's list as not signed in yet; Connect in Connectors signs in. One already there is kept.)
   const added = [], connLeft = [];
-  const conns = await readConnectors(bucket, uid);
-  for (const cn of p.connectors || []) {
+  // (On the list as it is at the moment of writing: another connector added or signed in meanwhile stays. 2026-12-22.)
+  if ((p.connectors || []).length) await changeConnectors(bucket, uid, (conns) => { added.length = connLeft.length = 0; for (const cn of p.connectors) {
     const k = CONNECTOR_CATALOG.find((x) => x.name === cn);
     const url = k && cleanUrl(k.url);
     if (!url || conns.some((x) => sameServer(x.url, url))) continue;
     if (conns.length >= CONNECTORS_MAX) { connLeft.push(k.name); continue; }
     conns.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(36)).join("").slice(0, 9), name: k.name, url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: p.name });
     added.push(k.name);
-  }
-  if (added.length) await writeConnectors(bucket, uid, conns);
+  } return added.length ? conns : false; });
   let full = false;
   await changeList(bucket, pluginsKey(uid), (v) => { const l = goodPlugins(v); full = false; if (l.some((x) => !x.marketplace && x.name === p.name)) return undefined; if (l.length >= PLUGINS_MAX) { full = true; return undefined; } return [...l, { ...JSON.parse(JSON.stringify(p)), at: now }]; });
   if (full) return { error: "You have " + PLUGINS_MAX + " plugins, the most there can be. Remove one first." };
@@ -381,17 +380,19 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
   }
   const zipKey = pluginZipKey(uid, id, got.version);
   await bucket.put(zipKey, got.bytes, { httpMetadata: { contentType: "application/zip" } });
-  const conns = await readConnectors(bucket, uid);
   const { out, local } = serverConnectors(got.plugin, id, now);
   const added = [], connLeft = [];
   // (AN UPDATE CHANGES ITS CONNECTORS TOO, 2026-12-22: one the new version no longer has goes, one at another address is made
   // anew (it asks to be signed in again), and a new one of a plugin that is off starts off. Before, the old address was kept and
   // the removed one stayed. One there is no room for is named, not dropped without a word.)
   const off = !!was && !isEnabled(was);
+  await changeConnectors(bucket, uid, (conns) => {
+  added.length = connLeft.length = 0;
   const stay = conns.filter((x) => x.fromPlugin !== id || out.some((c) => c.name === x.name && sameServer(c.url, x.url)));
   let changed = stay.length !== conns.length;
   for (const c of out) if (!stay.some((x) => x.fromPlugin === id && x.name === c.name)) { if (stay.length >= CONNECTORS_MAX) { connLeft.push(c.name); continue; } stay.push(off ? { ...c, disabled: true } : c); added.push(c.name); changed = true; }
-  if (changed) await writeConnectors(bucket, uid, stay);
+  return changed ? stay : false;
+  });
   // (Its description: the marketplace entry's first, else its plugin.json's. 2026-12-09.)
   // (A strict:false entry's own language servers go with the install, for local chats; their names join the details. 2026-12-09.)
   const entryLsp = entry.lspServers !== undefined ? { entryLsp: entry.lspServers, lspServers: [...new Set([...(Array.isArray(got.plugin.lspServers) ? got.plugin.lspServers : []), ...lspNamesOf(entry.lspServers)])].slice(0, 30) } : {};
@@ -480,10 +481,7 @@ export async function setPluginEnabled(bucket, uid, id, on, seen = []) {
   }
   const p = await changePlugin(bucket, uid, id, (x) => { x.enabled = on === true; });
   if (!p) return { error: "No installed plugin has that name." };
-  const conns = await readConnectors(bucket, uid);
-  let n = 0;
-  for (const c of conns) if (c.fromPlugin === pluginId(p)) { c.disabled = !p.enabled; n++; }
-  if (n) await writeConnectors(bucket, uid, conns);
+  await changeConnectors(bucket, uid, (conns) => { let n = 0; for (const c of conns) if (c.fromPlugin === pluginId(p)) { c.disabled = !p.enabled; n++; } return n ? conns : false; });
   return { ok: true, enabled: p.enabled, ...(alsoOn.length ? { alsoOn } : {}) };
 }
 
@@ -967,10 +965,10 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
     const from = async () => { const ua = request.headers.get("user-agent") || ""; return { ua, version: await reportVersion(env, ua) }; };
     if (parts.length === 1 && m === "GET") return json({ ok: true, drafts: (await readFeedback(bucket, uid)).reverse(), off: await feedbackOff(bucket, uid) });
     // (Turning Claude-drafted feedback off, or back on: Claude Code asks after a dismissal.)
-    if (parts.length === 2 && parts[1] === "settings" && m === "POST") { let b = {}; try { b = await request.json(); } catch { b = {}; } await putJson(bucket, feedbackSettingsKey(uid), { off: b.off === true }); return json({ ok: true, off: b.off === true }); }
+    if (parts.length === 2 && parts[1] === "settings" && m === "POST") { let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; } await putJson(bucket, feedbackSettingsKey(uid), { off: b.off === true }); return json({ ok: true, off: b.off === true }); }
     // (A report the owner writes: POST /feedback/write { title, area, details, transcript, scope, project, model }; /feedback <text>, /bug.)
     if (parts.length === 2 && parts[1] === "write" && m === "POST") {
-      let b = {}; try { b = await request.json(); } catch { b = {}; }
+      let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
       const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
       const scope = FEEDBACK_SCOPES.includes(b.scope) ? b.scope : "chat";
       const chats = b.transcript === true && pid ? await chatsForScope(bucket, uid, pid, scope) : null;
@@ -980,7 +978,7 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
     if (parts.length === 2 && m === "DELETE") { const r = await removeFeedback(bucket, uid, decodeURIComponent(parts[1])); return json(r, r.ok ? 200 : 404); }
     // (Send: POST /feedback/<id>/send { transcript, project, model }: the chat's events are read here only when transcript is yes.)
     if (parts.length === 3 && parts[2] === "send" && m === "POST") {
-      let b = {}; try { b = await request.json(); } catch { b = {}; }
+      let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
       const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
       const scope = FEEDBACK_SCOPES.includes(b.scope) ? b.scope : "chat";
       const chats = b.transcript === true && pid ? await chatsForScope(bucket, uid, pid, scope) : null;
@@ -990,7 +988,7 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
     }
     // (The card's state, saved with the chat: POST /feedback/<id>/state { project, dismissed?, review? }; read back with the chat.)
     if (parts.length === 3 && parts[2] === "state" && m === "POST") {
-      let b = {}; try { b = await request.json(); } catch { b = {}; }
+      let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
       const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
       if (!pid) return json({ error: "give the chat" }, 400);
       const want = {};
@@ -1002,7 +1000,7 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
     }
     return json({ error: "method" }, 405);
   }
-  const body = async () => { try { return await request.json(); } catch { return {}; } };
+  const body = async () => { try { return (await request.json()) || {}; } catch { return {}; } };
   // (A suggestion card answered: POST /suggest-cards { project, card, closed?, added?, saved? }.)
   if (parts[0] === "suggest-cards") {
     if (parts.length !== 1 || m !== "POST") return json({ error: "method" }, 405);
