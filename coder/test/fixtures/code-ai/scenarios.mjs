@@ -985,7 +985,7 @@ export function scenarios(H) {
       id: "file-sizes", what: "a new file and an edit of 10,000 to 200,000 characters (found with the memory index on Windows: how a tool's request is handed over there)",
       run: async (t, c) => {
         for (const n of [10_000, 22_000, 30_000, 60_000, 74_000, 200_000]) {
-          const x = "line of text\n".repeat(Math.ceil(n / 13)).slice(0, n - 1) + "\n";
+          const x = "line of text\n".repeat(Math.ceil(n / 13)).slice(0, n - 1).replace(/ $/, "s") + "\n"; // (No space at the end: write leaves those out.)
           await t.turn([st("write", { file_path: "s" + n + ".txt", content: x }, "FC26 a file of " + n.toLocaleString("en-US") + " characters is written", lacks(/Argument list too long|^error|could not be run/i))]);
           t.check("FC26 it is on the disk, whole: " + n.toLocaleString("en-US"), read(c.p("s" + n + ".txt")) === x, String((read(c.p("s" + n + ".txt")) || "").length));
         }
@@ -1013,9 +1013,9 @@ export function scenarios(H) {
         t.check("FC16 a memory over 200,000 characters is shown or said to be too long", keys.includes("big.md") || (l.skipped || []).some((x) => x.name === "big.md" && /too long/.test(x.why)), JSON.stringify(l.skipped || "left out with no word").slice(0, 200));
         t.check("an untrusted folder: refused", m.list(c.top).ok === false, JSON.stringify(m.list(c.top)));
         const w = (o) => m.write({ where: "auto", folder: c.proj, ...o });
-        t.check("a change saved", w({ name: "a.md", text: "gamma\n", base: "alpha\r\nbeta\r\n" }).ok && read(join(d, "a.md")) === "gamma\n", "");
+        t.check("a change saved, the file's Windows line endings kept", w({ name: "a.md", text: "gamma\n", base: "alpha\r\nbeta\r\n" }).ok && read(join(d, "a.md")) === "gamma\r\n", "");
         const ch = w({ name: "a.md", text: "late\n", base: "alpha\r\nbeta\r\n" });
-        t.check("a file changed since it was opened is not saved over", ch.ok === false && ch.changed === true && read(join(d, "a.md")) === "gamma\n", JSON.stringify(ch).slice(0, 200));
+        t.check("a file changed since it was opened is not saved over", ch.ok === false && ch.changed === true && read(join(d, "a.md")) === "gamma\r\n", JSON.stringify(ch).slice(0, 200));
         for (const n of ["../x.md", "sub/x.md", ".hidden.md", "x.txt", "", "a".repeat(101) + ".md", "con\u0000.md", "..\\x.md"]) t.check("the name " + JSON.stringify(n).slice(0, 30) + " is refused", w({ name: n, text: "x", base: null }).ok === false, "");
         t.check("text over 200,000 characters: refused", w({ name: "b.md", text: "x".repeat(200001), base: null }).ok === false, "");
         t.check("an untrusted folder: not written", m.write({ where: "auto", folder: c.top, name: "x.md", text: "x", base: null }).ok === false, "");

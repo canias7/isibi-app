@@ -63,7 +63,7 @@ import { previewNote } from "./coder-preview.mjs";
 import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
 import { coderSend, coderModel, pickModel, coAuthorLine, CODER_MODELS } from "./coder-model.mjs";
 import { CLOUD_AUTOCOMPACT_PCT } from "./coder-compact.mjs";
-import { cleanEnv, PROJECT_ID, PROJECT_ROOT, APT_NAME_RE, DEV_HOME, SETUP_SCRIPT_MAX, scrub, PROC_WRAPPERS, ccDuration, movedSoFar, utf8Partial, secretVar } from "./coder-checks.mjs";
+import { cleanEnv, PROJECT_ID, PROJECT_ROOT, APT_NAME_RE, DEV_HOME, SETUP_SCRIPT_MAX, scrub, PROC_WRAPPERS, ccDuration, movedSoFar, utf8Partial, secretVar, setHiddenValues, hidesValues, hideValues, hideForPage, mapStrings, HIDDEN_VALUES_NOTE } from "./coder-checks.mjs";
 import { bashEndBytes } from "./coder-checks.mjs";
 import { startProxy, okHost, firewall, blockedNote } from "./coder-proxy.mjs";
 import { makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRIV } from "./coder-room.mjs";
@@ -2428,7 +2428,7 @@ function sweepIfIdle() {
  * The log is a plain file this service made in its own folder: never read through a link.
  */
 export const BG_OUT_LINES = 40, BG_OUT_READ = 64 * 1024;
-export async function logTail(file, n = BG_OUT_LINES, secrets = []) {
+export async function logTail(file, n = BG_OUT_LINES) {
   let fh = null;
   try {
     fh = await open(String(file || ""), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -2438,8 +2438,7 @@ export async function logTail(file, n = BG_OUT_LINES, secrets = []) {
     if (len) await fh.read(buf, 0, len, st.size - len);
     let text = buf.toString("utf8");
     if (st.size > len) text = text.slice(text.indexOf("\n") + 1);
-    for (const v of secrets) text = text.split(v).join("[hidden]");
-    return scrub(text).split("\n").filter((l) => !l.includes(CWD_MARK))
+    return hideForPage(scrub(hideValues(text, { end: true }))).split("\n").filter((l) => !l.includes(CWD_MARK))
       .map((l) => l.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").split("\r").filter((x) => x.trim()).pop() || "")
       .map((l) => l.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, ""))
       .filter((l) => l.trim()).slice(-n).map((l) => l.slice(0, 300));
@@ -2936,7 +2935,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
       progTimer = setInterval(() => {
         if (progTail === progSent) return;
         progSent = progTail;
-        const lines = progTail.split("\n").filter((l) => l.trim() && !l.includes(CWD_MARK)).slice(-5).map((l) => l.slice(0, 300));
+        const lines = hideValues(progTail, { start: progTail.length >= 4000, end: true, wrapped: true }).split("\n").filter((l) => l.trim() && !l.includes(CWD_MARK)).slice(-5).map((l) => l.slice(0, 300));
         try { onProgress(lines); } catch { /* never costs the command */ }
       }, 1000);
       if (typeof progTimer.unref === "function") progTimer.unref();
@@ -3104,7 +3103,31 @@ const LOCAL_TOPS = new Set();
 // presets (cleanEnv) and none of Coder's own secrets. Null on Coder's cloud machines, whose commands are as before.
 let LOCAL_ENV = null;
 /** Sets (or, with null, clears) the local environment every command of this process starts from. */
-export function setLocalEnv(e) { LOCAL_ENV = e && typeof e === "object" ? Object.freeze({ ...e }) : null; }
+export function setLocalEnv(e) { LOCAL_ENV = e && typeof e === "object" ? Object.freeze({ ...e }) : null; setHiddenValues(LOCAL_ENV); }
+/**
+ * THE MODEL NEVER GETS THE ENVIRONMENT'S SECRET VALUES (2026-12-22, coder-checks.mjs setHiddenValues): whatever carried one into the
+ * conversation (a command, a file read, a hook, a helper, a connector, the conversation saved before this), every call of a
+ * turn goes through here, helpers', summaries' and the checker's too.
+ */
+export const hiddenSend = (f) => (req) => {
+  if (!hidesValues() || !req || !Array.isArray(req.messages)) return f(req);
+  const messages = mapStrings(req.messages, (s) => hideValues(s)), first = messages[0];
+  const writes = (req.tools || []).some((x) => x && x.function && ["write", "edit", "notebook_edit"].includes(x.function.name));
+  return f({ ...req, messages: writes && first && first.role === "system" && typeof first.content === "string" ? [{ ...first, content: first.content + HIDDEN_VALUES_NOTE }, ...messages.slice(1)] : messages });
+};
+/**
+ * What the runner hands out of a chat (its steps, live output and drafts, which the page draws and saves on Coder's server, and
+ * what another chat reads of it), with those values hidden. The person's own message stays as they wrote it. The conversation
+ * keeps the model's marks, so that a later turn can still put the real value back in a file.
+ */
+export function shownState(url, obj) {
+  if (!/^\/(?:state|bgstate|bgout|peerread)(?:\?|$)/.test(String(url || "")) || !obj || typeof obj !== "object") return obj;
+  const mine = (v) => v.type === "user", page = (v) => mapStrings(v, (s) => hideForPage(s), mine), r = obj.result;
+  if (!r || typeof r !== "object" || !Array.isArray(r.messages)) return page(obj);
+  // (A paused job's record too: its call and conversation are taken up again from it.)
+  const { messages, parked, ...rest } = r, marked = (v) => mapStrings(v, (s) => hideValues(s));
+  return { ...page({ ...obj, result: null }), result: { ...page(rest), messages: marked(messages), ...(parked !== undefined ? { parked: marked(parked) } : {}) } };
+}
 /** What a command's environment starts from: the person's own (local), else the cloud machine's presets. */
 export function commandBase(home, dir) { return LOCAL_ENV ? { ...LOCAL_ENV } : cleanEnv(home || dir); }
 /**
@@ -8369,7 +8392,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       let secHanded = false;
       const turnDeps = {
         ...(act ? { activity: (h) => act.hint(h) } : {}),
-        send: timedSend(t.timing, ((f) => (dbg ? dbg.send(f) : f))(via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars)))),
+        send: timedSend(t.timing, ((f) => hiddenSend(dbg ? dbg.send(f) : f))(via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars)))),
         pluginSkillRan: (name) => { void monStart({ skill: String(name || "") }); },
         // (A LOCAL CHAT'S CHECKPOINTS, 2026-12-02: a file's state before a file tool changes it, coder-local.mjs and
         // local-checkpoints.mjs, for /rewind's Restore code. Not on a Coder machine, whose checkpoints are its commits.)
@@ -9326,6 +9349,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const url = new URL(req.url, "http://coder");
     // Every answer says it is the machine's own.
     const send = (status, obj) => {
+      if (hidesValues()) obj = shownState(req.url, obj);
       res.writeHead(status, { "content-type": "application/json", "x-coder-machine": "1" });
       res.end(JSON.stringify(obj));
     };
@@ -9468,8 +9492,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         { const h = HELPERS.get(String(url.searchParams.get("id") || "")); if (h && h.project === project) { const f = String(h.b.entry.outputFile || ""); return send(200, { ok: true, id: h.key, file: f, lines: f ? await logTail(f).catch(() => []) : [], helper: h.kind, ...helperTranscript(h), ...(h.end ? { ended: { code: h.end.status === "completed" ? 0 : 1, why: h.end.status } } : {}) }); } }
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(url.searchParams.get("id") || ""));
         // (The secret values of the chat's own environment never show in it: a command that prints its environment would. 2026-12-22.)
-        const secrets = Object.entries(LOCAL_ENV || {}).filter(([k, v]) => typeof v === "string" && v.length >= 4 && secretVar(k, v)).map(([, v]) => v).sort((a, b) => b.length - a.length);
-        const tail = async (f) => (await logTail(f, BG_OUT_LINES, secrets));
+        const tail = async (f) => (await logTail(f, BG_OUT_LINES));
         const old = !j ? (FINISHED_LOGS.get(project) || new Map()).get(String(url.searchParams.get("id") || "")) : null;
         if (old) return send(200, { ok: true, id: String(url.searchParams.get("id")), file: old.log, lines: await tail(old.log), ended: old.end });
         if (!j) return send(200, { ok: false, why: "that background command is not running" });

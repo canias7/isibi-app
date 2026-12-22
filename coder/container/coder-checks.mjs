@@ -240,13 +240,99 @@ export function secretVar(name, value) {
   const v = String(value ?? "");
   if (v.length < 4) return false;
   if (String(name || "").toUpperCase().split(/[^A-Z0-9]+/).some((p) => SECRET_NAME_PARTS.has(p) || /.(?:KEY|TOKEN|SECRET|PASSWORD)$/.test(p))) return true;
-  if (scrub(v) !== v) return true;
+  if (KEYISH.some((re) => v.search(re) >= 0)) return true;
   if (/^[a-z][a-z0-9+.-]*:\/\/[^/\s@]+@/i.test(v)) return true;
   return v.length >= 16 && !/\s/.test(v) && /[A-Za-z]/.test(v) && /\d/.test(v) && !v.startsWith("/") && !/^[a-z][a-z0-9+.-]*:\/\//i.test(v);
 }
-/** Anything shaped like a key, blanked. */
-export function scrub(text) {
+/**
+ * THE SECRET VALUES OF A LOCAL CHAT'S OWN ENVIRONMENT, HIDDEN IN WHAT IT GIVES (2026-12-22): a command, a file or a hook that printed
+ * DB_PASSWORD's value showed it in the chat, sent it to the model and saved it with the chat; only key-shaped values were hidden.
+ *
+ * Which values: those of the variables that look secret (secretVar), as the Background window's, less the ones that are plain
+ * words or settings all the same (AUTH=basic, SESSION_TIMEOUT=3600, a path, a plain web address): hiding those would blank
+ * ordinary text all through the chat.
+ *
+ * The model gets a mark with the variable's name, [hidden:DB_PASSWORD], so that a file it writes back gets the real value again
+ * (`realValues`), never the mark; the page, the saved steps and other chats get "[hidden]" (`hideForPage`).
+ * A runner has one environment, so the list is this process's own (setLocalEnv sets it).
+ */
+const PLAIN_VALUES = new Set("true false none null undefined yes no on off auto basic bearer digest token tokens secret secrets password passwords passwd pass key keys auth admin administrator root user users username guest test tests testing demo example sample default changeme local localhost development dev production prod staging postgres postgresql mysql mariadb mongo mongodb redis sqlite rabbitmq oauth oauth2 jwt hs256 hs512 rs256 es256 sha256 sha512 session sessions cookie cookies memory file files database lax strict enabled disabled required optional public private".split(" "));
+const PLACE_NAME = /(?:PATH|FILE|DIR|FOLDER|HOME|SOCK|SOCKET|URL|URI|HOST|HOSTNAME|DOMAIN|ENDPOINT|ISSUER|AUDIENCE)$/;
+// (What every computer sets itself: the folder it is in, the desktop's session.)
+const SYSTEM_NAME = /^(?:PWD|OLDPWD|INIT_CWD|LS_COLORS|DESKTOP_SESSION|GNUPGHOME|SESSIONNAME)$|^(?:XDG_|DBUS_|LC_|LANG|TERM)/;
+const plainValue = (name, v) => {
+  const n = String(name || "").toUpperCase();
+  if (SYSTEM_NAME.test(n) || PLAIN_VALUES.has(v.toLowerCase()) || /^\d{1,5}$/.test(v)) return true;
+  // (A path of this computer, whatever the name: a key's file is not the key, and paths stand all through a chat.)
+  if (/^(?:~|\.{1,2})?\/(?:home|Users|etc|usr|var|opt|tmp|dev|run|root|private|mnt|srv|Volumes|Library|Applications|bin|lib|proc|snap)\/|^~\/|^\.{1,2}\/|^[A-Za-z]:[\\/]/.test(v)) return true;
+  return PLACE_NAME.test(n) && !/^[a-z][a-z0-9+.-]*:\/\/[^/\s@]+@|[?&=]/i.test(v) && !KEYISH.some((re) => v.search(re) >= 0) && /^(?:https?:\/\/|\/)|^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::\d+)?(?:$|\/)/i.test(v);
+};
+let HIDDEN = [];
+/** The environment whose secret values are hidden from now on (null: none). */
+export function setHiddenValues(env) {
+  const list = [];
+  const add = (value, mark, more = {}) => { if (value && !list.some((x) => x.value === value)) list.push({ value, mark, ...more }); };
+  for (const [name, v] of Object.entries(env && typeof env === "object" ? env : {})) {
+    if (typeof v !== "string" || !secretVar(name, v) || plainValue(name, v)) continue;
+    const mark = "[hidden:" + name + "]", lines = v.split(/\r?\n/);
+    // (A value of several lines, a private key: line by line, as a file is read and a command printed.)
+    if (lines.length > 1) { lines.forEach((l, k) => { if (l.trim().length >= 12) add(l, "[hidden:" + name + ":L" + (k + 1) + "]"); }); }
+    else add(v, mark, { short: v.length < 8 && /^[A-Za-z0-9_]+$/.test(v) });
+    // (As it stands inside JSON text: a quote or a backslash in it is written with one more.)
+    const j = JSON.stringify(v).slice(1, -1);
+    if (j !== v) add(j, "[hidden:" + name + ":json]");
+  }
+  HIDDEN = list.sort((a, b) => b.value.length - a.value.length);
+}
+/** Whether this chat has any value to hide. */
+export const hidesValues = () => HIDDEN.length > 0;
+const reText = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** How much of a value (4 characters or more, not all) `text` ends with (`end`) or starts with. */
+function pieceAt(text, value, end) {
+  for (let k = Math.min(value.length - 1, text.length); k >= 4; k--) if (end ? text.endsWith(value.slice(0, k)) : text.startsWith(value.slice(-k))) return k;
+  return 0;
+}
+/**
+ * `text` with the values as their marks. `start`, `end`: it was cut there, so a piece of a value at that edge is hidden too.
+ * `wrapped`: what a command printed, where a long value may be broken over lines (fold, base64 -w, a narrow table).
+ */
+export function hideValues(text, { start = false, end = false, wrapped = false } = {}) {
   let t = String(text == null ? "" : text);
+  if (!HIDDEN.length || !t) return t;
+  const flat = wrapped && t.includes("\n") ? t.replace(/\r?\n/g, "") : "";
+  for (const h of HIDDEN) {
+    // (A short one only as a word of its own: "hunter" is not taken out of "hunters".)
+    if (t.includes(h.value)) t = h.short ? t.replace(new RegExp("(?<![A-Za-z0-9_])" + reText(h.value) + "(?![A-Za-z0-9_])", "g"), () => h.mark) : t.split(h.value).join(h.mark);
+    if (flat && h.value.length >= 12 && h.value.length <= 4000 && flat.includes(h.value)) t = t.replace(new RegExp([...h.value].map(reText).join("(?:\\r?\\n)?"), "gu"), () => h.mark);
+    if (end) { const k = pieceAt(t, h.value, true); if (k) t = t.slice(0, -k) + h.mark; }
+    if (start) { const k = pieceAt(t, h.value, false); if (k) t = h.mark + t.slice(k); }
+  }
+  return t;
+}
+const MARK_RE = /\[hidden:[A-Za-z_][A-Za-z0-9_]*(?::json|:L\d+)?\]/g;
+const ownMark = (m) => HIDDEN.some((h) => h.mark === m);
+/** For people and what is saved of the steps: the values, and the model's marks for them, as "[hidden]". */
+export const hideForPage = (text, o) => (HIDDEN.length ? hideValues(text, o).replace(MARK_RE, (m) => (ownMark(m) ? "[hidden]" : m)) : String(text == null ? "" : text));
+/** Every string inside `v`, through `fn`; pictures and files carried as data are left. The same object when nothing changed. */
+export function mapStrings(v, fn, skip = null) {
+  if (typeof v === "string") return v.startsWith("data:") ? v : fn(v);
+  if (!v || typeof v !== "object" || ArrayBuffer.isView(v)) return v;
+  if (skip && skip(v)) return v;
+  let out = null;
+  if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) { const x = mapStrings(v[i], fn, skip); if (x !== v[i]) { out = out || v.slice(); out[i] = x; } } return out || v; }
+  for (const k of Object.keys(v)) { const x = mapStrings(v[k], fn, skip); if (x !== v[k]) { out = out || { ...v }; out[k] = x; } }
+  return out || v;
+}
+/** The marks in a file tool's input as the real values again: what is written is never a mark. */
+export const realValues = (v) => (HIDDEN.length ? mapStrings(v, (s) => s.replace(MARK_RE, (m) => { const h = HIDDEN.find((x) => x.mark === m); return h ? h.value : m; })) : v);
+/** The variables whose marks are in a command or code, which would be run as the marks' own letters. */
+export const marksIn = (v) => { const names = new Set(); if (HIDDEN.length) mapStrings(v, (s) => { for (const m of s.match(MARK_RE) || []) if (ownMark(m)) names.add(m.slice(8, -1).split(":")[0]); return s; }); return [...names]; };
+/** Said to the model once, with its tools, in a chat that has values to hide. */
+export const HIDDEN_VALUES_NOTE = "\n\nHIDDEN VALUES: a secret value of this chat's environment shows to you as a mark with its variable's name, [hidden:NAME]. In write, edit and notebook_edit, use the mark exactly as you see it where the real value stands: the app puts the real value in the file. In a command or code, use the variable itself, for example \"$NAME\".";
+
+/** Anything shaped like a key, blanked; and the secret values of the chat's own environment (hideValues). */
+export function scrub(text) {
+  let t = hideValues(text, { wrapped: true });
   for (const re of KEYISH) t = t.replace(re, "[hidden]");
   return t;
 }
@@ -307,7 +393,8 @@ function outputTail(end, endAt, total, back, hide = scrub) {
   if (buf.length > k + 1) { let i = buf.length - (k + 1); while (i < buf.length && (buf[i] & 0xc0) === 0x80) i++; at += i; buf = buf.subarray(i); }
   if (at < back) return "";
   const got = buf.toString("utf8"), nl = got.indexOf("\n");
-  return hide(nl !== -1 && nl < got.length / 2 ? got.slice(nl + 1) : got).replace(/^(\s*\n)+/, "").trimEnd();
+  const whole = nl !== -1 && nl < got.length / 2;
+  return hide(whole ? got.slice(nl + 1) : hideValues(got, { start: true })).replace(/^(\s*\n)+/, "").trimEnd();
 }
 /** How far past 10,000 characters a failure goes before it is cut (Claude Code 2.1.322: cut only past 11,024). */
 export const BASH_FAIL_SLACK = 1024;
@@ -406,7 +493,8 @@ export function utf8Partial(buf) {
  * it). Before, Grok got "[hidden]" in place of anything key-shaped, and copied it into files it wrote back whole.
  */
 export function capText(text, max = MAX_OUTPUT_CHARS) {
-  const t = String(text == null ? "" : text);
+  // (The environment's own secret values first, so that a cut never leaves a piece of one: 2026-12-22.)
+  const t = hideValues(text);
   if (t.length <= max) return t;
   const head = Math.floor(max * 0.6), tail = max - head;
   const a = headChars(t, head), b = tailChars(t, tail);
