@@ -106,7 +106,9 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
     return { keep, asked, forgot };
   }
   /** The age sweep, with the last setting the page gave (also as the app starts). → { forgot: [ids] }. */
-  function sweep() {
+  // (`start`, as the app starts: the list is the one from the last time, so a chat whose files changed after it was read, one made
+  // since, is left for the next list to say. A clock that had jumped ahead made it look old. 2026-12-22.)
+  function sweep({ start = false } = {}) {
     const s = read(), forgot = [];
     if (!KEEP.includes(s.keep) || s.keep === "forever" || s.asked !== true || !Array.isArray(s.known)) return { forgot };
     const cutoff = now() - s.keep * DAY_MS, known = new Set(s.known), pins = new Set(Array.isArray(s.pinned) ? s.pinned : []), open = busy();
@@ -115,12 +117,12 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
     for (const dir of projectDirs()) for (const id of chatsIn(dir, fsx)) { const t = Math.max(...entriesOf(dir, id).map(lastOf), 0); all.set(id, Math.max(all.get(id) || 0, t)); }
     for (const [id, last] of all) {
       if (known.has(id) || pins.has(id) || open.has(id) || (many && !ever.has(id))) continue;
-      if (!last || last >= cutoff) continue;
+      if (!last || last >= cutoff || (start && Number(s.at) > 0 && last > Number(s.at))) continue;
       if (forgetOne(id) > 0) forgot.push(id);
     }
     return { forgot };
   }
-  return { apply, sweep, forgetOne, get: () => { const s = read(); return { keep: KEEP.includes(s.keep) ? s.keep : 30, asked: s.asked === true }; } };
+  return { apply, sweep: () => sweep({ start: true }), forgetOne, get: () => { const s = read(); return { keep: KEEP.includes(s.keep) ? s.keep : 30, asked: s.asked === true }; } };
 }
 
 module.exports = { makeChatRetention, chatsIn, KEEP, DAY_MS };

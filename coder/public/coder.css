@@ -1040,7 +1040,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-set-hooks { width: 100%; box-sizing: border-box; min-height: 130px; resize: vertical; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 10px; border: 1px solid #e0dbd2; border-radius: 8px; background: #fff; color: #1f1e1d; }
 /* THE MEMORY PAGE (owner-approved mockups, 2026-12-01): the list on the left, the open item on the right. */
 #gfApp .cd-page .cd-mempage, #gfGloopyApp .cd-page .cd-mempage { height: calc(100% - 49px); }
-.cd-memory { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; height: 100%; min-height: 520px; background: #fff; color: #1f1e1d; }
+.cd-memory { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); height: 100%; min-height: 520px; background: #fff; color: #1f1e1d; }
 .cd-mem-side { display: flex; flex-direction: column; min-height: 0; background: #faf9f7; border-right: 1px solid #ece9e3; padding: 20px 0 0; }
 .cd-mem-side > * { margin-left: 16px; margin-right: 16px; }
 .cd-mem-h1 { font-size: 18px; font-weight: 700; margin-top: 0; margin-bottom: 14px; }
@@ -1092,8 +1092,8 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 /* The title keeps its own width; a long reason beside Edit goes to the next line instead of squeezing it (2026-12-16). */
 .cd-mem-head h2 { flex: 0 0 auto; max-width: 100%; font-size: 28px; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
 .cd-mem-info { font-size: 13.5px; color: #6b6a68; margin: 8px 0 18px; }
-.cd-mem-info code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f0ede7; border-radius: 5px; padding: 1px 5px; }
-.cd-mem-desc { font-size: 14px; color: #4a4740; margin: -8px 0 14px; }
+.cd-mem-info code { overflow-wrap: anywhere; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f0ede7; border-radius: 5px; padding: 1px 5px; }
+.cd-mem-desc { overflow-wrap: anywhere; font-size: 14px; color: #4a4740; margin: -8px 0 14px; }
 .cd-mem-read { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #ece9e3; border-radius: 12px; background: #fff; padding: 16px 18px; color: #1f1e1d; font: 15px/1.6 Inter, -apple-system, system-ui, sans-serif; }
 /* CHANGING A FILE ON THE MEMORY PAGE (owner, 2026-12-16: "SURE LET IT EDIT TOO"): Edit / Delete by the title, a text area with
    Save and Cancel, "+ New rule" by each group's name, and the warning when the file changed on disk. */
@@ -1117,8 +1117,8 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-mem-warn { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; padding: 10px 14px; border: 1px solid #f0d9a8; border-radius: 10px; background: #fdf6e7; color: #7a4f00; font-size: 13.5px; }
 .cd-mem-head + .cd-mem-info + .cd-mem-warn { margin: -6px 0 14px; }
 .cd-mem-warn-acts { display: flex; gap: 8px; }
-@media (max-width: 760px) {
-  .cd-memory { grid-template-columns: 1fr; height: auto; }
+@media (max-width: 900px) {
+  .cd-memory { grid-template-columns: minmax(0, 1fr); height: auto; } /* (a long name with no space made it 1,900 wide) */
   .cd-mem-side { border-right: 0; border-bottom: 1px solid #ece9e3; }
   .cd-mem-list { max-height: 320px; }
   .cd-mem-pane { padding: 20px 16px 40px; }
@@ -2406,7 +2406,9 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sc-end { justify-content: flex-end; }
 #gfApp .cd-sc-form-wrap { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.25); }
 #gfApp .cd-sc-form { box-sizing: border-box; width: 100%; max-width: 520px; max-height: calc(100vh - 32px); overflow-y: auto; background: #fff; border-radius: 14px; padding: 20px 22px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18); }
-@media (max-width: 760px) { #gfApp .cd-sc-split { grid-template-columns: minmax(0, 1fr); } }
+/* (One column as soon as the sidebar leaves the task's own card too narrow to read: at 800 wide it was a strip with its buttons
+   off the side. On a phone the form's choices go under each other: the permission mode was cut off whole. 2026-12-22.) */
+@media (max-width: 1000px) { #gfApp .cd-sc-split { grid-template-columns: minmax(0, 1fr); } }
 /* The new-task form (the owner's reference, 2026-12-01): rows with a label on the left and a picker on the right. */
 #gfApp .cd-sc-form { max-width: 600px; }
 /* THE FOLDER ROW FITS THE FORM (2026-12-11, live in the desktop app: a long folder path made the picker wider than the
@@ -2462,6 +2464,13 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lsc-wt .cd-sc-hint { flex-basis: 100%; margin-top: 0; }
 /* "When it needs my OK" (2026-12-19): the row like Worktree's; a run that skipped steps lists them under its line. */
 #gfApp .cd-lsc-onask { justify-content: flex-start; }
+@media (max-width: 520px) { #gfApp .cd-sc-ifoot { flex-wrap: wrap; justify-content: flex-start; } #gfApp .cd-sc-ifoot .cd-sc-idot { display: none; } #gfApp .cd-sc-frow { flex-wrap: wrap; } #gfApp .cd-sc-frow .cd-sc-pick { min-width: 0; max-width: 100%; } }
+@media (max-width: 1300px) { #gfApp .cd-sc-dh { flex-wrap: wrap; } #gfApp .cd-sc-dh > :first-child { flex: 1 0 100%; } } /* (its name on a line of its own) */
+@media (max-width: 520px) { #gfApp .cd-sc-dh .cd-sc-runnow { margin-right: 40px; } } /* (Active and its switch stay together) */
+/* (Why a run did not happen, whole: it was cut after a word or two.) */
+#gfApp .cd-sc-run { flex-wrap: wrap; } #gfApp .cd-sc-run .cd-sc-run-t { flex: 0 1 auto; }
+#gfApp .cd-sc-run[data-tip] .cd-sc-run-w { flex: 1 1 160px; white-space: normal; overflow-wrap: anywhere; }
+#gfApp .cd-sc-run .cd-sc-link { flex: none; }
 #gfApp .cd-sc-run.has-skips { flex-wrap: wrap; }
 #gfApp .cd-sc-skips { flex-basis: 100%; margin: 2px 0 0 26px; color: #55534f; font-size: 12px; }
 #gfApp .cd-sc-skips b { font-weight: 500; color: #1f1e1d; }
@@ -2474,7 +2483,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sc-ri span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-sc-ri i { flex: none; width: 24px; height: 24px; border-radius: 7px; background: #f0eee8; display: grid; place-items: center; color: #55534f; }
 #gfApp .cd-sc-ri i svg { width: 13px; height: 13px; }
-@media (max-width: 1000px) { #gfApp .cd-sc-cols { flex-direction: column; } }
+@media (max-width: 1300px) { #gfApp .cd-sc-cols { flex-direction: column; } }
 #gfApp .cd-mention-ag { display: flex; gap: 10px; align-items: baseline; }
 #gfApp .cd-mention-ag b { font-weight: 500; white-space: nowrap; }
 #gfApp .cd-mention-ag em { font-style: normal; color: #8a8884; font: 12px/1.4 Inter, system-ui, sans-serif; white-space: nowrap; }

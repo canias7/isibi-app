@@ -37,6 +37,7 @@ const USER_DATA = [
   ["local-envs.json", "saved local environments"],
   ["local-envs.json.damaged", "saved local environments"],
   ["scheduled-tasks.json", "scheduled tasks"],
+  ["scheduled-tasks.json.damaged", "scheduled tasks"],
   ["session-crons.json", "chats' timed prompts"],
   ["keep-awake.json", "Keep computer awake"],
   ["computer.json", "computer control settings"],
