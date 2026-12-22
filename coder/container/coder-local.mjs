@@ -36,10 +36,10 @@ import { setReadOnlyChat } from "./coder-readonly.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills, localClientDocUrl } from "./local-mcp.mjs";
-import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
+import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, syncedName, unpackedServers, withUnpackedSkills, othersDataFolders, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
-import { skillEventList, skillIssues, skillIssueText } from "./coder-skills.mjs";
+import { skillEventList, skillIssues, skillIssueText, SKILLS_MAX } from "./coder-skills.mjs";
 import { planStore } from "./coder-plan-file.mjs";
 import { spawn as nodeSpawn } from "node:child_process";
 import { withOwnerSkills } from "./coder-plugins.mjs";
@@ -64,6 +64,8 @@ export const LOCAL_ON = Object.freeze({ checker: true });
 // (And /mcp: the chat's MCP servers and connectors, and /mcp's Approve, Reject, Enable, Disable and Reconnect. 2026-12-02.)
 /** How long the Connectors page's ask of this computer's servers may take before it is answered with what is known (the app waits 60 s). */
 export const MCP_PAGE_MS = 25_000;
+/** An account plugin whose files could not be fetched is tried again before a message only after this long. */
+export const UNPACK_RETRY_MS = 60_000;
 /** The longest a message waits for this computer's MCP servers to connect before it starts (MCP_CONNECT_TIMEOUT_MS sets it). */
 export const MCP_TURN_MS = 5_000;
 /** How long a turn waits for a reload of the account's plugins, connectors and skills that the page asked for. 2026-12-14. */
@@ -920,13 +922,32 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // (`fresh` false, a turn's own read, 2026-12-14: the parts already fetched, read again from this computer only; the Worker
   // is asked once, then again only on a change or after a turn: loadAccount below.)
   let partsKept = null;
+  // (What each unpacked account plugin holds, for its skills, and what went wrong with one, for the Skills page: before, one whose
+  // files could not be fetched was left out without a word. One that just failed is not tried again before every message.)
+  let syncedRead = [], syncedTrouble = [];
+  const unpackFailed = new Map();
   const readSynced = async (fresh = true) => {
     if (!acctParts) return synced;
     try {
       const parts = fresh || !partsKept ? (partsKept = await acctParts.get()) : partsKept, opts = { home: realHome, sync: pluginSyncFor(realHome), localNames: localNames() };
       const pre = syncedParts(parts, opts);
-      if (pre.unpack.length) await ensurePluginFiles(pre.unpack, zipFetcher(via, fetchFn), { home: syncedHome(realHome), map: (x) => toSyncedPaths(x, realHome), keep: parts && parts.keepData }).catch(() => []);
-      synced = syncedParts(parts, { ...opts, readUnpacked: (root) => { try { return readPlugin(realHome, "synced", root).servers; } catch { return {}; } }, readMonitors: (root) => { try { const p = readPlugin(realHome, "synced", root); return { monitors: p.monitors, errors: p.monitorErrors }; } catch { return null; } } });
+      if (pre.unpack.length || (parts && parts.real)) {
+        const wait = (f) => !fresh && Date.now() - ((unpackFailed.get(f.key) || {}).at || 0) < UNPACK_RETRY_MS;
+        const others = othersDataFolders(realHome, String((parts && parts.account) || ""), pre.dataFolders);
+        const failed = await ensurePluginFiles(pre.unpack.filter((f) => !wait(f)), zipFetcher(via, fetchFn), { home: syncedHome(realHome), map: (x) => toSyncedPaths(x, realHome), keep: [...((parts && parts.keepData) || []), ...pre.dataFolders, ...others], clean: !!(parts && parts.real) && !pre.unpack.some(wait) }).catch(() => []);
+        for (const f of pre.unpack) if (!wait(f)) { const bad = failed.find((x) => x.id === f.id); if (bad) unpackFailed.set(f.key, { at: Date.now(), text: "Plugin " + syncedName(f.id) + ": its files could not be put on this computer (" + bad.error + "), so its scripts and connectors may not work. It is tried again." }); else unpackFailed.delete(f.key); }
+      }
+      const read = new Map();
+      for (const f of (parts && Array.isArray(parts.files) ? parts.files : [])) {
+        if (!f || typeof f.id !== "string") continue;
+        const root = toSyncedPaths(String(f.root || ""), realHome);
+        if (!existsSync(join(root, ".coder-unpacked"))) continue;
+        try { read.set(root, { id: f.id, parts: readPlugin(realHome, syncedName(f.id) + "@synced", root, { dataDir: toSyncedPaths(String(f.data || ""), realHome), options: f.options || null }) }); } catch { /* the Worker's copy */ }
+      }
+      synced = syncedParts(parts, { ...opts, readUnpacked: (root) => (read.has(root) ? unpackedServers(read.get(root).parts) : {}), readMonitors: (root) => { const p = read.has(root) ? read.get(root).parts : null; return p ? { monitors: p.monitors, errors: p.monitorErrors } : null; } });
+      syncedRead = synced.pluginFiles.map((f) => read.get(f.root)).filter(Boolean);
+      const keys = new Set(pre.unpack.map((f) => f.key));
+      syncedTrouble = [...[...unpackFailed].filter(([k]) => keys.has(k)).map(([, v]) => v.text), ...syncedRead.flatMap((r) => [...(r.parts.issues || []).map((t) => "Plugin " + r.parts.plugin + ": " + t), ...(r.parts.skillIssues || []).map(skillIssueText)])].filter(Boolean).slice(0, 30);
       // (Their language servers, for the keeper: local-plugins.mjs writeSyncedLspIndex. 2026-12-09.)
       writeSyncedLspIndex(realHome, synced.pluginFiles);
     } catch { /* as before */ }
@@ -940,7 +961,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // then put after this computer's own plugin skills: withLocalOwnerSkills. Live check: /explain-code was "Unknown command".)
   const acctSkills = via ? accountSkills(via, fetchFn) : null;
   let skillsKept = null;
-  const ownerSkillsNow = async (fresh = true) => withLocalOwnerSkills(plugins.ownerSkills, syncedSkills(acctSkills ? (fresh || !skillsKept ? (skillsKept = await acctSkills.get()) : skillsKept) : [], pluginSyncFor(realHome), localNames()));
+  const ownerSkillsNow = async (fresh = true) => withLocalOwnerSkills(plugins.ownerSkills, withUnpackedSkills(syncedSkills(acctSkills ? (fresh || !skillsKept ? (skillsKept = await acctSkills.get()) : skillsKept) : [], pluginSyncFor(realHome), localNames()), syncedRead, realHome));
   // THE ACCOUNT'S PLUGINS, CONNECTORS AND SKILLS, LOADED ONCE AND KEPT (2026-12-14; measured in the real app: the three Worker
   // fetches before every turn took 1.2 to 2.6 s). Claude Code loads them at the session's start and loads them again only on
   // a change (/reload-plugins once the plugin menu closes, its skill folders watched, an MCP server's list_changed). Here:
@@ -1109,6 +1130,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       if ((p === "/state" && /[?&]skills=1(?:&|$)/.test(String(path || "")))) {
         readPlugins();
         let list = [];
+        // (The account's plugins first, so their skills are read whole from their files: withUnpackedSkills. 2026-12-22.)
+        await withinMs(readSynced(), MCP_PAGE_MS / 2);
         const own = await ownerSkillsNow();
         // (And those of the trusted folders the project's own .coder/settings.local.json lists. 2026-12-22.)
         const listed = await listedSkillDirs({ root: real, files: S.repoSettingsFiles(real), projectTrusted: info.projectTrusted !== false, trusted: info.trustedDirs, roots: [real, ...extraDirs], realDirs: (l) => S.extraDirsOf(l, realHome), env: cmdEnv }).catch(() => ({ dirs: [], left: [] }));
@@ -1120,7 +1143,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         issues.push(...listed.left.map(listedLeftText));
         for (const f of Array.isArray(plugins.failed) ? plugins.failed : []) issues.push("Plugin " + f.plugin + " could not be loaded (" + f.why + "), so its skills are not available.");
         for (const f of Array.isArray(plugins.pluginIssues) ? plugins.pluginIssues : []) issues.push("Plugin " + f.plugin + ": " + f.text);
-        return { status: 200, body: { ok: true, skills: skillEventList(list, real, undefined, { home: realHome }).slice(0, 200), ...(issues.length ? { issues: issues.slice(0, 50) } : {}) } };
+        issues.push(...syncedTrouble);
+        return { status: 200, body: { ok: true, skills: skillEventList(list, real, undefined, { home: realHome }).slice(0, SKILLS_MAX), ...(issues.length ? { issues: issues.slice(0, 50) } : {}) } };
       }
       // (THE SANDBOX PANEL'S THREE ROUTES, 2026-12-05: sandboxCall. Also asked as /state?sandbox=1, =save and =test, which a
       // desktop app installed before that day passes on: its own list of allowed paths has no /sandbox.)

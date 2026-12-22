@@ -1,0 +1,73 @@
+// A MARKETPLACE'S NAME AND A DEPENDENCY'S VERSION RANGE (2026-12-22, out of local-plugin-install.mjs): the same rules for the
+// plugins of this computer and for the account's, which the Worker installs (src/coder-marketplace.mjs, src/coder-plugins.mjs).
+// No file system and no Node here, so the Worker can use it.
+const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
+export const MARKET_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+
+/** Reserved marketplace names (marketplace-reference.md "Reserved names"): official, community and directory names. */
+export const RESERVED_NAMES = Object.freeze(["claude-code-marketplace", "claude-code-plugins", "claude-plugins-official", "anthropic-marketplace", "anthropic-plugins", "agent-skills", "anthropic-agent-skills", "life-sciences", "knowledge-work-plugins", "claude-for-legal", "claude-for-financial-services", "financial-services-plugins", "first-party-plugins", "claude-tag-plugins", "claude-community", "claude-plugins-community", "healthcare", "anthropic-plugin-directory", "claude-plugin-directory"]);
+/** Names used for plugins that don't come from a marketplace. */
+export const INTERNAL_NAMES = Object.freeze({ inline: "--plugin-dir session plugins", builtin: "built-in plugins", "skills-dir": "plugins loaded from .coder/skills/", synced: "plugins synced from your account", "claude-plugin-test": "plugin tests" });
+const spelling = (n) => String(n).toLowerCase().replace(/\.+$/, "").replace(/[^a-z0-9_]/g, "-");
+/** A source an official name may come from: github or git under github.com/anthropics/. */
+export const officialSource = (src) => {
+  const s = obj(src);
+  if (s.source === "github") return /^anthropics\//i.test(String(s.repo || ""));
+  if (s.source === "git") return /^(https:\/\/github\.com\/|git@github\.com:)anthropics\//i.test(String(s.url || ""));
+  return false;
+};
+/**
+ * Whether a marketplace may have this name from this source: null, or the reason it can't (the reference wording). Run when
+ * one is added and again on every load, so a marketplace that now fails stops loading with its plugins.
+ */
+export function marketplaceNameError(name, src = null) {
+  const n = String(name || "");
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f‎‏‪-‮⁦-⁩]/.test(n)) return "Marketplace name cannot contain control or bidirectional-formatting characters";
+  if (/[^\x20-\x7e]/.test(n)) return "Marketplace name impersonates an official Anthropic/Claude marketplace";
+  if (!MARKET_NAME_RE.test(n) || n.includes("..")) return "Marketplace name \"" + n.slice(0, 80) + "\" is not valid: letters, digits, ., _ and -, starting with a letter or digit, and no ..";
+  const low = n.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(INTERNAL_NAMES, low)) return "Marketplace name \"" + low + "\" is reserved for " + INTERNAL_NAMES[low];
+  if (low.startsWith("claudeai-")) return "Cannot add marketplace \"" + n + "\": names starting with \"claudeai-\" are reserved for marketplaces hosted on claude.ai";
+  if (RESERVED_NAMES.includes(low)) return officialSource(src) ? null : "Marketplace is registered from an untrusted source: the name " + low + " is reserved for official marketplaces, which come only from github.com/anthropics/";
+  const sp = spelling(low);
+  const twin = RESERVED_NAMES.find((r) => spelling(r) === sp);
+  if (twin) return "\"" + n + "\" is another spelling of \"" + twin + "\", a reserved marketplace name";
+  // (Look-alikes: "official-claude-plugins", "claude-plugins-v2", "anthropic-official"...)
+  const words = sp.split(/[-_]+/);
+  const brand = words.some((w) => w === "claude" || w === "anthropic" || w === "anthropics");
+  const stems = RESERVED_NAMES.map((r) => spelling(r)).flatMap((r) => [r, r.replace(/-[^-]+$/, "")]).filter((r) => /claude|anthropic/.test(r));
+  if (brand && (words.includes("official") || stems.some((r) => sp.startsWith(r + "-") || sp.endsWith("-" + r)))) return "Marketplace name impersonates an official Anthropic/Claude marketplace";
+  return null;
+}
+
+// ── VERSION RANGES ──
+export const parseV = (v) => { const m = /^v?(\d+)(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?(?:-([\w.-]+))?/.exec(String(v || "").trim()); if (!m) return null; const n = (x) => (x === undefined || /[xX*]/.test(x) ? null : +x); return { M: +m[1], m: n(m[2]), p: n(m[3]), pre: m[4] || "" }; };
+const cmp = (a, b) => (a.M - b.M) || ((a.m || 0) - (b.m || 0)) || ((a.p || 0) - (b.p || 0)) || (a.pre && !b.pre ? -1 : !a.pre && b.pre ? 1 : a.pre < b.pre ? -1 : a.pre > b.pre ? 1 : 0);
+/** Whether `version` is in the semver `range` (^ ~ >= > <= < = x, spaces for AND, || for OR). A pre-release only when the range opts in. */
+export function satisfies(version, range) {
+  const v = parseV(version);
+  if (!v) return false;
+  const r = String(range || "").trim();
+  if (!r || r === "*") return !v.pre;
+  return r.split("||").some((alt) => {
+    const parts = alt.trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return !v.pre;
+    let preOk = false;
+    const ok = parts.every((part) => {
+      const m = /^(\^|~|>=|<=|>|<|=)?(.*)$/.exec(part), op = m[1] || "", w = parseV(m[2]);
+      if (!w) return false;
+      if (w.pre && w.M === v.M && (w.m || 0) === (v.m || 0) && (w.p || 0) === (v.p || 0)) preOk = true;
+      const lo = { M: w.M, m: w.m || 0, p: w.p || 0, pre: w.pre };
+      if (op === ">=") return cmp(v, lo) >= 0;
+      if (op === ">") return cmp(v, lo) > 0;
+      if (op === "<=") return cmp(v, lo) <= 0;
+      if (op === "<") return cmp(v, lo) < 0;
+      if (op === "^") { if (cmp(v, lo) < 0) return false; return w.M > 0 ? v.M === w.M : (w.m || 0) > 0 ? v.M === 0 && v.m === w.m : v.M === 0 && v.m === 0 && v.p === (w.p || 0); }
+      if (op === "~") { if (cmp(v, lo) < 0) return false; return v.M === w.M && (w.m === null || v.m === w.m); }
+      return v.M === w.M && (w.m === null || v.m === w.m) && (w.p === null || v.p === w.p) && (!w.pre || v.pre === w.pre);
+    });
+    return ok && (!v.pre || preOk);
+  });
+}
+export const validRange = (r) => typeof r === "string" && r.trim().split(/\|\||\s+/).filter(Boolean).every((p) => /^(\^|~|>=|<=|>|<|=)?v?\d+(\.(\d+|[xX*]))?(\.(\d+|[xX*]))?(-[\w.-]+)?$/.test(p) || p === "*");

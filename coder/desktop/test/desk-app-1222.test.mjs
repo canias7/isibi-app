@@ -96,5 +96,5 @@ test("DA11 signing out and in as somebody else, in the new layout: the app stays
   const o = run("account", true); assert.deepEqual(o.after, [{ window: true, voice: false, mics: 0 }, { window: true, voice: false, mics: 0 }]);
 });
 test("DA12 right-click in the real page: the box, a link, picked words; not on empty places, not over the page's own menus", T, () => {
-  const o = run("context", true); assert.deepEqual(o.box[0].map((x) => x.replace("-", "")), ["Cut", "Copy", "Paste", "Select all"]); assert.deepEqual([o.link, o.words, o.nothing, o.own], [[["Copy link"]], [["Copy"]], [], []]); assert.equal(o.copied, "https://example.com/x");
+  const o = run("context", true); assert.deepEqual(o.box[0].map((x) => x.replace("-", "")), ["Cut", "Copy", "Paste", "Select all"]); assert.deepEqual([o.link, o.words, o.nothing, o.own], [[process.platform === "darwin" ? ["Copy link", "Copy"] : ["Copy link"]], [["Copy"]], [], []]); /* (a Mac picks the word that is right-clicked) */ assert.equal(o.copied, "https://example.com/x");
 });
