@@ -230,11 +230,11 @@ test("SF10 a plan never opens what its sites could not: a blocked or denied one 
   x = await plan(["ok.test"], { auto: true }); assert.equal(x.cards.length, 0); assert.match(x.out, /approved \(Auto mode\)/);
 });
 
-test("SF11 a password box is refused at every way of typing, with no card first; a card's number typed as keys too", async () => {
+test("SF11 a password box in a browser that has no question for it (an older app) is refused at every way of typing, with no card first; a card's number typed as keys too", async () => {
   const local = { at: "http://localhost/", urls: ["http://localhost/"] };
   for (const el of [{ type: "password", tag: "input", name: "x" }, { password: true, tag: "input", name: "x" }]) for (const [n, a] of [["computer", { action: "type", text: "a" }], ["computer", { action: "type", ref: "e1", text: "a" }], ["computer", { action: "key", text: "a" }], ["computer", { action: "key", text: "Tab shift+h" }], ["computer", { action: "key", text: "Space" }], ["form_input", { ref: "e1", value: "a" }]]) {
     const hub = hubAt({ ...local, el }), x = await run(hub, n, a, { answers: [{ choice: "yes" }] });
-    assert.match(x.out, /never type passwords/, JSON.stringify(a)); assert.equal(x.cards.length, 0);
+    assert.match(x.out, /that is a password field, and this browser can't ask/, JSON.stringify(a)); assert.equal(x.cards.length, 0);
     assert.ok(!hub.seen.some((s) => ["type", "press"].includes(s.action) || ["typeHere", "formInput"].includes(s.op)));
   }
   assert.match((await run(hubAt({ ...local, el: { tag: "input", autocomplete: "cc-number", name: "n" } }), "computer", { action: "key", text: "4 1 1 1" })).out, /credit card/);

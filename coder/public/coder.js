@@ -10777,6 +10777,8 @@
     // (request_access, the reference app's built-in browser, 2026-12-09: Allow or Deny; Allow is remembered unless asked once.)
     if (e.tool === 'browser_access') return [[e.scope === 'once' ? 'yes' : e.keep ? 'forever' : 'always', 'Allow'], ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
+    // (A password, 2026-12-22: Yes or No, every time; no "always".)
+    if (e.tool === 'browser_password') return [['yes', 'Yes'], ['no', 'No']];
     // (A POSSIBLE SECRET IN A COMMIT OR A PUSH, owner-approved 2026-12-19: "It's fine, continue" runs this one command once;
     // "Remove it" tells Coder to take the secret out and try again. No "always": it asks every time.)
     if (e.tool === 'secret_scan') return [['yes', 'It\u2019s fine, continue'], ['no', 'Remove it']];
@@ -10960,6 +10962,9 @@
     if (e.tool === 'exit_worktree' && e.keepRemove) return { icon: PL_ICON.tool, verb: 'Keep or remove the worktree', obj: e.path || '', mono: true, detail: [e.branch ? 'Branch ' + e.branch : '', why].filter(Boolean), list: wtLostHTML(e) };
     // (The browser ask's three lines, mockup 44h: "Browser" and the site, grey "in Coder's own browser"; "Let Coder open <url>?".)
     if (e.tool === 'browser_site') return { icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: (e.onPage ? 'Let Coder use ' : 'Let Coder open ') + (e.url || ('https://' + (e.site || '') + '/')) + '?', detail: e.ownNet && why ? [why] : [] };
+    // (A PASSWORD CODER WOULD TYPE, 2026-12-22: the site whose box it is; the page's own when that is another; a warning where
+    // what is typed can be read on the way. Never the password.)
+    if (e.tool === 'browser_password') return { icon: SECRET_IC, verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'password', ask: 'Type a password on ' + (e.site || 'this site') + '?', detail: [e.inside ? 'The password box is part of ' + e.site + ', inside a page of ' + e.inside : '', e.insecure ? 'Not a secure page (no https): others on the network could read the password' : ''].filter(Boolean) };
     if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [...(e.ownNet && e.site ? [e.site + ' is on your own network, like a router, a printer or a camera'] : []), e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
     // (A FILE FROM THIS COMPUTER TO A CONNECTOR, 2026-12-19: the connector and the file, grey "from your computer"; then the
     // question, "Send `report.pdf` to Linear?".)
@@ -11022,7 +11027,7 @@
       (commits.length ? '<div class="cd-wt-lost"><b>Commits not on another branch</b><ul>' + commits.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreCommits) + '</ul></div>' : '');
   }
   // The pills' short words; the whole of the reference app's option is each one's title.
-  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'exit_worktree', 'computer_app', 'connector_file'];
+  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'browser_password', 'exit_worktree', 'computer_app', 'connector_file'];
   const PL_WORDS = { yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
@@ -11039,6 +11044,7 @@
     if (c === 'no' && e.tool === 'connector_file') return '<span class="cd-perm-no cd-perm-rej">Not sent</span>' + said;
     if (c === 'yes' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed once</span> · ' + esc(e.app || '') + ' for this message';
     if (c === 'always' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed for this chat</span> · ' + esc(e.app || '');
+    if (e.tool === 'browser_password' && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-ok">Yes</span> \u00b7 this one time' + said : '<span class="cd-perm-no cd-perm-rej">Not typed</span>' + said;
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
     if (c === 'always' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Allowed for this chat</span>';
     if (c === 'forever' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Always allowed</span> · saved as <code>Browser(domain:' + esc(e.site || '') + ')</code> on the Permission rules page';

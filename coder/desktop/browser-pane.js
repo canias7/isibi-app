@@ -328,7 +328,7 @@ const FORM_JS = (ref, value) => elJs(ref, `const v = ${JSON.stringify(value === 
   const bool = (x) => typeof x === 'boolean' ? x : typeof x === 'number' ? x !== 0 : /^(true|on|yes|1|checked|ticked)$/i.test(String(x).trim()) ? true : /^(false|off|no|0|unchecked|unticked)$/i.test(String(x).trim()) ? false : null;
   if (el.matches(':disabled')) return { error: 'that field is disabled' };
   if (el.readOnly === true && /^(?:input|textarea)$/.test(t) || el.getAttribute('aria-readonly') === 'true') return { error: 'that field is read-only: the page does not let it be changed' };
-  if (t === 'input' && ty === 'password') return { error: 'that is a password field: you never type passwords. Ask the owner to type it in the Browser pane.' };
+  if (t === 'input' && el.matches(${JSON.stringify(makeSecrets.PASSWORD_BOX)})) return { error: ${JSON.stringify(PASSWORD_TOLD)} };
   if (t === 'input' && ty === 'file') return { error: 'that is a file field: use file_upload (or upload_image) for it' };
   if (t === 'input' && (ty === 'checkbox' || ty === 'radio')) {
     const want = bool(v);
@@ -412,7 +412,9 @@ const DOWNLOAD_HOLD_MS = 10 * 60000, DOWNLOAD_WAIT_MS = 30000, DOWNLOADS_MAX = 1
 const FROZEN = "the page in this tab is not answering: a script in it is busy or never ends. Wait and try again, use another tab, or navigate this tab to a page (that ends the stuck one).";
 const within = (p, ms, over) => { let t; return Promise.race([Promise.resolve(p), new Promise((ok, no) => { t = setTimeout(() => { if (over instanceof Error) no(over); else ok(over); }, ms); })]).finally(() => clearTimeout(t)); };
 const oneLine = (x, n) => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
-const PASSWORD_TOLD = "that is a password field: you never type passwords. Ask the owner to type it in the Browser pane.";
+// (An agent from before the question below never gives a yes with its typing: it is told to leave the box to the person.)
+const PASSWORD_TOLD = "that would go into a password field, and the owner has not said yes to that for this field, so nothing was typed. Click the password field, then type in a step of its own: the owner is asked then. Or ask the owner to type it in the Browser pane.";
+const PASSWORD_MOVED = { gone: "the page or its password field changed after the owner was asked, so nothing was typed. Look at the page again; typing there asks the owner again.", moved: "another field has the focus now, not the password field the owner was asked about, so nothing was typed. Click the password field and try again; the owner is asked again." };
 /** Keys that put nothing in a box: moving on, sending, giving up. Any other key, a shortcut such as ctrl+v too, changes what it holds. */
 const PLAIN_KEYS = /^(?:Enter|Tab|Escape|Arrow(?:Up|Down|Left|Right)|PageUp|PageDown|Home|End|F(?:[1-9]|1[0-2]))$/;
 const typesText = (combo) => !PLAIN_KEYS.test(comboOf(combo).key);
@@ -1214,6 +1216,40 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   };
   /** Refused when the keys would go into a password box, wherever it is, as form_input refuses one (2026-12-22, BR12). */
   async function noPassword(v) { if (await SEC.passwordFocused(v)) throw new Error(PASSWORD_TOLD); }
+  // A PASSWORD TYPED AFTER THE PERSON'S YES (2026-12-22, O-BR2). `passwordBox`: whether a step's keys would go into a password box,
+  // and which site's: the frame's own, never just the tab's. With `ask`, that box is kept for one yes, under a word only the agent's
+  // runner gets. `passwordType`: types there, if it is still that box on that page; the look and the typing are one step in its frame.
+  async function passwordBox(v, a) {
+    const ref = String(a.ref || "");
+    let rec = null;
+    if (ref) rec = await frameOfRef(v, ref);
+    else { const at = await reach(v, () => focusJs("return { here: true };")); if (at.unknown) return { password: await SEC.passwordFocused(v), unknown: true }; rec = at.rec; }
+    const far = rec && SEC.farFrames(v.wc).some((f) => f.frameTreeNodeId === rec.frame.frameTreeNodeId) ? rec.frame : null;
+    const key = a.ask === true ? require("crypto").randomUUID() : "";
+    const r = await SEC.boxAt(v, { ref, key, far });
+    if (ref && (!r || r.none)) throw new Error("there is no element " + ref + " on the page now: read_page again");
+    if (!r || r.none || r.password !== true) return { password: false };
+    const site = siteOfFrame(rec ? rec.frame : v.wc.mainFrame), tab = hostOf(v.wc.getURL()) ? new URL(v.wc.getURL()).origin + "/" : "";
+    if (key) v.asked = { key, far, site, page: v.wc.getURL() };
+    return { password: true, ...(r.other ? { other: true } : {}), site, tab, ...(key ? { key } : {}) };
+  }
+  /** Whether a yes still stands: the same page, and the same site in the box's frame. */
+  function stands(v, key) {
+    const k = v.asked;
+    if (!k || !key || k.key !== key || v.wc.getURL() !== k.page) return null;
+    try { if (k.far && siteOfFrame(k.far) !== k.site) return null; } catch { return null; }
+    return k;
+  }
+  async function passwordType(v, { key, text = "", how = "type" }) {
+    const k = stands(v, key);
+    if (!k) { v.asked = null; throw new Error(PASSWORD_MOVED.gone); }
+    if (how === "type" || how === "form") v.asked = null;
+    // (Typed where the focus is: the page itself has to agree it is in that frame still.)
+    if (how === "here" || how === "look") { const at = await reach(v, () => focusJs("return { here: true };")).catch(() => null); if (!at || at.unknown || (k.far && (!at.rec || at.rec.frame.frameTreeNodeId !== k.far.frameTreeNodeId))) throw new Error(PASSWORD_MOVED.moved); }
+    const r = await SEC.fillBox(v, { key, text, how, far: k.far }).catch(() => null);
+    if (r && r.no) throw new Error("that field is " + r.no + ": the page does not let it be changed");
+    if (!r || r.ok !== true) throw new Error(PASSWORD_MOVED[r && r.moved ? "moved" : "gone"]);
+  }
   const moveTo = async (wc, x, y) => { if (canCdp(wc)) await sent(cdp(wc, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 })); else wc.sendInputEvent({ type: "mouseMove", x, y }); await wait(150); };
   const press = async (wc, combo) => {
     const { mods, key } = comboOf(combo), k = keyOfName(key, mods.includes("Shift"));
@@ -1325,7 +1361,14 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         return look(v, "Typed into " + ref);
       }
       // (`quiet`: one of several presses in a row, the page looked at after the last one only.)
-      if (kind === "press") { if (typesText(a.key)) await noPassword(v); await press(wc, String(a.key || "")); if (a.quiet === true) return { text: "" }; await wait(150); return look(v, "Pressed " + a.key); }
+      if (kind === "press") {
+        // (Into a password box the person said yes to: a letter goes in with the look at the box; a paste right after it.)
+        if (a.password && typesText(a.key)) {
+          const c = comboOf(a.key), k = keyOfName(c.key, c.mods.includes("Shift")), text = k && !c.mods.some((m) => m !== "Shift") ? k.text : "";
+          await passwordType(v, { key: String(a.password), text: text || "", how: text ? "here" : "look" });
+          if (text) { if (a.quiet === true) return { text: "" }; await wait(150); return look(v, "Pressed a key in the password field"); }
+        } else if (typesText(a.key)) await noPassword(v); await press(wc, String(a.key || "")); if (a.quiet === true) return { text: "" }; await wait(150); return look(v, "Pressed " + a.key);
+      }
       if (kind === "select") {
         const r = await inRef(v, ref, "const want = " + JSON.stringify(String(a.option || "")) + "; const o = [...(el.options || [])].find((x) => x.label === want || x.value === want); if (!o) return { none: true }; el.value = o.value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return { ok: true };");
         if (!r || r.missing || r.none) throw new Error("there is no option " + JSON.stringify(String(a.option || "")) + " in " + ref);
@@ -1375,6 +1418,14 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         return { hidden: out.map(redactCardText) };
       }
       if (op === "elInfo") return elInfo(v, a);
+      if (op === "passwordBox") return passwordBox(v, a);
+      if (op === "passwordType") {
+        await settle(wc);
+        const how = ["type", "form", "here"].includes(a.how) ? a.how : "type";
+        await passwordType(v, { key: String(a.key || ""), text: String(a.text ?? ""), how });
+        await wait(100);
+        return look(v, how === "here" ? "Typed into the password field" : (how === "form" ? "Set " : "Typed into ") + String(a.ref || "the password field"));
+      }
       if (op === "mouse") {
         const mods = modsOf(a.modifiers), p = a.ref ? await point(v, a.ref) : spot(v, a.coordinate);
         spot(v, [p.x, p.y]);

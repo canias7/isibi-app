@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: Coder asks before typing a password
+
+- Coder's browser used to refuse password boxes. Now it asks "Type a password on shop.example.com?", Yes or No, every time, in every mode, Bypass too.
+- The card names the real site of the box and warns when the page isn't secure. A Yes is for that one box: if the page changes first, nothing is typed.
+- The password is never on the card, in the steps, in Activity or saved. A scheduled task with nobody there doesn't type one.
+- Codes sent to your phone and card numbers are still yours to type.
+- Pictures: `docs/screens/browser-1222-password-card.png`, `browser-1222-password-card-frame.png`. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: Coder asks before opening your router or printer
 
 - In Auto, Coder's browser now asks before it opens an address on your own network (a router, a printer, a camera). The card says why.

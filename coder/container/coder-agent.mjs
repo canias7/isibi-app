@@ -89,6 +89,7 @@ import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./c
 import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, scheduledSlash, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillMissText, mentionedSkillsNote, skillIssues, skillIssueText, skillFilesSig, changedSkillFile, withSkillImports, skillInContext, alreadyLoaded, alreadyRunning, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool, TABS_MAX as CHROME_TABS_MAX, PANE_TABS_MAX } from "./coder-chrome.mjs";
+import { typedHold } from "./coder-passwords.mjs";
 import { checkAction as checkAction0, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 // THE CHECKER'S VERDICT FOR THE ACTIVITY LOG (coder-activity.mjs, 2026-12-19; Claude Code's tool_decision classifier_verdict):
 // each check of a call tells deps.activity its call's id and verdict. The log never costs the check.
@@ -3794,6 +3795,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   const canAsk = () => !github && typeof deps.ask === "function";
   // (The round's tool calls, for a card's PermissionRequest hooks: the call's input.)
   let calls0 = [];
+  const typedKept = typedHold(() => (github ? null : deps.chrome));
   /**
    * A PERMISSIONREQUEST HOOK'S updatedPermissions (Bash docs pass 8; Claude Code's "permission update entries"): addRules,
    * replaceRules and removeRules on the job's rules (an allow rule whose destination is a settings file kept as the owner's
@@ -4129,7 +4131,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     let hookInput = null;
     const hooksRun = hooked && !noSurface ? cardHooks(card, HOOK_DENIED_CARD).then((h) => {
       if (!hookYesIgnored(card, h)) return h;
-      if (h.answer.updatedInput) { hookInput = h.answer.updatedInput; emit({ type: "note", text: "A PermissionRequest hook changed this call's input. If you allow it, it runs with the changed input.", hook: "PermissionRequest" }); }
+      if (h.answer.updatedInput && card.tool !== "browser_password") { hookInput = h.answer.updatedInput; emit({ type: "note", text: "A PermissionRequest hook changed this call's input. If you allow it, it runs with the changed input.", hook: "PermissionRequest" }); }
       return null;
     }) : null;
     // (A card with its own time limit, Auto's question for a dangerous removal, waits until then: card.blockAt. Any other
@@ -7604,6 +7606,8 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     // (A helper in a worktree: its file tools' full paths into the chat's checkout are its worktree's, inFolder's mapArgs.)
     if (typeof deps.mapArgs === "function") for (const c of calls) c.args = deps.mapArgs(c.name, c.args);
     calls0 = calls;
+    // (What a browser call would type is held back until its box is looked at: a password is shown and kept nowhere. coder-passwords.mjs)
+    typedKept.hold(calls, msg);
     // (And, in Coder's chats, what that request really used, as Claude Code keeps each answer's usage: what it read and the
     // answer it wrote, its reasoning left out, as Grok is not sent that again. Auto-compact counts from it: autoCompact.)
     const used = !offered && !back && answer && answer.usage && Number(answer.usage.in) > 0 ? Number(answer.usage.in) + Math.max(0, (Number(answer.usage.out) || 0) - (Number(answer.usage.reasoning) || 0)) : 0;
@@ -8363,6 +8367,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       // (/security-scan: a tool it does not offer, or one past the scan's caps, is refused before anything runs. coder-secscan.mjs.)
       if (scanGate) { const no = scanGate.check(c.name, c.args); if (no) { reply(no); continue; } }
       { const no = hiddenMarkRefusal(c.name, c.args); if (no) { reply(no); continue; } }
+      await typedKept.settle(c);
       // A TOOL THIS AGENT WAS NOT OFFERED (Gloopy, 2026-11-09) is not run, even when its name is one of Coder's.
       if (!offered && (c.name === "browser" || c.name === "sign_in" || c.name === "pay" || c.name === "handoff" || c.name === "schedule" || c.name === "webhook" || c.name === "helpers" || c.name === "page" || c.name === "files" || c.name === "todo")) { reply("error: no such tool: " + c.name + (c.name === "browser" ? " (use Chrome or Playwright through bash)" : "")); continue; }
       // (A FORK'S EXIT_PLAN_MODE, 2026-12-22, PM6: its own refusal before the list of its tools, which said only "no such tool".)
@@ -11839,6 +11844,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
           askedByRule = true;
         }
         const o = await chromeTool(c.name, { args: c.args || {}, asked: askedByRule, stepCheck: browserStepCheck(c),
+          typedText: typedKept.text(c), typedStep: (n, sName, sInput) => typedKept.step(c, n, sName, sInput), typedWas: (is, n) => typedKept.was(c, n, is), unattended: turnScheduled || skipAsks === true || github,
           // (A file on a page asks in Manual, Accept edits and Plan's place: not when the person's own rule or Always allow lets it, or a hook's allow. BR34.)
           uploadFree: (n) => pickedFor(picked.allow, n) || !!wholeRule(ownRules, "allow", ccTool(n)) || !!plainToolRule(ownRules, "allow", ccTool(n)) || (n === c.name && !!c.hook && c.hook.decision === "allow"), id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, answerOutcome, review: browserReview,
           readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }),
@@ -11847,6 +11853,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
           // the owner's Browser(domain:…) deny and ask rules still apply.)
           allowAll: pickedFor(picked.allow, "navigate"), bypass: modeNow() === "bypassPermissions",
           pic: (shot, type = "jpeg") => roundPics.push({ path: "the browser", urls: ["data:image/" + (type === "png" ? "png" : "jpeg") + ";base64," + shot] }) });
+        typedKept.done(c);
         if (browserStop) return stopNoVerdict(i);
         if (o === "stop") return stopNow(reply);
         if (o === "no") return noEnd(i, "stopped: the owner said no");

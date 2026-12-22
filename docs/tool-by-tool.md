@@ -4183,7 +4183,7 @@ BR28 became the owner's call O-BR3.
 **The owner's call:**
 - **O-BR1** In Auto, addresses inside a home or office network open with no card; in Bypass, financial sites do too. Claude Code
   "might ask" there. Ask, or leave it?
-- **O-BR2** Password boxes: refuse always, as the tool says, or ask on a card, as Claude Code does for sensitive data?
+- **O-BR2** Password boxes: refuse always, as the tool says, or ask on a card, as Claude Code does for sensitive data? Decided and built: below.
 - **O-BR3** Should helpers have the browser?
 - **O-BR4** Add Claude Code's missing browser tools: closing a tab, and stopping, listing and reading the logs of dev servers?
 - **O-BR5** `find` is a plain word search (no extra AI call); Claude Code's takes plain language. Keep it?
@@ -4238,6 +4238,16 @@ page's errors, started a dev server, and told the person about a page that gave 
   that can't be read counts as on; a project's file can't change it). Bypass and financial sites are as they were. Left: the page a redirect leads to has
   been requested by the time Coder is held back, as for every site not allowed. `coder/test/browser-network-1222.test.mjs` NW1 to NW9, `browser-dry`
   scenario `auto-network`. Pictures: `docs/screens/browser-1222-network-switch-light.png`, `browser-1222-network-card.png`.
+- **O-BR2: a password box asks, each time.** "Type a password on <site>?", Yes or No, in every mode, Bypass too; no "always". The site is the box's own
+  frame's; the card names the page around it when that is another, and warns without https (localhost excepted). Covered: `form_input`, `computer` type and
+  key, a paste, `browser_batch`. A script still may not fill or read one, and one-time-code and card boxes are refused as before. A Yes holds for that one
+  box on that one page: the page moving, the box changing or the focus going elsewhere while the card is up types nothing. A hook, a page or a connector can't
+  say Yes (a hook may say No); a Never rule wins before any card; nobody to answer is a refusal. The text is taken out of the call as it arrives, so the
+  chat, its steps, Activity, hooks, the safety check and what is saved hold "[password hidden]". Left: letters pressed in the same call as the Tab that enters the
+  box are refused, and a script file (code mode) can't type one. Claude Code: its Chrome page says it "pauses and asks you to handle it manually" at a login
+  page; no such card is described. `coder/test/browser-password-1222.test.mjs` PW1 to PW9, `browser-dry` scenarios `password-yes` (Auto, Bypass, Manual),
+  `password-moved`, `password-deny`, `password-alone`, `attack-password`. Pictures: `docs/screens/browser-1222-password-card.png`,
+  `browser-1222-password-card-frame.png`.
 
 ---
 

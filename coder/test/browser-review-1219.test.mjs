@@ -21,7 +21,7 @@ const paneAt = (url) => {
     running: async () => true,
     describe: async () => ({ url, title: "" }),
     stage: async () => ({ staged: "u000000000001" }),
-    cc: async (op, a, lane) => { if (op === "elInfo") return null; acts.push({ op, ...a, lane }); return { text: "Did: y\nPage: y" }; },
+    cc: async (op, a, lane) => { if (op === "elInfo" || op === "passwordBox") return null; acts.push({ op, ...a, lane }); return { text: "Did: y\nPage: y" }; },
   };
 };
 

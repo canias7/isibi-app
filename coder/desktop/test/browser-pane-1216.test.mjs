@@ -74,7 +74,7 @@ test("BP3 no picture is said plainly, never a blank screenshot; a page that chan
   assert.doesNotMatch(r.text, /No screenshot/);
   const src = readFileSync(new URL("../browser-pane.js", import.meta.url), "utf8");
   // (Since 2026-12-17 each tab tells the page its chat's tabs, the selected one's address first: browser-tabs-1217.)
-  assert.match(src, /wc\.on\("did-navigate-in-page", \(_e, _url, main\) => \{ if \(main !== false && live\(\)\) tell\(s\); \}\);/);
+  assert.match(src, /wc\.on\("did-navigate-in-page", \(\) => \{ if \(live\(\)\) tell\(s\); \}\);/);
   assert.doesNotMatch(src, /\.view\.setVisible\(false\)/, "never hidden: a hidden view stops painting");
 });
 

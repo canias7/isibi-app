@@ -449,7 +449,7 @@ export async function chromeTool(name, ctx) {
 
 class OwnerAnswer extends Error {}
 /** The owner's answer to a site's or a plan's card → "chat" | "once" (or throws: no, stop). */
-async function askSite(ctx, card) {
+async function askSite(ctx, card, { yesOnly = false } = {}) {
   const can = typeof ctx.askOwner === "function" && (typeof ctx.canAsk !== "function" || ctx.canAsk());
   const a = can ? await ctx.askOwner(card) : null;
   if (!a) throw new Error(card.told);
@@ -457,6 +457,8 @@ async function askSite(ctx, card) {
   if (o === "stop") throw Object.assign(new OwnerAnswer("stopped"), { ownerStop: true });
   if (o === "said") throw new Error("The owner said no: " + String(a.comment || ""));
   if (o === "no" || o === "time") throw Object.assign(new OwnerAnswer("The owner said no: " + card.told), { ownerNo: true });
+  // (A question only a plain Yes answers: a password's.)
+  if (yesOnly && a.choice !== "yes") throw new Error(card.told);
   return a.choice === "forever" ? "forever" : a.choice === "always" ? "chat" : "once";
 }
 
@@ -608,9 +610,66 @@ async function uploadGate(name, files, lane, { hub, ctx, el = null }) {
   return host;
 }
 const sizeWords = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + (n === 1 ? " byte" : " bytes"));
-/** Refused at every way of typing, before any card, as form_input refuses it (2026-12-22, BR12; the app refuses it again itself). */
-const PASSWORD_TOLD = "that is a password field: you never type passwords. Ask the owner to type it in the Browser pane.";
+/** Refused where the person can't be asked about it: a browser with no such question (an older desktop app), and what is no typing. */
+const PASSWORD_TOLD = "that is a password field, and this browser can't ask the owner about typing in one. Ask the owner to type it in the Browser pane.";
 const noPasswordBox = (el) => { if (el && (el.password === true || el.type === "password")) throw new Error(PASSWORD_TOLD); };
+/** What a password shows as wherever its call is shown or kept: coder-passwords.mjs. */
+export const PASSWORD_MARK = "[password hidden]";
+const MARK_TOLD = "error: that is only what a password shows as in this chat, not the password itself, so nothing was typed. Ask the owner for it again, or to type it in the Browser pane.";
+/** A key that changes what a box holds: a letter, Backspace, a paste. Not Tab, Enter, an arrow. */
+const PLAIN_KEYS = /^(?:Enter|Return|Tab|Escape|Esc|(?:Arrow)?(?:Up|Down|Left|Right)|Page_?(?:Up|Down)|Home|End|F(?:[1-9]|1[0-2]))$/i;
+const changesText = (keys) => keys.some((k) => { const plus = k === "+" || k.endsWith("++"); return !PLAIN_KEYS.test(plus ? "+" : k.split("+").filter(Boolean).pop() || ""); });
+/** The texts a call would type into a page → [{ o, k, step }]: `o[k]` is each one, `step` its place in a browser_batch (0: its own call). */
+const typesText = (keys) => { try { return !!typedBy(keysOf(keys)); } catch { return true; } }; // (a word that is no key: it may be the password itself)
+export function typedTexts(name, args, step = 0) {
+  const a = args && typeof args === "object" && !Array.isArray(args) ? args : {}, some = (v) => (typeof v === "string" && v !== "") || typeof v === "number";
+  if (name === "computer") return some(a.text) && (a.action === "type" || (a.action === "key" && typesText(a.text))) ? [{ o: a, k: "text", step }] : [];
+  if (name === "form_input") return some(a.value) ? [{ o: a, k: "value", step }] : [];
+  if (name === "browser_batch" && !step) return (Array.isArray(a.actions) ? a.actions : []).flatMap((s, i) => typedTexts(stepName(s) === "browser_batch" ? "" : stepName(s), stepInput(s), i + 1));
+  return [];
+}
+/** Whether a call would type into a password box as the page is now: true, false, or null when the browser didn't say. */
+export async function typesPassword(name, args, hub) {
+  const ref = String((args && args.ref) || "");
+  if (!hub || typeof hub.cc !== "function" || (name === "form_input" && !ref)) return false;
+  const lane = laneFor(args, await liveTabs(hub));
+  if (lane < 0) return false;
+  const at = ref && !(name === "computer" && args.action === "key") ? { ref } : {};
+  try { if (!(await hub.running())) return false; const r = await hub.cc("passwordBox", at, lane); return r && typeof r.password === "boolean" ? r.password : null; }
+  catch (e) { if (!NO_STEP.test(String((e && e.message) || e))) return null; }
+  try { const el = await hub.cc("elInfo", at, lane); return !!(el && (el.password === true || el.type === "password")); } catch { return null; }
+}
+const NO_STEP = /^(?:no such step|that is not (?:a browser step|available in ))/i;
+/**
+ * TYPING INTO A PASSWORD BOX ASKS, EACH TIME AND IN EVERY MODE (2026-12-22, the owner's decision O-BR2; until then it was refused):
+ * "Type a password on <site>?", Yes or No. The site is the one whose frame holds the box. Yes is for that one box as it is, on that
+ * page: the pane gives its word for it (`key`) to this question alone, and types nowhere else. Nobody but the person can say yes: no
+ * hook, no mode, no rule, no "always". With no one to ask it is refused. → the pane's word, or null when it is no password box.
+ */
+async function passwordGate(name, { ref = "" }, el, lane, { hub, st, ctx }) {
+  let box = null;
+  try { box = typeof hub.cc === "function" ? await hub.cc("passwordBox", { ...(ref ? { ref } : {}), ask: true }, lane) : null; }
+  catch (e) { if (!NO_STEP.test(String((e && e.message) || e))) throw e; }
+  if (!box || box.password !== true) { noPasswordBox(el); if (typeof ctx.typedWas === "function") ctx.typedWas(false); return null; }
+  if (typeof ctx.typedWas === "function") ctx.typedWas(true);
+  if (box.other) throw new Error("that is a field for a one-time code or a card, which you never type. Ask the owner to type it in the Browser pane.");
+  const site = siteOfUrl(box.site), tab = siteOfUrl(box.tab);
+  if (!site || !box.key) throw new Error("which site that password field belongs to can't be told, so nothing was typed. Ask the owner to type it in the Browser pane.");
+  // (Its text has to have been kept out of the chat from the start: not one a script gave, or a box that turned into one just now.)
+  if (name !== "computer key" && typeof ctx.typedText !== "string") throw new Error("that turned out to be a password field, so nothing was typed. Look at the page, then type it with a call of its own (not from code): the owner is asked.");
+  // (A site the person blocked is no question at all, now or by the time they answer.)
+  const shut = () => { const s = siteState(box.site, { st, ctx, lane, onPage: true }); if (s.deny || s.blocked) throw new Error("the owner's rules block " + site + ", so nothing was typed."); };
+  shut();
+  const named = (u, h) => { try { const p = new URL(u).port; return p ? h + ":" + p : h; } catch { return h; } };
+  const safe = (u, h) => /^https:/i.test(String(u)) || isLocalHost(h), at = named(box.site, site);
+  const told = "The owner did not allow typing a password on " + at + ": nothing was typed. Ask them to type it in the Browser pane.";
+  if (ctx.unattended === true) throw new Error("typing a password asks the owner each time, and no one is here to answer. " + told);
+  const card = { tool: "browser_password", hookTool: ctx.typedIn || name.split(" ")[0], id: ctx.id, site: at, ...(ctx.typedArgs ? { hookArgs: ctx.typedArgs } : {}), what: "Type a password on " + at + "?",
+    why: "Coder asks every time before it types a password.", ...(tab && tab !== site ? { inside: named(box.tab, tab) } : {}), ...(safe(box.site, site) && (!tab || safe(box.tab, tab)) ? {} : { insecure: true }), told, hooksMayAllow: false };
+  await askSite(ctx, card, { yesOnly: true });
+  shut();
+  return box.key;
+}
 /** What a key text would type ("Tab a shift+b" → "aB"); a shortcut, a named key: nothing. */
 const typedBy = (keys) => keys.map((k) => { const plus = k === "+" || k.endsWith("++"), p = (plus ? k.slice(0, -1) : k).split("+").filter(Boolean), c = plus ? "+" : p.pop() || ""; return c === "Space" ? " " : [...c].length === 1 && p.every((m) => m === "Shift") ? (p.length ? c.toUpperCase() : c) : ""; }).join("");
 
@@ -939,7 +998,18 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
   const cc = (op, a = {}) => { if (typeof hub.cc !== "function") throw new Error("that is not available in this browser"); return hub.cc(op, a, lane); };
   const seen = (at = {}) => elAt(at, lane, { hub, st, ctx });
   if (ON_PAGE_TOOLS.includes(name)) await pageGate(lane, { hub, st, ctx });
-  if (typeof ctx.review === "function" && reviewedStep(name, args)) await reviewGate(name, args, lane, { hub, st, ctx });
+  // (A password's step is the person's own to allow, on its card: passwordGate. One whose box couldn't be told is judged once it is.)
+  const heldText = typeof ctx.typedText === "string", review = (a) => (typeof ctx.review === "function" && reviewedStep(name, a) ? reviewGate(name, a, lane, { hub, st, ctx }) : null);
+  if (!heldText) await review(args);
+  if ((heldText ? ctx.typedText : args.text ?? args.value) === PASSWORD_MARK) throw new Error(MARK_TOLD);
+  /** Typing's own gates → the pane's word for a password box after the person's Yes, or null after the other checks. */
+  const typing = async (kind, ref, el, text) => {
+    const key = await passwordGate(kind, { ref }, el, lane, { hub, st, ctx });
+    if (key) return key;
+    if (heldText) await review(kind === "form_input" ? { ...args, value: text } : { ...args, text });
+    if (text) await riskGate(stepRisk({ kind: "type", el, text }), { ctx });
+    return null;
+  };
   if (name === "tabs_context_mcp" && live) {
     let L = live;
     if (!L.tabs.length) {
@@ -1104,32 +1174,38 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     if (a === "left_click_drag" && args.start_coordinate !== undefined) pointOf(args.start_coordinate, "start_coordinate");
     if (a === "hover" && !ref && !coord) throw new Error("give ref or coordinate: what to hover over");
     if (a === "scroll" && !args.scroll_direction) throw new Error("give scroll_direction: up, down, left or right");
-    let r;
+    let r, password = null;
+    const text = heldText ? ctx.typedText : String(args.text ?? "");
+    // (No key by that name, with a password box there: its own words are not repeated.)
+    const keysHere = (t) => { try { return keysOf(t); } catch (e) { if (heldText && args.text === PASSWORD_MARK) throw new Error("that is not a key's name. To type words use type. Nothing was pressed."); throw e; } };
     if (["left_click", "double_click", "triple_click"].includes(a)) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await seen({ ref, coordinate: coord }) }), { ctx })) === "download";
     if (a === "right_click" || a === "hover") await seen({ ref, coordinate: coord });
-    if (a === "left_click_drag") for (const p of [args.start_coordinate, coord]) if (Array.isArray(p)) await seen({ coordinate: p });
-    if (a === "type") { const el = await seen({ ref }); noPasswordBox(el); await riskGate(stepRisk({ kind: "type", el, text: String(args.text ?? "") }), { ctx }); }
-    // (Keys that type are typing, whichever way: a password box and a card field are refused, another sensitive one asks. BR12.)
-    if (a === "key") { const typed = typedBy(keysOf(args.text || "")), el = await seen(); if (typed) { noPasswordBox(el); await riskGate(stepRisk({ kind: "type", el, text: typed }), { ctx }); } }
-    if (a === "key" && /(?:^|\s|\+)(?:enter|return)(?:\s|$)/i.test(String(args.text || ""))) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await seen() }), { ctx })) === "download";
+    // (Text dragged into a password box is no way round its question.)
+    if (a === "left_click_drag") for (const p of [args.start_coordinate, coord]) if (Array.isArray(p)) { const el = await seen({ coordinate: p }); if (p === coord) noPasswordBox(el); }
+    if (a === "type") password = await typing("computer", ref, await seen({ ref }), text);
+    // (Keys that type are typing, whichever way: a password box asks, a card field is refused, another sensitive one asks. BR12.)
+    if (a === "key") { const keys = keysHere(text), el = await seen(); if (changesText(keys)) password = await typing(typedBy(keys) ? "computer" : "computer key", "", el, typedBy(keys)); }
+    if (a === "key" && /(?:^|\s|\+)(?:enter|return)(?:\s|$)/i.test(text)) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await seen() }), { ctx })) === "download";
     if (a === "left_click" && ref && !mods && !coord) r = await hub.act({ action: "click", ref }, lane);
     else if (["left_click", "right_click", "double_click", "triple_click"].includes(a)) {
       if (!ref && !coord) throw new Error("give ref or coordinate: what to click");
       r = await cc("mouse", { button: a === "right_click" ? "right" : "left", clicks: a === "double_click" ? 2 : a === "triple_click" ? 3 : 1, modifiers: mods, ...(ref ? { ref } : { coordinate: coord }) });
     } else if (a === "hover") r = ref ? await hub.act({ action: "hover", ref }, lane) : await cc("move", { coordinate: coord });
-    else if (a === "type") r = ref ? await hub.act({ action: "type", ref, text: String(args.text || "") }, lane) : await cc("typeHere", { text: String(args.text ?? "") });
+    else if (a === "type" && password) r = await cc("passwordType", { key: password, text, how: ref ? "type" : "here", ...(ref ? { ref } : {}) });
+    else if (a === "type") r = ref ? await hub.act({ action: "type", ref, text }, lane) : await cc("typeHere", { text });
     else if (a === "key") {
-      const keys = keysOf(args.text || "");
+      const keys = keysHere(text);
       const n = args.repeat === undefined ? 1 : Number(args.repeat);
       if (!Number.isInteger(n) || n < 1 || n > KEY_REPEAT_MAX) throw new Error("repeat is 1 to " + KEY_REPEAT_MAX + ". Nothing was pressed.");
       // (quiet: the page is looked at after the last press only.)
       const all = Array.from({ length: n }, () => keys).flat();
       // (Tab may have gone on into a frame of another site.)
       for (const [i, k] of all.entries()) {
-        if (i && /(?:^|\+)Tab$/.test(all[i - 1])) await seen().catch((e) => { throw new Error(String(e.message).replace(/ Nothing was done\.$/, "") + " Pressed before it: " + all.slice(0, i).join(" ") + "."); });
-        r = await hub.act({ action: "press", key: k, ...(i < all.length - 1 ? { quiet: true } : {}) }, lane);
+        if (i && /(?:^|\+)Tab$/.test(all[i - 1])) await seen().catch((e) => { throw new Error(String(e.message).replace(/ Nothing was done\.$/, "") + " Pressed before it: " + (password ? i + " keys" : all.slice(0, i).join(" ")) + "."); });
+        r = await hub.act({ action: "press", key: k, ...(password ? { password } : {}), ...(i < all.length - 1 ? { quiet: true } : {}) }, lane);
       }
-      if (all.length > 1 && r && typeof r.text === "string") r = { ...r, text: r.text.replace(/^Did: Pressed [^\n]*/, "Did: Pressed " + keys.join(" ") + (n > 1 ? ", " + n + " times" : "")) };
+      if (password && r && typeof r.text === "string") r = { ...r, text: r.text.replace(/^Did: [^\n]*/, "Did: Pressed the keys in the password field") };
+      else if (all.length > 1 && r && typeof r.text === "string") r = { ...r, text: r.text.replace(/^Did: Pressed [^\n]*/, "Did: Pressed " + keys.join(" ") + (n > 1 ? ", " + n + " times" : "")) };
     } else if (a === "scroll") r = await cc("scroll", { direction: args.scroll_direction, amount: Number(args.scroll_amount) || 3, ...(coord ? { coordinate: coord } : {}) });
     else if (a === "scroll_to") { if (!ref) throw new Error("give ref: the element to scroll to"); r = await cc("scrollTo", { ref }); }
     else if (a === "left_click_drag") r = await cc("drag", { start_coordinate: args.start_coordinate, coordinate: coord });
@@ -1166,15 +1242,18 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     if (args.value === undefined || args.value === null) throw new Error("give value: what to set it to (\"\" clears a text field)");
     const d = await hub.describe(ref, lane);
     const el = d && d.element ? d.element : {};
-    const v = String(args.value ?? "");
+    const v = heldText ? ctx.typedText : String(args.value ?? "");
+    let password = null;
     // (A checkbox or radio button is ticked or not, never typed into: the live test of 2026-12-17 typed "true" into the
     // field that had the focus. Claude in Chrome's form_input sets the value: true or false for those, an option for a select.)
     const box = el.tag === "input" && (el.type === "checkbox" || el.type === "radio") || ["checkbox", "radio", "switch"].includes(String(el.role || ""));
     if (box) await riskGate(stepRisk({ kind: "click", el: await seen({ ref }) }), { ctx });
-    else if (el.tag !== "select") { const at = await seen({ ref }); noPasswordBox(el); noPasswordBox(at); await riskGate(stepRisk({ kind: "type", el: at, text: v }), { ctx }); }
+    else if (el.tag !== "select") password = await typing("form_input", ref, await seen({ ref }), v);
+    else if (heldText) await review({ ...args, value: v });
+    if (password) return page(await cc("passwordType", { key: password, text: v, how: "form", ref }));
     // (A browser that sets fields itself: the desktop app's Browser pane. The cloud's browser has no such step: select or type.)
     if (typeof hub.cc === "function") {
-      try { return page(await hub.cc("formInput", { ref, value: args.value ?? "" }, lane)); }
+      try { return page(await hub.cc("formInput", { ref, value: heldText ? v : args.value ?? "" }, lane)); }
       catch (e) { if (!/^no such step/.test(String((e && e.message) || e))) throw e; }
     }
     if (box) throw new Error("this browser can't tick boxes with form_input: click " + ref + " with computer left_click");
@@ -1241,6 +1320,8 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
       const stop = (m) => new Error("step " + (i + 1) + " (" + n + ") was not done: " + String(m).replace(/^error: /, "") + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : ""));
       if (bad.error) throw new Error("step " + (i + 1) + " (" + n + ") failed: " + bad.error.replace(/^error: /, "") + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : ""));
       let input = bad.args, own = ctx, gate = null;
+      // (What it would type, held back until its box is looked at, now: coder-passwords.mjs.)
+      const typed = typeof ctx.typedStep === "function" ? await ctx.typedStep(i + 1, n, input) : undefined;
       if (typeof ctx.stepCheck === "function") {
         const t0 = Date.now();
         gate = await ctx.stepCheck(n, input, { planned });
@@ -1252,8 +1333,12 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
         if (gate.args) { const again = respellNote(n, gate.args) ? { error: respellNote(n, gate.args) } : checkBrowserInput(n, gate.args); if (again.error) throw stop(again.error); input = again.args; if (ctx.plan && uploadsFile(n, input)) throw stop(PLAN_NO_UPLOAD); }
         if (gate.asked) own = Object.assign(Object.create(ctx), { asked: true });
       }
-      let timer;
-      const over = new Promise((_, no) => { timer = setTimeout(() => no(late(i, n)), Math.max(0, until - Date.now())); });
+      own = Object.assign(Object.create(own), { typedText: typed, typedIn: n, typedArgs: input, typedWas: (is) => { if (typed !== undefined && typeof ctx.typedWas === "function") ctx.typedWas(is, i + 1); } });
+      let timer, noTime = null, done = false;
+      const arm = () => { clearTimeout(timer); if (!done) timer = setTimeout(() => noTime(late(i, n)), Math.max(0, until - Date.now())); };
+      const over = new Promise((_, no) => { noTime = no; arm(); });
+      // (A card inside a step stops the clock too: before, one answered late did its step after the batch had ended.)
+      if (typeof ctx.askOwner === "function") own.askOwner = async (card, o) => { const t0 = Date.now(); clearTimeout(timer); try { return await ctx.askOwner(card, o); } finally { until += Date.now() - t0; arm(); } };
       try {
         let said = await Promise.race([step(n, input, { hub, st, ctx: own }), over]);
         if (gate && typeof gate.done === "function") said = await gate.done(said, false);
@@ -1264,7 +1349,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
         if (e && (e.ownerStop || e.ownerNo || e.batchLate)) throw e;
         if (e && e.reviewBlock) throw Object.assign(new Error("step " + (i + 1) + " (" + n + ") was not done: " + e.message + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : "")), { reviewBlock: true, shown: e.shown || "", notRun: e.notRun || "" });
         throw new Error("step " + (i + 1) + " (" + n + ") failed: " + String((e && e.message) || e) + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : "")); }
-      finally { clearTimeout(timer); }
+      finally { done = true; clearTimeout(timer); }
     }
     return outs.join("\n\n");
   }
