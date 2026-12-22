@@ -10640,8 +10640,10 @@
     // (The secret card: "Possible secret in this commit", how many places, a short question, then each place: the file and
     // line, the kind of secret and the value masked, its first 4 characters then ••••. The value itself never reaches the page.)
     if (e.tool === 'secret_scan') { const n = (Array.isArray(e.hits) ? e.hits.length : 0) + (Number(e.more) > 0 ? Number(e.more) : 0); return { icon: SECRET_IC, verb: 'Possible secret in this ' + String(e.action || 'commit'), obj: '', file: true, count: n + (n === 1 ? ' place' : ' places'), ask: 'It would leave this computer. Remove it first?', detail: [], list: secretHitsHTML(e) }; }
+    // (A file put on a page, 2026-12-22: the site and the files by name; nothing leaves before Allow once.)
+    if (e.tool === 'browser_risk' && e.risk === 'upload') return { icon: PL_ICON.globe, verb: 'Upload to', obj: (e.site || 'the page in Coder\u2019s browser') + '?', detail: (Array.isArray(e.files) ? e.files : [e.what || '']).filter(Boolean) };
     if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: [(e.risk === 'download' && /^Download /.test(e.what || '') ? 'Saved in your Downloads folder \u00b7 ' : '') + 'Asks even on an allowed site'] };
-    if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: (Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s) };
+    if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: [...(e.financial ? [why] : []), ...(Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s)].filter(Boolean) };
     if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) return { icon: PL_ICON.file, verb: (PERM_TITLE[e.tool] || 'Read'), obj: e.path || '', mono: true, detail: [why].filter(Boolean) };
     const gh = plIsGitHub(e);
     if (e.tool === 'connector') {

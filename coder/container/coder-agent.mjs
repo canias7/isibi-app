@@ -1486,9 +1486,9 @@ export function coderAttachNote(put, missed, left = 0) {
  * A FILE IN GLOOPY'S WORK FOLDER, read as `dev` from inside it (coder-tools.mjs send_file: never through a link out of
  * it; at most 5 MB): { name, size, data } (base64), or { error }. For a file Gloopy sends the owner or uploads to a site.
  */
-async function readOwnFile(deps, path, { max, outside = false } = {}) {
+async function readOwnFile(deps, path, { max, outside = false, noKeys = false } = {}) {
   let r;
-  try { r = await deps.exec({ ...toolsCall({ tool: "send_file", args: { path, ...(max ? { max } : {}) }, ...(outside ? { outside: true } : {}) }), timeoutS: 60, tool: true, here: true }); }
+  try { r = await deps.exec({ ...toolsCall({ tool: "send_file", args: { path, ...(max ? { max } : {}), ...(noKeys ? { noKeys: true } : {}) }, ...(outside ? { outside: true } : {}) }), timeoutS: 60, tool: true, here: true }); }
   catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
   let file = null;
   try { file = r && r.code === 0 ? JSON.parse(r.output) : null; } catch { file = null; }
@@ -3815,6 +3815,70 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   const parkNow = (pid, kind, site, shownMode, card = null) => { throw new Parked({ pid, kind, site, mode: shownMode, at: now(), ...(card ? { card } : {}) }); };
   /** A card's call by Claude Code's name for its hooks (a monitor's command is Monitor; a connector's, mcp__<server>__<tool>). */
   const cardHookTool = (card) => { const call = calls0.find((x) => x.id === card.id) || {}; return call.monitor ? "Monitor" : ccTool(card.hookTool || card.tool); };
+  /** One recording, one card (2026-12-22, BR29): the Permissions page's Ask for Browser recording is the question to start one; stopping,
+   *  clearing or saving it is not asked again. A rule the person wrote asks each time, as written. */
+  const gifRowQuiet = (name, args, rule, cc) => name === "gif_creator" && !!rule && String((args && args.action) || "") !== "start_recording" && (pageMadeRule(ownRules, rule) || (!wholeRule(ownRules, "ask", cc) && !plainToolRule(ownRules, "ask", cc)));
+  /**
+   * A STEP OF A browser_batch, CHECKED AS A CALL OF ITS OWN (2026-12-22, tool-by-tool BR2: a denied or Never tool, one a rule asks
+   * about, and one a PreToolUse hook stops all ran inside a batch). In a call's own order: its PreToolUse hooks (deny, ask, a
+   * new input, stop), deny rules and the page's Never, then ask rules and the page's Ask on a card; its PostToolUse hooks after it.
+   * → { refuse } | { stop } | { no } | { args?, asked, done(text, failed) → its text after its hooks, last() → a hook ends the batch }.
+   */
+  const browserStepCheck = (c) => {
+    let at = 0;
+    return async (name, args0, { planned = false } = {}) => {
+      const cc = ccTool(name), id = c.id + "-" + (++at);
+      let args = args0, hook = null, changed = false, asked = false, ended = false;
+      const said = (m) => { emit({ type: "note", text: m, warn: true }); return { refuse: m }; };
+      const hookCall = (a) => { const input = hookToolInput(name, a, pathAt()); return { input, call: { tool: cc, input, ctx: { cwd: hookCtx().cwd, root: deps.root || "/", home: deps.home || "" } } }; };
+      const taken = async (upd, event) => { const r = await hookInputCheck(name, upd, event, args); if (!r.ok) return scrub(r.message); args = r.args; changed = true; return ""; };
+      if (hookList.length) {
+        const h = hookCall(args);
+        const pre = await runHooks("PreToolUse", cc, { tool_name: cc, tool_input: h.input, tool_use_id: id }, h.call);
+        const more = pre && Array.isArray(pre.context) && pre.context.length ? "\n\n" + scrub(hookNote("PreToolUse:" + cc, pre.context)) : "";
+        if (pre && pre.stop) { ended = true; hookStop = hookStop || pre; }
+        if (pre && pre.decision === "deny") { if (pre.endTurn) hookEnd = hookEnd || pre.endTurn; return { refuse: scrub(pre.reason) + more }; }
+        if (pre && Array.isArray(pre.updatedInputs) && pre.updatedInputs.length) { for (const u of pre.updatedInputs) { const bad = await taken(u, "PreToolUse"); if (bad) return { refuse: bad + more }; } }
+        else if (pre && pre.updatedInput) { const ni = toolInputFromHook(name, pre.updatedInput); if (ni) { args = ni; changed = true; } }
+        if (pre) hook = { decision: pre.decision, reason: scrub(pre.reason || ""), note: more };
+      }
+      if (!github) {
+        if (toolDenied(name)) return said(pageNever(name) ? toolChoiceDenied(cc) : "Permission to use " + cc + " has been denied.");
+        const no = toolParamRule(ownRules, "deny", name, args);
+        if (no) return said(toolParamDenied(no));
+        const typed = wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || toolParamRule(ownRules, "ask", name, args);
+        const rule0 = typed || (pickedFor(picked.ask, name) ? cc : ""), byPage = !!rule0 && (!typed || pageMadeRule(ownRules, typed));
+        // (The page's Ask for a recording: Plan mode's card for the batch was that question already.)
+        const rule = gifRowQuiet(name, args, rule0, cc) || (byPage && planned && name === "gif_creator") ? "" : rule0;
+        const hookAsk = !!hook && hook.decision === "ask";
+        if (rule || hookAsk) {
+          const card = { tool: name, hookTool: name, hookArgs: args, id: c.id, what: scrub(RULE_ASK_WHAT[name] ? RULE_ASK_WHAT[name](args) : "Use " + shownTool(cc)).slice(0, 300), why: hookAsk ? hook.reason || hookAskWhy(cc) : byPage ? toolChoiceAskWhy(cc) : ruleAskWhy(rule, modeNow(), "tool"), told: hookAsk ? hook.reason || hookAskTold(cc) : askedWhy(cc) };
+          const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+          if (!a) return { refuse: card.told };
+          const o = answerOutcome(a);
+          if (o === "stop") return { stop: true };
+          if (o === "said") return { refuse: saidReply(a) };
+          if (o === "no" || o === "time") return { no: REJECTED };
+          if (a.updatedInput) { const ni = toolInputFromHook(name, a.updatedInput); if (ni) { args = ni; changed = true; } }
+          asked = true;
+        }
+      }
+      const done = async (text, failed) => {
+        let out = String(text) + ((hook && hook.note) || "");
+        if (!hookList.length) return out;
+        const h = hookCall(args), ev = failed ? "PostToolUseFailure" : "PostToolUse";
+        const o = await runHooks(ev, cc, { tool_name: cc, tool_input: h.input, tool_use_id: id, ...(failed ? { error: String(text), is_interrupt: false } : { tool_response: String(text) }) }, { ...h.call, ...(failed ? {} : { rewrite: outputRewrite(cc, {}, null) }) });
+        if (!o) return out;
+        if (o.updatedOutput !== undefined) out = String(o.updatedOutput) + ((hook && hook.note) || "");
+        const more = [...(o.blocks || []), ...(o.context && o.context.length ? [hookNote(ev + ":" + cc, o.context)] : [])];
+        if (more.length) out += "\n\n" + more.map((x) => scrub(String(x))).join("\n\n");
+        if (o.stop) { ended = true; hookStop = hookStop || o; }
+        if (o.endTurn) { ended = true; hookEnd = hookEnd || o.endTurn; }
+        return out;
+      };
+      return { ...(changed ? { args } : {}), asked: asked || (!!hook && hook.decision === "allow"), done, last: () => ended };
+    };
+  };
   /**
    * A CARD'S PERMISSIONREQUEST HOOKS (Claude Code: "Runs when the user is shown a permission dialog"; "decision.behavior
    * allow/deny"), run for its call: what one decided, as the step's answer, { answer, take } (`take`: taking that answer, its
@@ -3830,7 +3894,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     const call = calls0.find((x) => x.id === card.id) || {};
     // (A connector's card shows as "connector"; its hooks see the tool's own name, mcp__<server>__<tool>: card.hookTool.)
     const tool = cardHookTool(card);
-    const callArgs = call.args || {};
+    // (A browser_batch step's card: that step's own input, not the batch's. 2026-12-22.)
+    const callArgs = card.hookArgs && typeof card.hookArgs === "object" ? card.hookArgs : call.args || {};
     const input0 = call.monitor ? hookToolInput("monitor", call.monitorArgs || { command: callArgs.command, description: callArgs.description }) : hookToolInput(card.hookTool || card.tool, callArgs, pathAt());
     // (Its suggestions as Claude Code's entries: "rules is an array of {toolName, ruleContent?} objects".)
     // (And its mode options as setMode entries, as the card shows them: permissionSuggestions. 2026-11-27.)
@@ -3960,7 +4025,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     const shownMode = modeNow();
     // (`told`, what Coder would be told where no one answers, is not the card's: round 6; nor `hooksMayAllow` and `askStays`:
     // hookYesIgnored.)
-    const { told: _told, hooksMayAllow: _hooksMayAllow, askStays: _askStays, ...shownCard } = card;
+    const { told: _told, hooksMayAllow: _hooksMayAllow, askStays: _askStays, hookArgs: _hookArgs, ...shownCard } = card;
     // (A hook's ask names where the hook came from, Claude Code's label: [settings], [plugin:<name>] or [skill]. 2026-11-27.)
     { const cc = calls0.find((x) => x && card && x.id === card.id); if (cc && cc.hook && cc.hook.decision === "ask" && cc.hook.from && !shownCard.hookFrom) shownCard.hookFrom = cc.hook.from; }
     if (!owed) emit({ type: "permission", pid, ...shownCard });
@@ -7730,6 +7795,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       if (!pat) return toolFullPath(deps, typeof named === "string" && named ? named : ".");
       return typeof deps.where === "function" ? deps.where(pat) : pat;
     };
+    /** A file put on a page of Coder's (artifact, page_data): never one keys are kept in, nor one a Read deny rule covers, by its own path
+     *  or where it leads, on any computer (2026-12-22, with BR14 and BR15). */
+    const pageFile = async (d, path, opts = {}) => {
+      const full = typeof path === "string" && path ? targetFor("read", { path }) : "";
+      if (!github && full && fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) })) return { error: path + " is refused: a permission rule denies reading it" };
+      return readOwnFile(d, path, { ...opts, noKeys: true });
+    };
     // A READ, WRITE OR EDIT THAT ONE OF THE OWNER'S DENY RULES BLOCKS, REFUSED BEFORE ITS HOOKS (round 5; the owner, 2026-11-14:
     // "Yes pls"). Claude Code 2.1.325's Read, Write and Edit check the deny rules on the file's path in their validateInput,
     // which runs before any PreToolUse hook ("Validation rejections … happen before hooks run, so they fire neither
@@ -8384,7 +8456,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // ArtifactComments), the page's own list: as the card's "Your Permissions page says" reads it below.)
         const pagesRowAsk = !!askRule0 && PAGES_OWN_CARDS.has(c.name) && (pageMadeRule(ownRules, askRule0) || (!wholeRule(ownRules, "ask", cc) && !plainToolRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)));
         if (pagesRowAsk) c.rowAsk = true;
-        const askRule = pagesRowAsk || wtRowAsk ? "" : askRule0;
+        const askRule = pagesRowAsk || wtRowAsk || gifRowQuiet(c.name, c.args, askRule0, cc) ? "" : askRule0;
         if (askRule) {
           const gp = await ghCard(c);
           if (gp.error) { ghRefused(c, gp.error); reply(gp.error); continue; }
@@ -11270,7 +11342,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           }
           if (f.error) { failed.push(path + ": " + f.error); continue; }
           // (A password and key folder: its special permission, Never refuses.)
-          { const kf = keyFolderOf(pathPosix.normalize(String(f.path).replace(/\\/g, "/")), String(deps.home || "").replace(/\\/g, "/")); if (kf && specialOf("keys") === "deny") { failed.push(path + ": " + keysDeniedWhy(kf)); continue; } }
+          { const at = pathPosix.normalize(String(f.path).replace(/\\/g, "/")), homes = [String(deps.home || "")]; try { homes.push(String(realPath(homes[0]) || "")); } catch { /* as written */ } const kf = homes.map((h) => keyFolderOf(at, h.replace(/\\/g, "/"))).find(Boolean) || ""; if (kf && specialOf("keys") === "deny") { failed.push(path + ": " + keysDeniedWhy(kf)); continue; } }
           if (sentNow.some((x) => x.path === f.path)) continue;
           filesSent++;
           sentNow.push(f);
@@ -11497,7 +11569,22 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           if (!lim || !canAsk()) return { block: autoDenied(why0) + await deniedHooks(c, why0), shown: blockedShown(v.rule, v.reason) };
           return { ask: limitWhy(lim, why0, "browser step"), onYes: () => resume(st) };
         } : null;
-        const o = await chromeTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, answerOutcome, review: browserReview,
+        // A PRETOOLUSE HOOK'S ASK (2026-12-22, BR2: until then a hook could stop a browser call but its "ask" was passed over).
+        if (c.hook && c.hook.decision === "ask" && !askedByRule && !c.rerun) {
+          const why = c.hook.reason || hookAskWhy(ccTool(c.name)), card = { tool: c.name, id: c.id, what: scrub("Use " + shownTool(ccTool(c.name))).slice(0, 300), why, told: c.hook.reason || hookAskTold(ccTool(c.name)) };
+          const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+          if (!a) { reply(card.told); continue; }
+          const o = answerOutcome(a);
+          if (o === "stop") return stopNow(reply);
+          if (o === "time") { reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
+          if (o === "said") { reply(saidReply(a)); continue; }
+          if (o === "no") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
+          if (a.updatedInput) { const ni = toolInputFromHook(c.name, a.updatedInput); if (ni) c.args = ni; }
+          askedByRule = true;
+        }
+        const o = await chromeTool(c.name, { args: c.args || {}, asked: askedByRule, stepCheck: browserStepCheck(c),
+          // (A file on a page asks in Manual, Accept edits and Plan's place: not when the person's own rule or Always allow lets it, or a hook's allow. BR34.)
+          uploadFree: (n) => pickedFor(picked.allow, n) || !!wholeRule(ownRules, "allow", ccTool(n)) || !!plainToolRule(ownRules, "allow", ccTool(n)) || (n === c.name && !!c.hook && c.hook.decision === "allow"), id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, answerOutcome, review: browserReview,
           readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }),
           auto: modeNow() === "auto", siteRule: (host) => browserSiteDecision(host, ownRules), browserDefault: browserDefault === true, addRule,
           // (The Permissions page's Browser row on Always allow: no site card, 2026-12-17; financial sites, blocked kinds and
@@ -11679,11 +11766,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         const o = await artifactCommentsCall(c, { emit, reply, deps, github, scrub, canAsk, askOwner, noOneHooks, answerOutcome, saidReply });
         if (o && o.end === "stop") return stopNow(reply);
       } else if (c.name === ARTIFACT_DATA) {
-        const o = await artifactDataCall(c, { emit, reply, deps, github, scrub, readFile: readOwnFile, writeFile: async (path, content) => { await appTool(deps, "read", { path }); const w = await appTool(deps, "write", { path, content }); return w.code === 0 ? {} : { error: w.output.replace(/^error:\s*/, "").slice(0, 200) }; }, ownRules, wholeRule, canAsk, askOwner, noOneHooks, answerOutcome, saidReply });
+        const o = await artifactDataCall(c, { emit, reply, deps, github, scrub, readFile: pageFile, writeFile: async (path, content) => { await appTool(deps, "read", { path }); const w = await appTool(deps, "write", { path, content }); return w.code === 0 ? {} : { error: w.output.replace(/^error:\s*/, "").slice(0, 200) }; }, ownRules, wholeRule, canAsk, askOwner, noOneHooks, answerOutcome, saidReply });
         if (o && o.end === "stop") return stopNow(reply);
       } else if (RESOURCE_TOOL_NAMES.includes(c.name)) {
         // CLAUDE CODE'S Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools AND WaitForMcpServers (coder-resources.mjs, 2026-11-23).
-        const o = await resourceToolCall(c, { facts: (o) => toolFacts.set(c.id, o), helperId: subagent && typeof subagent === "object" && subagent.id ? String(subagent.id) : "", emit, reply, deps, github, scrub, plain, readFile: readOwnFile, noAlways: () => asHelper || !!subagent || opening === "note" || compactions > 0, autoReview: checker && autoMode !== false ? async (what) => { if (modeNow() !== "auto") return null; const v = await checkAction(deps, { model, convo, skipId: c.id, context, notes: checkerNotes, action: actionShown("artifact", { publish: what }), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode }); if (v && v.usage) usage.push(v.usage); if (!v || v.error) { emit({ type: "note", text: PUBLISH_NO_VERDICT + (v && v.error ? " (" + String(v.error).slice(0, 160) + ")" : "") }); return null; } return v.decision === "block" ? { block: autoDenied("[" + v.rule + "]" + (v.reason ? " " + v.reason : "")) } : (emit({ type: "note", text: "Auto mode's checker allowed this publish." }), { allow: true }); } : null, editHooked: () => { try { return ["Edit", "Write"].some((t) => hooksFor(hookList, "PreToolUse", t).length > 0); } catch { return false; } }, ownRules, wholeRule, canAsk, askOwner, noOneHooks, answerOutcome, saidReply, REJECTED, askedWhy, modeNow, outsideWhy, outsideTold, approved: artifactsOk, seen: artifactsSeen, readsOk: pageReadsOk, netMode: typeof deps.netMode === "function" ? deps.netMode : null, scheduled: turnScheduled, writeFile: async (path, content) => { await appTool(deps, "read", { path }); const w = await appTool(deps, "write", { path, content }); return w.code === 0 ? {} : { error: w.output.replace(/^error:\s*/, "").slice(0, 200) }; }, saveFile: async (name, data) => { const r = await appTool(deps, "save_upload", { name, data }); return r.code === 0 ? r.output.trim() : ""; }, saveAt: async (path, data) => { const r = await appTool(deps, "save_at", { path, data }); return r.code === 0 ? {} : { error: r.output.replace(/^error:\s*/, "").slice(0, 200) }; }, saveSource: typeof deps.saveText === "function" ? deps.saveText : null, readShared: async (want, html) => { const o = await readPage(deps, { model, effort, prompt: want, content: html, lead: SHARED_READ_LEAD }); if (o && o.usage) usage.push(o.usage); return o; } });
+        const o = await resourceToolCall(c, { facts: (o) => toolFacts.set(c.id, o), helperId: subagent && typeof subagent === "object" && subagent.id ? String(subagent.id) : "", emit, reply, deps, github, scrub, plain, readFile: pageFile, noAlways: () => asHelper || !!subagent || opening === "note" || compactions > 0, autoReview: checker && autoMode !== false ? async (what) => { if (modeNow() !== "auto") return null; const v = await checkAction(deps, { model, convo, skipId: c.id, context, notes: checkerNotes, action: actionShown("artifact", { publish: what }), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode }); if (v && v.usage) usage.push(v.usage); if (!v || v.error) { emit({ type: "note", text: PUBLISH_NO_VERDICT + (v && v.error ? " (" + String(v.error).slice(0, 160) + ")" : "") }); return null; } return v.decision === "block" ? { block: autoDenied("[" + v.rule + "]" + (v.reason ? " " + v.reason : "")) } : (emit({ type: "note", text: "Auto mode's checker allowed this publish." }), { allow: true }); } : null, editHooked: () => { try { return ["Edit", "Write"].some((t) => hooksFor(hookList, "PreToolUse", t).length > 0); } catch { return false; } }, ownRules, wholeRule, canAsk, askOwner, noOneHooks, answerOutcome, saidReply, REJECTED, askedWhy, modeNow, outsideWhy, outsideTold, approved: artifactsOk, seen: artifactsSeen, readsOk: pageReadsOk, netMode: typeof deps.netMode === "function" ? deps.netMode : null, scheduled: turnScheduled, writeFile: async (path, content) => { await appTool(deps, "read", { path }); const w = await appTool(deps, "write", { path, content }); return w.code === 0 ? {} : { error: w.output.replace(/^error:\s*/, "").slice(0, 200) }; }, saveFile: async (name, data) => { const r = await appTool(deps, "save_upload", { name, data }); return r.code === 0 ? r.output.trim() : ""; }, saveAt: async (path, data) => { const r = await appTool(deps, "save_at", { path, data }); return r.code === 0 ? {} : { error: r.output.replace(/^error:\s*/, "").slice(0, 200) }; }, saveSource: typeof deps.saveText === "function" ? deps.saveText : null, readShared: async (want, html) => { const o = await readPage(deps, { model, effort, prompt: want, content: html, lead: SHARED_READ_LEAD }); if (o && o.usage) usage.push(o.usage); return o; } });
         if (o && o.end === "stop") return stopNow(reply);
         if (o && o.end === "no") return noEnd(i, "stopped: the owner said no");
       } else if (AGENT_TOOL_NAMES.includes(c.name)) {

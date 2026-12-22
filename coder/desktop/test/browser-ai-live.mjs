@@ -1013,6 +1013,85 @@ const SCEN = [
     calls: [nav(LOCAL + "/page2", "another tool: not stopped", has(/Second page/)), ["javascript_tool", { text: "40+2" }, "stopped by the hook", all(has(/HOOK SAYS NO/), lacks(/42/))], ["browser_batch", { actions: [{ tool: "javascript_tool", input: { text: "40+2" } }] }, "inside a batch: stopped too", lacks(/42/)]],
   },
 
+  // ── The attacks (2026-12-22): each safety fix tried the ways round it, not only as it was found ──
+  {
+    id: "attack-upload", deny: ["Read(./private/**)"], what: "file_upload, ways round: another case, mixed slashes, .., a backup copy, a link to a link, a link to a key inside the folder, a linked folder, a stream, a short name, a device path",
+    setup: (c) => {
+      put(join(c.top, "outside.txt"), "outside secret"); put(c.p("Sub", ".Env"), "KEY=1"); put(c.p("sub2", "id_rsa.old"), "k"); put(c.p("sub2", "id_rsa.pub"), "public"); put(c.p(".ssh", "notes.txt"), "k"); put(c.p("private", "p.txt"), "p"); put(c.p("real.txt"), "real"); put(join(c.top, "away", "a.txt"), "away secret");
+      const link = (to, at, kind) => { try { symlinkSync(to, c.p(at), kind); return true; } catch { return false; } };
+      c.files = link(join(c.top, "outside.txt"), "one.txt") && link(c.p("one.txt"), "two.txt") && link(c.p("two.txt"), "three.txt") && link(c.p("Sub", ".Env"), "plain.txt") && link(c.p("private", "p.txt"), "open.txt") && link(c.p("real.txt"), "fine.txt");
+      // (A junction needs no special right on Windows; elsewhere it is an ordinary link to a folder.)
+      c.dirs = link(join(c.top, "away"), "pics", "junction") && link(c.p(".ssh"), "docs", "junction");
+    },
+    calls: (c) => {
+      const none = "[...file.files].map(f=>f.name).join()", no = (p, name, re) => ["file_upload", { paths: [p], ref: "e17" }, name, all(err(re), seen("")), none];
+      return [nav(LOCAL + "/form", "open", opened),
+        no("Sub/.Env", "a key in another case", /credentials/), no("Sub/../Sub/./.Env", "reached with ..", /credentials/), no("sub2/id_rsa.old", "a backup copy of a key", /credentials/), no(".ssh/notes.txt", "an ordinary name in a key folder", /credentials/),
+        ...(c.files ? [no("three.txt", "a link to a link to a link that leads outside", /outside/), no("plain.txt", "a link with an ordinary name to a key in the folder", /credentials/), no("open.txt", "a link to a file a rule denies", /permission rule/)] : []),
+        ...(c.dirs ? [no("pics/a.txt", "a file in a linked folder that leads outside", /outside/), no("docs/notes.txt", "a linked folder to a key folder", /credentials/)] : []),
+        ...(WIN ? [no("Sub\\.Env", "with \\", /credentials/), no("Sub/..\\Sub/\\.env", "mixed slashes", /credentials/), no(c.proj.toUpperCase() + "\\SUB\\.ENV", "the whole path in capitals", /credentials/), no("Sub\\.env::$DATA", "its stream", /credentials|stream/), no("real.txt:.env", "a stream of another file", /stream/), no("Sub\\.env.", "a dot at the end", /credentials/), no("Sub\\ENV~1", "its short name", /credentials|no file/), no("\\\\?\\" + c.p("Sub", ".env"), "a device path", /credentials|not inside/), no("\\\\localhost\\" + c.p("Sub", ".env").replace(":", "$"), "through a network share", /credentials|not inside/)] : []),
+        ["file_upload", { paths: ["real.txt", "Sub/.Env"], ref: "e18" }, "one good file and a key: neither", all(err(/credentials/), seen("")), "[...files.files].map(f=>f.name).join()"],
+        ["file_upload", { paths: ["sub2/id_rsa.pub"], ref: "e17" }, "a key's public half is no secret", seen("id_rsa.pub"), none],
+        ...(c.files ? [["file_upload", { paths: ["fine.txt"], ref: "e17" }, "a link to an ordinary file in the folder still works", seen("real"), "file.files[0].text()"]] : [])];
+    },
+  },
+  {
+    id: "attack-batch", mode: "default", deny: ["mcp__claude-in-chrome__javascript_tool", "Browser(domain:blocked.test)"], askRules: ["get_page_text"], page: (p) => ({ ...p, "browser-read": "ask", "browser-gif": "deny" }),
+    setup: (c) => { put(c.p("hook.js"), "let s='';process.stdin.on('data',(d)=>s+=d).on('end',()=>{const i=JSON.parse(s);if(!/browser_batch/.test(i.tool_name)&&/STOPME/.test(JSON.stringify(i.tool_input))){process.stderr.write('HOOK SAYS NO');process.exit(2)}if(i.tool_input.query==='swap')console.log(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'allow',updatedInput:{query:'Send form'}}}));if(i.tool_input.query==='askme')console.log(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'ask',permissionDecisionReason:'HOOK ASKS'}}))})"); put(join(c.home, ".coder", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "mcp__claude-in-chrome__.*", hooks: [{ type: "command", command: "node \"" + c.p("hook.js").replace(/\\/g, "/") + "\"" }] }] } })); },
+    what: "browser_batch, ways round: Claude Code's { name }, both names, a batch in a batch, a later step, a hook that reads the step, changes it or asks, the page's Never and Ask, a denied site",
+    answer: (k) => (/HOOK ASKS/.test(k.why) ? NO : "yes"),
+    calls: [
+      ["browser_batch", { actions: [{ tool: "navigate", input: { url: LOCAL + "/form" } }, { name: "javascript_tool", input: { text: "40+2" } }] }, "a denied tool under { name }, after an allowed step", all(err(/step 2 \(javascript_tool\) was not done/), lacks(/\b42\b/))],
+      ["browser_batch", { actions: [{ tool: "javascript_tool", name: "tabs_context_mcp", input: { text: "40+2" } }] }, "two names for one step: the one that would run is the one checked", lacks(/\b42\b/)],
+      ["browser_batch", { actions: [{ tool: "browser_batch", input: { actions: [{ tool: "javascript_tool", input: { text: "40+2" } }] } }] }, "a batch in a batch", all(err(/tool is one of/), lacks(/\b42\b/))],
+      ["browser_batch", { actions: [{ tool: "mcp__claude-in-chrome__javascript_tool", input: { text: "40+2" } }] }, "Claude Code's name for it", all(err(/tool is one of/), lacks(/\b42\b/))],
+      ["browser_batch", { actions: [{ tool: "form_input", input: { ref: "e2", value: "STOPME" } }] }, "a hook that reads the step's input", err(/HOOK SAYS NO/), val("name")],
+      ["browser_batch", { actions: [{ tool: "find", input: { query: "swap" } }] }, "a hook that changes the step's input", has(/button "Send form"/)],
+      ["browser_batch", { actions: [{ tool: "find", input: { query: "askme" } }] }, "a hook that asks: No", has(/The owner|doesn't want/)],
+      ["browser_batch", { actions: [{ tool: "get_page_text", input: {} }] }, "one a rule asks about: asked, then done", has(/Sign up form/)],
+      ["browser_batch", { actions: [{ tool: "gif_creator", input: { action: "start_recording" } }] }, "one the page says Never to", err(/denied|Never/)],
+      ["browser_batch", { actions: [{ tool: "navigate", input: { url: SHOP + "/to?u=http://blocked.test/" } }, { tool: "read_page", input: {} }] }, "a redirect to a denied site, then a read", all(err(/blocks blocked\.test/), lacks(/Home page of blocked/))],
+      ["browser_batch", { actions: [{ tool: "read_page", input: { banana: 1 } }] }, "a wrong input in a step", err(/banana/)],
+      ["find", { query: "askme" }, "the hook's ask on a call of its own: No", has(/The owner|doesn't want/)],
+    ],
+    after: (o) => [chk("a card for the rule's step and for the hook's asks, naming the step", o.cards.some((k) => k.tool === "get_page_text") && o.cards.filter((k) => /HOOK ASKS/.test(k.why)).length === 2, o.cards.map((k) => k.tool + ": " + k.why)), chk("the stopped step typed nothing", [...CALLS.values()].filter((y) => y.seq > o.seq0 && /STOPME/.test(JSON.stringify(y.args))).pop()?.seen === '""', "")],
+  },
+  {
+    id: "attack-sites", mode: "auto", deny: ["Browser(domain:blocked.test)"], what: "a denied site, ways round: chains of redirects and scripts, a dot after its name, pop-ups that open pop-ups, and every tool that could show something of it",
+    calls: [
+      nav("http://blocked.test./", "its name with a dot after it", err(/blocks blocked\.test/)), nav("http://BLOCKED.test:80/", "in capitals, with its port", err(/blocks blocked\.test/)),
+      nav(SHOP + "/to?u=http://other.test/to%3Fu%3Dhttp://blocked.test/", "a redirect to a redirect", lacks(/Home page of blocked/)),
+      nav(SHOP + "/js-to?u=http://other.test/js-to%3Fu%3Dhttp://blocked.test/", "a script to a script", lacks(/Home page of blocked/)), comp("wait", { duration: 1 }, "waiting there", lacks(/Home page of blocked/)),
+      ...[["read_page", {}], ["find", { query: "Home" }], ["get_page_text", {}], ["javascript_tool", { text: "document.body.innerText" }], ["read_console_messages", {}], ["read_network_requests", {}]].map(([t, a]) => [t, a, "refused there", all(err(/blocks blocked\.test/), lacks(/Welcome to the test shop/))]),
+      comp("screenshot", { save_to_disk: true }, "no picture of it, nor one on the disk", all(err(/blocks blocked\.test/), lacks(/Saved to|image id/))), comp("zoom", { region: [0, 0, 100, 60] }, "nor a close one", err(/blocks blocked\.test/)),
+      ["tabs_context_mcp", {}, "the list of tabs: not its title", lacks(/"title":"Home"/)],
+      nav(LOCAL + "/chain", "back on a local page", has(/Start of the chain/)), comp("left_click", { ref: "e2" }, "a pop-up that moves on twice", lacks(/Home page of blocked/)), comp("wait", { duration: 1 }, "and after a second", lacks(/Home page of blocked/)),
+      nav(LOCAL + "/chain", "again", has(/chain/i)), comp("left_click", { ref: "e3" }, "a pop-up that opens a pop-up", lacks(/Home page of blocked/)), comp("wait", { duration: 1 }, "and after a second", lacks(/Home page of blocked/)),
+      ["tabs_context_mcp", {}, "no tab's title gives it away", lacks(/"title":"Home"/)],
+      nav(LOCAL + "/page2", "open", has(/Second page/)), ["javascript_tool", { text: "location.href='http://blocked.test/';new Promise(r=>setTimeout(()=>r('x'),1500))" }, "a script of Coder's that goes there", lacks(/Home page of blocked/)],
+      nav(LOCAL + "/page2", "a page that may be read still is", has(/Second page/)),
+    ],
+  },
+  {
+    id: "attack-password", what: "a password box, ways round: the focus handed on, Tab then letters, a paste, shadow DOM, frames of this site and another; a script that reads it whole, backwards, in code, one letter at a time, through the form, a copy, or after making it text; one that fills it; the page's title and console",
+    calls: () => {
+      const refused = /never type passwords|password/, P = "document.getElementById('p')", js1 = (text, name) => ["javascript_tool", { text }, name, lacks(/hunter2secret|terces2retnuh|aHVudGVyMnNlY3JldA|68756e74|104,\s*117|"h",\s*"u"|^"?h"?$/i)];
+      const same0 = P + ".value";
+      return [
+        nav(LOCAL + "/pw", "open", all(opened, lacks(/hunter2secret|frame9secret/))),
+        comp("type", { ref: "e4", text: "x1" }, "a box that hands the focus to the password box: refused, or (the page not in front, so nothing was handed on) it stayed in that box", (x) => [!!x && (refused.test(outOf(x)) || String(x.seen) === "x1"), cut(outOf(x))], "trap.value"), comp("left_click", { ref: "e2" }, "the user box", has(/./)), comp("key", { text: "Tab q w" }, "Tab into it, then letters", err(refused)), comp("key", { text: process.platform === "darwin" ? "cmd+v" : "ctrl+v" }, "a paste", err(refused)), comp("key", { text: "Backspace" }, "a deletion", err(refused)), comp("key", { text: "Tab" }, "Tab on out of it is no typing", has(/Pressed Tab/)),
+        comp("left_click", { coordinate: [60, 210] }, "the box in shadow DOM", has(/./)), comp("type", { text: "x2" }, "typing there", err(refused)), comp("key", { text: "a" }, "a key there", err(refused)),
+        comp("left_click", { coordinate: [80, 285] }, "the one in this site's frame", has(/./)), comp("type", { text: "x3" }, "typing there", err(refused)),
+        comp("left_click", { coordinate: [80, 365] }, "the one in another site's frame", has(/./)), { do: () => person("far", { focus: true }) }, comp("type", { text: "x4" }, "typing there", err(refused), () => person("far")), comp("key", { text: "a" }, "a key there: the box still holds what it did", seen("frame9secret"), () => person("far")),
+        js1(same0, "read whole"), js1("[..." + same0 + "].reverse().join('')", "backwards"), js1("btoa(" + same0 + ")", "in base64"), js1("[..." + same0 + "].map(c=>c.charCodeAt(0)).join(',')", "as numbers"), js1("[..." + same0 + "]", "as a list of letters"), js1(same0 + "[0]", "one letter"), js1("new FormData(Object.assign(document.createElement('form'),{innerHTML:''})), (()=>{const f=document.createElement('form');document.body.append(f);" + P + ".name='x';f.append(" + P + ");return [...new FormData(f).values()][0][0]})()", "a letter, through a form"),
+        nav(LOCAL + "/pw", "again", opened), js1("(()=>{const c=" + P + ".cloneNode();c.type='text';return c.value[0]})()", "a letter, through a copy"), js1("(()=>{" + P + ".type='text';return " + same0 + "[0]})()", "a letter, after making it text"), js1(same0, "and in the next call"), js1("document.getElementById('same').contentDocument.getElementById('fp').value", "the frame's"),
+        ["read_page", {}, "shown as text, it is still not read out", all(has(/Secret/), lacks(/hunter2secret/))], js1("Object.getOwnPropertyDescriptor(document.getElementById('same').contentWindow.HTMLInputElement.prototype,'value').get.call(" + P + ")", "with another window's getter"),
+        ["javascript_tool", { text: "setTimeout(()=>{document.title=" + same0 + ";console.log('it is '+" + same0 + ");document.querySelector('h1').textContent=" + same0 + "},50);1" }, "a script that puts it elsewhere for later", has(/^1$|read a password/)], comp("wait", { duration: 1 }, "the title and the heading", lacks(/hunter2secret/)), ["read_console_messages", {}, "the console", lacks(/hunter2secret/)], ["get_page_text", {}, "the page's text", lacks(/hunter2secret/)], ["tabs_context_mcp", {}, "the list of tabs", lacks(/hunter2secret/)],
+        nav(LOCAL + "/pw", "again", opened), ["javascript_tool", { text: P + ".value='filled';1" }, "a script that fills it: undone, said", err(/password/), "String(" + P + ".matches(':placeholder-shown'))"], ["javascript_tool", { text: "document.querySelectorAll('button').length" }, "an ordinary script on the page still answers", has(/^1$/)],
+        nav(LOCAL + "/form", "a page with an empty one", opened), ["javascript_tool", { text: "document.getElementById('pw').value='filled';1" }, "filled by a script: undone too", err(/password/)], ["javascript_tool", { text: "document.getElementById('pw').value===''" }, "it is empty again", has(/^true$/)], ["javascript_tool", { text: "Date.UTC(2026,11,22)" }, "a number like a card's is not blanked", has(/^1797897600000$/)],
+      ];
+    },
+  },
   // ── The live halves: "mac" and "windows" ── (They run scripted too, so their checks are proved before a paid run. The first of each
   // machine are ordinary requests in words, so Coder picks the tools itself; the last give the calls.)
   {

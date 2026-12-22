@@ -20,7 +20,7 @@
  *   read_network_requests  a tab's network requests (urlPattern, clear, limit)
  *   resize_window          the browser window's size (VIEW_MIN to VIEW_MAX)
  *   file_upload            files from the working folder to a file field, in any tab, with Claude Code's limits: UPLOAD_TOTAL_MAX
- *                          in all, no credential file (CREDENTIAL_RE), no file with more than one hard link, none a Read deny
+ *                          in all, no credential file (coder-keyfiles.mjs), no file with more than one hard link, none a Read deny
  *                          rule covers
  *   upload_image           a screenshot (by its id) into a file field, or dropped on an element or a point
  *   update_plan            the sites and steps Coder plans: one card approves all its sites for the chat
@@ -50,12 +50,14 @@
  *                          page at a coordinate), clear. While recording, a frame after each browser step (with where a click
  *                          went and the step's words) and one a second while the page changes; caps in coder-gif.mjs.
  */
-import { readFileSync, statSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, relative, isAbsolute, basename } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { GIF_FRAMES_MAX, GIF_MAX_W, GIF_MAX_H, GIF_BYTES_MAX } from "./coder-gif.mjs";
 import { CC_TOOL } from "./coder-hooks.mjs";
+import { vetFile, readVetted, isKeyPath } from "./coder-keyfiles.mjs";
+import { fromJsonSchema, zodIssues } from "./coder-zod.mjs";
 import { CHROME_TOOL_NAMES, EXTRA_CC_NAMES } from "./coder-extra-names.mjs";
 import { wrapUntrusted, siteCategory, blockedNote, stepRisk, refusedText, CATEGORY_WORDS, reviewedStep } from "./coder-browser-safety.mjs";
 
@@ -85,8 +87,6 @@ export const KEY_REPEAT_MAX = 100, READ_MAX = 20_000;
 export const PAGE_TEXT_MAX = 50_000, FIND_MAX = 20, SHOTS_KEPT = 20, WAIT_MAX_S = 30;
 /** resize_window's limits (as gloopy-browser.mjs VIEW_MIN and VIEW_MAX). */
 export const WINDOW_MIN = Object.freeze({ width: 320, height: 240 }), WINDOW_MAX = Object.freeze({ width: 2560, height: 1600 });
-/** Claude Code: "a file whose name or folder is one that credentials are kept under, such as .env, a .pem or .key file, or anything under .ssh". */
-export const CREDENTIAL_RE = /(?:^|\/)(?:\.env(?:\.[^/]*)?|[^/]*\.pem|[^/]*\.key|\.netrc|\.npmrc|\.pgpass|id_(?:rsa|dsa|ecdsa|ed25519))$|(?:^|\/)(?:\.ssh|\.aws|\.gnupg)(?:\/|$)/i;
 export const COMPUTER_ACTIONS = Object.freeze(["left_click", "right_click", "double_click", "triple_click", "hover", "type", "key", "scroll", "scroll_to", "left_click_drag", "wait", "zoom", "screenshot"]);
 export const TAKEN_NOTE = "The user has taken over the browser; wait until they hand it back.";
 export const HANDED_BACK_NOTE = "(The user took over the browser and has handed it back: they may have changed the page. Look at it again before you go on.)";
@@ -97,7 +97,7 @@ export const HANDED_BACK_NOTE = "(The user took over the browser and has handed 
  */
 async function guardPage(text, { hub, lane = 0, ctx, st, scan = true }) {
   let hidden = [];
-  if (scan && hub && typeof hub.cc === "function") { try { const h = await hub.cc("hidden", {}, lane); hidden = Array.isArray(h && h.hidden) ? h.hidden : []; } catch { hidden = []; } }
+  if (scan && hub && typeof hub.cc === "function") { try { const h = await hub.cc("hidden", {}, lane); hidden = Array.isArray(h && h.hidden) && !(Array.isArray(h.urls) && ctx && st && h.urls.some((u) => !siteState(u, { st, ctx, lane, onPage: true }).ok)) ? h.hidden : []; } catch { hidden = []; } }
   const w = wrapUntrusted(text, { hidden });
   if (w.flagged && ctx && typeof ctx.emit === "function") {
     let where = "";
@@ -125,7 +125,7 @@ export const CHROME_TOOLS = Object.freeze([
   fn("form_input", "Set a form field's value by its ref: a checkbox or radio button true (ticked) or false, a select's option by its label or value, any other field's value (text, number, date and the like). The page's input and change events fire.", { ref: { type: "string" }, value: { type: ["string", "number", "boolean"] }, tabId }, ["ref", "value"]),
   fn("javascript_tool", "Run JavaScript in the page of a tab and get its value back as text (an expression's value, or a promise's). Results up to " + JS_INLINE_MAX + " characters come back here; longer ones are saved to a file you can read.", { action: { type: "string", enum: ["javascript_exec"] }, text: { type: "string", description: "The code" }, tabId }, ["text"]),
   fn("read_console_messages", "Read a tab's console messages (log, warning, error, and uncaught errors), newest last. Give a pattern (a regular expression) to keep only the ones that match; onlyErrors keeps errors; clear empties the list after reading; limit is how many (100 when omitted).", { pattern: { type: "string" }, onlyErrors: { type: "boolean" }, clear: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 500 }, tabId }),
-  fn("read_network_requests", "Read a tab's network requests (method, address, status, kind and time taken), newest last. urlPattern (a regular expression) keeps only the matching addresses; clear empties the list after reading; limit is how many (100 when omitted).", { urlPattern: { type: "string" }, clear: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 500 }, tabId }),
+  fn("read_network_requests", "Read a tab's network requests (method, address, status, kind and time taken), newest last. urlPattern keeps only the addresses that hold those words; sign-in values in an address show as REDACTED; going to another site clears the list; clear empties the list after reading; limit is how many (100 when omitted).", { urlPattern: { type: "string" }, clear: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 500 }, tabId }),
   fn("resize_window", "Resize the browser window (every tab), in pixels: width " + WINDOW_MIN.width + " to " + WINDOW_MAX.width + ", height " + WINDOW_MIN.height + " to " + WINDOW_MAX.height + ". Screenshots and coordinates use the new size.", { width: { type: "integer" }, height: { type: "integer" }, tabId }, ["width", "height"]),
   fn("file_upload", "Upload files from the working directory to a page's file field (by its ref), in any tab. At most 10 MB in all; files under a credential name (.env, .pem, .key, .ssh), files with more than one hard link, and files a Read deny rule covers are refused.", { paths: { type: "array", minItems: 1, maxItems: 10, items: { type: "string" }, description: "Files in the working directory" }, ref: { type: "string", description: "The file field's ref" }, tabId }, ["paths", "ref"]),
   fn("upload_image", "Upload a screenshot taken earlier (its id, from computer screenshot or zoom) into a page: into a file field (ref), or dropped on an element (ref) or a point (coordinate), as a drag and drop.", { imageId: { type: "string" }, ref: { type: "string" }, coordinate: xy("Where to drop it"), filename: { type: "string", description: "The file's name (screenshot.png when omitted)" }, tabId }, ["imageId"]),
@@ -136,6 +136,17 @@ export const CHROME_TOOLS = Object.freeze([
   fn("browser_batch", "Run several browser steps in one call, in order, stopping at the first that fails. Each step: { tool, input } with tool one of " + "tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, upload_image, gif_creator" + ".", { actions: { type: "array", minItems: 1, maxItems: BATCH_MAX, items: { type: "object", properties: { tool: { type: "string" }, input: { type: "object" } }, required: ["tool"] } } }, ["actions"]),
 ]);
 const BATCH_TOOLS = Object.freeze(["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "upload_image", "gif_creator"]);
+/** The sign-in values in an address or a line of the console, hidden as Claude Code's network list does ("auth values shown as REDACTED"). */
+const TOKEN_NAME = "(?:[\\w.-]*(?:token|secret|passw(?:or)?d|passwd|passphrase|api[-_]?key|apikey|access[-_]?key|private[-_]?key|client[-_]?secret|credential|signature|session[-_]?id|jwt)[\\w.-]*|x-amz-(?:signature|credential|security-token)|auth|authorization|bearer|code|key|sig|sid|session|pwd|pass|otp)";
+const TOKEN_PARAM = new RegExp("([?&#;]" + TOKEN_NAME + "=)[^&#;\\s\"'<>)]+", "gi");
+export function hideTokens(text) {
+  return String(text ?? "")
+    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^/\s@"'<>]+@/gi, "$1REDACTED@")
+    .replace(TOKEN_PARAM, "$1REDACTED")
+    .replace(/\b(bearer|basic)(\s+|%20)[A-Za-z0-9._~+/=-]{8,}/gi, "$1$2REDACTED")
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?/g, "REDACTED")
+    .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16})\b/g, "REDACTED");
+}
 export const GIF_ACTIONS = Object.freeze(["start_recording", "stop_recording", "export", "clear"]);
 /** The exported GIF itself is shown in the chat up to this many characters of data URL; past it, a still of its first frame. */
 export const GIF_PREVIEW_MAX = 400_000;
@@ -152,50 +163,86 @@ export function respellNote(name, args) {
   const a = args && typeof args === "object" ? args : {};
   for (const k of Object.keys(STRUCTURED_ARGS)) if (typeof a[k] === "string") return "error: " + k + " was sent as text (" + JSON.stringify(a[k].slice(0, 60)) + "). Send it as JSON itself, not as a string: " + k + ": " + STRUCTURED_ARGS[k] + ". Nothing was done.";
   if (name === "browser_batch" && Array.isArray(a.actions)) for (const s of a.actions) {
-    if (s && typeof s.input === "string") return "error: a browser_batch step's input was sent as text. Send each step as { \"tool\": ..., \"input\": { ... } } with input a JSON object. Nothing was done.";
-    const r = s && s.input && typeof s.input === "object" ? respellNote(String(s.tool || ""), s.input) : "";
+    if (s && (typeof s.input === "string" || typeof s.args === "string")) return "error: a browser_batch step's input was sent as text. Send each step as { \"tool\": ..., \"input\": { ... } } with input a JSON object. Nothing was done.";
+    const r = stepName(s) !== "browser_batch" ? respellNote(stepName(s), stepInput(s)) : "";
     if (r) return r;
   }
   return "";
 }
 
+/**
+ * WRONG INPUTS ARE REFUSED, NEVER IGNORED OR CUT (2026-12-22, BR19): a parameter the tool doesn't have, a value of another kind, one
+ * outside its list or its limits. Claude Code's tool schemas are strict, as Coder's other tools' are. A number written as text ("1") is
+ * taken as the number. What is missing is said by the tool itself, in its own words. → { args } or { error }.
+ */
+const SCHEMAS = new Map(CHROME_TOOLS.map((t) => { const { required: _r, ...p } = t.function.parameters; return [t.function.name, { props: p.properties, schema: fromJsonSchema(p) }]; }));
+/** Other names a tool has always taken for one of its own. */
+const ALSO = Object.freeze({ computer: { key: "text" }, javascript_tool: { code: "text" } });
+export function checkBrowserInput(name, given) {
+  const t = SCHEMAS.get(name);
+  if (!t) return { args: given };
+  const args = given && typeof given === "object" && !Array.isArray(given) ? { ...given } : {};
+  for (const [from, to] of Object.entries(ALSO[name] || {})) if (args[from] !== undefined) { if (args[to] === undefined) args[to] = args[from]; delete args[from]; }
+  for (const [k, p] of Object.entries(t.props)) {
+    if (args[k] === null || args[k] === undefined) { delete args[k]; continue; }
+    if ((p.type === "integer" || p.type === "number") && typeof args[k] === "string" && /^-?\d+(?:\.\d+)?$/.test(args[k].trim())) args[k] = Number(args[k]);
+    if (p.type === "array" && p.items && p.items.type === "number" && Array.isArray(args[k])) args[k] = args[k].map((x) => (typeof x === "string" && /^\s*-?\d+(?:\.\d+)?\s*$/.test(x) ? Number(x) : x));
+    if (p.type === "boolean" && (args[k] === "true" || args[k] === "false")) args[k] = args[k] === "true";
+  }
+  // (tabId's own range is the browser's, 5 or 10: stepOne says it. A batch's steps are each checked as they come.)
+  const said = [], unitOf = (k) => (k === "duration" ? " seconds" : "");
+  for (const x of zodIssues(t.schema, args)) {
+    const at = String((x.path || [])[0] ?? ""), p = t.props[at] || {}, whole = (x.path || []).length === 1;
+    if (at === "actions" || (whole && Array.isArray(args[at]) && !args[at].length) || (at === "tabId" && Number.isInteger(args.tabId)) || (whole && at && args[at] === "" && x.code !== "unrecognized_keys")) continue;
+    if (x.code === "unrecognized_keys") for (const k of x.keys) said.push("An unexpected parameter `" + (at ? at + "." : "") + k + "` was provided (" + name + " takes " + (Object.keys(at ? p.properties || {} : t.props).join(", ") || "none") + ")");
+    else if (at === "tabId") said.push("tabId is a whole number: a tab's id, as tabs_context_mcp lists them");
+    else if (at === "action" && name !== "javascript_tool") continue;
+    else if (whole && p.enum) said.push(at + " is one of " + p.enum.join(", "));
+    else if (whole && Number.isFinite(p.minimum) && typeof args[at] === "number") said.push(at + " is " + p.minimum + (Number.isFinite(p.maximum) ? " to " + p.maximum : " or more") + unitOf(at) + (p.type === "integer" && !Number.isInteger(args[at]) ? ", a whole number" : ""));
+    else if (whole && p.type === "array" && !(p.items && p.items.type === "number") && Array.isArray(args[at])) said.push(at + " takes " + (p.minItems === p.maxItems ? "exactly " + p.minItems : (p.minItems || 0) + " to " + p.maxItems) + " (this has " + args[at].length + ")");
+    else if (p.type === "array" && p.items && p.items.type === "number") said.push("give " + at + ": " + STRUCTURED_ARGS[at] + ", in numbers");
+    else if (at) said.push(at + " is not right: " + String(x.message || "").replace(/^Invalid input: /, ""));
+  }
+  // (The schema reader knows no upper limit for a number.)
+  const over = (props, a, lead) => { for (const [k, p] of Object.entries(props || {})) if (Number.isFinite(p.maximum) && typeof a[k] === "number" && a[k] > p.maximum && k !== "tabId") said.push(lead + k + " is " + (p.minimum ?? 0) + " to " + p.maximum + unitOf(k)); };
+  over(t.props, args, "");
+  for (const [k, p] of Object.entries(t.props)) if (p.properties && args[k] && typeof args[k] === "object") over(p.properties, args[k], k + ".");
+  return said.length ? { error: "error: " + [...new Set(said)].slice(0, 5).join("; ") + ". Nothing was done." } : { args };
+}
+
 /** A batch step's tool name ({ tool } or { name }). */
 const stepName = (s) => String((s && (s.tool || s.name)) || "");
+/** Its input ({ input } or { args }). */
+const stepInput = (s) => { const a = s && (s.input || s.args); return a && typeof a === "object" && !Array.isArray(a) ? a : {}; };
 /** Whether, in Plan mode, this call asks first (Claude Code: recording a GIF or opening a tab; tabs_context_mcp with createIfEmpty; a browser_batch with any of them). Read-only tools never do. */
 export function planAsks(name, args) {
   const a = args && typeof args === "object" ? args : {};
   if (name === "tabs_create_mcp" || name === "gif_creator") return true;
   if (name === "tabs_context_mcp") return a.createIfEmpty === true;
-  if (name === "browser_batch") return (Array.isArray(a.actions) ? a.actions : []).some((s) => planAsks(stepName(s), (s && (s.input || s.args)) || {}));
+  if (name === "browser_batch") return (Array.isArray(a.actions) ? a.actions : []).some((s) => stepName(s) !== "browser_batch" && planAsks(stepName(s), stepInput(s)));
   return false;
 }
 
 /**
- * FILES FOR file_upload, checked as Claude Code checks them → { files: [{ name, full, size }] } or { error }.
- * opts: { root, readDenied(full) → bool }.
+ * FILES FOR file_upload, checked as Claude Code checks them (coder-keyfiles.mjs vetFile: by each one's own path and by where it really
+ * is) → { files: [{ name, full, size }] } or { error }. opts: { root, readDenied(full) → bool }.
  */
+export const UPLOAD_FILES_MAX = 10;
 export function checkUploads(paths, { root = "/", readDenied = () => false } = {}) {
   if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === "string" && p)) return { error: "error: give paths: the files to upload" };
-  const base = resolve(String(root || "/"));
+  if (paths.length > UPLOAD_FILES_MAX) return { error: "error: one upload is at most " + UPLOAD_FILES_MAX + " files (these are " + paths.length + "). Nothing was uploaded." };
   let total = 0;
   const files = [];
-  for (const p of paths.slice(0, 10)) {
-    const full = isAbsolute(p) ? resolve(p) : resolve(base, p);
-    const rel = relative(base, full);
-    if (rel.startsWith("..") || isAbsolute(rel)) return { error: "error: " + p + " is not inside the working directory" };
-    if (CREDENTIAL_RE.test(full)) return { error: "error: " + p + " is refused: its name or folder is where credentials are kept" };
-    if (readDenied(full)) return { error: "error: " + p + " is refused: a permission rule denies reading it" };
-    let st;
-    try { st = lstatSync(full); } catch { return { error: "error: there is no file at " + p }; }
-    if (st.isSymbolicLink()) { try { st = statSync(full); } catch { return { error: "error: there is no file at " + p }; } }
-    if (!st.isFile()) return { error: "error: " + p + " is not a file" };
-    if (st.nlink > 1) return { error: "error: " + p + " is refused: it has more than one hard link (as in node_modules). Copy it and upload the copy." };
-    total += st.size;
+  for (const p of paths) {
+    const f = vetFile(p, { root, readDenied });
+    if (f.error) return { error: f.error };
+    total += f.size;
     if (total > UPLOAD_TOTAL_MAX) return { error: "error: one upload is at most 10 MB of files in total" };
-    files.push({ name: basename(full), full, size: st.size });
+    files.push(f);
   }
   return { files };
 }
+export { isKeyPath };
 
 // ── THE OUTLINE (read_page's filter, depth and ref_id; find) ───────────────────────────────────────────────────────────
 const OUTLINE_LINE = /^(\s*)- /;
@@ -310,8 +357,9 @@ const nonWebTold = (sch) => "Coder's browser opens web addresses only (http and 
 /** A local address (localhost, *.localhost, 127.0.0.1, ::1): the owner's own dev servers, never asked about. */
 export function isLocalHost(h) { h = String(h || "").toLowerCase().replace(/^\[|\]$/g, ""); return h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "::1"; }
 /** An address's site with its port ("example.com:80", the usual one when none is given), for a rule that names a port. */
-export function hostPort(u) { try { const x = new URL(String(u)); const h = x.hostname.toLowerCase(); return h ? h + ":" + (x.port || (x.protocol === "https:" ? "443" : "80")) : ""; } catch { return ""; } }
-export function siteOfUrl(u) { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.hostname.toLowerCase() : ""; } catch { return ""; } }
+export function hostPort(u) { try { const x = new URL(String(u).replace(/^(?:blob|filesystem):/i, "")); const h = x.hostname.toLowerCase().replace(/\.+$/, ""); return h ? h + ":" + (x.port || (x.protocol === "https:" ? "443" : "80")) : ""; } catch { return ""; } }
+// (A name written with its last dot, "blocked.test.", is the same site; a blob: page is its own site's. 2026-12-22, BR1.)
+export function siteOfUrl(u) { try { const x = new URL(String(u).replace(/^(?:blob|filesystem):/i, "")); return /^https?:$/.test(x.protocol) ? x.hostname.toLowerCase().replace(/\.+$/, "") : ""; } catch { return ""; } }
 const keepShot = (st, pic) => {
   const id = "ss_" + (++st.shotSeq);
   st.shots.set(id, pic);
@@ -343,14 +391,21 @@ export async function chromeTool(name, ctx) {
   const hub = deps && deps.chrome;
   let thumbs = null;
   const say = (text, ok = true) => { emit({ type: "result", id, code: ok ? 0 : 1, output: String(text).slice(0, 2000), ...(ok && thumbs && thumbs.length ? { thumbs } : {}) }); reply(text); return ""; };
-  const args = ctx.args && typeof ctx.args === "object" ? ctx.args : {};
+  const args0 = ctx.args && typeof ctx.args === "object" ? ctx.args : {};
+  const checked = respellNote(name, args0) ? { args: args0 } : checkBrowserInput(name, args0);
+  const args = checked.args || args0;
   if (name === "gif_creator") emit({ type: "bash", id, tool: "browser", verb: "Use", command: "Browser: gif_creator" + (GIF_ACTIONS.includes(args.action) ? " (" + String(args.action).replace("_", " ") + ")" : "") });
   else emit({ type: "bash", id, tool: "browser", chrome: name, ...(typeof args.action === "string" && args.action ? { act: args.action.slice(0, 40) } : {}), verb: name === "navigate" ? "Open" : name === "read_page" || name === "get_page_text" || name === "find" || name.startsWith("read_") ? "Look" : name === "javascript_tool" ? "Run" : name === "file_upload" || name === "upload_image" ? "Upload" : name === "update_plan" ? "Plan" : name === "preview_start" ? "Preview" : name === "request_access" ? "Ask" : "Use", command: scrub(String(args.url || args.text || args.query || args.action || (Array.isArray(args.domains) ? args.domains.join(", ") : "") || name)).slice(0, 120) });
-  const respell = respellNote(name, args);
+  const respell = respellNote(name, args0);
   if (respell) return say(respell, false);
+  if (checked.error) return say(checked.error, false);
   if (!hub || typeof hub.act !== "function") return say("error: there is no browser on this computer (Coder's small machine has none): use web_fetch and web_search instead", false);
   // PLAN MODE: opening a tab asks first (Claude Code's chrome docs, "Browser tools in plan mode").
-  if (ctx.plan && planAsks(name, args)) {
+  // UPLOADS DON'T RUN IN PLAN MODE (Claude Code's words; 2026-12-22, BR17): refused before any card, a batch with one in it too.
+  if (ctx.plan && uploadsFile(name, args)) return say(PLAN_NO_UPLOAD, false);
+  // (`asked`: an ask rule, or the Permissions page's row, has asked about this very call already: one card, not two. BR29.)
+  let planned = false;
+  if (ctx.plan && planAsks(name, args) && !(ctx.asked && name !== "browser_batch")) {
     const gifAsk = name === "gif_creator" || (name === "browser_batch" && (Array.isArray(args.actions) ? args.actions : []).some((s) => stepName(s) === "gif_creator"));
     const card = gifAsk ? { tool: name, id, what: "Record Coder's browser as a GIF", why: "Coder is in Plan mode and wants to use GIF recording in its browser.", told: "Permission to record the browser in Plan mode was not given." } : { tool: name, id, what: "Open a tab in Coder's browser", why: "Coder is in Plan mode and wants to open a browser tab.", told: "Permission to open a browser tab in Plan mode was not given." };
     const a = typeof ctx.askOwner === "function" && (typeof ctx.canAsk !== "function" || ctx.canAsk()) ? await ctx.askOwner(card) : null;
@@ -359,6 +414,7 @@ export async function chromeTool(name, ctx) {
     if (o === "stop") return "stop";
     if (o === "said") return say("The owner said no: " + String(a.comment || ""), false);
     if (o === "no" || o === "time") { reply("The owner said no: no tab was opened."); emit({ type: "result", id, code: -1, ran: false, output: "Not run: you said no." }); return "no"; }
+    planned = true;
   }
   // THE OWNER HAS TAKEN OVER THE BROWSER (the Browser page, 2026-11-30): refused until they hand it back; the first result
   // after that says they changed the page.
@@ -367,9 +423,11 @@ export async function chromeTool(name, ctx) {
   // (After a /clear, its tabs are closed before the new conversation's first step: server.mjs chromeReady.)
   if (deps && deps.chromeReady && typeof deps.chromeReady.then === "function") await deps.chromeReady;
   const st = chromeState(hub);
+  // (A recording takes no frame of a page this chat may not use, between Coder's steps too: coder-local.mjs makePaneHub.)
+  if (typeof hub.holdFrames === "function") hub.holdFrames((urls, lane) => (Array.isArray(urls) ? urls : []).some((u) => !siteState(u, { st, ctx, lane, onPage: true }).ok));
   try {
     st.thumbs = null;
-    const out = await step(name, args, { hub, st, ctx });
+    const out = await step(name, args, { hub, st, ctx, planned });
     thumbs = st.thumbs; st.thumbs = null;
     return say(back + out);
   } catch (e) {
@@ -408,28 +466,16 @@ async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
   // Claude Code's changelog: "Fixed Claude in Chrome asking to allow the host "https" when a navigation URL had a scheme
   // but a host that could not be parsed". A web address with no readable site is refused here, never opened unasked.
   if (!host) { if (/^https?:/i.test(String(url))) throw new Error("that address has no site Coder can read: " + String(url).slice(0, 200) + ". Give a full address such as https://example.com/page."); return; }
-  const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(hostPort(url)) || {} : {};
-  if (rule.verdict === "deny") throw new Error("the owner's rule " + rule.rule + " blocks " + host + ": don't use that site, and don't reach it another way.");
-  if (isLocalHost(host)) return;
+  const s = siteState(url, { st, ctx, lane, onPage });
+  if (s.deny) throw new Error(denyTold(s));
+  if (s.local) return;
   if (st.once && st.once.has(host)) { st.once.delete(host); okPage(st, lane, host); return; }
-  // (Allowed once, or for the chat over an ask rule: the page Coder opened, until it opens another; onPage, a step on it.)
-  if (onPage && st.pageOk && st.pageOk.get(lane) === host) return;
-  const cat = siteCategory(host);
-  const named = rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || ""));
-  if ((cat === "adult" || cat === "piracy") && !named) {
-    ctx.emit({ type: "note", warn: true, browserWarn: "blocked", text: "Coder's browser did not open " + host + ": it is " + CATEGORY_WORDS[cat] + ", which is blocked. To let it through, add Browser(domain:" + host + ") to Always allow on the Permissions page." });
-    throw new Error(blockedNote(host, cat));
+  if (s.ok) return siteTaken(s, { st, ctx });
+  if (s.blocked) {
+    ctx.emit({ type: "note", warn: true, browserWarn: "blocked", text: "Coder's browser did not open " + host + ": it is " + CATEGORY_WORDS[s.blocked] + ", which is blocked. To let it through, add Browser(domain:" + host + ") to Always allow on the Permissions page." });
+    throw new Error(blockedNote(host, s.blocked));
   }
-  const financial = cat === "financial";
-  if (rule.verdict === "allow" && (!financial || named)) return;
-  if (rule.verdict !== "ask" && !financial && ctx.allowAll === true) return;
-  if (rule.verdict !== "ask" && st.sites.get(host) === "chat") return;
-  if (rule.verdict !== "ask" && ctx.auto && !financial && !ctx.browserDefault) {
-    st.sites.set(host, "chat");
-    ctx.emit({ type: "note", text: "Auto mode: Coder's browser went to " + host + " without asking." });
-    return;
-  }
-  if (rule.verdict !== "ask" && !financial && typeof ctx.askOwner !== "function") return;
+  const financial = s.financial;
   const card = { tool: "browser_site", id: ctx.id, site: host, url: String(url).slice(0, 500), what: "Coder wants to use " + host, why: financial ? host + " looks like a financial site, so Coder's browser always asks first." : onPage ? "The page in Coder's browser is now on " + host + ", which you haven't allowed in this chat." : "Coder's browser would open " + host + " for the first time in this chat.", told: "Permission to use " + host + " in the browser was not given.", ...(onPage ? { onPage: true } : {}), ...(financial ? { financial: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
   const got = await askSite(ctx, card);
   // (Yes is that page only: no per-chat allow from this card, the owner, 2026-12-17. An Always allow saved as a rule
@@ -438,11 +484,100 @@ async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
   if (got === "forever") st.sites.set(host, "chat");
   if (got === "forever" && typeof ctx.addRule === "function") ctx.addRule("Browser(domain:" + host + ")");
 }
+/**
+ * WHAT IS SAID OF A SITE BEFORE ANYONE IS ASKED (siteGate's order; it changes nothing) → { host, ok, local?, auto? (Auto mode's own yes),
+ * deny? (the rule), blocked? (the kind), financial? }. Not ok with neither: it asks. `onPage`: a page already in the tab, which a Yes for
+ * that page covers.
+ */
+function siteState(url, { st, ctx, lane = 0, onPage = false }) {
+  const host = siteOfUrl(url);
+  if (!host) return { host: "", ok: true };
+  const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(hostPort(url)) || {} : {};
+  if (rule.verdict === "deny") return { host, ok: false, deny: rule.rule };
+  if (isLocalHost(host)) return { host, ok: true, local: true };
+  // (Allowed once, or for the chat over an ask rule: the page Coder opened, until it opens another; onPage, a step on it.)
+  if (onPage && st.pageOk && st.pageOk.get(lane) === host) return { host, ok: true };
+  const cat = siteCategory(host), financial = cat === "financial";
+  const named = rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || ""));
+  if ((cat === "adult" || cat === "piracy") && !named) return { host, ok: false, blocked: cat };
+  if (rule.verdict === "allow" && (!financial || named)) return { host, ok: true };
+  if (rule.verdict !== "ask") {
+    if (!financial && (ctx.allowAll === true || ctx.bypass === true)) return { host, ok: true };
+    if (st.sites.get(host) === "chat") return { host, ok: true };
+    if (ctx.auto && !financial && !ctx.browserDefault) return { host, ok: true, auto: true };
+    if (!financial && typeof ctx.askOwner !== "function") return { host, ok: true };
+  }
+  return { host, ok: false, financial };
+}
+const denyTold = (s) => "the owner's rule " + s.deny + " blocks " + s.host + ": don't use that site, and don't reach it another way.";
+/** Auto mode's own yes to a site: kept for the chat, and said in it once. */
+function siteTaken(s, { st, ctx }) {
+  if (!s.auto) return;
+  st.sites.set(s.host, "chat");
+  ctx.emit({ type: "note", text: "Auto mode: Coder's browser went to " + s.host + " without asking." });
+}
+/**
+ * WHERE THE TAB IS NOW, BEFORE ANYTHING OF IT IS GIVEN TO CODER (2026-12-22, BR1). Claude Code withholds a browser step's result when
+ * its tab has left the site that was checked. A redirect, a click, a page's own script or a pop-up can lead anywhere, so every answer
+ * that holds something of a page is held against each site it may be from (`r.urls`, noted by the app while it read the page:
+ * browser-pane.js sitesOf; an older app's says none, so the tab is asked). → "" when all may be used, else what Coder is told instead:
+ * the site's name and nothing of the page. The next step on that page asks the owner, or is refused.
+ */
+async function landed(r, lane, { hub, st, ctx }) {
+  let urls = r && Array.isArray(r.urls) ? r.urls.map(String) : null;
+  if (!urls) {
+    if (typeof hub.describe !== "function") return "";
+    try { const d = await hub.describe("", lane); urls = d ? [String(d.url || "")] : []; } catch { urls = []; }
+    const m = /^Address: (\S+)$/m.exec(String((r && r.text) || "").split("\n\n")[0]);
+    if (m) urls.push(m[1]);
+  }
+  const states = urls.map((u) => siteState(u, { st, ctx, lane, onPage: true }));
+  const bad = states.find((s) => s.deny) || states.find((s) => s.blocked) || states.find((s) => !s.ok);
+  if (!bad) { for (const s of states) if (s.auto && st.sites.get(s.host) !== "chat") siteTaken(s, { st, ctx }); return ""; }
+  const did = /^Did: [^\n]{1,300}/.exec(String((r && r.text) || ""));
+  const lead = (did ? did[0] + "\n" : "") + "The page in this tab went on to " + bad.host + ", ";
+  if (bad.deny || bad.blocked) {
+    ctx.emit({ type: "note", warn: true, browserWarn: "held", text: "A page led Coder's browser to " + bad.host + ", which " + (bad.deny ? "your rule " + bad.deny + " blocks" : "is " + CATEGORY_WORDS[bad.blocked] + " and is blocked") + ". Nothing of it was given to Coder." });
+    return lead + (bad.deny ? "which the owner's rule " + bad.deny + " blocks" : "which is blocked in Coder's browser (" + CATEGORY_WORDS[bad.blocked] + ")") + ", so nothing of that page is given to you. Don't use that site, and don't reach it another way: navigate somewhere else.";
+  }
+  return lead + (bad.financial ? "a financial site the owner has not allowed" : "which the owner has not allowed in this chat") + " yet, so nothing of that page is given to you. If you need it, call read_page: the owner is asked first. Otherwise navigate somewhere else.";
+}
 
 /** The page Coder opens in a tab after a Yes on the site's card (or over an ask rule): its steps there don't ask again (the reference
  *  app's desktop docs: "Allow once: approves the page Claude is on or opening in a Browser pane tab, until the tab reloads or
  *  loads another page"). Forgotten when Coder opens another page in that tab. */
 function okPage(st, lane, host) { (st.pageOk || (st.pageOk = new Map())).set(lane, host); }
+/** Claude Code's own words for a file put on a page in Plan mode (2026-12-22, BR17). */
+export const PLAN_NO_UPLOAD = "error: Nothing was uploaded, and nothing else in this call ran. Uploads don't run in plan mode. Ask the owner to leave plan mode, or to choose the file in the Browser pane themselves.";
+/** Whether a call puts a file on a page: file_upload, upload_image, a GIF dropped on it, or a batch with one of them. */
+export function uploadsFile(name, args) {
+  const a = args && typeof args === "object" ? args : {};
+  if (name === "browser_batch") return (Array.isArray(a.actions) ? a.actions : []).some((s) => stepName(s) !== "browser_batch" && uploadsFile(stepName(s), stepInput(s)));
+  return name === "file_upload" || name === "upload_image" || (name === "gif_creator" && a.action === "export" && Array.isArray(a.coordinate));
+}
+/**
+ * AN UPLOAD'S OWN CARD (2026-12-22, BR34; Claude Code: "Outside auto mode an upload runs only after the user approves it on its card"),
+ * naming the files and the site, on top of the site's own. None on a local page ("Your local dev servers and project files don't need
+ * approval"), in Auto, where the person's own rule or Always allow
+ * lets this tool run, or when a rule has just asked about this very call. → the site the page is on: the app puts the files there only
+ * if the page is still on it (`at`), as a card can wait for minutes.
+ */
+async function uploadGate(name, files, lane, { hub, ctx }) {
+  let host = "";
+  try { const d = typeof hub.describe === "function" ? await hub.describe("", lane) : null; host = siteOfUrl(d && d.url); } catch { host = ""; }
+  if (isLocalHost(host) || ctx.auto || ctx.asked || (typeof ctx.uploadFree === "function" && ctx.uploadFree(name))) return host;
+  const names = files.map((f) => f.name + (f.size ? " (" + sizeWords(f.size) + ")" : ""));
+  const what = "Upload " + names.join(", ").slice(0, 400) + (host ? " to " + host : "");
+  await askSite(ctx, { tool: "browser_risk", hookTool: name, id: ctx.id, risk: "upload", site: host, files: names.slice(0, 10), what, why: "Coder wants to put " + (files.length === 1 ? "a file" : files.length + " files") + " from this chat on the page.", told: "Permission for the upload was not given: nothing was uploaded." });
+  return host;
+}
+const sizeWords = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + (n === 1 ? " byte" : " bytes"));
+/** Refused at every way of typing, before any card, as form_input refuses it (2026-12-22, BR12; the app refuses it again itself). */
+const PASSWORD_TOLD = "that is a password field: you never type passwords. Ask the owner to type it in the Browser pane.";
+const noPasswordBox = (el) => { if (el && (el.password === true || el.type === "password")) throw new Error(PASSWORD_TOLD); };
+/** What a key text would type ("Tab a shift+b" → "aB"); a shortcut, a named key: nothing. */
+const typedBy = (keys) => keys.map((k) => { const plus = k === "+" || k.endsWith("++"), p = (plus ? k.slice(0, -1) : k).split("+").filter(Boolean), c = plus ? "+" : p.pop() || ""; return c === "Space" ? " " : [...c].length === 1 && p.every((m) => m === "Shift") ? (p.length ? c.toUpperCase() : c) : ""; }).join("");
+
 /** The steps that read or act on the page in a tab: each asks first when that page is on a site not allowed yet (a click
  *  that led to another site, say). The reference app's desktop docs: "a permission card appears before Claude uses an
  *  external site you haven't approved"; "Each site needs its own approval. Your local dev servers and project files don't
@@ -458,17 +593,10 @@ async function pageGate(lane, { hub, st, ctx }) {
 
 /** Whether Coder may use a site now without a card → { ok } or { ok: false, why } (siteGate's own order, never asking). */
 export function siteOpen(url, { st, ctx, lane = 0 }) {
-  const host = siteOfUrl(url);
-  if (!host) return { ok: false, why: "it has no web address" };
-  const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(hostPort(url)) || {} : {};
-  if (rule.verdict === "deny") return { ok: false, why: "the owner's rule " + rule.rule + " blocks that site" };
-  if (isLocalHost(host)) return { ok: true };
-  const cat = siteCategory(host), named = rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || "")), financial = cat === "financial";
-  if ((cat === "adult" || cat === "piracy") && !named) return { ok: false, why: "it is " + CATEGORY_WORDS[cat] + ", which is blocked" };
-  if (st.pageOk && st.pageOk.get(lane) === host) return { ok: true };
-  if (rule.verdict === "allow" && (!financial || named)) return { ok: true };
-  if (rule.verdict !== "ask" && (st.sites.get(host) === "chat" || (!financial && (ctx.allowAll === true || ctx.bypass === true || (ctx.auto && !ctx.browserDefault))))) return { ok: true };
-  return { ok: false, why: "that site is not allowed yet (request_access asks the owner)" };
+  if (!siteOfUrl(url)) return { ok: false, why: "it has no web address" };
+  const s = siteState(url, { st, ctx, lane, onPage: true });
+  if (s.ok) return { ok: true };
+  return { ok: false, why: s.deny ? "the owner's rule " + s.deny + " blocks that site" : s.blocked ? "it is " + CATEGORY_WORDS[s.blocked] + ", which is blocked" : "that site is not allowed yet (request_access asks the owner)" };
 }
 /**
  * FILES A PAGE OFFERED DURING A STEP (2026-12-22, BR9; desktop/browser-pane.js watchDownloads holds each one). A site a rule blocks: dropped.
@@ -506,6 +634,8 @@ async function openedTabs(r, { hub, st, ctx }) {
     try { seen = await hub.act({ action: "look" }, lane); url = String((await hub.describe("", lane)).url || ""); } catch { /* it closed again */ }
     if (!seen) { out += "\n\nThe page opened tab " + id + ", which is closed again."; continue; }
     const site = siteOfUrl(url), o = !url || /^about:blank$/i.test(url) ? { ok: true } : siteOpen(url, { st, ctx, lane });
+    // (And each site it was on while it was read: a pop-up may still be moving on. BR1.)
+    if (o.ok) { const held = await landed(seen, lane, { hub, st, ctx }); if (held) { o.ok = false; o.why = held.replace(/^Did: [^\n]*\n/, "").replace(/\.$/, ""); } }
     out += "\n\nThe page opened a new tab, tab " + id + (site ? " (" + site + ")" : "") + ". Give tabId to say which tab you mean: the new one may be the selected one now." + (o.ok ? "\n" + await guardPage(String(seen.text || ""), { hub, lane, ctx, st }) : " What it shows is not given: " + o.why + ".") + await takeDownloads(seen, lane, { hub, st, ctx });
   }
   return out;
@@ -641,6 +771,8 @@ async function step(name, args, env0) {
   if (name === "computer" && CLICKS.includes(args.action)) {
     if (Array.isArray(args.coordinate)) click = { x: Number(args.coordinate[0]), y: Number(args.coordinate[1]) };
     else if (args.ref) click = await hub.cc("gifPoint", { ref: String(args.ref) }, lane).catch(() => null);
+    // (Its name goes in the GIF's label: none from a page this chat may not use.)
+    if (click && click.name && await landed(click, lane, { ...env, ctx: { ...env.ctx, emit: () => {} } })) click = null;
     if (click && click.name) label = label.replace(new RegExp(" " + String(args.ref).replace(/\W/g, "") + "$"), "") + ' "' + click.name + '"';
   }
   const out = await stepOne(name, args, env);
@@ -691,9 +823,11 @@ async function gifStep(args, { hub, st, ctx }, lane) {
     if (u && u.length <= 60_000) st.thumbs = [u];
   }
   if (coord) {
+    await pageGate(lane, { hub, st, ctx });
+    const at = await uploadGate("gif_creator", [{ name: fname, size: Number(r.bytes) || 0 }], lane, { hub, ctx });
     const s = await hub.stage({ name: fname, data });
-    const d = await cc("drop", { coordinate: coord, staged: s.staged });
-    return "Dropped the GIF (" + fname + ", " + facts + ") on the page at [" + coord.join(", ") + "]. " + GIF_REVIEW_NOTE + "\n\n" + await guardPage(String(d.text || ""), { hub, lane, ctx, st });
+    const d = await cc("drop", { coordinate: coord, staged: s.staged, ...(at ? { at } : {}) });
+    return "Dropped the GIF (" + fname + ", " + facts + ") on the page at [" + coord.join(", ") + "]. " + GIF_REVIEW_NOTE + "\n\n" + (await landed(d, lane, { hub, st, ctx }) || await guardPage(String(d.text || ""), { hub, lane, ctx, st }));
   }
   const root = resolve(String(ctx.root || "/"));
   const full = resolve(root, fname);
@@ -703,7 +837,7 @@ async function gifStep(args, { hub, st, ctx }, lane) {
   return "Saved the GIF to " + full + " (" + facts + "). It is shown in the chat. To give it to the owner, send it with send_user_file, or commit it. " + GIF_REVIEW_NOTE;
 }
 
-async function stepOne(name, args, { hub, st, ctx, live = null }) {
+async function stepOne(name, args, { hub, st, ctx, live = null, planned = false }) {
   const tabs = st.tabs;
   let lane = laneFor(args, live);
   if (lane < 0) throw new Error("tabId is 1 to " + (live ? Number(live.max) || PANE_TABS_MAX : TABS_MAX));
@@ -736,7 +870,9 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
   let mayDownload = false;
   /** What else a step brought, after its page: files offered (takeDownloads) and tabs opened (openedTabs). */
   const after = async (r, said) => said + await takeDownloads(r, lane, { hub, st, ctx, asked: mayDownload }) + await openedTabs(r, { hub, st, ctx });
-  const page = async (r) => after(r, await guard(framed(r)));
+  // (What a step gives of a page goes out only when the tab's site may be used: landed. `then`: the words made of it.)
+  const heldOf = (r) => landed(r, lane, { hub, st, ctx });
+  const page = async (r, then = null) => after(r, (await heldOf(r)) || await guard(then ? then() : framed(r)));
   const cc = (op, a = {}) => { if (typeof hub.cc !== "function") throw new Error("that is not available in this browser"); return hub.cc(op, a, lane); };
   if (ON_PAGE_TOOLS.includes(name)) await pageGate(lane, { hub, st, ctx });
   if (typeof ctx.review === "function" && reviewedStep(name, args)) await reviewGate(name, args, lane, { hub, st, ctx });
@@ -746,7 +882,9 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
       if (args.createIfEmpty !== true) return JSON.stringify({ tabs: [], notice: "The Browser pane has no tabs. Call tabs_context_mcp with createIfEmpty: true to open one." });
       L = await hub.newTab();
     }
-    return JSON.stringify({ tabs: L.tabs.map((t) => ({ tabId: t.id, url: t.url, title: t.title, ...(t.id === L.sel ? { selected: true } : {}) })), selectedTabId: L.sel || null });
+    // (A tab on a site this chat may not use yet: its site alone, never its title or whole address. BR1.)
+    const shut = (t) => !siteState(t.url, { st, ctx, lane: t.id - 1, onPage: true }).ok;
+    return JSON.stringify({ tabs: L.tabs.map((t) => ({ tabId: t.id, ...(shut(t) ? { url: "http://" + siteOfUrl(t.url) + "/", title: "(not shown: the owner has not allowed this site)" } : { url: t.url, title: t.title }), ...(t.id === L.sel ? { selected: true } : {}) })), selectedTabId: L.sel || null });
   }
   if (name === "tabs_create_mcp" && typeof hub.newTab === "function") {
     if (!live) throw new Error("this version of the desktop app's Browser pane has one tab: the owner can update the app to get tabs. Leave tabId out.");
@@ -802,6 +940,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
       return openBeside(navTarget(u));
     }
     if (typeof hub.cc !== "function") throw new Error("this browser can't start dev servers: preview_start works in a local chat in the desktop app");
+    if (st.pageOk) st.pageOk.delete(lane);
     const r = await hub.cc("previewStart", { name: String(args.name || "").trim() }, lane);
     const where = String(r.url || "");
     // (A configuration that only names an address, not one of this computer's: opened as any address, by the site rules.)
@@ -810,20 +949,28 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     return head + "\n\n" + await page(r);
   }
   if (name === "update_plan") {
-    const sites = [...new Set((Array.isArray(args.domains) ? args.domains : []).map((d) => siteOfUrl(/^[a-z]+:\/\//i.test(String(d)) ? String(d) : "https://" + String(d).trim())).filter(Boolean))].slice(0, 20);
-    const steps = (Array.isArray(args.approach) ? args.approach : []).map((x) => String(x).replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean).slice(0, 20);
+    const sites = [...new Set((Array.isArray(args.domains) ? args.domains : []).map((d) => siteOfUrl(/^[a-z]+:\/\//i.test(String(d)) ? String(d) : "https://" + String(d).trim())).filter(Boolean))];
+    const steps = (Array.isArray(args.approach) ? args.approach : []).map((x) => String(x).replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean);
     if (!sites.length) throw new Error("give domains: the sites you will use (example.com)");
     if (!steps.length) throw new Error("give approach: the steps you plan");
-    const denied = sites.map((h) => [h, typeof ctx.siteRule === "function" ? ctx.siteRule(h) || {} : {}]).filter(([, r]) => r.verdict === "deny");
-    if (denied.length) throw new Error("the owner's rules block " + denied.map(([h, r]) => h + " (" + r.rule + ")").join(", ") + ": plan without those sites.");
-    const need = sites.filter((h) => st.sites.get(h) !== "chat");
+    // (Each site as it stands now, before anyone is asked: a denied or a blocked one refuses the plan, as opening it would be. BR16.)
+    const now = sites.map((h) => siteState("https://" + h + "/", { st, ctx }));
+    const denied = now.filter((x) => x.deny);
+    if (denied.length) throw new Error("the owner's rules block " + denied.map((x) => x.host + " (" + x.deny + ")").join(", ") + ": plan without those sites.");
+    const blocked = now.filter((x) => x.blocked);
+    if (blocked.length) throw new Error(blocked.map((x) => blockedNote(x.host, x.blocked)).join(" ") + " Plan without " + (blocked.length === 1 ? "it" : "them") + ".");
+    const need = now.filter((x) => !x.ok || x.auto);
     if (!need.length) return "All of these sites are already allowed in this chat: " + sites.join(", ") + ". Go ahead.";
-    if (ctx.auto) {
-      for (const h of need) st.sites.set(h, "chat");
+    const asks = need.filter((x) => !x.ok);
+    // (Auto approves a plan as it approves each site: not a financial one, one a rule asks about, or any with "Use the browser by
+    // default" on. Those are on the card, as opening them would be; until 2026-12-22 the plan let them in with no card.)
+    if (ctx.auto && !asks.length) {
+      for (const x of need) st.sites.set(x.host, "chat");
       ctx.emit({ type: "note", text: "Auto mode: Coder's browser plan was approved without asking (" + sites.join(", ") + ")." });
       return "The plan is approved (Auto mode). Allowed in this chat: " + sites.join(", ") + ".";
     }
-    const card = { tool: "browser_plan", id: ctx.id, sites, steps, what: "Coder's browser plan: " + sites.join(", "), why: "Approving lets Coder's browser use these sites in this chat without asking again.", told: "The browser plan was not approved." };
+    const money = asks.filter((x) => x.financial).map((x) => x.host);
+    const card = { tool: "browser_plan", id: ctx.id, sites, steps, what: "Coder's browser plan: " + sites.join(", "), why: (money.length ? money.join(", ") + (money.length === 1 ? " looks like a financial site" : " look like financial sites") + ", so Coder's browser always asks. " : "") + "Approving lets Coder's browser use these sites in this chat without asking again.", ...(money.length ? { financial: true } : {}), told: "The browser plan was not approved." };
     await askSite(ctx, card);
     for (const h of sites) st.sites.set(h, "chat");
     return "The owner approved the plan. Allowed in this chat: " + sites.join(", ") + ". Follow the steps you gave; ask again before using any other site.";
@@ -833,11 +980,13 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     // (full: the whole page, however long, is searched before it is narrowed: 2026-12-22, BR11.)
     const r = await hub.act({ action: "look", ...(whole ? {} : { full: true }) }, lane);
     if (whole) return page(r);
+    { const held = await heldOf(r); if (held) return after(r, held); }
     const seen = shapeOutline(framed(r), { filter, depth: Number(args.depth) || 0, ref_id: String(args.ref_id || "").trim() });
     return after(r, await guard(seen.length > READ_MAX ? seen.slice(0, READ_MAX) + "\n[the outline goes on: read one part with ref_id, or use find]" : seen));
   }
   if (name === "find") {
     const r = await hub.act({ action: "look", full: true }, lane);
+    { const held = await heldOf(r); if (held) return after(r, held); }
     const found = findInOutline(framed(r), args.query), said = Array.isArray(r.news) && r.news.length ? r.news.join("\n") + "\n" : "";
     if (said) return after(r, await guard(said + (found.length ? found.length + (found.length === 1 ? " match" : " matches") + ":\n" + found.slice(0, FIND_MAX).map((f) => f.ref + ": " + f.line).join("\n") : "Nothing on the page matches " + JSON.stringify(String(args.query)) + ".")));
     if (!found.length) return "Nothing on the page matches " + JSON.stringify(String(args.query)) + ". Try other words, read_page, or scroll and look again.";
@@ -847,19 +996,25 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     const r = await cc("text");
     const t = [...(Array.isArray(r.news) ? r.news : []), String(r.text || ""), ...frameParts(r).map((f) => (f.ok ? "[In a frame of " + f.host + "]\n" + f.text : "[" + f.why + "]"))].filter(Boolean).join("\n\n");
     const cut = t.length > PAGE_TEXT_MAX ? t.slice(0, PAGE_TEXT_MAX) + "\n[the text goes on past " + PAGE_TEXT_MAX.toLocaleString("en-US") + " characters]" : t;
-    return after(r, await guard("Page: " + (r.title || "(no title)") + "\nAddress: " + (r.url || "") + "\n\n" + (cut || "(the page has no text)")));
+    return page(r, () => "Page: " + (r.title || "(no title)") + "\nAddress: " + (r.url || "") + "\n\n" + (cut || "(the page has no text)"));
   }
   if (name === "read_console_messages") {
     const r = await cc("console", { pattern: args.pattern ? String(args.pattern) : "", onlyErrors: args.onlyErrors === true, clear: args.clear === true, limit: Number(args.limit) || 100 });
+    { const held = await landed(r, lane, { hub, st, ctx }); if (held) return held; }
     const items = Array.isArray(r.items) ? r.items : [];
     if (!items.length) return "No console messages" + (args.pattern ? " match " + JSON.stringify(String(args.pattern)) : "") + (args.onlyErrors ? " (errors only)" : "") + "." + (args.clear ? " The list was cleared." : "");
-    return guard((r.total > items.length ? "The newest " + items.length + " of " + r.total + ":\n" : "") + items.map((m) => "[" + m.type + "] " + m.text + (m.url ? " (" + m.url + (m.line ? ":" + m.line : "") + ")" : "")).join("\n") + (args.clear ? "\n(The list was cleared.)" : ""), false);
+    return guard((r.total > items.length ? "The newest " + items.length + " of " + r.total + ":\n" : "") + items.map((m) => "[" + m.type + "] " + hideTokens(m.text) + (m.url ? " (" + hideTokens(m.url) + (m.line ? ":" + m.line : "") + ")" : "")).join("\n") + (args.clear ? "\n(The list was cleared.)" : ""), false);
   }
   if (name === "read_network_requests") {
-    const r = await cc("network", { urlPattern: args.urlPattern ? String(args.urlPattern) : "", clear: args.clear === true, limit: Number(args.limit) || 100 });
-    const items = Array.isArray(r.items) ? r.items : [];
-    if (!items.length) return "No network requests" + (args.urlPattern ? " match " + JSON.stringify(String(args.urlPattern)) : "") + "." + (args.clear ? " The list was cleared." : "");
-    return guard((r.total > items.length ? "The newest " + items.length + " of " + r.total + ":\n" : "") + items.map((q) => q.method + " " + (q.failed ? "failed (" + q.failed + ")" : q.status === null || q.status === undefined ? "pending" : q.status) + " " + q.url + " (" + q.type + (Number.isFinite(q.ms) ? ", " + q.ms + " ms" : "") + ")").join("\n") + (args.clear ? "\n(The list was cleared.)" : ""), false);
+    // (The words are looked for here, in the address as it is shown, its tokens hidden: Claude Code's urlPattern is "contains this
+    // string", and a pattern tried on the real address could find a token out letter by letter. 2026-12-22, BR23.)
+    const words = args.urlPattern ? String(args.urlPattern) : "", limit = Number(args.limit) || 100;
+    const r = await cc("network", { clear: args.clear === true, limit: words ? 500 : limit });
+    { const held = await landed(r, lane, { hub, st, ctx }); if (held) return held; }
+    let items = (Array.isArray(r.items) ? r.items : []).map((q) => ({ ...q, url: hideTokens(q.url) })), total = Number(r.total) || items.length;
+    if (words) { items = items.filter((q) => q.url.includes(words)); total = items.length; items = items.slice(-limit); }
+    if (!items.length) return "No network requests" + (words ? " match " + JSON.stringify(words) : "") + "." + (args.clear ? " The list was cleared." : "");
+    return guard((total > items.length ? "The newest " + items.length + " of " + total + ":\n" : "") + items.map((q) => q.method + " " + (q.failed ? "failed (" + q.failed + ")" : q.status === null || q.status === undefined ? "pending" : q.status) + " " + q.url + " (" + q.type + (Number.isFinite(q.ms) ? ", " + q.ms + " ms" : "") + ")").join("\n") + (args.clear ? "\n(The list was cleared.)" : ""), false);
   }
   if (name === "resize_window") {
     const w = Math.round(Number(args.width)), h = Math.round(Number(args.height));
@@ -875,10 +1030,14 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     const mods = clickModifiers(args.modifiers);
     if (coord && a !== "zoom" && a !== "screenshot" && a !== "wait") pointOf(coord);
     if (a === "left_click_drag" && args.start_coordinate !== undefined) pointOf(args.start_coordinate, "start_coordinate");
+    if (a === "hover" && !ref && !coord) throw new Error("give ref or coordinate: what to hover over");
+    if (a === "scroll" && !args.scroll_direction) throw new Error("give scroll_direction: up, down, left or right");
     let r;
     if (["left_click", "double_click", "triple_click"].includes(a)) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane, { ref, coordinate: coord }) }), { ctx })) === "download";
-    if (a === "type") await riskGate(stepRisk({ kind: "type", el: await elOf(hub, lane, { ref }), text: String(args.text ?? "") }), { ctx });
-    if (a === "key" && /(?:^|\s|\+)(?:enter|return)(?:\s|$)/i.test(String(args.text || args.key || ""))) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane) }), { ctx })) === "download";
+    if (a === "type") { const el = await elOf(hub, lane, { ref }); noPasswordBox(el); await riskGate(stepRisk({ kind: "type", el, text: String(args.text ?? "") }), { ctx }); }
+    // (Keys that type are typing, whichever way: a password box and a card field are refused, another sensitive one asks. BR12.)
+    if (a === "key") { const typed = typedBy(keysOf(args.text || "")); if (typed) { const el = await elOf(hub, lane); noPasswordBox(el); await riskGate(stepRisk({ kind: "type", el, text: typed }), { ctx }); } }
+    if (a === "key" && /(?:^|\s|\+)(?:enter|return)(?:\s|$)/i.test(String(args.text || ""))) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane) }), { ctx })) === "download";
     if (a === "left_click" && ref && !mods && !coord) r = await hub.act({ action: "click", ref }, lane);
     else if (["left_click", "right_click", "double_click", "triple_click"].includes(a)) {
       if (!ref && !coord) throw new Error("give ref or coordinate: what to click");
@@ -886,7 +1045,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     } else if (a === "hover") r = ref ? await hub.act({ action: "hover", ref }, lane) : await cc("move", { coordinate: coord });
     else if (a === "type") r = ref ? await hub.act({ action: "type", ref, text: String(args.text || "") }, lane) : await cc("typeHere", { text: String(args.text ?? "") });
     else if (a === "key") {
-      const keys = keysOf(args.text || args.key || "");
+      const keys = keysOf(args.text || "");
       const n = args.repeat === undefined ? 1 : Number(args.repeat);
       if (!Number.isInteger(n) || n < 1 || n > KEY_REPEAT_MAX) throw new Error("repeat is 1 to " + KEY_REPEAT_MAX + ". Nothing was pressed.");
       // (quiet: the page is looked at after the last press only.)
@@ -904,6 +1063,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
       return "Waited " + s + (s === 1 ? " second" : " seconds") + ".\n" + await page(r);
     } else if (a === "zoom") {
       const z = await cc("zoom", { region: args.region });
+      { const held = await landed(z, lane, { hub, st, ctx }); if (held) return held; }
       if (!z.picture || typeof z.picture.data !== "string") throw new Error("the zoomed picture could not be taken");
       const sid = keepShot(st, z.picture);
       if (typeof ctx.pic === "function") ctx.pic(z.picture.data, z.picture.type || "png");
@@ -912,6 +1072,8 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
       return "Zoomed in on [" + (z.region || args.region).join(", ") + "] (image id: " + sid + "; upload_image takes it)." + saved;
     } else {
       r = await hub.act({ action: "screenshot" }, lane);
+      // (The picture too: neither shown to Coder, kept for upload_image, nor saved.)
+      { const held = await landed(r, lane, { hub, st, ctx }); if (held) return held; }
       if (r.shot && typeof ctx.pic === "function") ctx.pic(r.shot);
       const pic = r.picture && typeof r.picture.data === "string" ? r.picture : r.shot ? { type: "jpeg", data: r.shot } : null;
       if (pic) { const sid = keepShot(st, pic); st.thumbs = shotThumb(pic, r.thumb); const saved = args.save_to_disk === true ? " " + saveShot(pic, sid, ctx) : ""; return "Screenshot taken (image id: " + sid + "; upload_image takes it)." + saved + "\n" + await page(r); }
@@ -921,6 +1083,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
   if (name === "form_input") {
     const ref = String(args.ref || "");
     if (!ref) throw new Error("give ref: the field to set");
+    if (args.value === undefined || args.value === null) throw new Error("give value: what to set it to (\"\" clears a text field)");
     const d = await hub.describe(ref, lane);
     const el = d && d.element ? d.element : {};
     const v = String(args.value ?? "");
@@ -928,7 +1091,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     // field that had the focus. Claude in Chrome's form_input sets the value: true or false for those, an option for a select.)
     const box = el.tag === "input" && (el.type === "checkbox" || el.type === "radio") || ["checkbox", "radio", "switch"].includes(String(el.role || ""));
     if (box) await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane, { ref }) }), { ctx });
-    else if (el.tag !== "select") await riskGate(stepRisk({ kind: "type", el: await elOf(hub, lane, { ref }), text: v }), { ctx });
+    else if (el.tag !== "select") { const at = await elOf(hub, lane, { ref }); noPasswordBox(el); noPasswordBox(at); await riskGate(stepRisk({ kind: "type", el: at, text: v }), { ctx }); }
     // (A browser that sets fields itself: the desktop app's Browser pane. The cloud's browser has no such step: select or type.)
     if (typeof hub.cc === "function") {
       try { return page(await hub.cc("formInput", { ref, value: args.value ?? "" }, lane)); }
@@ -938,10 +1101,11 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     return page(await hub.act(el.tag === "select" ? { action: "select", ref, option: v } : { action: "type", ref, text: v }, lane));
   }
   if (name === "javascript_tool") {
-    const code = String(args.text ?? args.code ?? "");
+    const code = String(args.text ?? "");
     if (!code.trim()) throw new Error("give text: the JavaScript to run");
     if (typeof hub.evaluate !== "function") throw new Error("javascript is not available in this browser");
     const r = await hub.evaluate(code, lane);
+    { const held = await heldOf(r); if (held) return after(r, "The script ran. " + held); }
     const res = String(r.result ?? ""), said = Array.isArray(r.news) && r.news.length ? r.news.join("\n") + "\n\n" : "";
     if (res.length <= JS_INLINE_MAX) return after(r, await guard(said + res, false));
     const dir = ctx.dir || join(tmpdir(), "coder-chrome");
@@ -954,10 +1118,11 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     const c = checkUploads(args.paths, { root: ctx.root || "/", readDenied: ctx.readDenied || (() => false) });
     if (c.error) throw new Error(c.error);
     // (All the files go into the field in one step, as a person picks several at once: each staged, then one upload.)
+    const at = await uploadGate(name, c.files, lane, { hub, ctx });
     const ids = [];
-    for (const f of c.files) ids.push((await hub.stage({ name: f.name, data: readFileSync(f.full).toString("base64") })).staged);
-    const up = { action: "upload", ref: String(args.ref || ""), staged: ids[ids.length - 1], ...(ids.length > 1 ? { stagedAll: ids } : {}) };
-    const last = lane === 0 ? await hub.act(up) : await cc("upload", { ref: up.ref, staged: up.staged, ...(up.stagedAll ? { stagedAll: up.stagedAll } : {}) });
+    for (const f of c.files) ids.push((await hub.stage({ name: f.name, data: readVetted(f).toString("base64") })).staged);
+    const up = { action: "upload", ref: String(args.ref || ""), staged: ids[ids.length - 1], ...(ids.length > 1 ? { stagedAll: ids } : {}), ...(at ? { at } : {}) };
+    const last = lane === 0 ? await hub.act(up) : await cc("upload", { ref: up.ref, staged: up.staged, ...(up.stagedAll ? { stagedAll: up.stagedAll } : {}), ...(at ? { at } : {}) });
     return "Uploaded " + c.files.map((f) => f.name).join(", ") + ".\n\n" + await page(last);
   }
   if (name === "upload_image") {
@@ -968,29 +1133,53 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     const ref = String(args.ref || "");
     const coord = Array.isArray(args.coordinate) ? args.coordinate : null;
     if (!ref && !coord) throw new Error("give ref (a file field, or where to drop it) or coordinate (where to drop it)");
+    const at = await uploadGate(name, [{ name: fname, size: Math.floor(pic.data.length * 3 / 4) }], lane, { hub, ctx }), here = at ? { at } : {};
     const s = await hub.stage({ name: fname, data: pic.data });
     let r;
     if (ref) {
       const d = await hub.describe(ref, lane);
       const fileField = d && d.element && d.element.tag === "input" && d.element.type === "file";
-      r = fileField ? (lane === 0 ? await hub.act({ action: "upload", ref, staged: s.staged }) : await cc("upload", { ref, staged: s.staged })) : await cc("drop", { ref, staged: s.staged });
-    } else r = await cc("drop", { coordinate: coord, staged: s.staged });
+      r = fileField ? (lane === 0 ? await hub.act({ action: "upload", ref, staged: s.staged, ...here }) : await cc("upload", { ref, staged: s.staged, ...here })) : await cc("drop", { ref, staged: s.staged, ...here });
+    } else r = await cc("drop", { coordinate: coord, staged: s.staged, ...here });
     return "Uploaded the image as " + fname + ".\n\n" + await page(r);
   }
   if (name === "gif_creator") return gifStep(args, { hub, st, ctx }, lane);
   if (name === "browser_batch") {
     const list = Array.isArray(args.actions) ? args.actions : [];
     if (!list.length || list.length > BATCH_MAX) throw new Error("actions is 1 to " + BATCH_MAX + " steps");
-    const outs = [], ms = ctx.batchMs || BATCH_SECONDS * 1000, until = Date.now() + ms;
+    const outs = [], ms = ctx.batchMs || BATCH_SECONDS * 1000;
+    let until = Date.now() + ms;
     const late = (i, n) => Object.assign(new Error("browser_batch timed out after " + Math.round(ms / 1000) + " seconds at step " + (i + 1) + " (" + n + "): that step may still have run, so look at the page before repeating it." + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : "")), { batchLate: true });
     for (const [i, s] of list.entries()) {
       const n = stepName(s);
       if (Date.now() >= until) throw late(i, n);
       if (!BATCH_TOOLS.includes(n)) throw new Error("step " + (i + 1) + ": tool is one of " + BATCH_TOOLS.join(", ") + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : ""));
+      // (EVERY STEP IS CHECKED AS A CALL OF ITS OWN IS, 2026-12-22, BR2: its input, then the person's hooks, deny and ask rules and
+      // Permissions page (ctx.stepCheck: coder-agent.mjs), then what stepOne asks. The 150 seconds don't count while a card waits.)
+      const bad = checkBrowserInput(n, stepInput(s));
+      const stop = (m) => new Error("step " + (i + 1) + " (" + n + ") was not done: " + String(m).replace(/^error: /, "") + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : ""));
+      if (bad.error) throw new Error("step " + (i + 1) + " (" + n + ") failed: " + bad.error.replace(/^error: /, "") + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : ""));
+      let input = bad.args, own = ctx, gate = null;
+      if (typeof ctx.stepCheck === "function") {
+        const t0 = Date.now();
+        gate = await ctx.stepCheck(n, input, { planned });
+        until += Date.now() - t0;
+        if (gate.stop) throw Object.assign(new OwnerAnswer("stopped"), { ownerStop: true });
+        if (gate.no) throw Object.assign(new OwnerAnswer(gate.no), { ownerNo: true });
+        if (gate.refuse) throw stop(gate.refuse);
+        // (A hook's new input is checked again, and its page once more: respellNote and checkBrowserInput take what a call's own would.)
+        if (gate.args) { const again = respellNote(n, gate.args) ? { error: respellNote(n, gate.args) } : checkBrowserInput(n, gate.args); if (again.error) throw stop(again.error); input = again.args; if (ctx.plan && uploadsFile(n, input)) throw stop(PLAN_NO_UPLOAD); }
+        if (gate.asked) own = Object.assign(Object.create(ctx), { asked: true });
+      }
       let timer;
       const over = new Promise((_, no) => { timer = setTimeout(() => no(late(i, n)), Math.max(0, until - Date.now())); });
-      try { outs.push("[" + (i + 1) + "] " + n + ": " + (await Promise.race([step(n, (s && (s.input || s.args)) || {}, { hub, st, ctx }), over]))); }
-      catch (e) {
+      try {
+        let said = await Promise.race([step(n, input, { hub, st, ctx: own }), over]);
+        if (gate && typeof gate.done === "function") said = await gate.done(said, false);
+        outs.push("[" + (i + 1) + "] " + n + ": " + said);
+        if (gate && gate.last && gate.last()) return outs.join("\n\n") + (i + 1 < list.length ? "\n\n(A hook ended the batch here: the " + (list.length - i - 1) + " step" + (list.length - i - 1 === 1 ? "" : "s") + " after it did not run.)" : "");
+      } catch (e) {
+        if (gate && typeof gate.done === "function" && !(e && (e.ownerStop || e.ownerNo || e.reviewBlock))) { const m = await gate.done(String((e && e.message) || e), true); if (m !== String((e && e.message) || e)) e = Object.assign(new Error(m), e && e.batchLate ? { batchLate: true } : {}); }
         if (e && (e.ownerStop || e.ownerNo || e.batchLate)) throw e;
         if (e && e.reviewBlock) throw Object.assign(new Error("step " + (i + 1) + " (" + n + ") was not done: " + e.message + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : "")), { reviewBlock: true, shown: e.shown || "", notRun: e.notRun || "" });
         throw new Error("step " + (i + 1) + " (" + n + ") failed: " + String((e && e.message) || e) + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : "")); }
