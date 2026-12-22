@@ -20,6 +20,7 @@
 // Only in a local chat: "In cloud sessions, Claude Code doesn't start plugin language servers".
 import { readFileSync, statSync } from "node:fs";
 import { join, resolve, isAbsolute, sep } from "node:path";
+import { isFullPath } from "./coder-winpath.mjs";
 import { installedFor, enabledPluginsFor, pluginDataDir, pluginOptionValues, syncedLspIndex } from "./local-plugins.mjs";
 
 /** The fields a server config may have (the manifest reference's table); any other key fails it. */
@@ -34,7 +35,7 @@ export function lspConfigError(c) {
   if (!isObj(c)) return "not an object";
   for (const k of Object.keys(c)) if (!KEYS.has(k)) return "unknown key \"" + k + "\"";
   if (typeof c.command !== "string" || !c.command.trim()) return "\"command\" is required";
-  if (/\s/.test(c.command) && !c.command.startsWith("/")) return "\"command\" has spaces: put arguments in \"args\"";
+  if (/\s/.test(c.command) && !isFullPath(c.command)) return "\"command\" has spaces: put arguments in \"args\"";
   if (!isObj(c.extensionToLanguage) || !Object.keys(c.extensionToLanguage).length) return "\"extensionToLanguage\" needs at least one entry";
   for (const [e, l] of Object.entries(c.extensionToLanguage)) if (!/^\.[^\s/\\]{1,30}$/.test(e) || typeof l !== "string" || !l) return "\"extensionToLanguage\" keys start with a dot and map to a language ID";
   if (c.args !== undefined && !(Array.isArray(c.args) && c.args.every((a) => typeof a === "string"))) return "\"args\" is a list of strings";

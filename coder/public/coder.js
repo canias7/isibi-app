@@ -4166,7 +4166,7 @@
       if (notHere(r.data.project)) { S.sendAfterOpen = null; S.openFailed = ''; S.error = ''; S.projects = (S.projects || []).filter((x) => x.id !== id); S.mru = (S.mru || []).filter((x) => x !== id); return showPicker('new'); }
     }
     S.openFailed = '';
-    S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
+    S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards); if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
     if (S.project.where === 'local') { S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh();
       // (A MESSAGE SENT WHILE A LOCAL CHAT WAS STILL LOADING goes out too, 2026-12-05: this branch left before the line below
@@ -4639,7 +4639,7 @@
     // after 15 s the page gave up, and the chat kept its old title and its "working" dot in the sidebar until a reload: the
     // frontend audit of 2026-11-24.)
     if (ended && r.data.project.status === 'running') { if (tries < 20) setTimeout(() => reloadChat(id, { ended: true, tries: tries + 1 }), Math.min(3000 + tries * 1000, 10000)); return; }
-    S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; fbTake(r.data.fbCards);
+    S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; fbTake(r.data.fbCards); if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     if (GLOOPY) S.sched = null;
     S.running = S.project.status === 'running';
     // (The finished list is kept across the reload, and asked for again once the turn is over: live retest 1130c, where a
@@ -18826,7 +18826,7 @@
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
-  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage() });
+  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, privateChat: isPrivateId, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage() });
   return view;
   }
   window.CoderView = makeView('coder');

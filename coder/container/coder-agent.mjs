@@ -30,7 +30,7 @@ import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAu
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
-import { winNetworkOrDevice, plainWinPath, driveMsys, winShown, posixFull } from "./coder-winpath.mjs";
+import { winNetworkOrDevice, plainWinPath, driveMsys, winShown, posixFull, isFullPath, relInside } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
@@ -1681,12 +1681,12 @@ export async function rereadFiles(deps, kept, touched, emit = () => {}, { lead =
   const seen = new Set();
   for (const m of Array.isArray(kept) ? kept : []) {
     // Files the owner @-mentioned in a kept message are there whole already.
-    if (m && m.role === "user" && Array.isArray(m.files)) for (const p of m.files) seen.add(normPath(p));
+    if (m && m.role === "user" && Array.isArray(m.files)) for (const p of m.files) seen.add(rootRel(deps, p));
     if (!m || m.role !== "assistant") continue;
     for (const c of readCalls(m)) {
       if (!c.args) continue;
       if (c.name === "read" && typeof c.args.path === "string") seen.add(rootRel(deps, c.args.path));
-      if (c.name === "bash") { const v = viewedFile(c.args.command); if (v) seen.add(normPath(v)); }
+      if (c.name === "bash") { const v = viewedFile(c.args.command); if (v) seen.add(rootRel(deps, v)); }
     }
   }
   // The most recently touched first (the tie-break), at most 50 of them.
@@ -1719,7 +1719,11 @@ export async function rereadFiles(deps, kept, touched, emit = () => {}, { lead =
 }
 const normPath = (p) => String(p || "").trim().replace(/^(\.\/)+/, "");
 /** A path as the record of touched files names it: a full path in the project's folder from that folder. */
-const rootRel = (deps, p) => { const n = normPath(p), root = deps && typeof deps.root === "string" ? deps.root : ""; return root && n.startsWith(root + "/") ? n.slice(root.length + 1) : n; };
+// (On Windows too, D:\proj\web\a.txt and web\a.txt being web/a.txt: before, a nested folder's skills never loaded there and a
+// file was read again after a summary that still held it. PSW2, 2026-12-22.)
+const rootRel = (deps, p) => { const n = normPath(p), root = deps && typeof deps.root === "string" ? deps.root : ""; return relInside(root, n) || (driveMsys(root) && !isFullPath(n) ? n.replace(/\\/g, "/") : n); };
+/** The skills a turn keeps: every one it was given, up to SKILLS_MAX, with a connector's on top (PS5, 2026-12-22: three places kept 100). */
+const keptSkills = (list) => { const all = (Array.isArray(list) ? list : []).filter((s) => s && typeof s.name === "string" && typeof s.body === "string"); return all.slice(0, SKILLS_MAX + all.filter((s) => s.mcp).length); };
 
 /**
  * A NOTE WHEN A COMMAND CHANGES A FILE CODER READ (the owner, 2026-11-08: "Yes do that too"; Claude Code's docs: "A note
@@ -3224,7 +3228,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // THE REPOSITORY'S SKILLS (coder-skills.mjs; the audit, 2026-11-20): Coder's chats only, never Gloopy's or a job from GitHub.
   // (A subagent has them too, Claude Code's "Subagents can still invoke unlisted project, user, and plugin skills through the
   // Skill tool": its parent passes the list when the agent has the skill tool. 2026-11-28.)
-  let skillList = Array.isArray(skills) && (!Array.isArray(tools) || !!subagent) && !github ? skills.filter((s) => s && typeof s.name === "string" && typeof s.body === "string").slice(0, SKILLS_MAX + (skills.filter((s) => s && s.mcp).length)) : [];
+  let skillList = Array.isArray(skills) && (!Array.isArray(tools) || !!subagent) && !github ? keptSkills(skills) : [];
   // (SKILLS AND SUBAGENTS ROUND, 2026-11-28, Claude Code's skills docs: nested .claude/skills folders load when Coder first
   // touches a file there; a skill with `paths` is listed once a file it covers is touched; ${CLAUDE_*} variables.)
   let nestedRoots = [];
@@ -3237,8 +3241,17 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   let modelBeforeSkill = "";
   const sessionModel = () => modelBeforeSkill || model;
   // (The skill files as this turn found them, for the live change check before each answer: local chats only. 2026-12-09.)
+  // (Every folder the skills come from: the chat's, those above it, the added ones and the person's own. PS27, 2026-12-22.)
   let skillSigSeen = null;
-  try { skillSigSeen = local && !subagent && !github && !Array.isArray(tools) && typeof deps.root === "string" && deps.root ? skillFilesSig(deps.root) : null; } catch { skillSigSeen = null; }
+  const skillRoots = () => { try { const r = typeof deps.skillRoots === "function" ? deps.skillRoots() : null; return Array.isArray(r) && r.length ? r : [deps.root]; } catch { return [deps.root]; } };
+  // (The skills read again in the middle of a turn: what a touched file brought stays, its nested folders' skills read again too.)
+  const freshSkills = (again) => {
+    const was = new Map(skillList.map((x) => [x.name, x]));
+    let list = keptSkills(again).map((x) => (was.has(x.name) && was.get(x.name).active ? { ...x, active: true } : x));
+    for (const r of nestedLoaded) { try { list = keptSkills([...list, ...nestedSkillsFor(deps.root, r, [r], null, list).skills]); } catch { /* without them */ } }
+    return list;
+  };
+  try { skillSigSeen = local && !subagent && !github && !Array.isArray(tools) && typeof deps.root === "string" && deps.root ? skillFilesSig(skillRoots()) : null; } catch { skillSigSeen = null; }
   // (A plugin's skill also has ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA}, in its text and its allowed-tools' rules; the
   // data folder is made when the plugin is unpacked, coder-pluginfiles.mjs. 2026-11-29.)
   // (A built-in skill also has the chat's own transcript file, ${CODER_TRANSCRIPT_PATH}: /debug, live fix 1215.)
@@ -3251,7 +3264,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     if (github || Array.isArray(tools) || typeof rel !== "string" || !rel) return;
     try {
       const got = nestedRoots.length ? nestedSkillsFor(deps.root, rel, nestedRoots, nestedLoaded, skillList) : { skills: [] };
-      if (got.skills.length) { skillList = [...skillList, ...got.skills].slice(0, 150); skillsNews = true; }
+      if (got.skills.length) { skillList = keptSkills([...skillList, ...got.skills]); skillsNews = true; }
       for (const sk of skillList) if (!sk.active && pathsMatch(sk, rel)) { sk.active = true; skillsNews = true; }
     } catch { /* the skills as they were */ }
   };
@@ -5564,7 +5577,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     if (o && o.context.length) convo.push({ role: "user", appNote: true, content: hookNote("SessionStart", o.context) });
     // (reloadSkills: "re-scans the skill and command directories after the SessionStart hooks complete", so skills a hook wrote
     // are there for this message: Coder's machine reads them again, deps.reloadSkills.)
-    if (o && o.reloadSkills && typeof deps.reloadSkills === "function" && !github && !Array.isArray(tools)) { try { const again = await deps.reloadSkills(); if (Array.isArray(again)) skillList = again.filter((x) => x && typeof x.name === "string" && typeof x.body === "string").slice(0, 100 + again.filter((x) => x && x.mcp).length); } catch { /* the skills as read */ } }
+    if (o && o.reloadSkills && typeof deps.reloadSkills === "function" && !github && !Array.isArray(tools)) { try { const again = await deps.reloadSkills(); if (Array.isArray(again)) skillList = freshSkills(again); } catch { /* the skills as read */ } }
     // (initialUserMessage: "the first user message of the session … It becomes the first turn even if you pass no prompt. A
     // prompt you do pass follows as the next turn": on a new conversation, never on a resume.)
     if (o && o.initialUserMessage && source !== "resume") { const first = scrub(o.initialUserMessage); convo.push({ role: "user", content: first }); emit({ type: "note", text: "SessionStart hook's first message: " + first.slice(0, 2000), hook: "SessionStart" }); }
@@ -5690,7 +5703,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       // saved workflows are read from their files at each run, so an edited one runs as edited.
       if (!subagent && opening !== "note" && !github && isReloadSkills(text) && typeof deps.reloadSkills === "function") {
         let rep;
-        try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { rep = reloadSkillsReport(skillList, again); skillList = again.filter((x) => x && typeof x.name === "string" && typeof x.body === "string").slice(0, 100 + again.filter((x) => x && x.mcp).length); } } catch { rep = null; }
+        try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { rep = reloadSkillsReport(skillList, again); skillList = freshSkills(again); } } catch { rep = null; }
         const said = rep ? rep.text + " Saved workflows are read again from their files each time they run." : "The skills could not be read again; the earlier list stays.";
         emit({ type: "note", text: said });
         convo.push({ role: "user", appNote: true, content: "(Note from Coder's app: the owner ran /reload-skills. " + said + " Tell the owner this in one line; do nothing else.)" });
@@ -5716,12 +5729,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       // (Stacked, Claude Code's "/write-tests /fix-issue 123": the first skill and up to five more, each with the trailing text
       // as its arguments, in the order typed. 2026-11-29.)
       for (const sk of sl ? [sl.skill, ...(sl.more || [])] : []) {
-        if (toolDenied("skill") || skillRule(ownRules, "deny", sk.name, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) break;
+        if (toolDenied("skill") || skillRule(ownRules, "deny", sk, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) break;
         // (skillOverrides "off": "Invoking a hidden skill by its full name returns the skillOverrides error instead of running it".)
         // (The reference app's 2.1 changelog: "Changed scheduled tasks and `/loop` to ask before running a skill that declares
         // `allowed-tools` or hooks; add `Skill(name)` to `permissions.allow` to run it unattended". Said no: the prompt goes as
         // plain text.)
-        if (slFire && typeof sk.asks === "string" && /\b(hooks|allowed-tools)\b/.test(sk.asks) && modeNow() !== "bypassPermissions" && !skillRule(ownRules, "allow", sk.name, parseRule)) {
+        if (slFire && typeof sk.asks === "string" && /\b(hooks|allowed-tools)\b/.test(sk.asks) && modeNow() !== "bypassPermissions" && !skillRule(ownRules, "allow", sk, parseRule)) {
           const card = { tool: "skill", id: "sched-" + randomUUID().slice(0, 8), what: "Run the skill " + sk.name + " for a scheduled task", why: "This skill sets " + sk.asks + ". A scheduled task asks before running it; add Skill(" + sk.name + ") to the allow rules to run it unattended.", told: askedWhy("Skill") };
           const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
           if (!a || answerOutcome(a) !== "go") { emit({ type: "note", text: "The skill " + sk.name + " was not run for this scheduled task." }); break; }
@@ -5878,7 +5891,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // The instruction files this job's start shows only in part (after the reset above, which would undo the marks).
   await markShownStart(deps, context);
   const watching = () => deps.seen === true && (followed || touched.size > 0);
-  const touch = (p) => { const k = normPath(p); if (!k || k.length > 500) return; touched.delete(k); touched.set(k, ++touchN); if (touched.size > 200) touched.delete(touched.keys().next().value); skillsTouched(k); };
+  const touch = (p) => { const k = rootRel(deps, p); if (!k || k.length > 500) return; touched.delete(k); touched.set(k, ++touchN); if (touched.size > 200) touched.delete(touched.keys().next().value); skillsTouched(k); };
   // THE FILES THIS JOB'S WRITE AND EDIT CHANGED, by the project's own names (Rewind's "Restore code" puts back only those,
   // as Claude Code's checkpoints: "Claude Code tracks all changes made by its file editing tools"; the owner, 2026-11-13).
   // Only the project's own files (a path outside it, the scratch folder, another repository's, is no part of its commits).
@@ -6431,7 +6444,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         if (!a) return { ok: false, why: card.told };
         const o = answerOutcome(a);
         return o === "go" ? { ok: true } : { ok: false, why: o === "said" ? saidReply(a) : REJECTED };
-      }, mode: modeNow(), autoOff: autoOff === true, skills: skillList, skillText: (sk) => skillLoaded(sk, "", skillVars(sk)), root: deps.root || "", home: deps.home || "",
+      }, mode: modeNow(), autoOff: autoOff === true, skills: skillList, skillDenied: (sk) => !!(skillRule(ownRules, "deny", sk, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)), skillText: (sk) => skillLoaded(sk, "", skillVars(sk)), root: deps.root || "", home: deps.home || "",
       customAgents: () => (customAgentsP = customAgentsP || (typeof deps.customAgents === "function" ? Promise.resolve(deps.customAgents()) : shRun(agentFilesScript(), 20).then((r) => customAgentsFrom(agentFilesOf(r && r.output)).defs)).catch(() => [])),
       // (A helper's own worktree's git snapshot, for its context: coder-agents.mjs withOwnGit, 2026-12-01 parity.)
       gitSnapshotOf: async (path) => { const r = await shRun("(\n" + worktreeGitSnapshotScript(path) + "\n)", 20); return r && r.code === 0 ? String(r.output || "").replace(/^[\s\S]*?(?=GIT STATUS \()/, "") : ""; },
@@ -10673,7 +10686,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // (Why it can't load, the reference's way: a failed plugin's skill, one only the owner may run, or the full name of the
         // one meant. coder-skills.mjs skillMissText, 2026-12-09.)
         if (!sk || sk.override === "off" || (!sk.model && !ownerNamed)) { const m = skillMissText(nm, skillList, { found: sk, failed: skillSet && Array.isArray(skillSet.failedPlugins) ? skillSet.failedPlugins : [] }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
-        if (skillRule(ownRules, "deny", sk.name, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) { const m = "Permission to use Skill with skill " + sk.name + " has been denied."; emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
+        if (skillRule(ownRules, "deny", sk, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) { const m = "Permission to use Skill with skill " + sk.name + " has been denied."; emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
         if (sk.mcp) {
           // A CONNECTOR'S SKILL (Skills over MCP, coder-mcpskills.mjs mcpSkillDecision): no card in Auto; a card in Plan, and
           // otherwise until its version is allowed ("Always allow" here is Claude Code's "Allow this version"); an ask rule's
@@ -10695,11 +10708,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           reply("Launching skill: " + sk.name + "\n\n" + loaded.text);
           continue;
         }
-        const askR0 = skillRule(ownRules, "ask", sk.name, parseRule);
+        const askR0 = skillRule(ownRules, "ask", sk, parseRule);
         // (A skill that sets hooks asks first, as Claude Code's can, unless a Skill(name) (allowed-tools and disallowed-tools
         // don't, since 2026-11-28: Claude Code's allowed-tools pre-approves tools for the turn)
         // allow rule covers it or the chat bypasses permissions. 2026-11-23.)
-        const askFields = !askR0 && typeof sk.asks === "string" && /\b(hooks|allowed-tools|disallowed-tools)\b/.test(sk.asks) && modeNow() !== "bypassPermissions" && !skillRule(ownRules, "allow", sk.name, parseRule) ? sk.asks : "";
+        const askFields = !askR0 && typeof sk.asks === "string" && /\b(hooks|allowed-tools|disallowed-tools)\b/.test(sk.asks) && modeNow() !== "bypassPermissions" && !skillRule(ownRules, "allow", sk, parseRule) ? sk.asks : "";
         const askR = askR0 || askFields;
         if (askR) {
           const card = { tool: "skill", id: c.id, what: "Load the skill " + sk.name, why: askR0 ? ruleAskWhy(askR0, modeNow(), "tool") : "This skill sets " + askFields + (/hooks/.test(askFields) ? "; its hooks run commands while it is in use." : ", which changes which tools Coder may use while it is in use."), told: askedWhy("Skill") };
@@ -11604,14 +11617,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // ConfigChange hook exit with code 2"); else the skills are read again and listed anew. 2026-12-09.)
     if (skillSigSeen && !subagent && !github && typeof deps.reloadSkills === "function") {
       let now2 = null;
-      try { now2 = skillFilesSig(deps.root); } catch { now2 = null; }
+      try { now2 = skillFilesSig(skillRoots()); } catch { now2 = null; }
       if (now2 && now2.sig !== skillSigSeen.sig) {
         const f = changedSkillFile(skillSigSeen, now2);
         skillSigSeen = now2;
         let blocked = false;
         if (hookList.some((h) => h && h.event === "ConfigChange")) { const o = await runHooks("ConfigChange", "skills", { source: "skills", ...(f ? { file_path: f.slice(0, 500) } : {}) }).catch(() => null); blocked = !!(o && o.decision === "block"); }
         if (blocked) emit({ type: "note", text: scrub("A ConfigChange hook blocked reloading the skills after " + (f || "a skill file") + " changed.").slice(0, 600), warn: true });
-        else { try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { const keep = new Map(skillList.map((x) => [x.name, x])); skillList = again.filter((x) => x && typeof x.name === "string" && typeof x.body === "string").slice(0, 100 + again.filter((x) => x && x.mcp).length).map((x) => (keep.has(x.name) && keep.get(x.name).active ? { ...x, active: true } : x)); skillsNews = true; } } catch { /* the skills as they were */ } }
+        else { try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { skillList = freshSkills(again); skillsNews = true; } } catch { /* the skills as they were */ } }
       }
     }
     // (SKILLS A TOUCHED FILE BROUGHT: nested ones, and `paths` ones it turned on; the listing again, and the page's / menu.)
