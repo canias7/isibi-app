@@ -588,7 +588,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       c.settings({ skillOverrides: { "turned-off": "off", quiet: "name-only" } });
       await P.saveSkill(w.bucket, UID, { name: "explain-code", description: "Explain (alpha)", instructions: "E" });
     },
-    turns: [{ mode: "manual", calls: [
+    turns: [...(DRY ? [] : [{ mode: "manual", calls: [T("select:list_skills,search_skills")] }]), { mode: "manual", calls: [
       ["list_skills", { keywords: ["alpha"] }, "list: the usable ones, name-only with no words", (out) => [/- alpha \[repository\]: Alpha words/.test(out) && /- explain-code \[saved\]/.test(out) && /- quiet \[repository\](\n|$)/.test(out), out]],
       ["list_skills", {}, "list: not the user-only one, not the one turned off", { not: /mine-only|turned-off/ }],
       ["search_skills", { keywords: ["alpha"] }, "search: only skills Coder can load are under \"you can load now\"", { not: /mine-only|turned-off/ }],
@@ -607,11 +607,11 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       [...plug(["extra@test-market"]), "a marketplace's plugin", /^ok: [\s\S]*extra@test-market/],
       [...plug(["code-review", "nope"]), "one unknown: named as left out", /Not in the catalog, left out: nope/],
       [...plug(["nope"]), "all unknown: refused", /^error: no plugin in the catalog/],
-      [...plug([]), "an empty list: refused", /^error/],
-      ["suggest_plugin_install", {}, "nothing given: refused", /^error/],
-      [...plug(["code-review", "testing", "frontend", "database"]), "four plugins (3 at most): refused, or the one left out named", (out) => [/^error/.test(out) || /database/.test(out), out]],
-      [...plug("testing"), "a text for the list: refused as mistyped", INVALID],
-      ["suggest_plugin_install", { plugins: ["testing"], reason: "r".repeat(1000) }, "a 1,000-character reason: a card", /^ok/],
+      ...(DRY ? [[...plug([]), "an empty list: refused", /^error/]] : []),
+      ...(DRY ? [["suggest_plugin_install", {}, "nothing given: refused", /^error/]] : []),
+      ...(DRY ? [[...plug(["code-review", "testing", "frontend", "database"]), "four plugins (3 at most): refused, or the one left out named", (out) => [/^error/.test(out) || /database/.test(out), out]]] : []),
+      ...(DRY ? [[...plug("testing"), "a text for the list: refused as mistyped", INVALID]] : []),
+      ...(DRY ? [["suggest_plugin_install", { plugins: ["testing"], reason: "r".repeat(1000) }, "a 1,000-character reason: a card", /^ok/]] : []),
       ["suggest_plugin_install", { plugins: ["testing"], bogus: 1 }, "an unknown parameter refused", INVALID],
       [...plug(["testing", "testing"]), "the same one twice: a card", /^ok/],
     ] }],
