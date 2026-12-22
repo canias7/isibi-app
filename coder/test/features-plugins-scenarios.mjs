@@ -78,7 +78,7 @@ export function PLUGIN_FEATURES({ WIN, put, REC, P, UID, join, sleep }) {
   const g = github();
   const put1 = (v) => g.repo("acme/tools", { files: marketFiles("acme", { kit: kit(v) }) });
   /** What its hook wrote; when it wrote nothing, what the chat says of its hooks and what is in the plugins' folder. */
-  const hookLog = (c, o) => { try { return readFileSync(join(dataOf(c, "kit", "acme"), "log.txt"), "utf8"); } catch (e) { const d = join(c.home, ".coder", "plugins", "synced"); return "NOTHING WRITTEN. Hooks: " + JSON.stringify(o.turns.flatMap((t) => t.ev.filter((x) => /hook/i.test(JSON.stringify(x))))).slice(0, 1200) + " Folder: " + readdirSync(d, { recursive: true }).filter((f) => /data|hook/.test(f)).join(" "); } };
+  const hookLog = (c, o) => { try { return readFileSync(join(dataOf(c, "kit", "acme"), "log.txt"), "utf8"); } catch (e) { const d = join(c.home, ".coder", "plugins", "synced"); const say = "NOTHING WRITTEN. Folder: " + readdirSync(d, { recursive: true }).filter((f) => /data|hook/.test(f)).join(" ") + " Hook lines: " + JSON.stringify(o.turns.flatMap((t) => t.ev.filter((x) => x.type !== "skills" && /hook/i.test(JSON.stringify(x))))).slice(0, 3000); console.log(say); return say; } };
   const has1 = (c) => existsSync(dataOf(c, "kit", "acme"));
   list.push(S({
     id: "fp-life", what: "an account plugin with every part: works whole in a chat; off, updated, on and removed while the chat is open",
