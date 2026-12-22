@@ -9,8 +9,13 @@ const path = require("path"), fs = require("fs");
 function standIns() {
   const E = require("electron"), seen = { out: [], boxes: [], answer: () => 0, tray: null, popped: [] };
   E.shell.openExternal = async (u) => { seen.out.push(String(u)); };
-  E.dialog.showMessageBox = async (...a) => { const o = a[a.length - 1]; seen.boxes.push(o); const r = seen.answer(o); return { response: r instanceof Promise ? await r : r }; };
+  const box = E.dialog.showMessageBox; E.dialog.showMessageBox = async (...a) => { if (seen.real) { seen.boxes.push(a[a.length - 1]); return box.apply(E.dialog, a); } const o = a[a.length - 1]; seen.boxes.push(o); seen.on = a.length > 1 ? a[0] : null; const r = seen.answer(o); return { response: r instanceof Promise ? await r : r }; };
   seen.popup = E.Menu.prototype.popup;
+  // (The question before quitting: chats whose runners are fixtures/quit-runner.js, started by the app's own local.js.)
+  if (/^quit/.test(process.env.DESK_APP_CASE || "")) {
+    const at = require.resolve("../../local.js"), real = require(at);
+    require.cache[at].exports = { ...real, makeLocal: (o) => (seen.local = real.makeLocal({ ...o, script: path.join(__dirname, "quit-runner.js"), holdScript: null, envs: null, folders: { isTrusted: () => true, recent: () => [] }, fetchFn: async () => new Response(JSON.stringify({ credential: "made-up" })) })) };
+  }
   const menuOf = E.Tray.prototype.setContextMenu; E.Tray.prototype.setContextMenu = function (m) { seen.tray = { menu: m }; return menuOf.call(this, m); };
   E.Menu.prototype.popup = function (o) { seen.popped.push({ items: this.items.map((i) => ({ label: i.label || i.role, enabled: i.enabled, type: i.type })), menu: this, at: o && [o.x, o.y] }); };
   return seen;
@@ -174,7 +179,67 @@ const CASES = {
       for (const why of ["server", "crash"]) { await p.loadFile(path.join(__dirname, "..", "..", "offline.html"), { query: { why } }); await wait(700); await pic(why); }
     }
   },
+
+  /** Quitting while a chat works: every way asks, once, and Keep working changes nothing; then Quit. */
+  async quit(o, h) {
+    const { seen, wait, until, win, app, over, js } = h, one = process.env.GOFARTHER_ONE_VIEW === "1", Q = await quitChats(h); await ready(h);
+    const { Menu } = require("electron"), items = (m) => m.items.flatMap((i) => (i.submenu ? items(i.submenu) : [i])), pick = (m, l) => items(m).find((i) => i.label === l).click();
+    let answer = 0; seen.answer = async () => { await wait(300); return answer; };
+    await Q.chat("local-aa", { working: true });
+    const ways = { menu: () => (process.platform === "darwin" ? app.quit() : pick(Menu.getApplicationMenu(), "Quit")), tray: () => pick(seen.tray.menu, "Quit Go Farther"), system: () => app.quit(), twice: () => { app.quit(); app.quit(); setTimeout(() => app.quit(), 150); },
+      ...(one && process.platform === "darwin" ? {} : { close: () => win().close() }), ...(one ? {} : { menuClose: () => pick(Menu.getApplicationMenu(), "Close Coder"), voice: () => js(over().webContents, "window.voiceApp.quit()") }) };
+    o.ways = {};
+    for (const [k, go] of Object.entries(ways)) { seen.boxes.length = 0; await go(); await until(() => seen.boxes.length, "the question, " + k, 5000); await wait(900); o.ways[k] = [seen.boxes.length, seen.boxes[0].message, seen.boxes[0].buttons.join(), seen.boxes[0].defaultId, seen.boxes[0].cancelId, !!win() && win().isVisible(), seen.local.running().length, seen.on === win()]; }
+    await Q.chat("local-bb", { working: true }); await Q.chat("local-cc", { working: false }); seen.boxes.length = 0; app.quit(); await until(() => seen.boxes.length, "the question for two"); o.two = seen.boxes[0].message; await wait(500);
+    win().hide(); await wait(300); seen.boxes.length = 0; app.quit(); await until(() => seen.boxes.length, "the question, hidden"); await wait(500); o.hidden = [seen.boxes.length, seen.on ? (seen.on === over() ? "voice view" : "window") : "alone", win().isVisible()];
+    win().show(); win().minimize(); await wait(600); seen.boxes.length = 0; app.quit(); await until(() => seen.boxes.length, "the question, minimized"); await wait(500); o.min = [seen.boxes.length, seen.on === win()];
+    seen.boxes.length = 0; answer = 1; o.quit = false; app.once("will-quit", () => { o.quit = true; o.boxes = seen.boxes.length; h.done(o); }); app.quit(); await wait(8000);
+  },
+  /** Nothing working (an idle chat, one that stopped answering while idle): no question. QUIT_HOW: the way. */
+  async quitidle(o, h) {
+    const { seen, wait, app, win } = h, Q = await quitChats(h); await ready(h); if (process.env.QUIT_HOW !== "none") { await Q.chat("local-aa", {}); await Q.chat("local-bb", { hang: true }); }
+    const t = Date.now(); o.quit = false; app.once("will-quit", () => { o.quit = true; o.boxes = seen.boxes.length; o.ms = Date.now() - t; h.done(o); }); if (process.env.QUIT_HOW === "close") win().close(); else app.quit(); await wait(10000); o.boxes = seen.boxes.length;
+  },
+  /** The question open, and then: "ends" the work ends; "shutdown" and "end" the system ends the app; "hang" the chat and the page
+   *  answer nobody (it is asked all the same, and Quit quits); "none" shut down with no question open yet. */
+  async quitopen(o, h) {
+    const { seen, wait, until, app } = h, how = process.env.QUIT_HOW, Q = await quitChats(h), p = await ready(h);
+    await Q.chat("local-aa", { working: true }); await seen.local.call({ chat: "local-aa", method: "GET", path: "/bgstate?project=local-aa" });
+    let say = null; seen.answer = (b) => new Promise((ok) => { say = ok; if (b.signal) b.signal.addEventListener("abort", () => { o.taken = true; ok(0); }); });
+    if (how === "hang") { Q.set("local-aa", { hang: true }); p.executeJavaScript("for (;;) {}").catch(() => {}); await wait(300); }
+    let t = Date.now(); const start = () => { t = Date.now(); o.quit = false; app.once("will-quit", () => { o.quit = true; o.ms = Date.now() - t; o.boxes = seen.boxes.length; h.done(o); }); };
+    const system = () => (how === "end" ? process.kill(process.pid, "SIGTERM") : (require("electron").powerMonitor.emit("shutdown", { preventDefault() {} }), app.quit()));
+    if (how === "none") { start(); system(); await wait(8000); return; }
+    app.quit(); await until(() => seen.boxes.length, "the question", 6000); o.asked = Date.now() - t; await wait(1500); o.still = !o.taken;
+    start(); if (how === "ends") Q.set("local-aa", {}); else if (how === "hang") say(1); else system(); await wait(9000);
+  },
+  /** The system's own question, with real keys and a picture (QUIT_SHOT): Escape and Enter keep working, the work's end takes it away. */
+  async quitreal(o, h) {
+    const { seen, wait, until, app, win, sh } = h, W = process.platform === "win32" ? require("./win-desk.js") : null, Q = await quitChats(h), p = await ready(h), shot = process.env.QUIT_SHOT;
+    const pic = async (n) => { if (!shot) return; const f = path.join(shot, n + (process.env.GOFARTHER_ONE_VIEW === "1" ? "" : "-today") + ".png"); if (W) await W.picture(f); else if (process.platform === "linux") await sh("import", ["-window", "root", f]); };
+    const press = async (k) => { if (W) await W.keys(k); else await sh("xdotool", ["key", { esc: "Escape", enter: "Return", "ctrl+q": "ctrl+q", "alt+f4": "alt+F4" }[k]]); };
+    seen.real = true; const box = async (n) => { seen.boxes.length = 0; await until(() => seen.boxes.length, "the question " + n, 9000); await wait(1500); };
+    await js2(p, process.env.QUIT_DARK ? "window.gfTheme && window.gfTheme.set('dark'); 0" : "0"); await Q.chat("local-aa", { working: true }); await Q.chat("local-bb", { working: true }); await wait(500);
+    win().focus(); p.focus(); await wait(500); let b = box("by the keys"); await press("ctrl+q"); await b; await pic("quit-question-two"); await press("esc"); await wait(1200); o.esc = [win().isVisible(), seen.local.running().length];
+    Q.set("local-bb", {}); win().focus(); p.focus(); await wait(500); b = box("by the keys again"); await press("alt+f4"); await b; await pic("quit-question"); await press("enter"); await wait(1200); o.enter = [win().isVisible(), seen.local.running().length];
+    win().hide(); await wait(500); b = box("with the window away"); app.quit(); await b; await pic("quit-question-away"); o.away = win().isVisible();
+    if (W) { // (Windows asks every window whether the computer may shut down: each says yes, with the question open.)
+      const r = await W.ps(`Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Collections.Generic;
+public class E { public delegate bool F(IntPtr h, IntPtr l); [DllImport("user32.dll")] static extern bool EnumWindows(F f, IntPtr l); [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);
+ public static string All(uint pid) { int yes = 0, no = 0; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid) { IntPtr r; var k = SendMessageTimeoutW(h, 0x11, IntPtr.Zero, IntPtr.Zero, 2, 5000, out r); if (k != IntPtr.Zero && r != IntPtr.Zero) yes++; else no++; } return true; }, IntPtr.Zero); return yes + " " + no; } }
+'@
+[E]::All(${process.pid})`); o.end = r.out || r.err; }
+    o.quit = false; app.once("will-quit", () => { o.quit = true; h.done(o); }); Q.set("local-aa", {}); await wait(9000);
+  },
 };
+const js2 = (wc, s) => wc.executeJavaScript(s).catch(() => null);
+/** Chats at work, or not, started as the page starts them. */
+async function quitChats({ seen, app, until }) {
+  const root = path.join(app.getPath("userData"), "quit-chats"), set = (id, s) => fs.writeFileSync(path.join(root, id, "state.json"), JSON.stringify(s));
+  await until(() => seen.local, "the app's chats"); await seen.local.signin({ token: "t", proof: "p" });
+  return { set, async chat(id, s) { fs.mkdirSync(path.join(root, id), { recursive: true }); set(id, s); await seen.local.start({ chat: id, folder: path.join(root, id), token: "t", proof: "p" }); } };
+}
 /** The page and the window, up. */
 async function ready({ page, js, until, win, server }) {
   if (!server.mode) await until(page, "the page");

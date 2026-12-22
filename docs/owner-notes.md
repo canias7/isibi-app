@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: quitting while Coder works asks first
+
+- **If Coder is still working when you quit, the app asks: "Coder is still working. Quit anyway?"** Keep working is the default; Quit stops the work. With several chats at work it says how many.
+- It asks for every way out: the menu, Ctrl or Cmd+Q, the ✕, the tray, the Dock, and restarting to update. In today's look also for Coder's own ✕, because that stops its work too.
+- It counts turns, background commands, helpers, workflows and scheduled tasks. A chat that only waits for your answer doesn't count, and with nothing working the app quits at once, as before.
+- If the work ends while the question is open, the question goes and the app quits.
+- It never holds up shutting down the computer.
+- Picture: `docs/screens/quit-ask-1222-after.png`. Tried in the real app with made-up chats. Not run on a Mac yet. No paid call.
+
 ## 2026-12-22: skills, plugins and marketplaces, tested to their limits
 
 - **A plugin on your account now works fully in chats on your computer.** Before, its skills couldn't find their own scripts, long ones were cut, their
