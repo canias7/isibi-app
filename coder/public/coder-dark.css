@@ -131,9 +131,9 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cd-fchg-bin { color: #8a919d }
 .cd-fchg-note { color: #8a919d }
 .cd-fchg-note code { color: #bfc4cb }
-.cd-probs-row { border: 1px solid #5e5b55; background: #2b2a28; color: #e3af8f }
+.cd-probs-row { color: #8c877f }
 .cd-probs-row span { color: #a5e8e3 }
-.cd-probs-list { border: 1px solid #5e5b55; background: #292826; color: #e7b09e }
+.cd-probs-list { color: #abb1ba }
 .cd-result-pics img { border: 1px solid #4a4743; background: #252525 }
 .cd-cmd .cd-out { border: 1px solid #4a4743; background: #252525; color: #abb1ba }
 .cd-group-head { color: #8c877f }
