@@ -1,4 +1,5 @@
 import { isFullPath } from "./coder-winpath.mjs";
+import { EXIT_PLAN_TOOL_NO_FILE } from "./coder-plan.mjs";
 import { chatRows, TITLE_MAX, titleChars, TO_UNITS } from "./coder-chatmsg.mjs";
 import { SUBAGENT_UNTRUSTED_RULE } from "./coder-untrusted.mjs";
 // CLAUDE CODE'S AGENT, SUBAGENTHANDBACK, LISTAGENTS, SENDMESSAGE AND WORKFLOW TOOLS FOR CODER (2026-11-23).
@@ -666,7 +667,9 @@ export function subagentTools(coderTools, type, names = null, { mode = "auto", b
   const can = [...(background === false ? SUBAGENT_AVAILABLE.filter((n) => !(has && SUBAGENT_FOREGROUND_EXTRA.includes(n) && !has.has(n))) : SUBAGENT_BACKGROUND), ...(mode === "plan" ? ["exit_plan_mode"] : [])];
   const want = (Array.isArray(names) ? names : planWithExit(typeTools(type), mode)).filter((n) => can.includes(n) && !(isolated && n === "exit_worktree"));
   const list = Array.isArray(coderTools) ? coderTools : [...(coderTools || [])];
-  const got = want.map((n) => list.find((t) => t && t.function && t.function.name === n) || (n === "agent" ? AGENT_TOOL : null)).filter(Boolean);
+  // (EXIT_PLAN_MODE AS A HELPER USES IT, PM8, 2026-12-22: it has no plan file, so its plan goes in the call. It was given the
+  // chat's form, which has no `plan`, and Grok called it empty over and over: "Pass the whole plan ... in the `plan` argument".)
+  const got = want.map((n) => (n === "exit_plan_mode" ? EXIT_PLAN_TOOL_NO_FILE : null) || list.find((t) => t && t.function && t.function.name === n) || (n === "agent" ? AGENT_TOOL : null)).filter(Boolean);
   // (Claude Code gives SubagentHandback only in auto mode, and then whatever the agent's tools say: handbackFor.)
   return handbackFor(mode) ? [...got, SUBAGENT_HANDBACK_TOOL] : got;
 }
