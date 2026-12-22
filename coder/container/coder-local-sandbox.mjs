@@ -748,6 +748,8 @@ export function bridgeLines(node, socket, ports = []) {
     + "trap 'kill $__cbp 2>/dev/null' EXIT\nexport HTTP_PROXY=\"http://127.0.0.1:$__port\" HTTPS_PROXY=\"http://127.0.0.1:$__port\" http_proxy=\"http://127.0.0.1:$__port\" https_proxy=\"http://127.0.0.1:$__port\" NO_PROXY=\"localhost,127.0.0.1,::1\" no_proxy=\"localhost,127.0.0.1,::1\"\n";
 }
 
+/** (zsh lowers the priority of what it starts with `&`, which the new Mac profile refuses: "nice(5) failed" in every command's answer. 2026-12-22.) */
+export const ZSH_NO_NICE = "if [ -n \"${ZSH_VERSION:-}\" ]; then setopt NO_BG_NICE; fi\n";
 /** Whether a violation is one the settings say to keep quiet (`ignoreViolations`: "*" for every command, else a part of the command; then parts of the line). */
 export function violationIgnored(line, command, ignore) {
   if (!ignore || typeof ignore !== "object") return false;
@@ -1004,7 +1006,7 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
           const ports = socket ? [0, 1, 2].map(() => 49152 + Math.floor(Math.random() * 16000)) : [];
           const tag = "CODERSBX_" + tagId + "_END" + suffix;
           seen.set(tagId, []); startLog();
-          return { file: "/usr/bin/sandbox-exec", args: ["-p", seatbeltProfileStrict(cfg, { folder, home, tmp, socket, ports, tag }) + maskDeny, sh, "-c", (socket ? bridgeLines(node, socket, ports) : "") + cmd], env: runEnv };
+          return { file: "/usr/bin/sandbox-exec", args: ["-p", seatbeltProfileStrict(cfg, { folder, home, tmp, socket, ports, tag }) + maskDeny, sh, "-c", ZSH_NO_NICE + (socket ? bridgeLines(node, socket, ports) : "") + cmd], env: runEnv };
         }
         const body = (socket ? bridgeLines(node, socket) : "") + cmd;
         const names = markers();
