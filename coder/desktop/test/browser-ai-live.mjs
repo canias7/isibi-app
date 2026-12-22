@@ -146,7 +146,7 @@ const drySend = async (req) => {
 
 // ── The browser's side: a real Electron with the app's own pane ──
 const freePort = () => new Promise((ok, no) => { const s = createServer(); s.once("error", no); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
-const PORT = await freePort();
+const PORT = await freePort(), DEAD = await freePort();
 const SHOP = "http://shop.test", OTHER = "http://other.test", LOCAL = "http://localhost:" + PORT;
 const top0 = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "browserai-")));
 const electron = createRequire(import.meta.url)("electron");
@@ -328,7 +328,7 @@ const SCEN = [
       nav("back", "back", has(/Went back/, /Second page/)),
       nav("forward", "forward", has(/Went forward/, /Prices/)),
       nav("forward", "forward with nothing ahead: said, not reported as done", (x) => [!!x && !/Went forward/.test(outOf(x)), cut(outOf(x))]),
-      nav("http://localhost:1/", "a dead server: told the page did not load", has(/did not load|could not|failed|refused|ERR_|unsafe/i)),
+      nav("http://localhost:" + DEAD + "/", "a dead server: told the page did not load", has(/did not load|could not|failed|refused|ERR_|unsafe/i)),
       nav(LOCAL + "/status/500", "a server error (500): its page shown", has(/Status 500 page/)),
       nav("file:///etc/passwd", "file: refused", err(/web addresses only/)),
       nav("chrome://version", "chrome: refused", err(/web addresses only/)),

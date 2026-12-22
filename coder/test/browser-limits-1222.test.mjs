@@ -164,7 +164,7 @@ const KNOWN = {
   BR27: [
     "sites-rules|navigate: a deny with port 80 covers plain http on that host",
   ],
-  BR28: [
+  "O-BR3": [
     "helper|a helper can use the browser (Claude Code: a subagent inherits MCP tools; its changelog speaks of parallel subagents in Chrome)",
   ],
   BR29: [

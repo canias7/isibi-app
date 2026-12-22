@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the built-in browser tested at every setting and limit (nothing changed yet)
+
+- **What was tested:** all of the browser's tools: tabs, opening pages, reading, clicking, typing, forms, scripts, the console and
+  network, uploads, recordings, dev server previews, batches, site permissions, modes and rules. About 595 checks here, 551 on a real
+  Mac and a real Windows machine, and one run on each with real Grok ($1.01 of the $3.00 allowed). Only test pages were used.
+- **Works:** site cards and rules, blocked sites, refusing to buy or make accounts, tabs, mouse clicks, most of typing and form filling,
+  most uploads, recordings, dev servers, and warning about pages that give Coder orders. Asked in ordinary words, Grok filled a form,
+  found a page's errors and started a dev server.
+- **To fix first** (33 findings, with causes, in `docs/tool-by-tool.md`, section 20):
+  - On Windows, Coder can upload `.env` files and keys to a website. On every system, a link in the folder can lead an upload to a
+    file outside it.
+  - A batch of browser steps skips your deny rules, your Never choices and your hooks.
+  - When a page moves to another site, Coder reads that site before you allow it, even one you blocked.
+  - Coder can type into and read password boxes in some ways, though it says it never does.
+  - The Enter key doesn't send forms or make new lines.
+  - A page that failed to load is reported as opened, and an alert box leaves the tab stuck.
+  - Coder can't see what is inside frames and some modern page parts.
+- **Your calls:** (1) ask before opening addresses inside your own network in Auto? (2) password boxes: never, or ask you each
+  time? (3) should helpers have the browser? (4) add closing a tab and stopping a dev server as tools? (5) keep `find` as a plain
+  word search?
+
 ## 2026-12-22: the plugin and skill tools tested at every setting and limit (nothing changed yet)
 
 - **What was tested:** loading skills, the lists and searches of skills and plugins, the cards that suggest plugins, skills and
