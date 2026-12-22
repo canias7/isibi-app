@@ -117,7 +117,7 @@ async function moves(o) {
     const two = [mk(1, 0), mk(2, half)]; screen.getAllDisplays = () => two; screen.getPrimaryDisplay = () => two[0]; screen.getDisplayMatching = (r) => (r.x + r.width / 2 >= half ? two[1] : two[0]);
   }
   const p = await until(page, "the page"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
-  const w = win(), pic = async (n) => { if (SHOTS && MAC) await sh("screencapture", ["-x", path.join(SHOTS, n + ".png")]); };
+  const w = win(), pic = async (n) => { if (SHOTS && MAC) await wait(3000); if (SHOTS && MAC) await sh("screencapture", ["-x", path.join(SHOTS, n + ".png")]); };
   const here = async () => { const c = w.getContentBounds(), z = p.getZoomFactor(), r = await rect(p, "#gfPlaces [data-place=assistant]"); return [c.x + r[0] * z, c.y + r[1] * z].map(Math.round); };
   o.states = [];
   const round = async (name) => {
@@ -194,4 +194,4 @@ async function moves(o) {
     o.closed = false; w.close(); await wait(3000); done(o);
   } catch (e) { let at = ""; try { at = await js(page(), "document.documentElement.className + ' ' + document.body.innerText.slice(0, 300)"); } catch { /* none */ } done({ error: String(e && e.stack || e), at }); }
 })();
-setTimeout(() => done({ error: "too long" }), 110000);
+setTimeout(() => done({ error: "too long" }), 140000);

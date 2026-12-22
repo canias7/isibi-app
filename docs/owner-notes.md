@@ -56,8 +56,9 @@ Tests: `edit-rules-1222.test.mjs`, and `edit-rules` in the scripted runs. Detail
   doing. Its model and effort are at the bottom right. The ✕ goes back to Coder.
 - Coder has its own voice, from the round button in the message box: a wave, what it is doing, options (voice, speed, volume), mute and ✕.
   It works in the chat you have open, and also from New chat. The two voices can't do each other's jobs.
-- It is off until you say so; today's app looks and works as before. Tried in the real app on a test computer with a made-up voice, not
-  yet on a real Mac or Windows computer. How to turn it on: "The new layout" in `coder/README.md`.
+- It is off until you say so; today's app looks and works as before. Tried in the real app on a test computer with a made-up
+  voice, and the window and icons on a real Mac (GitHub's): the red, yellow and green buttons are clear of the icons. Not yet on a real
+  Windows computer. How to turn it on: "The new layout" in `coder/README.md`.
 - Pictures: `docs/screens/one-view-1222-*.png`.
 
 ## 2026-12-22: Activity, saved environments and the Background window, tested at every limit
