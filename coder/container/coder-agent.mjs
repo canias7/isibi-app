@@ -3188,7 +3188,7 @@ export function bgDoneLine(kind, name, how) {
   if (/^(?:workflow|helper|agent)$/i.test(nm)) nm = "";
   return (nm ? "Background " + what + " “" + nm + "”" : "A background " + what) + (how === "killed" ? " was stopped." : how === "ok" ? " finished." : " failed.");
 }
-export async function runCoder(deps, { notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
+export async function runCoder(deps, { ownWords = "", notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
   // A SCHEDULED TASK SET TO "SKIP THAT STEP AND KEEP GOING" (owner, 2026-12-19; Claude Code's dontAsk and
   // permissions.denyInsteadOfPrompting, `--permission-prompts none` for an unattended run): its runs refuse instead of asking,
   // in Claude Code's words (DENY_INSTEAD_TEXT), and go on. Each step skipped is kept (`skippedAsks`, shared with its helpers
@@ -5737,6 +5737,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // the message from Coder, and the chat says so in Claude Code's words ("UserPromptSubmit operation blocked by hook:" …
   // "Original prompt:"); what they add goes with the message.
   let promptBlocked = null;
+  // (The person's own words, without what Coder's app put before them: `ownWords`, coder-local.mjs. For what they mention, and names.)
+  const ownSaid = () => (typeof ownWords === "string" && ownWords.trim() ? ownWords : typeof shown === "string" && shown.trim() ? shown : text);
   if (typeof text === "string" && text.trim()) {
     const typed = (typeof shown === "string" && shown.trim() ? shown : text).trim();
     const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...titleOn() }) : null;
@@ -5984,7 +5986,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // (A MESSAGE THAT @-MENTIONS ANOTHER CHAT, 2026-12-14: Coder is told which chat, and its address. coder-chatmsg.mjs.)
     if (deps.chats && typeof deps.chats.mentionNote === "function" && typeof text === "string" && text.trim()) {
       let cn = "";
-      try { cn = await deps.chats.mentionNote(typeof shown === "string" && shown.trim() ? shown : text); } catch { cn = ""; }
+      try { cn = await deps.chats.mentionNote(ownSaid()); } catch { cn = ""; }
       if (cn) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + cn + ")" });
     }
   }
@@ -6016,7 +6018,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // restore them"); the job says so (`checkpointsOff`).
   const noteEdited = (p) => { if (!checkpoints) return; if (typeof p !== "string" || !p || p === "." || p.startsWith("/") || p.startsWith("../") || p.length > EDITED_PATH_MAX) return; if (edited.has(p)) return; if (edited.size >= EDITED_MAX) { editedCut = true; return; } edited.add(p); };
   // THE FILES THE OWNER @-MENTIONED, read into their message (mentionNote). Not in a job from GitHub, where strangers write.
-  const mentioned = !github && typeof text === "string" && text.trim() ? mentionedPaths(typeof shown === "string" && shown.trim() ? shown : text) : [];
+  const mentioned = !github && typeof text === "string" && text.trim() ? mentionedPaths(ownSaid()) : [];
   if (mentioned.length) {
     // (CLAUDE_CODE_DISABLE_FILE_MENTIONS=1, Coder's CODER_DISABLE_FILE_MENTIONS in the chat's environment: only the paths, with
     // a note to read them with the read tool, so PreToolUse hooks run; Claude Code: "Claude then gets the mentioned paths with a
@@ -6029,7 +6031,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // with a message that mentions one ("tells Claude to run the subagent for one task"). Not from GitHub; not in a subagent.
   if (!github && !subagent && chatTools.some((t) => t && t.function && t.function.name === "agent")) {
     // (The repository's agent files are read only for a message that mentions an agent: the page finds them in its file list.)
-    const said = typeof text === "string" && text.trim() ? agentMentionsOf(typeof shown === "string" && shown.trim() ? shown : text) : [];
+    const said = typeof text === "string" && text.trim() ? agentMentionsOf(ownSaid()) : [];
     // (A new chat's first message is its start: the helper descriptions' budget is checked then, agentDescWarning. 2026-12-03.)
     // (Only where the machine asks for it, deps.agentDescCheck, or the agent files come without a command: deps.customAgents.)
     const startup = !(Array.isArray(messages) && messages.length) && (deps.agentDescCheck === true || typeof deps.customAgents === "function");
@@ -6167,7 +6169,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // your prompt"). A run without one plans as Claude Code's sessions without a disk do: the plan goes to exit_plan_mode as
   // its `plan`. Not for Gloopy, nor a job from GitHub (always Auto).
   const planBox = !offered && !github && deps.plan && typeof deps.plan === "object" && typeof deps.plan.name === "function" && typeof deps.plan.read === "function" ? deps.plan : null;
-  const planSeed = typeof shown === "string" && shown.trim() ? shown : String(text || "");
+  const planSeed = String(ownSaid() || "");
   /** The plan file as plan mode names it, and its text (null while it is not there): Claude Code's planFilePath and plan. */
   const planNow = async () => {
     if (!planBox) return null;
@@ -11157,13 +11159,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           // unless Claude passes discard_changes: true"); its WorktreeRemove hooks remove it, else git as `git worktree remove
           // --force` would, and one git doesn't know stays on disk. 2026-11-27.)
           const wtMain0 = chatIso ? chatIso.mains[0] : "";
+          // (true: a program has it open. A text: what went wrong, said as it is: the folder may be under another name now.)
           const inUse = async (top) => { if (typeof deps.folderInUse !== "function") return false; try { return await deps.folderInUse(top); } catch (e) { return String((e && e.message) || e); } };
           const hw = chatIso && chatIso.hook ? { kind: "HOOKWT", rest: chatIso.wt + "|" + (chatIso.orig || wtMain0) } : hasHooksFor("WorktreeCreate") ? markOf((await run(hookWorktreeHereScript(), "Check the worktree")).output) : null;
           if (hw && hw.kind === "HOOKWT") {
             const [hp, ho] = hw.rest.split("|");
             keepIfNotOwn(hp);
             if (remove && !v.args.discard_changes) { no("Worktree at " + hp + " was made by a WorktreeCreate hook, so Coder can't check it for uncommitted files or commits. Removing may discard work permanently. Confirm with the user, then re-invoke with discard_changes: true — or use action: \"keep\" to preserve the worktree."); continue; }
-            if (remove && (await inUse(hp))) { no(EXIT_OPEN_WINDOWS); continue; }
+            { const u = remove ? await inUse(hp) : false; if (u) { no(typeof u === "string" ? "error: " + u : EXIT_OPEN_WINDOWS); continue; } }
             { const g = await rowOk(); if (g === "stop") return stopNow(reply); if (g !== "go") continue; }
             const left = markOf((await run(leaveHookWorktreeScript({ path: hp, origin: ho }), "Leave the worktree")).output);
             const back = left && left.kind === "LEFT" ? left.rest.split("|")[0] : ho;
@@ -11240,7 +11243,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           if (busyHere && !v.args.discard_changes) { no(busyHere < 0 ? EXIT_BUSY_UNKNOWN : exitBusyText(busyHere)); continue; }
           // (ON WINDOWS a folder a program has open can't be deleted, with discard_changes or not, and Git Bash sees only its own
           // programs: the computer itself is asked, before anything is touched (GH28, 2026-12-22; server.mjs winFolderInUse).)
-          if (remove && (await inUse(st.top))) { no(EXIT_OPEN_WINDOWS); continue; }
+          { const u = remove ? await inUse(st.top) : false; if (u) { no(typeof u === "string" ? "error: " + u : EXIT_OPEN_WINDOWS); continue; } }
           // (THE FIRST TRY ASKS (live test 2026-12-02: "exit the worktree and remove it" with an uncommitted file was refused
           // before any card, so the owner saw no Keep/Remove and Coder asked in words). The worktrees docs: "The worktree has work
           // in it: Claude prompts you to keep or remove the worktree"; the tools reference: permission "to remove a worktree when

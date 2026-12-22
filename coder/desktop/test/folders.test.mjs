@@ -2,7 +2,8 @@
 // the page reaches them through (preload.js, main.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, realpathSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -86,4 +87,26 @@ test("L5 the bridge: the page gets info, recent, choose, trust, forget, each ans
   }
   assert.match(main, /properties: \["openDirectory", "createDirectory"\]/);
   assert.ok(pkg.build.files.includes("folders.js"));
+});
+
+test("L6 the worktrees inside a chat's copy are counted however git spells their paths: a file in one keeps the copy (2026-12-22)", async () => {
+  const { home, f } = setup();
+  const git = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    const root = path.join(home, ".coder", "repos", "o__r"), top = path.join(home, ".coder", "worktrees", "o__r"), p = path.join(top, "2026-12-22-aa");
+    mkdirSync(root, { recursive: true }); mkdirSync(top, { recursive: true });
+    git(root, "init", "-q"); writeFileSync(path.join(root, ".gitignore"), ".coder/\n"); git(root, "add", "-A"); git(root, "commit", "-qm", "one");
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+    git(root, "worktree", "add", "-q", "--detach", p);
+    // (Windows and a Mac open the folder in any letters; a Linux computer doesn't, so there the plain path is used.)
+    const odd = process.platform === "win32" || process.platform === "darwin" ? path.join(home, ".CODER", "Worktrees", "O__R", path.basename(p)) : p;
+    git(odd, "worktree", "add", "-q", "--detach", path.join(odd, ".coder", "worktrees", "inner"));
+    const inner = path.join(p, ".coder", "worktrees", "inner"), listed = git(p, "worktree", "list", "--porcelain").split(/\r?\n/).filter((l) => l.startsWith("worktree ")).map((l) => path.normalize(l.slice(9)));
+    console.log("L6 the copy: " + p + "\nL6 git lists: " + listed.join(" | ") + "\nL6 found by the letters alone: " + listed.some((d) => d.startsWith(p + path.sep)));
+    writeFileSync(path.join(inner, "work.txt"), "not committed\n");
+    const st = await f.worktreeState(p);
+    assert.equal(st.inside, 1); assert.deepEqual(st.files, [".coder/worktrees/inner/work.txt"]);
+    assert.equal(await f.drop(p), false, "not removed unasked");
+    assert.ok(existsSync(path.join(inner, "work.txt")));
+  } finally { rmSync(home, { recursive: true, force: true, maxRetries: 5 }); }
 });

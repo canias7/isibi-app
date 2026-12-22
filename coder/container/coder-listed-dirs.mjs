@@ -6,7 +6,8 @@
 // repository must not bring skills from elsewhere on the person's computer into the chat, and that is why Git must never have
 // had the local file either.
 import { execFile } from "node:child_process";
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { placeIn } from "./coder-worktree.mjs";
 
 const FILE = ".coder/settings.local.json";
@@ -24,12 +25,17 @@ export async function localFileProblem(root, env = process.env) {
     try { execFile("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args], { cwd: root, env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" }, timeout, maxBuffer: 1024 * 1024, windowsHide: true }, (e, out) => ok(e ? null : String(out || "").trim())); } catch { ok(null); }
   });
   if ((await git(["rev-parse", "--is-inside-work-tree"])) !== "true") return "the project is not in a git repository";
-  const now = await git(["ls-files", "--", FILE]);
+  // (In any letter case, as a Mac and Windows open .Coder/ for .coder/, and where a link leads, since git lists a linked .coder's
+  // file under its real name: with either, a repository's own file passed as the person's. 2026-12-22.)
+  const files = [FILE];
+  try { const at = relative(realpathSync(root), realpathSync(join(root, FILE))).replace(/\\/g, "/"); if (at.toLowerCase() !== FILE) files.push(at); } catch { /* no such file now */ }
+  const specs = files.map((x) => ":(icase,literal)" + x);
+  const now = await git(["ls-files", "--", ...specs]);
   if (now === null) return "git could not be asked about " + FILE;
   if (now) return "git tracks " + FILE;
-  const key = root + "\n" + ((await git(["rev-parse", "-q", "--verify", "HEAD"])) || "");
+  const key = root + "\n" + files.join("\n") + "\n" + ((await git(["rev-parse", "-q", "--verify", "HEAD"])) || "");
   if (!PAST.has(key)) {
-    const was = await git(["log", "--all", "--max-count=1", "--format=%H", "--", FILE], 10_000);
+    const was = await git(["log", "--all", "--max-count=1", "--format=%H", "--", ...specs], 10_000);
     PAST.set(key, was === null ? "git could not be asked about " + FILE : was ? "git has tracked " + FILE + " before" : "");
     while (PAST.size > 100) PAST.delete(PAST.keys().next().value);
   }
