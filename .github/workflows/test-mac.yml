@@ -907,6 +907,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: This Mac's ripgrep
+        run: |
+          sw_vers; uname -m; node --version
+          # (The desktop app brings its own ripgrep; this machine gets one the same way the app's would be found: on PATH.)
+          command -v rg >/dev/null || brew install ripgrep >/dev/null
+          rg --version | head -1
       - name: Every tool and parameter, right and wrong (scripted model, no AI call)
         env:
           PARAMS_ONLY: ${{ inputs.scenarios }}

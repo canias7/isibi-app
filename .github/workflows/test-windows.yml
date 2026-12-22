@@ -932,6 +932,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: This machine's ripgrep
+        run: |
+          # (The desktop app brings its own ripgrep; this machine gets one on PATH, where the runner finds it the same way.)
+          if (-not (Get-Command rg -ErrorAction SilentlyContinue)) { choco install ripgrep -y --no-progress | Out-Null; 'C:\ProgramData\chocolatey\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+          Write-Output "node $(node --version) | rg: $((Get-Command rg -ErrorAction SilentlyContinue).Source) | Git Bash: $(Test-Path 'C:\Program Files\Git\bin\bash.exe')"
+          exit 0
       - name: Every tool and parameter, right and wrong (scripted model, no AI call)
         env:
           PARAMS_ONLY: ${{ inputs.scenarios }}
