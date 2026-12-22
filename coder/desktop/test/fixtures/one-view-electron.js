@@ -69,7 +69,7 @@ const FAKE_LINE = `(() => {
 if (process.env.ONE_VIEW_VOICE) app.on("browser-window-created", (_e, w) => w.webContents.on("dom-ready", () => { if (w.webContents.getURL().endsWith("voice.html")) js(w.webContents, FAKE_LINE).catch(() => {}); }));
 /** Coder's voice and Screen control's, one after the other, with the stand-in line. */
 async function voices(o) {
-  const p = await until(page, "the page"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
+  const p = await until(page, "the page"); if (process.env.ONE_VIEW_THEME) await until(() => js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'), true"), "the theme"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
   const now = () => js(over().webContents, "window.__lines.now()"), text = (s) => js(p, "(document.querySelector(" + JSON.stringify(s) + ") || {}).innerText || ''");
   { const i = await js(p, "window.gofartherDesktop.local.info()"); LOCAL.forEach((c) => { c.computerId = i.computerId; }); p.reload(); await wait(1500); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=local-a]')"), "this computer's chats"); await wait(500); }
   await click(p, ".gf-item[data-chat=local-a]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the voice button"); await wait(2500);
@@ -79,7 +79,7 @@ async function voices(o) {
   await js(v.webContents, "window.__lines.talk()"); await until(async () => (await now()).tools.length > 0, "Coder's line", 6000).catch(async (e) => { throw new Error(e.message + " " + JSON.stringify(await js(v.webContents, "({ open: window.VoiceOverlay.S.open, muted: window.VoiceOverlay.S.muted, note: window.VoiceOverlay.S.note, level: window.VoiceOverlay.S.level, online: navigator.onLine, lines: window.__lines.all.map((x) => [x.url, x.readyState, x.sent.map((m) => m.type)]) })"))); });
   o.coder = await now();
   await js(v.webContents, "window.__lines.say({ type: 'conversation.item.input_audio_transcription.completed', transcript: 'What is it doing?' })"); await until(async () => /What is it doing/.test(await text("#gfCvLine")), "the words"); o.words = await text("#gfCvLine");
-  await shot("voice-on", p);
+  p.sendInputEvent({ type: "mouseMove", x: 700, y: 200 }); await shot("voice-on", p);
   // The person opens another chat: the voice follows. Then the voice switches back: the page follows.
   await click(p, ".gf-item[data-chat=local-b]"); await until(async () => /Weekly report/.test((await now()).instructions), "the voice following"); o.followed = true;
   await js(v.webContents, "window.__lines.say({ type: 'response.created', response: { id: 'r1' } }); window.__lines.say({ type: 'response.function_call_arguments.done', call_id: 'k1', name: 'switch_chat', arguments: JSON.stringify({ chat: 'Booking app' }) })");
@@ -110,7 +110,7 @@ async function voices(o) {
       o.width = c && c.getBounds().width; o.area = screen.getPrimaryDisplay().workArea.width; o.voice = v.isVisible();
       o.places = await js(v.webContents, "document.getElementById('places').hidden"); o.rail = await js(v.webContents, "[...document.querySelectorAll('#left [data-pill], #right [data-pill]')].map((b) => b.dataset.pill)");
       o.pageOne = await js(await until(page, "Coder's page"), "!!(window.gofartherDesktop && window.gofartherDesktop.one)");
-      return done(o);
+      await shot("off", v.webContents); return done(o);
     }
     const p = await until(page, "the page");
     await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats");

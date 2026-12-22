@@ -67,7 +67,7 @@ const xvfb = process.platform === "linux" && !process.env.DISPLAY;
 const runnable = electron && process.platform !== "win32" && (!xvfb || spawnSync("sh", ["-c", "command -v xvfb-run"]).status === 0);
 const SCALE = Number(process.env.ONE_VIEW_SCALE) || 1; // (2, with ONE_VIEW_SHOTS=<folder>, for the pictures)
 function run(on, { w = 1440, h = 900, voice = false } = {}) {
-  const args = ["--no-sandbox", ...(voice ? ["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] : []), "--force-device-scale-factor=" + SCALE, "--user-data-dir=" + mkdtempSync(join(tmpdir(), "one-ud-")), join(here, "fixtures", "one-view-electron.js")];
+  const args = ["--no-sandbox", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required", "--force-device-scale-factor=" + SCALE, "--user-data-dir=" + mkdtempSync(join(tmpdir(), "one-ud-")), join(here, "fixtures", "one-view-electron.js")];
   const env = { ...process.env, GOFARTHER_ONE_VIEW: on ? "1" : "0", ...(voice ? { ONE_VIEW_VOICE: "1" } : {}) };
   const r = xvfb ? spawnSync("xvfb-run", ["-a", "-s", `-screen 0 ${w * SCALE}x${h * SCALE}x24`, electron, ...args], { encoding: "utf8", timeout: 100000, env }) : spawnSync(electron, args, { encoding: "utf8", timeout: 100000, env });
   const line = String(r.stdout || "").split("\n").find((l) => l.startsWith("ONE-RESULT "));

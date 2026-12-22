@@ -216,7 +216,7 @@ function createWindow(at) {
     coderClose();
   });
   // (A window's views don't end with it: the page and the bar are closed too, so the page is really gone.)
-  w.on("closed", () => { if (win === w) win = null; for (const v of [page, bar]) { if (v) try { if (!v.webContents.isDestroyed()) v.webContents.close(); } catch { /* gone */ } } });
+  w.on("closed", () => { if (win === w) win = null; for (const v of [page, bar]) { try { if (!v.webContents.isDestroyed()) v.webContents.close(); } catch { /* gone */ } } });
 
   // LINKS: the app's own pages (and GitHub's sign-in) stay; everything else opens in the browser.
   // (2026-12-13, the safety audit: links.js whereTo. gofarther.dev also serves pages the AI wrote, under /api/coder/...; those

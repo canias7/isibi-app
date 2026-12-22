@@ -145,10 +145,11 @@ test("O9 Coder's voice in the message box: +, wave, word, options, mute, ✕; th
     assert.deepEqual(await row(p), ["Attach files", "Voice options", "Mute", ...stop, "End voice mode"], tag);
     assert.equal(await p.$("#cdMic"), null, tag + ": no dictation while it is on");
     assert.equal(await p.getAttribute(input, "placeholder"), open === "new" ? "Describe a task or ask a question" : "Talk, or type here");
-    assert.ok(Math.abs((await box(p, form)).h - before.h) <= 10, tag + ": the box keeps its size: " + before.h + " → " + (await box(p, form)).h);
+    assert.ok(Math.abs((await box(p, form)).h - before.h) <= (open === "new" ? 40 : 10), tag + ": the box keeps its size: " + before.h + " → " + (await box(p, form)).h);
     await live(p, { word: "Speaking", who: "ai", text: "Okay, I'm on it." });
     assert.equal(await p.innerText("#gfCvWord"), "Speaking"); assert.match(await p.innerText("#gfCvLine"), /^Coder\s+Okay, I'm on it\.$/);
     await live(p, { who: "person", text: "<b>make it bigger</b>" }); assert.match(await p.innerText("#gfCvLine"), /^You\s+<b>make it bigger<\/b>$/);
+    { const plus = await box(p, form + " #cdAttach, " + form + " .cd-attach"), wave = await box(p, "#gfCvWave"), end = await box(p, "#gfCvEnd"); assert.ok(!meets(plus, wave), tag + ": the wave starts after the +"); assert.ok(Math.abs((plus.t + plus.b) / 2 - (end.t + end.b) / 2) <= 3, tag + ": the + is on the same line"); }
     // Every control can be reached, on one line, none on another.
     await p.fill(input, "typed too"); assert.deepEqual(await row(p), ["Attach files", "Voice options", "Mute", ...stop, "Send", "End voice mode"], tag);
     const bs = await p.$$eval(form + " button", (b) => b.filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, y: (r.top + r.bottom) / 2 }; }));

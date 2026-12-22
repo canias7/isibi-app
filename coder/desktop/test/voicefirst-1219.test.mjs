@@ -107,7 +107,7 @@ test("VF1-4 the voice view's ✕ quits at once; nothing hides itself instead; Co
   assert.match(main, /createWindow\(\);\n[^\n]*\n  if \(!ONE \|\| !account\(\)\.signedIn\(\)\) voiceShow\(\);\n  trayUpdate\(\);/);
   // (2026-12-21: the Dock icon kept first, float.js keepDock.)
   assert.match(main, /app\.on\("activate", \(\) => \{ keepDock\(app\); if \(ONE\) \{ oneFront\(\); return; \} voiceShow\(\);/);
-  assert.match(main, /\{ label: "Open Go Farther", click: \(\) => voiceShow\(\) \}, \{ label: "Open Coder", click: \(\) => showWin\(\) \}, \{ type: "separator" \}, \.\.\.quitItems\("Quit Go Farther"\)/);
+  assert.match(main, /\{ label: "Open Go Farther", click: \(\) => \(ONE \? oneFront\(\) : voiceShow\(\)\) \}, \{ label: "Open Coder", click: \(\) => showWin\(\) \}, \{ type: "separator" \}, \.\.\.quitItems\("Quit Go Farther"\)/);
   // The updater's restart still marks quitting first (0.1.76).
   assert.match(main, /onQuit: \(\) => \{ quitting = true; \}/);
 });
