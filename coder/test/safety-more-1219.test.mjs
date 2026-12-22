@@ -156,7 +156,7 @@ test("git -C DIR before the subcommand matches an allow rule, as Claude Code 2.1
   assert.equal(dec("git -C a -C b log", { rules }).verdict, "allow");
   // (Another subcommand, another global option, a folder that can't be known, a folder outside: still asked.)
   for (const cmd of ["git -C sub push", "git -C sub -c core.pager=x log", "git -C sub --git-dir=/x log", "git -C $D log", "git -C /etc log", "git -C ../other log"]) assert.equal(dec(cmd, { rules }).verdict, "ask", cmd);
-  // (Deny and ask rules don't stretch: Claude Code's docs, `Bash(git push *)` doesn't stop `git -C . push`.)
+  // (Deny and ask rules look past git.s own options since 2026-12-22: git-rows-1222.test.mjs. An allow rule alone denies nothing.)
   assert.notEqual(dec("git -C . push", { rules: { allow: ["Bash(git push:*)"], deny: [] } }).verdict, "deny");
 });
 

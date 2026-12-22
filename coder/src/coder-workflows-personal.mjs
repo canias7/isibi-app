@@ -1,3 +1,5 @@
+import { updateJson } from "./coder-store.mjs";
+
 /**
  * THE OWNER'S PERSONAL WORKFLOWS (2026-12-02; the reference workflows docs, "Save the workflow for reuse": a personal location
  * "available in every project, visible only to you", and "If a project workflow and a personal workflow share a name, the
@@ -39,12 +41,19 @@ export async function savePersonalWorkflow(bucket, uid, name, script) {
   if (BUILTIN_NAMES.includes(name)) return { error: "/" + name + " is a built-in workflow's name." };
   if (typeof script !== "string") return { error: "A workflow is a script (text)." };
   if (script.length > WORKFLOW_SCRIPT_MAX) return { error: "A workflow's script can be up to " + WORKFLOW_SCRIPT_MAX.toLocaleString("en-US") + " characters." };
-  const all = await readPersonalWorkflows(bucket, uid);
+  // (Changed on the list as it is at the moment of writing, and never when it could not be read: a failed read was taken for
+  // "none yet" and the save wrote only the new one over the rest. 2026-12-22.)
+  let kept = {}, error = "";
+  await updateJson(bucket, personalWorkflowsKey(uid), (v) => {
+  const all = cleanPersonalWorkflows(v);
   if (script.trim()) all[name] = script; else delete all[name];
-  const kept = cleanPersonalWorkflows(all);
-  if (script.trim() && kept[name] !== script) return { error: "Your personal workflows are full (at most " + WORKFLOWS_MAX + ", " + WORKFLOWS_TOTAL_MAX.toLocaleString("en-US") + " characters in all)." };
-  if (Object.keys(kept).length) await bucket.put(personalWorkflowsKey(uid), JSON.stringify(kept), { httpMetadata: { contentType: "application/json" } });
-  else await bucket.delete(personalWorkflowsKey(uid));
+  kept = cleanPersonalWorkflows(all);
+  if (script.trim() && kept[name] !== script) { error = "Your personal workflows are full (at most " + WORKFLOWS_MAX + ", " + WORKFLOWS_TOTAL_MAX.toLocaleString("en-US") + " characters in all)."; return undefined; }
+  error = "";
+  return kept;
+  }, { fallback: {}, tries: 10 });
+  if (error) return { error };
+  if (!Object.keys(kept).length) await bucket.delete(personalWorkflowsKey(uid));
   return { ok: true, workflows: kept };
 }
 

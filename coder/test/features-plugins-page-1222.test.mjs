@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { handlePluginRoutes, saveSkill } from "../src/coder-plugins.mjs";
+import { handlePluginRoutes, saveSkill, addMarketplace, installFromMarketplace, installPlugin, setPluginEnabled, refreshMarketplace } from "../src/coder-plugins.mjs";
 import { skillEventList } from "../container/coder-skills.mjs";
 import { github, marketFiles } from "./features-plugins-scenarios.mjs";
 
@@ -20,9 +20,9 @@ const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => '
 const CID = "0123456789abcdef0123456789abcdef", ID = "local-hk1", ENV = { CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64") };
 const memBucket = () => { const m = new Map(); return { m, get: async (k) => (m.has(k) ? { text: async () => { const v = m.get(k); return typeof v === "string" ? v : Buffer.from(v).toString(); } } : null), put: async (k, v) => { m.set(k, typeof v === "string" ? v : new Uint8Array(v)); }, delete: async (k) => { m.delete(k); } }; };
 
-async function open(browser, { dark = false, W = 1300, H = 900, skills = [], newLook = false } = {}) {
+async function open(browser, { dark = false, W = 1300, H = 900, skills = [], newLook = false, events = [], scale = 1 } = {}) {
   const g = github(), bucket = memBucket(), s = { g, bucket, fail: "", calls: [], skills };
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", colorScheme: dark ? "dark" : "light" });
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", colorScheme: dark ? "dark" : "light", deviceScaleFactor: scale });
   if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) { /* none */ } });
   await ctx.exposeFunction("__skills", () => (s.fail ? null : { status: 200, body: { ok: true, skills: skillEventList(s.skills, "/w/calc"), issues: s.issues || [] } }));
   await ctx.addInitScript(`window.gofartherDesktop = { ${newLook ? "one: { voice: async () => ({ on: false }), onVoice: () => {}, place: async () => ({ place: 'coder' }), go: async (to) => ({ place: to }), onPlace: () => {}, squares: async () => {}, setLook: async () => {} }, " : ""}local: { info: async () => ({ computer: 'vm', computerId: '${CID}', platform: 'linux', signedIn: true }), recent: async () => [{ path: '/w/calc', label: 'calc', name: 'calc', trusted: true }],
@@ -44,7 +44,7 @@ async function open(browser, { dark = false, W = 1300, H = 900, skills = [], new
     }
     if (u.pathname.startsWith("/api/")) {
       const at = u.pathname.slice("/api/coder".length);
-      if (at === "/projects/" + ID) return j({ project: P, events: [{ type: "user", text: "Calc" }, { type: "done", text: "Looked." }], messages: [], queue: [] });
+      if (at === "/projects/" + ID) return j({ project: P, events: [{ type: "user", text: "Calc" }, { type: "done", text: "Looked." }, ...events], messages: [], queue: [] });
       if (at === "/projects") return j({ projects: [{ id: ID, title: "Calc", repo: "", where: "local", computer: "vm", computerId: CID, at: Date.now(), folder: "/w/calc" }] });
       if (at === "/github") return j({ connected: false });
       if (at === "/connectors") return j({ connectors: [], catalog: [], later: [] });
@@ -193,5 +193,111 @@ test("FPP4 a marketplace of 1,000 plugins is searched at once; the panel when th
     const y = await open(b, {}); y.s.fail = "offline"; await y.panel(); await y.p.waitForSelector(".cpx-panel .cpx-err");
     assert.doesNotMatch(await text(y.p, ".cpx-panel"), /No plugins installed yet/);
     assert.deepEqual([...x.errors, ...y.errors], []); await y.done();
+  } finally { await b.close(); }
+});
+
+// ── INSTALLED, NEXT TO SKILLS AND CONNECTORS (2026-12-22) ──────────────────────────────────────────────────────────────────
+/** Believable sample plugins: a team's marketplace, a public one, one of Coder's own; one off, one with settings, one with an update. */
+async function sample(x) {
+  const team = (v) => marketFiles("acme-team", {
+    "release-notes": { entry: { version: v, description: "Writes the release notes from what was merged since the last tag, in your team's voice.", category: "writing" }, manifest: { version: v }, files: { "skills/draft-notes/SKILL.md": "---\ndescription: Drafts the notes\n---\nDraft.", "skills/tag-release/SKILL.md": "---\ndescription: Tags it\n---\nTag." } },
+    "ticket-sync": { entry: { version: "2.1.0", description: "Reads the ticket a branch is for and keeps its status up to date.", category: "project management" }, manifest: { version: "2.1.0", userConfig: { TOKEN: { type: "string", title: "API token", description: "Made on your tracker's settings page", sensitive: true }, PROJECT: { type: "string", title: "Project key" }, COMMENT: { type: "boolean", title: "Comment on the ticket when done" } } }, files: { "skills/ticket/SKILL.md": "---\ndescription: Reads a ticket\n---\nRead." } },
+    "db-review": { entry: { version: "0.9.2", description: "Checks database migrations for locks and lost data before they run.", category: "database" }, manifest: { version: "0.9.2" }, files: { "skills/review-migration/SKILL.md": "---\ndescription: Reviews one\n---\nReview." } },
+  });
+  x.g.repo("acme/coder-plugins", { files: team("1.3.0") });
+  const f = { fetchFn: x.g.fetchFn };
+  assert.ok((await addMarketplace(x.bucket, "u1", "acme/coder-plugins", f)).ok);
+  for (const n of ["release-notes", "ticket-sync", "db-review"]) { const r = await installFromMarketplace(x.bucket, "u1", n, "acme-team", f); assert.ok(r.ok, r.error); }
+  assert.ok((await installPlugin(x.bucket, "u1", "code-review")).ok);
+  await setPluginEnabled(x.bucket, "u1", "db-review@acme-team", false);
+  x.g.repo("acme/coder-plugins", { files: team("1.4.0") });
+  assert.ok((await refreshMarketplace(x.bucket, "u1", "acme-team", f)).ok);
+}
+const path_ = (p) => new URL(p.url()).pathname;
+const PANE = '.pgx-pane[data-hub-pane="installed"]';
+const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector(".cd-page").scrollWidth <= document.querySelector(".cd-page").clientWidth + 1);
+
+test("FPP5 Installed next to Skills and Connectors, both looks, light and dark, computer and phone: the panel, its address, reload, back, the switch, Update only when there is one, settings, Remove", skip, async () => {
+  const b = await chromium.launch();
+  try {
+    for (const [W, dark, newLook] of [[1300, false, false], [390, true, false], [1300, true, true], [390, false, true]]) {
+      const x = await open(b, { W, dark, newLook, H: W < 500 ? 800 : 900, scale: process.env.FP_SHOT ? 2 : 1 }); const { p } = x; await sample(x);
+      const tag = (W < 500 ? "phone" : "computer") + (dark ? "-dark" : "-light") + (newLook ? "-new-layout" : "");
+      await p.evaluate(() => document.querySelector("#cdSidePlugins").click()); await p.waitForSelector('.pgx-pane[data-hub-pane="skills"] .cx-table');
+      assert.equal(path_(p), "/plugins/skills", "the sidebar still opens Skills");
+      await p.waitForFunction(() => document.querySelectorAll(".pgx-tab i").length === 3);
+      assert.deepEqual(await p.$$eval(".pgx-tab", (l) => l.map((t) => t.textContent.replace(/\d+$/, ""))), ["Skills", "Connectors", "Installed"]);
+      await p.click('[data-hub-tab="installed"]'); await p.waitForSelector(PANE + ' [data-pp-row="ticket-sync@acme-team"]');
+      assert.equal(path_(p), "/plugins"); assert.equal(await text(p, '[data-hub-tab="installed"] i'), "4");
+      assert.equal(await p.getAttribute('[data-hub-tab="installed"]', "aria-selected"), "true");
+      assert.equal(await p.locator('.cd-sure').count(), 0, "part of the page, not a window");
+      assert.ok(await wide(p)); await shot(p, "plugins-installed-" + tag);
+      assert.deepEqual(await p.$$eval(PANE + ' [data-pp="update"]', (l) => l.map((e) => e.dataset.ppName)), ["release-notes@acme-team"], "Update only where the list has a newer version");
+      assert.equal(await p.locator(PANE + ' input[type="checkbox"]:not([role="switch"])').count(), 0);
+      // Reload, back and forward keep the place, as for the other two.
+      await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForSelector(PANE + ' [data-pp-row="ticket-sync@acme-team"]', { timeout: 20_000 });
+      await p.click('[data-hub-tab="connectors"]'); await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"]'); assert.equal(path_(p), "/plugins/connectors");
+      await p.goBack(); await p.waitForSelector(PANE + ' [data-pp-row="ticket-sync@acme-team"]'); await p.goForward(); await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"]'); await p.goBack(); await p.waitForSelector(PANE + ' [data-pp-row="ticket-sync@acme-team"]');
+      // Update: done, and its button is gone.
+      await p.click('[data-pp="update"]'); await said(p, /1\.3\.0 → 1\.4\.0/); assert.equal(await p.locator(PANE + ' [data-pp="update"]').count(), 0);
+      // Settings.
+      await p.click('[data-pp="cfg"][data-pp-name="ticket-sync@acme-team"]'); await p.fill('[name="PROJECT"]', "SHOP"); assert.ok(await wide(p));
+      if (W > 500) await p.fill('[name="TOKEN"]', "sample"); await p.locator(".cpx-cfg").scrollIntoViewIfNeeded(); await shot(p, "plugins-installed-settings-" + tag);
+      await p.click('.cpx-cfg button[type="submit"]'); await said(p, /Saved the settings of ticket-sync@acme-team/);
+      // Off and on; the ones off are folded, as in the panel.
+      await p.evaluate(() => document.querySelector('[data-pp-on="code-review"]').click()); await said(p, /code-review is off/);
+      await p.click('[data-pp="fold"]'); await p.evaluate(() => document.querySelector('[data-pp-on="code-review"]').click()); await said(p, /code-review is on/);
+      // Discover and Marketplaces are the panel's own.
+      await p.click('[data-pp-tab="markets"]'); await p.waitForSelector('[data-pp-mkbox="acme-team"]'); assert.ok(await wide(p)); assert.ok(await p.evaluate(() => { const m = document.querySelector("[data-pp-mkbox]").getBoundingClientRect(); return [...document.querySelectorAll(".cpx-mk-h > *")].every((x) => x.getBoundingClientRect().right <= m.right); }), "a marketplace's buttons stay in its box"); await shot(p, "plugins-installed-marketplaces-" + tag);
+      await p.click('[data-pp="hub-add"]'); assert.equal(await p.getAttribute('[data-pp-tab="catalog"]', "aria-selected"), "true"); assert.ok(await wide(p)); await shot(p, "plugins-installed-discover-" + tag);
+      await p.click('[data-pp-tab="installed"]');
+      // Remove asks; the number follows.
+      await p.click('[data-pp="remove"][data-pp-name="release-notes@acme-team"]'); await p.waitForSelector('[data-pp-ask="uninstall"]'); await shot(p, "plugins-installed-remove-" + tag);
+      await p.click('[data-pp="ask-keep"]'); await said(p, /release-notes@acme-team is removed/); await p.waitForFunction(() => document.querySelector('[data-hub-tab="installed"] i').textContent === "3");
+      await p.click(".cd-page-back"); await p.waitForFunction(() => !document.querySelector(".cd-page")); assert.equal(path_(p), "/");
+      assert.deepEqual(x.errors, []); await x.done();
+    }
+  } finally { await b.close(); }
+});
+
+test("FPP6 Installed with the keyboard alone: it keeps its place through every change, a question takes it and gives it back, Escape leaves the question, then the page", skip, async () => {
+  const b = await chromium.launch();
+  try {
+    const x = await open(b, {}); const { p } = x; await sample(x);
+    const at = () => p.evaluate(() => { const a = document.activeElement; return a.dataset.hubTab || a.dataset.ppTab || (a.dataset.ppOn && "switch " + a.dataset.ppOn) || (a.dataset.pp && [a.dataset.pp, a.dataset.ppName].filter(Boolean).join(" ")) || a.className || a.tagName; });
+    const tabTo = async (want) => { for (let i = 0; i < 60; i++) { if (await at() === want) return; await p.keyboard.press("Tab"); } assert.fail("Tab never reached " + want + ", it is at " + await at()); };
+    await x.skillsPage(); await p.focus('[data-hub-tab="skills"]'); await tabTo("installed"); await p.keyboard.press("Enter");
+    await p.waitForSelector(PANE + ' [data-pp-row="ticket-sync@acme-team"]'); assert.equal(await at(), "installed");
+    await tabTo("catalog"); await p.keyboard.press("Enter"); assert.equal(await at(), "catalog");
+    await p.keyboard.press("Shift+Tab"); await p.keyboard.press("Enter"); assert.equal(await at(), "installed");
+    await tabTo("switch code-review"); await p.keyboard.press("Space"); await said(p, /code-review is off/); assert.notEqual(await at(), "BODY");
+    await p.focus('[data-pp="fold"]'); await p.keyboard.press("Enter"); assert.equal(await at(), "fold");
+    await tabTo("switch code-review"); await p.keyboard.press("Space"); await said(p, /code-review is on/); await p.waitForFunction(() => document.activeElement.dataset.ppOn === "code-review");
+    await p.focus('[data-pp="remove"][data-pp-name="ticket-sync@acme-team"]'); await p.keyboard.press("Enter"); assert.equal(await at(), "ask-no");
+    await p.keyboard.press("Escape"); assert.equal(await p.locator("[data-pp-ask]").count(), 0); assert.equal(await at(), "remove ticket-sync@acme-team");
+    await p.focus(".cpx-q"); await p.keyboard.type("migra"); assert.equal(await p.inputValue(".cpx-q"), "migra"); assert.equal(await p.evaluate(() => document.activeElement.className), "cpx-q");
+    await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.querySelector(".cd-page")); assert.equal(path_(p), "/");
+    assert.deepEqual(x.errors, []); await x.done();
+  } finally { await b.close(); }
+});
+
+test("FPP7 no plugins yet: one line and a button to browse; /plugin and a chat card's Manage and Add end on the same Installed page, and reload stays there", skip, async () => {
+  const b = await chromium.launch();
+  try {
+    for (const [W, dark] of [[1300, false], [390, true]]) {
+      const x = await open(b, { W, dark, scale: process.env.FP_SHOT ? 2 : 1, events: [{ type: "plugins_suggest", id: "sg1", reason: "You asked for reviews.", plugins: [{ name: "code-review", description: "Reviews", contents: "1 skill", installed: true }, { name: "db-review@acme-team", description: "Migrations", contents: "from the acme-team marketplace" }] }] }); const { p } = x;
+      const typed = async (t) => { await p.fill("#cdIn", t); if (!t.includes(" ")) await p.keyboard.press("Escape"); /* (closes the / menu) */ await p.focus("#cdIn"); await p.keyboard.press("Enter"); };
+      await typed("/plugin"); await p.waitForSelector(PANE + " .cpx-empty-box"); assert.equal(path_(p), "/plugins");
+      assert.equal(await text(p, ".pgx-pbody"), "No plugins installed yet.Browse plugins"); assert.equal(await text(p, '[data-hub-tab="installed"] i'), "0");
+      await shot(p, "plugins-installed-none-" + (W < 500 ? "phone-dark" : "computer-light"));
+      await p.click('.pgx-pbody [data-pp="hub-add"]'); await p.waitForSelector(PANE + ' [data-pp="install"][data-pp-name="code-review"]');
+      await p.click(".cd-page-back"); await sample(x);
+      await p.click('[data-cpx="manage"]'); await p.waitForSelector(PANE + ' [data-pp-row="code-review"]'); assert.equal(await p.inputValue(".cpx-q"), "code-review"); assert.equal(await p.locator(PANE + " .cpx-prow").count(), 1);
+      await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForSelector(PANE + ' [data-pp-row="ticket-sync@acme-team"]', { timeout: 20_000 });
+      await p.click(".cd-page-back"); await p.evaluate((id) => document.querySelector('.gf-item[data-chat="' + id + '"]').click(), ID); await p.waitForSelector("#cdIn");
+      await typed("/plugin install release-notes@acme-team"); await said(p, /already installed\. To get a newer version, use Update/); assert.equal(path_(p), "/plugins"); assert.equal(await p.locator(PANE + ' [data-pp="update"]').count(), 1);
+      await p.click(".cd-page-back"); await typed("/plugin install code-review-x@acme-team"); await said(p, /has no plugin called code-review-x/);
+      assert.deepEqual(x.errors, []); await x.done();
+    }
   } finally { await b.close(); }
 });

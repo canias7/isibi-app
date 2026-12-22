@@ -464,7 +464,7 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     return reply(v);
   }
   if (request.method !== "POST") return reply({ error: "method" }, 405);
-  let b = {}; try { b = await request.json(); } catch { b = {}; }
+  let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
   const L = cronLimits(env);
   // CREATE FROM THE PAGE (routines.md, "Create from the web"): { create: { name, prompt, cron_expression | run_once_at, repo,
   // timezone?, persistent_session_id?, effort?, connectors?, enabled? } }, checked as remote_trigger's create is.

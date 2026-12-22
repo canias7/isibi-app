@@ -433,7 +433,7 @@
     else if (!(b.again === true && b.saveId && c.saves.has(b.saveId))) c.events = c.events.concat(evs).slice(-4000);
     if (b.partial === true && b.replace !== true) return (c.meta = { ...m, title: firstT, turnOpen: m.turnOpen || now, at: now });
     if (b.saveId) { if (b.again === true && c.saves.has(b.saveId)) return m; c.saves.add(b.saveId); }
-    if (Array.isArray(b.messages)) c.messages = b.messages.filter((x) => x && typeof x === 'object').slice(-2000);
+    if (Array.isArray(b.messages)) { const l = b.messages.filter((x) => x && typeof x === 'object'), k = l.slice(-6000), at = l.length > k.length ? k.findIndex((x) => x.role === 'user') : 0; c.messages = at > 0 ? k.slice(at) : k; } // (as the server keeps it: keptMessages)
     const clean = (t, n) => (typeof t === 'string' && t.trim() ? t.trim().replace(/\s+/g, ' ').slice(0, n) : '');
     const hookT = clean(b.sessionTitle, 200), planT = hookT || m.titleCustom === true ? '' : clean(b.planTitle, 80);
     const out = { ...m, title: firstT, ...(hookT ? { title: hookT, titleCustom: true } : planT ? { title: planT } : {}), turn: (Number(m.turn) || 0) + 1, status: 'idle', at: now };
@@ -7817,7 +7817,7 @@
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]; if (n) n.focus(); }
     });
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
-    on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.hub(skillsPage(), 'plugins') : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
+    on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.hub(skillsPage(), 'skills') : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
     on(sd.recents, '#cdSideListRetry', 'click', () => { projectsRetry(); });
     for (const box of [sd.recents, pinBox].filter(Boolean)) {
@@ -12085,7 +12085,9 @@
       const shell = row.shell === 'PowerShell' ? 'PowerShell' : 'Bash';
       if (card.tool !== shell.toLowerCase()) return false;
       const text = Array.isArray(card.lines) ? card.lines.filter((l) => typeof l === 'string').join('\n') : String(card.command || '');
-      const parts = text.split(/\n|&&|\|\||;|\|/).map((x) => x.trim()).filter(Boolean);
+      // (git's own options before its command, and git by a path or as git.exe, looked past as the rules do. 2026-12-22.)
+      const plain = (x) => x.replace(/^(?:"[^"]*[\\/])?(?:\S*[\\/])?git(?:\.exe)?"?((?:\s+(?:(?:-C|-c|--git-dir|--work-tree|--namespace|--config-env)\s+(?:"[^"]*"|'[^']*'|[^\s"'])+|(?!(?:-C|-c|--git-dir|--work-tree|--namespace|--config-env)\s)--?[\w-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'])+)?))*)(?=\s)/, 'git');
+      const parts = text.split(/\n|&&|\|\||;|\|/).map((x) => plain(x.trim())).filter(Boolean);
       const hits = (r, part) => (Array.isArray(r.rules) ? r.rules : []).some((x) => permRuleFits(x, part, shell));
       if (row.other) return parts.some((part) => !(cmds || []).some((r) => r && r.shell === row.shell && !r.other && !r.fixed && hits(r, part)));
       return parts.some((part) => hits(row, part));
@@ -14757,7 +14759,7 @@
     if (e.mode !== want) ltCall(run.id, 'POST', '/mode', { mode: want }).catch(() => null);
   }
   // (The runner ended in the middle of a turn: what the chat says.)
-  const localGoneText = (why) => { const w = String(why || '').trim(); return (w && w !== 'not running' ? w.replace(/[.\s]+$/, '') + '. ' : 'Coder stopped on this computer. ') + 'It was in the middle of this turn: the steps so far are kept. Send your message again to go on.'; };
+  const localGoneText = (why) => { const w = String(why || '').trim(); return (w && w !== 'not running' ? w.replace(/[.\s]+$/, '') + '. ' : 'Coder stopped on this computer. ') + 'It was in the middle of this turn: the steps so far are kept. Send a message to go on.'; };
   function ltStart(p, text, o) {
     o = o || {};
     const run = { id: p.id, p, text: text || '', evs: Array.isArray(o.head) ? o.head.slice() : [], done: new Set(), keys: o.keys || null, next: 0, started: 0, sum: o.sum || null, msgs0: o.msgs || [], loop: o.loop || null, renamed: null, stopping: false, saving: false, savedAt: 0, tried: new Set(), timer: 0 };
@@ -14937,6 +14939,19 @@
   // was cut off, so "continue" means something. Saved as the turn's end, so it is said once.
   const CUT_OFF_TEXT = 'This turn was cut off: the app was closed or Coder stopped before it finished. The steps above are what was saved. Send a message to go on.';
   const CUT_OFF_MSG = '[This turn was cut off before it finished: the app was closed or stopped. What was done before that is not in this conversation. Check the files and the steps so far before going on.]';
+  /** THE CONVERSATION AFTER A TURN THAT BROKE OFF (2026-12-22, the agent and then the app ended in the middle of a turn): your message, which
+   *  was lost when only the agent stopped, so "go on" meant nothing to Coder; and what the turn did before, one line a step as the chat's
+   *  own record has it (the step and whether it finished, never what it printed). `evs`: the chat's steps. */
+  const CUT_STEPS_MAX = 40;
+  function cutConvo(base, evs) {
+    let ui = -1; for (let i = evs.length - 1; i >= 0; i--) if (evs[i] && evs[i].type === 'user' && !evs[i].local) { ui = i; break; }
+    const u = ui >= 0 ? evs[ui] : null, asked = u && typeof u.text === 'string' && u.text.trim() ? String(u.shell ? '! ' + u.text.replace(/^!\s*/, '') : u.text) : '';
+    if (!asked) return base;
+    const turn = evs.slice(ui), ended = new Set(turn.filter((e) => e && e.type === 'result' && e.id).map((e) => e.id));
+    const steps = turn.filter((e) => e && e.type === 'bash' && !e.agent).map((e) => '- ' + (e.tool || 'bash') + ': ' + String(e.command || e.path || e.desc || '').replace(/\s+/g, ' ').trim().slice(0, 300) + (ended.has(e.id) ? ' (finished)' : ' (cut off: it may have done part of its work)'));
+    const list = steps.length ? ' What was started before that' + (steps.length > CUT_STEPS_MAX ? ' (the last ' + CUT_STEPS_MAX + ' of ' + steps.length + ' steps)' : '') + ', without what it printed:\n' + steps.slice(-CUT_STEPS_MAX).join('\n') + '\n' : ' ';
+    return [...base, { role: 'user', content: asked }, { role: 'assistant', content: CUT_OFF_MSG.replace(' What was done before that is not in this conversation. ', list) }];
+  }
   async function localCutOff(id) {
     S.cutBusy = S.cutBusy || new Set();
     if (S.cutBusy.has(id)) return;
@@ -14948,9 +14963,7 @@
       const closed = turn.filter((e) => e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && !e.agent && !e.late && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).map((e) => ({ at, type: 'permanswer', pid: e.pid, choice: 'stop' }));
       const add = [...closed, { at, type: 'note', text: CUT_OFF_TEXT, cut: true }];
       S.events = S.events.concat(add);
-      const u = ui >= 0 ? evs[ui] : null, base = S.localMsgs || [];
-      const asked = u && typeof u.text === 'string' && u.text.trim() ? String(u.shell ? '! ' + u.text.replace(/^!\s*/, '') : u.text) : '';
-      const msgs = asked ? [...base, { role: 'user', content: asked }, { role: 'assistant', content: CUT_OFF_MSG }] : base;
+      const msgs = cutConvo(S.localMsgs || [], evs);
       S.localMsgs = msgs;
       draw(true);
       const r = await localSave(id, { events: add, messages: localMsgsKept(msgs) });
@@ -15150,7 +15163,7 @@
     if (on) S.localSum = null;
     const compacted = !!(result && result.compact && result.compact.done === true);
     // (A stopped turn: the conversation as far as it got, read from the runner before it was ended. localStop, `stopMsgs`.)
-    const msgs = result && Array.isArray(result.messages) ? (sum && compacted ? [...sum.before, ...result.messages, ...sum.after] : sum && !compacted ? base : result.messages) : !result && !sum && Array.isArray(run.stopMsgs) && run.stopMsgs.length ? run.stopMsgs : null;
+    const msgs = result && Array.isArray(result.messages) ? (sum && compacted ? [...sum.before, ...result.messages, ...sum.after] : sum && !compacted ? base : result.messages) : !result && !sum && Array.isArray(run.stopMsgs) && run.stopMsgs.length ? run.stopMsgs : !result && !sum && !run.stopping && String(run.text || '').trim() ? cutConvo(base, on ? S.events : run.evs) : null;
     if (on && msgs) S.localMsgs = msgs;
     if (compacted) ltCall(run.id, 'POST', '/rewind', { compacted: true }).catch(() => null);
     // (What it left running, and what ended that Coder was not told of: the page looks at the list until then. 2026-12-03.)
@@ -17099,8 +17112,15 @@
   /** The app's word on the chat's tabs, kept for the strip (the selected tab's address in the bar). → whether it had them. */
   function brTabsTake(B, x) {
     if (!B || !x || !Array.isArray(x.tabs) || (x.chat && B.chat && x.chat !== B.chat)) return false;
-    B.tabs = x.tabs.slice(0, 10); B.sel = Number(x.sel) || 0; B.url = String(x.url || ''); B.title = String(x.title || '');
+    B.tabs = x.tabs.slice(0, 10); B.sel = Number(x.sel) || 0; B.url = String(x.url || ''); B.title = String(x.title || ''); B.broken = x.broken && x.broken.why ? String(x.broken.why) : '';
     return true;
+  }
+  /** What is typed in the address box, as an address: a server on this computer (localhost:3000, 127.0.0.1/admin, [::1]:80) is http, any
+   *  other https. (2026-12-22: "localhost:3000" was taken for an address of its own kind and refused.) */
+  function brAddress(v) {
+    v = String(v || '').trim();
+    if (/^(?:https?|file|javascript|data|blob|about|chrome|view-source|mailto|tel):/i.test(v) || /^[a-z][a-z0-9+.-]*:\/\//i.test(v)) return v;
+    return (/^(?:[\w-]+\.)*localhost(?=[:/?#]|$)|^(?:127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\])(?=[:/?#]|$)/i.test(v) ? 'http://' : 'https://') + v;
   }
   /** A tab's name in the strip: its page's title, else its address without https://, else "New tab"; cut short. */
   function brTabName(t) {
@@ -17114,7 +17134,7 @@
     try { r = await DESKTOP_DESK.paneTab({ folder: B.folder, chat: B.chat || '', action, id: id || 0 }); B.note = ''; } catch (e) { B.note = deskErr(e); }
     brTabsTake(B, r);
     deskBrowserPaint();
-    if (action === 'new') { const i = document.getElementById('cdBrwUrl'); if (i) { i.value = ''; i.focus(); } }
+    if (action === 'new') { const i = document.getElementById('cdBrwUrl'); if (i) { i.value = i.dataset.was = ''; i.focus(); } }
   }
   const BRW_BIG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>', BRW_SMALL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
   /** The browser pane bigger (the chat area) or back to its side size: its header button, or Esc. */
@@ -17151,7 +17171,7 @@
     // (It floats in the panes' one place, set by deskLayout; nothing to drag.)
     pane.place = () => deskBrowserPlace();
     pane.querySelectorAll('[data-bn]').forEach((b) => { b.onclick = () => DESKTOP_DESK.paneNav({ folder: B().folder, chat: B().chat, action: b.dataset.bn }).catch(() => null); });
-    pane.querySelector('#cdBrwForm').onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector('#cdBrwUrl').value.trim(); if (v) DESKTOP_DESK.paneNav({ folder: B().folder, chat: B().chat, action: 'go', url: v }).then((x) => { if (brTabsTake(B(), x)) deskBrowserPaint(); }).catch((x) => { B().note = deskErr(x); deskBrowserPaint(); }); };
+    pane.querySelector('#cdBrwForm').onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector('#cdBrwUrl').value.trim(); if (!v) return; B().note = ''; document.activeElement && document.activeElement.blur(); DESKTOP_DESK.paneNav({ folder: B().folder, chat: B().chat, action: 'go', url: brAddress(v) }).then((x) => { if (brTabsTake(B(), x)) deskBrowserPaint(); }).catch((x) => { B().note = deskErr(x); deskBrowserPaint(); }); };
     const strip = pane.querySelector('#cdBrwTabs');
     if (strip) strip.addEventListener('click', (e) => {
       const t = e.target.closest && e.target.closest('[data-btab], [data-btabx], [data-btabnew]'); if (!t) return;
@@ -17185,13 +17205,15 @@
   }
   function deskBrowserPaint() {
     const pane = document.getElementById('cdBrowser'), B = S.desk.br; if (!pane || !B) return;
-    const url = pane.querySelector('#cdBrwUrl'); if (document.activeElement !== url) url.value = B.url || '';
-    pane.querySelector('#cdBrwEmpty').hidden = !!B.url;
+    const url = pane.querySelector('#cdBrwUrl'); if (document.activeElement !== url || url.value === (url.dataset.was || '')) url.value = B.url || ''; url.dataset.was = B.url || '';
+    // (A page that did not open or stopped working: its words where the page would be; the app puts its view aside. 2026-12-22.)
+    const none = pane.querySelector('#cdBrwEmpty'); none.dataset.words = none.dataset.words || none.textContent;
+    none.hidden = !!B.url && !B.broken; none.textContent = B.broken || none.dataset.words;
     const strip = pane.querySelector('#cdBrwTabs');
     if (strip) strip.innerHTML = (B.tabs || []).map((t) => { const on = t.id === B.sel, name = brTabName(t); return '<span class="cd-brw-tab' + (on ? ' on' : '') + '" role="presentation"><button type="button" role="tab" aria-selected="' + on + '" data-btab="' + t.id + '" data-tip="' + esc(t.title || t.url || 'New tab') + '"><span class="cd-ell">' + esc(name) + '</span></button><button type="button" class="cd-brw-tx" data-btabx="' + t.id + '" aria-label="Close ' + esc(name) + '" data-tip="Close tab">×</button></span>'; }).join('') +
       '<button type="button" class="cd-brw-tnew" data-btabnew aria-label="New tab" data-tip="New tab (' + (IS_MAC ? '⌘' : 'Ctrl+') + 'T)">+</button>';
     pane.querySelector('#cdBrwMore').setAttribute('aria-expanded', B.menu === 'more');
-    const st = pane.querySelector('#cdBrwSt'); st.className = 'cd-web-st' + (B.url ? ' is-work' : ''); st.innerHTML = '<i></i>' + (B.url ? 'Live' : 'Closed');
+    const st = pane.querySelector('#cdBrwSt'); st.className = 'cd-web-st' + (B.url && !B.broken ? ' is-work' : ''); st.innerHTML = '<i></i>' + (B.url && !B.broken ? 'Live' : 'Closed');
     const m = pane.querySelector('#cdBrwMenu'), L = S.desk.launch && S.desk.launch.folder === B.folder ? S.desk.launch : null;
     const srv = B.menu === 'more' || !B.url; // (no page yet: the dev servers show on the empty page)
     m.hidden = !srv && !B.note;
@@ -17245,7 +17267,7 @@
   }
   async function deskPreview(how, name) {
     const p = S.project; if (!deskOk(p)) return;
-    if (how === 'pv-clear') { await DESKTOP_DESK.paneClear().catch(() => null); S.desk.br.menu = ''; S.desk.br.note = 'Browsing data cleared.'; return deskBrowserPaint(); }
+    if (how === 'pv-clear') { S.desk.br.menu = ''; try { await DESKTOP_DESK.paneClear(); S.desk.br.note = 'Browsing data cleared.'; } catch (e) { S.desk.br.note = deskErr(e); } return deskBrowserPaint(); }
     if (!S.desk.br || !S.desk.br.open) deskBrowser(true);
     const B = S.desk.br;
     B.note = how === 'pv-start' ? 'Starting ' + name + '…' : ''; deskBrowserPaint();
@@ -17472,8 +17494,8 @@
       const body = !v ? '<p class="cd-sp-empty">Loading…</p>' : v.error ? '<p class="cd-sp-empty">' + esc(v.error) + '</p>' : v.binary ? '<p class="cd-sp-empty">Can’t show this file.</p>'
         : E ? warn + feEditorHTML(E, ch, nm)
         : '<div class="cd-fv-code">' + String(v.text).split('\n').map((l, i) => '<div class="cd-fv-l' + (ch && ch.lines.has(i + 1) ? ' is-add' : '') + '"><i>' + (i + 1) + '</i><span>' + esc(l) + '</span></div>').join('') + '</div>' +
-          (v.cut ? '<p class="cd-fv-cut">Showing the first 5000 of ' + v.lines + ' lines.</p>' : '');
-      view = '<div class="cd-fv"><div class="cd-fv-head">' + ICON.doc + '<b>' + esc(nm) + '</b>' + (v && !v.binary && !v.error && !(E && !auto && E.dirty) ? '<span class="cd-sp-grey">' + v.lines + ' line' + (v.lines === 1 ? '' : 's') + '</span>' : '') + edit + act + '</div>' + body + '</div>';
+          (v.cut ? '<p class="cd-fv-cut">' + (v.part ? 'Showing the first ' + (v.lines > 5000 ? '5000 lines' : '4 MB') + ' of this file.' : 'Showing the first 5000 of ' + v.lines + ' lines.') + '</p>' : '');
+      view = '<div class="cd-fv"><div class="cd-fv-head">' + ICON.doc + '<b>' + esc(nm) + '</b>' + (v && !v.binary && !v.error && !v.part && !(E && !auto && E.dirty) ? '<span class="cd-sp-grey">' + v.lines + ' line' + (v.lines === 1 ? '' : 's') + '</span>' : '') + edit + act + '</div>' + body + '</div>';
     }
     return head + search + '<div class="cd-sp-body"><div class="cd-ft">' + tree + '</div>' + view + '</div>';
   }
@@ -17721,6 +17743,8 @@
       if (e.key === 'Escape' && S.desk.menu) { S.desk.menu = ''; draw(); }
     }, true);
     window.addEventListener('resize', () => deskLayout());
+    // (Back in the window: the file on screen is read again, as another program may have changed it. 2026-12-22.)
+    window.addEventListener('focus', () => { if (S.desk && S.desk.fl && S.desk.fl.open && S.desk.fl.file && deskOk(S.project)) deskFileAgain(); });
     DESKTOP_DESK.onPreview(() => { if (deskOk(S.project)) deskServers(S.project.folder); });
     // CODER USES THE BROWSER (its browser steps, or a server it started): the pane follows its page.
     DESKTOP_DESK.onBrowser((m) => {
@@ -19192,10 +19216,10 @@
       profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule, activity: () => showActivity(),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
-      plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'plugins'); },
+      plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'installed'); },
       pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },
     };
-    // (THE PLUGINS PAGE, owner 2026-12-12: /plugins its Plugins tab, /plugins/skills Skills, /plugins/connectors Connectors. The
+    // (THE PLUGINS PAGE, owner 2026-12-12: /plugins its Installed tab, /plugins/skills Skills, /plugins/connectors Connectors. The
     // pages taken off the menu still open Skills: the owner, 2026-11-29.)
     if (!GLOOPY && ['commands', 'helpers', 'hooks'].includes(h)) h = 'skills';
     if (!R[h]) return false;

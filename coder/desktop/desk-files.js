@@ -85,13 +85,17 @@ function makeDeskFiles({ trusted, git = gitRun }) {
     const fd = fs.openSync(full, "r");
     let buf;
     try { buf = Buffer.alloc(Math.min(st.size, MAX_BYTES)); fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
-    if (isBinary(buf)) return { ok: true, file: rel, binary: true };
+    // (UTF-16 with its mark at the start, as PowerShell 5.1's ">" and Windows' own .reg files are written: text, shown and not edited
+    //  here. It has zero bytes, so it was taken for a file that can't be shown. 2026-12-22.)
+    const wide = utf16(buf);
+    if (wide == null && isBinary(buf)) return { ok: true, file: rel, binary: true };
     // (`other`: text in another encoding, an old Windows one say. Shown, but not edited here: saving would turn its accents into
     //  other characters for good. 2026-12-22.)
-    const all = buf.toString("utf8").replace(/\r\n/g, "\n").split("\n");
+    const all = (wide == null ? buf.toString("utf8") : wide).replace(/\r\n/g, "\n").split("\n");
     if (all.length > 1 && all[all.length - 1] === "") all.pop();
     const cut = all.length > MAX_LINES || st.size > MAX_BYTES;
-    return { ok: true, file: rel, binary: false, text: all.slice(0, MAX_LINES).join("\n"), lines: all.length, cut, ...(cut || isUtf8(buf) ? {} : { other: true }) };
+    // (`part`: only the first 4 MB were read, so how many lines the file has is not known.)
+    return { ok: true, file: rel, binary: false, text: all.slice(0, MAX_LINES).join("\n"), lines: all.length, cut, ...(st.size > MAX_BYTES ? { part: true } : {}), ...(cut || (wide == null && isUtf8(buf)) ? {} : { other: true }) };
   }
 
   /**
@@ -201,6 +205,15 @@ function isViewOnly(rel) {
 function repoOf(url) {
   const m = /github\.com[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(String(url || ""));
   return m ? m[1] + "/" + m[2] : "";
+}
+/** The text of a UTF-16 file (with its mark), or null for any other. */
+function utf16(buf) {
+  const le = buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe, be = buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff;
+  if (!le && !be) return null;
+  let b = Buffer.from(buf.subarray(2, buf.length - (buf.length % 2)));
+  if (be) b = b.swap16();
+  const t = b.toString("utf16le");
+  return t.includes("\0") ? null : t;
 }
 function isUtf8(buf) { return Buffer.from(buf.toString("utf8"), "utf8").equals(buf); }
 /**

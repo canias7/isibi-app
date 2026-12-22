@@ -330,12 +330,29 @@ function notYetStored(was, add) {
   }
   return add;
 }
+/** The conversation as it is kept: the last MESSAGES_KEPT parts, from a message of the person's on. (2026-12-22: a longer one was cut at
+ *  the 2,000th part wherever that fell, so it could begin with the result of a call that was no longer there, which the model's
+ *  service refuses: the chat could not go on.) */
+export const MESSAGES_KEPT = 6000;
+export function keptMessages(list) {
+  const all = list.filter((m) => m && typeof m === "object");
+  if (all.length <= MESSAGES_KEPT) return all;
+  const last = all.slice(-MESSAGES_KEPT), at = last.findIndex((m) => m.role === "user");
+  return at > 0 ? last.slice(at) : last;
+}
+/** The chat's steps with new ones added: past `max`, the oldest go, and the chat says so at its top (2026-12-22; it said nothing). */
+export function keptSteps(old, more, max) {
+  const all = [...old, ...more];
+  if (all.length <= max) return all;
+  const kept = all.filter((e) => !(e && e.trimmed === true)).slice(-(max - 1));
+  return [{ at: Number(kept[0] && kept[0].at) || 0, type: "note", trimmed: true, text: "This chat is very long: only its last " + max.toLocaleString("en-US") + " steps are kept here. The earlier ones are no longer shown." }, ...kept];
+}
 export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000, now = Date.now() } = {}) {
   const k = (f) => "coder/" + uid + "/" + meta.id + "/" + f;
   // (`replace`: the chat's whole list of steps, after /rewind's Restore chat, 2026-12-02; otherwise the turn's, added at the end.)
   const replace = body.replace === true;
   const again = body.again === true;
-  const append = (add) => updateJson(bucket, k("events.json"), (was) => { const old = Array.isArray(was) ? was : [], more = again ? notYetStored(old, add) : add; return more.length ? [...old, ...more].slice(-maxEvents) : undefined; }, { fallback: [] });
+  const append = (add) => updateJson(bucket, k("events.json"), (was) => { const old = Array.isArray(was) ? was : [], more = again ? notYetStored(old, add) : add; return more.length ? keptSteps(old, more, maxEvents) : undefined; }, { fallback: [] });
   // STEPS SAVED AS THE TURN GOES (2026-12-04, `partial: true`): the page sends a running turn's new steps every few seconds,
   // so leaving, reloading or closing the app mid-turn keeps what was done so far. Only the steps are added (and the title of
   // a chat that has none): the conversation, the turn count and the rest wait for the turn's end.
@@ -350,14 +367,14 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
     return meta;
   }
   if (body.partial === true && !replace) {
-    const add = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(0, 2000) : [];
+    const add = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(-maxEvents) : [];
     if (add.length) await append(add);
     return localTurnMeta(meta, body, now);
   }
-  const events = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(replace ? -maxEvents : 0, replace ? undefined : 2000) : [];
+  const events = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(-maxEvents) : [];
   if (replace) await putJson(bucket, k("events.json"), events.slice(-maxEvents));
   else await append(events);
-  if (Array.isArray(body.messages)) await putJson(bucket, k("messages.json"), body.messages.filter((m) => m && typeof m === "object").slice(-2000));
+  if (Array.isArray(body.messages)) await putJson(bucket, k("messages.json"), keptMessages(body.messages));
   return localTurnMeta(meta, body, now);
 }
 
