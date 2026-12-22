@@ -79,7 +79,7 @@ A second look at helpers, web, asking you, the task list, other chats and file s
 - A helper Coder stopped itself is no longer shown as stopped by you.
 - Checked by trying 15 tools in Manual, Auto and Plan, under every Permissions choice and written rule, from the chat and from a helper: 720
   cases, with a scripted model, free. And in the real desktop app on Mac and Windows, its cards read and
-  clicked, and with real Grok ($11 at most, under the approved $12).
+  clicked, and with real Grok ($10.44 by xAI's count, under the approved $12).
 - The app needs its next code update, and the site a deploy, for these to reach you.
 
 ## 2026-12-22: a review of this week's fixes: seven more faults found and fixed

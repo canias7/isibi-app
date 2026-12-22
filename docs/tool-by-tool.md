@@ -1940,12 +1940,14 @@ machine and made no call. The scripted runs (Linux, Mac 50899121200, Windows 508
 ### The gap pass, 2026-12-22
 
 - **Real Grok, Mac run 50983561864** (24 of 47, $0.730): `deps` whole and every check passed (links, a cycle refused, a finished blocker
-  no longer listed). `input` stopped part way: three AI answers had failed on xAI's side and were held as still under way, so the limit was reached early (the
-  cause is fixed: section 8, HG3). The 23 checks that failed were not tried.
+  no longer listed). `input` stopped part way, and in a second try too (Windows run 50989186606, 6 of 37, $0.514 and up to $0.565 more in answers that
+  were cut off): Grok has to write out a 50,000-character description there, and its answer broke off each time (five times in the second run) and was asked
+  for again. Most likely xAI's own fault with very long answers; the runs did not keep its words. It also writes a call right that the schema forbids. So `input` can only be tested scripted.
 - **In the real desktop app** (`tools-app-dry`, part `tasks`): "Tasks · 0/2 done" with the blocked task marked, and 141 tasks as five and "+ 136 more". The list shows
   only while Coder works, by design.
 - **Task tools in every mode, from the chat and from a helper:** `modes-dry` (section 15).
-- **Not tested with real Grok:** the rest of `input`, and `helper`, `hooks` and `modes` on the current code; they pass scripted. About $1.
+- **Not tested with real Grok:** `helper`, `hooks` and `modes` on the current code (the limit came first both times); they pass scripted. About $0.80, without `input`.
+- **In the real app with real Grok** (section 15's `tools-app-ai`): two tasks made and one blocked by the other, drawn as such.
 
 ---
 
