@@ -232,9 +232,22 @@ test("O11 one user of the microphone at a time: the voice stops a dictation firs
   assert.equal(await p.evaluate(() => window.__real.active()), false, "holding Space doesn't dictate");
   // The app ended it (another place, say).
   await p.evaluate(() => { window.__one.live({ on: false }); window.__again(); }); await p.waitForSelector("#cdVoiceMode");
-  await p.click(sq("screen")); await p.waitForTimeout(300); assert.equal((await p.evaluate(() => window.__log)).pop(), "dictation off");
+  // The window closed, or the computer asleep: the app says so (2026-12-22).
+  await p.evaluate(() => window.__one.quiet()); await p.waitForTimeout(300); assert.equal((await p.evaluate(() => window.__log)).pop(), "dictation off"); assert.equal(await p.evaluate(() => window.gfDictation.active()), false);
+  // Screen control's voice is asked for only once the dictation is off.
+  await p.evaluate(() => { window.__again(); window.__log = []; const go = window.gofartherDesktop.one.go; window.gofartherDesktop.one.go = async (to) => { window.__log.push("go " + to); return go(to); }; });
+  await p.click(sq("screen")); await p.waitForTimeout(400); assert.deepEqual(await p.evaluate(() => window.__log), ["dictation off", "go screen"]);
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+test("O12 the window coming to the front puts no keyboard ring on the Assistant's icon; Tab still does", { skip }, async () => {
+  const { p, ctx, errors } = await site({ open: "local-w" });
+  const ring = () => p.evaluate(() => document.querySelectorAll("#gfPlaces :focus-visible").length);
+  await p.evaluate(() => { document.activeElement.blur(); window.dispatchEvent(new Event("focus")); document.querySelector("#gfPlaces button").focus({ focusVisible: true }); }); assert.equal(await ring(), 0);
+  await p.waitForTimeout(400); await p.evaluate(() => { const b = document.querySelectorAll("#gfPlaces button"); b[0].focus({ focusVisible: true }); b[1].focus({ focusVisible: true }); }); assert.equal(await ring(), 1);
+  await p.keyboard.press("Tab"); assert.equal(await ring(), 1); await p.evaluate(() => window.dispatchEvent(new Event("focus"))); assert.equal(await ring(), 1, "tabbed there: it stays");
+  assert.deepEqual(errors, []); await ctx.close();
 });
 
 test("O8 the switch off (today's app), and a browser: nothing of it", { skip }, async () => {
