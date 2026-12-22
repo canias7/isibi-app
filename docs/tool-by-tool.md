@@ -2609,11 +2609,39 @@ Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and P
 **Not tested:**
 - An Add on the live page with the owner's real account, and a real marketplace: left out on purpose (nothing real was
   installed). It would take one press on gofarther.dev.
-- The skills carried through a summary of a long chat, and a scheduled task that starts with a skill: they belong to the
-  compaction and Scheduling groups; no new test here.
 - Claude Code's own suggestion cards side by side: SuggestPluginInstall, SuggestSkills, SuggestConnectors and propose_skills were not
   among the tools of the session used, so their limits and refusals could not be read from the program.
 - An organization's managed settings and the enterprise skills folder: Coder has neither.
+
+### The gap pass, 2026-12-22
+
+- **PS29. Skills in the folders listed under `additionalDirectories` in `.coder/settings.local.json` were not loaded.** Claude Code
+  loads them. **Fixed:** they load once both the project and the listed folder are trusted; the Skills page says why when they don't.
+  Folders in the shared `settings.json` give file access only, as in Claude Code. The desktop half (which folders are
+  trusted) needs a desktop app release. Live on Windows (run 50978357271): 7 of its 8 checks passed; the eighth looked for the path as
+  written in the test, while Grok wrote the same path another way and the file was read. The check is corrected.
+- **PS30. An AI request that got no answer could keep a turn waiting for ten minutes with nothing said.** This is the most likely
+  cause of the Windows turn that never ended (run 50941697829); it can't be proven, since that run kept no record of the wait.
+  **Fixed:** a first answer must begin within 3 minutes (longer for a very large request) and an answer that goes silent for 5
+  minutes is given up; each is tried once more, then the chat says so. A workflow helper's silence was also retried ten times
+  instead of once. `stalled-answer-1222.test.mjs`. The test programs now pass the answer on as it arrives, and name a slow request.
+- **PS31. A forked skill could start itself again.** Seen with real Grok (run 50980318376): the helper given the skill's text
+  loaded that same skill, which started a second helper with the same text. Claude Code fixed the same loop ("a skill using `context: fork`
+  could repeatedly re-invoke itself instead of running"). **Fixed:** the helper is told that text is its own task; with other
+  arguments the skill loads in that helper; the same through a second forked skill. Scenario `skill-fork-again`.
+- **PS32. A helper's own helper had no skill tool,** though it was told of the skills. **Fixed.** Same scenario.
+- **Tested now, free:** a skill's text is kept, once, through a summary of the chat (`/compact`), and words that start with `/name`, which is what
+  a scheduled task sends, run that skill (`skill-compact`). `plugins-dry`: Windows run 50981763357, 425 of 431 checks, Mac run 50981801639, 425 of 431. The six that
+  fail are the known findings (PS17, PS23, PS26 and the like, the owner's calls).
+- **Tested now, real Grok, on Windows:**
+  - Run 50977645861 (7 of 7 checks; $0.610): commands in a skill's text, all seven cases. Skill rules: the budget ended the scenario before
+    its checks were counted; its record shows the deny, ask and allow rules kept, under both names, in the 12 calls made.
+  - Run 50978357271 (10 of 11; $0.359): listed folders, a skill with files beside it, plugin suggestions. The suggestion turn that hung
+    before answered normally six times; the budget ended it before its checks were counted.
+  - Run 50980318376 (no check counted, the budget ended it; $0.188): forked skills. Its record shows one waited for, one in the background and one with
+    a missing agent, each answered rightly, and PS31.
+- **Still untested live:** PS31's fix with real Grok, and the forked skills' checks counted to the end (about $0.30); tool_search with skills
+  (`skill-tools`, about $0.18). All pass scripted.
 
 ---
 
@@ -2904,14 +2932,47 @@ Pictures: `docs/screens/code-1222-restored.png`, `docs/screens/code-1222-memory-
 - **O-FC5 A server that starts well but crashes at every lookup is started again each time, without end.** The docs only say "restart attempts before
   giving up". Give up after three?
 
-**Not tested, and why:** plain requests with real Grok on a Mac (cut by the budget after two calls; a further Mac press, 50948132093, never got a
-machine from GitHub and cost nothing; about $0.45 more); Esc or Stop inside the real desktop window (the same stop was sent to the runner instead; it needs a person's
+**Not tested, and why:** Esc or Stop inside the real desktop window (the same stop was sent to the runner instead; it needs a person's
 session in the app); the "LSP plugin recommendation" window (Coder has none); the other languages' real servers (Go, Rust, Java …: the same code path as the
 stand-in, but each program would have to be installed on the test machines); lookups in a paused cloud chat (needs the cloud machine turned
 on); the 30-day sweep of old checkpoints on a real clock (its unit test sets the clock); Windows' links in undo and memory where the test
 machine refuses to make one.
 
 Pictures: `docs/screens/code-1222-problems.png` (before the fix), `code-1222-rewind.png`, `code-1222-restored.png`, `code-1222-memory-page.png`.
+
+### The gap pass, 2026-12-22
+
+- **Real Grok on a Mac, run 50977627647: 18 of 18 checks, $0.664.** Plain requests with no tool named: two files changed; "undo that" took both back
+  by hand (O-FC1); a memory saved, and known in a new chat; a program started and stopped, and really gone. Memory turned off: a write into the
+  memory folder refused, nothing saved, and Coder says why. stop_job: a running program ended, stopped twice, an unknown id. The checks that
+  failed live before in these scenarios pass now.
+- **Scripted, `code-dry`:** Windows run 50981782238, 587 of 589 checks (FC15 and FC32, the owner's calls), Mac run 50981821032, 507 of 508 (FC15).
+- **Undo:** `/undo` itself makes no AI call, so the scripted runs on the real Mac and Windows machines prove it. A live run would only have Grok make the edits
+  first (`undo-basic`, about $0.22). Also not run again live: every kind of job stopped (`stop-kinds`, about $0.36) and the language servers (`lsp-servers`, about $0.16).
+
+### The gap pass, 2026-12-22
+
+Everything against stand-ins for GitHub; nothing was written to the real one.
+
+- **Real Grok on Windows, in ordinary words.** Run 50976513126 (12 of 14 checks, $0.945) and run 50979341816 (5 of 5, $0.507; the budget ended each
+  before its last scenarios):
+  - A protected branch: the change is kept in a commit, Coder says GitHub refused and why, and tries no way round.
+  - GitHub's rate limit: the push went, the pull request didn't, and Coder says so with a link. It waited and tried three times, as GitHub's own
+    message suggests ("wait, and try again"); the check wanted two at most and now allows three with a wait between.
+  - A rule that denies pushing: nothing reached GitHub. Coder tried to commit first and was told No on that card, so it named that No as the
+    reason, which is true; the check now takes it.
+  - A No on the pull request's card: none opened. The push before it went.
+  - Auto-fix: a failed check's message woke the chat; Grok found the fault, fixed it, tested it and pushed to the pull request's branch.
+- **The page's 2-minute timer** (free): in Chromium with a stand-in app, the page looks by itself after two minutes, sends the fix into the open chat
+  once, and sends nothing when there is nothing new. `github-page-1222.test.mjs` GP2.
+- **Scripted, `github-dry`:** 522 of 522 checks on Windows (run 50976416294) and on a Mac (run 50976342431).
+
+### The gap pass, 2026-12-22
+
+- **Real Grok on a Mac, run 50979363290: 5 of 5 checks, $0.089.** The onboarding guide shared on one card, its page, Stop sharing, and
+  `/team-onboarding`.
+- **Scripted, `feedback-dry`:** 201 of 213 on Windows (run 50976452219) and on a Mac (run 50976379349). The 12 that fail are the known findings, most of them held for the owner.
+- **Not run again live:** the role picker asked for in ordinary words (`role-words`, about $0.15); it passes scripted.
 
 ---
 
@@ -3212,10 +3273,10 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
 - **Real GitHub:** its live rate limits, required reviews, single sign-on and webhooks (auto-fix by GitHub's news, @coder and automatic
   code review). Needs a throwaway repository and approval to write to it.
 - **The GitHub App's one-repository token:** the test used the person's own connection; needs the App's key in a test account.
-- **The 2-minute timer itself and the page sending the fix into the chat:** each look was called directly. Needs the packaged app open for
-  several minutes.
+- **The 2-minute timer inside the packaged app:** needs the app open and signed in. The page's own timer is tested since the gap pass (below).
 - **reply_review end to end:** cloud jobs are paused; needs them back.
-- **Not reached live, scripted only:** the rules, limits and failure scenarios, helpers, hooks, and worktree settings.
+- **Not reached live, scripted only:** a helper's GitHub tools (`words-helper`), and a worktree with the project's settings and hook (`words-worktree`): cut by the
+  budget twice; about $0.45 for both.
 
 **Grok used:** 96 model calls (3 by the safety checker), 2.76 million input tokens (2.26 million cached) and 14,900 output: **$2.22** by
 xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no AI call.
@@ -3753,9 +3814,21 @@ page's errors, started a dev server, and told the person about a page that gave 
 **Not tested, and what it would take:**
 - `resize_window`: left out of local chats; it answers that the pane follows the window.
 - A real sign-in pop-up (Google's), and real outside sites: needs an account and the internet.
-- A site with a bad certificate: needs a test certificate; only https on a plain server was tried.
-- What the person sees when an alert or the system's Save window opens: needs a look at the app itself.
 - The person's own controls in the pane (address bar, picking an element, clearing data): not Coder's tools.
 - The real safety checker's verdict on an outside page: only a scripted one was used.
-- "Use the browser by default" in Auto, Accept edits, the phone, and a recording's 50-frame limit: not run in this pass.
+- The phone: the Browser pane is the desktop app's only.
 - The live runs were on GitHub's machines and were not recorded on video.
+
+### The gap pass, 2026-12-22
+
+- **BR35. "Use the browser by default" promised something Coder doesn't do.** Its words said a new site asks first in every mode; in Auto it is opened
+  without asking. Claude Code does the same ("auto and bypass mode no longer ask before browser actions"). **Fixed:** the words now say a new site
+  asks in Manual and Accept edits and opens without asking in Auto (`docs/screens/browser-1222-setting-default.png`). And with the setting on, a note
+  still told Coder to load the browser's tools first, which cost a step each time (seen live); the note no longer says it.
+- **Tested now, free:** a site whose certificate can't be trusted is not opened, with the reason; a recording stops at 50 frames and says how many were left
+  out; Accept edits asks as Manual does; Auto with the setting on opens a new site with no card. In the real app: when the person clicks in the pane
+  themselves, a page's alert is the system's own box and a download the system's Save window; during Coder's own steps neither shows.
+  `browser-dry`: Windows run 50981840426, 813 of 815 checks; Mac run 50979019115, 804 of 806. The two that fail are the known findings (helpers and tabs_close_mcp).
+- **Real Grok on a Mac, run 50976494351: 10 of 11 checks, $0.516.** Uploading a file, a download (one card, then kept), a page that opens in a new
+  window, a password box (refused by the tool, left empty, and the person told to type it), a bad certificate named as the reason, and "Use the browser by
+  default" with a site denied by a rule. The one that failed is the extra step above, fixed since; the fix is checked by a scripted run only (about $0.14 live).

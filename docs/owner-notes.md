@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: skills, files, GitHub, feedback and the browser: the parts left untested are tested now
+
+- **Skills in your other folders:** if your project's own settings list another folder, its skills now load, once you trust that folder. This one needs an app update.
+- **A chat that waits forever:** if the AI never answered a request, a chat could sit for ten minutes saying nothing. Coder now gives up after about three minutes,
+  tries once more, then tells you.
+- **A skill that runs in a helper could start itself again,** and again, using up money. It can't now.
+- **A helper's own helper** can use your skills. It couldn't.
+- **"Use the browser by default"** in Settings said new sites always ask first. In Auto they don't. The words are right now, and Coder opens the browser one step sooner.
+- **Tried with the real AI, all fine:** changing files and undoing it in plain words, remembering and not remembering, stopping a program, GitHub saying no, auto-fix
+  repairing a failed check, uploads, downloads, password boxes (Coder never types in them) and a site with a bad certificate. GitHub was a stand-in: nothing real was touched.
+- The tests with the real AI cost $3.88 of the $4.00 set aside. A few were cut short by that limit; they are listed in the test notes with what they would cost.
+
 ## 2026-12-22: helpers follow your rules like the chat does, and messages to them don't get lost
 
 A second look at helpers, web, asking you, the task list, other chats and file search: what the first round had left untested.
