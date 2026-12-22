@@ -19,6 +19,7 @@
  * Kept: coder/<uid>/page-watches.json { chats: { <chat>: [{ owner, id, title, at, last }] }, stopped: { <chat>: at } }.
  */
 import { watchPage } from "./coder-artifact-share.mjs";
+import { updateJson } from "./coder-store.mjs";
 
 export const WATCH_MAX = 25;
 /** The Settings choice, in hours (3.5 the default, as Claude Code's). */
@@ -156,8 +157,11 @@ export async function deliverToChat(bucket, uid, chat, msg, cloudPost, now = Dat
   const meta = await getJson(bucket, metaKey(uid, chat), null);
   if (!meta) return null;
   if (meta.where !== "local") return cloudPost();
-  const list = (await getJson(bucket, inboxKey(uid), [])).filter((x) => x && typeof x === "object");
-  if (!list.some((x) => x.chat === chat && x.mid === msg.mid)) await putJson(bucket, inboxKey(uid), [...list, { chat, mid: String(msg.mid || ""), text: String(msg.text || ""), at: now }].slice(-INBOX_MAX));
+  // (Two comments sent at once both wait: updateJson, 2026-12-22.)
+  await updateJson(bucket, inboxKey(uid), (l) => {
+    const list = (Array.isArray(l) ? l : []).filter((x) => x && typeof x === "object");
+    return list.some((x) => x.chat === chat && x.mid === msg.mid) ? undefined : [...list, { chat, mid: String(msg.mid || ""), text: String(msg.text || ""), at: now }].slice(-INBOX_MAX);
+  }, { tries: 12, fallback: [] });
   return { status: 202, data: { ok: true, queued: true, local: true } };
 }
 
@@ -173,7 +177,9 @@ export async function takeInbox(bucket, uid, computerId) {
     if (c === null) continue; // the chat is gone or not local: dropped
     (c === computerId ? mine : keep).push(x);
   }
-  await putJson(bucket, inboxKey(uid), keep);
+  // (One that came while this read is kept for the next time.)
+  const seen = new Set(list.map((x) => x.chat + " " + x.mid)), left = new Set(keep.map((x) => x.chat + " " + x.mid));
+  await updateJson(bucket, inboxKey(uid), (l) => (Array.isArray(l) ? l : []).filter((x) => x && typeof x === "object" && (!seen.has(x.chat + " " + x.mid) || left.has(x.chat + " " + x.mid))), { tries: 12, fallback: [] });
   return mine.map((x) => ({ chat: x.chat, mid: x.mid, text: x.text, at: x.at }));
 }
 
