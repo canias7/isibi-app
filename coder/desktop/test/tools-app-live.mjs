@@ -6,7 +6,7 @@
 //   TOOLSAPP_DRY=1  no AI call: a scripted model (free; the test buttons' suite "tools-app-dry")
 //   otherwise       real Grok 4.7 for the chats' own messages (PAID, suite "tools-app-ai"), under paid-stop.mjs's hard stop.
 // TOOLSAPP_ONLY: parts, comma-separated ("usd=0.6" lowers the stop): ask, send, notify, tasks, helpers, web, notebook, chats,
-//   background, activity, envs, security
+//   background, activity, envs, security, pane, files, many, long, list, network, kills, disk
 // (security: dry only; the review after each turn, /security-review and /security-scan, docs/features/security-review.md).
 // TOOLSAPP_OUT: the log, results and pictures. Nothing else is reachable: every address but gofarther.dev (this file's own server)
 // is refused by the proxy the app is given.
@@ -76,7 +76,7 @@ const bucket = {
     store.set(k, x); return objOf(k, x);
   },
   async delete(k) { for (const x of Array.isArray(k) ? k : [k]) store.delete(x); },
-  async list({ prefix = "", limit = 1000 } = {}) { const ks = [...store.keys()].filter((k) => k.startsWith(prefix)).sort(); return { objects: ks.slice(0, limit).map((k) => objOf(k, store.get(k))), truncated: false, delimitedPrefixes: [] }; },
+  async list({ prefix = "", limit = 1000, cursor = "" } = {}) { const ks = [...store.keys()].filter((k) => k.startsWith(prefix) && k > cursor).sort(), more = ks.length > limit; return { objects: ks.slice(0, limit).map((k) => objOf(k, store.get(k))), truncated: more, ...(more ? { cursor: ks[limit - 1] } : {}), delimitedPrefixes: [] }; },
 };
 const PUBLIC = fileURLToPath(new URL("../../public/", import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".woff2": "font/woff2", ".webp": "image/webp" };
@@ -124,7 +124,7 @@ globalThis.fetch = async (url, o = {}) => {
     const text = typeof o.body === "string" ? o.body : new TextDecoder().decode(o.body), req = JSON.parse(text);
     const items = Array.isArray(req.input) ? req.input : [], users = items.filter((x) => x && x.role === "user").map((x) => textOf(x.content));
     const checker = /safety checker of Coder's auto mode/.test(String(req.instructions || "") + text), chat = (req.tools || []).length > 0 && !checker;
-    if (chat) asked.push({ at: Date.now(), users, outs: items.filter((x) => x && x.type === "function_call_output").map((x) => (typeof x.output === "string" ? x.output : JSON.stringify(x.output))) });
+    if (chat) asked.push({ at: Date.now(), users, all: items.map((x) => textOf(x && x.content)), outs: items.filter((x) => x && x.type === "function_call_output").map((x) => (typeof x.output === "string" ? x.output : JSON.stringify(x.output))) });
     if (DRY && isReview(req)) { reviews.push(req); const t = await reviewSays(JSON.stringify(req.input), reviews.length); if (t === null) return J({ error: { message: "out of order" } }, 400); return J({ id: "r", status: "completed", output: [{ type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: t }] }], usage: { input_tokens: 10, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } }); }
     if (DRY) return J({ id: "r", status: "completed", output: dryAnswer(req), usage: { input_tokens: 10, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } });
     const stop = STOP.before(); if (stop) return stop;
@@ -139,10 +139,13 @@ globalThis.fetch = async (url, o = {}) => {
 };
 
 // ── gofarther.dev, here, and the only way out ──
-const served = [];
+const served = [], NET = { down: false, slow: 0 };
 const site = tlsServer({ key: readFileSync(join(certs, "leaf.key")), cert: readFileSync(join(certs, "leaf.crt")) }, async (q, s) => {
   try {
     const parts = []; for await (const x of q) parts.push(x);
+    // (A bad network, for the part "network": every call dropped, or kept waiting.)
+    if (NET.down) return void q.socket.destroy();
+    if (NET.slow) await sleep(NET.slow);
     const url = "https://gofarther.dev" + q.url, h = new Headers();
     for (const [k, v] of Object.entries(q.headers)) if (v !== undefined && !k.startsWith(":") && k !== "connection") h.set(k, Array.isArray(v) ? v.join(", ") : v);
     const r = await WORKER.fetch(new Request(url, { method: q.method, headers: h, ...(q.method === "GET" || q.method === "HEAD" ? {} : { body: Buffer.concat(parts), duplex: "half" }) }), env, { waitUntil: (p) => { Promise.resolve(p).catch(() => {}); }, passThroughOnException() {} });
@@ -590,6 +593,8 @@ try {
     const left = readdirSync(tmpdir()).filter((x) => /^coder-secreview-/.test(x)); await sleep(500);
     check("no snapshot folder is left", left.length === 0 || readdirSync(tmpdir()).filter((x) => /^coder-secreview-/.test(x)).length === 0, left.join(" "));
   });
+  // The Browser pane, the Files pane and heavy use (tools-app-heavy.mjs; dry only).
+  if (DRY) await (await import("./tools-app-heavy.mjs")).default({ part, check, log, sleep, until, proj, home, ud, SCRIPT, asked, store, served, newChat, type, idle, st, box, setMode, answerCards, task, outsOf, tabOf, targets, realFetch, Tab, openApp, quitApp, OUT, NET, EXE, p: () => p, setP: (x) => { p = x; }, app: () => app, wants, ONLY });
 } catch (e) { check("the run went to its end", false, (e && e.stack) || e); if (p) await p.shot("error").catch(() => {}); }
 finally {
   if (app && !app.ended) await quitApp(p).catch(() => {});

@@ -296,7 +296,7 @@ test("AX4 browser: the runner ends in the middle of a turn: the turn ends, says 
   await p.waitForSelector(".cd-err", { timeout: 10000 });
   const said = await p.textContent(".cd-err");
   assert.match(said, /Coder stopped on this computer \(SIGKILL\): JavaScript heap out of memory\./, said);
-  assert.match(said, /in the middle of this turn: the steps so far are kept\. Send your message again to go on\./);
+  assert.match(said, /in the middle of this turn: the steps so far are kept\. Send a message to go on\./);
   await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 5000 });
   assert.match(await p.textContent("#cdLog"), /Looking at the cart code first\./, "the step it had made is still shown");
   const looks = await T(p, () => window.__t.looks);

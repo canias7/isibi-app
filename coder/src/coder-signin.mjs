@@ -69,7 +69,7 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return json({ error: "sign-in is not set up" }, 503);
   const action = new URL(request.url).pathname.replace(/^\/api\/auth\/?/, "");
   let body = {};
-  try { body = await request.json(); } catch { body = {}; }
+  try { body = (await request.json()) || {}; } catch { body = {}; }
   if (!body || typeof body !== "object") body = {};
   const gotrue = async (path, payload, token) => {
     const r = await fetchFn(env.SUPABASE_URL + "/auth/v1/" + path, {

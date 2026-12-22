@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: heavy use, the server, the Browser and the Files pane
+
+- **Typing `localhost:3000` in the Browser's address box works.** It was refused.
+- A page that doesn't open or crashes now says why. It was a blank white page marked "Live".
+- "Clear browsing data" now always clears. With no tab open it did nothing and said it had.
+- If Coder or the app is killed in the middle of a turn, Coder remembers your message and the steps it had done.
+- Changes made at the same moment are all kept. Before, six skills, connectors or workflows saved together kept only one.
+- If our storage fails during a save, you're told to try again, and nothing you had is lost.
+- The Files pane shows text files made by Windows PowerShell, tells the truth about very big files, and notices a file another program changed.
+- A very long chat (over 4,000 steps) now says its first steps are gone.
+- Held up well: 20 chats working at once, 600 chats in the list, a bad network, a full disk.
+- For you to decide (in `docs/features/heavy-server-browser.md`): whether to close chats idle for long, as each one used keeps about 50 MB until the app is closed.
+- Tried in the real desktop app with a pretend AI. No paid call.
+
 ## 2026-12-22: skills, plugins and marketplaces, tested to their limits
 
 - **A plugin on your account now works fully in chats on your computer.** Before, its skills couldn't find their own scripts, long ones were cut, their

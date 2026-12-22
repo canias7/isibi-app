@@ -151,7 +151,7 @@ const randomId = () => { const b = new Uint8Array(9); crypto.getRandomValues(b);
 
 /** POST /api/coder/remote/sync from the desktop app's main process: publish, heartbeat and pull the commands, in one call. */
 async function desktopSync(request, env, bucket, uid, install, now) {
-  let b = {}; try { b = await request.json(); } catch { b = {}; }
+  let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
   const k = base(uid, install);
   const was = await getJson(bucket, k + "computer.json", null);
   if (!(Number(b.protocol) >= REMOTE_PROTOCOL)) {
@@ -202,7 +202,7 @@ async function dropChat(bucket, k, chat) {
 /** POST /api/coder/remote/launcher-key from the desktop app's main process: `{ on }`. On: a new secret for the helper (only
  *  its hash is kept); off: the helper's record and any pending request are deleted, so its secret stops working at once. */
 async function launcherKey(request, bucket, uid, install, now) {
-  let b = {}; try { b = await request.json(); } catch { b = {}; }
+  let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
   const k = base(uid, install);
   if (b.on !== true) { await bucket.delete(k + "launcher.json"); await bucket.delete(k + "open.json"); return json({ ok: true, on: false }); }
   if (!UID.test(uid)) return json({ error: "this account can't use the helper" }, 400);
@@ -217,7 +217,7 @@ async function launcherCall(request, bucket, now) {
   if (request.headers.get("origin") !== null) return json({ error: "only the helper can do this" }, 403);
   const p = launcherParts(request.headers.get(LAUNCHER_HEADER));
   if (!p) return json({ error: "not the helper" }, 401);
-  let b = {}; try { b = await request.json(); } catch { b = {}; }
+  let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
   if (!b || typeof b !== "object" || String(b.installId || "") !== p.install) return json({ error: "not the helper" }, 401);
   // (Only a heartbeat or an ack: any other field is refused, so this route can never carry a command, a file or a message.)
   if (Object.keys(b).some((x) => x !== "installId" && x !== "ack")) return json({ error: "the helper can only ask whether to open the app" }, 400);
@@ -293,7 +293,7 @@ async function phoneChat(bucket, uid, install, chat, now) {
 }
 
 async function phoneCommand(request, bucket, uid, now) {
-  let b = {}; try { b = await request.json(); } catch { b = {}; }
+  let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
   if (b && b.kind === "openApp") return phoneOpenApp(bucket, uid, String(b.install || ""), now);
   const install = String(b.install || ""), chat = String(b.chat || "");
   if (!INSTALL_ID.test(install) || !CHAT_ID.test(chat)) return json({ error: "bad chat" }, 400);

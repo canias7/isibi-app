@@ -91,7 +91,7 @@ async function shareRoute(request, env, bucket, a, link) {
   const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, link), public: a.f.page.public === true, ...(a.f.ns !== "gloopy" && a.caps.mcp ? { connectors: true, liveShare: liveSharing(a.f.page) } : {}), ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })), invites: (await readInvites(bucket, a.f.uid, a.f.page.id)).map((v) => ({ token: v.token, role: v.role, at: v.at, url: inviteLinkUrl(env, v.token) })) });
   if (request.method === "GET") return json(await answer());
   if (request.method !== "POST") return err("method", "method", 405);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (typeof body.public === "boolean" && a.f.ns === "gloopy") {
     if (!(await setGloopyPublic(bucket, a.f.uid, a.f.page.id, body.public))) return err("not_found", NOPE, 404);
     a.f.page.public = body.public;
@@ -151,7 +151,7 @@ async function commentsRoute(request, env, bucket, a, link, deps, now) {
   const show = (threads) => json({ ok: true, role: a.role, threads });
   if (request.method === "GET") return show(await readThreads(bucket, a.f.uid, a.f.page.id));
   if (request.method !== "POST") return err("method", "method", 405);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (!roleAtLeast(a.role, "commenter")) return err("not_commenter", "This page is shared with you to view only.", 403);
   const by = { uid: a.user.id, name: nameOf(a.user.email) };
   if (body.op === "send") {
@@ -174,7 +174,7 @@ async function capRoute(request, env, bucket, a, link, url, deps, now) {
   const q = url.searchParams;
   let body = {};
   const raw = q.get("cap") === "assets" && q.get("op") === "upload";
-  if (!raw) { try { body = await request.json(); } catch { body = {}; } }
+  if (!raw) { try { body = (await request.json()) || {}; } catch { body = {}; } }
   const cap = raw ? "assets" : String(body.cap || ""), op = raw ? "upload" : String(body.op || ""), args = body.args && typeof body.args === "object" ? body.args : {};
   if (!a.caps[cap]) return err("not_granted", "This page does not use " + cap.slice(0, 20) + ".", 403);
   if (cap === "db") return dbViewerOp(bucket, a, op, args);

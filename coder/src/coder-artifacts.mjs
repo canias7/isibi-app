@@ -570,7 +570,7 @@ export async function artifactPages(request, env, bucket, uid, { cloudPaused = f
   const withPause = async (pages) => { const v = await readPause(bucket, uid); return { pages: pages.map((p) => (v.pages[p.id] ? { ...p, repliesPaused: true } : p)), pausedAll: v.all > 0 }; };
   if (request.method === "GET") return json({ ok: true, ...(await withPause(await pagesWithLinks(env, bucket, uid))), shared: await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l)), types: typeRows() });
   if (request.method !== "POST") return json({ error: "No artifacts " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const all = await rawList(bucket, uid);
   const pick = (k) => all.find((x) => x.id === body[k]);
   if (typeof body.open === "string") {
