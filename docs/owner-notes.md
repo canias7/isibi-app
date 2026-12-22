@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: permissions, the approval cards and trusting a folder, tested to their limits
+
+- **Every rule counts now, however many there are.** Coder looked at the first 400 only, and the Permissions page alone makes about 400. So a few rules
+  of your own could switch off the last "Never" rows. Rules you type also stay: at 200, the oldest was thrown away, even a Never. Now 1,000, and it says when it's full.
+- **"Reading files outside this chat's folders" and "Password and key folders" now count for commands too**, not only for Coder's own reading.
+- A blocked command can't hide inside another one any more (`eval`, `cmd /c` and others). Rules for files now count in PowerShell.
+- **One press answers one card.** A double-click, or Enter held down, could say Yes to the next card before you read it.
+- A long command on a card is no longer underlined, and on a phone the No button stays on the screen.
+  Pictures: `docs/screens/permissions-1222-card-phone-before.png` and `permissions-1222-card-phone-after.png`.
+- The whole disk, or the folder all users are in, could be trusted. Now only a folder inside your home folder or on another disk can. Esc closes the trust question.
+- No default was changed. Three choices for you are at the end of `docs/features/permissions.md`, with the full list. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: skills, plugins and marketplaces, tested to their limits
 
 - **A plugin on your account now works fully in chats on your computer.** Before, its skills couldn't find their own scripts, long ones were cut, their
