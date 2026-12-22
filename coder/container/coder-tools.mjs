@@ -1060,12 +1060,15 @@ export function pathProblem(tool, p) {
  * with its own call of this script, "file_check") and again as each runs: "ok", or the refusal. A path these tools refuse
  * after their hooks (outside the project, in .git, a link) is left for then.
  */
+// (And the cell's source as it is now, after "ok", for the card's change: a card had shown only the new lines, and nothing at all
+// for a cell to be deleted. 2026-12-22.)
+const NB_OLD_SHOWN = 20_000;
 export async function toolFileCheck({ tool = "", args = {}, guard = false } = {}) {
   if (tool === "write") await writeFirst(args, { guard: guard === true });
   else if (tool === "edit") await editFirst(args, { guard: guard === true });
   // (A notebook outside the working folders, by its own path or through a link, is left for the run too, where Coder's loop
   // asks on its card: this check had refused it before any card, so NotebookEdit alone could never be allowed. 2026-12-14.)
-  else if (tool === "notebook_edit") { try { await notebookFirst(args); } catch (e) { if (!(e instanceof ToolError && /^that path (is|leads) outside the project\b/.test(String(e.message)))) throw e; } }
+  else if (tool === "notebook_edit") { try { const x = await notebookFirst(args); return x.edit_mode === "insert" ? "ok" : "ok\n" + nbSource(x.nb.cells[x.at].source).slice(0, NB_OLD_SHOWN); } catch (e) { if (!(e instanceof ToolError && /^that path (is|leads) outside the project\b/.test(String(e.message)))) throw e; } }
   return "ok";
 }
 

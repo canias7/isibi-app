@@ -3847,7 +3847,7 @@
       if (r.status !== 200) return;
       const now = onlyHere(r.data.projects).map(entryOf);
       const info = S.pushInfo || { decides: true, actions: true };
-      for (const n of desktopNews(seen, now, { decides: info.decides !== false, actions: info.actions !== false, openId: S.project && S.project.id, focused: document.hasFocus() })) showLocal(n);
+      for (const n of desktopNews(seen, now, { decides: info.decides !== false, actions: info.actions !== false, openId: chatOnScreen(), focused: document.hasFocus() })) showLocal(n);
       seen = now;
     }, 30000);
   }
@@ -9824,6 +9824,9 @@
     let w = S.bgWait.get(id);
     const lastAt = Number(((S.events || []).filter((e) => e && e.type === 'done').at(-1) || {}).at) || 0;
     if (rows.length) {
+      // (An answer that came with no message of yours, to news of the background work itself, starts no new wait: the total had
+      // read "0s". 2026-12-22.)
+      if (w && w.doneMs === undefined && w.after !== lastAt && !(S.events || []).some((e) => e && e.type === 'user' && Number(e.at) > w.at)) w.after = lastAt;
       if (!w || w.doneMs !== undefined || w.after !== lastAt) { w = { at: Date.now(), after: lastAt }; S.bgWait.set(id, w); }
       if (!S.bgWaitT) S.bgWaitT = setInterval(() => { const el = S.root && S.root.querySelector('.cd-bgwait[data-live] .cd-bgwait-t'); const ww = S.bgWait && S.project && S.bgWait.get(S.project.id); if (!el || !ww || ww.doneMs !== undefined) { clearInterval(S.bgWaitT); S.bgWaitT = null; return; } el.textContent = bgWaitClock(Date.now() - ww.at); }, 1000);
       return '<div class="cd-bgwait" data-live><span class="cd-bgwait-dot" aria-hidden="true"></span>' + esc(bgWaitWords(agents, workflows)) + ' · <span class="cd-bgwait-t">' + esc(bgWaitClock(Date.now() - w.at)) + '</span></div>';
@@ -14105,7 +14108,11 @@
   // message showed twice. What is saved is always the runner's copy: the one on screen leads to it here.)
   const LT_SHOWN_AS = new WeakMap();
   const ltOn = (id) => !!(S.project && S.project.id === id && S.project.where === 'local');
-  const ltViewing = (id) => ltOn(id) && document.visibilityState === 'visible' && document.hasFocus();
+  // (The chat last opened stays S.project under New chat, Pages, Schedule or Settings: a chat covered by one of those is not
+  // being looked at. Its notifications, a card waiting for the person too, were not shown there, and Coder was told the person
+  // was looking at the chat. 2026-12-22.)
+  const chatOnScreen = () => (S.phase === 'chat' && !PAGE.cur && S.project ? S.project.id : '');
+  const ltViewing = (id) => ltOn(id) && chatOnScreen() === id && document.visibilityState === 'visible' && document.hasFocus();
   const ltCanNotify = () => !!DESKTOP_APP && localNotifyOn() && 'Notification' in window && Notification.permission === 'granted';
   const ltName = (run) => { const e = (S.projects || []).find((x) => x.id === run.id); return (ltOn(run.id) ? S.project.title || S.project.name : (e && (e.title || e.name)) || run.p.title || run.p.name) || 'Local chat'; };
   /** Whether Coder's notify can be shown now, and why not: config_off, user_present or no_transport, in that order. */

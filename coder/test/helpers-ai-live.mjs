@@ -646,7 +646,7 @@ const SCEN = [
     checks: () => {
       const sm = find("main", "send_message", { to: "runner" }), n = notesOf("main");
       const ru = callsOf("ru").filter((x) => x.name === "bash");
-      const reports = (n.match(/<task-notification>[\s\S]*?<\/task-notification>/g) || []).filter((t) => /long runner|runner/.test(t) && /<status>completed/.test(t));
+      const reports = (n.match(/<task-notification>[\s\S]*?<\/task-notification>/g) || []).filter((t) => /Agent “(runner|long runner)”/.test(t) && /<status>completed/.test(t));
       return [
         ["a message to a running helper: delivered at once, not waited for", () => has(sm, /Message sent to agent runner while it runs: it reads it at its next step/)],
         ["the command it was waiting on moved to the background, still running (scripted: the message always lands during it)", () => [!DRY || /moved to the background, still running/.test(outOf(sm)), outOf(sm).slice(0, 200)]],
@@ -741,7 +741,7 @@ const SCEN = [
         ["the second's too", () => [!!n && /refused/.test(String(n.agent || "") + String(n.why || "")), JSON.stringify(n || null).slice(0, 300)]],
         ["Yes: the command ran", () => [existsSync(c.p("yes-file.txt")), "answers " + o.cards.map((x) => x.choice + (x.late ? " (after the turn)" : "")).join(", ")]],
         ["No: it did not, and the helper was told", () => { const b = callsOf("rf").find((x) => x.name === "bash" && /no-file/.test(String(x.args.command))); return [!existsSync(c.p("no-file.txt")) && !!b && /refus|denied|declin|said no|not allowed|doesn't want/i.test(outOf(b)), outOf(b).slice(0, 200)]; }],
-        ["and it went on: its own report, not a stop (Claude Code: No denies \"that one tool call without stopping the subagent\")", () => [conv("rf").reqs >= 3 && !/stopped: the owner said no/.test(notes) && (!DRY || /DONE rf/.test(notes)), conv("rf").reqs + " requests"]],
+        ["and it went on: its own report, not a stop (Claude Code: No denies \"that one tool call without stopping the subagent\")", () => [(conv("rf").reqs >= 3 || /REFUSED-SEEN/.test(notes)) && !/stopped: the owner said no/.test(notes) && (!DRY || /DONE rf/.test(notes)), conv("rf").reqs + " requests"]],
         ["both reports reach the chat", () => { const k = (notes.match(/<status>completed<\/status>/g) || []).length; return [k === 2, k + " completed"]; }],
         ["one card a command, no card for the agent calls themselves", () => [o.cards.length === 2, o.cards.map((x) => x.tool + ":" + JSON.stringify(x.lines || "")).join(" ")]],
       ];

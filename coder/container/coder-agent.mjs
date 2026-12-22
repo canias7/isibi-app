@@ -5959,7 +5959,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   {
     const hn = (Array.isArray(helperNotes) ? helperNotes : []).filter((x) => x && typeof x === "object" && typeof x.text === "string").slice(0, 20);
     if (hn.length) {
-      for (const n of hn) { for (const u of Array.isArray(n.usage) ? n.usage : []) usage.push(u); for (const st of Array.isArray(n.late) ? n.late.slice(0, 4) : []) if (st && typeof st === "object" && (st.type === "wfrun" || (st.type === "note" && st.wfView))) emit(st); emit({ type: "note", text: n.kind === "mcp" && typeof n.line === "string" ? n.line : bgDoneLine(n.kind, n.name, /<status>killed<\/status>/.test(String(n.text || "")) ? "killed" : n.ok ? "ok" : "failed") }); }
+      for (const n of hn) { for (const u of Array.isArray(n.usage) ? n.usage : []) usage.push(u); for (const st of Array.isArray(n.late) ? n.late.slice(0, 4) : []) if (st && typeof st === "object" && (st.type === "wfrun" || st.type === "agent" || (st.type === "note" && st.wfView))) emit(st); emit({ type: "note", text: n.kind === "mcp" && typeof n.line === "string" ? n.line : bgDoneLine(n.kind, n.name, /<status>killed<\/status>/.test(String(n.text || "")) ? "killed" : n.ok ? "ok" : "failed") }); }
       const alone = !((typeof text === "string" && text.trim()) || (typeof shell === "string" && shell.trim()));
       convo.push({ role: "user", appNote: true, content: (alone ? BG_EVENT_HEADER + "\n\n" : "") + "(Note from Coder's app, not the owner: " + (hn.every((n) => n.kind === "mcp") ? (hn.length === 1 ? "an MCP task ended while you were idle." : hn.length + " MCP tasks ended while you were idle.") : hn.length === 1 ? "a background agent finished." : hn.length + " background agents finished.") + "\n" + hn.map((n) => n.text).join("\n\n") + ")" });
     }
@@ -7835,7 +7835,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     // refusal, or "". (Not Gloopy's, nor a job's from GitHub, where the owner's rules do not apply.)
     const DENY_BEFORE_HOOKS = /^File is (?:in a directory that is denied by|covered by a Read deny rule in) your permission settings/;
     const denyFirst = (name, args) => {
-      if (github || offered || !(name === "read" || name === "write" || name === "edit" || name === "notebook_edit") || !args || typeof args !== "object" || Array.isArray(args)) return "";
+      if (github || gloopyRun || !(name === "read" || name === "write" || name === "edit" || name === "notebook_edit") || !args || typeof args !== "object" || Array.isArray(args)) return "";
       const a = { ...args };
       if (typeof a.path !== "string" && typeof a.file_path === "string") a.path = a.file_path;
       if (name === "notebook_edit" && typeof a.path !== "string" && typeof a.notebook_path === "string") a.path = a.notebook_path;
@@ -7852,7 +7852,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     // (fileCheck): a folder, a file not read or changed since, edit's size, a missing file, its old text not found, and the
     // rest. → the refusal, as the tool's own failure reads ("error: …", or a deny rule's words), or "". (Not Gloopy's.)
     const fileFirstHere = (name, args) => {
-      if (offered || !(name === "read" || name === "write" || name === "edit" || name === "notebook_edit") || !args || typeof args !== "object" || Array.isArray(args)) return "";
+      if (gloopyRun || !(name === "read" || name === "write" || name === "edit" || name === "notebook_edit") || !args || typeof args !== "object" || Array.isArray(args)) return "";
       // (With Coder's memory file named, for its check of secrets written there: round 6's follow-up.)
       const before = fileInputProblem(name, args, "before", { memFile: typeof deps.memFile === "string" ? deps.memFile : "" });
       if (before) return "error: " + before;
@@ -7871,6 +7871,9 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       const d = fileToolDecision("read", targetFor("read", { path: p }), { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (q) => realPath(q), input: { path: p }, mode: modeNow(), roots: workdirs.slice(1) });
       return !!d && (d.verdict === "ask" || d.verdict === "deny");
     };
+    // (The cell a notebook_edit is about, as it is now: the last one checked, for its card. 2026-12-22.)
+    let nbOld = { key: "", text: "" };
+    const nbKey = (a) => [String(a.notebook_path || a.path || a.file_path || "").split(/[\\/]/).pop(), a.cell_id || "", a.edit_mode || ""].join("\n");
     const fileCheck = async (name, args) => {
       const a = { ...args };
       // (NotebookEdit's path is its notebook_path, and its check needs the cell and the edit: live test r11, 2026-11-23, every
@@ -7881,9 +7884,10 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       let r;
       try { r = await deps.exec({ ...toolsCall(req), timeoutS: 60, tool: true, here: true }); } catch { return ""; }
       const out = String((r && r.output) || "");
+      if (name === "notebook_edit" && r && r.code === 0) { const m = /^ok\r?\n([\s\S]*)$/.exec(out); nbOld = { key: nbKey(args), text: m ? m[1] : "" }; }
       return r && r.code === 1 && out.startsWith("error: ") ? out.replace(/\s+$/, "") : "";
     };
-    const fileFirst = async (name, args) => fileFirstHere(name, args) || (!offered && (name === "write" || name === "edit" || name === "notebook_edit") && args && typeof args === "object" && !Array.isArray(args) ? await fileCheck(name, args) : "");
+    const fileFirst = async (name, args) => fileFirstHere(name, args) || (!gloopyRun && (name === "write" || name === "edit" || name === "notebook_edit") && args && typeof args === "object" && !Array.isArray(args) ? await fileCheck(name, args) : "");
     // ONE CALL OF THE TOOLS SCRIPT FOR A FILE TOOL (its turn's below, and its group's start). THE CHAT'S LANGUAGE SERVERS' KEEPER,
     // started by Coder's machine the first time a lookup, a write or an edit needs a server (coder-lsp.mjs needsKeeper; Claude
     // Code starts a server the first time a file it handles is used), and kept for the chat. A lookup goes on without it (its
@@ -10194,7 +10198,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // so no part of one is left.
         const changeShown = () => {
           const rows = (x) => { const l = typeof x === "string" && x !== "" ? x.split(/\r?\n/) : []; if (l.length > 1 && l[l.length - 1] === "") l.pop(); return l; };
-          if (c.name === "notebook_edit") return changeLines("update", [], rows(args.edit_mode === "delete" ? "" : args.new_source));
+          if (c.name === "notebook_edit") return changeLines("update", args.edit_mode !== "insert" && nbOld.key === nbKey(args) ? rows(nbOld.text) : [], rows(args.edit_mode === "delete" ? "" : args.new_source));
           const gone = c.name === "edit" ? rows(args.old_string) : [], come = rows(c.name === "edit" ? args.new_string : args.content);
           return changeLines(c.name === "edit" ? "update" : "create", gone, come);
         };

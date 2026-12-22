@@ -27,9 +27,9 @@ on:
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, gapapp-ai, gapapp-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, modes-dry, code-ai, code-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry, browser-ai, browser-dry]
+        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, gapapp-ai, gapapp-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, modes-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry, browser-ai, browser-dry]
       scenarios:
-        description: "github-ai, github-dry, bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, modes-dry, code-ai, code-dry, tasks-ai, tasks-dry, plugins-ai, plugins-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry, feedback-ai and feedback-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
+        description: "github-ai, github-dry, bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, modes-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, tasks-ai, tasks-dry, plugins-ai, plugins-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry, feedback-ai and feedback-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
         default: "all"
 
@@ -39,7 +39,7 @@ permissions:
 jobs:
   computer:
     name: "Computer control on a real Mac screen (${{ matrix.os }}, ${{ matrix.tcc }})"
-    if: ${{ inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
+    if: ${{ inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -852,6 +852,51 @@ jobs:
         with:
           name: modes-mac
           path: ${{ runner.temp }}/modes
+          if-no-files-found: warn
+
+  # ASKING, FILES, HELPERS, THE TASK LIST, OTHER CHATS AND WEB IN THE REAL DESKTOP APP ON A REAL MAC (2026-12-22): the real app
+  # opens the real page from Coder's real Worker, run on the test's own machine; cards read as drawn and clicked:
+  # coder/desktop/test/tools-app-live.mjs. tools-app-ai: real Grok 4.7 (PAID, a hard stop of $1.20 before every call);
+  # tools-app-dry: a scripted model, no AI call. The key goes in as an environment variable of the paid step only.
+  toolsapp:
+    name: "the tools in the real desktop app on a real Mac (${{ inputs.suite }})"
+    if: ${{ inputs.suite == 'tools-app-ai' || inputs.suite == 'tools-app-dry' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: coder/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: The tools in the real app (scripted model, no AI call)
+        if: ${{ inputs.suite == 'tools-app-dry' }}
+        env:
+          TOOLSAPP_DRY: "1"
+          TOOLSAPP_ONLY: ${{ inputs.scenarios }}
+          TOOLSAPP_OUT: ${{ runner.temp }}/tools-app
+        run: node test/tools-app-live.mjs
+      - name: The tools in the real app (real Grok calls)
+        if: ${{ inputs.suite == 'tools-app-ai' }}
+        env:
+          TOOLSAPP_ONLY: ${{ inputs.scenarios }}
+          TOOLSAPP_MAX_USD: "1.2"
+          TOOLSAPP_OUT: ${{ runner.temp }}/tools-app
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/tools-app-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tools-app-mac-${{ inputs.suite }}
+          path: ${{ runner.temp }}/tools-app
           if-no-files-found: warn
 
   # LSP, UNDO, STOP_JOB AND MEMORY AT THEIR FULL PARAMETERS AND LIMITS ON A REAL MACHINE (2026-12-22, tool group 10). Coder's real
