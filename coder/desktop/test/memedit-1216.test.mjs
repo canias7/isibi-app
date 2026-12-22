@@ -110,8 +110,8 @@ test("ME5 the guard rails: a trusted full path only, no '..', no link on the way
       assert.equal(m.remove({ where: "auto", folder, name: "a.md" }).ok, false, String(folder));
     }
     assert.equal(existsSync(join(other, "CODER.md")), false);
-    // Names: no "..", no backslash, no hidden part, .md only, 5 parts at most, no sub folder for a memory note.
-    for (const bad of ["../x.md", "a/../b.md", "..", "a\\b.md", ".x.md", "a/.h/b.md", "x.txt", "x", "/abs.md", "a//b.md", "a/b/c/d/e/f.md", "x".repeat(101) + ".md"]) {
+    // Names: no "..", no backslash, no hidden part, .md only, as deep as the chats read (11 parts), no sub folder for a memory note.
+    for (const bad of ["../x.md", "a/../b.md", "..", "a\\b.md", ".x.md", "a/.h/b.md", "x.txt", "x", "/abs.md", "a//b.md", "a/b/c/d/e/f/g/h/i/j/k/l.md", "x".repeat(260) + ".md"]) {
       assert.equal(m.write({ where: "rule", name: bad, text: "x", base: null }).ok, false, "rule " + bad);
       assert.equal(m.write({ where: "prule", folder: shop, name: bad, text: "x", base: null }).ok, false, "prule " + bad);
       assert.equal(m.remove({ where: "rule", name: bad }).ok, false, "remove " + bad);
@@ -131,7 +131,7 @@ test("ME5 the guard rails: a trusted full path only, no '..', no link on the way
     rmSync(join(shop, ".coder", "rules")); mkdirSync(join(shop, ".coder", "rules", "web"), { recursive: true });
     writeFileSync(join(out, "secret.md"), "keep");
     symlinkSync(join(out, "secret.md"), join(shop, ".coder", "rules", "web", "link.md"));
-    assert.match(m.write({ where: "prule", folder: shop, name: "web/link.md", text: "x", base: "keep" }).why, /link or not a plain file/);
+    assert.match(m.write({ where: "prule", folder: shop, name: "web/link.md", text: "x", base: "keep" }).why, /link or not a plain text file/);
     assert.equal(m.remove({ where: "prule", folder: shop, name: "web/link.md" }).ok, false);
     assert.equal(read(join(out, "secret.md")), "keep");
     symlinkSync(join(out, "nothing"), join(shop, "CODER.md"));

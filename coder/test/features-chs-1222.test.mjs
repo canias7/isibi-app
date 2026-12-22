@@ -151,3 +151,9 @@ test("CHS13 the sandbox's bridge keeps its port in $TMPDIR, by name: a Mac's mkt
     assert.match(r.stdout.trim(), /^http:\/\/127\.0\.0\.1:\d+$/, r.stdout + r.stderr); assert.equal(r.stderr, "");
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
+
+test("CHS14 the new Mac profile: a job a zsh command leaves behind with & adds no line of its own to the answer", async () => {
+  const { ZSH_NO_NICE } = await import("../container/coder-local-sandbox.mjs"), src = readFileSync(new URL("../container/coder-local-sandbox.mjs", import.meta.url), "utf8");
+  assert.match(ZSH_NO_NICE, /ZSH_VERSION.*setopt NO_BG_NICE/);
+  assert.match(src, /seatbeltProfileStrict\(cfg, \{ folder, home, tmp, socket, ports, tag \}\) \+ maskDeny, sh, "-c", ZSH_NO_NICE \+/);
+});
