@@ -1,7 +1,7 @@
 // CLAUDE CODE'S CHECKS ON A COMMAND, BEFORE AND AFTER IT RUNS (tool 4, bash; the owner, 2026-11-09: "do all of those and
 // double check again against the claude code docs pls"). Each is read from Claude Code's docs and from Claude Code 2.1.319
 // itself (its words, tried for real on 2026-11-09), on the command as coder-shell.mjs reads it.
-import { deviceDriveMsys, driveMsys, sameWinName, winCriticalMsys } from "./coder-winpath.mjs";
+import { deviceDriveMsys, driveMsys, sameWinName, winCriticalMsys, winNetworkOrDevice, winPathKind, plainWinPath, relInside } from "./coder-winpath.mjs";
 import { msysToWin } from "./coder-winshell.mjs";
 import { posix, win32 as pathWin } from "node:path";
 import { lstatSync, readlinkSync, statSync, readdirSync, realpathSync } from "node:fs";
@@ -116,14 +116,14 @@ export function writeTargets(command) {
  * keeps the next character as it is). [] when it names nothing; null when that can't be known (the folder it starts from is
  * not there, a character class such as [:alpha:], more than `max` names looked at).
  */
-export function expandGlob(pattern, { readdir = readdirSync, stat = statSync, lstat = lstatSync, max = 5000 } = {}) {
+export function expandGlob(pattern, { readdir = readdirSync, stat = statSync, lstat = lstatSync, max = 5000, win = WIN } = {}) {
   if (typeof pattern !== "string" || !pattern.startsWith("/")) return null;
   const segs = pattern.split("/").filter((x) => x !== "" && x !== ".");
   if (segs.includes("..")) return null;
   const first = segs.findIndex(globbed);
   if (first < 0) return [pattern];
   const base = "/" + segs.slice(0, first).join("/");
-  try { if (!stat(base).isDirectory()) return null; } catch { return null; }
+  try { if (!stat(onDisk(base, win)).isDirectory()) return null; } catch { return null; }
   let cur = [base === "/" ? "" : base], looked = 0;
   for (let i = first; i < segs.length; i++) {
     const seg = segs[i], next = [];
@@ -133,7 +133,7 @@ export function expandGlob(pattern, { readdir = readdirSync, stat = statSync, ls
       if (!re) return null;
       for (const c of cur) {
         let names;
-        try { names = readdir(c || "/"); } catch { continue; }
+        try { names = readdir(onDisk(c || "/", win)); } catch { continue; }
         for (const n of names) {
           if (++looked > max) return null;
           const name = String(n);
@@ -145,7 +145,7 @@ export function expandGlob(pattern, { readdir = readdirSync, stat = statSync, ls
     cur = next;
     if (!cur.length) return [];
   }
-  return cur.filter((p) => { try { lstat(p); return true; } catch { return false; } });
+  return cur.filter((p) => { try { lstat(onDisk(p, win)); return true; } catch { return false; } });
 }
 /** Whether one part of a path has an unescaped wildcard. */
 function globbed(seg) {
@@ -183,16 +183,57 @@ function globSegmentRe(seg) {
   }
   try { return new RegExp("^" + out + "$"); } catch { return null; }
 }
-/** Whether something is at a full path on this machine, its links followed (the read block checks only words that name one). */
 /** Whether a path is a folder on this machine: true, false for anything else that is there, null when nothing is or it can't be read. */
-export function isFolder(p) {
-  try { return statSync(p).isDirectory(); } catch { return null; }
+export function isFolder(p, { stat = statSync, win = WIN } = {}) {
+  try { return stat(onDisk(p, win)).isDirectory(); } catch { return null; }
 }
-export function pathExists(p) {
+/** Whether something is at a full path on this machine, its links followed (the read block checks only words that name one). */
+export function pathExists(p, { stat = statSync, win = WIN } = {}) {
   if (typeof p !== "string" || !p.startsWith("/")) return false;
-  try { statSync(p); return true; } catch { return false; }
+  try { stat(onDisk(p, win)); return true; } catch { return false; }
 }
-export function realPath(p, { lstat = lstatSync, readlink = readlinkSync, max = 40 } = {}) {
+const WIN = process.platform === "win32";
+/** A path of the shell checks as this machine opens it: on Windows, Git Bash's `/d/x` is `D:\x` (Node reads it as a folder called d). FC30. */
+const onDisk = (p, win) => (win ? msysToWin(p) : p);
+const WIN_DRIVE = /^(?:([A-Za-z]):(?=[\\/]|$)|\/(?:cygdrive\/)?([A-Za-z])(?=\/|$))/;
+/**
+ * A WINDOWS DRIVE PATH WITH ITS LINKS FOLLOWED (FC30, 2026-12-22): junctions and links, in any spelling, `/d/x`, `D:\x` or `D:/x`,
+ * given back in the spelling it came in. Before, `/d/x` was looked up as a folder called d, never there, so a link was never
+ * seen, and `D:\x` was no path at all. A link to another computer is not followed there (looking would contact it): its place
+ * is given as `//server/share/…`. A drive mounted in a folder is that folder. "" as realPath.
+ */
+function realWinPath(p, { lstat, readlink, max }) {
+  const m = WIN_DRIVE.exec(p), msys = !m[1], sep = !msys && p.includes("\\") ? "\\" : "/";
+  const split = (x) => x.split(/[\\/]+/).filter((y) => y && y !== ".");
+  const todo = split(p.slice(m[0].length));
+  let drive = m[1] || m[2], cur = [], hops = 0;
+  const out = () => {
+    const all = cur.slice();
+    for (const x of todo) { if (x === "..") all.pop(); else all.push(x); }
+    return msys ? "/" + [drive, ...all].join("/") : drive + ":" + sep + all.join(sep);
+  };
+  while (todo.length) {
+    const seg = todo.shift();
+    if (seg === "..") { cur.pop(); continue; }
+    const at = drive.toUpperCase() + ":\\" + [...cur, seg].join("\\");
+    let st = null;
+    try { st = lstat(at); } catch { st = null; }
+    if (!st) { todo.unshift(seg); return out(); }
+    if (!st.isSymbolicLink()) { cur.push(seg); continue; }
+    if (++hops > max) return "";
+    let to = "";
+    try { to = plainWinPath(String(readlink(at))); } catch { return ""; }
+    if (!to) return "";
+    if (/^[\\/]{2}[?.][\\/]Volume\{/i.test(to)) { cur.push(seg); continue; }
+    if (winNetworkOrDevice(to)) { const net = winPathKind(to).path; return /^[\\/]{2}[^?.\\/]/.test(net) ? "//" + [...split(net), ...todo].join("/") : ""; }
+    const d = /^([A-Za-z]):/.exec(to);
+    if (d) { drive = msys ? d[1].toLowerCase() : d[1].toUpperCase(); cur = []; to = to.slice(2); } else if (/^[\\/]/.test(to)) cur = [];
+    todo.unshift(...split(to));
+  }
+  return out();
+}
+export function realPath(p, { lstat = lstatSync, readlink = readlinkSync, max = 40, win = WIN } = {}) {
+  if (win && typeof p === "string" && WIN_DRIVE.test(p)) return realWinPath(p, { lstat, readlink, max });
   if (typeof p !== "string" || !p.startsWith("/")) return "";
   const todo = p.split("/").filter((x) => x && x !== ".");
   let cur = "", hops = 0;
@@ -225,7 +266,7 @@ export function realPath(p, { lstat = lstatSync, readlink = readlinkSync, max = 
 }
 /**
  * WHERE A WINDOWS PATH REALLY IS (2026-12-22, FC24): `/c/x/y`, every link and junction on the way followed, given back in that
- * spelling; what is not there yet as it is named; "" for a link that leads nowhere. (realPath reads `/c/x` as a folder called c.)
+ * spelling; what is not there yet as it is named; "" for a link that leads nowhere. (Its names as the disk has them, short 8.3 ones made long, for the memory folder; realPath keeps them as written.)
  */
 export function realDrivePath(p, { real = realpathSync.native, lstat = lstatSync } = {}) {
   const rest = [];
@@ -246,8 +287,9 @@ export function leadsTo(full, workdirs = [], real = realPath) {
   if (!to) return "";
   for (const w of workdirs) {
     if (typeof w !== "string" || !w) continue;
-    const rw = real(w);
-    if (rw && rw !== w && (to === rw || to.startsWith(rw + "/"))) return w + to.slice(rw.length);
+    // (A Windows folder, `D:\proj`, and a path the checks spell `/d/proj/x`: relInside reads both. FC30.)
+    const rw = real(w), rel = rw && rw !== w ? relInside(rw, to) : null;
+    if (rel !== null) { const top = (full.startsWith("/") && driveMsys(w)) || w; return rel ? top.replace(/[\\/]+$/, "") + (top.includes("\\") ? "\\" : "/") + (top.includes("\\") ? rel.replace(/\//g, "\\") : rel) : top; }
   }
   return to;
 }

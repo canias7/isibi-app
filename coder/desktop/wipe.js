@@ -45,6 +45,7 @@ const USER_DATA = [
   ["voice-past.json", "voice's past talks"],
   ["voice-picks.json", "voice's picks"],
   ["voice-terms.json", "voice's saved words"],
+  ["voice-memory.json", "folders' memory switches, for the voice"],
   ["sent-files.json", "files chats sent"],
   ["coder-window.json", "Coder's window place"],
   ["activity.json", "activity log"],

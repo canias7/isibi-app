@@ -30,7 +30,7 @@ import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAu
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
-import { winNetworkOrDevice, plainWinPath, driveMsys, winShown, posixFull, isFullPath, relInside } from "./coder-winpath.mjs";
+import { winNetworkOrDevice, plainWinPath, gitBashPath, driveMsys, winShown, posixFull, isFullPath, relInside } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, realDrivePath, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
@@ -343,7 +343,7 @@ export function psPaths({ base = "/", home = "", workdirs = [] } = {}) {
 export function toolFullPath(deps, p) {
   if (typeof p !== "string") return p;
   // (A device-prefixed drive path is read as the plain drive path, as the tools open it: coder-winpath.mjs, 2026-12-19.)
-  const n = plainWinPath(p.trim());
+  const n = gitBashPath(plainWinPath(p.trim()), !!(deps && driveMsys(deps.root)));
   // (A Windows home too, C:\Users\x: `~/…` was read as a folder called ~ in the project, where the tool opens the home folder. FC24, 2026-12-22.)
   const home = deps && isFullPath(deps.home) ? deps.home.replace(/[\\/]+$/, "") || "/" : "";
   const q = home && (n === "~" || n.startsWith("~/")) ? (n === "~" ? home : home.replace(/\/$/, "") + n.slice(1)) : n || ".";
@@ -760,7 +760,7 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   // check makes such a write a safety check no Bash rule overrides; Coder had let Bash(cp *) approve it). Each part from
   // the folder it runs in.
   const workdirs = [deps && deps.root, ...(deps && Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
-  const relIn = (p) => { const w = workdirs.find((d) => p === d || p.startsWith(d + "/")); return w === undefined ? "" : p === w ? "." : p.slice(w.length + 1); };
+  const relIn = (p) => { for (const d of workdirs) { const r = relInside(d, p); if (r !== null) return r || "."; } return ""; };
   const outs = [];
   const through = (full, name, part) => {
     if (typeof real !== "function" || !full || !full.startsWith("/")) return;
@@ -837,7 +837,7 @@ export function psProtectedAsk(parsed, deps, abs, plan = () => false, { named = 
   // path it doesn't name keeps its card in Auto (viaLink); one inside the project that leads out of it asks, naming where it
   // leads, unless an Edit allow rule opens it. Audit L-second-16.)
   const workdirs = [deps && deps.root, ...(deps && Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
-  const inside = (p) => workdirs.some((d) => p === d || p.startsWith(d + "/"));
+  const inside = (p) => workdirs.some((d) => relInside(d, p) !== null);
   // (A Windows chat's paths on the card the Windows way: winShown, 2026-12-21.)
   const shown = (x) => winShown(x, workdirs);
   // A TARGET WHOSE PATH CAN'T BE WORKED OUT (the owner, 2026-12-21: "make powershell ask too"): a write to a file named by a
@@ -7793,7 +7793,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       const named = name === "lsp" ? args.filePath : name === "notebook_edit" && typeof args.path !== "string" ? args.notebook_path : args.path;
       // (The path as the tool opens it, trimmed, ~ the home folder: toolFullPath. Round 6.)
       if (!pat) return toolFullPath(deps, typeof named === "string" && named ? named : ".");
-      return typeof deps.where === "function" ? deps.where(pat) : pat;
+      { const at = gitBashPath(pat, winChat); return typeof deps.where === "function" ? deps.where(at) : at; }
     };
     /** A file put on a page of Coder's (artifact, page_data): never one keys are kept in, nor one a Read deny rule covers, by its own path
      *  or where it leads, on any computer (2026-12-22, with BR14 and BR15). */
@@ -10158,7 +10158,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         if (guarded && !why && !ownPlanFile && !ownMemory) {
           const full0 = targetFor(c.name, args);
           let to0 = "";
-          try { to0 = full0 && full0.startsWith("/") ? leadsTo(full0, workdirs, (x) => realPath(x)) : ""; } catch { to0 = ""; }
+          try { to0 = full0 && isFullPath(full0) ? leadsTo(full0, workdirs, (x) => realPath(x)) : ""; } catch { to0 = ""; }
           const rel0 = to0 && to0 !== full0 ? projectPath(deps, to0) : "";
           const w0 = rel0 ? protectedFile(rel0) || protectedFile(rel0 + "/x") : "";
           if (w0) { why = w0; linkTo = to0; guarded = guarded + " (which leads to " + rel0 + ")"; }
@@ -10212,7 +10212,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           // settings reference lets one through either block only from "your user or managed settings" or /add-dir.)
           const blockDirs = readBlockDirs();
           const own = [...blockDirs, ...ownDirsOf(deps)].filter((x) => typeof x === "string" && x);
-          const within = (x) => !!x && own.some((d) => x === d || x.startsWith(d.replace(/\/+$/, "") + "/"));
+          const within = (x) => !!x && own.some((d) => relInside(d, x) !== null);
           const to = within(full) ? leadsTo(full, own, (x) => realPath(x)) : "";
           if (!within(full) || !within(to)) { const msg = READ_BLOCKED(within(full) && to ? to : full, blockDirs); emit({ type: "result", id: c.id, code: 1, ran: false, output: msg }); reply(msg); continue; }
         }
@@ -10230,7 +10230,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           const repoOnly = Array.isArray(deps.repoDirs) ? deps.repoDirs : [];
           const dirs = workdirs.filter((d) => !repoOnly.includes(d));
           const own = [...dirs, SCRATCH];
-          const within = (x) => !!x && own.some((d) => x === d || x.startsWith(d.replace(/\/+$/, "") + "/"));
+          const within = (x) => !!x && own.some((d) => relInside(d, x) !== null);
           const mem = typeof deps.memFile === "string" && deps.memFile ? deps.memFile : "";
           // (And the chat's plan file, as Claude Code's block keeps "its plan files" writable: the owner, 2026-11-14.)
           const planF = planPath();

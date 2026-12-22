@@ -141,7 +141,7 @@ test("V-tools3 memory is Coder's own (2026-12-20): the voice has no memory tools
   const memo = { list: (f) => (f === "/p/app" ? { ok: true, files: { ...files } } : { ok: false, why: "no" }) };
   assert.equal(T.makeMemoryTools, undefined);
   assert.equal(T.MEMORY_TOOLS, undefined);
-  assert.match(T.memoryText(memo, "/p/app"), /MEMORY\.md/);
+  assert.match(T.memoryText(memo, "/p/app", true), /MEMORY\.md/);
 });
 test("V-tools4 the tool calls: the page's ops on the picked chat, looks matched on titles, bad arguments said plainly", async () => {
   const asked = [];

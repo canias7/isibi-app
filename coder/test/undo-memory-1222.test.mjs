@@ -146,11 +146,11 @@ test("FC13: the Memory page and the voice view go by the same switches", within(
   mkdirSync(p.dir, { recursive: true });
   const m = (env = {}) => D.makeMemory({ home: p.home, isTrusted: () => true, env }), forced = (env) => m(env).list(p.dir).forced;
   put(join(D.memoryDir(p.home, p.dir), "MEMORY.md"), "- [A](a.md) — a\n");
-  assert.equal(forced(), undefined); assert.match(VT.memoryText(m(), p.dir), /a\.md/);
+  assert.equal(forced(), undefined); assert.match(VT.memoryText(m(), p.dir, true), /a\.md/);
   put(join(p.home, ".coder", "settings.json"), '{"autoMemoryEnabled": true}'); assert.equal(forced(), undefined, "on is only the usual: the folder's switch decides");
   put(join(p.home, ".coder", "settings.json"), '{"autoMemoryEnabled": false}');
   assert.deepEqual(forced(), { on: false, why: "Turned off by autoMemoryEnabled in ~/.coder/settings.json." });
-  assert.equal(VT.memoryText(m(), p.dir), "", "the voice isn't told the memory while it is off");
+  assert.equal(VT.memoryText(m(), p.dir, true), "", "the voice isn't told the memory while it is off");
   put(join(p.dir, ".coder", "settings.json"), '{"autoMemoryEnabled": true}'); assert.equal(forced().on, true, "the project's file over theirs");
   assert.equal(forced({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }).on, false);
 }));
