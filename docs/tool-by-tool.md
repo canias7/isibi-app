@@ -3418,6 +3418,10 @@ Tool group 13 of the test program, 2026-12-22: every parameter, limit, error and
 "Fixed" under Findings with what it does now. The tables below show what the first test found. Checked again with the scripted test:
 Mac run 50957347480 (584 of 636) and Windows run 50957350496 (579 of 636); Linux the same as the Mac; none of the failures is one of these.
 Pictures: `docs/screens/browser-1222-download-card.png`, `browser-1222-not-opened.png`.
+**Fixed on 2026-12-22 (safety and permissions):** BR1, BR2, BR12 to BR17, BR19, BR23, BR29 and BR34. With both sets in, the scripted
+test gives Mac run 50962851806 (764 of 766) and Windows run 50962854810 (773 of 775); the 2 checks left are the owner's calls O-BR3 and O-BR4.
+Its scenarios `attack-upload`, `attack-batch`, `attack-sites`, `attack-frames` and `attack-password` try the ways round.
+Picture: `docs/screens/browser-1222-upload-card.png`.
 `computer` here is the browser's own click, type, key, scroll and screenshot tool. Control of the person's own desktop is on
 hold and was not touched. Findings are BR1 to BR34.
 
@@ -3538,16 +3542,32 @@ folder's own install for Electron and is skipped without it, so the deploy butto
 - **BR1 A page's content reaches Coder before its site is allowed.** After a click, a redirect, a script or a pop-up, the result
   holds the new page, even on a site a rule denies. The next step is then stopped. Seen with real Grok. Cause: `navigate` and the
   clicking steps check the site before the step only (`coder-chrome.mjs` stepOne).
+  **Fixed:** the app says every site an answer may hold something of, and each must be one Coder may use; else Coder is told the site's name
+  and nothing more: no text, title, picture, console, network list, recording frame or tab name. The same for frames of another site: no
+  click, key, typing, drag or file goes into one that may not be used, its buttons are not named, and a denied one is covered in pictures.
+  A denied page's alert is told without its words, and a file it offers is dropped unnamed.
 - **BR2 `browser_batch` gets round the person's settings.** Deny and ask rules, the Permissions page's Never, and PreToolUse hooks
   are checked for the batch, not for the steps in it. With real Grok, a denied `javascript_tool` ran this way. Cause: the batch
   calls each step directly. Site rules and the safety checker do hold inside it.
+  **Fixed:** each step in a batch goes through the same checks as a direct call: hooks before and after, deny and ask rules, the page's
+  Never and Ask. An input a hook changed is checked again. A hook that answers "ask" was passed over for direct browser calls too; it asks now.
 - **BR12 Password boxes can be typed into and read.** `type` without a ref and `key` type into a focused password box (`type`
   after a card, `key` with none), though by ref it is "never". `javascript_tool` returns a password's or card number's text.
+  **Fixed:** refused with no card on every path (type, key, paste, form_input), in shadow DOM and frames too, as form_input always did. A
+  script that reads a password or card box gets no result, and one that fills it is undone. What such a box held is taken out of
+  every text Coder gets, plain, reversed or encoded, also after "show password". Left: closed shadow DOM, and a script written to get
+  round the watch can still learn single letters. Whether to ask on a card instead is the owner's call.
 - **BR14 `file_upload` follows a link out of the folder** and uploads the file it points to. Cause: `checkUploads` looks at the
   link's own path, not where it leads.
+  **Fixed:** the file is checked by its path and by where it really is (links to links, junctions, short names, hard links, `..`), and the
+  same file is the one that is read. The files of artifacts and page data had the same gap and use the same check.
 - **BR15 On Windows, `.env`, `.env.local`, `id_rsa` and everything under `.ssh` upload.** Seen with real Grok (a test file).
   Cause: `CREDENTIAL_RE` looks for `/`, and Windows paths have `\`.
+  **Fixed:** key files are told by name and folder in either slash, any letter case, with spaces, dots or a stream at the end, and as backup
+  copies (`coder-keyfiles.mjs`). Artifact and page data files now refuse them too. A key saved under an ordinary name can't be told.
 - **BR13 Card fields inside shadow DOM or another site's frame are not covered in pictures.** Most card forms are such frames.
+  **Fixed:** covered in shadow DOM and in frames of any site, in screenshots, zooms and recordings; a frame that doesn't say what it holds is
+  covered whole, and with no way to tell, no picture is taken.
 
 **Serious: it doesn't work**
 - **BR3 Enter does nothing but tell the page a key went down.** No new line, no form sent, no focused button pressed. Real Grok
@@ -3585,7 +3605,9 @@ folder's own install for Electron and is skipped without it, so the deploy butto
 - **BR11** On a long page `find` and the interactive filter search only the first 20,000 characters.
   **Fixed:** they search the whole page; what comes back is cut at 20,000 characters, said.
 - **BR16** In Auto, a plan naming a financial site is approved by itself, and the site then opens with no card.
+  **Fixed:** the plan asks for a financial site, and for one an ask rule names, in Auto too; a plan with a denied or blocked site is refused.
 - **BR17** Uploads run in Plan.
+  **Fixed:** refused in Plan with nothing done, in a batch and for a recording dropped on a page too.
 - **BR18** A script's error is replaced by "Script failed to execute"; a page element comes back as `{}`.
   **Fixed:** the error's own words, and an element's markup (password and card values blanked).
 - **BR20** A click with a word in its coordinate stops the mouse and keyboard in that page until it is opened again; a point off
@@ -3593,6 +3615,8 @@ folder's own install for Electron and is skipped without it, so the deploy butto
   **Fixed:** both are refused, with the page's size, and nothing is sent to the page.
 - **BR23** Network and console: tokens in addresses shown in full; `urlPattern` is a regex; the time taken is never given; the last
   site's messages and requests stay.
+  **Fixed:** sign-in values in addresses and messages are hidden; `urlPattern` is plain words, looked for in what is shown; the time taken
+  and "pending" show; both lists start again on another site.
 - **BR26** A crashed dev server takes 30 seconds to report; `preview_start` with a url replaces the open page; the address of a
   server the person already runs is refused when launch.json gives its port `autoPort: false`.
   **Fixed:** a crash is told at once with the server's error line; a url gets a tab of its own; the person's own server is just opened. Also:
@@ -3600,10 +3624,13 @@ folder's own install for Electron and is skipped without it, so the deploy butto
 - **BR30** On a Mac, cmd+a does nothing in the page. The likely cause is that sent keys don't reach the Edit menu's commands.
   **Fixed:** the Edit menu's step goes with the keys: cmd+a, c, x, v, z, and the Mac's word and line keys.
 - **BR34** In Manual, an upload shows no card.
+  **Fixed:** a card names the files and the site they go to (the frame's site, when dropped into one). None in Auto, on a local page, or
+  with an allow rule or Always allow for the tool.
 
 **Small**
 - **BR19** Wrong inputs are ignored or cut: unknown parameters, `filter`, `depth`, `scope`, `action`, `limit` outside 1 to 500,
   `tabId` 1.5, a number as `url`, no scroll direction, no `value` (the field is cleared), 11 files, 25 sites.
+  **Fixed:** each is refused in words, with nothing done. A number written as text is taken.
 - **BR21** A key or modifier that doesn't exist is reported as pressed; "win" is ignored; `repeat` is cut at 20.
   **Fixed:** a key or modifier that doesn't exist is refused, nothing pressed; "win" and "windows" work; `repeat` goes to 100.
 - **BR22** `scroll_amount` past about one screen has no more effect on Linux and Mac.
@@ -3616,6 +3643,7 @@ folder's own install for Electron and is skipped without it, so the deploy butto
 - **BR27** A site rule with a port is ignored.
   **Fixed:** `Browser(domain:host:80)` covers that port, in allow, ask and deny.
 - **BR29** One recording shows three cards in Manual, and starting one in Plan shows two.
+  **Fixed:** one card, at the start.
 - **BR31** Screenshots don't show in the chat on Mac or Windows: the small picture is made with a program (`convert`) those
   computers don't have.
   **Fixed:** the app makes the small picture itself, for zooms and long recordings too.

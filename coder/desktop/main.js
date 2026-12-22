@@ -894,9 +894,12 @@ const voiceTools = VT.makeVoiceTools({
  * What the voice is told on each connection: the status board, Coder's memory notes, past talks, and the talk so far kept
  * short. With `resume` (xAI kept the talk, within 30 minutes) the talk itself is left out.
  */
+let memSwitchStore = null;
+const memSwitch = () => memSwitchStore || (memSwitchStore = VT.makeMemorySwitch(path.join(app.getPath("userData"), "voice-memory.json")));
+const voiceFolder = () => voiceTarget.folder || lastFolder();
 function voiceContext(history, { resume = false } = {}) {
   const board = VB.boardText(voiceReports.board().map((c) => ({ ...c, open: c.chat === voiceTarget.chat })));
-  const mem = VT.memoryText(memo(), voiceTarget.folder || lastFolder());
+  const mem = VT.memoryText(memo(), voiceFolder(), memSwitch().on(voiceFolder()));
   const past = resume ? "" : VB.pastText(voicePast().get());
   const talk = resume || !history ? { summary: "", recent: "" } : VB.compactHistory(history);
   return ["Status board of the chats (needs you first; you only act in the one you are talking in):\n" + board, mem, past ? "Earlier voice talks (newest first):\n" + past : "", talk.summary, talk.recent ? "The talk so far (latest last):\n" + talk.recent : ""].filter(Boolean).join("\n\n");
@@ -1103,6 +1106,8 @@ ipcMain.handle("voice:event", allowed((o) => {
   // (Coder's page is up: a chat the voice moved to while it was off or loading is shown now. voiceFollow.)
   voiceFollow.ready().catch(() => null);
   if (o.kind === "pick" && o.pick) { voicePick = o.pick; return true; }
+  // (The folders' memory switches, FC31: turned off or on during a talk, the voice's instructions are sent again at once.)
+  if (o.kind === "memory") { const was = memSwitch().on(voiceFolder()), ok = memSwitch().set(o); if (ok && voiceOpen && was !== memSwitch().on(voiceFolder())) voiceSetTarget(voiceTarget.chat, { seed: false }).catch(() => null); return ok; }
   if (o.kind === "open") { voiceOpenChat = String(o.chat || ""); return true; }
   if (o.kind === "chat") {
     const line = voiceReports.note(o);

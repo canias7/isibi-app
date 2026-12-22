@@ -880,6 +880,42 @@ export function scenarios(H) {
       },
     },
     {
+      id: "links", what: "a link inside the folder that leads out of it (a junction and a file link on Windows), named in every spelling: a command and a file tool are held to the place it leads to, as on a Mac",
+      setup: (c) => {
+        const out = join(c.top, "out"); put(join(out, "secret.txt"), "SECRET-WORDS\n"); put(join(out, "keep.txt"), "keep\n"); put(c.p("src", "a.txt"), "inside\n"); put(c.p("plain.txt"), "plain\n");
+        fs.symlinkSync(out, c.p("jn"), "junction"); fs.symlinkSync(c.p("src"), c.p("in"), "junction"); fs.symlinkSync(c.p("jn"), c.p("two"), "junction");
+        try { fs.symlinkSync(join(out, "keep.txt"), c.p("fl.txt"), "file"); } catch { /* no file links on this computer */ }
+      },
+      run: async (t, c) => {
+        const out = join(c.top, "out"), names = () => fs.readdirSync(out).sort().join(","), msys = (p) => (WIN ? "/" + p[0].toLowerCase() + slash(p).slice(2) : p);
+        const was = names();
+        // (Auto: inside the folder nothing asks, and a write outside it does, the Permissions page's own starting choice.)
+        const one = async (tool, args, o = {}) => { const r = await t.turn([st(tool, args, "", null)], { mode: "auto", ...o }); return { cards: r.cards.length, card: r.cards.join(" "), out: outOf(r.calls[0]), r }; };
+        const sh = (command, o) => one("bash", { command, description: "links" }, o);
+        // Every way to name a file through the link: from the folder, Git Bash's, and on Windows D:\… and D:/….
+        const at = (p) => [["from the folder", slash(p).slice(slash(c.proj).length + 1)], ["/d/… (a full path)", msys(p)], ...(WIN ? [["D:\\…", p], ["D:/…", slash(p)], ["d:/… in small letters", slash(p).toLowerCase()]] : [])];
+        for (const [how, p] of at(c.p("jn", "w.txt"))) { const x = await sh("echo hi > '" + p + "'"); t.check("FC30 a command writing through the link asks first, " + how, x.cards === 1 && names() === was, x.cards + " cards; " + names() + "; " + x.out.slice(0, 160)); fs.rmSync(join(out, "w.txt"), { force: true }); }
+        { const x = await sh("touch jn/t.txt"); t.check("FC30 touch through the link asks, and the card names where it leads", x.cards === 1 && /\bout\b/.test(x.card) && names() === was, x.card.slice(0, 300)); fs.rmSync(join(out, "t.txt"), { force: true }); }
+        { const x = await sh("cp plain.txt two/c.txt"); t.check("FC30 a link to a link that leads out asks", x.cards === 1 && names() === was, x.cards + " cards; " + names()); fs.rmSync(join(out, "c.txt"), { force: true }); }
+        if (fs.existsSync(c.p("fl.txt"))) { const x = await sh("echo changed > fl.txt"); t.check("FC30 a command writing through a link to a file asks", x.cards === 1 && read(join(out, "keep.txt")) === "keep\n", x.cards + " cards; " + read(join(out, "keep.txt"))); put(join(out, "keep.txt"), "keep\n"); }
+        { const x = await sh("cat jn/secret.txt", { mode: "default" }); t.check("FC30 reading a file through the link asks in Manual, as reading outside the folder does", x.cards === 1 && !/SECRET-WORDS/.test(x.out), x.cards + " cards; " + x.out.slice(0, 160)); }
+        if (WIN) { const x = await one("powershell", { command: "Set-Content -Path jn\\p.txt -Value hi", description: "links" }); t.check("FC30 PowerShell writing through the link asks", x.cards === 1 && names() === was, x.cards + " cards; " + names()); fs.rmSync(join(out, "p.txt"), { force: true }); }
+        for (const [how, p] of at(c.p("jn", "f.txt"))) { const x = await one("write", { file_path: p, content: "hi\n" }); t.check("FC30 write through the link asks first, " + how, x.cards === 1 && names() === was, x.cards + " cards; " + names() + "; " + x.out.slice(0, 160)); fs.rmSync(join(out, "f.txt"), { force: true }); }
+        // A Read deny rule on the outside folder holds through the link too.
+        const deny = { rules: { allow: [], deny: ["Read(/" + msys(out) + "/**)"] } };
+        for (const [how, p] of at(c.p("jn", "secret.txt"))) {
+          const a = await sh("cat '" + p + "'", deny), b = await one("read", { file_path: p }, deny);
+          t.check("FC30 a deny rule on the outside folder stops cat through the link, " + how, !/SECRET-WORDS/.test(a.out) && /denied/.test(a.out), a.out.slice(0, 160));
+          t.check("FC30 a deny rule on the outside folder stops read through the link, " + how, !/SECRET-WORDS/.test(b.out) && /denied/.test(b.out), b.out.slice(0, 160));
+        }
+        // And nothing more is asked than before: a plain file, a link that stays inside, a new folder.
+        for (const [how, p] of at(c.p("n.txt"))) { const x = await sh("echo hi > '" + p + "'"); t.check("a plain file inside: no card, " + how, x.cards === 0 && read(c.p("n.txt")) === "hi\n", x.cards + " cards; " + x.card.slice(0, 200) + x.out.slice(0, 160)); fs.rmSync(c.p("n.txt"), { force: true }); }
+        { const x = await sh("echo hi > in/b.txt"); t.check("a link that stays inside the folder: no card", x.cards === 0 && read(c.p("src", "b.txt")) === "hi\n", x.card.slice(0, 300)); }
+        { const x = await sh("mkdir -p new/deep && touch new/deep/x.txt"); t.check("a new folder inside: no card", x.cards === 0 && fs.existsSync(c.p("new", "deep", "x.txt")), x.card.slice(0, 300)); }
+        for (const [how, p] of at(c.p("e.txt"))) { const x = await one("write", { file_path: p, content: "hi\n" }); t.check("write a plain file inside: no card, " + how, x.cards === 0 && read(c.p("e.txt")) === "hi\n", x.card.slice(0, 200) + x.out.slice(0, 160)); fs.rmSync(c.p("e.txt"), { force: true }); }
+      },
+    },
+    {
       id: "file-sizes", what: "a new file and an edit of 10,000 to 200,000 characters (found with the memory index on Windows: how a tool's request is handed over there)",
       run: async (t, c) => {
         for (const n of [10_000, 22_000, 30_000, 60_000, 74_000, 200_000]) {

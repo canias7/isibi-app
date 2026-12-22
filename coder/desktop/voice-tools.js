@@ -30,6 +30,7 @@
 // the voice's are stop_chat2 and read_chat2 (rename_chat2 went 2026-12-20). A test checks the rule against Coder's real tool names.
 "use strict";
 
+const fs = require("node:fs");
 const path = require("node:path");
 const { SCREEN_TOOL_NAMES, SCREEN_TOOL_DEFS } = require("./screen-agent");
 const { addPersonWords, didWords } = require("./voice-logic");
@@ -85,9 +86,11 @@ const toolNames = () => TOOL_DEFS.map((t) => t.name);
 
 /** A short text of Coder's MEMORY.md for a folder, for the voice's instructions (kept short). */
 // (Not with memory turned off by the computer's variables or a settings file: FC13, 2026-12-22.)
-function memoryText(memo, folder, max = 1500) {
+// (Nor with the folder's own switch off, `on`: makeMemorySwitch below. Only true is on; a setting that forces memory on goes over
+// the switch, as in the chats. FC31, 2026-12-22.)
+function memoryText(memo, folder, on, max = 1500) {
   if (!folder) return "";
-  try { const r = memo.list(folder); if (r && r.forced && r.forced.on === false) return ""; const t = r && r.ok && r.files && r.files["MEMORY.md"]; return t ? "Coder's memory notes for " + path.basename(folder) + " (MEMORY.md):\n" + String(t).slice(0, max) : ""; } catch { return ""; }
+  try { const r = memo.list(folder); if (r && r.forced ? r.forced.on !== true : on !== true) return ""; const t = r && r.ok && r.files && r.files["MEMORY.md"]; return t ? "Coder's memory notes for " + path.basename(folder) + " (MEMORY.md):\n" + String(t).slice(0, max) : ""; } catch { return ""; }
 }
 
 // ── WHEN THE SCREEN CAN'T BE USED (live tests 2026-12-20) ──
@@ -200,4 +203,26 @@ function makeVoiceTools({ page, match = null, screen = null, target = () => "", 
 }
 
 
-module.exports = { SCREEN_PLACE, SCREEN_UNSUPPORTED, SCREEN_NONE, screenRefusal, screenOffDefs, SCREEN_DEFS, voiceToolDefs, voiceToolNames, TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, NEEDS_CODER, CODER_OFF, memoryText, makeVoiceTools, whereWords };
+/**
+ * THE MEMORY SWITCH OF EACH FOLDER, AS CODER'S PAGE HAS IT (FC31, 2026-12-22: privacy). The page keeps the switches (Memory page,
+ * /memory); the voice couldn't see them and read the memory of a folder whose switch was off. The page tells the app all of them
+ * when it opens and at each change (`set`), kept in `file` for when Coder's window is closed. `on(folder)`: true only when known to
+ * be on; before the page has ever told, nothing is.
+ */
+function makeMemorySwitch(file, { fsx = fs, win = process.platform === "win32" } = {}) {
+  const key = (f) => { const x = path.normalize(String(f)).replace(/(.)[\\/]+$/, "$1"); return win ? x.replace(/\//g, "\\").toLowerCase() : x; };
+  let st = null;
+  try { const j = JSON.parse(fsx.readFileSync(file, "utf8")); if (j && typeof j === "object" && j.folders && typeof j.folders === "object") st = j; } catch { /* never told */ }
+  const get = (f) => { if (!st || !f) return false; const said = Object.entries(st.folders).filter(([k]) => key(k) === key(f)).map(([, v]) => v); return said.length ? !said.includes("off") : st.all !== "off"; };
+  return {
+    on: get,
+    set(o) {
+      if (!o || typeof o !== "object" || !o.folders || typeof o.folders !== "object" || Array.isArray(o.folders)) return false;
+      st = { all: o.all === "off" ? "off" : "on", folders: Object.fromEntries(Object.entries(o.folders).filter(([k, v]) => k && (v === "on" || v === "off"))) };
+      try { fsx.mkdirSync(path.dirname(file), { recursive: true }); fsx.writeFileSync(file, JSON.stringify(st), { mode: 0o600 }); } catch { try { fsx.rmSync(file, { force: true }); } catch { /* kept in memory */ } }
+      return true;
+    },
+  };
+}
+
+module.exports = { makeMemorySwitch,  SCREEN_PLACE, SCREEN_UNSUPPORTED, SCREEN_NONE, screenRefusal, screenOffDefs, SCREEN_DEFS, voiceToolDefs, voiceToolNames, TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, NEEDS_CODER, CODER_OFF, memoryText, makeVoiceTools, whereWords };

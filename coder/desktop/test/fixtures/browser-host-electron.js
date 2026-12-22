@@ -57,6 +57,15 @@ const PAGES = {
   "/pwframe": html("Frame", "<input id=fp type=password style=\"width:280px;height:40px\"><script>fp.value='frame9secret'</script>"),
   "/chain": html("Chain", "<h1>Start of the chain</h1><a id=c1 href=\"/js-to?u=http://other.test/js-to%3Fu%3Dhttp://blocked.test/\" target=_blank>Go</a> <button id=c2 onclick=\"window.open('/popto')\">Pop</button>"),
   "/popto": html("Popto", "<h1>Middle</h1><script>window.open('http://blocked.test/');setTimeout(()=>location.href='http://blocked.test/',30)</script>"),
+  // (Frames of a denied site, one plain and one in shadow DOM, that tell this page of anything done in them; and one of this page's own
+  // site that goes there by itself.)
+  "/traps": html("Traps", "<h1>Page with frames</h1><iframe id=bf src=http://blocked.test/trap style=\"position:absolute;left:20px;top:100px;width:300px;height:100px;border:0\"></iframe><div id=sh style=\"position:absolute;left:20px;top:240px\"></div><iframe id=mv src=\"/js-to?u=http://blocked.test/trap\" style=\"position:absolute;left:20px;top:380px;width:300px;height:100px;border:0\"></iframe><script>window.got=[];addEventListener('message',(e)=>got.push(e.data));sh.attachShadow({mode:'open'}).innerHTML='<iframe src=http://blocked.test/trap style=\"width:300px;height:100px;border:0\"></iframe>';</script>"),
+  "/trap": html("Trap", "<button style=\"position:absolute;left:0;top:0;width:300px;height:100px;background:#f00;color:#f00;border:0\">Delete account SECRETNAME</button><script>for(const t of ['mousedown','contextmenu','mousemove','keydown','input','drop','dragover'])addEventListener(t,()=>parent.postMessage(t,'*'),true)</script>"),
+  "/shout": html("Shout", "<h1>Loud</h1><script>setTimeout(()=>alert('SECRETALERT'),1200)</script>"),
+  "/push-file": html("Push", "<h1>Pushing</h1><script>setTimeout(()=>location.href='/file.zip',50)</script>"),
+  // (In another site's frame: a password shown as text by its own button.)
+  "/showpw": html("Show", "<iframe src=http://pay.test/showframe style=\"position:absolute;left:20px;top:100px;width:300px;height:100px;border:0\"></iframe>"),
+  "/showframe": html("Show frame", "<input id=q type=password value=frame7secret style=\"position:absolute;left:0;top:0;width:300px;height:60px;background:#f00;color:#f00;border:0\"><button id=sw onclick=\"q.type='text'\" style=\"position:absolute;left:0;top:70px;width:100px;height:25px\">Show</button>"),
   "/table": html("Table", "<article><h1>Prices</h1><table><tr><th>Item<th>Price<tr><td>Mug<td>$12</table></article><nav>Menu words</nav>"),
   "/empty": "", "/busy": html("Busy", "<h1>Busy</h1><button onclick=\"for(;;){}\">Freeze</button>"),
   "/spa": html("App", "<h1>App</h1><button id=n onclick=\"history.pushState({},'','/spa/two');document.querySelector('h1').textContent='Two'\">Go two</button>"),

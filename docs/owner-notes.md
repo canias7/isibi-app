@@ -9,6 +9,39 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the built-in browser is safer (passwords, key files, sites you block)
+
+- **Key files stay on your computer.** On Windows, `.env` files and SSH keys could be uploaded to a page. They are refused now, however the
+  name is written, and also through a link or shortcut in the project that leads somewhere else. Files for pages Coder makes follow the
+  same rule.
+- **A site you block shows Coder nothing,** also when a link, a pop-up or another page leads there. In a page you do allow, Coder can't
+  click or type in a frame from a blocked site, and that frame is covered in its screenshots.
+- **Your rules count for every step.** Several browser steps sent at once used to skip your Never, deny and ask settings and your hooks.
+- **Passwords:** Coder never types in a password box and can't read one with a script. What is in it is taken out of all it reads, and
+  password and card fields are covered in pictures wherever they are on the page.
+- **Uploads ask first** in Manual: the card names the files and the site. In Plan mode nothing is uploaded. Pages on your own computer
+  don't ask, and Auto doesn't either.
+- **Banks and other money sites** always ask, also when Coder puts them in a plan in Auto.
+- **Fewer cards for a recording:** one, not three. Wrong inputs are refused in words. Sign-in codes in web addresses are hidden from Coder.
+- Checked with a free scripted test on a real Mac and a real Windows machine; not tried yet with real Grok or in the installed app. Part
+  is in the app itself, so all of it reaches you with the next app update. Picture: `docs/screens/browser-1222-upload-card.png`.
+  Details: `docs/tool-by-tool.md`, section 20.
+
+## 2026-12-22: all the tool fixes checked together before a release
+
+- **Why:** nine groups of tools (files, web, questions, plans, scheduling, tasks, other chats, pages, helpers) were tested and fixed
+  side by side. This checked the merged result: every automated test, the changes read against each other, and the free test runs
+  on a real Mac and a real Windows machine (all checks pass on both; no paid call).
+- **Found and fixed, only visible once everything was together:**
+  - A chat's timed prompts, kept since yesterday when the app closes, ran **twice** after reopening it (more with split view open):
+    several copies of the page each took them back. Now one does, and split view's second chat shares its timers.
+  - A private chat's timed prompts were saved on the computer. They no longer are.
+  - "Delete all data on this computer" left the saved timed prompts behind. It deletes them now.
+  - A helper (a copy of the chat) whose work folder couldn't be made stayed on the list as running.
+- **Decided:** 20 helpers at once stays the limit, and the Explore and Plan helpers keep their commands.
+- **Tests:** several failed only now and then on a busy machine; the cause was fixed in each. The test runner itself could lose its
+  last lines, and one test repaired the file it was checking, which hid a real failure. Both are fixed.
+
 ## 2026-12-22: stopping programs, long files and code lookups fixed, mostly on Windows
 
 - **Stop really stops (Windows and Mac):** when Coder stopped a background program on Windows it said "stopped" while the program kept

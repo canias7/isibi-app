@@ -13208,9 +13208,17 @@
   // (gf_localautomem_default: 'off' after All was turned off, else on), so a folder seen for the first time starts that way.
   const AUTOMEM_DEFAULT_KEY = 'gf_localautomem_default';
   const localAutoMemOff = (folder) => { const v = devGet(autoMemKey(folder)); return v === 'off' || (v !== 'on' && devGet(AUTOMEM_DEFAULT_KEY) === 'off'); };
-  const setLocalAutoMem = (folder, on) => devSet(autoMemKey(folder), on ? 'on' : 'off');
+  const setLocalAutoMem = (folder, on) => { devSet(autoMemKey(folder), on ? 'on' : 'off'); tellMemSwitches(); };
+  // (THE VOICE GOES BY THE SAME SWITCHES, 2026-12-22: the desktop app is told all of them when the page opens and at each change,
+  // so a folder's memory is not read to the voice while its switch is off: desktop/voice-tools.js makeMemorySwitch. FC31.)
+  function tellMemSwitches() {
+    if (!DESKTOP_VOICE || GLOOPY) return;
+    const folders = {}, pre = 'gf_localautomem:';
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(pre) && k.length > pre.length) folders[k.slice(pre.length)] = localStorage.getItem(k); } } catch (e) { return; }
+    try { Promise.resolve(DESKTOP_VOICE.event({ kind: 'memory', all: devGet(AUTOMEM_DEFAULT_KEY) === 'off' ? 'off' : 'on', folders })).catch(() => {}); } catch (e) { /* an older app */ }
+  }
   // (All folders at once: each listed folder, and the choice new folders follow.)
-  const setAllAutoMem = (folders, on) => { for (const f of folders) setLocalAutoMem(f, on); devSet(AUTOMEM_DEFAULT_KEY, on ? '' : 'off'); };
+  const setAllAutoMem = (folders, on) => { for (const f of folders) devSet(autoMemKey(f), on ? 'on' : 'off'); devSet(AUTOMEM_DEFAULT_KEY, on ? '' : 'off'); tellMemSwitches(); };
   // /plan (bare, in Plan) and /plan open IN A LOCAL CHAT (2026-12-08): the chat's plan file, read or opened on this computer.
   async function localPlanCmd(open) {
     const p = S.project;
@@ -15202,6 +15210,7 @@
     if (DESKTOP_VOICE.onLook) DESKTOP_VOICE.onLook(lookApply);
   }
   if (DESKTOP_VOICE && !GLOOPY) {
+    tellMemSwitches();
     DESKTOP_VOICE.onCmd((c) => { Promise.resolve().then(() => vmDo(c)).then((v) => DESKTOP_VOICE.reply(c.id, v), (er) => DESKTOP_VOICE.reply(c.id, { error: String((er && er.message) || er).slice(0, 200) })).catch(() => {}); });
     setInterval(vmWatch, 2000);
   }

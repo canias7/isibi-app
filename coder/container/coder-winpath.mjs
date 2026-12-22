@@ -37,6 +37,12 @@ export function winPathKind(p) {
 }
 /** A device-prefixed drive path as the plain drive path (`\\?\C:\x` -> `C:\x`); any other text as it is. */
 export const plainWinPath = (p) => { if (typeof p !== "string") return p; const k = winPathKind(p); return k.kind === "drive" ? k.path : p; };
+/**
+ * A FILE TOOL'S PATH IN GIT BASH'S SPELLING ON WINDOWS (FC30, 2026-12-22; Claude Code opens `/c/Users/x` as `C:\Users\x`): `/d/a/x`,
+ * as pwd and ls print it in Git Bash, is `D:\a\x`; it was read as a folder called d on the current drive ("no such file", and a
+ * new file made there). Any other path, and every path elsewhere, as it is.
+ */
+export const gitBashPath = (p, win = process.platform === "win32") => { const m = win && typeof p === "string" ? /^\/(?:cygdrive\/)?([A-Za-z])(?:\/(.*))?$/s.exec(p) : null; return m ? m[1].toUpperCase() + ":\\" + String(m[2] || "").replace(/\//g, "\\") : p; };
 /** Whether a path names a network place (UNC, WebDAV, or one behind a device prefix) or a device that is no plain path. */
 export const winNetworkOrDevice = (p) => { const k = winPathKind(p).kind; return k === "network" || k === "device"; };
 /** A device-prefixed drive path in Git Bash's spelling (`\\?\C:\Users\x` -> `/c/Users/x`), for the shell's checks; "" if not one. */
