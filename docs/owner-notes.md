@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the plugin and skill tools tested at every setting and limit (nothing changed yet)
+
+- **What was tested:** loading skills, the lists and searches of skills and plugins, the cards that suggest plugins, skills and
+  connectors, and the search that loads tools when they are needed. About 390 checks on this machine, a real Mac and a real
+  Windows machine, the cards on the page in a real browser, and three runs with real Grok ($2.83 in all).
+- **Works:** skills from the project, your home folder, plugins and your account; the same name in two places; words given to a
+  skill; user-only skills; skills that run commands or start a helper; long skills up to 250 KB; long lists of skills; broken
+  skill files; the Permissions page's choices; typed rules, since the fix made the same day; helpers. Asked in ordinary words, Grok picks the right skill or card by itself.
+- **To fix, the main ones** (28 findings and 2 Windows-only ones, with causes, in `docs/tool-by-tool.md`, section 16):
+  - On Windows, Coder is told a skill has no folder, so it can't see the files beside it; and skills in a subfolder never load.
+  - With more than 100 skills, adding or changing one makes Coder lose the ones after the first 100 until your next message.
+  - The Suggested plugins card says "no skills or connectors" under every plugin.
+  - Saving a suggested skill over one of yours with the same name replaces it without a warning.
+  - Four skill settings in your home settings file are ignored; they count only in a project's file.
+  - Skills at the top of a repository are missing when the chat is opened in a subfolder.
+- **Your calls:** (1) in Manual, the plugin and new-skill suggestions ask permission first and then show their card, so you
+  answer twice: show the card at once? (2) the Suggested connectors card also appears when a tool search finds nothing, even
+  about something else: only for connectors? (3) keep the 256 KB limit on a skill file?
+
 ## 2026-12-22: Feedback and onboarding tools tested to their limits (nothing changed yet)
 
 - **What was tested:** the feedback drafts Coder makes, sharing an onboarding guide, and the "what kind of work do you do?"
