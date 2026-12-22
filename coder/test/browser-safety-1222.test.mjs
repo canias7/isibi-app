@@ -279,7 +279,8 @@ test("SF14 wrong inputs are refused in words, never cut or ignored; a number wri
   assert.deepEqual(CH.checkBrowserInput("computer", { action: "key", key: "Enter" }).args, { action: "key", text: "Enter" });
   assert.deepEqual(CH.checkBrowserInput("javascript_tool", { code: "1" }).args, { text: "1" });
   assert.deepEqual(CH.checkBrowserInput("get_page_text", { tabId: 7 }).args, { tabId: 7 }, "a tab's own range is the browser's to say");
-  for (const t of CH.CHROME_TOOLS) assert.ok(CH.checkBrowserInput(t.function.name, {}).args, t.function.name + ": what is missing is said by the tool");
+  // (Not find: with nothing to find it searched for "undefined", so that is said here. TI3, 2026-12-22.)
+  for (const t of CH.CHROME_TOOLS.filter((x) => x.function.name !== "find")) assert.ok(CH.checkBrowserInput(t.function.name, {}).args, t.function.name + ": what is missing is said by the tool");
 });
 
 test("SF15 sign-in values in addresses and the console are hidden; the rest of the address stays; words are looked for in what is shown", async () => {

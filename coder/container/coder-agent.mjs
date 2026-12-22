@@ -41,7 +41,7 @@ import { headTail } from "./coder-mcperr.mjs";
 import { secScanTool, scanBudget, scanMap, mapNote, SCAN_CAPS } from "./coder-secscan.mjs";
 import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
-import { inputCheckFor } from "./coder-inputs.mjs";
+import { inputCheckFor, strictCheck, STRICT_TOOLS, STRICT_ROWS } from "./coder-inputs.mjs";
 import { pullRefOf, prShown, GH_WHAT, ghWords, ghPost, ghCommands, cutNote } from "./coder-prref.mjs";
 import { PRIVATE_NOT_KEPT } from "./coder-private.mjs";
 import { worktreeCommandCheck, protectedCheckouts, sessionIsolationCheck, reenterCheckScript, notReenteredText, shq as wtShq } from "./coder-worktree.mjs";
@@ -2969,6 +2969,11 @@ export function readCalls(msg) {
       const v = args.timeout_ms;
       if (typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v))) { args = { ...args, timeout: v }; delete args.timeout_ms; }
     }
+    // (And its `command_description` as its `description`, so the check of its parameters doesn't refuse it: TI1, 2026-12-22.)
+    if ((name === "bash" || name === "powershell") && args && typeof args === "object" && !Array.isArray(args) && typeof args.command_description === "string") {
+      const { command_description: d, ...rest } = args;
+      args = typeof rest.description === "string" && rest.description.trim() ? rest : { ...rest, description: d };
+    }
     return { id: typeof c.id === "string" && c.id ? c.id : "call_" + i, name, args };
   });
 }
@@ -3133,6 +3138,12 @@ async function exitFromLog(deps, log) {
  * chats send it (searchModeTools), and the tools only tool search or a setting brings in.
  */
 export const STOCK_TOOLS = new Map([...CODER_TOOLS, WEB_SEARCH_MODE_TOOL, TOOL_SEARCH_TOOL, TODO_WRITE_TOOL, EXIT_PLAN_TOOL].map((t) => [t.function.name, t]));
+/** A command's `allowed_domains`, in its definition only where Coder's gate can open hosts: known here everywhere, as its own check says why not (HOSTS_FIXED and the rest). */
+const withHosts = (p) => ({ ...p, properties: { ...p.properties, allowed_domains: {} } });
+/** Each of STRICT_TOOLS' input check, from the tool's own definition (TI1, 2026-12-22; coder-inputs.mjs strictCheck). PowerShell takes what bash does. */
+const strictChecks = new Map([...STRICT_TOOLS].flatMap((n) => { const t = n === "repl" ? REPL_TOOL : STOCK_TOOLS.get(n === "powershell" ? "bash" : n); return t ? [[n, strictCheck(ccTool(n, n === "monitor"), ["bash", "powershell", "monitor"].includes(n) ? withHosts(t.function.parameters) : t.function.parameters)]] : []; }));
+/** The check a call's input meets before its hooks, its card and its run: the tool's own, else its definition's. `has`: whether the chat has the tool (one it doesn't is "No such tool", not a wrong input); Gloopy's tools check their own. */
+const callCheckFor = (name, has) => inputCheckFor(name) || (has(name) ? strictChecks.get(name) || null : null);
 /**
  * THE VERSION OF CODER'S TOOL CODE (Claude Code's tool schema cache lasts for its session, and an update starts a new one): a
  * hash of the stock definitions and of the code that makes the others from them (the settings' changes to bash, the
@@ -5472,6 +5483,8 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // (/security-scan: the read-only chat's filter, narrowed to read, grep and glob. coder-secscan.mjs.)
   if (secScan) chatTools.splice(0, chatTools.length, ...readOnlyTools(chatTools, SEARCH_TOOLS.map((t) => (isLocal ? localTool(t) : t))).filter((t) => secScanTool(t.function.name)));
   const chatHas = (name) => chatTools.some((t) => t && t.function && t.function.name === name);
+  /** Whether a call's input is checked against the tool's definition: a tool this chat, or this helper, has (callCheckFor). Gloopy's tools check their own. */
+  const strictHas = (name) => who !== "Gloopy" && (offered ? offered.has(name) : chatHas(name));
   // (web_search with Claude Code's `mode`, and its note as its own part of the system prompt while the tool is offered,
   // coder-websearch.mjs: Coder's own chats and jobs, not Gloopy's. The owner, 2026-11-14, chose to add it.)
   if (!offered) {
@@ -6042,7 +6055,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // WHAT THE SECURITY REVIEW AFTER THE LAST TURN FOUND (Settings, "Security review after each turn", 2026-12-19;
   // coder-secreview.mjs): the owner saw it as a note under that answer, asked "Want me to fix it?"; Coder is told it once,
   // with this message, so it knows what the owner is answering. Never for a helper or a /compact.
-  if (typeof secNote === "string" && secNote.trim() && !(subagent && typeof subagent === "object") && !(compact && typeof compact === "object")) convo.push({ role: "user", appNote: true, content: secNote.slice(0, 8000) });
+  if (typeof secNote === "string" && secNote.trim() && !(subagent && typeof subagent === "object") && !(compact && typeof compact === "object")) convo.push({ role: "user", appNote: true, content: secNote.slice(0, 26_000) });
   // ANOTHER CHAT STOPPED THIS CHAT'S LAST TURN (stop_chat, 2026-12-14): Coder is told so, once, and that it was not the owner's
   // doing, as Claude Code tells a session that "Claude in another session" stopped it. The owner's own Stop adds nothing.
   if (!(subagent && typeof subagent === "object") && !(compact && typeof compact === "object") && deps.chats && typeof deps.chats.stopNote === "function") {
@@ -7279,6 +7292,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     if (rounds >= maxRounds) { emit({ type: "error", text: who + " reached its limit of " + maxRounds + " steps." }); return end("rounds"); }
     if (now() - started > maxMs) { emit({ type: "error", text: who + " ran out of time." }); return end("time"); }
     rounds++;
+    if (scanGate) scanGate.at(rounds);
     // A REMINDER TO CHECK ON RUNNING HELPERS (coder-agents.mjs helperCheckin, 2026-12-07): the chat's own loop only, when one is
     // due and helpers still run (this turn's in the background, and those earlier turns left running: deps.helperCheckin).
     if (!isSubHere() && deps.helperCheckin && typeof deps.helperCheckin === "object") {
@@ -8065,7 +8079,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     const isSafe = (x) => safeCall(x, {
       readOnly: (cmd) => !commandProblem(cmd) && wholeReadOnly(cmd),
       connector: (name) => (mcpByName.has(name) ? mcpByName.get(name).readOnly === true : undefined),
-      inputOk: (name, args) => { if (SEARCH_NAMES.has(name) && !chatHas(name)) return false; const f = inputCheckFor(name); if (!f) return true; try { const v = f({ ...args }, { github: !!github, local: isLocal, who, webFetchOff: webFetch.off }); return !(v && typeof v.error === "string"); } catch { return false; } },
+      inputOk: (name, args) => { if (SEARCH_NAMES.has(name) && !chatHas(name)) return false; const f = callCheckFor(name, strictHas); if (!f) return true; try { const v = f({ ...args }, { github: !!github, local: isLocal, who, webFetchOff: webFetch.off }); return !(v && typeof v.error === "string"); } catch { return false; } },
     });
     /** Whether a PreToolUse hook of the owner's runs for this call, with this input (then the call runs in its turn). */
     function preHooked(x, args) { return hookList.length > 0 && hooksFor(hookList, "PreToolUse", ccTool(x.name), { tool: ccTool(x.name), input: hookToolInput(x.name, args, pathAt()), ctx: { cwd: hookCtx().cwd, root: deps.root || "/", home: deps.home || "" } }).length > 0; }
@@ -8094,7 +8108,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       if (scanGate && scanGate.peek(x.name, x.args)) return;
       const mode0 = modeNow();
       let args = { ...x.args };
-      const f = EARLY_CHECKS.has(x.name) ? inputCheckFor(x.name) : null;
+      const f = EARLY_CHECKS.has(x.name) || STRICT_TOOLS.has(x.name) ? callCheckFor(x.name, strictHas) : null;
       if (f) {
         let v;
         try { v = await f({ ...x.args }, { github: !!github, who, webFetchOff: webFetch.off, lspFile, searchModes: !offered }); } catch { return; }
@@ -8359,7 +8373,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       if (!offered && denyInstead === true && PROMPT_TOOLS.includes(c.name)) { reply("error: No such tool available: " + c.name); continue; }
       // (enter_plan_mode is no tool of a job from GitHub, as Claude Code's EnterPlanMode is none of a non-interactive run's.)
       if (!offered && github && c.name === "enter_plan_mode") { reply("error: No such tool available: enter_plan_mode"); continue; }
-      const inputCheck = !c.rerun && c.args && typeof c.args === "object" ? inputCheckFor(c.name) : null;
+      const inputCheck = !c.rerun && c.args && typeof c.args === "object" ? callCheckFor(c.name, strictHas) : null;
       // (tool_search's input as Grok sent it, for a rule on one of its inputs: "compared against the literal input Claude
       // sends, before any normalization". 2026-11-14.)
       if (c.name === TOOL_SEARCH && !c.rerun) c.literal = c.args;
@@ -8375,7 +8389,9 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
           // (A refusal marked quiet shows no step: ask_user's, as Claude Code shows no line for that tool's call. A tool with no
           // step of its own shows its name once, with nothing after it.)
           if (!v.quiet) {
-            emit({ type: "bash", id: c.id, tool: c.name, verb: what ? what.verb : c.name, command: what ? scrub(String(what.label(c.args))).slice(0, 300) : "" });
+            if (c.name === "bash" || c.name === "powershell" || c.name === "monitor") emit({ type: "bash", id: c.id, command: scrub(typeof c.args.command === "string" ? c.args.command : "").slice(0, 2000), ...(c.name === "powershell" ? { shell: "powershell" } : {}), ...(c.name === "monitor" ? { monitor: true } : {}) });
+            else if (STRICT_ROWS[c.name]) emit({ type: "bash", id: c.id, tool: STRICT_ROWS[c.name][0], verb: STRICT_ROWS[c.name][1], command: "" });
+            else emit({ type: "bash", id: c.id, tool: c.name, verb: what ? what.verb : c.name, command: what ? scrub(String(what.label(c.args))).slice(0, 300) : "" });
             emit({ type: "result", id: c.id, code: -1, ran: false, output: scrub(v.error).slice(0, 2000) });
           }
           reply(v.error + tsHint(c.name, v.error));

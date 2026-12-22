@@ -1692,7 +1692,7 @@
         // (The task's model and effort for this run only; the person's own pick under the box is not touched.)
         const model = run.model && MODELS.some((m) => m.id === run.model) ? run.model : '';
         const effort = lscEffortOf(run);
-        const ok = await ltBgTurn(chat, { text: run.prompt, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}), ...(lscOnAskOf(run) === 'skip' ? { skipAsks: true } : {}) });
+        const ok = await ltBgTurn(chat, { text: run.prompt, command: true, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}), ...(lscOnAskOf(run) === 'skip' ? { skipAsks: true } : {}) });
         if (!ok) throw new Error('The run could not be started on this computer.');
         drawSide();
         watchScheduled(run, chat);
@@ -6758,7 +6758,7 @@
     // (QUEUED, as the reference app's: grey, labelled "Queued", with ✕ to take it back into the box. The owner's option 3, 2026-12-02.)
     return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('') +
       // (A LOCAL CHAT'S "!" COMMANDS THAT WAIT FOR THE TURN'S END, 2026-12-05: the same grey line; ✕ takes one back.)
-      (GLOOPY ? [] : localBangsWaiting()).map((q) => '<div class="cd-user cd-queued" data-local-bang><div class="cd-queued-label">' + (S.running ? 'Runs when Coder is done' : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this command back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble cd-bubble-shell">' + esc(q.text) + '</div></div>').join('');
+      (GLOOPY ? [] : localBangsWaiting()).map((q) => '<div class="cd-user cd-queued" data-local-bang><div class="cd-queued-label">' + (S.running ? 'Runs when Coder is done' : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this command back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.slash ? '' : ' cd-bubble-shell') + '">' + esc(q.text) + '</div></div>').join('');
   }
   // EVERYTHING QUEUED GOES TO CODER NOW (Ctrl+Enter): its running command moves to the background, or the job stops and what
   // waits goes out next (the Worker's /queue {now}).
@@ -13211,7 +13211,13 @@
     // (The reference's words for a built-in command this kind of chat doesn't have: "/theme isn't available in this environment."
     // No model turn. 2026-12-09.)
     if (LOCAL_CLOUD_CMDS.test(t)) { boxEmpty(); note(t.split(/\s/)[0] + ' isn’t available in this environment.'); return; }
-    if (LOCAL_TURN_CMDS.test(t)) return localSend(/^\/(code-review|review)(?:\s|$)/i.test(t) ? withMaxFindings(t) : t, { slash: true });
+    if (LOCAL_TURN_CMDS.test(t)) {
+      const cmd = /^\/(code-review|review)(?:\s|$)/i.test(t) ? withMaxFindings(t) : t;
+      // (TYPED WHILE CODER WORKS, 2026-12-22: Enter did nothing at all. It waits like a "!" command does, with its line in the
+      // chat and the ✕ to take it back, and runs by itself, as the command it is, when the turn ends.)
+      if (S.running) { boxEmpty(); S.localQ = [...(S.localQ || []), localCmdQ(S.project.id, cmd)]; return draw(true); }
+      return localSend(cmd, { slash: true });
+    }
     // (A name the page doesn't know yet: its runner is asked first, and a skill it knows now goes to it as typed. 2026-12-06.)
     if (unknownSlash(t)) {
       const id = S.project && S.project.id;
@@ -13312,8 +13318,10 @@
     // (Opened meanwhile: it goes out there.)
     if (ltOn(id) && !S.running && !LT.has(id) && !LT_SENDING.has(id)) { const left = localQueueLeft(id); if (left) localSend(left, { auto: true, typed: true }); }
   }
+  /** A command that starts a turn (/security-scan, /review, …) waiting for the turn to end: it goes out alone, as a command. */
+  const localCmdQ = (id, text) => ({ id, qid: '', lid: 'lc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, solo: true, slash: true });
   // (A queued "!" command still waiting: its grey line at the end of the chat, with ✕ to drop it.)
-  const localBangsWaiting = () => (S.project && S.project.where === 'local' ? (S.localQ || []).filter((q) => q.id === S.project.id && q.shell) : []);
+  const localBangsWaiting = () => (S.project && S.project.where === 'local' ? (S.localQ || []).filter((q) => q.id === S.project.id && (q.shell || q.slash)) : []);
   // /memory IN A LOCAL CHAT, VIEW ONLY (owner, 2026-12-05: memory is view only everywhere on the page, as the Memory page
   // is): a small box with the folder's auto memory switch (on or off, kept for the folder on this computer and sent with
   // each turn) and the way to the Memory page. Nothing here opens a file to edit or writes one; a memory is added, changed
@@ -13882,6 +13890,8 @@
     // (/btw's fork going out from the queue: its bubble shows only the question, btwShownOf.)
     if (!(opts && typeof opts.shown === 'string' && opts.shown) && btwShownOf(text)) opts = { ...(opts || {}), shown: btwShownOf(text) };
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    // (A command that waited for the turn before it: sent as the command, not as its words. localCmdQ.)
+    if (opts && opts.auto && opts.typed && !opts.shown && LOCAL_TURN_CMDS.test(String(text || ''))) opts = { ...opts, slash: true };
     // ITS PICTURES AND FILES GO WITH IT (2026-12-04; a local message carried text only, so a pasted picture stayed in the box
     // and was never sent): the pictures as Coder sees them, the files for its runner to save on this computer. Not with a
     // slash command's turn, a summary, or a message sent for you (a queued one, a scheduled one).
@@ -13901,7 +13911,7 @@
     if (!text && (pics.length || att.length)) text = att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : '(see the picture' + (pics.length > 1 ? 's' : '') + ')';
     // (A MESSAGE THAT WAITED, FOUND THE CHAT BUSY AGAIN, audit 2026-12-12: it was taken out of the queue and then dropped. It
     // goes back to wait for the turn that runs now.)
-    if (text && S.running && opts && opts.auto && opts.typed && p) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text }]; return; }
+    if (text && S.running && opts && opts.auto && opts.typed && p) { S.localQ = [...(S.localQ || []), opts.slash ? localCmdQ(p.id, text) : { id: p.id, qid: '', text }]; return; }
     if (!text || S.running) return;
     // (A turn whose answer showed but whose record is still ending, ltPoll's `answered`, 2026-12-12: this message waits for
     // that end, so it goes with the conversation as that turn left it and the turn's end never touches this one.)
@@ -13985,7 +13995,7 @@
       await mcpApproveOnce(p).catch(() => null);
       if (me.stop) return localSendStopped(me);
       // (The level the review runs at, for its findings card: the one typed after /code-review, else the chat's effort.)
-      const body = ltBody(p, st, { ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.voice === true ? { voice: true } : {}), ...noticesFor(st, turn || bang || cmp !== null ? '/' : text) });
+      const body = ltBody(p, st, { ...secFoundIn(S.project && S.project.id === p.id ? S.events : []), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.voice === true ? { voice: true } : {}), ...noticesFor(st, turn || bang || cmp !== null ? '/' : text) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body, p.id);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
@@ -14543,7 +14553,11 @@
     if (!st || !Array.isArray(st.events) || !(Number(st.started) > 0)) return (r && r.body && (r.body.notRunning === true || (r.status === 200 && r.body.running !== true && !r.body.result))) ? 'none' : undefined;
     if (!ltOn(id) || S.running) return;
     if (LT.has(id)) return show(LT.get(id));
-    if (st.running !== true && !(st.result && Number(S.project.localTurnAt) !== Number(st.started))) return st.running !== true ? 'none' : undefined;
+    if (st.running !== true && !(st.result && Number(S.project.localTurnAt) !== Number(st.started))) {
+      // (A security review that outlasted the page: its note, there already or still to come. ltSecWatch.)
+      if (st.running !== true && !LT_SECWATCH.has(id) && (st.secReviewing || st.events.some(isSecNote))) { const k = have(); if (st.secReviewing || st.events.some((e) => isSecNote(e) && !k.has(evKey(e)))) ltSecWatch(id, 0, k); }
+      return st.running !== true ? 'none' : undefined;
+    }
     // (A FINISHED TURN WHOSE END THIS PAGE IS STILL SAVING is not taken up a second time: that save holds its steps and its
     // conversation, and is tried until it goes through. Before, the chat opened again in that time saved the turn's end twice.)
     if (st.running !== true && lsPending(id)) return;
@@ -14587,12 +14601,17 @@
       // (A scheduled task with its Worktree switch on: the run's chat starts in its own worktree. 2026-12-15.)
       await DESKTOP_LOCAL.start({ chat: id, folder: p.folder, ...a, archived: !!p.archived, ...(o.worktree === true ? { worktree: true } : {}) });
       // (No setup, no turn: localSetup. The caller keeps what it wanted to send. 2026-12-13.)
-      const setup = await localSetup(id, '');
+      // (A command that starts a turn, one that waited or a scheduled task's prompt, is made into its turn as when it is typed in
+      // the open chat; its words alone went to Coder before, and /security-scan then ran with every tool. 2026-12-22.)
+      const slash = !o.wake && (o.typed === true || o.command === true) && LOCAL_TURN_CMDS.test(String(o.text || ''));
+      const setup = await localSetup(id, slash ? '?slash=' + encodeURIComponent(o.text) : '');
       if (!setup || setup.status !== 200 || !setup.data) return false;
       const st = setup.data;
+      const turn = slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
+      if (slash && !turn) return false;
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
       const bang = !o.wake && o.typed === true ? localBang(o.text) || '' : '';
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), text: bang ? '' : turn ? turn.text : o.text, ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(bang ? { shell: bang } : {}), ...(turn ? { shown: turn.label } : o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) return false;
@@ -14637,23 +14656,40 @@
   // waiting for it. Its note (a plain warning line under the answer; a clean review shows nothing) is looked for here, shown
   // when this chat is on screen, and added to the saved chat (`after`), on screen or not. A new turn started meanwhile shows
   // it in its own steps instead (the runner puts it there).
-  const LT_SECREVIEW_MS = 180_000;
-  async function ltSecWatch(id, since) {
-    const until = Date.now() + LT_SECREVIEW_MS;
-    if (LT_ENDING.has(id)) await LT_ENDING.get(id).catch(() => {});
-    while (Date.now() < until && !LT.has(id)) {
-      const r = await ltCall(id, 'GET', '/state?project=' + encodeURIComponent(id) + '&since=' + since + '&wait=4000').catch(() => null);
-      const st = r && r.status === 200 ? r.body : null;
-      if (!st || !Array.isArray(st.events) || st.running || LT.has(id)) return;
-      const e = st.events.find((x) => x && x.type === 'note' && Array.isArray(x.secReview) && typeof x.text === 'string');
-      if (e) {
-        if (ltOn(id) && !LT.has(id)) { S.events = S.events.concat([e]); draw(); }
-        localSave(id, { events: [e], after: true }).catch(() => {});
-        return;
+  // (2026-12-22: looked for as long as the runner says a review of this chat is still running, whichever turn it was for, and
+  // every note shown, not only the first; and after the page was loaded again or the chat opened again, `have`, the steps
+  // already there. One look at a time for each chat: a later one takes over.)
+  const LT_SECREVIEW_MS = 180_000, LT_SECWATCH = new Map();
+  const isSecNote = (x) => !!x && x.type === 'note' && Array.isArray(x.secReview) && typeof x.text === 'string';
+  async function ltSecWatch(id, since, have) {
+    const until = Date.now() + LT_SECREVIEW_MS, me = {};
+    LT_SECWATCH.set(id, me);
+    try {
+      if (LT_ENDING.has(id)) await LT_ENDING.get(id).catch(() => {});
+      while (Date.now() < until && LT_SECWATCH.get(id) === me && !LT.has(id)) {
+        const r = await ltCall(id, 'GET', '/state?project=' + encodeURIComponent(id) + '&since=' + since + '&wait=4000').catch(() => null);
+        const st = r && r.status === 200 ? r.body : null;
+        if (!st || !Array.isArray(st.events) || st.running || LT_SECWATCH.get(id) !== me) return;
+        const got = st.events.filter((x) => isSecNote(x) && !(have && have.has(evKey(x))));
+        if (got.length) {
+          if (ltOn(id)) { const k = new Set(S.events.map(evKey).filter(Boolean)); S.events = S.events.concat(got.filter((e) => !k.has(evKey(e)))); draw(); }
+          localSave(id, { events: got, after: true }).catch(() => {});
+        }
+        if (!st.secReviewing) return;
+        since = Math.max(since, Number(st.next) || since);
       }
-      if (!st.secReviewing) return;
-      since = Math.max(since, Number(st.next) || since);
+    } finally { if (LT_SECWATCH.get(id) === me) LT_SECWATCH.delete(id); }
+  }
+  /** What a review's note under the chat's last answer found, for the runner, which forgets it when the app is closed: the
+   *  person may be answering "Want me to fix it?" now. Only notes since the last message sent (one not sent yet aside). */
+  function secFoundIn(evs) {
+    const found = [];
+    for (let i = (evs || []).length - 1; i >= 0; i--) {
+      const e = evs[i];
+      if (e && ((e.type === 'user' && !e.pending) || e.cleared)) break;
+      if (isSecNote(e)) found.unshift(...e.secReview);
     }
+    return found.length ? { secFound: found.slice(0, 20) } : {};
   }
   /** Why a local turn broke off before its work was done, in a notification's words; '' when it finished (or was stopped). */
   function ltBroke(run, result) {
@@ -17862,7 +17898,7 @@
     on('[data-bg-showmenu]', 'click', () => { S.bgMenu = !S.bgMenu; draw(); bgFocus(S.bgMenu ? '.cd-bgw-mi.on' : '[data-bg-showmenu]'); });
     on('[data-bg-show]', 'click', (e) => { bgShowSet(e.currentTarget.dataset.bgShow); S.bgMenu = false; draw(); bgFocus('[data-bg-showmenu]'); });
     on('[data-unqueue-local]', 'click', (e) => {
-      const lid = e.currentTarget.dataset.unqueueLocal, it = (S.localQ || []).find((q) => q.shell && (q.lid || '') === lid);
+      const lid = e.currentTarget.dataset.unqueueLocal, it = (S.localQ || []).find((q) => (q.shell || q.slash) && (q.lid || '') === lid);
       if (!it) return;
       if (String(S.draft || '').trim()) { S.error = SHELL_TAKEBACK; return draw(); }
       S.localQ = (S.localQ || []).filter((q) => q !== it); S.draft = it.text; S.error = ''; draw();

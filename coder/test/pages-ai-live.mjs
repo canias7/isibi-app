@@ -681,7 +681,48 @@ const SCEN = [
       ["page_data", { action: "delete", url: st.id, collection: "tasks", doc_id: "t3" }, "delete without if_version: refused", refused(/if_version|version/)],
       ["page_data", { action: "delete", url: st.id, collection: "tasks", doc_id: "t3", if_version: 1 }, "delete with if_version", ok()],
       ["page_data", { action: "count", url: st.id, collection: "tasks" }, "an unknown action: refused", refused(/action/)],
+      // (replace_all and as_level admin, 2026-12-22: a list of every parameter showed no scenario gave them.)
+      ["page_data", { action: "set", url: st.id, collection: "notes", doc_id: "r", data: { text: "one cat, two cat, cat", n: 1 } }, "a document that says a word three times", ok()],
+      ["page_data", { action: "str_replace", url: st.id, collection: "notes", doc_id: "r", field: "text", old_str: "cat", new_str: "dog", if_version: 1 }, "str_replace of words there three times, no replace_all: refused, nothing changed", refused(/3|once|more than/)],
+      ["page_data", { action: "str_replace", url: st.id, collection: "notes", doc_id: "r", field: "text", old_str: "cat", new_str: "dog", replace_all: false, if_version: 1 }, "replace_all false: the same", refused(/3|once|more than/)],
+      ["page_data", { action: "str_replace", url: st.id, collection: "notes", doc_id: "r", field: "text", old_str: "cat", new_str: "dog", replace_all: "yes", if_version: 1 }, "replace_all as a word: refused, naming it (it was passed over)", refused(/replace_all/)],
+      ["page_data", { action: "str_replace", url: st.id, collection: "notes", doc_id: "r", field: "text", old_str: "cat", new_str: "dog", replace_all: 1, if_version: 1 }, "replace_all as a number: refused", refused(/replace_all/)],
+      ["page_data", { action: "str_replace", url: st.id, collection: "notes", doc_id: "r", field: "text", old_str: "cat", new_str: "dog", replace_all: true, if_version: 1 }, "replace_all true: all three", ok()],
+      ["page_data", { action: "get", url: st.id, collection: "notes", doc_id: "r" }, "each one changed, once", ok(/one dog, two dog, dog/)],
+      ["page_data", { action: "str_replace", url: st.id, collection: "notes", doc_id: "r", field: "text", old_str: "one dog", new_str: "one", replace_all: "true", if_version: 2 }, "\"true\" as text is true, as Claude Code reads it; words there once", ok()],
+      ["page_data", { action: "str_replace", url: st.id, collection: "notes", doc_id: "r", field: "text", old_str: "none", new_str: "x", replace_all: true, if_version: 3 }, "replace_all with words that aren't there: refused", refused()],
+      ["page_data", { action: "str_replace", url: st.id, collection: "notes", doc_id: "r", field: "n", old_str: "1", new_str: "2", replace_all: true, if_version: 3 }, "replace_all on a number: refused", refused()],
+      ["page_data", { action: "get", url: st.id, collection: "notes", doc_id: "r", as_level: "admin" }, "as_level admin: reads", ok(/two dog/)],
     ],
+  },
+  {
+    id: "every-value", fill: true, what: "artifact and page_comments: the values no other scenario gives (2026-12-22, from a list of every one): the longest description, icon, favicon, label and search, 64 edits, 25 files, 10 assets, 256 paths, a listing of one, and every switch said as false",
+    mode: "auto", answer: "yes",
+    setup: async (c, w) => {
+      put(c.p("v.html"), html("Values", Array.from({ length: 65 }, (_, k) => "<p>word" + String(k).padStart(2, "0") + "</p>").join("")));
+      const dot = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+      for (let k = 0; k < 25; k++) writeFileSync(c.p("i" + k + ".png"), Buffer.concat([dot, Buffer.from([k])]));
+      const p = await w.publishAs({ html: html("Values one"), title: "Values one", icon: "doc" }, { chat: w.chat }), q = await w.publishAs({ html: html("Values two"), title: "Values two", icon: "doc" }, { chat: w.chat });
+      const t = (await commentChange(w.bucket, UID, p.id, { uid: OTHER, name: "Bea" }, { op: "add", text: "Bigger title, please." })).thread.id;
+      return { p: p.id, q: q.id, t };
+    },
+    calls: (c, st) => [
+      ["artifact", { action: "publish", file_path: "v.html", title: "Values", description: "d".repeat(1000), icon: "i".repeat(40), favicon: "f".repeat(32), label: "l".repeat(60), force: false, pin: false, asset: false }, "action publish said, each text at its longest, force, pin and asset false: published", ok()],
+      ["artifact", { file_path: "v.html", url: "{{v}}", favicon: "f", edits: Array.from({ length: 64 }, (_, k) => ({ old_str: "word" + String(k).padStart(2, "0"), new_str: "new" + k + "." })) }, "64 edits (the most) and a favicon of one character: all made", (x, cc) => { const t = readFileSync(cc.p("v.html"), "utf8"); return [ran(x) && /new0\./.test(t) && /new63\./.test(t) && /word64/.test(t) && !/word63/.test(t), outOf(x).slice(0, 160)]; }],
+      ["artifact", { action: "list", limit: 1, scope: "mine" }, "a listing of one (the least), scope mine", (x) => [ran(x) && (outOf(x).match(/"title": /g) || []).length === 1 && /next_page_token/.test(outOf(x)), outOf(x).slice(0, 200)]],
+      ["artifact", { action: "list", query: "q".repeat(200) }, "a search of 200 characters (the most): none", ok(/"artifacts": \[\]/)],
+      ["artifact", { action: "list", page_token: "t".repeat(8192) }, "a page_token of 8,192 characters that no listing gave: answered, not an error of the server's", (x) => [!!x && !!x.res && !/server could not|undefined|TypeError/.test(outOf(x)), outOf(x).slice(0, 200)]],
+      ["artifact", { action: "list", scope: "types", type_query: "z".repeat(200) }, "a type_query of 200 characters: none", ok()],
+      ["artifact", { action: "read", url: st.p, page: false }, "read with page false: what it gives without it", ok()],
+      ["artifact", { action: "read", url: st.p, paths: Array.from({ length: 256 }, (_, k) => "f" + k + ".txt") }, "256 paths (the most): each answered for", (x) => [!!x && /f255\.txt/.test(outOf(x)) || (!!x && /f0\.txt/.test(outOf(x))), outOf(x).slice(0, 200)]],
+      ["artifact", { asset: true, url: st.q, file_paths: Array.from({ length: 25 }, (_, k) => "i" + k + ".png") }, "25 files at once (the most): uploaded", ok(/"uploaded"/)],
+      ["artifact", { asset: true, url: st.p, from_url: st.q, asset_ids: Array.from({ length: 10 }, (_, k) => k.toString(16).padStart(32, "0")) }, "10 asset ids (the most): past the count's check, each looked for", refused(/has no asset/)],
+      ["artifact", { action: "quickstart", intent: "slides", design_systems: true }, "design_systems true: as without it", ok(/coder:type\/slides/)],
+      ["artifact", { type_url: "coder:type/slides", title: "Opens now", auto_open: "at_create" }, "auto_open at_create: made", ok()],
+      ["page_comments", { action: "list", url: st.p, resolved: false }, "resolved false: the open ones", ok(/Bigger title/)],
+      ["page_comments", { action: "reply", url: st.p, thread: st.t, text: "r".repeat(4000), acknowledge_duplicate: false }, "a reply of 4,000 characters (the most), acknowledge_duplicate false: past the checks", (x) => [!!x && !!x.res && !/4000 characters|must be/.test(outOf(x)), outOf(x).slice(0, 200)]],
+    ],
+    after: async (o, st) => { const v = JSON.parse(await (await o.w.bucket.get("coder/" + UID + "/artifacts/assets/" + st.q + ".json")).text()); return [["all 25 files are kept with the page", v.length === 25, v.length + " files"]]; },
   },
   {
     id: "data-limits", what: "page_data at the database's limits: 1,000 documents, 1 MB; writes ask in Manual (Page data set to Ask), answered No",
