@@ -463,7 +463,10 @@ try {
     await bgWin(); check("and lists only its own", /Tick in B/.test(await winText()) && !/Tick in A/.test(await winText()), await winText());
     await p.run("const e = document.querySelector('[data-bg-stop]'); e.click(); e.click(); return 1;");
     check("Stop, pressed twice fast: it leaves the list, with no error", await until(async () => !/Tick in B/.test(await winText()), 10000) && !/not running|could not/i.test(await winText()), await winText());
-    check("it really stopped, and the other chat's goes on", !(await grows("b.txt")) && await grows("a.txt"));
+    // (Windows ends its whole tree from a list of the computer's processes, which takes some seconds.)
+    const t1 = Date.now(), quiet = await until(async () => !(await grows("b.txt")), 25000);
+    check("it really stopped", quiet, Math.round((Date.now() - t1) / 1000) + " s with the 3.5 s of looking");
+    check("and the other chat's goes on", await grows("a.txt"));
     await p.key("Escape", "Escape", 27);
     await quitApp(p); check("closing the app ends what ran", !(await grows("a.txt")));
     p = (await openApp()).p; await openChat(one);
