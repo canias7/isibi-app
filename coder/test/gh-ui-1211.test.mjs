@@ -10,6 +10,7 @@
 //   GU6-GU8 In Chromium: the Connectors page (Connect when not connected, Disconnect when connected), the greyed
 //        Repositories item, and Settings' per-repository switches.
 import { test } from "node:test";
+import * as ROWS from "../container/coder-toolchoices.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -137,7 +138,7 @@ async function site(browser, st) {
       if (u.pathname === "/api/coder/github") return j(st.connected ? { ok: true, connected: true, login: "ana" } : { ok: true, connected: false });
       if (u.pathname === "/api/coder/github/repos") return j({ repos: [{ repo: "ana/shop" }, { repo: "ana/blog" }] });
       if (u.pathname === "/api/coder/connectors") return j({ connectors: [], catalog: [], later: [] });
-      if (u.pathname === "/api/coder/tool-choices") return j({ github: [{ id: "github:push_branch", name: "Push branch", tool: "push_branch", tip: "Pushes", def: "ask" }], choices: {} });
+      if (u.pathname === "/api/coder/tool-choices") return j({ github: ROWS.SHOWN_GITHUB_ROWS || ROWS.GITHUB_ROWS, choices: {} });
       if (u.pathname === "/api/coder/gh-auto" && m === "GET") return j({ ok: true, chats: {}, review: st.review, autofix: st.autofix, events: [], on: false, waiting: [] });
       if (m === "POST" && u.pathname === "/api/coder/gh-auto/autofix-repo") { const b = JSON.parse(req.postData()); if (b.on) st.autofix[b.repo] = { on: true }; else delete st.autofix[b.repo]; st.posts.push(["autofix-repo", b]); return j({ ok: true, autofix: st.autofix }); }
       if (m === "POST" && u.pathname === "/api/coder/gh-auto/review") { const b = JSON.parse(req.postData()); if (b.on) st.review[b.repo] = { on: true }; else delete st.review[b.repo]; st.posts.push(["review", b]); return j({ ok: true, review: st.review }); }
@@ -206,6 +207,7 @@ test("GU8 browser: Connectors > GitHub has per-repository Code review and Auto-f
   await p.waitForSelector('[data-gh-repo-row="ana/blog"]');
   assert.equal(await p.$eval('[data-rv-repo="ana/blog"]', (s) => s.checked), false);
   await shot(p, "settings-github");
+  if (SHOT) { await p.setViewportSize({ width: 1280, height: 1500 }); await p.locator("#cdSetRvBox").scrollIntoViewIfNeeded(); await shot(p, "github-whole"); }
   assert.deepEqual(errors, []);
 }));
 

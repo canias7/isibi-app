@@ -122,7 +122,7 @@ test("B19 L-server-44 / M-g-19: the repository list reads every page, says when 
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /\.\.\.\(repos\.partial \? \{ partial: true \} : \{\}\), \.\.\.\(repos\.ssoHidden \? \{ ssoHidden: true \} : \{\}\)/);
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, /S\.reposPartial = !!\(r\.data && r\.data\.partial\); S\.reposSso = !!\(r\.data && r\.data\.ssoHidden\);/);
+  assert.match(ui, /S\.reposPartial = !!\(ok && r\.data\.partial\); S\.reposSso = !!\(ok && r\.data\.ssoHidden\);/);
   // (The page's lines for them left with the cloud repository picker, 2026-12-04: no-cloud-1204.test.mjs.)
   assert.doesNotMatch(ui, /Some repositories could not be listed\. Type owner\/name to open one\./);
   // (The "connect GitHub again" button's wiring left too, 2026-12-05: nothing on the page asks for GitHub. leftovers-1205.test.mjs.)
