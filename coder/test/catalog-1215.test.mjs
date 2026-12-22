@@ -148,7 +148,7 @@ test("CT5 the page's code: Discover by company, search, group chips, a card's pa
   assert.match(js, /hay: \(c\.co \+ ' ' \+ c\.group \+ ' ' \+ c\.parts\.map\(\(k\) => k\.name \+ ' ' \+ \(k\.part \|\| ''\) \+ ' ' \+ k\.about\)\.join\(' '\)\)\.toLowerCase\(\)/);
   assert.match(js, /const dTicks = \(c\) => \{ if \(!st\.ticks\[c\.co\]\) st\.ticks\[c\.co\] = new Set\(\[c\.main\.url\]\);/, "the main part ticked by default");
   assert.match(js, /JSON\.stringify\(\{ name: k\.name, url: k\.url, later: true \}\)/, "the other parts wait for their sign-in");
-  for (const call of ["cxBadge(c.name, c.logo)", "cxBadge(k.name, k.logo)", "cxBadge(c.co, c.logo)"]) assert.ok(js.includes(call), call);
+  for (const call of ["cxBadge(c.name, c.logo)", "cxBadge(name, c ? c.logo : k.logo)", "cxBadge(c.co, c.logo)"]) assert.ok(js.includes(call), call);
   assert.match(css, /\.cx-chips \{ display: flex; gap: 6px; overflow-x: auto;/);
   assert.match(css, /@media \(--gf-dark\) \{ \.cx-badge\.cx-logo \{ background: #ecebe8;/, "dark: a logo keeps a light tile");
   assert.match(read("public/docs.html"), /Each company is one connector: Cloudflare, for example, is its whole account through one server\./);
