@@ -11,6 +11,7 @@
  * here for Coder's chats), from its own short-lived signed address, sandboxed as Gloopy's pages are; a public link opens it
  * for anyone while it is marked public.
  */
+import { updateJson } from "./coder-store.mjs";
 import { readPause, setPagePause, setAllPause, resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { publishRateProblem, countPublish, idemAnswer, keepIdem, contentHash, UNCHANGED_RESEND } from "./coder-artifact-guards.mjs";
 import { readToken, onePage, matchTypes } from "./coder-artifact-paging.mjs";
@@ -32,6 +33,8 @@ import { quickstartAnswer, typeRows, typeIdOf, typedPublish, keepTypedData, read
 export const ARTIFACTS_NS = "artifacts";
 /** How many versions' records an artifact keeps (number, when, label, size), and how much of a page a read answers. */
 export const VERSIONS_KEPT = 50, READ_MAX = 200_000;
+/** How much of a version the Pages page's Compare gets. */
+const SOURCE_MAX = 4 * 1024 * 1024;
 /** Claude Code's page limit (16 MiB until its 2.1.348, 23 MiB there, 32 MiB since 2.1.352; Coder's since 2026-12-21, PG1); kept
  * in R2, so Coder can hold it too (Gloopy's pages keep 512 KB). */
 export const ARTIFACT_MAX = 32 * 1024 * 1024;
@@ -52,7 +55,7 @@ export function capabilitiesProblem(caps) {
 const enc = new TextEncoder();
 async function getJson(bucket, key) { const o = await bucket.get(key); if (!o) return null; try { return JSON.parse(await o.text()); } catch { return null; } }
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-const words = (t, max) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
+const words = (t, max) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
 
 // ── EACH PAGE ITS OWN LINK (owner, 2026-11-30): gofarther.dev/page/<link>, a random 22-letter id (base62, about 131 bits,
 // unguessable) kept with the page, opened full screen in its own tab. The artifact's own id (p + 10 letters) is too short to
@@ -77,6 +80,12 @@ async function ensureLink(bucket, uid, p) {
   p.link = newLinkId();
   await bucket.put(linkKey(p.link), JSON.stringify({ uid, id: p.id }), { httpMetadata: { contentType: "application/json" } });
   return true;
+}
+/** A page with no link gets one, saved with the list (one given to it meanwhile is kept). */
+async function giveLink(bucket, uid, p) {
+  if (!(await ensureLink(bucket, uid, p))) return;
+  const now = await changePage(bucket, uid, p.id, (x) => { if (!LINK_ID.test(String(x.link || ""))) x.link = p.link; });
+  if (now) p.link = now.link;
 }
 async function dropLink(bucket, p) { if (p && LINK_ID.test(String(p.link || "")) && typeof bucket.delete === "function") await bucket.delete(linkKey(p.link)); }
 /**
@@ -243,15 +252,24 @@ async function getJsonOf(bucket, key) { const o = await bucket.get(key); if (!o)
 export async function rawList(bucket, uid) {
   const o = await bucket.get(pageListKey(uid, ARTIFACTS_NS));
   if (!o) return [];
-  try { const l = JSON.parse(await o.text()); return (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string"); } catch { return []; }
+  try { return rowsOf(JSON.parse(await o.text())); } catch { return []; }
+}
+const rowsOf = (l) => (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string");
+/**
+ * THE LIST CHANGED SAFELY (2026-12-22, coder-store.mjs updateJson). Every change used to write the whole list from a copy read
+ * earlier: a page made private while a chat was publishing went back to public when the publish ended, and two changes at once
+ * kept only the later. `fn(list)` gets the list as it is now and answers the new one (undefined: no change).
+ */
+export const changeList = (bucket, uid, fn) => updateJson(bucket, pageListKey(uid, ARTIFACTS_NS), (l) => fn(rowsOf(l)), { fallback: [], tries: 12 });
+/** One page's row changed by `fn(row)`: -> the row as saved, or null when the page is gone. */
+export async function changePage(bucket, uid, id, fn) {
+  let row = null;
+  await changeList(bucket, uid, (list) => { row = null; const p = list.find((x) => x.id === id); if (!p) return undefined; fn(p); row = p; return list; });
+  return row;
 }
 /** One page's row saved into a fresh read of the list (a restore: nothing written meanwhile is lost, live test 6). */
 export async function saveOnePage(bucket, uid, p) {
-  const cur = await rawList(bucket, uid);
-  const i = cur.findIndex((x) => x.id === p.id);
-  if (i < 0) return;
-  cur[i] = { ...cur[i], ...p };
-  await putList(bucket, uid, cur);
+  await changePage(bucket, uid, p.id, (x) => Object.assign(x, p));
 }
 export const putList = (bucket, uid, list) => bucket.put(pageListKey(uid, ARTIFACTS_NS), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
 /** One artifact as a list row (Claude Code's title, url, updatedAt; Coder's id, version, icon, description, public). */
@@ -353,7 +371,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const id = typeof body.id === "string" ? body.id.trim() : "";
   const found = id ? list.find((p) => p.id === id) : null;
   // (Files, assets, versions and pins: src/coder-artifact-files.mjs, 2026-11-30.)
-  const more = await artifactFilesOp(env, bucket, uid, body, { list, save: () => putList(bucket, uid, list), now });
+  const more = await artifactFilesOp(env, bucket, uid, body, { list, change: (pid, fn) => changePage(bucket, uid, pid, fn), now });
   if (more) return more;
   // (Claude Code's ArtifactData: the page's shared database, read and written as the owner. Only for a page that declares db.)
   if (op === "db") {
@@ -402,7 +420,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (op === "get" || op === "read" || op === "delete") {
     if (!found) return { error: "error: no artifact has the url " + id.slice(0, 20) + " (action list gives the owner's artifacts)" };
     const link = found.public === true ? await publicAddress(env, uid, id) : "";
-    if (op !== "delete" && (await ensureLink(bucket, uid, found))) await putList(bucket, uid, list);
+    if (op !== "delete") await giveLink(bucket, uid, found);
     const pageLink = op === "delete" ? "" : pageLinkUrl(env, found.link);
     const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(found.type ? { pageType: found.type } : {}), ...(op === "delete" ? {} : { comments: await openComments(bucket, uid, id) }), ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}), ...(pageLink ? { pageLink, url: pageLink } : {}), ...(op !== "delete" && (await readShare(bucket, uid, id).catch(() => [])).length ? { sharedWithOthers: true } : {}) };
     // (A chat that read a page watches it: group B.)
@@ -418,13 +436,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
       const typed = found.type ? { type: typeUrl(found.type), data: await readTypedData(bucket, uid, id), ...(found.designSystem ? { designSystem: found.designSystem } : {}) } : {};
       return { ...facts, watched, ...typed, html: html.slice(0, READ_MAX), ...(html.length > READ_MAX ? { cut: html.length } : {}), versions: Array.isArray(found.versions) ? found.versions : [] };
     }
-    await putList(bucket, uid, list.filter((p) => p.id !== id));
-    if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, id, ARTIFACTS_NS));
-    await dropLink(bucket, found);
-    await dropDb(bucket, uid, id);
-    await dropFiles(bucket, uid, id);
-    await dropShare(bucket, uid, id); await dropComments(bucket, uid, id);
-    if (found.type) await dropTypedData(bucket, uid, id);
+    await deletePage(bucket, uid, found);
     return { ok: true, text: "Deleted the artifact “" + found.title + "” (" + id + "). Its link no longer works, for anyone." };
   }
   if (op !== "publish") return { error: "error: op is publish, list, get, read or delete" };
@@ -484,12 +496,23 @@ async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, n
   // (Each version's files kept, with the files map: those left out kept, null removing one. 2026-11-30.)
   const made = await nextManifest(bucket, uid, found, newId, html, body.files, async (u) => { const x = String(u || "").match(/p[a-z0-9]{10}/); return x ? list.find((q) => q.id === x[0]) : null; }, bytes);
   if (made.error) return { error: made.error };
+  // (THE VERSION'S NUMBER IS TAKEN ONCE, 2026-12-22: two publishes at the same moment, from two chats or a chat and the page
+  // itself, both became the same version and one was lost with no word. saveVersion takes the number; the second is refused as a
+  // publish built on an older version is. `row` puts the page's new facts on its row as it is when it is saved.)
+  const label = shortLabel(body.label), nextVer = (Number(found && found.version) || 0) + 1;
+  if (!(await saveVersion(bucket, uid, newId, nextVer, made, { at: new Date(now).toISOString(), label, now }))) {
+    const live = await bucket.get(pageFileKey(uid, newId, ARTIFACTS_NS)), at = (await rawList(bucket, uid)).find((x) => x.id === newId);
+    return { stale: true, version: Number(at && at.version) || nextVer, html: live ? (await live.text()).slice(0, READ_MAX) : "", error: "error: the artifact “" + (found ? found.title : title) + "” was published from somewhere else at the same moment. Nothing was published. Its live version follows (this counts as reading it): merge your changes onto it and publish again." };
+  }
   await bucket.put(pageFileKey(uid, newId, ARTIFACTS_NS), bytes === body.htmlBytes ? bytes : html, { httpMetadata: { contentType: "text/html; charset=utf-8" } });
-  const p = found || { id: newId, version: 0, at: now };
-  if (!found) list.unshift(p);
-  p.title = title; p.version = (Number(p.version) || 0) + 1; p.updated = now; p.size = size;
+  if (typed) await keepTypedData(bucket, uid, newId, typed);
+  const linked = found ? { ...found } : { id: newId };
+  await ensureLink(bucket, uid, linked);
+  const row = (p) => {
+  p.title = title; p.version = nextVer; p.updated = now; p.size = size;
+  if (!LINK_ID.test(String(p.link || ""))) p.link = linked.link;
   delete p.turnedAway;
-  if (typed) { p.type = typed.type; if (typed.designSystem) p.designSystem = typed.designSystem; else delete p.designSystem; await keepTypedData(bucket, uid, newId, typed); }
+  if (typed) { p.type = typed.type; if (typed.designSystem) p.designSystem = typed.designSystem; else delete p.designSystem; }
   if (chat) p.chat = String(chat).slice(0, 130);
   // (The chat a comment sent to Coder goes to: the last one that published it from a chat, not from the page itself.)
   if (chat && body.fromPage !== true) p.coderChat = String(chat).slice(0, 130);
@@ -504,17 +527,19 @@ async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, n
   if (body.capabilities !== undefined) { if (Object.keys(body.capabilities).length) p.capabilities = body.capabilities; else delete p.capabilities; }
   if (body.contract !== undefined) p.contract = ARTIFACT_RUNTIME;
   if (!p.contract) p.contract = ARTIFACT_RUNTIME;
+  if (body.pin === true) p.pinned = true;
+  p.versions = [...(Array.isArray(p.versions) ? p.versions : []), { version: p.version, at: new Date(now).toISOString(), size, ...(label ? { label } : {}) }].slice(-VERSIONS_KEPT);
+  return p;
+  };
+  let p = null;
+  if (found) p = await changePage(bucket, uid, newId, row);
+  else await changeList(bucket, uid, (l) => { p = row({ id: newId, version: 0, at: now }); return [p, ...l]; });
+  if (!p) { await deletePage(bucket, uid, { ...linked, id: newId }); return { error: "error: the artifact “" + title + "” was deleted while it was being published. Nothing was published: leave url out to publish a new one" }; }
   const warnings = size > 4 * 1024 * 1024 ? ["The page is " + (size / 1048576).toFixed(1) + " MiB: big pages open slowly on phones; embedded images are the usual cause."] : [];
   // (Claude Code changelog: publish results "warn when the page contains a NUL byte".)
   if (html.includes("\u0000")) warnings.push("The page contains a NUL byte (character 0) at character " + html.indexOf("\u0000") + ": browsers may show it as a stray mark or cut text there; remove it from the file.");
   warnings.push(...toolWarn.warnings);
   // (A LABEL OVER 60 CHARACTERS is shortened, not refused: pages B 2026-12-07.)
-  const label = shortLabel(body.label);
-  if (body.pin === true) p.pinned = true;
-  await saveVersion(bucket, uid, newId, p.version, made, { at: new Date(now).toISOString(), label });
-  p.versions = [...(Array.isArray(p.versions) ? p.versions : []), { version: p.version, at: new Date(now).toISOString(), size, ...(label ? { label } : {}) }].slice(-VERSIONS_KEPT);
-  await ensureLink(bucket, uid, p);
-  await putList(bucket, uid, list);
   // (Watching, group B: this chat now watches the page; the others watching it get a notice of the new version.)
   // (NO WAKE RECORD while `cloudPaused`, owner 2026-12-05: a wake was a turn started in a cloud chat by the every-minute check,
   // which no longer runs them, so coder/page-wakes/ records were written and never taken. The notice itself is still kept.)
@@ -548,20 +573,50 @@ async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, n
  * { open: id } answers the address that shows it (10 minutes); { share: id, public: bool } turns its public link on or off;
  * { remove: id } takes it away.
  */
+/**
+ * EVERYTHING KEPT FOR A PAGE, GONE (2026-12-22): Delete on the Pages page left every version, the files and pictures beside it
+ * (still opening from their own addresses) and the page's shared data in storage. Coder's delete and the Pages page's are one now.
+ */
+export async function deletePage(bucket, uid, page) {
+  const id = page.id;
+  await changeList(bucket, uid, (l) => l.filter((p) => p.id !== id));
+  await dropLink(bucket, page);
+  if (typeof bucket.delete === "function") {
+    await bucket.delete(pageFileKey(uid, id, ARTIFACTS_NS));
+    for (const what of ["state", "sample", "mcp-ok", "mcp-calls"]) await bucket.delete(["coder", uid, "artifacts", what, id + ".json"].join("/"));
+  }
+  await dropDb(bucket, uid, id);
+  await dropFiles(bucket, uid, id);
+  await dropShare(bucket, uid, id); await dropComments(bucket, uid, id); await dropTypedData(bucket, uid, id);
+  await setPagePause(bucket, uid, id, false).catch(() => {});
+}
+/**
+ * Which pages have a file of their own in `folder` (share, comments), asked with a few listings: the Pages page read two files
+ * for every page, so an account with hundreds went past what one request may read (2026-12-22). -> a Set of ids, or null (this
+ * storage can't list: read them all).
+ */
+async function pagesHaving(bucket, uid, folder) {
+  if (typeof bucket.list !== "function") return null;
+  const prefix = ["coder", uid, "artifacts", folder, ""].join("/"), out = new Set();
+  let cursor;
+  do { const l = await bucket.list({ prefix, ...(cursor ? { cursor } : {}) }); for (const o of (l && l.objects) || []) out.add(o.key.slice(prefix.length).replace(/\.json$/, "")); cursor = l && l.truncated ? l.cursor : undefined; } while (cursor);
+  return out;
+}
 async function pagesWithLinks(env, bucket, uid) {
   const all = await rawList(bucket, uid);
-  let changed = false;
-  for (const p of all) if (await ensureLink(bucket, uid, p)) changed = true;
-  if (changed) await putList(bucket, uid, all);
+  const bare = all.filter((p) => !LINK_ID.test(String(p.link || "")));
+  for (const p of bare) await ensureLink(bucket, uid, p);
+  if (bare.length) { const made = new Map(bare.map((p) => [p.id, p.link])); await changeList(bucket, uid, (l) => { for (const p of l) if (made.has(p.id) && !LINK_ID.test(String(p.link || ""))) p.link = made.get(p.id); return l; }); }
+  const [haveShare, haveCmts] = await Promise.all([pagesHaving(bucket, uid, "share"), pagesHaving(bucket, uid, "comments")]);
   const links = new Map(all.map((p) => [p.id, pageLinkUrl(env, p.link)]));
   const pinned = new Set(all.filter((p) => p.pinned === true).map((p) => p.id));
   const types = new Map(all.filter((p) => p.type).map((p) => [p.id, p.type]));
   const opened = new Map(all.filter((p) => Number(p.opened) > 0).map((p) => [p.id, Number(p.opened)]));
   // (The icon word and the one-line description, for each card on the Pages page: the owner's call O-PG2, 2026-12-21.)
   const looks = new Map(all.map((p) => [p.id, { ...(typeof p.icon === "string" && p.icon ? { icon: p.icon } : {}), ...(typeof p.description === "string" && p.description ? { description: p.description } : {}) }]));
-  const comments = new Map(await Promise.all(all.map(async (p) => [p.id, await openComments(bucket, uid, p.id)])));
+  const comments = new Map(await Promise.all(all.filter((p) => !haveCmts || haveCmts.has(p.id)).map(async (p) => [p.id, await openComments(bucket, uid, p.id)])));
   // (Round 3, 2026-11-30: who each page is shared with, so the card's "Shared" label shows; it read p.sharedWith, never sent.)
-  const people = new Map(await Promise.all(all.map(async (p) => [p.id, (await readShare(bucket, uid, p.id).catch(() => [])).map((x) => ({ name: x.name || nameOf(x.email), role: x.role }))])));
+  const people = new Map(await Promise.all(all.filter((p) => !haveShare || haveShare.has(p.id)).map(async (p) => [p.id, (await readShare(bucket, uid, p.id).catch(() => [])).map((x) => ({ name: x.name || nameOf(x.email), role: x.role }))])));
   return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, comments: comments.get(p.id) || 0, ...((people.get(p.id) || []).length ? { sharedWith: people.get(p.id) } : {}), ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(opened.get(p.id) ? { opened: opened.get(p.id) } : {}), ...(looks.get(p.id) || {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
 }
 export async function artifactPages(request, env, bucket, uid, { cloudPaused = false } = {}) {
@@ -592,7 +647,7 @@ export async function artifactPages(request, env, bucket, uid, { cloudPaused = f
   if (typeof body.link === "string") {
     const one = pick("link");
     if (!one) return json({ error: "That page is not there any more." }, 404);
-    if (await ensureLink(bucket, uid, one)) await putList(bucket, uid, all);
+    await giveLink(bucket, uid, one);
     return json({ ok: true, link: pageLinkUrl(env, one.link), title: one.title });
   }
   // (Pages A, 2026-12-07: the answer to a full chat's question, and Ctrl+X Ctrl+K's stop of a chat's replies.)
@@ -616,8 +671,7 @@ export async function artifactPages(request, env, bucket, uid, { cloudPaused = f
   if (typeof body.share === "string") {
     const one = pick("share");
     if (!one) return json({ error: "That artifact is not there any more." }, 404);
-    if (body.public === true) one.public = true; else delete one.public;
-    await putList(bucket, uid, all);
+    await changePage(bucket, uid, one.id, (p) => { if (body.public === true) p.public = true; else delete p.public; });
     return json({ ok: true, public: body.public === true, ...(body.public === true ? { link: await publicAddress(env, uid, one.id) } : {}) });
   }
   // (New from template, 2026-11-30: { create: a type's id, title? } starts a page from that type with its sample content.)
@@ -630,23 +684,29 @@ export async function artifactPages(request, env, bucket, uid, { cloudPaused = f
   }
   if (typeof body.remove === "string") {
     if (!pick("remove")) return json({ error: "That artifact is not there any more." }, 404);
-    await dropLink(bucket, pick("remove"));
-    await putList(bucket, uid, all.filter((p) => p.id !== body.remove));
-    if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, body.remove, ARTIFACTS_NS));
-    await dropDb(bucket, uid, body.remove);
-    await dropShare(bucket, uid, body.remove); await dropComments(bucket, uid, body.remove); await dropTypedData(bucket, uid, body.remove);
+    await deletePage(bucket, uid, pick("remove"));
     return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
   }
   // (One version's page as text, for the Versions list's read-only preview and its diff: pages round 2.)
   if (typeof body.source === "string") {
-    const r = await artifactFilesOp(env, bucket, uid, { op: "read", id: body.source, ver: Number(body.version) }, { list: all, save: () => putList(bucket, uid, all) });
+    const r = await artifactFilesOp(env, bucket, uid, { op: "read", id: body.source, ver: Number(body.version), max: SOURCE_MAX }, { list: all });
     if (!r || r.error) return json({ error: String((r && r.error) || "That version could not be read.").replace(/^error: /, "") }, 400);
     return json({ ok: true, version: r.version, html: r.html, ...(r.cut ? { cut: r.cut } : {}) });
+  }
+  // (AN OLDER VERSION, OPENED (2026-12-22): { view: id, version } answers an address that shows it as it was, scripts and files
+  // too, with none of the page's live capabilities, so looking at an old one never writes to the page's data.)
+  if (typeof body.view === "string") {
+    const one = pick("view"), n = Number(body.version);
+    if (!one) return json({ error: "That page is not there any more." }, 404);
+    const got = await readFile(bucket, uid, one, "index.html", Number.isInteger(n) ? n : -1);
+    if (got.error) return json({ error: got.error.replace(/^error: /, "") }, 400);
+    const at = await filesAddress(env, uid, one.id, { ver: n });
+    return at ? json({ ok: true, version: n, url: at }) : json({ error: "Pages cannot be opened yet: Coder's key is not set." }, 503);
   }
   // (Versions and Restore on the Pages page, pin and unpin: 2026-11-30.)
   for (const [k, op] of [["versions", "versions"], ["restore", "restore"], ["pin", "pin"], ["unpin", "unpin"]]) {
     if (typeof body[k] !== "string") continue;
-    const r = await artifactFilesOp(env, bucket, uid, { op, id: body[k], version: body.version }, { list: all, save: () => putList(bucket, uid, all), saveOne: (p) => saveOnePage(bucket, uid, p),
+    const r = await artifactFilesOp(env, bucket, uid, { op, id: body[k], version: body.version }, { list: all, change: (pid, fn) => changePage(bucket, uid, pid, fn),
       restored: (p, n, now) => noticeWatchers(bucket, uid, p.id, "The page “" + p.title + "” (" + (pageLinkUrl(env, p.link) || p.id) + ") has a new version, " + p.version + ": the owner restored version " + n + " from the Pages page. Read it before publishing it again.", null, now, cloudPaused !== true) });
     if (!r || r.error) return json({ error: String((r && r.error) || "That could not be done.").replace(/^error: /, "") }, 400);
     return json(op === "versions" ? r : { ...r, pages: await pagesWithLinks(env, bucket, uid) });

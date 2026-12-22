@@ -23,7 +23,7 @@ function plainWhy(e, what = "download") {
 // The state the page sees: { state: "none" | "available" | "downloading" | "ready", version?, percent?, manual?, error? }
 // (`error`: why the last download or install didn't finish, until the next try.)
 // manual: true means install() opens the download page (an unsigned Mac) rather than downloading here.
-function makeUpdater({ autoUpdater, platform, signed = false, openExternal, onChange = () => {}, onQuit = () => {}, onStay = () => {}, log = () => {}, every = EVERY, timers = { setInterval, clearInterval } }) {
+function makeUpdater({ autoUpdater, platform, signed = false, openExternal, onChange = () => {}, onQuit = () => {}, onStay = () => {}, mayRestart = null, log = () => {}, every = EVERY, timers = { setInterval, clearInterval } }) {
   const manual = platform === "darwin" && !signed;
   let status = { state: "none" };
   let timer = null;
@@ -53,15 +53,24 @@ function makeUpdater({ autoUpdater, platform, signed = false, openExternal, onCh
 
   // (Restart, 2026-12-18: the Mac's updater closes the windows before it says the app quits, so the app is told first that it is
   //  quitting; else a window kept running (voice mode on, Remote Control) hid itself and the restart never happened. Owner's Mac.)
-  const restart = () => { try { onQuit(); } catch { /* told */ } try { autoUpdater.quitAndInstall(false, true); } catch (e) { try { onStay(); } catch { /* told */ } log("update install failed: " + ((e && e.message) || e)); if (status.state === "ready") set({ state: "available", version: status.version, error: plainWhy(e, "install") }); } };
+  // (`mayRestart`, 2026-12-22: Coder may be working, so the person is asked first; the installer starts before the app quits. Kept
+  //  working, it stays "ready".)
+  let asking = false;
+  const restart = () => {
+    if (!mayRestart) return restartNow();
+    if (asking) return undefined;
+    asking = true;
+    return Promise.resolve().then(mayRestart).catch(() => true).then((go) => { asking = false; if (go && status.state === "ready") restartNow(); });
+  };
+  const restartNow = () => { try { onQuit(); } catch { /* told */ } try { autoUpdater.quitAndInstall(false, true); } catch (e) { try { onStay(); } catch { /* told */ } log("update install failed: " + ((e && e.message) || e)); if (status.state === "ready") set({ state: "available", version: status.version, error: plainWhy(e, "install") }); } };
   async function install() {
-    if (status.state === "ready") { if (!manual) restart(); return status; }
+    if (status.state === "ready") { if (!manual) await restart(); return status; }
     if (status.state !== "available") return status;
     if (manual) { await openExternal(RELEASES); return status; }
     set({ state: "downloading", version: status.version, percent: 0 });
     // When it finishes, "update-downloaded" sets "ready", then the app restarts into the new version.
     try { await autoUpdater.downloadUpdate(); } catch (e) { log("update download failed: " + ((e && e.message) || e)); if (status.state === "downloading") set({ state: "available", version: status.version, error: plainWhy(e) }); return status; }
-    if (status.state === "ready") restart();
+    if (status.state === "ready") await restart();
     return status;
   }
 

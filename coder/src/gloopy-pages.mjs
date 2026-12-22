@@ -28,13 +28,13 @@ export const PAGE_CSP = [
   "frame-ancestors 'self'",
 ].join("; ");
 /**
- * CODER'S ARTIFACTS' RULES (2026-11-29, Claude Code's artifacts doc: "scripts from five public CDN hosts: cdnjs, unpkg, the
- * Tailwind and jQuery CDNs, and selected paths on jsDelivr such as /npm/. The CSP blocks every external image and all other
+ * CODER'S ARTIFACTS' RULES (2026-11-29, Claude Code's artifacts doc: "scripts from public CDN hosts: cdnjs, unpkg, the
+ * Tailwind and jQuery CDNs, Plotly's since 2026-12-22, and selected paths on jsDelivr such as /npm/. The CSP blocks every external image and all other
  * external scripts, stylesheets, and fonts, and lets fetch, XHR, and WebSocket calls reach only the page's own origin and
  * the Google Fonts hosts"). Gloopy's pages keep PAGE_CSP. No allow-downloads: a page never starts a download itself
  * (the downloads capability hands the viewer a Save button instead).
  */
-export const ARTIFACT_SCRIPT_HOSTS = Object.freeze(["https://cdnjs.cloudflare.com", "https://unpkg.com", "https://cdn.tailwindcss.com", "https://code.jquery.com", "https://cdn.jsdelivr.net/npm/"]);
+export const ARTIFACT_SCRIPT_HOSTS = Object.freeze(["https://cdnjs.cloudflare.com", "https://unpkg.com", "https://cdn.tailwindcss.com", "https://code.jquery.com", "https://cdn.plot.ly", "https://cdn.jsdelivr.net/npm/"]);
 export const ARTIFACT_FONT_HOSTS = Object.freeze(["https://fonts.googleapis.com", "https://fonts.gstatic.com"]);
 export const ARTIFACT_CSP = [
   "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
@@ -51,6 +51,7 @@ export const ARTIFACT_CSP = [
 ].join("; ");
 
 import { pageOf, queryProblem, runQuery, batchProblem, collectionOk, isPrivatePath, dbConfigProblem, rulesOf, dbRuleGate, readableDocs } from "./coder-artifact-db.mjs";
+import { updateJson } from "./coder-store.mjs";
 import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
 // (`ns`: whose pages. "gloopy", Gloopy's, as always; "artifacts", Coder's artifacts (src/coder-artifacts.mjs, 2026-11-23),
@@ -278,14 +279,27 @@ export function pinProblem(all, c, d, ifVersion, pinned) {
   if (pinned && cur) return c + "/" + d + " already exists (version " + cur + "): pass the version you last read as if_version. Nothing was written";
   return "";
 }
-export async function dbChange(bucket, uid, id, { op, collection, doc, data, query, writes, field, old_str, new_str, replace_all, if_version, pinned }) {
+// (TWO PEOPLE WRITING AT ONCE, 2026-12-22: the database is one file, and each write put back the whole of it from its own read, so
+// of two entries sent in the same moment one was lost with both told "saved". A write is now made on the database as it is and
+// saved only if nobody saved meanwhile, else made again on theirs: coder-store.mjs updateJson.)
+export async function dbChange(bucket, uid, id, change) {
+  if (change.mem || !["set", "update", "delete", "str_replace", "batch"].includes(change.op)) return dbStep(bucket, uid, id, change);
+  let r = null;
+  await updateJson(bucket, dbKey(uid, id), async (v) => {
+    const mem = { all: v && typeof v === "object" && !Array.isArray(v) ? v : {} }, was = JSON.stringify(mem.all);
+    r = await dbStep(null, uid, id, { ...change, mem });
+    return r.ok && JSON.stringify(mem.all) !== was ? mem.all : undefined;
+  }, { fallback: {}, tries: 12 });
+  return r;
+}
+async function dbStep(bucket, uid, id, { op, collection, doc, data, query, writes, field, old_str, new_str, replace_all, if_version, pinned }) {
   // (query and batch, 2026-11-30: src/coder-artifact-db.mjs. A batch applies all its writes or none, in one save.)
   if (op === "batch") {
     const bad = batchProblem(writes);
     if (bad) return { error: bad };
-    const mem = { all: await readDb(bucket, uid, id) };
-    for (const [i, w] of writes.entries()) { const r = await dbChange(null, uid, id, { ...w, ...(pinned ? { pinned: true } : {}), mem }); if (r.error) return { error: "write " + (i + 1) + ": " + r.error + " (nothing was written)" }; }
-    await bucket.put(dbKey(uid, id), JSON.stringify(mem.all), { httpMetadata: { contentType: "application/json" } });
+    const mem = { all: JSON.parse(JSON.stringify(arguments[3].mem.all)) };
+    for (const [i, w] of writes.entries()) { const r = await dbStep(null, uid, id, { ...w, ...(pinned ? { pinned: true } : {}), mem }); if (r.error) return { error: "write " + (i + 1) + ": " + r.error + " (nothing was written)" }; }
+    arguments[3].mem.all = mem.all;
     return { ok: true, written: writes.length };
   }
   const mem = arguments[3].mem;

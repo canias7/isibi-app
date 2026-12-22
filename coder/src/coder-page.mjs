@@ -62,7 +62,7 @@ export function pageWrapperHtml() {
     '.pv-copy{white-space:nowrap;flex:0 0 auto}' +
     '@media (max-width:560px){.pv-bar{flex-wrap:wrap;row-gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) 8px calc(12px + env(safe-area-inset-left,0px))}.pv-t{flex:1 1 55%}.pv-by{display:none}.pv-copy{padding:5px 10px}}' +
     '.pv-frame{flex:1;width:100%;border:0;background:#fff}' +
-    '.pv-none{margin:18vh auto 0;max-width:420px;padding:0 16px;text-align:center;color:var(--soft);font-size:16px}' +
+    '.pv-none{margin:18vh auto 0;max-width:420px;padding:0 16px;text-align:center;color:var(--soft);font-size:16px}.pv-again{margin-top:14px;font-size:14px}' +
     // (Group B, 2026-11-30: the Comments side panel, the Share box, and the page's ask-first prompts.)
     '.pv-body{flex:1;display:flex;min-height:0}.pv-body main{min-width:0}' +
     '.pv-side{width:340px;max-width:100%;border-left:1px solid var(--line);background:var(--bar);display:flex;flex-direction:column;min-height:0}' +
@@ -79,8 +79,8 @@ export function pageWrapperHtml() {
     '.pv-ask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}' +
     '.pv-ask-box{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:18px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.2)}' +
     '.pv-ask-box p{margin:0 0 14px}.pv-ask-box .pv-row{justify-content:flex-end}' +
-    '.gfs-wrap{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;z-index:30;padding:10vh 16px 16px}' +
-    '.gfs-box{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px;width:100%;max-width:460px;box-shadow:0 10px 40px rgba(0,0,0,.2)}' +
+    '.gfs-wrap{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;z-index:30;padding:10vh 16px 16px;overflow:auto}' +
+    '.gfs-box{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px;box-sizing:border-box;width:100%;max-width:492px;box-shadow:0 10px 40px rgba(0,0,0,.2)}' +
     '.gfs-head{display:flex;align-items:center;margin-bottom:12px}.gfs-title{flex:1;font-size:16px}.gfs-x{border:0;background:none;color:var(--soft);font-size:22px;cursor:pointer}' +
     '.gfs-invite{display:flex;gap:6px}.gfs-who{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 9px}' +
     '.gfs-role{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:5px 6px}' +
@@ -91,6 +91,7 @@ export function pageWrapperHtml() {
     '.gfs-main{flex:1;min-width:0;display:flex;flex-direction:column}.gfs-main span{font-size:12px;color:var(--soft);overflow:hidden;text-overflow:ellipsis}' +
     '.gfs-rm{font-size:12px;padding:3px 8px}.gfs-pub{display:flex;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}' +
     '.gfs-foot{display:flex;justify-content:flex-end;gap:8px}' +
+    '.gfs-ver{display:flex;flex-direction:column;gap:8px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.gfs-ver label{display:flex;gap:8px;align-items:center}' +
     // (Switches, never tick boxes, owner 2026-12-15: the share box's on/off settings are sliding toggles, in the page's colours.)
     'input.cd-switch{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:36px;height:20px;margin:0;border-radius:10px;background:var(--sw);cursor:pointer;transition:background .15s}' +
     'input.cd-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left .15s}' +

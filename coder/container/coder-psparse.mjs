@@ -598,6 +598,8 @@ export function psWriteTargets(c) {
 const PS_READS = new Set(["get-content", "select-string", "import-csv", "import-clixml", "import-powershelldatafile", "get-filehash", "format-hex", "get-childitem", "get-item", "get-itemproperty", "copy-item", "move-item", "rename-item", "compress-archive", "expand-archive", "invoke-item", "import-module"]);
 /** A .NET call that reads a file: [IO.File]::ReadAllText('x'). */
 const PS_DOTNET_READ = /\[(?:System\.)?IO\.File\]::(?:Read\w*|Open(?:Read|Text)?|Copy|Move)\s*\(([^)]*)\)/gi;
+/** And one that changes files or folders: [IO.File]::WriteAllText('x', …), [IO.Directory]::Delete('x'). */
+const PS_DOTNET_WRITE = /\[(?:System\.)?IO\.(?:File|Directory)\]::(?:Write\w*|Append\w*|Create\w*|Delete|Replace|Open(?:Write)?|Copy|Move|Set\w*)\s*\(([^)]*)\)/gi;
 /**
  * What a PowerShell command reads and changes by name: `{ tool: "Read" | "Edit", word }`, a list split at its commas, quotes off;
  * words worked out when it runs ($x) are left out, as in a Bash command. `native`: its parts that are programs, not cmdlets.
@@ -614,6 +616,11 @@ export function psRuleFiles(p) {
   }
   for (const r of psFileRedirections(p)) add("Edit", r.target);
   for (const m of String((p && p.text) || "").matchAll(PS_DOTNET_READ)) for (const q of m[1].matchAll(/(['"])([^'"]+)\1/g)) add("Read", q[2]);
+  // (The path is its first words; what is written, the last of WriteAllText's, is no path. Copy, Move and Replace name two.)
+  for (const m of String((p && p.text) || "").matchAll(PS_DOTNET_WRITE)) {
+    const two = /::(copy|move|replace)\b/i.test(m[0]), quoted = [...m[1].matchAll(/(['"])([^'"]+)\1/g)].map((q) => q[2]);
+    for (const w of quoted.slice(0, two ? 2 : 1)) if (two || /^\s*['"]/.test(m[1])) add("Edit", w);
+  }
   return { files, native };
 }
 

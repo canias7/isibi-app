@@ -1566,6 +1566,17 @@ export function stopHelper(project, key) {
 }
 /** The chat's whole background list: its commands and monitors, then its helpers. */
 export const bgRowsOf = (project) => [...jobsOf(project), ...helpersOf(project)];
+/**
+ * WHETHER THE CHAT IS WORKING, for the desktop app's question before it quits (2026-12-22, desktop/local.js working): a turn, a
+ * background command or monitor, a helper or a workflow. Whoever only waits on a card (an approval, a question) doesn't count.
+ */
+export function workingOf(project, t) {
+  if (jobsOf(project).length) return true;
+  const helpers = [...HELPERS.values()].filter((r) => r.project === project && !r.end);
+  if (helpers.some((r) => r.kind === "workflow")) return true; // (one row for all its agents: one of them may wait while others work)
+  const cards = new Set([...((t && t.askingAll) || []), ...(LATE_CARDS.get(project) || new Map()).keys()]);
+  return (t && t.running && !t.result && !t.answerDone && !t.settling ? 1 : 0) + helpers.length > cards.size;
+}
 /** The ones that ended and Coder was not told of yet (and those still running that look stuck on a typed question: watchStall). */
 export const untoldOf = (project) => [...JOBS.values()].filter((j) => j.project === project && ((j.end && !j.told) || (j.monitor && j.pending && j.pending.length) || (!j.end && j.stall && !j.stallTold)));
 /**
@@ -9189,7 +9200,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // 2026-12-01, two helpers' Bash cards ended "No answer" ~9 s in, when the reply ended, the owner still answering.
         // Claude Code's sub-agents docs: "When a background subagent reaches a tool call that needs permission, Claude Code
         // surfaces the prompt in your main session ... Approve to let the subagent continue". asksSettled.)
-        .finally(() => asksSettled(t).then(() => { t.over = true; }))
+        .finally(() => { t.settling = true; return asksSettled(t).then(() => { t.over = true; }); })
         // The last steps are sent BEFORE the end is handed out, so the Worker never saves the job while some are on their way.
         // Gloopy's copy is brought up to date first too, while this job's pass still holds (at most 30 seconds).
         .then(async (r) => { const memory = memOn ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
@@ -9489,7 +9500,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (url.pathname === "/peerread" && req.method === "GET") return send(200, chatReadOf(project, t));
       if (url.pathname === "/peerrename" && req.method === "POST") return send(200, chatRenamedBy(project, body));
       if (url.pathname === "/peerstop" && req.method === "POST") return send(200, chatStoppedBy(project, t, body));
-      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: bgRowsOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, finished: finishedOf(project), late: lateCardsOf(project), earlier: earlierView(readEarlier(earlierFileOf(memRoot, project), project)), hooks: rewakeHooksOf(project), running: !!(t && t.running) }); }
+      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: bgRowsOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, finished: finishedOf(project), late: lateCardsOf(project), earlier: earlierView(readEarlier(earlierFileOf(memRoot, project), project)), hooks: rewakeHooksOf(project), running: !!(t && t.running), working: workingOf(project, t) }); }
       // ONE'S OUTPUT, FOR THE OWNER (the page's background list, like Claude Code's tasks list, where a task shows its
       // output): its last lines and its output file's path; once it ended, its exit too.
       if (url.pathname === "/bgout") {
