@@ -1166,6 +1166,7 @@ log says what was really requested. On the buttons, one scenario also fetches re
   to Grok; more are kept by Coder's own filter as before. Gloopy's limit of five counts each domain once too.
   **Review, 2026-12-22:** Coder's own filter of the links still read the list its old way, so with `https://*.example.com` or
   `bücher.de` every allowed link was dropped and a blocked one kept. Both now read an entry the same (`review-1222.test.mjs` RV2).
+  Runs: Mac 50973200358, Windows 50973301285, 97 of 97 each.
 - **Tests:** `coder/test/web-fixes-1221.test.mjs` (new, unit), `coder/test/web-limits-1221.test.mjs` (the whole runner,
   scripted: its list of known failures is now empty; all 94 checks pass on Linux, the 91 of the first pass and three new ones for PDFs and pictures), `coder/test/batch8-1209.test.mjs` (the
   silence words). `web-ai-live.mjs`: the WF2 check now asks for the switch sentence; the WF1 check took only `# Caps` as Markdown,
@@ -2164,7 +2165,7 @@ runtime (db, state, sample, downloads from a viewer's browser).
 - **PG10 Auto: only the first change to a public page goes to the safety checker**; later changes in the same chat go
   through with no check (Claude Code 2.1.325: "its yes now covers that change alone"). Repro: `pub-public-auto`.
   **Fixed 2026-12-21: in Auto every change to a public page goes to the checker; Manual still asks once per conversation.**
-  **Review, 2026-12-22: a page made from a type skipped both; it now does the same (RV4).**
+  **Review, 2026-12-22: a page made from a type skipped both; it now does the same (RV4). Runs: Mac 50973191115, Windows 50973275064, 209 of 209 each.**
 - **PG11 A local chat can't reply to a comment on a public page**: the Worker answers "ask the owner first" with a flag,
   but the local runner's server call keeps only the error, so no card is shown and the reply is refused every time. Cause:
   `envCaller` in `coder-servercall.mjs` passes the whole answer only for the actions in `WHOLE_ANSWER`, and
@@ -2570,6 +2571,9 @@ Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and P
   that fail are PS17 (1), PS23 (2) and PS26 (3). An earlier pair (50950047156 on Windows, 50950042074 on the Mac) showed that on Windows a folder added to
   a chat was passed over without a word, for its files too (`extraDirsOf` in `server.mjs` took only paths starting with `/`); that is fixed
   as well.
+- **Review, 2026-12-22:** frontmatter with a value over several lines (plain, quoted, or a list in brackets) failed the whole block, so not one
+  field of the skill was set, `disable-model-invocation` included, and the marketplace no longer showed what such a skill asks for.
+  It is read now (`review-1222.test.mjs` RV5, RV6). Windows run 50973292925: 403 of 409, the same six.
 - **Also found and fixed beside them:** a path put into a skill's commands is written `D:/…` on Windows, as Git Bash reads a `\` as an
   escape; a plugin's language server at a Windows path with a space (`C:\Program Files\…`) was refused.
 - **The page in Chromium:** 30 checks, all pass, none left on its list of known failures.
@@ -3676,7 +3680,7 @@ folder's own install for Electron and is skipped without it, so the deploy butto
   was dropped without a word; it now asks as after any step (`review-1222.test.mjs` RV1). On Windows a file that was saved is no longer
   told as failed when its held copy can't be removed yet (`browser-fixes-1222.test.mjs` BX-R2).
 - **BR12, review 2026-12-22:** a script that *throws* the page's text gave a password or card number in the error; errors are blanked
-  like answers now (BX-R1).
+  like answers now (BX-R1). Runs: Mac 50973193925 (764 of 766), Windows 50973284026 (773 of 775); the 2 left are O-BR3 and O-BR4.
 - **BR11** On a long page `find` and the interactive filter search only the first 20,000 characters.
   **Fixed:** they search the whole page; what comes back is cut at 20,000 characters, said.
 - **BR16** In Auto, a plan naming a financial site is approved by itself, and the site then opens with no card.
