@@ -171,5 +171,8 @@ async function main(argv) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv.slice(2)).then((code) => process.exit(code), (e) => { console.error(e); process.exit(1); });
+  // (Ended only once all it printed is out: into a pipe, an exit at once now and then lost the last lines, so --list left files
+  // out and a run could lose its last words. RN1, 2026-12-22.)
+  const end = (code) => process.stdout.write("", () => process.exit(code));
+  main(process.argv.slice(2)).then(end, (e) => { console.error(e); end(1); });
 }
