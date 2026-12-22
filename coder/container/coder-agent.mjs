@@ -2038,7 +2038,7 @@ export const CODER_TOOLS = Object.freeze([
   // to auto-fix it", "tell Claude to stop watching the PR").
   { type: "function", function: {
     name: "auto_fix",
-    description: "Turn auto-fix on (or off) for a pull request, ONLY when the owner asks (\"watch this PR and fix any CI failures or review comments\", \"auto-fix PR 12\", \"stop watching it\"). Give its address or number; it must be in this chat's repository (a fork's cannot be watched). With it on, when one of its checks fails or the owner reviews it, a new job in this chat fixes it on that pull request's branch (this chat then works on that branch). It takes effect when your turn ends.",
+    description: "Turn auto-fix on (or off) for a pull request, ONLY when the owner asks (\"watch this PR and fix any CI failures or review comments\", \"auto-fix PR 12\", \"stop watching it\"). Give its address or number; it must be in this chat's repository (a fork's cannot be watched). With it on, when one of its checks fails, or the owner or a teammate who can push reviews it, a new job in this chat fixes it on that pull request's branch (this chat then works on that branch). It takes effect when your turn ends.",
     parameters: { type: "object", properties: { pr: { type: "string" }, on: { type: "boolean" } }, required: ["pr"] },
   } },
   { type: "function", function: {
@@ -2673,8 +2673,10 @@ export function localSystem(system, local, model = "") {
     (l.noGitSteps === true ? "" : localGitRecipes(l.credit, model)) +
     (l.githubWorkspace === true ? LOCAL_GH_NOTE : "");
 }
+const AUTOFIX_MIDRUN = "\n\n(This came from auto-fix while you were working; the owner did not type it. Finish what the owner asked first, then do this.)";
+const isAutofixText = (t) => /^\s*AUTO-FIX for pull request/.test(String(t || ""));
 /** A GITHUB WORKSPACE'S NOTE (owner, 2026-12-11: "the workspace decides how GitHub works"). */
-export const LOCAL_GH_NOTE = "\n\nGITHUB WORKSPACE: this chat was started on a GitHub repository, and GitHub goes through Coder's GitHub connector, not the computer's own sign-in. For GitHub work use its tools: push_branch (commit and push this chat's own coder/... branch), pull_request (open or update a draft pull request), pull (bring GitHub's newer commits into this copy), pr_read (read a pull request's reviews and comments), pr_update (ready, draft, resolve, reply, comment), review with pr (review a pull request's diff from GitHub), pr_comments (post your review findings as comments on a pull request's lines) and auto_fix (watch a pull request's checks and the owner's review comments, and fix them in this chat while the desktop app is open). Use them instead of git push, git pull and gh pr; they only run when the owner asks for that work. Coder never pushes to the default branch, main or master, never force-pushes, never merges a pull request and never deletes a branch or tag.";
+export const LOCAL_GH_NOTE = "\n\nGITHUB WORKSPACE: this chat was started on a GitHub repository, and GitHub goes through Coder's GitHub connector, not the computer's own sign-in. For GitHub work use its tools: push_branch (commit and push this chat's own coder/... branch), pull_request (open or update a draft pull request), pull (bring GitHub's newer commits into this copy), pr_read (read a pull request's reviews and comments), pr_update (ready, draft, resolve, reply, comment), review with pr (review a pull request's diff from GitHub), pr_comments (post your review findings as comments on a pull request's lines) and auto_fix (watch a pull request's checks and the review comments of the owner and of teammates who can push, and fix them in this chat while the desktop app is open). Use them instead of git push, git pull and gh pr; they only run when the owner asks for that work. Coder never pushes to the default branch, main or master, never force-pushes, never merges a pull request and never deletes a branch or tag.";
 /**
  * THIS CHAT'S TOOL LIST, bash as its environment sets it: with background commands off (CODER_DISABLE_BACKGROUND_TASKS,
  * Claude Code's CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "remove the `run_in_background` parameter from the Bash … tools";
@@ -3410,6 +3412,8 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // RUN YOUR CHECKS BEFORE EACH COMMIT (Claude Code's skills docs, 2026-12-03): a project or personal skill named verify or
   // simplify, there when the chat's turn starts and Coder may invoke it, puts a line in the commit instructions.
   { const pc = !subagent && !github && !offered ? preCommitSkills(skillList) : []; if (pc.length) system = system + "\n" + preCommitNote(pc); }
+  // (A TURN AUTO-FIX STARTED, src/coder-ghlocal.mjs fixText: pr_read shows it only the comments of those who can push. 2026-12-22.)
+  let autofixTurn = isAutofixText(text);
   const turnScheduled = deps.scheduledTurn === true || (!subagent && scheduledTurn(text));
   const todosOn = tasksOff === true && !offered;
   if (todosOn) system = todoSystem(system);
@@ -5322,7 +5326,9 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         emit({ type: "note", text: "UserPromptSubmit operation blocked by hook:\n" + scrub(String(why || "")).slice(0, 2000) + (up.suppressPrompt ? "" : "\n\nOriginal prompt: " + q.text.trim().slice(0, 2000)), hook: "UserPromptSubmit", ...(q.qid ? { qid: String(q.qid) } : {}) });
         continue;
       }
-      convo.push({ role: "user", content: queuedNote(q.text.trim()) });
+      if (isAutofixText(q.text)) autofixTurn = true;
+      // (AUTO-FIX'S NEWS THAT CAME WHILE CODER WORKS is not told as the owner's message: a teammate's words may be in it. 2026-12-22.)
+      convo.push({ role: "user", content: isAutofixText(q.text) ? q.text.trim() + AUTOFIX_MIDRUN : queuedNote(q.text.trim()) });
       if (up && up.context.length) convo.push({ role: "user", appNote: true, content: hookNote("UserPromptSubmit", up.context) });
     }
     return got.length;
@@ -11041,7 +11047,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         const pr = String((c.args && c.args.pr) ?? "").trim().slice(0, 300), repo = String((c.args && c.args.repo) || "").trim().slice(0, 200);
         emit({ type: "bash", id: c.id, tool: "pr_read", verb: "Read", command: pullRefOf(pr).n ? "pull request " + prShown(pr, repo) : "this chat's pull request" });
         let r;
-        try { r = (await deps.envApi({ action: "pr_read", ...(pr ? { pr } : {}), ...(repo ? { repo } : {}), ...(isLocal && deps.localGh ? { localRepo: deps.localGh.repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
+        try { r = (await deps.envApi({ action: "pr_read", ...(autofixTurn ? { pushersOnly: true } : {}), ...(pr ? { pr } : {}), ...(repo ? { repo } : {}), ...(isLocal && deps.localGh ? { localRepo: deps.localGh.repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
         const text = typeof r.text === "string" ? scrub(r.text) : typeof r.error === "string" ? r.error : "error: Coder's server did not answer";
         emit({ type: "result", id: c.id, code: typeof r.text === "string" ? 0 : 1, output: text.slice(0, 2000) });
         reply(text);
@@ -11626,7 +11632,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         const pr = String(c.args.pr || "").trim().slice(0, 300);
         if (!pr) { reply("error: give the pull request's address or number"); continue; }
         // (A GITHUB WORKSPACE'S AUTO-FIX, owner 2026-12-11: turned on now through the GitHub connector; the open desktop app then
-        // looks at the pull request's checks and the owner's review comments and wakes this chat to fix them: src/coder-ghlocal.mjs
+        // looks at the pull request's checks and the review comments of the owner and of those who can push, and wakes this chat to fix them: src/coder-ghlocal.mjs
         // pollChat. Its fixes still push with push_branch, under its guards and the Connectors page's setting.)
         if (isLocal && deps.localGh) {
           if (typeof deps.envApi !== "function") { reply("error: Coder's server could not be reached"); continue; }

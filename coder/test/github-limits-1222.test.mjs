@@ -36,9 +36,8 @@ test("GH1222: the GitHub tools and worktrees at every parameter and limit (scrip
   } finally { rmSync(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 });
 
-test("GH23: the GitHub connector's page says whose review comments auto-fix hears: yours", () => {
-  // (Its row "Reply to a review comment", which no local chat has, is the owner's call O6 and stays as it is.)
+test("GH23: the GitHub connector's page says whose review comments auto-fix hears: yours and teammates'", () => {
   const rows = readFileSync(new URL("../container/coder-toolchoices.mjs", import.meta.url), "utf8");
-  assert.match(rows, /when a check fails or you leave a review comment/);
+  assert.match(rows, /when a check fails, or you or a teammate who can push leaves a review comment/);
   assert.doesNotMatch(rows, /someone leaves a review comment/);
 });

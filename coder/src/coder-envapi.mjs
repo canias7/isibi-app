@@ -17,7 +17,7 @@ import { signedIn, desktopOk, DESKTOP_HEADER, privateView } from "./coder-local.
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { appJwt } from "./coder-mentions.mjs";
 import { pullRefOf, GH_REVIEW_MAX, GH_TITLE_MAX } from "../container/coder-prref.mjs";
-import { setChatAutofix } from "./coder-ghlocal.mjs";
+import { setChatAutofix, canPush } from "./coder-ghlocal.mjs";
 
 /**
  * A runner's body as text (2026-12-07): a big one comes gzipped, marked x-coder-body: gzip (container/coder-servercall.mjs
@@ -314,7 +314,12 @@ export async function localPrCall(env, bucket, uid, meta, body, { fetchFn = fetc
   const acc = await repoAccess(t.token, repo, { fetchFn, say: true });
   if (!acc.ok) return { error: repoWhy(acc, repo) };
   try {
-    if (body.action === "pr_read") return await readPullRequestComments(t.token, repo, n, { fetchFn });
+    if (body.action === "pr_read") {
+      // (IN A TURN AUTO-FIX STARTED, only those who can push are read: the owner's decision, 2026-12-22.)
+      const login = body.pushersOnly === true ? String(((await getJson(bucket, "coder/" + uid + "/github.json", null)) || {}).login || "").toLowerCase() : "";
+      const only = body.pushersOnly === true ? async (x) => (!!login && x.toLowerCase() === login) || canPush(t.token, repo, x, fetchFn) : null;
+      return await readPullRequestComments(t.token, repo, n, { fetchFn, only });
+    }
     if (body.action === "pr_diff") return await readPullRequestDiff(t.token, repo, n, fetchFn);
     if (acc.readOnly) return { error: "error: " + noPrNote(repo) };
     if (body.action === "pr_review") return postedReview(await reviewNow(t.token, repo, n, body, fetchFn), n);
@@ -327,7 +332,7 @@ export async function localPrCall(env, bucket, uid, meta, body, { fetchFn = fetc
       if (on && pr.data.state !== "open") return { error: "error: pull request #" + n + " is " + (pr.data.merged ? "merged" : pr.data.state) + ", so there is nothing to watch" };
       if (on && !(head.repo && String(head.repo.full_name || "").toLowerCase() === repo.toLowerCase())) return { error: "error: pull request #" + n + " comes from a fork; Coder can't push fixes to it" };
       await setChatAutofix(bucket, uid, chat, { repo, branch, pr: n, on });
-      return { ok: true, text: on ? "Auto-fix is on for pull request #" + n + " (" + branch + "): while the desktop app is open, Coder looks at its checks and your review comments every 2 minutes and fixes them in this chat (at most 3 fixes in a row without you writing here)." : "Auto-fix is off for pull request #" + n + "." };
+      return { ok: true, text: on ? "Auto-fix is on for pull request #" + n + " (" + branch + "): while the desktop app is open, Coder looks every 2 minutes at its checks and at review comments by you or by teammates who can push to the repository, and fixes them in this chat, with your Grok (at most 6 fixes an hour, and 3 in a row without you writing here). Comments by anyone else are ignored." : "Auto-fix is off for pull request #" + n + "." };
     }
     const op = String(body.op || "");
     if (!["ready", "draft", "resolve", "reply", "comment"].includes(op)) return { error: "error: op is ready, draft, resolve, reply or comment" };

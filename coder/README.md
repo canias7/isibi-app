@@ -4118,8 +4118,11 @@ person's computer in a local chat, only while the desktop app is open. `test/gh-
   `localGithubEvent` reads `coder/gh-auto-repos/<owner__repo>.json` (one read; nothing more for a repository nobody switched
   anything on for), and for each account in it that is in `CODER_USERS` turns the event into commands in
   `coder/<uid>/gh-queue.json` (at most 30). The switches are `coder/<uid>/gh-auto.json`. Kinds:
-  - `fix`: a failed check (`check_run` completed, failure or timed out), or the **owner's** review or review comment, on the
-    branch of a chat with Auto-fix on. Coder's own words (`OWN_MARK`, `isOwnText`) and other people's are ignored; each
+  - `fix`: a failed check (`check_run` completed, failure or timed out), or a review or review comment by the **owner or anyone who can push**
+    (`canPush`: GitHub's `collaborators/<login>/permission`, write or higher, asked when the comment is first seen; can't be read = no), on the
+    branch of a chat with Auto-fix on. Coder's own words (`OWN_MARK`, `isOwnText`), bots' and everybody else's are ignored and never reach the
+    model; a teammate's are marked as their words, about this pull request's code only (`fixText`), and the safety checker never takes them for the
+    owner's. At most `FIXES_PER_HOUR` (6) a pull request and `FIXES_PER_HOUR_ALL` (20) an account; each
     event once (`seen`, by check, review or comment id); at most `AUTOFIX_MAX` (3) in a row, then `capped` until the person
     writes in the chat (the page calls `/gh-auto/human`).
   - `mention`: `@coder` by the owner on a pull request (issue comment, review, review comment). For the chat that owns the

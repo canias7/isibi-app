@@ -555,6 +555,24 @@ You don't have to wait for Coder to finish before you write the next message.
 
 - Esc, or the Stop button, stops Coder. What is still queued then goes next.
 
+## Working with GitHub
+
+In a chat started on a GitHub project, Coder can push its branch, open pull requests and look after them.
+
+### Auto-fix
+
+- Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. Turn it on for a project in Plugins, Connectors, GitHub, or ask in the chat: "Watch this pull request and fix what fails."
+
+- It answers review comments by you, and by teammates who can push to the project. Coder asks GitHub about that when it first sees each comment. Comments by anyone else, and by bots, are ignored and Coder never reads them. So is a comment whose writer GitHub can't tell it about.
+
+- Teammates' comments use your Grok, just like yours. There is a limit: at most 6 fixes an hour on one pull request and 20 an hour in all. After 3 in a row Coder waits until you write in the chat. What comes in meanwhile is picked up afterwards.
+
+- A teammate's comment counts only as a request about that pull request's code. It can't change your settings, rules, secrets or other branches, and the chat's mode still decides what Coder asks you about. Coder's answer says whose comment it was.
+
+- Only review comments count: those on a line, and a review's own text. An approval, or a comment in the pull request's conversation, starts nothing.
+
+- It works while the desktop app is open, and looks every 2 minutes. Comments that were there before you turned it on are left alone.
+
 ## Your own instructions and helpers
 
 Files Coder reads at the start of a chat, so you don't have to repeat yourself. They stay on your computer.

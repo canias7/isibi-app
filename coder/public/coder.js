@@ -16026,7 +16026,7 @@
   }
   // AUTO-FIX BY LOOKING (owner, 2026-12-11; src/coder-ghlocal.mjs pollChat): while the desktop app is open, a GitHub workspace
   // chat's watched pull request (its auto_fix tool, or Auto-fix On for its repository in Settings > GitHub) is looked at every
-  // 2 minutes through the GitHub connector; a failed check or a new review comment of the owner's wakes the chat to fix it.
+  // 2 minutes through the GitHub connector; a failed check or a new review comment by the owner, or by someone who can push there, wakes the chat to fix it.
   const GHA_POLL_MS = 2 * 60000;
   async function ghaPollTick() {
     if (GLOOPY || !DESKTOP_LOCAL || GHA.polling) return;
@@ -16045,7 +16045,7 @@
   if (!GLOOPY && DESKTOP_LOCAL) setInterval(() => { if (PANE) return; ghaLoad().then(ghaPollTick).catch(() => {}); }, GHA_POLL_MS);
   // CODE REVIEW AND AUTO-FIX, PER REPOSITORY (owner, 2026-12-11; src/coder-ghlocal.mjs /gh-auto/review and /gh-auto/autofix-repo).
   // Code review: a pull request opened or pushed to is reviewed on this computer while the desktop app is open; findings are
-  // posted as comments, never an approval or a block. Auto-fix: a failing check or your review comments on a pull request are
+  // posted as comments, never an approval or a block. Auto-fix: a failing check, or a review comment by you or a teammate who can push, is
   // fixed in the chat that has its branch, or in a new local chat. Each repository has its own On/Off for both.
   function rvSetHTML() {
     const rv = (GHA.state && GHA.state.review) || {}, af = (GHA.state && GHA.state.autofix) || {};
@@ -16053,7 +16053,7 @@
     const shown = [...new Set([...Object.keys(rv).filter((k) => rv[k] && rv[k].on), ...Object.keys(af).filter((k) => af[k] && af[k].on), ...(GHA.rvExtra || [])])];
     const repos = (S.repos || []).map((r) => r.full_name || r.repo || r.name).filter((n) => n && !shown.some((x) => x.toLowerCase() === n.toLowerCase()));
     const sel = (kind, r, on, label) => '<input type="checkbox" class="cd-switch" role="switch" data-' + kind + '-repo="' + esc(r) + '" aria-label="' + label + ' for ' + esc(r) + '"' + (on ? ' checked=""' : '') + '>'; // (Switches, not On/Off lists, as every other on/off setting. 2026-12-22.)
-    return '<div class="cd-set-row cd-set-rv" id="cdSetRv"><span><b>Code review and Auto-fix, per repository</b><br>Code review: pull requests are reviewed on this computer while the desktop app is open, with findings posted as comments, never an approval or a block. Auto-fix: failing checks and your review comments on a pull request are fixed on this computer.</span></div>' +
+    return '<div class="cd-set-row cd-set-rv" id="cdSetRv"><span><b>Code review and Auto-fix, per repository</b><br>Code review: pull requests are reviewed on this computer while the desktop app is open, with findings posted as comments, never an approval or a block. Auto-fix: failing checks, and review comments by you or by teammates who can push to the repository, are fixed on this computer. Teammates’ comments use your Grok too: at most 6 fixes an hour on a pull request, and 3 in a row until you write in the chat. Comments by anyone else are ignored.</span></div>' +
       (shown.length ? '<div class="cd-set-row cd-set-rvrow cd-set-rvhead"><span></span><span class="cd-set-rvcols"><span>Code review</span><span>Auto-fix</span></span></div>' : '') +
       shown.map((r) => '<div class="cd-set-row cd-set-rvrow" data-gh-repo-row="' + esc(r) + '"><span><code>' + esc(r) + '</code></span><span class="cd-set-rvcols">' + sel('rv', r, isOn(rv, r), 'Code review') + sel('af', r, isOn(af, r), 'Auto-fix') + '</span></div>').join('') +
       '<div class="cd-set-row cd-set-rvrow"><select id="cdSetRvPick" aria-label="Add a repository"><option value="">' + (S.repos == null ? 'Loading your repositories…' : 'Add a repository…') + '</option>' + repos.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select>' + (S.reposErr ? ' <span class="cd-set-err" role="alert">' + esc(S.reposErr) + '</span> <button type="button" class="cd-btn-2" data-rv-reporetry="">Try again</button>' : '') + '</div>' +
