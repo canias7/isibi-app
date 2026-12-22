@@ -32,6 +32,32 @@ export async function bodyText(request, max = BODY_TEXT_MAX) {
   const count = new TransformStream({ transform(chunk, c) { n += chunk.byteLength; if (n > max) c.error(new Error("too big")); else c.enqueue(chunk); } });
   return new Response(request.body.pipeThrough(new DecompressionStream("gzip")).pipeThrough(count)).text();
 }
+/**
+ * A RUNNER'S BODY AS ITS FIELDS, or null when it can't be read. A big page or asset comes as its own bytes after the fields
+ * (container/coder-servercall.mjs frameBody, PG14): read into one block of the size it says, so the Worker holds it once (`html`
+ * as text beside `htmlBytes`, or `bytes`), never as base64 in JSON. Anything else is JSON (bodyText).
+ */
+export async function bodyFields(request) {
+  try {
+    if (String(request.headers.get("x-coder-body") || "") !== "frame") return JSON.parse(await bodyText(request));
+    const size = Number(request.headers.get("x-coder-size"));
+    if (!Number.isInteger(size) || size < 4 || size > BODY_TEXT_MAX) return null;
+    const all = new Uint8Array(size), reader = request.body.pipeThrough(new DecompressionStream("gzip")).getReader();
+    let at = 0;
+    for (;;) { const { value, done } = await reader.read(); if (done) break; if (at + value.byteLength > size) { await reader.cancel().catch(() => {}); return null; } all.set(value, at); at += value.byteLength; }
+    if (at !== size) return null;
+    const n = new DataView(all.buffer).getUint32(0);
+    if (4 + n > size) return null;
+    const fields = JSON.parse(new TextDecoder().decode(all.subarray(4, 4 + n))), rest = all.subarray(4 + n);
+    if (!fields || typeof fields !== "object" || Array.isArray(fields)) return null;
+    const kind = fields.frame; delete fields.frame; delete fields.data; delete fields.html;
+    // (Out of what is written down or listed: only the page's own code reads them.)
+    if (kind === "bytes") Object.defineProperty(fields, "bytes", { value: rest, enumerable: false });
+    else if (kind === "html") { fields.html = new TextDecoder("utf-8", { ignoreBOM: true }).decode(rest); Object.defineProperty(fields, "htmlBytes", { value: rest, enumerable: false }); }
+    else return null;
+    return fields;
+  } catch { return null; }
+}
 export const ENV_PATH = "/api/coder/environment";
 
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -61,9 +87,8 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   const [, uid, id] = m;
   const meta = await getJson(bucket, metaKey(uid, id), null);
   if (!meta || String(meta.turn) !== turn) return answer({ error: "that chat has moved on" }, 403);
-  let body = null;
-  // (Up to 64 MB: an artifact's page, up to 32 MiB as Claude Code's, comes this way as JSON.)
-  try { body = JSON.parse(await bodyText(request)); } catch { body = null; }
+  // (Up to 64 MB: an artifact's page, up to 32 MiB as Claude Code's, comes this way.)
+  const body = await bodyFields(request);
   if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
   // CODER'S pr_read (2026-11-16): a pull request's comments, read here with the owner's GitHub token (never sent to the machine).
   if (body.action === "pr_read") return answer(await prRead(env, bucket, uid, meta, body));
@@ -125,8 +150,7 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   const priv = isPrivateChat(id);
   const meta = priv ? privateMeta(id) : await getJson(bucket, metaKey(uid, id), null);
   if (!meta || meta.where !== "local") return answer({ error: "not a local chat" }, 403);
-  let body = null;
-  try { body = JSON.parse(await bodyText(request)); } catch { body = null; }
+  const body = await bodyFields(request);
   if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
   const action = String(body.action || "");
   if (priv) {

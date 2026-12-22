@@ -297,6 +297,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
       return { ok: true, peek: true, shared: true, role, public: f.page.public === true, owner: p0 && p0.email ? nameOf(p0.email) : "", title: f.page.title };
     }
     const rest = { ...body, id: f.page.id }; delete rest.link; delete rest.peek;
+    for (const k of ["bytes", "htmlBytes"]) if (body[k]) Object.defineProperty(rest, k, { value: body[k], enumerable: false });
     if (f.uid === uid) return artifactNow(env, bucket, uid, meta, rest, { now, chat, actor, cloudPaused });
     if (op === "delete" || op === "db") return { error: "error: only the page's owner can " + (op === "delete" ? "delete it" : "change its database") };
     if (op === "publish" && !roleAtLeast(role, "editor")) return { error: "error: the page “" + f.page.title + "” is shared with this account as " + role + ", so it cannot be updated: publish a separate artifact instead" };
@@ -446,7 +447,9 @@ async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, n
   const html = typeof body.html === "string" ? body.html : "";
   const title = words(body.title, 80);
   if (!html || !title) return { error: "error: the page and its title are needed" };
-  const size = enc.encode(html).length;
+  // (The page's bytes made once, or as they came, and used for its size, its hash and what is stored: PG14, 2026-12-22.)
+  const bytes = !typed && body.htmlBytes instanceof Uint8Array ? body.htmlBytes : enc.encode(html);
+  const size = bytes.length;
   if (size > ARTIFACT_MAX) return { error: "error: the page is " + (size / 1048576).toFixed(1) + " MiB; an artifact is at most 32 MiB (big embedded images are the usual cause). Nothing was published." };
   const capsBad = capabilitiesProblem(body.capabilities);
   if (capsBad) return { error: capsBad };
@@ -459,7 +462,7 @@ async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, n
   if (toolWarn.error) return { error: toolWarn.error };
   if (body.contract !== undefined && body.contract !== "latest" && body.contract !== ARTIFACT_RUNTIME) return { error: "error: contract " + String(body.contract).slice(0, 20) + " is not a runtime version Coder has (it has " + ARTIFACT_RUNTIME + "; 'latest' is that one). Nothing was published." };
   if (id && !found) return { error: "error: no artifact has the url " + id.slice(0, 20) + "; leave url out to publish a new one" };
-  const sentHash = found ? await contentHash(html) : "";
+  const sentHash = found ? await contentHash(html, bytes) : "";
   // (AN UNCHANGED RESEND AFTER A TURNED-AWAY UPDATE, pages B 2026-12-07: refused, so the AI merges instead of resending.)
   if (found && body.force !== true && body.fromPage !== true && found.turnedAway && found.turnedAway.h === sentHash && String(found.turnedAway.chat || "") === String(chat || "")) return { error: UNCHANGED_RESEND, unchanged: true };
   if (found && body.force !== true) {
@@ -479,9 +482,9 @@ async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, n
   let newId = id;
   if (!newId) { do newId = "p" + crypto.getRandomValues(new Uint8Array(10)).reduce((s, b) => s + "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36], ""); while (list.some((p) => p.id === newId)); }
   // (Each version's files kept, with the files map: those left out kept, null removing one. 2026-11-30.)
-  const made = await nextManifest(bucket, uid, found, newId, html, body.files, async (u) => { const x = String(u || "").match(/p[a-z0-9]{10}/); return x ? list.find((q) => q.id === x[0]) : null; });
+  const made = await nextManifest(bucket, uid, found, newId, html, body.files, async (u) => { const x = String(u || "").match(/p[a-z0-9]{10}/); return x ? list.find((q) => q.id === x[0]) : null; }, bytes);
   if (made.error) return { error: made.error };
-  await bucket.put(pageFileKey(uid, newId, ARTIFACTS_NS), html, { httpMetadata: { contentType: "text/html; charset=utf-8" } });
+  await bucket.put(pageFileKey(uid, newId, ARTIFACTS_NS), bytes, { httpMetadata: { contentType: "text/html; charset=utf-8" } });
   const p = found || { id: newId, version: 0, at: now };
   if (!found) list.unshift(p);
   p.title = title; p.version = (Number(p.version) || 0) + 1; p.updated = now; p.size = size;

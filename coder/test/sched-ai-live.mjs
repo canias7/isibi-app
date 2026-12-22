@@ -31,7 +31,10 @@ const DRY = process.env.SCHEDAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = (WIN ? "windows" : process.platform === "darwin" ? "mac" : "linux") + (DRY ? "-dry" : "");
 const ONLY = String(process.env.SCHEDAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
-const MAX_USD = Number(process.env.SCHEDAI_MAX_USD || 1.2);
+// (A smaller budget for one press: "max=0.4" among the scenarios. It only lowers the limit, never over $1.20.)
+const LOWER = ONLY.filter((x) => /^max=\d/.test(x)).map((x) => Number(x.slice(4)));
+for (let i = ONLY.length - 1; i >= 0; i--) if (/^max=/.test(ONLY[i])) ONLY.splice(i, 1);
+const MAX_USD = Math.min(1.2, Number(process.env.SCHEDAI_MAX_USD || 1.2), ...LOWER);
 const OUT = process.env.SCHEDAI_OUT || join(tmpdir(), "sched-ai");
 const QUIET = process.env.SCHEDAI_QUIET === "1";
 mkdirSync(OUT, { recursive: true });

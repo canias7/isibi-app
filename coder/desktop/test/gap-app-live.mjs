@@ -4,7 +4,7 @@
 // is quit and opened again. Stand-ins only for what is outside: the sign-in service, and in a dry run the model.
 //   GAPAPP_DRY=1   no AI call: a scripted model (free; the test buttons' suite "app-dry")
 //   otherwise      real Grok 4.7 for the chats' own messages (PAID, suite "app-ai"); each run stops at GAPAPP_MAX_USD.
-// GAPAPP_ONLY: parts, comma-separated: timers, task, private, plan, pages, reopen. GAPAPP_OUT: the log, results and pictures.
+// GAPAPP_ONLY: parts, comma-separated ("max=0.4" lowers the budget): timers, task, private, plan, pages, reopen. GAPAPP_OUT: the log, results and pictures.
 // Nothing else is reachable: every address but gofarther.dev (this file's own server) is refused by the proxy the app is given.
 // Its certificate is made here for this run, trusted only by the app this file starts, and thrown away with the temp folder.
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, readdirSync, statSync, existsSync, rmSync, realpathSync } from "node:fs";
@@ -23,7 +23,9 @@ const DRY = process.env.GAPAPP_DRY === "1", WIN = process.platform === "win32", 
 const SET = (WIN ? "windows" : MAC ? "mac" : "linux") + (DRY ? "-dry" : "");
 const ONLY = String(process.env.GAPAPP_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
 const wants = (id) => !ONLY.length || ONLY.includes(id);
-const MAX_USD = Number(process.env.GAPAPP_MAX_USD || 1.2);
+const LOWER = ONLY.filter((x) => /^max=\d/.test(x)).map((x) => Number(x.slice(4)));
+for (let i = ONLY.length - 1; i >= 0; i--) if (/^max=/.test(ONLY[i])) ONLY.splice(i, 1);
+const MAX_USD = Math.min(1.2, Number(process.env.GAPAPP_MAX_USD || 1.2), ...LOWER);
 const OUT = process.env.GAPAPP_OUT || join(tmpdir(), "gap-app");
 mkdirSync(OUT, { recursive: true });
 const LOG = join(OUT, "gap-app-" + SET + ".log");
@@ -89,7 +91,7 @@ function dryAnswer(req) {
   if (/safety checker of Coder's auto mode/.test(String(req.instructions || "") + all)) return [say('{"decision":"allow"}')];
   if (!(req.tools || []).length) return [say("ok")];
   let k = -1, s = null;
-  for (let i = items.length - 1; i >= 0 && !s; i--) if (items[i].role === "user") { const t = textOf(items[i].content); s = SCRIPT.find((x) => t.includes(x.mark)) || null; k = i; }
+  for (let i = items.length - 1; i >= 0 && !s; i--) if (items[i].role === "user") { const t = textOf(items[i].content); s = SCRIPT.find((x) => x.mark.startsWith("SETUP-") && t.includes(x.mark)) || SCRIPT.find((x) => t.includes(x.mark)) || null; k = i; }
   if (!s) return [say("ok (dry run)")];
   const done = items.slice(k).filter((x) => x.type === "function_call_output").length, step = s.steps[done];
   if (!step) return [say(s.end || "Done.")];
@@ -226,7 +228,7 @@ async function type(p, text) {
 }
 const idle = (p, ms = 120000) => until(() => st(p, "return S.project && !S.running && (S.events || []).some((e) => e.type === 'done' || e.type === 'error');"), ms);
 /** How many of the model's conversations were started with these words, and when: a timer that fired. */
-const firesOf = (mark, since = 0) => { const seen = []; for (const a of asked) if (a.at >= since && a.users.length && a.users.at(-1).includes(mark) && !a.setup) { const n = a.users.filter((u) => u.includes(mark)).length; const last = seen.at(-1); if (!last || last.n !== n || last.first !== a.users[0]) seen.push({ at: a.at, n, first: a.users[0] }); } return seen; };
+const firesOf = (mark, since = 0) => { const seen = []; for (const a of asked) if (a.at >= since && a.users.length && a.users.at(-1).includes(mark) && !a.users.at(-1).includes("SETUP-")) { const n = a.users.filter((u) => u.includes(mark)).length; const last = seen.at(-1); if (!last || last.n !== n || last.first !== a.users[0]) seen.push({ at: a.at, n, first: a.users[0] }); } return seen; };
 const filesWith = (dir, needle) => { const out = [], b = Buffer.from(needle); const walk = (d) => { let l = []; try { l = readdirSync(d, { withFileTypes: true }); } catch { return; } for (const x of l) { const f = join(d, x.name); if (x.isDirectory()) walk(f); else if (x.isFile()) { try { if (readFileSync(f).includes(b)) out.push(f.slice(top.length)); } catch { /* in use */ } } } }; walk(dir); return out; };
 const kept = () => { try { return JSON.parse(readFileSync(join(ud, "session-crons.json"), "utf8")).chats || {}; } catch { return {}; } };
 const keptPrompts = () => Object.values(kept()).flat().map((j) => j.prompt);
@@ -284,9 +286,10 @@ try {
     SCRIPT.push({ mark: "Say TASK-RAN", steps: [], end: "TASK-RAN" });
     await newChat(p, task("SETUP-TASK", [["create_scheduled_task", { taskId: "gap-task", description: "Gap test", prompt: "Say TASK-RAN", fireAt }]]));
     const cards = await answerCards(p);
+    await p.shot("task-card");
     await idle(p);
     const list = await p.run("return (await window.gofartherDesktop.scheduled.list()).map((t) => ({ name: t.name, next: t.next || t.nextAt, enabled: t.enabled }));").catch((e) => String(e));
-    check("the task is on this computer's list", /gap-task/.test(JSON.stringify(list)), JSON.stringify(list) + " · cards " + cards);
+    check("the task is on this computer's list", /gap-task/.test(JSON.stringify(list)), JSON.stringify(list) + " · cards " + cards + " · told " + JSON.stringify((asked.findLast((a) => a.users.some((u) => u.includes("SETUP-TASK"))) || { outs: [] }).outs).slice(0, 200));
     const ran = await until(() => asked.find((a) => a.users.some((u) => u.includes("Say TASK-RAN")) && !a.users.some((u) => u.includes("SETUP-TASK"))), 240000);
     check("it ran at its time, as a chat of its own", ran && ran.at >= at.getTime() - 1000, ran ? Math.round((ran.at - at.getTime()) / 1000) + " s after its time" : "not in 240 s");
     check("it is in its history as run, and a one-time task is off after it", await until(async () => { const t = JSON.stringify(await p.run("return (await window.gofartherDesktop.scheduled.list()).filter((t) => /gap-task/.test(JSON.stringify(t)));")); return /"enabled":false/.test(t) ? t : null; }, 30000));
