@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: Feedback and onboarding tools tested to their limits (nothing changed yet)
+
+- **What was tested:** the feedback drafts Coder makes, sharing an onboarding guide, and the "what kind of work do you do?"
+  picker: every input, limit, mode, rule and card answer, on Linux, a real Mac and real Windows, plus the page in a browser and
+  two runs with real Grok ($1.99 of the $3.00 allowed). Nothing was sent to the real feedback store.
+- **What feedback sends:** title, area and details, the app's version and system, the model, your account's id and the time. The
+  conversation goes only if you switch it on, and then only your messages and Coder's answers, never command output or files
+  Coder read. It always takes your Send, pressed twice; but the card shows only the title until you press Review.
+- **The main problems found** (19 in all, FO1 to FO19): sharing an onboarding guide isn't available in any chat, though
+  /team-onboarding ends by asking for it; once three drafts wait in any chats, no chat shows a draft card any more; keys in
+  a conversation or in your own words are sent as typed; a private chat's draft is kept on the server; a card you dismissed or
+  sent looks unsent after a reload; edits are lost if you hide Review before sending; the role picker waits for an answer in a
+  scheduled run where nobody is there.
+- **For you to decide:** the reference app removed AI-drafted feedback on 7 December and kept only reports you write yourself:
+  keep it here or remove it? Keep the role picker (there it is only for a first-time setup)? Should a role picked in Plan
+  install its plugin right away? Say something about feedback on the guide and the Privacy page?
+- Details: `docs/tool-by-tool.md`, section 19.
+
 ## 2026-12-21: Scheduling fixed (SC1-SC8, O1, O2), and typed rules now work for every tool
 
 - **Typed permission rules, every tool:** a rule you write naming a tool, by Claude Code's name or Coder's own
