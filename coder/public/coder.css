@@ -3884,7 +3884,7 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 }
 /* (Dark: the few words that were still too close to what is behind them, 4.5 to 1 now. 2026-12-22, keyboard-access.) */
 @media (--gf-dark) {
-  .cd-ask-go kbd { color: #5f5c56; }
-  .cd-del, #gfApp .cd-sf-rh .cd-del, #gfApp .cd-sf-sum .cd-del, #gfApp .cd-sf-file .cd-del, #gfApp .cd-sf-files .cd-del, #gfApp .cd-sp .cd-del { color: #e3857d; }
+  #gfApp .cd-ask-go kbd { color: #5f5c56; }
+  #gfApp .cd-del, #gfApp .cd-sf-rh .cd-del, #gfApp .cd-sf-sum .cd-del, #gfApp .cd-sf-file .cd-del, #gfApp .cd-sf-files .cd-del, #gfApp .cd-sp .cd-del { color: #e3857d; }
   #gfApp .cd-finding.is-important .cd-sev { color: #e3857d; }
 }
