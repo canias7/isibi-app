@@ -3460,6 +3460,10 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-bw-local .cd-brw-live .cd-web-st.is-work { color: #2f9e5b; }
 #gfApp .cd-bw-local .cd-brw-head .cd-web-x { flex: none; width: 26px; height: 26px; border: 0; background: none; color: #6b6a66; border-radius: 6px; cursor: pointer; font-size: 14px; }
 #gfApp .cd-bw-local .cd-brw-head .cd-web-x:hover { background: #f1eee8; }
+#gfApp .cd-bw-local .cd-brw-head .cd-brw-way { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+#gfApp .cd-bw-local .cd-brw-head .cd-brw-way[hidden] { display: none; }
+#gfApp .cd-bw-local .cd-brw-head .cd-brw-way + .cd-brw-way { margin-left: -6px; }
+#gfApp .cd-bw-local .cd-brw-head .cd-brw-way:disabled { opacity: .35; background: none; cursor: default; }
 /* THE BROWSER'S TABS (owner, 2026-12-17): a small strip above the address bar, in the reference app's plain style: each tab
    its page's title, a small x; the selected one sits on the address bar's grey; then +. No boxes or borders. */
 #gfApp .cd-bw-local .cd-brw-tabs { display: flex; align-items: center; gap: 2px; padding: 8px 10px 0; background: #fff; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; min-width: 0; }
