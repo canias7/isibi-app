@@ -80,7 +80,7 @@ test("T3 and T5 in the code: /todos, and the checklist's toggle, at most 5, kept
   assert.match(PAGE, /\['\/todos', 'List the current to-do items of this chat'\]/);
   assert.match(PAGE, /if \(!GLOOPY && \/\^\\\/todos\$\/i\.test\(text\)\) \{ boxEmpty\(\); todosCmd\(\); return; \}/);
   assert.match(PAGE, /if \(\/\^\\\/todos\$\/i\.test\(t\)\) \{ boxEmpty\(\); todosCmd\(\); return; \}/);
-  assert.match(PAGE, /LOCAL_HERE_CMDS = \/\^\\\/\(rewind\|checkpoint\|undo\|clear\|reset\|new\|compact\|context\|usage\|todos\|/);
+  assert.match(PAGE, /LOCAL_HERE_CMDS = \/\^\\\/\(rewind\|checkpoint\|undo\|clear\|reset\|new\|compact\|context\|usage\|cost\|stats\|todos\|/);
   assert.match(PAGE, /const TODO_SHOWN = 5;/);
   assert.match(PAGE, /return v === '1' \? true : v === '0' \? false : n > 0;/, "with nothing saved: open with tasks, shut when empty");
   assert.match(PAGE, /e\.key === 't' \|\| e\.key === 'T'\) && !GLOOPY/);

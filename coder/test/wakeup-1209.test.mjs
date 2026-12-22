@@ -86,7 +86,7 @@ test("W6 /usage: each loop's runs and tokens (first run, wake-ups, a fixed loop'
   P.lcApply("c1", { usage: [{ in: 9999, out: 1 }] }, "an ordinary message");
   const m = P.LOOP_USE.get("c1");
   assert.deepEqual([...m.entries()].map(([k, u]) => [k, u.runs, u.tokens]), [["/loop check CI", 2, 2060], ["/loop 5m look at the deploy", 2, 142]]);
-  assert.match(PAGE, /\['\/usage', 'See how many times each loop ran and the tokens it used'\]/);
+  assert.match(PAGE, /\['\/usage', 'See how many times each loop ran and the tokens it used', \['cost', 'stats'\]\]/);
 });
 
 test("W7 no 'Claude' or 'Anthropic' in the new page code", () => {
