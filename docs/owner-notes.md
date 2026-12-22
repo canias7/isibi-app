@@ -24,6 +24,20 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   yet on a real Mac or Windows computer. How to turn it on: "The new layout" in `coder/README.md`.
 - Pictures: `docs/screens/one-view-1222-*.png`.
 
+## 2026-12-22: Activity, saved environments and the Background window, tested at every limit
+
+- The three were tried on the real page and in the real desktop app, with no AI call. The main things that didn't work are fixed:
+- **Background window:** a chat could show another chat's running work, and its Stop button. "Stop all" could go on in the chat you opened next.
+  Stop on something that had just ended gave an error. A finished command's output could not be opened after 3 hours. The window now keeps
+  itself up to date while it is open, stays where you are reading, and hides your environment's secret values.
+- **Saved environments:** a wrong line in the variables was dropped without a word; now the form says which line. With many environments the
+  list ran off the screen. A full disk looked like a save that worked. A damaged file made the next save wipe every environment.
+- **Chats already started keep their folders and network limit** when you edit or delete their environment. Before, an old chat could lose its
+  limit after the app was reopened, or stop with "That environment is gone". Deleting one also deletes its variables, so those chats go on without them.
+- **Activity:** a blocked step older than the newest 2,000 lines was not found; now it is. It also reads well on a phone.
+- The guide has a new part, "Saved environments". Row by row: `docs/features/activity-environments-background.md`.
+  Pictures: `docs/screens/2026-12-22-env-menu-before.png` and `-after.png`, `2026-12-22-env-wrong-line-after.png`, `2026-12-22-activity-phone-after.png`.
+
 ## 2026-12-22: the security review and the security scan, tested at their limits
 
 - Tried every way to start and use them, in the real desktop app too, with a scripted model (no paid call). What didn't work is fixed:
@@ -97,6 +111,7 @@ Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; st
 - **A folder with many shared connectors asked about them in a box taller than the window,** so its buttons couldn't be reached. The list now scrolls.
 - A mistyped line of keys in Add local connector was dropped without a word. Now it says which line, without showing the key.
 - Hooks: the ones for "when a chat ends" never ran on your computer; your list of web addresses hooks may call wasn't followed; the same hook in two plugins ran only once; and some hooks weren't told the model, attached files or connector.
+- **The sandbox on a Mac cut commands off from every site, allowed ones too,** and put stray lines in each command's answer. The real Mac run found it. Fixed.
 - Hooks on Windows, found by its test run: a hook that ran past its time limit was given up on but its program went on running, and a variable a hook kept for later commands was lost. Both fixed.
 - What was checked, and what is still open: `docs/features/connectors-hooks-sandbox.md`.
 

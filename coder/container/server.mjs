@@ -1086,7 +1086,16 @@ export function finishedAdd(project, row) {
   const list = (FINISHED.get(project) || []).filter((x) => x.id !== row.id);
   list.push(row);
   FINISHED.set(project, list.slice(-FINISHED_MAX));
+  // (WHERE ITS OUTPUT IS, 2026-12-22: the row stays in the list after its job is forgotten (3 hours), and "View output" on it then
+  // said "that background command is not running". Kept here, not in the row, for as long as the row.)
+  const j = [...JOBS.values()].find((x) => x.project === project && x.id === row.id && x.end);
+  const logs = FINISHED_LOGS.get(project) || new Map();
+  if (j) logs.set(row.id, { log: String(j.log || ""), end: { code: j.end.code, why: j.end.why } });
+  const kept = new Set(FINISHED.get(project).map((x) => x.id));
+  for (const k of [...logs.keys()]) if (!kept.has(k)) logs.delete(k);
+  FINISHED_LOGS.set(project, logs);
 }
+export const FINISHED_LOGS = new Map();
 /** Newest first. */
 export const finishedOf = (project) => [...(FINISHED.get(project) || [])].reverse();
 /**
@@ -2417,7 +2426,7 @@ function sweepIfIdle() {
  * The log is a plain file this service made in its own folder: never read through a link.
  */
 export const BG_OUT_LINES = 40, BG_OUT_READ = 64 * 1024;
-export async function logTail(file, n = BG_OUT_LINES) {
+export async function logTail(file, n = BG_OUT_LINES, secrets = []) {
   let fh = null;
   try {
     fh = await open(String(file || ""), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -2427,6 +2436,7 @@ export async function logTail(file, n = BG_OUT_LINES) {
     if (len) await fh.read(buf, 0, len, st.size - len);
     let text = buf.toString("utf8");
     if (st.size > len) text = text.slice(text.indexOf("\n") + 1);
+    for (const v of secrets) text = text.split(v).join("[hidden]");
     return scrub(text).split("\n").filter((l) => !l.includes(CWD_MARK))
       .map((l) => l.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").split("\r").filter((x) => x.trim()).pop() || "")
       .map((l) => l.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, ""))
@@ -3257,7 +3267,7 @@ export function sandboxNote(plan, cfg, { folder = "", ps = false } = {}) {
   L.push(c.fsDisabled === true
     ? "Files: the sandbox does not limit files in this chat (the owner turned its file layer off); only the network is limited."
     : "Files: a command may change files only in the project folder" + (folder ? " (" + folder + ")" : "") + ", in its temporary folder" + (extra ? ", and in " + extra : "") + ". Everywhere else is read-only for it. Even inside the project it cannot change the project's settings, skills, hooks and connector files (.mcp.json and the like), shell startup files (.bashrc, .zshrc), or .git/hooks and .git/config." + (hidden ? " It cannot read: " + hidden + "." : ""));
-  if (c.fsDisabled !== true) L.push("Temporary files: use $TMPDIR, which is set to a folder the sandbox lets commands write to (for a scratch folder: mktemp -d). Do not write to /tmp directly.");
+  if (c.fsDisabled !== true) L.push("Temporary files: use $TMPDIR, which is set to a folder the sandbox lets commands write to (for a scratch folder: mktemp -d \"$TMPDIR/work.XXXXXX\"). Do not write to /tmp directly.");
   L.push("Network: a command has no direct way out. " + (sites ? "It reaches these sites without asking: " + sites + "." : "No site is allowed yet.") + (c.strictAllowlist === true ? " Any other site is refused." : " When a command reaches for another site, it waits while the owner is asked on a card; if they say no, the connection fails and the command's result names the site.") + " UDP and ping do not leave the sandbox, and a server a command starts is not reachable from outside it.");
   if (outside) L.push("These commands run outside the sandbox, with the usual permission check: " + outside + " (only when every command in the call matches).");
   L.push(plan.strict
@@ -9306,8 +9316,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         { const aid = String(url.searchParams.get("id") || ""); if (AGENT_ID.test(aid)) { const k = helperByAgent(project, aid); return send(200, k ? { ok: true, id: aid, file: "", lines: [], helper: k.kind, prompt: k.prompt, steps: k.steps, count: k.count, ...(k.ended ? { ended: k.ended } : {}) } : { ok: false, why: "that helper's transcript is no longer kept" }); } }
         { const h = HELPERS.get(String(url.searchParams.get("id") || "")); if (h && h.project === project) { const f = String(h.b.entry.outputFile || ""); return send(200, { ok: true, id: h.key, file: f, lines: f ? await logTail(f).catch(() => []) : [], helper: h.kind, ...helperTranscript(h), ...(h.end ? { ended: { code: h.end.status === "completed" ? 0 : 1, why: h.end.status } } : {}) }); } }
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(url.searchParams.get("id") || ""));
+        // (The secret values of the chat's own environment never show in it: a command that prints its environment would. 2026-12-22.)
+        const secrets = Object.entries(LOCAL_ENV || {}).filter(([k, v]) => typeof v === "string" && v.length >= 4 && secretVar(k, v)).map(([, v]) => v).sort((a, b) => b.length - a.length);
+        const tail = async (f) => (await logTail(f, BG_OUT_LINES, secrets));
+        const old = !j ? (FINISHED_LOGS.get(project) || new Map()).get(String(url.searchParams.get("id") || "")) : null;
+        if (old) return send(200, { ok: true, id: String(url.searchParams.get("id")), file: old.log, lines: await tail(old.log), ended: old.end });
         if (!j) return send(200, { ok: false, why: "that background command is not running" });
-        return send(200, { ok: true, id: j.id, file: String(j.log || ""), lines: await logTail(j.log), ...(j.end ? { ended: { code: j.end.code, why: j.end.why } } : {}) });
+        return send(200, { ok: true, id: j.id, file: String(j.log || ""), lines: await tail(j.log), ...(j.end ? { ended: { code: j.end.code, why: j.end.why } } : {}) });
       }
       // A MESSAGE THE OWNER SENT WHILE CODER WORKS (Claude Code's queue): Coder reads it once its running tool calls finish,
       // in this turn. One that comes when the turn is over is left to Coder's Worker (it goes out as the next message).

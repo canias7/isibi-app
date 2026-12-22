@@ -64,7 +64,7 @@ test("LB12-5 a restart starts the agent over at once and cuts the old run", () =
   assert.match(agents, /stopReq: \(\) => record\.stopReq \|\| stalled \|\| cut \|\|/);
 });
 test("LB12-6 Stop all stops a workflow through its own background row when it has one", () => {
-  assert.match(page, /if \(b\.wfRun && !b\.bgId\) await wfControl\(b\.wfRun, \{ stop: true \}\);\s*else await stopBg\(b\.bgId \|\| b\.id\);/);
+  assert.match(page, /if \(b\.wfRun && !b\.bgId\) await wfControl\(b\.wfRun, \{ stop: true \}, null, p\);\s*else await stopBg\(b\.bgId \|\| b\.id, null, p\);/);
   assert.match(page, /b\.wfRun && !b\.bgId \? 'data-wf-stop="' \+ esc\(b\.wfRun\) : 'data-bg-stop="' \+ esc\(b\.bgId \|\| b\.id\)/);
 });
 

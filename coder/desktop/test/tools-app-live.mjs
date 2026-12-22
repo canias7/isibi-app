@@ -5,7 +5,8 @@
 // sign-in service, and in a dry run the model.
 //   TOOLSAPP_DRY=1  no AI call: a scripted model (free; the test buttons' suite "tools-app-dry")
 //   otherwise       real Grok 4.7 for the chats' own messages (PAID, suite "tools-app-ai"), under paid-stop.mjs's hard stop.
-// TOOLSAPP_ONLY: parts, comma-separated ("usd=0.6" lowers the stop): ask, send, notify, tasks, helpers, web, notebook, chats, security
+// TOOLSAPP_ONLY: parts, comma-separated ("usd=0.6" lowers the stop): ask, send, notify, tasks, helpers, web, notebook, chats,
+//   background, activity, envs, security
 // (security: dry only; the review after each turn, /security-review and /security-scan, docs/features/security-review.md).
 // TOOLSAPP_OUT: the log, results and pictures. Nothing else is reachable: every address but gofarther.dev (this file's own server)
 // is refused by the proxy the app is given.
@@ -436,6 +437,82 @@ try {
     check("split view opened with the other chat beside this one", await until(() => p.run("return !!document.querySelector('.cd-split, #cdSplit, [data-split-pane], .gf-split');"), 8000), (outs[3] || "").slice(0, 200));
     check("stopped: the other chat no longer works", /stop/i.test(outs[4] || "") && await until(async () => !/running/.test(JSON.stringify(await p.run("const r = await window.gofartherDesktop.local.call({ chat: " + JSON.stringify(peer) + ", method: 'GET', path: '/state?project=" + peer + "&since=0' }).catch((e) => ({ e: String(e) })); return r && r.body ? { r: r.body.result ? 'ended' : 'running' } : r;"))), 20000), (outs[4] || "").slice(0, 200));
     void me;
+  });
+
+  // ── ACTIVITY, ENVIRONMENTS AND THE BACKGROUND WINDOW (2026-12-22; docs/features/activity-environments-background.md) ──
+  const TICK = (f) => "for i in $(seq 1 900); do echo tick $i | tee -a " + f + "; sleep 1; done";
+  const grows = async (f) => { const n = () => { try { return statSync(join(proj, f)).size; } catch { return 0; } }; const a = n(); await sleep(3500); return n() > a; };
+  const link = () => p.run("const e = document.querySelector('.cd-bglink'); return e ? e.innerText.trim() : '';");
+  const linkIs = (t, ms = 15000) => until(async () => (await link()) === t, ms);
+  const openChat = async (id) => { await p.run("window.CoderView.split.open(" + JSON.stringify(id) + "); return 1;"); return until(() => st(p, "return S.project && S.project.id === " + JSON.stringify(id) + ";"), 15000); };
+  const bgWin = async (show = "") => { if (!(await p.run("return !!document.querySelector('.cd-bgw-win');"))) await p.click("[data-bg-panel]"); await p.click("[data-bg-kind=commands]"); if (show) { await p.click("[data-bg-showmenu]"); await p.click("[data-bg-show=" + show + "]"); } await sleep(300); };
+  const winText = () => p.run("const e = document.querySelector('.cd-bgw-win'); return e ? e.innerText : '';");
+
+  await part("background", "the Background window: commands of two chats, output, Stop, the app closed and opened again", async () => {
+    const one = await newChat(p, task("SETUP-BGA", [["bash", { command: TICK("a.txt"), description: "Tick in A", run_in_background: true }], ["bash", { command: "echo finished-words; sleep 2", description: "A short one", run_in_background: true }]])); await idle(p);
+    check("the link counts what runs", await linkIs("1 running task", 20000), await link());
+    await bgWin("running"); check("the command is listed under Running", await until(async () => /Tick in A/.test(await winText()), 5000));
+    let seen = 0; const lastTick = async () => Number((((await winText()).match(/tick \d+/g) || []).pop() || "0").replace(/\D/g, ""));
+    await p.click("[data-bg-out]"); check("its output shows and goes on by itself", await until(async () => { const n = await lastTick(); seen = seen || n; return seen > 0 && n > seen; }, 15000));
+    await p.shot("background-output");
+    await bgWin("finished"); check("the one that ended is under Finished", await until(async () => /A short one/.test(await winText()), 8000), await winText());
+    await p.click("[data-bg-out]"); check("a finished one's output can still be read", await until(async () => /finished-words/.test(await winText()), 8000), await winText());
+    await bgWin("running"); await p.key("Escape", "Escape", 27);
+    const two = await newChat(p, task("SETUP-BGB", [["bash", { command: TICK("b.txt"), description: "Tick in B", run_in_background: true }]])); await idle(p);
+    check("the second chat counts only its own", await linkIs("1 running task"), await link());
+    await bgWin(); check("and lists only its own", /Tick in B/.test(await winText()) && !/Tick in A/.test(await winText()), await winText());
+    await p.run("const e = document.querySelector('[data-bg-stop]'); e.click(); e.click(); return 1;");
+    check("Stop, pressed twice fast: it leaves the list, with no error", await until(async () => !/Tick in B/.test(await winText()), 10000) && !/not running|could not/i.test(await winText()), await winText());
+    // (Windows ends its whole tree from a list of the computer's processes, which takes some seconds.)
+    const t1 = Date.now(), quiet = await until(async () => !(await grows("b.txt")), 25000);
+    check("it really stopped", quiet, Math.round((Date.now() - t1) / 1000) + " s with the 3.5 s of looking");
+    check("and the other chat's goes on", await grows("a.txt"));
+    await p.key("Escape", "Escape", 27);
+    await quitApp(p); check("closing the app ends what ran", !(await grows("a.txt")));
+    p = (await openApp()).p; await openChat(one);
+    check("opened again: nothing is said to run", await linkIs("0 running tasks"), await link());
+    await openChat(two); check("nor in the other", await linkIs("0 running tasks"), await link());
+  });
+
+  await part("activity", "Settings, Activity: what was done, who decided, the filters, a click", async () => {
+    const id = await newChat(p, task("SETUP-ACT", [["bash", { command: "echo activity-one", description: "One" }], ["bash", { command: "exit 3", description: "Fails" }], ["write", { path: "act.txt", content: "hello\n" }]])); await idle(p);
+    await p.run("location.href = '/settings/activity'; return 1;"); await sleep(1500);
+    const text = () => p.run("const e = document.querySelector('.cd-activity'); return e ? e.innerText : '';");
+    check("the command, the failed one and the file are listed", await until(async () => { const t = await text(); return /echo activity-one/.test(t) && /exit 3/.test(t) && /act\.txt/.test(t); }, 20000), await text());
+    check("how long it is kept is said", /Kept on this computer for \d+ days?\./.test(await text())); await p.shot("activity");
+    await p.click("[data-act-filter=blocked]"); check("Blocked shows none of them", !/activity-one/.test(await text())); await p.click("[data-act-filter=all]");
+    await p.click("#cdActQ"); await p.send("Input.insertText", { text: "activity-one" });
+    check("search", await until(() => p.run("return document.querySelectorAll('button.cd-act-row').length === 1;"), 5000));
+    await p.click("button.cd-act-row"); check("a click opens its chat", await until(() => st(p, "return S.project && S.project.id === " + JSON.stringify(id) + ";"), 15000));
+  });
+
+  await part("envs", "a saved environment: its variables reach the chat, its secret stays put, a delete, the app opened again", async () => {
+    const PW = "tr0ub4dor-horse-" + "77", len = "echo url=$API_URL len=${#DB_PASSWORD}";
+    await p.click("#cdSideNew"); await p.click("#cdNlEnv"); await p.click("#cdNlNewEnv"); await p.click("#cdEnvName"); await p.send("Input.insertText", { text: "Shop" });
+    // (The folder: the system's own dialog can't be clicked by a test; put in the form as it would.)
+    await p.run("await window.gofartherDesktop.local.trust(" + JSON.stringify(proj) + "); window.CoderView._state.envDlg.folders.push({ path: " + JSON.stringify(proj) + ", label: 'app' }); return 1;").catch((e) => log("  " + e.message));
+    await p.click("#cdEnvVars"); await p.send("Input.insertText", { text: "API_URL=http://localhost:3000\nDB_PASSWORD=" + PW + "\noops" });
+    await p.click("#cdEnvSave"); check("a wrong line is said by its number", await until(() => p.run("const e = document.querySelector('#cdEnvErr'); return !!e && /Line 3/.test(e.innerText);"), 5000)); await p.shot("env-form");
+    await p.run("const e = document.querySelector('#cdEnvVars'); e.value = e.value.replace('\\noops', ''); e.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+    await p.click("#cdEnvSave"); check("created and picked", await until(() => p.run("return !document.querySelector('#cdEnvDlg') && /Shop/.test(document.querySelector('#cdNlEnv').innerText);"), 8000));
+    const was = await st(p, "return S.project ? S.project.id : '';");
+    await type(p, task("SETUP-ENV", [["bash", { command: len, description: "Length" }], ["bash", { command: "echo pw=$DB_PASSWORD; echo url=$API_URL; sleep 600", description: "Prints it", run_in_background: true }]]));
+    const id = await until(() => st(p, "return S.project && S.project.id !== " + JSON.stringify(was) + " ? S.project.id : '';"), 30000); await idle(p);
+    check("the chat's commands have the variables", (outsOf("SETUP-ENV")[0] || "").includes("url=http://localhost:3000 len=" + PW.length), outsOf("SETUP-ENV")[0]);
+    await bgWin("running"); await p.click("[data-bg-out]"); check("the secret value is hidden in the Background window, the plain one shows", await until(async () => /pw=\[hidden\][\s\S]*url=http/.test(await winText()), 10000), await winText()); await p.shot("env-background");
+    await p.key("Escape", "Escape", 27);
+    const inStore = [...store.entries()].filter(([, x]) => Buffer.from(x.v).includes(PW)).map(([k]) => k);
+    check("the value never reached Coder's server", !inStore.length, inStore.join(" "));
+    const held = [...filesWith(ud, PW), ...filesWith(join(home, ".coder"), PW)].filter((f) => !/\.log$|\.txt$/.test(f) && !(!WIN && !MAC && /local-envs\.json$/.test(f)) && !/IndexedDB|Cache|Local Storage|Session Storage/.test(f));
+    check("nor the activity log or the settings files (its own file is encrypted where there is a keychain)", !held.length, held.join(" "));
+    check("nor the app's own words", !appLog.includes(PW));
+    const envId = await p.run("return (await window.gofartherDesktop.local.envs())[0].id;");
+    await p.click("#cdEnvPill"); await p.click("#cdEnvCardEdit"); await p.click("#cdEnvDel"); await p.click("#cdEnvDelYes");
+    check("deleted", await until(() => p.run("return (await window.gofartherDesktop.local.envs()).length === 0;"), 5000), envId);
+    await quitApp(p); p = (await openApp()).p; await openChat(id); await sleep(1500);
+    await type(p, task("SETUP-LATER", [["bash", { command: len, description: "Length again" }]]));
+    check("the chat started from it goes on, without its variables", await until(() => /url=\s+len=0/.test(outsOf("SETUP-LATER").at(-1) || ""), 60000), outsOf("SETUP-LATER").at(-1) || await st(p, "return document.body.innerText.slice(-400);"));
+    await idle(p);
   });
 
   if (DRY) await part("security", "the security review after each turn, its switch, /security-review and /security-scan, in the real app", async () => {
