@@ -23,6 +23,7 @@
 "use strict";
 
 const fs = require("node:fs");
+const { writeWhole } = require("./keep-file.js");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
@@ -335,13 +336,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     if (unread) return;
     const text = JSON.stringify({ tasks, allowedBy }, null, 1);
     if (text === written) return;
-    try {
-      fs.mkdirSync(path.dirname(dataFile), { recursive: true });
-      const tmp = dataFile + ".tmp";
-      try { fs.writeFileSync(tmp, text); fs.renameSync(tmp, dataFile); }
-      catch { try { fs.rmSync(tmp, { force: true }); } catch { /* none */ } fs.writeFileSync(dataFile, text); }
-      written = text;
-    } catch { /* kept in memory */ }
+    try { writeWhole(dataFile, text); written = text; } catch { /* kept in memory */ }
   };
   if (movedOld) save();
   const skillFile = (name) => path.join(tasksDir, name, "SKILL.md");

@@ -66,7 +66,7 @@ const CODER_HOME = [
 ];
 // (Kept on purpose, said in the plan so a reader knows it wasn't forgotten.)
 const KEPT = [
-  "the sign-in (account.bin, desktop-install.json and the browser storage)",
+  "the sign-in (account.bin, desktop-install.json with its copy, and the browser storage)",
   "the agent's code (agent/)",
   "light or dark, the last version you saw What's new for, and which account's data is here (look.json, whats-new.json, account-data.json)",
   "Remote Control's settings and the phone helper",

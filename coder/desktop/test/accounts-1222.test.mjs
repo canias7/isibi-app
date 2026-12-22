@@ -90,6 +90,23 @@ test("AC6 one account only: as before, a chat that left the list and its old fil
   assert.ok(has("gone-chat")); assert.deepEqual(r.apply({ keep: 30, asked: true, known: ["here-chat"] }).forgot, ["gone-chat"]);
 });
 
+test("AC11 a record from the released version (no `ever`): the app's first start and every one after leave a chat it doesn't name, which may be another account's; this account's own still go", () => {
+  const d = temp(), home = temp(), has = chats(home, ["ana-kept", "ana-old", "ben-old"], 60), a = makeAccountData({ dir: d }), file = join(d, "chat-retention.json");
+  fs.writeFileSync(file, JSON.stringify({ keep: 30, asked: true, pinned: [], at: 1, known: ["ana-kept", "ana-old"] }));
+  const mk = () => makeChatRetention({ file, home, scratchRoot: "", shared: () => a.shared() });
+  assert.deepEqual(mk().sweep().forgot, [], "the first start, before anyone's list came"); a.use("ana");
+  assert.deepEqual(mk().apply({ keep: 30, asked: true, known: ["ana-kept"] }).forgot, ["ana-old"]);
+  assert.deepEqual(mk().apply({ keep: 7, asked: true, known: ["ana-kept"] }).forgot, []); assert.deepEqual(mk().sweep().forgot, []);
+  assert.ok(has("ben-old") && has("ana-kept"));
+});
+
+test("AC12 the record of who uses this computer half written: it still counts as shared, so nobody else's chats go", () => {
+  const d = temp(), a = makeAccountData({ dir: d }); a.use("ana"); fs.writeFileSync(join(d, "scheduled-tasks.json"), "{}"); a.use("ben");
+  fs.writeFileSync(join(d, "account-data.json"), '{"now":"ab');
+  assert.equal(makeAccountData({ dir: d }).shared(), true); a.use("ben"); assert.equal(a.shared(), true); a.use("ana"); assert.ok(fs.existsSync(join(d, "scheduled-tasks.json")));
+  assert.deepEqual(fs.readdirSync(d).filter((n) => n.endsWith(".part")), []);
+});
+
 test("AC7 Delete data on this computer takes the other accounts' things too", () => {
   const d = temp(), a = makeAccountData({ dir: d }); a.use("ana"); fs.writeFileSync(join(d, "voice-past.json"), "ANA"); a.use("ben");
   runWipe(wipePlan({ userData: d, home: temp() })); assert.equal(fs.existsSync(join(d, "accounts")), false);
