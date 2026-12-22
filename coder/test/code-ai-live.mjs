@@ -31,7 +31,10 @@ const DRY = process.env.CODEAI_DRY === "1";
 const WIN = process.platform === "win32", MAC = process.platform === "darwin";
 const SET = (WIN ? "windows" : MAC ? "mac" : "linux") + (DRY ? "-dry" : "");
 const ONLY = String(process.env.CODEAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
-const MAX_USD = Number(process.env.CODEAI_MAX_USD || 1.2), RESERVE = 0.08;
+// (A smaller budget for one press: "max=0.6" among the scenarios. It only lowers CODEAI_MAX_USD.)
+const LOWER = ONLY.filter((x) => /^max=\d/.test(x)).map((x) => Number(x.slice(4)));
+for (let i = ONLY.length - 1; i >= 0; i--) if (/^max=/.test(ONLY[i])) ONLY.splice(i, 1);
+const MAX_USD = Math.min(Number(process.env.CODEAI_MAX_USD || 1.2), ...LOWER), RESERVE = 0.08;
 const OUT = process.env.CODEAI_OUT || join(tmpdir(), "code-ai");
 const QUIET = process.env.CODEAI_QUIET === "1";
 const SERVERS = process.env.CODEAI_SERVERS || "";
