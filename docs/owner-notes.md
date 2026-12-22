@@ -32,6 +32,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **A folder with many shared connectors asked about them in a box taller than the window,** so its buttons couldn't be reached. The list now scrolls.
 - A mistyped line of keys in Add local connector was dropped without a word. Now it says which line, without showing the key.
 - Hooks: the ones for "when a chat ends" never ran on your computer; your list of web addresses hooks may call wasn't followed; the same hook in two plugins ran only once; and some hooks weren't told the model, attached files or connector.
+- Hooks on Windows, found by its test run: a hook that ran past its time limit was given up on but its program went on running, and a variable a hook kept for later commands was lost. Both fixed.
 - What was checked, and what is still open: `docs/features/connectors-hooks-sandbox.md`.
 
 ## 2026-12-22: the phone, notifications and Keep computer awake, tested through and fixed

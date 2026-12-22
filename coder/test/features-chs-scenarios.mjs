@@ -128,10 +128,11 @@ export function FEATURES({ WIN, put, installLocal, connector, REC, join, sleep }
 
   list.push(S({
     id: "fx-hooks-time", what: "a hook that never ends, and one slower than its limit: stopped, their programs gone",
-    setup: (c) => { const k = kit(c); mine(c, { hooks: { PreToolUse: on("Bash", k.h("endless", { forever: true }, { timeout: 2, if: "Bash(echo endless*)" }), k.h("guard", { forever: true }, { timeout: 2, onFailure: "block", if: "Bash(echo guarded*)" })), UserPromptSubmit: on(null, k.h("slowsay", { sleep: 6000, out: "SLOW-CONTEXT" }, { timeout: 1 })) } }); },
+    setup: (c) => { const k = kit(c); mine(c, { hooks: { PreToolUse: on("Bash", k.h("endless", { forever: true }, { timeout: 2, if: "Bash(echo endless*)" }), k.h("guard", { forever: true }, { timeout: 2, onFailure: "block", if: "Bash(echo guarded*)" }), ...(process.platform === "linux" ? [{ type: "command", command: "setsid sleep 4321.75 & wait", timeout: 2, if: "Bash(echo endless*)" }] : [])), UserPromptSubmit: on(null, k.h("slowsay", { sleep: 6000, out: "SLOW-CONTEXT" }, { timeout: 1 })) } }); },
     turns: [{ calls: [sh("echo endless", "the command runs once the hook's 2 seconds are over", /endless/), sh("echo guarded", "with onFailure block it is refused as timed out", /timed out/)] }],
     more: (o, c) => { const k = kit(c), alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } }; return [
       ["the endless programs are gone", async () => { const p = [...k.of("endless"), ...k.of("guard")]; for (let i = 0; i < 40 && p.some((x) => alive(x.pid)); i++) await sleep(250); return [p.length === 2 && p.every((x) => !alive(x.pid)), p.map((x) => x.pid + ":" + alive(x.pid)).join()]; }],
+      ...(process.platform === "linux" ? [["and one it had started in a session of its own", async () => { const on = () => { try { return execFileSync("pgrep", ["-fx", "sleep 4321.75"], { encoding: "utf8" }).trim(); } catch { return ""; } }; for (let i = 0; i < 20 && on(); i++) await sleep(250); const left = on(); for (const p of left.split("\n").filter(Boolean)) process.kill(Number(p)); return [!left, left]; }]] : []),
       ["the message's hook: named, its limit said, its words dropped", () => [notes(o, 0).some((t) => /Timed out after 1 second; its output was discarded/.test(t) && /slowsay/.test(t)) && !said(0, /SLOW-CONTEXT/), notes(o, 0).join(" | ").slice(0, 300)]],
       ["it did not hold the chat up", () => [o.ms < 40_000, o.ms + " ms"]],
     ]; },
