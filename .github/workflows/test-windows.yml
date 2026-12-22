@@ -589,7 +589,7 @@ jobs:
       - name: Install
         run: npm ci --no-audit --no-fund
       - name: The new layout's places
-        if: ${{ inputs.scenarios != 'app' }}
+        if: ${{ inputs.scenarios != 'app' && !startsWith(inputs.scenarios, 'DA') }}
         env:
           PLACES_OUT: ${{ runner.temp }}/places
           PLACES_PRINT: "1"
@@ -598,7 +598,11 @@ jobs:
         if: ${{ !cancelled() && inputs.scenarios != 'places' }}
         env:
           DESK_APP_LIVE: "1"
-        run: node --test --test-concurrency=1 --test-reporter=spec test/desk-app-1222.test.mjs
+          ONLY: ${{ inputs.scenarios }}
+        # (scenarios: all, places, app, or one test's name, as "DA7"; that one then runs six times.)
+        run: |
+          $p = if ($env:ONLY -match '^DA\d+$') { $env:DESK_APP_TIMES = '6'; "^$($env:ONLY) " } else { '.' }
+          node --test --test-concurrency=1 --test-reporter=spec "--test-name-pattern=$p" test/desk-app-1222.test.mjs
       - name: Keep the pictures and the log
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
