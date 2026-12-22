@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: released: everything from the tool tests, and desktop 0.1.87
+
+All the fixes from testing Coder's tools (the entries below) go to `main`, to gofarther.dev, and into desktop version 0.1.87 for Mac and
+Windows. The ones that matter most are the Windows safety fixes. What's new: `coder/desktop/release-notes/0.1.87.md`.
+
+Not in it: the questions still waiting on you. A few checks with the real AI are still to do.
+
 ## 2026-12-22: the whole test set, run once on one version
 
 Every free test ran on the same version: Coder's own, the desktop app's, the phone app's, and every free suite on real Macs and Windows.
