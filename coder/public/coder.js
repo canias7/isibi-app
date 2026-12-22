@@ -1604,6 +1604,8 @@
   };
   /** A time as a date-and-time box takes it, in this computer's time. */
   const lscLocal = (ms) => { const d = new Date(Number(ms)); return Number.isFinite(d.getTime()) ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''; };
+  // (ONCE in the form, 2026-12-22: first in the list of how often, for a new task and a repeating one too; it starts at the next full hour.)
+  const lscNextHour = () => new Date().setMinutes(0, 0, 0) + 3600000;
   const LSC_HIST = 30;
   // (Include completed, remembered on this computer; whether a folder is a Git repository, asked of the app. 2026-12-15.)
   const LSC_DONE_KEY = 'coder.lscIncludeCompleted';
@@ -1691,8 +1693,8 @@
       // checkbox is available when the task's folder is a Git repository.")
       // (And in the NEW task's form too, the owner 2026-12-15, as the reference app's create form has it: off to start.)
       ('<label class="cd-sc-frow cd-lsc-wt"><span class="cd-sc-flab">Worktree</span><input type="checkbox" class="cd-switch" role="switch" id="cdLscWt"' + (f.worktree && f.git ? ' checked' : '') + (f.git ? '' : ' disabled') + '><span class="cd-sc-hint" id="cdLscWtHint">' + esc(f.git ? 'Each run works in its own isolated Git worktree, not in the folder as it is (with its uncommitted changes).' : 'Available when the task’s folder is a Git repository.') + '</span></label>') +
-      '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', f.once ? [['once', 'Once'], ...LSC_KINDS] : LSC_KINDS, s.kind) +
-        (s.kind === 'once' ? '<input class="cd-sc-pick" type="datetime-local" id="cdLscAt" aria-label="Date and time" value="' + esc(s.atText !== undefined ? s.atText : lscLocal(s.at)) + '">' : '') +
+      '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', [['once', 'Once'], ...LSC_KINDS], s.kind) +
+        (s.kind === 'once' ? '<input class="cd-sc-pick" type="datetime-local" max="9999-12-31T23:59" id="cdLscAt" aria-label="Date and time" value="' + esc(s.atText !== undefined ? s.atText : lscLocal(s.at)) + '">' : '') +
         (s.kind === 'daily' || s.kind === 'weekdays' || s.kind === 'weekly' ? '<input class="cd-sc-pick" type="time" id="cdLscTime" aria-label="Time" value="' + esc(s.time || '09:00') + '">' : '') +
         (s.kind === 'weekly' ? sel1('id="cdLscDay" aria-label="Day"', LSC_DAYS.map((d, i) => [i, d]), s.day === undefined ? 1 : s.day) : '') +
         (s.kind === 'custom' ? '<input class="cd-sc-pick cd-sc-cron" id="cdLscCron" value="' + esc(s.cron || '') + '" placeholder="0 9 * * *" aria-label="Cron expression">' : '') +
@@ -1730,14 +1732,17 @@
         '<div class="cd-sc-split"><div class="cd-sc-left">' + sortBar() + (shown().length ? shown().map(card).join('') : '<p class="cd-list-none">' + (tasks.length ? 'No active tasks. One-time tasks that already ran show with Include completed.' : 'No local tasks yet.') + '</p>') + ctHTML() + '</div>' + (t ? detail(t) : '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No tasks yet. Press “+ New task” to start one.') + '</p></div>') + '</div>' +
         (form ? formHtml() : '');
       if (html === painted && body.firstChild) return;
+      // (The box the keyboard is on keeps it: choosing in a list draws the form again, and the next key went nowhere. 2026-12-22.)
+      const at = document.activeElement, atId = form && at && at.id && body.contains(at) ? at.id : '';
       painted = html; body.innerHTML = html;
+      if (atId) { const el = document.getElementById(atId); if (el && body.contains(el)) el.focus({ preventScroll: true }); }
       const on = (q, ev, f) => body.querySelectorAll(q).forEach((el) => el.addEventListener(ev, f));
       on('[data-lsc-pick]', 'click', (e) => { sel = e.currentTarget.getAttribute('data-lsc-pick'); paint(); });
       on('[data-lsc-chat]', 'click', (e) => { e.preventDefault(); PAGE.close(); openProject(e.currentTarget.getAttribute('data-lsc-chat')); });
       on('[data-lsc-run]', 'click', async () => { const r = await DESKTOP_SCHED.runNow(sel).catch((er) => ({ error: ipcWhy(er) })); err = r && (r.error || r.skipped) ? (r.error || 'Skipped: ' + r.skipped) : ''; await load(); });
       on('[data-lsc-on]', 'click', async () => { const x = chosen(); if (!x) return; const r = await DESKTOP_SCHED.setEnabled({ name: x.name, on: !x.enabled }).catch((er) => ({ error: ipcWhy(er) })); err = r && r.error ? r.error : ''; await load(); });
       on('[data-lsc-more]', 'click', () => { histN = (histOf === sel ? histN : LSC_HIST) + 50; histOf = sel; paint(); });
-      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, once: x.schedule && x.schedule.kind === 'once', worktree: x.worktree === true, git: x.git === true, onAsk: lscOnAskOf(x), err: '', busy: false }; paint(); });
+      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, wasAt: x.schedule && x.schedule.kind === 'once' ? x.schedule.at : null, wasDone: x.completed === true, worktree: x.worktree === true, git: x.git === true, onAsk: lscOnAskOf(x), err: '', busy: false }; paint(); });
       // (Another folder: whether it is a Git repository, for the Worktree switch.)
       on('#cdLscFolder', 'change', async () => { keepForm(); if (!form) return; form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; paint(); });
       on('[data-lsc-revoke]', 'click', async (e) => {
@@ -1775,13 +1780,18 @@
         sel = ''; await load();
       });
       on('[data-lsc-fx]', 'click', () => { form = null; paint(); });
-      on('#cdLscKind', 'change', (e) => { keepForm(); form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '', repo: form.schedule.repo || localGhRepo(S.project) || '', events: form.schedule.events || [SC_EVENTS[0][0]], at: form.schedule.at, ...(form.schedule.atText !== undefined ? { atText: form.schedule.atText } : {}) }; paint(); });
+      on('#cdLscKind', 'change', (e) => { keepForm(); if (e.currentTarget.value === 'once' && !(form.schedule.at > Date.now())) { form.schedule.at = lscNextHour(); delete form.schedule.atText; } form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '', repo: form.schedule.repo || localGhRepo(S.project) || '', events: form.schedule.events || [SC_EVENTS[0][0]], at: form.schedule.at, ...(form.schedule.atText !== undefined ? { atText: form.schedule.atText } : {}) }; paint(); });
       on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; if (f) { form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; } } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
       on('[data-lsc-fgo]', 'click', async () => {
         keepForm();
         if (!form.old && !String(form.name).trim()) { form.err = 'Give the task a name.'; return paint(); }
         if (!String(form.prompt).trim()) { form.err = 'Write the instructions.'; return paint(); }
         if (!form.folder) { form.err = 'Choose a folder.'; return paint(); }
+        // (A one-time task's time as it was may be over: its other settings can still change.)
+        if (form.schedule.kind === 'once' && form.schedule.at !== form.wasAt && !(form.schedule.at > Date.now())) {
+          form.err = form.schedule.at ? 'That time has already passed. Choose a later one.' : 'Choose a date and a time.'; paint();
+          const w = body.querySelector('#cdLscAt'); if (w) w.focus(); return;
+        }
         form.busy = true; form.err = ''; paint();
         // (THE DESCRIPTION IS OPTIONAL, 2026-12-04, the re-test: an empty one gave "Write a description." though nothing said
         // it was needed. The reference app's own dialog has no Description box: it fills it in "from your instructions",
@@ -1790,6 +1800,8 @@
         const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule, worktree: !!(form.worktree && form.git), onAsk: lscOnAskOf(form) };
         const r = await (form.old ? DESKTOP_SCHED.edit({ name: form.old, ...o }) : DESKTOP_SCHED.create(o)).catch((er) => ({ error: ipcWhy(er) }));
         if (!r || r.error) { form.busy = false; form.err = (r && r.error) || 'It could not be saved.'; return paint(); }
+        // (A one-time task that ran is off; given a repeat, it is on again.)
+        if (form.wasDone && form.schedule.kind !== 'once' && !r.task.enabled) await DESKTOP_SCHED.setEnabled({ name: r.task.name, on: true }).catch(() => {});
         devSet(SCHED_EFFORT_KEY + r.task.name, EFFORT_NAME[form.effort] ? form.effort : '');
         sel = r.task.name; form = null; await load();
       });
@@ -1861,7 +1873,7 @@
         // (The task's model and effort for this run only; the person's own pick under the box is not touched.)
         const model = run.model && MODELS.some((m) => m.id === run.model) ? run.model : '';
         const effort = lscEffortOf(run);
-        const o = { text: run.prompt, command: true, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}), ...(lscOnAskOf(run) === 'skip' ? { skipAsks: true } : {}) };
+        const o = { text: run.prompt, command: true, nobody: true, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}), ...(lscOnAskOf(run) === 'skip' ? { skipAsks: true } : {}) };
         // (Why it could not start, when that is known: `o.why`, ltBgTurn. 2026-12-22.)
         if (!(await ltBgTurn(chat, o))) throw new Error(o.why || 'The run could not be started on this computer.');
         drawSide();
@@ -13553,7 +13565,7 @@
     const got = localQueueTake(id);
     if (!got.text) return;
     const it = got.items[0];
-    if (!it.cmd) return localSend(got.text, { auto: true, typed: true });
+    if (!it.cmd) return localSend(got.text, { auto: true, typed: true, nobody: got.items.every((q) => q.nobody === true) });
     // (One that starts no turn, /clear: what waits behind it goes next.)
     return Promise.resolve(localSlash(it.text, { queued: true })).then(() => { if (/^\/(clear|reset|new)(?:\s|$)/i.test(it.text)) return localQueueGo(id); });
   }
@@ -13587,7 +13599,7 @@
     if (ltOn(id)) { if (S.running) return; return localQueueSend(id); }
     const got = localQueueTake(id);
     if (!got.text) return;
-    const ok = await (got.items[0].cmd ? localCmdBg(id, got.items[0].text) : ltBgTurn(id, { text: got.text, typed: true, ...(btwShownOf(got.text) ? { shown: btwShownOf(got.text) } : {}) })).catch(() => false);
+    const ok = await (got.items[0].cmd ? localCmdBg(id, got.items[0].text) : ltBgTurn(id, { text: got.text, typed: true, nobody: got.items.every((q) => q.nobody === true), ...(btwShownOf(got.text) ? { shown: btwShownOf(got.text) } : {}) })).catch(() => false);
     if (ok) return;
     S.localQ = [...got.items, ...(S.localQ || [])];
     // (Opened meanwhile: it goes out there.)
@@ -14068,10 +14080,10 @@
         if (nx === null) x.crons = x.crons.filter((k) => k !== c); else { c.next = nx; c.fire = lcFire(c); }
         undo = () => { if (!x.crons.some((k) => k.id === was.id)) x.crons.push({ ...was, fire: Date.now() + 60000 }); };
       }
-      if (ltOn(id)) { localSend(text, { auto: true, shown: shown.slice(0, 300) }); continue; }
+      if (ltOn(id)) { localSend(text, { auto: true, nobody: true, shown: shown.slice(0, 300) }); continue; }
       // (Its chat is not on screen: the run goes there all the same. One that could not start is tried again in a minute.)
       x.firing = true;
-      ltBgTurn(id, { text, shown: shown.slice(0, 300), timer: true }).then((ok) => { if (!ok) undo(); }).catch(() => undo()).finally(() => { x.firing = false; });
+      ltBgTurn(id, { text, shown: shown.slice(0, 300), timer: true, nobody: true }).then((ok) => { if (!ok) undo(); }).catch(() => undo()).finally(() => { x.firing = false; });
     }
     for (const [id, x] of [...LCRON.entries()]) if (!x.crons.length && !x.wake && !x.off && !x.firing && !x.lastWake) LCRON.delete(id);
     if (S.project && LCRON.has(S.project.id) && !S.running) drawLoopLine();
@@ -14388,7 +14400,7 @@
       await mcpApproveOnce(p).catch(() => null);
       if (me.stop) return localSendStopped(me);
       // (The level the review runs at, for its findings card: the one typed after /code-review, else the chat's effort.)
-      const body = ltBody(p, st, { ...secFoundIn(S.project && S.project.id === p.id ? S.events : []), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.voice === true ? { voice: true } : {}), ...noticesFor(st, turn || bang || cmp !== null ? '/' : text) });
+      const body = ltBody(p, st, { ...secFoundIn(S.project && S.project.id === p.id ? S.events : []), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.nobody === true ? { auto: true } : {}), ...(opts && opts.voice === true ? { voice: true } : {}), ...noticesFor(st, turn || bang || cmp !== null ? '/' : text) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body, p.id);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
@@ -15026,7 +15038,7 @@
       if (turn) o = { ...o, text: turn.text, shown: turn.label };
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
       const bang = !o.wake && !turn && o.typed === true ? localBang(o.text) || '' : '';
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(typeof o.compact === 'string' ? { compact: { focus: o.compact } } : {}), text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn || typeof o.compact === 'string' ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(typeof o.compact === 'string' ? { compact: { focus: o.compact } } : {}), text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.nobody === true ? { auto: true } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn || typeof o.compact === 'string' ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) { said.why = (r && r.body && typeof r.body.error === 'string' && r.body.error) || ''; return false; }
@@ -15952,16 +15964,18 @@
     return null;
   }
   /** Sends `text` in an existing local chat on this computer: the open one, or in the background (queued when it is busy). */
-  async function ghaSendIn(id, text) {
+  // (`person`: the words are the person's own, sent on by the split view. Else nobody is there, `nobody`: a pull request opens as a draft.)
+  async function ghaSendIn(id, text, person) {
+    const nobody = person !== true;
     const open = S.project && S.project.id === id && S.project.where === 'local';
     if (open) {
-      if (!S.running) { await localSend(text, { auto: true }); return true; }
+      if (!S.running) { await localSend(text, { auto: true, nobody }); return true; }
       const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      const r = await localCall('POST', '/queue', { qid, text }).catch(() => null);
-      S.localQ = [...(S.localQ || []), { id, qid: r && r.body && r.body.ok ? qid : '', text }]; draw(); return true;
+      const r = await localCall('POST', '/queue', { qid, text, ...(nobody ? { auto: true } : {}) }).catch(() => null);
+      S.localQ = [...(S.localQ || []), { id, qid: r && r.body && r.body.ok ? qid : '', text, ...(nobody ? { nobody: true } : {}) }]; draw(); return true;
     }
-    if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text }).catch(() => null); return true; }
-    return ltBgTurn(id, { text });
+    if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text, ...(nobody ? { auto: true } : {}) }).catch(() => null); return true; }
+    return ltBgTurn(id, { text, nobody });
   }
   /** A new local chat in the repository's copy on this computer (cloned when needed, on `branch`), its first turn `text`. */
   async function ghaNewChat(repo, branch, text, title) {
@@ -15981,7 +15995,7 @@
     const p = r.data.project;
     S.projects = [{ ...entryOf(p), empty: false, title: p.title || String(title || '').slice(0, 80) }, ...(S.projects || []).filter((x) => x.id !== p.id)];
     drawSide();
-    if (!(await ltBgTurn(p.id, { text }))) throw new Error('The chat could not start on this computer.');
+    if (!(await ltBgTurn(p.id, { text, nobody: true }))) throw new Error('The chat could not start on this computer.');
     drawSide();
     return p.id;
   }
@@ -16052,7 +16066,7 @@
   }
   // AUTO-FIX BY LOOKING (owner, 2026-12-11; src/coder-ghlocal.mjs pollChat): while the desktop app is open, a GitHub workspace
   // chat's watched pull request (its auto_fix tool, or Auto-fix On for its repository in Settings > GitHub) is looked at every
-  // 2 minutes through the GitHub connector; a failed check or a new review comment of the owner's wakes the chat to fix it.
+  // 2 minutes through the GitHub connector; a failed check or a new review comment by the owner, or by someone who can push there, wakes the chat to fix it.
   const GHA_POLL_MS = 2 * 60000;
   async function ghaPollTick() {
     if (GLOOPY || !DESKTOP_LOCAL || GHA.polling) return;
@@ -16071,7 +16085,7 @@
   if (!GLOOPY && DESKTOP_LOCAL) setInterval(() => { if (PANE) return; ghaLoad().then(ghaPollTick).catch(() => {}); }, GHA_POLL_MS);
   // CODE REVIEW AND AUTO-FIX, PER REPOSITORY (owner, 2026-12-11; src/coder-ghlocal.mjs /gh-auto/review and /gh-auto/autofix-repo).
   // Code review: a pull request opened or pushed to is reviewed on this computer while the desktop app is open; findings are
-  // posted as comments, never an approval or a block. Auto-fix: a failing check or your review comments on a pull request are
+  // posted as comments, never an approval or a block. Auto-fix: a failing check, or a review comment by you or a teammate who can push, is
   // fixed in the chat that has its branch, or in a new local chat. Each repository has its own On/Off for both.
   function rvSetHTML() {
     const rv = (GHA.state && GHA.state.review) || {}, af = (GHA.state && GHA.state.autofix) || {};
@@ -16079,7 +16093,7 @@
     const shown = [...new Set([...Object.keys(rv).filter((k) => rv[k] && rv[k].on), ...Object.keys(af).filter((k) => af[k] && af[k].on), ...(GHA.rvExtra || [])])];
     const repos = (S.repos || []).map((r) => r.full_name || r.repo || r.name).filter((n) => n && !shown.some((x) => x.toLowerCase() === n.toLowerCase()));
     const sel = (kind, r, on, label) => '<input type="checkbox" class="cd-switch" role="switch" data-' + kind + '-repo="' + esc(r) + '" aria-label="' + label + ' for ' + esc(r) + '"' + (on ? ' checked=""' : '') + '>'; // (Switches, not On/Off lists, as every other on/off setting. 2026-12-22.)
-    return '<div class="cd-set-row cd-set-rv" id="cdSetRv"><span><b>Code review and Auto-fix, per repository</b><br>Code review: pull requests are reviewed on this computer while the desktop app is open, with findings posted as comments, never an approval or a block. Auto-fix: failing checks and your review comments on a pull request are fixed on this computer.</span></div>' +
+    return '<div class="cd-set-row cd-set-rv" id="cdSetRv"><span><b>Code review and Auto-fix, per repository</b><br>Code review: pull requests are reviewed on this computer while the desktop app is open, with findings posted as comments, never an approval or a block. Auto-fix: failing checks, and review comments by you or by teammates who can push to the repository, are fixed on this computer. Teammates’ comments use your Grok too: at most 6 fixes an hour on a pull request, and 3 in a row until you write in the chat. Comments by anyone else are ignored.</span></div>' +
       (shown.length ? '<div class="cd-set-row cd-set-rvrow cd-set-rvhead"><span></span><span class="cd-set-rvcols"><span>Code review</span><span>Auto-fix</span></span></div>' : '') +
       shown.map((r) => '<div class="cd-set-row cd-set-rvrow" data-gh-repo-row="' + esc(r) + '"><span><code>' + esc(r) + '</code></span><span class="cd-set-rvcols">' + sel('rv', r, isOn(rv, r), 'Code review') + sel('af', r, isOn(af, r), 'Auto-fix') + '</span></div>').join('') +
       '<div class="cd-set-row cd-set-rvrow"><select id="cdSetRvPick" aria-label="Add a repository"><option value="">' + (S.repos == null ? 'Loading your repositories…' : 'Add a repository…') + '</option>' + repos.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select>' + (S.reposErr ? ' <span class="cd-set-err" role="alert">' + esc(S.reposErr) + '</span> <button type="button" class="cd-btn-2" data-rv-reporetry="">Try again</button>' : '') + '</div>' +
@@ -16397,10 +16411,10 @@
   function pageCommentTurn(c) {
     if (!c || !c.chat || !c.text) return true;
     if (LT.has(c.chat) || LT_ENDING.has(c.chat) || (ltOn(c.chat) && (S.running || S.sending))) {
-      if (!(S.localQ || []).some((q) => q.id === c.chat && q.pc === c.mid)) S.localQ = [...(S.localQ || []), { id: c.chat, qid: '', text: c.text, pc: c.mid }];
+      if (!(S.localQ || []).some((q) => q.id === c.chat && q.pc === c.mid)) S.localQ = [...(S.localQ || []), { id: c.chat, qid: '', text: c.text, pc: c.mid, nobody: true }];
       return true;
     }
-    if (ltOn(c.chat)) { localSend(c.text, { auto: true }); return true; }
+    if (ltOn(c.chat)) { localSend(c.text, { auto: true, nobody: true }); return true; }
     return false;
   }
   async function pageInboxTick() {
@@ -16413,7 +16427,7 @@
         if (r && r.status === 200 && r.data && Array.isArray(r.data.comments)) S.pcPending = S.pcPending.concat(r.data.comments.filter((c) => c && !S.pcPending.some((x) => x.chat === c.chat && x.mid === c.mid)));
         const left = [];
         if (S.pcPending.length && !(S.local && S.local.info)) await loadLocal();
-        for (const c of S.pcPending) { if (pageCommentTurn(c)) continue; if (!(await ltBgTurn(c.chat, { text: c.text })) && !(S.chatGone && S.chatGone.has(c.chat))) left.push(c); }
+        for (const c of S.pcPending) { if (pageCommentTurn(c)) continue; if (!(await ltBgTurn(c.chat, { text: c.text, nobody: true })) && !(S.chatGone && S.chatGone.has(c.chat))) left.push(c); }
         S.pcPending = left;
       }
     } catch (er) { /* tried again next time */ }
@@ -17400,24 +17414,60 @@
     const p = S.project, F = S.desk.fl; if (!F) return;
     if (F.ed && F.ed.timer) await feSave(); // (an edit waiting for Auto save is saved first)
     F.ed = null;
-    F.file = file; F.view = null; F.menu = false;
+    F.file = file; F.view = null; F.menu = false; F.pic = null; F.asText = false; F.full = false;
     // (The file's folders open, so it shows in the tree.)
     const parts = file.split('/'); for (let i = 1; i < parts.length; i++) F.dirs[parts.slice(0, i).join('/')] = true;
     deskSidePaint();
     let got; try { got = await DESKTOP_DESK.fileRead({ folder: p.folder, file }); } catch (e) { got = { error: deskErr(e) }; }
     // (A slower file picked before this one never lands under this one's name.)
     if (F.file !== file || F.folder !== p.folder) return;
-    F.view = got;
+    F.view = got; picMake(F);
     // (Editable: a text file read whole, not one of the View only settings files; 2026-12-12.)
     if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !v.other && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { file, base: v.text, text: v.text, dirty: false, st: '' } : null; deskSidePaint(); }
   }
   /** The file shown, read again after a turn (Coder may have changed it), unless you are in the middle of an edit. */
   async function deskFileAgain() {
     const p = S.project, F = S.desk.fl, file = F && F.file; if (!file || !F.view || (F.ed && (F.ed.dirty || F.ed.timer))) return;
-    let got; try { got = await DESKTOP_DESK.fileRead({ folder: p.folder, file }); } catch (e) { got = { error: deskErr(e) }; }
-    if (F.file !== file || F.folder !== p.folder || (F.ed && (F.ed.dirty || F.ed.timer)) || (got.text === F.view.text && got.error === F.view.error)) return;
-    F.view = got; if (F.ed && !got.error && !got.binary && !got.cut && !got.other) F.ed = { ...F.ed, base: got.text, text: got.text, st: '', conflict: false }; else F.ed = null;
+    // (A picture is sent again only when it changed: `have`, the stamp of the one shown. 2026-12-22.)
+    const had = (F.view.picture || {}).stamp;
+    let got; try { got = await DESKTOP_DESK.fileRead({ folder: p.folder, file, ...(had ? { have: had } : {}) }); } catch (e) { got = { error: deskErr(e) }; }
+    if (F.file !== file || F.folder !== p.folder || (F.ed && (F.ed.dirty || F.ed.timer)) || got.same || (got.text === F.view.text && got.error === F.view.error && had === (got.picture || {}).stamp)) return;
+    F.view = got; picMake(F); if (F.ed && !got.error && !got.binary && !got.cut && !got.other) F.ed = { ...F.ed, base: got.text, text: got.text, st: '', conflict: false }; else F.ed = null;
     deskSidePaint();
+  }
+  // PICTURES IN FILES (2026-12-22; desktop/desk-files.js gives the bytes, its limits and the plain line when there is nothing to
+  // show). The picture is one node kept across redraws (F.pic), so it isn't read and drawn again each time the pane is. It is an
+  // <img>: an SVG there runs no script and loads nothing from outside.
+  const picSize = (n) => (n < 1024 ? n + ' bytes' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1).replace(/\.0$/, '') + ' MB');
+  const PIC_NAME = { png: 'PNG', jpeg: 'JPEG', gif: 'GIF', webp: 'WebP', avif: 'AVIF', bmp: 'BMP', ico: 'ICO', svg: 'SVG' };
+  function picMake(F) {
+    const x = F.view && F.view.picture; F.pic = null;
+    if (!x || !x.url || !/^data:image\/[a-z+.-]+;base64,/.test(x.url)) return;
+    const b = document.createElement('button'), img = document.createElement('img'), P = F.pic = { el: b, img, px: '', bad: false };
+    b.type = 'button'; b.className = 'cd-fv-pic'; b.dataset.dk = 'pic'; img.alt = ''; img.draggable = false; b.append(img);
+    const nm = F.file.split('/').pop();
+    // (An SVG with only a viewBox has no size of its own to the browser, which gave it none: it is given here.)
+    const svg = (x.is || x.kind) === 'svg', W = () => (svg ? x.w || 300 : img.naturalWidth), H = () => (svg ? x.h || 150 : img.naturalHeight);
+    if (svg) img.style.aspectRatio = W() + ' / ' + H();
+    // (Pressing it only does something when the picture is larger than its place.)
+    P.fit = () => {
+      if (svg) img.style.width = F.full ? W() + 'px' : 'min(' + W() + 'px, calc(max(180px, 100vh - 230px) * ' + W() / H() + '))';
+      const small = !F.full && W() > 0 && img.clientWidth > 0 && W() <= img.clientWidth + 1 && H() <= img.clientHeight + 1;
+      b.disabled = small; b.classList.toggle('is-full', !!F.full);
+      b.setAttribute('aria-label', nm + ', picture' + (P.px ? ', ' + P.px + ' pixels' : '') + (small ? '' : F.full ? '. Fit to the pane' : '. Show full size'));
+      if (small) b.removeAttribute('data-tip'); else b.dataset.tip = F.full ? 'Fit to the pane' : 'Full size';
+    };
+    img.onload = () => { const w = svg ? x.w : W(), h = svg ? x.h : H(); P.px = w && h ? w.toLocaleString('en-US') + ' × ' + h.toLocaleString('en-US') : ''; P.fit(); if (F.pic === P) deskSidePaint(); };
+    img.onerror = () => { P.bad = true; if (F.pic === P) deskSidePaint(); };
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (F.pic === P && b.isConnected) P.fit(); }).observe(b);
+    P.fit(); img.src = x.url;
+  }
+  /** Full size and back; at full size the place that was clicked stays in sight. */
+  function picFull(F, e) {
+    const P = F.pic; if (!P) return;
+    const r = P.img.getBoundingClientRect(), at = e && e.detail && r.width ? [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] : [0.5, 0.5];
+    F.full = !F.full; P.fit();
+    const box = P.el.parentNode; if (F.full && box) { box.scrollLeft = P.img.offsetWidth * at[0] - box.clientWidth / 2; box.scrollTop = P.img.offsetHeight * at[1] - box.clientHeight / 2; }
   }
   /** Changed files' added lines, from Changes' data: path → { add, lines: Set of new line numbers }. */
   function deskChangedMap() {
@@ -17465,17 +17515,19 @@
       const act = gh ? '<a class="cd-fv-act" href="https://github.com/' + esc(p.repo) + '/blob/' + esc(branch.split('/').map(encodeURIComponent).join('/')) + '/' + esc(F.file.split('/').map(encodeURIComponent).join('/')) + '" target="_blank" rel="noopener">View on GitHub ↗</a>'
         : '<span class="cd-desk-wrap"><button type="button" class="cd-fv-act" data-dk="open-menu" aria-haspopup="menu" aria-expanded="' + !!F.menu + '">Open in ▾</button>' +
           (F.menu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu">' + ((S.desk.apps || []).length ? S.desk.apps.map((a) => '<button type="button" role="menuitem" data-dk="open-app" data-dk-v="' + esc(a.id) + '">' + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>';
-      const E = F.ed && F.ed.file === F.file ? F.ed : null, auto = feAuto();
+      const X = v && !v.error && v.picture, pic = X && !F.asText; // (a picture; an SVG's text is one press away)
+      const E = !pic && F.ed && F.ed.file === F.file ? F.ed : null, auto = feAuto();
       const edit = E ? '<span class="cd-fe-st" aria-live="polite">' + esc(E.st || '') + '</span>' + (!auto && E.dirty ? '<button type="button" class="cd-fv-act" data-dk="fe-cancel">Cancel</button><button type="button" class="cd-fv-act cd-fe-save" data-dk="fe-save">Save</button>' : '') +
           '<span class="cd-desk-wrap"><button type="button" class="cd-fv-act cd-fe-more" data-dk="fe-menu" aria-haspopup="menu" aria-expanded="' + !!F.feMenu + '" aria-label="More">⋯</button>' +
           (F.feMenu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu"><button type="button" role="menuitemcheckbox" data-dk="fe-auto" aria-checked="' + auto + '"><span>Auto save</span></button></span>' : '') + '</span>'
-        : v && !v.error && !v.binary && (v.other || FE_VIEW_ONLY(F.file)) ? '<span class="cd-fv-tag">View only</span>' : '';
+        : v && !v.error && !v.binary && !pic && (v.other || FE_VIEW_ONLY(F.file)) ? '<span class="cd-fv-tag">View only</span>' : '';
       const warn = E && E.conflict ? '<div class="cd-fe-warn" role="alert"><span>This file changed on disk.</span><button type="button" class="cd-fv-act" data-dk="fe-over">Save over it</button><button type="button" class="cd-fv-act" data-dk="fe-discard">Discard my edits</button></div>' : '';
-      const body = !v ? '<p class="cd-sp-empty">Loading…</p>' : v.error ? '<p class="cd-sp-empty">' + esc(v.error) + '</p>' : v.binary ? '<p class="cd-sp-empty">Can’t show this file.</p>'
+      const body = !v ? '<p class="cd-sp-empty">Loading…</p>' : v.error ? '<p class="cd-sp-empty">' + esc(v.error) + '</p>' : pic ? (X.why || !F.pic || F.pic.bad ? '<p class="cd-sp-empty">' + esc(X.why || 'This picture is damaged, so it can’t be shown.') + '</p>' : '<div class="cd-fv-picbox"></div>') : v.binary ? '<p class="cd-sp-empty">Can’t show this file.</p>'
         : E ? warn + feEditorHTML(E, ch, nm)
         : '<div class="cd-fv-code">' + String(v.text).split('\n').map((l, i) => '<div class="cd-fv-l' + (ch && ch.lines.has(i + 1) ? ' is-add' : '') + '"><i>' + (i + 1) + '</i><span>' + esc(l) + '</span></div>').join('') + '</div>' +
           (v.cut ? '<p class="cd-fv-cut">' + (v.part ? 'Showing the first ' + (v.lines > 5000 ? '5000 lines' : '4 MB') + ' of this file.' : 'Showing the first 5000 of ' + v.lines + ' lines.') + '</p>' : '');
-      view = '<div class="cd-fv"><div class="cd-fv-head">' + ICON.doc + '<b>' + esc(nm) + '</b>' + (v && !v.binary && !v.error && !v.part && !(E && !auto && E.dirty) ? '<span class="cd-sp-grey">' + v.lines + ' line' + (v.lines === 1 ? '' : 's') + '</span>' : '') + edit + act + '</div>' + body + '</div>';
+      view = '<div class="cd-fv"><div class="cd-fv-head">' + ICON.doc + '<b>' + esc(nm) + '</b>' + (v && !v.binary && !v.error && !pic && !v.part && !(E && !auto && E.dirty) ? '<span class="cd-sp-grey">' + v.lines + ' line' + (v.lines === 1 ? '' : 's') + '</span>' : '') + edit + act + '</div>' +
+        (X ? '<div class="cd-fv-info"><span>' + [F.pic && F.pic.px && !F.pic.bad ? F.pic.px + ' pixels' : '', picSize(X.size), X.is ? 'A ' + PIC_NAME[X.is] + ' picture, though its name ends in .' + esc(nm.split('.').pop()) : ''].filter(Boolean).join(' · ') + '</span>' + (X.kind === 'svg' ? '<button type="button" class="cd-fv-act" data-dk="pic-text">' + (F.asText ? 'See picture' : 'See text') + '</button>' : '') + '</div>' : '') + body + '</div>';
     }
     return head + search + '<div class="cd-sp-body"><div class="cd-ft">' + tree + '</div>' + view + '</div>';
   }
@@ -17496,6 +17548,8 @@
       if (a === 'to-file') return deskFiles(true, f);
       if (a === 'dir') { F.dirs[f] = !F.dirs[f]; return deskSidePaint(); }
       if (a === 'file') return deskFileShow(f);
+      if (a === 'pic') return picFull(F, e);
+      if (a === 'pic-text') { F.asText = !F.asText; deskSidePaint(); if (!F.asText) { if (F.ed && F.ed.timer) await feSave(); deskFileAgain(); } return; }
       if (a === 'fe-menu') { F.feMenu = !F.feMenu; return deskSidePaint(); }
       if (a === 'fe-auto') { feSetAuto(!feAuto()); F.feMenu = false; if (feAuto() && F.ed && F.ed.dirty) feSave(); return deskSidePaint(); }
       if (a === 'fe-save') return feSave();
@@ -17521,9 +17575,14 @@
     if (S.root && pane.parentNode !== S.root) S.root.append(pane);
     const ta = pane.querySelector('.cd-fe-ta'), taF = ta && document.activeElement === ta ? [ta.selectionStart, ta.selectionEnd, ta.scrollLeft] : null;
     const q = pane.querySelector('#cdFtQ'), focused = q && document.activeElement === q, sc = pane.querySelector('.cd-sp-body'), top = sc ? sc.scrollTop : 0, same = pane.dataset.mode === mode;
+    // (The button or row the keyboard is on keeps it: every redraw dropped it back to the top of the page. 2026-12-22.)
+    const on = document.activeElement, onDk = on && on.dataset && on.dataset.dk && pane.contains(on) ? [on.dataset.dk, on.dataset.dkF, on.dataset.dkV] : null;
+    const box = pane.querySelector('.cd-fv-picbox'), boxAt = box ? [box.scrollLeft, box.scrollTop] : null;
     pane.dataset.mode = mode; pane.setAttribute('aria-label', mode === 'chg' ? 'Changes' : 'Files');
     pane.innerHTML = mode === 'chg' ? deskChangesHTML() : deskFilesHTML();
     pane.hidden = false;
+    const box2 = pane.querySelector('.cd-fv-picbox'); if (box2 && D.fl.pic) { box2.append(D.fl.pic.el); D.fl.pic.fit(); if (boxAt) { box2.scrollLeft = boxAt[0]; box2.scrollTop = boxAt[1]; } }
+    if (onDk) { const n = [...pane.querySelectorAll('[data-dk="' + onDk[0] + '"]')].find((x) => x.dataset.dkF === onDk[1] && x.dataset.dkV === onDk[2]); if (n) n.focus({ preventScroll: true }); }
     const sc2 = pane.querySelector('.cd-sp-body'); if (sc2 && same) sc2.scrollTop = top;
     if (focused) { const n = pane.querySelector('#cdFtQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
     if (taF) { const n = pane.querySelector('.cd-fe-ta'); if (n) { n.focus({ preventScroll: true }); n.setSelectionRange(taF[0], taF[1]); n.scrollLeft = taF[2]; } if (sc2 && same) sc2.scrollTop = top; }
@@ -19299,8 +19358,8 @@
     if (S.project && S.project.id === id && S.phase === 'chat') {
       if (o.wake) { await localWake(id); return true; }
       // (A scheduled prompt or a loop's wake-up, shown as in the window's own chat: lcTick.)
-      if (o.timer === true) { if (S.running) return false; await localSend(o.text, { auto: true, shown: o.shown }); return true; }
-      return o.text ? ghaSendIn(id, o.text) : false;
+      if (o.timer === true) { if (S.running) return false; await localSend(o.text, { auto: true, nobody: true, shown: o.shown }); return true; }
+      return o.text ? ghaSendIn(id, o.text, o.nobody !== true) : false;
     }
     return ltBgTurn(id, o);
   }

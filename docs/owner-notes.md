@@ -9,6 +9,44 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: auto-fix listens to teammates, and pull requests are normal ones
+
+- **Auto-fix now answers review comments by teammates too**, if GitHub says they can push to the project. Anyone else's comments, and bots', are
+  still ignored, and the AI never sees them. Teammates' comments use your Grok; the switch and the guide say so.
+- A teammate's comment is only a request about that pull request's code. It can't change settings, rules, secrets or other branches. Coder says whose comment it answered.
+- **A limit:** 6 fixes an hour on one pull request, 20 an hour in all, and still 3 in a row until you write in the chat. The rest waits.
+- **A pull request you ask for in a chat is now a normal one.** Say "draft" if you want a draft. When Coder works without you (a schedule, auto-fix, a
+  background job) it opens a draft. If your GitHub plan has no drafts, it opens a normal one and tells you.
+- "Reply to a review comment" is off GitHub's list of permissions: only the paused cloud chats have that tool.
+- The guide has a new part, Working with GitHub. Tested against a stand-in for GitHub; no paid call. Not run on a Mac.
+- Pictures: `docs/screens/github-decided-1222-before.png` and `-after.png`.
+
+## 2026-12-22: Once in the New task form
+
+- Schedule's New task form has "Once", first in the list of how often, with a date and a time. It starts at the next full hour. Before, a one-time task could only be made by asking in a chat.
+- A time already past is refused in plain words. After it ran it is Completed, like the ones made in a chat.
+- A repeating task can be changed to Once and back.
+- Fixed: choosing in the form's lists with the keyboard no longer loses your place.
+- Pictures: `docs/screens/schedule-once-1222-before.png`, `-after.png`, `-dark.png` and `-phone.png`. No paid call.
+
+## 2026-12-22: pictures in the Files pane
+
+- Click a picture in Files and you see it: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG. It said "Can't show this file" before.
+- It is fitted to the pane, with its size in pixels and bytes. Click it for full size, and again to go back. See-through parts have a grey behind them.
+- An SVG is only a picture there: nothing in it runs or loads. See text shows its text.
+- Up to 20 MB and 100 million pixels. Empty, damaged, larger or wrongly named files say so in a line. Nothing outside the chat's folder is read.
+- It needs the next desktop app. In today's app it keeps saying "Can't show this file".
+- Pictures: `docs/screens/files-picture-1222-before.png`, `-after.png` and `-dark.png`. No paid call. Not run on a Mac yet.
+
+## 2026-12-22: moving from the released app (0.1.89) to the new one
+
+- **Nothing a person made is lost**, checked with the real 0.1.89 on Windows and Linux: chats, settings, environments with their secrets, connectors, tasks and timers.
+- **Either order is safe.** Best: deploy the page and the agent's code first, then release the app. Going back to 0.1.89 works too.
+- Fixed on the way: another account's old chat files could be cleaned up after the update; a helper such as "Prüfer" lost its memory; one damaged small
+  file hid every chat for good; a half-written list of tasks or folders was written over.
+- **Windows: a chat or scheduled task with the Worktree switch on never started.** It does now.
+- Table: `docs/features/updating.md`. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: the "What kind of work do you do?" card is gone
 
 - Coder could show a card that asked your role and then installed a plugin and connectors for it. That card is removed.
@@ -42,6 +80,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - The ✕ or Escape clears it. The words stay when you open a page and come back.
 - When the list couldn't be read, the screen also said "No pages yet". It doesn't any more.
 - Pictures: `docs/screens/pages-search-1222-before.png`, `-after.png`, `-dark.png` and `-phone.png`. No paid call.
+
 ## 2026-12-22: Back and Forward in the Browser pane
 
 - Two arrows left of the address box. Grey when there is nowhere to go. Each tab has its own history.

@@ -42,7 +42,7 @@ test("BL1 the page's wiring: a typed \"!\" becomes the turn's shell field; only 
   // and comments, which strangers write, are no longer sent at all: the card's Auto-fix was removed on 2026-12-05.)
   assert.equal(PAGE.includes("localSend(next.text"), false);
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\);/);
-  assert.match(PAGE, /localSend\(text, \{ auto: true, shown: shown\.slice\(0, 300\) \}\)/, "a scheduled task's run (local-cron-1207)");
+  assert.match(PAGE, /localSend\(text, \{ auto: true, nobody: true, shown: shown\.slice\(0, 300\) \}\)/, "a scheduled task's run (local-cron-1207)");
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\)/);
   // (2026-12-13, reliab-1213: a message that waited goes out through localQueueGo, on screen or not, and again when its chat
   // is opened; so the turn's end and a stopped send no longer have their own, and localQueueGo has three.)
