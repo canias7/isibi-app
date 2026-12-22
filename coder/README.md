@@ -158,7 +158,7 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    **Marketplaces, artifacts, feedback and commands, "z4"** (2026-11-23): plugin marketplaces added
    by Git URL (`src/coder-marketplace.mjs`: marketplace.json 5 MiB/10 s, archive zips 256 MiB/120 s/5
    redirects, 100,000 entries, 512 MiB a file, 1 GiB, 50x ratio; Plugins ▸ Marketplaces tab); artifacts up
-   to 16 MiB with the `db` capability (`window.claude.db`, `src/gloopy-pages.mjs`) and `contract` 1.0.0;
+   to 32 MiB (16 until 2026-12-21) with the `db` capability (`window.claude.db`, `src/gloopy-pages.mjs`) and `contract` 1.0.0;
    the feedback draft card's 1 / 2 twice / 0 keys with Send transcript (sent to `coder-feedback/`); the
    commands /code-review --comment, /security-review, /team-onboarding, /rename and /autofix-pr; /clear
    reopens a chat Coder ended. Tests: `test/cc-z4-parity.test.mjs`.
@@ -4481,7 +4481,7 @@ subagent memory and everything in the projects, and lists what it could not dele
   window exists (and only in the instance that holds the single-instance lock), `desktop/wipe.js` `runPending` deletes and
   removes the note; once ready a dialog says what was deleted and lists what wasn't.
 - Deleted: in userData `local-folders.json`, `local-repos.json`, `local-worktrees.json`, `local-envs.json`,
-  `scheduled-tasks.json`, `keep-awake.json`, `computer.json`, `screen-helper.json`, `voice.json`, `voice-transcript.json`,
+  `scheduled-tasks.json`, `session-crons.json`, `keep-awake.json`, `computer.json`, `screen-helper.json`, `voice.json`, `voice-transcript.json`,
   `voice-past.json`, `voice-picks.json`, `voice-terms.json`, `sent-files.json`, `coder-window.json`, the activity log
   (`activity.json`, `activity.jsonl` or `activity/`) and `logs/` (and a Mac's `~/Library/Logs/Go Farther`); in `~/.coder`
   `projects/` (memory, checkpoints, plans, tasks, background output, git data), `debug/` and `scheduled-tasks/`.

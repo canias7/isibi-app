@@ -61,7 +61,7 @@ test("CWP4 removing a chat removes its worktree and says what would be lost; loc
   const rm = PAGE.slice(PAGE.indexOf("  async function removeChat(id) {"), PAGE.indexOf("  // EACH CHAT ITS OWN MESSAGE BOX"));
   assert.match(rm, /DESKTOP_LOCAL\.worktreeState\(x\.id\)/);
   assert.match(rm, /Changes not committed will be lost: /);
-  assert.match(rm, / not on GitHub stay on the branch /);
+  assert.match(rm, / not on GitHub stay on ' \+ \(st\.inside \? 'their branches' : 'the branch ' \+ wt\.branch\)/);
   assert.match(rm, /if \(ghOwn\) await Promise\.resolve\(\)\.then\(\(\) => DESKTOP_LOCAL\.removeWorktree\(id\)\)/);
   assert.match(LOCAL, /folders\.worktreeInfo\(folder\)/);
   assert.match(LOCAL, /envs\.noteWorktree\(chat, \{ path: own\.path, root: own\.root, branch: "coder\/"/);

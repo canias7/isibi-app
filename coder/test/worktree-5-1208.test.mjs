@@ -129,9 +129,9 @@ test("3 and 4 exit goes back to the folder the commands were in (repo/src), or t
   // (The tool keeps it with the chat and passes it on exit; the answer names where the commands are.)
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   // (Since 2026-12-14 a switch from one worktree to another keeps the folder from before the first enter: wtswitch-1214.)
-  assert.match(agent, /const \[wt, br, wtMain, copied, reo, orig0\] = m\.rest\.split\("\|"\);/);
+  assert.match(agent, /const \[wt, br, wtMain, copied, reo, orig0, wtRepo\] = m\.rest\.split\("\|"\);/);
   assert.match(agent, /const orig = prevWt \? prevWt\.orig \|\| prevWt\.mains\[0\] \|\| orig0 : orig0;/);
-  assert.match(agent, /emit\(wtEvent\(wt, br, wtMain, orig \|\| ""\)\);/);
+  assert.match(agent, /emit\(wtEvent\(wt, br, wtMain, orig \|\| "", \{ repo: wtRepo \}\)\);/);
   assert.match(agent, /exitScript\(\{ top: st\.top, main: st\.main, branch: st\.own, remove, service: byService, back: back0 \}\)/);
   assert.match(agent, /originalCwd: backTo,/);
 });

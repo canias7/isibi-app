@@ -296,11 +296,11 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       if (r.child.connected === false && r.waiting.has(id)) { clearTimeout(t); r.waiting.delete(id); ok(null); }
     });
   }
-  /** `from` lists the other open chats ("list") or hands one a message ("deliver", { to, text, notify, kind, fromName }). */
   /** A chat archived (`yes`) or not any more, as the page says: archivedChats. */
   function markArchived(chat, yes) { chat = String(chat || ""); if (!CHAT_ID.test(chat)) return false; if (yes) archivedChats.add(chat); else archivedChats.delete(chat); return true; }
   /** Whether the other chats' tools may reach `chat`: not a private chat, not an archived one. */
   const reachable = (chat) => !isPrivate(chat) && !archivedChats.has(chat);
+  /** `from` lists the other open chats ("list") or hands one a message ("deliver", { to, text, notify, kind, fromName }). */
   async function peer(from, op, args) {
     if (op === "list") {
       const rows = await Promise.all([...runners.keys()].filter((c) => c !== from && reachable(c)).map((c) => peerCall(c, "GET", "/peerinfo?project=" + encodeURIComponent(c))));
