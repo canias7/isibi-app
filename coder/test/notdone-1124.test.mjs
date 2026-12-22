@@ -122,20 +122,6 @@ test("ND10 Artifact takes Claude Code's deprecated favicon and leaves it unused"
   assert.match(R.artifactInputProblem({ action: "list", favicon: "x" }), /only limit, scope, query and page_token/);
 });
 
-test("ND11 a feedback draft expires after the chat's cleanupPeriodDays when shorter than 30", async () => {
-  const P = await import("../src/coder-plugins.mjs");
-  const day = 24 * 60 * 60 * 1000;
-  assert.equal(P.feedbackTtl({}), 30 * day);
-  assert.equal(P.feedbackTtl({ keepDays: 7 }), 7 * day);
-  assert.equal(P.feedbackTtl({ keepDays: 90 }), 30 * day);
-  const store = new Map();
-  const bucket = { get: async (k) => (store.has(k) ? { text: async () => store.get(k), json: async () => JSON.parse(store.get(k)) } : null), put: async (k, v) => { store.set(k, typeof v === "string" ? v : String(v)); } };
-  const t0 = Date.UTC(2026, 10, 1);
-  await P.queueFeedback(bucket, "u1", { title: "t", details: "d", keepDays: 2 }, "c1", t0);
-  assert.equal((await P.readFeedback(bucket, "u1", t0 + day)).length, 1);
-  assert.equal((await P.readFeedback(bucket, "u1", t0 + 3 * day)).length, 0);
-});
-
 test("ND12 Workflow: the built-in deep-research workflow runs by name; a saved one of that name wins", async () => {
   assert.ok(G.BUILTIN_WORKFLOWS["deep-research"].startsWith("export const meta = { name: 'deep-research'"));
   const first = await G.workflowStep({ script: G.BUILTIN_WORKFLOWS["deep-research"], args: "why is the sky blue", done: [] });

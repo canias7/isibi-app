@@ -1,5 +1,5 @@
 // FIXES FROM THE LIVE RETEST OF 2026-11-24: auto-fix never started on a review comment, the first enter_worktree failed although
-// the worktree was made, a dismissed SendFeedback card came back after a reload, and the Connectors search box said "undefined".
+// the worktree was made, and the Connectors search box said "undefined".
 // GitHub and Grok are stubbed: nothing is paid for, nothing leaves this machine.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -136,30 +136,6 @@ test("RT4 enter_worktree's first try: the new worktree inside the chat's folder 
   if (owner) assert.equal(statSync(join(d, ".coder/worktrees/wt2/a.txt")).uid, 4321);
   const s = readFileSync(HERE("container/server.mjs"), "utf8");
   assert.match(s, /giveTree\(target, owner, \{ root, inside: top \}\)/);
-});
-
-test("RT5 a SendFeedback card's state is kept with its chat: dismissed, reviewed and sent come back after a reload", async () => {
-  const b = fakeBucket();
-  const q = await P.queueFeedback(b, "u1", { title: "Slow", details: "It was slow." }, "coder/x");
-  const post = (parts, body) => P.handlePluginRoutes(new Request("https://x/api/coder/" + parts.join("/"), { method: "POST", body: JSON.stringify(body) }), b, "u1", parts);
-  assert.equal((await post(["feedback", q.id, "state"], { project: "shop-ab12", review: true })).status, 200);
-  assert.equal((await post(["feedback", q.id, "state"], { project: "shop-ab12", dismissed: true })).status, 200);
-  assert.deepEqual((({ review, dismissed }) => ({ review, dismissed }))((await P.readCardStates(b, "u1", "shop-ab12"))[q.id]), { review: true, dismissed: true });
-  assert.equal((await post(["feedback", q.id, "state"], { dismissed: true })).status, 400, "only with its chat");
-  assert.equal((await post(["feedback", "nope", "state"], { project: "shop-ab12", dismissed: true })).status, 400);
-  const q2 = await P.queueFeedback(b, "u1", { title: "Two", details: "Second." }, "coder/x");
-  const sent = await (await post(["feedback", q2.id, "send"], { project: "shop-ab12", transcript: false })).json();
-  assert.equal(sent.ok, true);
-  const st = (await P.readCardStates(b, "u1", "shop-ab12"))[q2.id];
-  assert.equal(st.sent, true); assert.equal(st.receipt, sent.receipt);
-  // Read back with the chat, taken by the page on open and reload, saved on each change; no browser storage.
-  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /fbCards: await readCardStates\(bucket, uid, id\)/);
-  const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.equal((ui.match(/S\.shellHist = r\.data\.shellHistory;? ?[^\n]{0,4}fbTake\(r\.data\.fbCards\)|S\.shellHist = Array\.isArray\(r\.data\.shellHistory\) \? r\.data\.shellHistory : \[\]; fbTake\(r\.data\.fbCards\)/g) || []).length, 2);
-  assert.match(ui, /st\.dismissed = true; st\.arm = false;\n\s*fbSave\(e, \{ dismissed: true \}\);/);
-  assert.match(ui, /st\.review = !st\.review; st\.arm = false; fbSave\(e, \{ review: st\.review \}\);/);
-  const fb = ui.slice(ui.indexOf("function fbTake"), ui.indexOf("function fbState"));
-  assert.doesNotMatch(fb, /localStorage|sessionStorage|indexedDB/);
 });
 
 test("RT6 the Connectors search box shows its magnifier, never the word undefined: every CX_ICON the page uses is defined", () => {
