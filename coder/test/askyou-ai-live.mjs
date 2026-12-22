@@ -14,8 +14,8 @@
 //   otherwise     real Grok 4.7 at effort Low, told to make the same calls (PAID; the test buttons' suite "askyou-ai", the
 //                 owner's approval each time). The model calls are shaped as files-ai-live.mjs shapes them; XAI_API_KEY is
 //                 read once, taken out of this process's environment and never printed.
-// ASKAI_ONLY: scenario ids, comma-separated (all or empty: every one). ASKAI_MAX_USD: stop starting scenarios past this
-// (default 1.2). ASKAI_OUT: where the log and results-<set>.json go.
+// ASKAI_ONLY: scenario ids, comma-separated (all or empty: every one). ASKAI_MAX_USD: the hard stop (paid-stop.mjs)
+// (at most 1.2; "usd=0.6" among the scenarios lowers it). ASKAI_OUT: where the log and results-<set>.json go.
 // Each check is read from what the tool returned to the model, the chat's steps and the disk, never from Grok's words.
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,6 +25,7 @@ import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
+import { paidStop, scenariosOf } from "./paid-stop.mjs";
 import { secretAsk } from "../container/coder-agent.mjs";
 
 const require = createRequire(import.meta.url);
@@ -34,8 +35,10 @@ delete process.env.XAI_API_KEY;
 const DRY = process.env.ASKAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = (WIN ? "windows" : process.platform === "darwin" ? "mac" : "linux") + (DRY ? "-dry" : "");
-const ONLY = String(process.env.ASKAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
-const MAX_USD = Number(process.env.ASKAI_MAX_USD || 1.2);
+const ASKED = String(process.env.ASKAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
+const ONLY = scenariosOf(ASKED);
+const STOP = paidStop({ max: process.env.ASKAI_MAX_USD, only: ASKED, note: (t) => log("  " + t) });
+const MAX_USD = STOP.limit;
 const OUT = process.env.ASKAI_OUT || join(tmpdir(), "askyou-ai");
 const QUIET = process.env.ASKAI_QUIET === "1";
 mkdirSync(OUT, { recursive: true });
@@ -62,16 +65,18 @@ async function workerLike(url, opts) {
   const bodyText = String(opts.body);
   const made = modelCallBody(new TextEncoder().encode(bodyText), { models, cacheKey });
   if (made.error) return new Response(JSON.stringify({ error: { message: made.error } }), { status: made.status, headers: { "content-type": "application/json" } });
-  const r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } });
-  const text = await r.text();
+  const no = STOP.before();
+  if (no) return no;
+  let r, text;
+  try { r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }); text = await r.text(); } catch (e) { STOP.after(null); throw e; }
   usage.calls++;
   if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
   const u = usageOf(text);
+  usage.ticks += STOP.after(u || { cost_in_usd_ticks: r.ok ? STOP.dearest * 1e10 : 1 }); // (an answer with no usage: counted at the dearest)
   if (u) {
     usage.input += Number(u.input_tokens) || 0;
     usage.output += Number(u.output_tokens) || 0;
     usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
-    usage.ticks += Number(u.cost_in_usd_ticks) || 0;
   }
   if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
   return new Response(text, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
@@ -463,7 +468,7 @@ const LIST = SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id));
 log("askyou-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + CODER_DEFAULT_MODEL + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {
-  if (!DRY && usd() >= MAX_USD) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
+  if (!DRY && STOP.full()) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
   log("\n═════ " + s.id + ": " + s.what + " ═════");
   const before = { ...usage };
   let o = null, checks = [], error = "", c = null;
@@ -500,7 +505,7 @@ for (const r of results) {
 }
 const fails = results.reduce((n, r) => n + r.checks.filter((c) => !c.pass).length + (r.error ? 1 : 0), 0);
 const total = results.reduce((n, r) => n + r.checks.length, 0);
-if (!DRY) log("\nmodel calls: " + usage.calls + " (safety checker " + usage.checker + ") | input " + usage.input + " (cached " + usage.cached + ") | output " + usage.output + " | cost $" + usd().toFixed(3) + " by xAI's own count");
+if (!DRY) log("\nmodel calls: " + usage.calls + " (safety checker " + usage.checker + ") | input " + usage.input + " (cached " + usage.cached + ") | output " + usage.output + " | cost $" + usd().toFixed(3) + " by xAI's own count | " + STOP.line());
 log("checks: " + (total - fails) + " of " + total + " passed" + (fails ? ", " + fails + " failed" : ""));
 writeFileSync(join(OUT, "results-" + SET + ".json"), JSON.stringify({ set: SET, platform: process.platform, usage: { ...usage, usd: usd() }, results }, null, 2));
 process.exit(0);

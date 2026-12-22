@@ -14,7 +14,7 @@ test("RH1201a: background tasks off makes every helper run in the foreground", (
 test("RH1201b: unchanged otherwise (main chat: background; helper: waits; asked wins)", () => {
   assert.equal(backgroundOf(undefined, null, false), true);
   assert.equal(backgroundOf(undefined, null, true), false);
-  assert.equal(backgroundOf(false, { background: true }, false), false);
+  assert.equal(backgroundOf(false, { background: true }, false), true); // ("even when Claude asks to wait for it", read 2026-12-22)
   assert.equal(backgroundOf(undefined, { background: true }, true), true);
 });
 test("RH1201c: the chat passes its background-off switch to the agent calls and forks", () => {

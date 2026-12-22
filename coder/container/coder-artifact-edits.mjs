@@ -154,7 +154,7 @@ const extOf = (type) => { const t = String(type || "").split(";")[0].trim().toLo
  * THE CALLS THAT ARE NOT A PAGE PUBLISH: pin / unpin, list scope files / assets, read path / paths / ver, delete one asset, and
  * asset uploads and copies. → what the call ends with, or undefined when it is none of these (artifactCall goes on).
  */
-export async function groupACall(action, id, args, h, done, card) {
+export async function groupACall(action, id, args, h, done, card, { rowAsk = false, rowWhy = "" } = {}) {
   const { deps } = h;
   if (action === "pin" || action === "unpin") {
     const r = await ask(deps, { action: "artifact", op: action, id });
@@ -203,7 +203,9 @@ export async function groupACall(action, id, args, h, done, card) {
       // (2026-12-02, changelog 2.1.325: "Fixed some subagents changing an artifact that people outside your organization can
       // see, or uploading files to it, without asking first": a copy into a public page asks each time.)
       const g = await ask(deps, { action: "artifact", op: "get", id });
-      if (g && g.ok && g.public === true) { const e = await card("Copy " + args.asset_ids.length + " asset" + (args.asset_ids.length === 1 ? "" : "s") + " into the public page " + id, "Coder wants to upload files into a page anyone can open."); if (e !== undefined) return e; }
+      // (And with Pages on Ask on the Permissions page, any copy: this is its one card, like an upload's. 2026-12-22.)
+      const open = !!(g && g.ok && g.public === true);
+      if (open || rowAsk) { const e = await card("Copy " + args.asset_ids.length + " asset" + (args.asset_ids.length === 1 ? "" : "s") + " into the " + (open ? "public " : "") + "page " + id, open ? "Coder wants to upload files into a page anyone can open." : rowWhy); if (e !== undefined) return e; }
       const from = (/(p[a-z0-9]{10})/.exec(String(args.from_url)) || [])[1] || "";
       const r = await ask(deps, { action: "artifact", op: "asset_copy", id, from, asset_ids: args.asset_ids });
       return done(r.ok ? 0 : 1, said(r), r.ok ? { label: "Copied " + args.asset_ids.length + " asset" + (args.asset_ids.length === 1 ? "" : "s") } : {});

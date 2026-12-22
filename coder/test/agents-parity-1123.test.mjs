@@ -32,7 +32,7 @@ test("run_in_background left out: the main conversation's agent runs in the back
   assert.equal(G.backgroundOf(undefined, null, false), true);
   assert.equal(G.backgroundOf(undefined, null, true), false);
   assert.equal(G.backgroundOf(undefined, { background: true }, true), true);
-  assert.equal(G.backgroundOf(false, { background: true }, false), false);
+  assert.equal(G.backgroundOf(false, { background: true }, false), true); // ("even when Claude asks to wait for it")
   assert.equal(G.backgroundOf(true, null, true), true);
   assert.match(G.AGENT_TOOL.function.parameters.properties.run_in_background.description, /Left out: true from the main conversation, false from a subagent/);
 });

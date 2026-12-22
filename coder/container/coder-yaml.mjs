@@ -61,6 +61,16 @@ export function yamlParse(text) {
     for (let k = from; k < L.length && L[k].indent > indent; k++) used++;
     return { value: fold ? out.join(" ").replace(/ {2,}/g, " ") : out.join("\n"), next: from + used };
   };
+  // (A VALUE OVER SEVERAL LINES, plain, quoted or in [ ] or { }, is ordinary YAML: the lines indented past its key belong to it, a
+  // space between them. It failed the whole block, so none of a skill's fields were set, and what a plugin's skill asks for was not
+  // shown before it is added. 2026-12-22.)
+  const scalarAt = (rest, i, indent) => {
+    let v = rest, n = i + 1;
+    if (/^["'[{]/.test(rest)) { const flow = /^[[{]/.test(rest); while (unclosed(v) && n < L.length && (L[n].indent > indent || (flow && /^[\]}]/.test(L[n].text)))) v += " " + L[n++].text; }
+    else while (n < L.length && L[n].indent > indent && !KEY_RE.test(L[n].text)) v += " " + L[n++].text;
+    if (unclosed(v)) bad = true;
+    return [scalar(v), n];
+  };
   const parseAt = (i, indent) => (isDash(L[i].text) ? seq(i, indent) : map(i, indent));
   const valueAfter = (rest, i, indent) => {
     if (rest === undefined || rest === "") {
@@ -69,8 +79,7 @@ export function yamlParse(text) {
       return [null, i + 1];
     }
     if (/^[|>][+-]?$/.test(rest)) { const b = blockText(i + 1, indent, rest[0] === ">"); return [b.value, b.next]; }
-    if (unclosed(rest)) bad = true;
-    return [scalar(rest), i + 1];
+    return scalarAt(rest, i, indent);
   };
   function map(i, indent) {
     const obj = {};
@@ -96,8 +105,8 @@ export function yamlParse(text) {
         const [v, n] = map(i, col);
         arr.push(v); i = n; continue;
       }
-      if (unclosed(rest)) bad = true;
-      arr.push(scalar(rest)); i++;
+      const [v, n] = scalarAt(rest, i, indent);
+      arr.push(v); i = n;
     }
     return [arr, i];
   }

@@ -8,6 +8,7 @@
 // and agent hooks ask Coder's model. Their exit code, stdout and stderr (or answer) say what happens, as in Claude Code. This file
 // is the part with no machine in it: reading the settings, matching, the input, and what a hook's output means. (No node:
 // modules: the Worker checks the owner's hooks with it.)
+import { driveMsys, gitBashPath, isFullPath, plainWinPath, posixFull } from "./coder-winpath.mjs";
 import { pwshRun, PS_TERM } from "./coder-ps.mjs";
 import { ifRuleMatches, GITHUB_CONNECTOR, GITHUB_CONNECTOR_TOOLS, githubMcpName, ruleNameSource } from "./coder-perms.mjs";
 import { bashResultText } from "./coder-checks.mjs";
@@ -377,16 +378,19 @@ export function withoutGrant(event, result) {
  * names, in `command` and each of `args`: a word with a / in it, or one ending in a script's extension, its placeholders
  * (${CLAUDE_PROJECT_DIR}, $CLAUDE_PROJECT_DIR, ${CODER_PROJECT_DIR}, ${CLAUDE_PLUGIN_ROOT}, ${CLAUDE_PLUGIN_DATA}) and a
  * leading ~ put in, a relative one from the project (where hooks run). Pure: no file is read. → [path].
+ * IN A WINDOWS CHAT (FC33, 2026-12-22): every spelling, D:\x, D:/x, /d/x and hooks\x, is given as Git Bash writes it, /d/x, the
+ * form the shell checks use. Before, the project's own folder made names no path matches, and a full one was passed over.
  */
-/** A shell-form command's words, roughly as sh splits them: quotes join, blanks and ; | & ( ) < > separate. */
-function shellWords(t) {
+/** A shell-form command's words, roughly as sh splits them: quotes join, blanks and ; | & ( ) < > separate. `ps`: as PowerShell
+ *  does, where \ is a plain character. (In sh's double quotes too, except before $ ` " and itself.) */
+function shellWords(t, ps = false) {
   const out = [];
   let w = "", inWord = false;
   for (let i = 0; i < t.length; i++) {
     const ch = t[i];
     if (ch === "'") { const j = t.indexOf("'", i + 1); w += j < 0 ? t.slice(i + 1) : t.slice(i + 1, j); i = j < 0 ? t.length : j; inWord = true; continue; }
-    if (ch === '"') { let j = i + 1; for (; j < t.length && t[j] !== '"'; j++) { if (t[j] === "\\" && j + 1 < t.length) j++; w += t[j]; } i = j; inWord = true; continue; }
-    if (ch === "\\" && i + 1 < t.length) { w += t[++i]; inWord = true; continue; }
+    if (ch === '"') { let j = i + 1; for (; j < t.length && t[j] !== '"'; j++) { if (!ps && t[j] === "\\" && j + 1 < t.length && /[$`"\\\n]/.test(t[j + 1])) j++; w += t[j]; } i = j; inWord = true; continue; }
+    if (!ps && ch === "\\" && i + 1 < t.length) { w += t[++i]; inWord = true; continue; }
     if (/[\s;|&()<>]/.test(ch)) { if (inWord) out.push(w); w = ""; inWord = false; continue; }
     w += ch; inWord = true;
   }
@@ -397,23 +401,28 @@ const SCRIPT_EXT = /\.(sh|bash|zsh|fish|py|js|mjs|cjs|ts|rb|pl|php|ps1|psm1|bat|
 export function hookScriptPaths(list, { root = "", home = "" } = {}) {
   const out = new Set();
   const norm = (p) => { const parts = []; for (const x of p.split("/")) { if (!x || x === ".") continue; if (x === "..") parts.pop(); else parts.push(x); } return "/" + parts.join("/"); };
-  const base = String(root || "/").replace(/\/+$/, "") || "/";
-  const homeDir = String(home || "").replace(/\/+$/, "");
+  const win = !!driveMsys(root), px = (p) => (win && posixFull(gitBashPath(String(p || ""), true))) || String(p || "");
+  const base = px(root || "/").replace(/\/+$/, "") || "/";
+  const homeDir = px(home).replace(/\/+$/, "");
   for (const h of Array.isArray(list) ? list : []) {
     if (!h || h.type !== "command" || (h.event !== "PreToolUse" && h.event !== "PermissionRequest") || typeof h.command !== "string") continue;
     const put = (x) => {
       let y = String(x);
-      for (const [n, v] of [["CLAUDE_PROJECT_DIR", base], ["CODER_PROJECT_DIR", base], ["CLAUDE_PLUGIN_ROOT", String(h.pluginRoot || "")], ["CLAUDE_PLUGIN_DATA", String(h.pluginData || "")]]) if (v) y = y.split("${" + n + "}").join(v).split("${env:" + n + "}").join(v).replace(new RegExp("\\$" + n + "(?![A-Za-z0-9_])", "g"), v);
+      for (const [n, v] of [["CLAUDE_PROJECT_DIR", base], ["CODER_PROJECT_DIR", base], ["CLAUDE_PLUGIN_ROOT", px(h.pluginRoot)], ["CLAUDE_PLUGIN_DATA", px(h.pluginData)]]) if (v) y = y.split("${" + n + "}").join(v).split("${env:" + n + "}").join(v).replace(new RegExp("\\$env:" + n + "(?![A-Za-z0-9_])", "gi"), () => v).replace(new RegExp("\\$" + n + "(?![A-Za-z0-9_])", "g"), v);
       return y;
     };
     // (Shell form: split into words as a shell would, roughly: quotes kept together, ;, |, & and parentheses between words.)
     const words = [];
     for (const text of [h.command, ...(Array.isArray(h.args) ? h.args : [])]) {
       if (Array.isArray(h.args)) { words.push(put(text)); continue; }
-      words.push(...shellWords(put(text)));
+      // (A PowerShell hook's \ is a plain character; a Windows hook that names no shell is read both ways.)
+      if (h.shell !== "powershell") words.push(...shellWords(put(text)));
+      if (h.shell === "powershell" || (win && !h.shell)) words.push(...shellWords(put(text), true));
     }
     for (let w of words) {
       w = String(w).trim();
+      if (win || h.shell === "powershell") w = (win && driveMsys(plainWinPath(w))) || w.replace(/\\/g, "/");
+      if (win) w = px(w);
       if (!w || w.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || /[$`*?]/.test(w)) continue;
       if (!w.includes("/") && !SCRIPT_EXT.test(w)) continue;
       if (w === "~" || w.startsWith("~/")) { if (!homeDir) continue; w = homeDir + w.slice(1); }
@@ -477,6 +486,7 @@ export function watchedNames(all) {
  */
 export function hookPath(p, { cwd = "", home = "" } = {}) {
   if (typeof p !== "string" || p.length > 4096 || p.includes("\0")) return p;
+  if (driveMsys(cwd)) return winHookPath(p, cwd, home);
   const base = typeof cwd === "string" && cwd.startsWith("/") ? cwd : "/";
   const h = typeof home === "string" && home.startsWith("/") ? home : "";
   // (Node's path.posix.normalize, which Claude Code's path code is: `..` above the root dropped, a `/` at the end kept.)
@@ -500,6 +510,26 @@ export function hookPath(p, { cwd = "", home = "" } = {}) {
   };
   const full = once(p);
   return full !== null && once(full) === full ? full : p;
+}
+/**
+ * hookPath IN A WINDOWS CHAT (FC34, 2026-12-22): the same, as Windows writes it, D:\proj\src\a.txt, from any spelling (short, D:/x,
+ * /d/x, ~). Before, a short path became "/src/a.txt" and a full one stayed as given, so a hook that blocks by path was told a
+ * place that isn't there.
+ */
+function winHookPath(p, cwd, home) {
+  // (A drive or \\server\share path made plain: \ between names, `.` and `..` worked out, never above its top. No node: module here.)
+  const plain = (x) => {
+    const t = x.replace(/\//g, "\\"), top = (/^[A-Za-z]:|^\\\\[^\\]+\\[^\\]+/.exec(t) || [""])[0], out = [];
+    if (!top) return x;
+    for (const s of t.slice(top.length).split("\\")) { if (!s || s === ".") continue; if (s === "..") out.pop(); else out.push(s); }
+    return top + "\\" + out.join("\\") + (out.length && t.endsWith("\\") ? "\\" : "");
+  };
+  const n = gitBashPath(plainWinPath(p.trim()), true);
+  if (!n) return plain(cwd);
+  if (n === "~" || /^~[\\/]/.test(n)) return isFullPath(home) ? plain(home + "\\" + n.slice(1)) : p;
+  if (/^[\\/]{2}/.test(n) || /^[A-Za-z]:[\\/]/.test(n)) return plain(n);
+  // (One from the drive's top, /tmp/x, is on the drive the commands are on, as the tools open it.)
+  return /^[\\/]/.test(n) ? plain(cwd.slice(0, 2) + n) : plain(cwd + "\\" + n).replace(/([^:])\\$/, "$1");
 }
 /** The tools whose path hooks see in full: Coder's read, write and edit (Claude Code's Read, Write and Edit). */
 const FULL_PATH_TOOLS = new Set(["read", "write", "edit"]);
@@ -1009,7 +1039,7 @@ export function hooksOutcome(event, runs, { tool = "", rewrite = null } = {}) {
     if (j.continue === false && !observe && !compact && event !== "Notification") out.stop = out.stop || { reason: typeof j.stopReason === "string" ? cap(j.stopReason) : "" };
     if (typeof j.systemMessage === "string" && j.systemMessage.trim() && !compact && event !== "Notification") out.messages.push(cap(j.systemMessage));
     const wp = Array.isArray(spec.watchPaths) ? spec.watchPaths : Array.isArray(j.watchPaths) ? j.watchPaths : null;
-    if (wp && (event === "SessionStart" || observe)) out.watchPaths = [...(out.watchPaths || []), ...wp.filter((p) => typeof p === "string" && p.startsWith("/") && p.length < 4096)].slice(0, 200);
+    if (wp && (event === "SessionStart" || observe)) out.watchPaths = [...(out.watchPaths || []), ...wp.filter((p) => isFullPath(p) && p.length < 4096)].slice(0, 200);
     if (observe && result.kind === "block") { out.notices.push(label + " hook error: " + hookName(hook) + ": " + (result.reason || "No stderr output")); continue; }
     if (observe) continue;
     if (typeof spec.sessionTitle === "string" && spec.sessionTitle.trim() && (event === "SessionStart" || event === "UserPromptSubmit")) out.sessionTitle = spec.sessionTitle.trim().slice(0, 200);

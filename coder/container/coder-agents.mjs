@@ -1,3 +1,4 @@
+import { isFullPath } from "./coder-winpath.mjs";
 import { chatRows, TITLE_MAX, titleChars, TO_UNITS } from "./coder-chatmsg.mjs";
 import { SUBAGENT_UNTRUSTED_RULE } from "./coder-untrusted.mjs";
 // CLAUDE CODE'S AGENT, SUBAGENTHANDBACK, LISTAGENTS, SENDMESSAGE AND WORKFLOW TOOLS FOR CODER (2026-11-23).
@@ -526,6 +527,8 @@ export const noGeneralNote = (names) => "error: subagent_type is required: the g
 export const typeRequiredNote = (names) => "error: subagent_type is required. Available agents: " + names.join(", ") + ". Call agent again with subagent_type set (general-purpose for a general task).";
 export const builtinTypesOf = (env) => Object.keys(AGENT_TYPES).filter((t) => !(envOn(agentEnv(env, "DISABLE_EXPLORE_PLAN_AGENTS")) && (t === "Explore" || t === "Plan")));
 /** The agent tool as Coder is shown it: without the Explore and Plan lines while they are removed. */
+/** The agent types a refusal lists: the built-in ones and the custom ones, a built-in a custom agent replaces named once. */
+const typeNames = (env, defs) => [...new Set([...builtinTypesOf(env), ...defs.map((d) => d.name)])];
 export function agentToolForEnv(tool, env) {
   if (builtinTypesOf(env).includes("Explore") || !tool || !tool.function) return tool;
   const d = String(tool.function.description || "").split("\n").filter((l) => !l.startsWith("- Explore: ") && !l.startsWith("- Plan: ")).join("\n");
@@ -1478,6 +1481,8 @@ export function deliverMidRun(entry, text, from, back = null) {
   for (const fn of [...(entry.movers || [])]) { try { if (fn("message")) moved++; } catch { /* ended meanwhile */ } }
   return moved > 0;
 }
+/** How long a message waits for the end of a run Coder stopped, before it is refused. */
+export const STOP_EXIT_MS = 15_000;
 const takeInbox = (entry) => (Array.isArray(entry.inbox) ? entry.inbox.splice(0) : []);
 /** Said of a helper's worktree kept while what it started still runs there. */
 export const WT_WAIT_NOTE = "Its worktree stays while helpers or background commands it started still run there; when they end, it is removed if it has no changes.";
@@ -1640,7 +1645,8 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
   const lateMsgs = takeInbox(entry);
   for (const m of lateMsgs) if (m && typeof m.back === "function") { try { m.back(droppedNote(entry, res.status)); } catch { /* the sender ended */ } }
   prog.stop();
-  entry.status = statusWords(res.status);
+  // (One Coder's own stop_job stopped is not "stopped by the owner". 2026-12-22.)
+  entry.status = res.status === "stopped" && entry.stopReq === true && entry.ownerStopped !== true ? "stopped by Coder" : statusWords(res.status);
   if (Array.isArray(res.messages) && res.messages.length) entry.messages = res.messages;
   // (Claude Code: "The worktree is automatically cleaned up if the subagent makes no changes"; kept, its path and branch.)
   // (NOT WHILE SOMETHING STILL WORKS IN IT, Claude Code 2.1.311: "Fixed a subagent's isolated worktree being removed while a
@@ -1886,8 +1892,10 @@ export function backgroundOf(asked, def, isSub, noBg = false) {
   // (sub-agents.md "Let Claude wait for a subagent": "If you set the CLAUDE_CODE_DISABLE_BACKGROUND_TASKS environment variable
   // to `1` ..., Claude waits for subagents to finish before it continues." Coder's CODER_DISABLE_BACKGROUND_TASKS. 2026-12-01.)
   if (noBg === true) return false;
-  if (asked === true || asked === false) return asked;
+  // (Claude Code's sub-agents page, read 2026-12-22: `background`, "Set to `true` to keep this subagent in the background even when
+  // Claude asks to wait for it"; before, an asked-for false won.)
   if (def && def.background) return true;
+  if (asked === true || asked === false) return asked;
   return !isSub;
 }
 
@@ -1987,7 +1995,7 @@ export async function startAgent(c, k) {
   // types fail. The chat's own loop only. 2026-11-30.)
   if (!k.isSub && Array.isArray(k.spawnTypes) && !k.spawnTypes.includes(type)) return { error: "error: this chat runs as an agent whose tools allow starting only " + (k.spawnTypes.length ? k.spawnTypes.join(", ") : "no") + " agents (Agent(...) in its tools), not '" + oneLine(type, 80) + "'" };
   if (type === FORK_TYPE && !def) return startFork(c, k, args, prompt, description);
-  if (!builtinTypesOf(k.env).includes(type) && !def) return { error: "error: Agent type '" + oneLine(type, 80) + "' not found. Available agents: " + [...builtinTypesOf(k.env), ...defs.map((d) => d.name)].join(", ") };
+  if (!builtinTypesOf(k.env).includes(type) && !def) return { error: "error: Agent type '" + oneLine(type, 80) + "' not found. Available agents: " + typeNames(k.env, defs).join(", ") };
   const tools = resolveAgentTools(type, def);
   if (tools.error) return { error: "error: " + tools.error };
   const mdl = resolveAgentModel({ model: args.model, effort: args.effort }, def, k.chat || {}, { env: k.env, type, nested: !!k.isSub });
@@ -2074,7 +2082,7 @@ export function forkMessages(convo, callId) {
   return resumable(out);
 }
 async function startFork(c, k, args, prompt, description) {
-  if (!forkModeOn(k.env) && k.ownerFork !== true) return { error: "error: Agent type 'fork' not found: fork mode is off (" + FORK_VAR + " is 0). Available agents: " + [...builtinTypesOf(k.env), ...(await customOf(k)).map((d) => d.name)].join(", ") };
+  if (!forkModeOn(k.env) && k.ownerFork !== true) return { error: "error: Agent type 'fork' not found: fork mode is off (" + FORK_VAR + " is 0). Available agents: " + typeNames(k.env, await customOf(k)).join(", ") };
   if (k.isFork) return { error: "error: a fork can't spawn further forks; start another agent type, or do the work yourself" };
   if (typeof k.forkOf !== "function") return { error: "error: this conversation can't be forked here" };
   if (args.isolation !== undefined && args.isolation !== "worktree") return { error: "error: isolation is \"worktree\"" };
@@ -2342,6 +2350,14 @@ export async function agentToolCall(c, k) {
     // message to a running background agent arrives earlier: its running command moves to the background, without being
     // stopped"; 2.0.68 "steering messages could be lost while a subagent is working"; 2.1.178 "messages sent while it finishes
     // its turn are no longer dropped". The helper reads it at its next step (runAgent's inbox); the sender doesn't wait.)
+    // (ONE CODER JUST STOPPED, still on its way out: Claude Code resumes it "once its stopped run has exited". A message put in
+    // its inbox now would never be read, though the answer said it would be (2026-12-22): its end is waited for, then it resumes.)
+    if (a.status === "running" && a.promise && a.stopReq === true) {
+      let tm;
+      const out = await Promise.race([a.promise.then(() => true, () => true), new Promise((r) => { tm = setTimeout(() => r(false), STOP_EXIT_MS); })]);
+      clearTimeout(tm);
+      if (!out) return no("error: agent " + (a.name || a.id) + " was stopped and its run has not ended yet, so the message was not delivered. Send it again in a moment.");
+    }
     if (a.status === "running" && a.promise) {
       const moved = deliverMidRun(a, msgOut, fromMe, typeof k.tellBack === "function" ? k.tellBack : null);
       say(0, "Message sent to agent " + (a.name || a.id) + " while it runs: it reads it at its next step" + (moved ? " (the command it was waiting on moved to the background, still running)" : "") + ". Its report reaches you when it finishes, as before; you don't need to wait for it here.", "Messaged a running agent: " + (a.name || a.description), { summary });
@@ -2583,7 +2599,7 @@ export async function agentToolCall(c, k) {
           if (dr) { failRow({ error: agentRuleDenied(dr) }); return; }
           const ar = typeof k.agentRule === "function" ? k.agentRule(agIn, "ask") : "";
           if (ar) { const ok = typeof k.askAgent === "function" ? await k.askAgent(ar, { ...agIn, label: p.label }) : { ok: false, why: "Coder requested permissions to use Agent, but you haven't granted it yet." }; if (!ok || !ok.ok) { failRow({ error: String((ok && ok.why) || "not run: the owner said no").slice(0, 500) }); return; } }
-          if (!builtinTypesOf(k.env).includes(type) && !def) { failRow({ error: "Agent type '" + oneLine(type, 80) + "' not found. Available agents: " + [...builtinTypesOf(k.env), ...defs.map((d) => d.name)].join(", ") }); return; }
+          if (!builtinTypesOf(k.env).includes(type) && !def) { failRow({ error: "Agent type '" + oneLine(type, 80) + "' not found. Available agents: " + typeNames(k.env, defs).join(", ") }); return; }
           const tools = resolveAgentTools(type, def);
           if (tools.error) { failRow({ error: tools.error }); return; }
           const mdl = resolveAgentModel({ model: AGENT_MODELS.includes(p.model) ? p.model : "", effort: AGENT_EFFORTS.includes(p.effort) ? p.effort : "" }, def, k.chat || {}, { env: k.env, type, nested: !!k.isSub });
@@ -2922,7 +2938,7 @@ export function saveWorkflowScript(repoDir, script, fsx) {
   if (!/^[A-Za-z0-9][\w-]{0,79}$/.test(name)) return { error: "the script's meta.name (" + name.slice(0, 80) + ") can't be a command name: use letters, digits, - and _" };
   if (Object.hasOwn(BUILTIN_WORKFLOWS, name)) return { error: "/" + name + " is a built-in workflow's name: rename the script's meta.name first" };
   const root = String(repoDir || "").replace(/\/+$/, "");
-  if (!root.startsWith("/")) return { error: "this chat has no repository folder to save into" };
+  if (!isFullPath(root)) return { error: "this chat has no repository folder to save into" };
   const rel = ".coder/workflows/" + name + ".js";
   for (const p of [root + "/.coder", root + "/.coder/workflows", root + "/" + rel]) {
     const s = fsx.lstat(p);

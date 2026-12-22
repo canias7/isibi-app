@@ -597,14 +597,16 @@ async function artifactCall(c, h, args0, done) {
     if (o === "no" || o === "time") { reply(h.REJECTED); return { end: "no" }; }
     return undefined;
   };
-  if (isPageTypeCall(args)) return pageTypeCall(c, h, args, done, { card, ask, answerText, decodeSource });
+  // (The Permissions page's Pages row on Ask, below: `rowAsk` for what changes something, `rowForced` for a publish.)
+  const rowAsk = c.rowAsk === true && !h.wholeRule(rules, "allow", "Artifact"), rowForced = rowAsk && !(typeof h.modeNow === "function" && h.modeNow() === "plan");
+  if (isPageTypeCall(args)) return pageTypeCall(c, h, args, done, { card, ask, answerText, decodeSource, rowForced, rowWhy: PAGES_ROW_WHY, pubOk: publicOkIn(deps) });
   // (Pins, a page's files and assets, reading a file or an older version, removing an asset, uploading: 2026-11-30.)
   if (action === "read" && args.ver !== undefined && args.path === undefined && args.paths === undefined) {
     const r = await ask(deps, { action: "artifact", op: "read", id, ver: args.ver });
     if (!r.ok) return done(1, answerText(r));
     return done(0, "Artifact “" + r.title + "” (url " + id + ", version " + r.version + " of " + r.newest + "; writer: the owner). To roll back, publish this content again.\n" + (r.cut ? "(The page is cut at " + r.html.length + " of " + r.cut + " characters.)\n" : "") + r.html, { label: "Read version " + r.version });
   }
-  { const g = await groupACall(action, id, args, h, done, card); if (g !== undefined) return g; }
+  { const g = await groupACall(action, id, args, h, done, card, { rowAsk, rowWhy: PAGES_ROW_WHY }); if (g !== undefined) return g; }
 
   if (action === "list") {
     const r = await ask(deps, { action: "artifact", op: "list", limit: args.limit === undefined ? ARTIFACT_LIMITS.limitDefault : args.limit, scope: args.scope || "mine", ...(args.page_token !== undefined ? { page_token: args.page_token } : {}), ...(args.query !== undefined ? { query: args.query.trim() } : {}) });
@@ -773,7 +775,6 @@ async function artifactCall(c, h, args0, done) {
   // Claude Code fixed "asking for permission before reading your own artifact or its data". The owner's Ask is a card even in
   // Auto, not the checker.)
   // (A "don't ask again" chosen on that card saves an Artifact allow rule, which then lets private publishes through.)
-  const rowForced = c.rowAsk === true && !h.wholeRule(rules, "allow", "Artifact") && !(typeof h.modeNow === "function" && h.modeNow() === "plan");
   const publishExtra = (x) => ({ ...(x || {}), review: !rowForced, ...((typeof h.noAlways === "function" && h.noAlways()) || publicNow || declares || editsNeedOk ? {} : { rules: ["Artifact"] }) });
   // (EDITS IN MANUAL MODE, 2026-12-02; artifacts.md: "In Manual or acceptEdits mode, Claude makes a small change to an artifact's
   // file it can't edit without your approval, such as a project file in Manual mode | Asks before publishing the change. You're

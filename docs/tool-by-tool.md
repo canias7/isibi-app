@@ -1164,6 +1164,8 @@ log says what was really requested. On the buttons, one scenario also fetches re
   search (scheme, user name, port, path, query, leading `*.` and `www.`, trailing dot and capitals dropped; an international
   name in its ASCII form; an entry that is no domain left out), then keeps each domain once. Five or fewer after that are sent
   to Grok; more are kept by Coder's own filter as before. Gloopy's limit of five counts each domain once too.
+  **Review, 2026-12-22:** Coder's own filter of the links still read the list its old way, so with `https://*.example.com` or
+  `bücher.de` every allowed link was dropped and a blocked one kept. Both now read an entry the same (`review-1222.test.mjs` RV2).
 - **Tests:** `coder/test/web-fixes-1221.test.mjs` (new, unit), `coder/test/web-limits-1221.test.mjs` (the whole runner,
   scripted: its list of known failures is now empty; all 94 checks pass on Linux, the 91 of the first pass and three new ones for PDFs and pictures), `coder/test/batch8-1209.test.mjs` (the
   silence words). `web-ai-live.mjs`: the WF2 check now asks for the switch sentence; the WF1 check took only `# Caps` as Markdown,
@@ -2154,12 +2156,15 @@ runtime (db, state, sample, downloads from a viewer's browser).
   only, and fixed asking before reading your own artifact or its data. Cause: the Permissions page's default for Pages and
   Page data is Ask, and it covers every action of the tool (see the owner's call below).
   **Fixed 2026-12-21: listing, reading, opening and pinning the owner's own pages, reading comments and reading page data ask nothing. With Pages on Ask, Manual asks before every publish (the row's line is "Publish a page"); Plan asks before the first publish of each page only, as Claude Code does.**
+  **Review, 2026-12-22: two ways round it closed.** With Pages on Ask, copying files from one page into another asked nothing, and
+  neither did a new version of a page made from a type (slides, design). Both ask now (`review-1222.test.mjs` RV3, RV4).
 - **PG9, fixed 2026-12-21 with SC1 (section 11; pages-dry 209 of 209: Mac 50927370192, Windows 50927381195):** **Deny rules `ArtifactData` and `ArtifactComments` are ignored**: page_data read and wrote, page_comments listed
   (scripted on all three machines, live on Windows). A deny rule `Artifact` works, and so does the Permissions page's
   Deny for all three. These two are the names the Permissions page itself maps to Page data and Page comments.
 - **PG10 Auto: only the first change to a public page goes to the safety checker**; later changes in the same chat go
   through with no check (Claude Code 2.1.325: "its yes now covers that change alone"). Repro: `pub-public-auto`.
   **Fixed 2026-12-21: in Auto every change to a public page goes to the checker; Manual still asks once per conversation.**
+  **Review, 2026-12-22: a page made from a type skipped both; it now does the same (RV4).**
 - **PG11 A local chat can't reply to a comment on a public page**: the Worker answers "ask the owner first" with a flag,
   but the local runner's server call keeps only the error, so no card is shown and the reply is refused every time. Cause:
   `envCaller` in `coder-servercall.mjs` passes the whole answer only for the actions in `WHOLE_ANSWER`, and
@@ -2852,6 +2857,34 @@ Tests: `undo-memory-1222.test.mjs` and the scenarios above.
   no memory. Tests: `memswitch-1216.test.mjs` (MS6, in the browser), `desktop/test/voicemem-1222.test.mjs`.
 - **Different from Claude Code, on purpose:** files made since are kept when anything at all could not be put back, a link too (there, only when a
   restore failed); and its memories aren't put back by an undo.
+
+**The same fault looked for everywhere (2026-12-22), FC33 to FC39.** Many checks took only a path that starts with "/", so on Windows they passed a
+drive path by. Two new scenarios, `hook-scripts` and `path-guards`. Before: Windows 50970136915, 18 of 124; Mac 50970139507, 62 of 70 (the letter
+case and `$env:` parts of FC33). After: @@AFTER@@. Tests: `path-guards-win-1222.test.mjs`.
+(In these runs Auto's safety checker is scripted to say yes; in a real chat it may still stop some of what follows.)
+
+- **FC33 On Windows a script the person's hooks run could be changed with no card** (high), by write, edit, a command and PowerShell, in every spelling
+  (short, `/d/…`, `D:\…`, `D:/…`, other letter case, through a junction), however the hook named it (short, `$CLAUDE_PROJECT_DIR`,
+  `${CLAUDE_PROJECT_DIR}`, `${CODER_PROJECT_DIR}`, a full path, `args`, a PowerShell hook), and with the row on Never too. Now one card, or refused on
+  Never. On a Mac the same held for the name in other letters (`HOOKS/A.MJS`), and on both for a PowerShell hook's `$env:CLAUDE_PROJECT_DIR`: fixed too.
+- **FC34 On Windows a hook was told a wrong path, and its `if` on a path never matched** (high). A hook that blocks by path got `/w.txt` or
+  `/D:\…\w.txt`, and `if: "Write(src/**)"` never ran it, so the write went through. Now it gets `D:\…\w.txt`, as Claude Code gives it, and `if` matches.
+- **FC35 On Windows `~/…` in a command had no known place** (high). In Auto `touch ~/x`, `cp a ~/x`, `echo > ~/x` and `cp a ~/.zshrc` wrote to the home
+  folder with no card, and an Edit deny rule on a home folder didn't hold. Now as on a Mac.
+- **FC36 On Windows a command could read a password or key folder by its full path** (high): `cat /c/Users/me/.ssh/id`, `C:\Users\me\.ssh\id`, PowerShell
+  too, with the row on Never. Only `~`, `$HOME` and `C:/…` were known. Every spelling now.
+- **FC37 On Windows a folder's own instructions didn't come with its first file**, and the repository's security rules passed over edits. On a Mac and
+  Windows, neither did instructions in a folder the chat's start passes by (`vendor`, `node_modules`). All fixed; excludes and `@` imports by a full
+  Windows path too.
+- **FC38 On Windows no FileChanged hook ever ran.** Fixed, with the folders a hook names to watch and the DirectoryAdded hook.
+- **FC39 On Windows PowerShell's `Remove-Item` on the home folder was not refused** (high), and the card for the chat's own folder didn't say what it would
+  delete. Now as on a Mac.
+- **Also:** the chat's own memory folder and Coder's own folders are read by a command without a card on Windows, as on a Mac; a plan file named by `~` in
+  PowerShell counts as the chat's own; a workflow can be saved there.
+- **Checked and sound already:** file rules, Read deny rules through `~`, the read block, `rm` of important folders, worktree checks, protected files, the
+  memory file tools, the scratch folder, connector roots, settings folders, searches (there the search's own check stands in for the earlier one).
+  Not for Windows at all: the sandbox, the cloud machine's folders, macOS's `/.vol`.
+- **Left:** an instruction file that is itself a link inside the project isn't followed on a Mac or Windows (it is left out; nothing leaks).
 
 Pictures: `docs/screens/code-1222-restored.png`, `docs/screens/code-1222-memory-long.png`.
 
@@ -3639,6 +3672,11 @@ folder's own install for Electron and is skipped without it, so the deploy butto
   Coder isn't told a file was offered.
   **Fixed:** a file offered during Coder's steps is held; the high-risk card asks in every mode, whatever the link says; Yes saves it in the
   person's Downloads folder and Coder gets its path; No, or a site a rule denies, drops it. The person's own downloads still ask where.
+  **Review, 2026-12-22:** a file offered (or a tab opened) that `find` or a script with a very long answer was the first to hear of
+  was dropped without a word; it now asks as after any step (`review-1222.test.mjs` RV1). On Windows a file that was saved is no longer
+  told as failed when its held copy can't be removed yet (`browser-fixes-1222.test.mjs` BX-R2).
+- **BR12, review 2026-12-22:** a script that *throws* the page's text gave a password or card number in the error; errors are blanked
+  like answers now (BX-R1).
 - **BR11** On a long page `find` and the interactive filter search only the first 20,000 characters.
   **Fixed:** they search the whole page; what comes back is cut at 20,000 characters, said.
 - **BR16** In Auto, a plan naming a financial site is approved by itself, and the site then opens with no card.

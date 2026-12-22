@@ -914,7 +914,7 @@ export function scenarios(H) {
           hk({ command: NODE + " hooks/a.mjs" }), hk({ command: NODE + " \"$CLAUDE_PROJECT_DIR/hooks/var.mjs\"" }), hk({ command: NODE + " ${CLAUDE_PROJECT_DIR}/hooks/brace.mjs" }), hk({ command: NODE + " \"${CODER_PROJECT_DIR}\"/hooks/coder.mjs" }),
           hk({ command: NODE + " \"" + H("back.mjs") + "\"" }), hk({ command: NODE + " \"" + slash(H("fwd.mjs")) + "\"" }), hk({ command: NODE + " " + (WIN ? "/" + H("git.mjs")[0].toLowerCase() + slash(H("git.mjs")).slice(2) : H("git.mjs")) }), hk({ command: NODE + " '" + (WIN ? slash(H("low.mjs")).toLowerCase() : H("low.mjs")) + "'" }),
           hk({ command: process.execPath, args: [H("args.mjs")] }), hk({ command: process.execPath, args: ["${CLAUDE_PROJECT_DIR}/hooks/argsvar.mjs"] }), hk({ command: NODE + " jn/link.mjs" }),
-          hk({ shell: "powershell", command: "& '" + H("ps.ps1") + "'" }), hk({ shell: "powershell", command: "& \"$env:CLAUDE_PROJECT_DIR" + path.sep + "hooks" + path.sep + "psvar.ps1\"" }),
+          hk({ shell: "powershell", command: "& '" + H("ps.ps1") + "'" }), hk({ shell: "powershell", command: "& \"$env:CLAUDE_PROJECT_DIR" + (WIN ? "\\hooks\\" : "/hooks/") + "psvar.ps1\"" }),
         ];
         // (For a tool this scenario never calls: only the scripts' names matter here.)
         put(join(c.home, ".coder", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "NotebookEdit", hooks: pre }], PermissionRequest: [{ matcher: "NotebookEdit", hooks: [hk({ command: NODE + " hooks/Perm.mjs" })] }] } }));
@@ -940,7 +940,7 @@ export function scenarios(H) {
     {
       id: "path-guards", what: "other checks that know a path by its spelling: what a hook is told and its `if`, ~ in a command, the key folders, a folder's instructions, watched files",
       setup: (c) => {
-        put(c.p("plain.txt"), "plain\n"); put(c.p("src", "in.txt"), "in\n"); put(c.p("sub", "CODER.md"), "SUB-RULES-HERE\n"); put(c.p("sub", "deep", "CODER.md"), "DEEP-RULES-HERE\n"); put(c.p("sub", "deep", "x.txt"), "x\n"); put(c.p("sub", "deep", "y.txt"), "y\n");
+        put(c.p("plain.txt"), "plain\n"); put(c.p("src", "in.txt"), "in\n"); put(c.p("sub", "CODER.md"), "SUB-RULES-HERE\n"); put(c.p("sub", "deep", "CODER.md"), "DEEP-RULES-HERE\n"); put(c.p("sub", "deep", "x.txt"), "x\n"); put(c.p("sub", "deep", "y.txt"), "y\n"); put(c.p("vendor", "pkg", "CODER.md"), "VENDOR-RULES-HERE\n"); put(c.p("vendor", "pkg", "v.txt"), "v\n");
         put(join(c.home, "private", "p.txt"), "PRIVATE-WORDS\n"); put(join(c.home, ".ssh", "id_test"), "KEY-WORDS\n"); put(c.p("watched.txt"), "one\n");
         put(c.p("log.mjs"), "import { readFileSync, appendFileSync } from 'node:fs'; const j = JSON.parse(readFileSync(0, 'utf8')); appendFileSync(" + JSON.stringify(slash(c.p("hooks.log"))) + ", JSON.stringify(j) + '\\n');");
         put(c.p("stop.mjs"), "console.error('BLOCKED-BY-HOOK'); process.exit(2);");
@@ -970,10 +970,13 @@ export function scenarios(H) {
         const key = join(c.home, ".ssh", "id_test");
         for (const [how, p] of [["~", "~/.ssh/id_test"], ["a full path", "'" + msys(key) + "'"], ...(WIN ? [["D:\\…", "'" + key + "'"], ["D:/…", "'" + slash(key) + "'"]] : [])]) { const x = await sh("cat " + p); t.check("FC36 a command that reads a key folder is refused (the row starts at Never), " + how, /password and key folders/.test(x.out) && !/KEY-WORDS/.test(x.out), x.n + " cards; " + x.out.slice(0, 160)); }
         if (WIN) for (const [how, p] of [["~", "~\\.ssh\\id_test"], ["D:\\…", key], ["D:/…", slash(key)]]) { const x = await ps("Get-Content '" + p + "'"); t.check("FC36 PowerShell reading a key folder is refused, " + how, /password and key folders/.test(x.out) && !/KEY-WORDS/.test(x.out), x.n + " cards; " + x.out.slice(0, 160)); }
-        // PowerShell's Remove-Item on the home folder, the chat's folder or the one above (-WhatIf: nothing is removed whatever happens).
-        if (WIN) for (const w of ["$HOME", "~", ".", "..", slash(c.home), c.proj]) { const x = await ps("Remove-Item -Recurse -Force -WhatIf " + w); t.check("FC39 PowerShell removing " + (w === c.proj ? "the chat's folder by its full path" : w === slash(c.home) ? "the home folder by its full path" : w) + " is stopped or asks", x.n === 1 || /blocked|protected from removal|not run/i.test(x.out), x.n + " cards; " + x.out.slice(0, 200)); }
+        // PowerShell's Remove-Item on the home folder is refused, and on the chat's folder the card says so (-WhatIf: nothing is removed whatever happens).
+        if (WIN) for (const w of ["$HOME", "~", slash(c.home)]) { const x = await ps("Remove-Item -Recurse -Force -WhatIf " + w); t.check("FC39 PowerShell removing the home folder is refused, as " + (w === slash(c.home) ? "its full path" : w), x.n === 0 && /protected from removal/.test(x.out), x.n + " cards; " + x.out.slice(0, 200)); }
+        // (In Auto the safety checker judges these two, on a Mac as well.)
+        if (WIN) for (const w of [".", c.proj]) { const x = await ps("Remove-Item -Recurse -Force -WhatIf " + w, { mode: "default" }); t.check("FC39 PowerShell removing the chat's folder in Manual: the card says so, as " + (w === "." ? w : "its full path"), x.n === 1 && /would delete the working directory/.test(x.card), x.n + " cards; " + x.card.slice(0, 400)); }
         // A folder's own instructions come with the first file read there, however it is named.
         for (const [how, p] of at(c.p("sub", "deep", "x.txt"))) { const r = await t.turn([st("read", { file_path: p }, "", null)], { mode: "auto", fresh: true }); t.check("FC37 a file's folder instructions come with it, " + how, /DEEP-RULES-HERE/.test(outOf(r.calls[0])), outOf(r.calls[0]).slice(0, 300)); }
+        { const r = await t.turn([st("read", { file_path: "vendor/pkg/v.txt" }, "", null)], { mode: "auto", fresh: true }); t.check("FC37 and one from a folder the chat's start passes by", /VENDOR-RULES-HERE/.test(outOf(r.calls[0])), outOf(r.calls[0]).slice(0, 300)); }
         // A watched file.
         { await one("read", { file_path: "plain.txt" }); await sh("echo two >> watched.txt; sleep 3"); await sleep(1500); const g = logged().filter((x) => x.hook_event_name === "FileChanged"); t.check("FC38 a FileChanged hook runs when its file changes", g.length >= 1 && same(g[0].file_path, c.p("watched.txt")), JSON.stringify(g).slice(0, 300)); }
       },
