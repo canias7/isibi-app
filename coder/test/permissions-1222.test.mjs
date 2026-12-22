@@ -198,3 +198,19 @@ test("PM1222j the rows on reading outside and on password folders decide for a c
     assert.equal(await through(c, page({}, { "folder:outsideRead": "allow", "cmd:bash:other": "allow" }), "default"), "card", c);
   }
 });
+
+test("PM1222k (found on Windows) cmd's own file commands, .NET's writes and removals, and PowerShell reading outside when that is allowed", () => {
+  const no = (c, rule) => assert.equal(ps(c, { deny: [rule], parsed: fakeParse(c) }).verdict, "deny", c);
+  for (const c of ["cmd /c type .env", "cmd.exe /C type .env", "cmd /c copy .env b.txt", "cmd /c 'dir & type .env'"]) no(c, "Read(.env)");
+  for (const c of ["cmd /c del locked/a.txt", "cmd /c copy a.txt locked/b.txt", "cmd /c rd /s /q locked/sub", "cmd /c md locked/n"]) no(c, "Edit(locked/**)");
+  assert.equal(ps("cmd /c type a.txt", { deny: ["Read(.env)"], parsed: fakeParse("cmd /c type a.txt") }).verdict, "allow");
+  assert.equal(verdict("cmd //c type .env", { deny: ["Read(.env)"], platform: "win32" }), "deny");
+  const net = (t) => parseOf(t, [pipeline(t, [{ type: "CommandExpressionAst", text: t }])]);
+  for (const c of ["[IO.File]::WriteAllText('locked/new.txt','x')", "[System.IO.File]::AppendAllText('locked/a.txt','x')", "[IO.Directory]::Delete('locked/sub', $true)", "[IO.File]::Copy('a.txt','locked/b.txt')"]) assert.equal(ps(c, { deny: ["Edit(locked/**)"], parsed: net(c) }).verdict, "deny", c);
+  assert.equal(ps("[IO.File]::WriteAllText('out.txt','locked/a.txt')", { deny: ["Edit(locked/**)"], parsed: net("[IO.File]::WriteAllText('out.txt','locked/a.txt')") }).verdict, "allow", "what is written is no path");
+  // (Reading outside: with an allow rule for it, and only for reading.)
+  const P = psPaths({ base: "/w/p", home: "/home/u", workdirs: ["/w/p"] });
+  const out = (c, allow) => psDecision(c, { mode: "default", rules: { deny: [], ask: [], allow: ["PowerShell", ...allow] }, parsed: fakeParse(c), pathAbs: P.full, pathNamed: P.full, inside: (x) => P.inside(P.full(x)), cwd: "/w/p", home: "/home/u", dirs: ["/w/p"] }).verdict;
+  for (const c of ["Get-Content ../out.txt", "Get-ChildItem .."]) assert.deepEqual([out(c, []), out(c, ["Read(//**)"])], ["ask", "allow"], c);
+  for (const c of ["Set-Content ../out.txt x", "Copy-Item ../out.txt b.txt", "Remove-Item ../out.txt"]) assert.equal(out(c, ["Read(//**)"]), "ask", c);
+});

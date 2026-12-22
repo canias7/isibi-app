@@ -955,6 +955,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           PERMS_OUT: ${{ runner.temp }}/modes
+          PERMS_ONLY: ${{ inputs.scenarios }}
         run: node test/perms-live.mjs
       - name: Keep the log
         if: ${{ !cancelled() }}
