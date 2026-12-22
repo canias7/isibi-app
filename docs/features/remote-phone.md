@@ -39,9 +39,10 @@ Tests: `NT` = `coder/test/notify-page-1222.test.mjs`, `PH` = `coder/test/phone-p
 | Feature, setting or limit | Expected | Result | Test |
 |---|---|---|---|
 | Off until turned on; kept after a restart; held from the start; let go on quit | As the guide says | Works | told, earlier (desktop sched-1215 SD8) |
-| On a real Mac and Windows: the system's own list of what keeps it awake | Coder's app is on it while on, and gone when off or quit | See "Runs" | told |
+| On a real Mac and Windows: the system's own list of what keeps it awake | Coder's app is on it while on, and gone when off or quit | Works on both | told |
 | Turned on twice | One hold | Works | NT8 |
 | The saved file is empty, broken or holds another kind of value | Off | Works | NT8 |
+| A Windows laptop with Modern Standby, on battery | Windows itself ends any such hold 5 minutes after its sleep time (its documentation for PowerSetRequest) | A limit of Windows; the guide now says so | – |
 | The system refuses, or drops, the hold | Said under the switch | **Fixed**: it showed as on | NT7, NT8 |
 | The choice can't be written to the disk | "It was not saved: it lasts until you quit the app." | **Fixed**: nothing was said | NT7, NT8 |
 | It can't be read | Said | **Fixed**: it showed as off, with no word | NT7 |
@@ -75,11 +76,15 @@ At 320x640, 390x844 (dark) and 844x390 (on its side): the chat, Settings (Profil
 
 **Not tested, and why** (needs a real phone, or an account that isn't there):
 - How an iPhone and an Android phone really move the page for the keyboard, the zoom into small letters, the notch, swipes, the back button and the microphone question. Chromium's phone size, touch and notch stand in for them.
-- The system's own drawing of a notification, and a real mouse click on it: the tests press the notification's own click handler.
+- That a Mac really shows the notifications: see "Runs". It needs one look on a Mac with the installed, signed app.
+- A real mouse click on a notification: the tests press the notification's own click handler.
 - A computer really going to sleep: the system's list of holds is read instead.
 - Notifications in the phone app: it has none. They need Apple's and Google's push accounts.
 
 ## Runs
 
 - Linux, 2026-12-22: NT 8 of 8 and PH 10 of 10 in Chromium; told 10 of 10 in the real app (Linux here has no notification service: made, not shown).
-- Windows and Mac: to come.
+- Real Windows, `gapapp-dry`, `told`: 15 of 15 (run 51077041585). Windows itself said each notification was shown. The first run, 51071641751, was 13 of 15: the test looked for the
+  hold under SYSTEM, and Windows lists it under EXECUTION.
+- Real Mac, the same: 13 of 15 (run 51077046879). Keep computer awake: all passed, the Mac's own list included. The two others: the app made each notification with the right words, but the Mac
+  never said it was shown. An earlier Mac run of another suite was the same (51006929194). The test starts an unsigned copy of the app, which may be why; not proven. The test now asks a Mac only that it was made.

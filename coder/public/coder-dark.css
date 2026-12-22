@@ -195,6 +195,9 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cd-sure-text { color: #a1a09e }
 .cd-sure-row button { border: 1px solid #4d4b46; background: #252525; color: #ecebeb }
 .cd-sure-row .cd-sure-yes { color: #212121 }
+.cd-sure .cx-lm-pend { border-top: 1px solid #4d4b46 }
+.cd-sure .cx-lm-pend li { border-bottom: 1px solid #4d4b46 }
+.cd-sure .cx-lm-pend code { color: #a1a09e }
 .cd-share-opt { border: 1px solid #4d4b46; background: #252525; color: #ecebeb }
 .cd-share-opt span { color: #a1a09e }
 .cd-share-opt.on { border-color: #e2e1e0; box-shadow: inset 0 0 0 1px #e2e1e0 }
@@ -1465,9 +1468,6 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-rp-rmdir:hover { background: #343230; color: #ecebeb }
 #gfApp .cx-lab { color: #a1a09e }
 #gfApp .cx-lmadd select.cd-sure-in { background: #252525 }
-#gfApp .cx-lm-pend { border-top: 1px solid #4d4b46 }
-#gfApp .cx-lm-pend li { border-bottom: 1px solid #4d4b46 }
-#gfApp .cx-lm-pend code { color: #a1a09e }
 #gfApp .cx-one .cx-tcol .cx-type { color: #a1a09e }
 #gfApp .cx-one .cx-scol .cx-as { color: #83827e }
 #gfApp .cx-addmenu .cd-mdd-row:focus-visible { background: #31302d }

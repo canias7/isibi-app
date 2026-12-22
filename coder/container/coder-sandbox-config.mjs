@@ -254,6 +254,7 @@ const SWITCHES = [
   { key: "enableWeakerNetworkIsolation", name: "weakerNetwork", tight: false },
   { key: "allowAppleEvents", name: "allowAppleEvents", tight: false, userOnly: true },
   { key: "allowNestedUserNamespaces", name: "allowNestedUserns", tight: false, trueUserOnly: true },
+  { key: "allowNewRepositories", name: "allowNewRepos", tight: false, userOnly: true },
   { key: "filesystem.disabled", name: "fsDisabled", tight: false, userOnly: true },
   { key: "network.strictAllowlist", name: "strictAllowlist", tight: true, userOnly: true },
   { key: "network.allowLocalBinding", name: "allowLocalBinding", tight: false },
@@ -300,7 +301,7 @@ const at = (obj, path) => { let o = obj; for (const k of path.split(".")) { if (
  * allowNestedUserNamespaces are then ignored "from every source"). `read`: a stand-in file reader for tests, (file) → object.
  * → { enabled, failIfUnavailable, excludedCommands, fsDisabled, allowWrite, denyWrite, denyRead, allowRead, allowedDomains,
  *     deniedDomains, denyEnv, dirs, autoAllow, allowUnsandboxed, strictAllowlist, ignoreViolations, allowLocalBinding,
- *     allowUnixSockets, allowAllUnixSockets, allowMachLookup, weakerNested, weakerNetwork, allowAppleEvents, allowNestedUserns,
+ *     allowUnixSockets, allowAllUnixSockets, allowMachLookup, weakerNested, weakerNetwork, allowAppleEvents, allowNestedUserns, allowNewRepos,
  *     sources, listFrom, ignored, problems }
  */
 export function sandboxConfig({ home = homedir(), folder, extraDirs, rules, read = null, platform = process.platform, trust, scrub, tracked = null, expand = expandGlob } = {}) {
@@ -315,7 +316,7 @@ export function sandboxConfig({ home = homedir(), folder, extraDirs, rules, read
     allowWrite: [], denyWrite: [], denyRead: [], allowRead: [], allowedDomains: [], deniedDomains: [], denyEnv: [], dirs: [],
     autoAllow: false, allowUnsandboxed: true, strictAllowlist: false, ignoreViolations: {},
     allowLocalBinding: false, allowUnixSockets: [], allowAllUnixSockets: false, allowMachLookup: [],
-    weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false,
+    weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false, allowNewRepos: false,
     sources: {}, listFrom: { allowedDomains: {} }, ignored: [], problems: [],
     maskEnv: [], maskFiles: [], tlsTerminate: null, allowPlaintextInject: false, awsPairs: null, sigv4: {},
     credPreset: "standard", credHidden: [], credOpen: [],

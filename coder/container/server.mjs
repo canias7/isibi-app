@@ -9763,6 +9763,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   };
   handle.idleNow = (project) => idleNow(project, turns.get(project));
   handle.sessionEnd = sessionEnd;
+  /** How long this machine's chats' SessionEnd hooks may take, in milliseconds; 0 with none. (For a local chat's runner.) */
+  handle.sessionEndMs = () => Math.max(0, ...[...turns.values()].filter((t) => t && t.turnDeps && Array.isArray(t.hooksLast) && hooksFor(t.hooksLast, "SessionEnd", "other").length).map((t) => Math.round(sessionEndBudget(t.hooksLast, t.sessionEndMs) * 1000)));
   // (Gloopy's link from the owner's computer: a WebSocket upgrade, and the tunnel it uses.)
   handle.upgrade = upgrade;
   handle.tunnel = tunnel;

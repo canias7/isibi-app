@@ -2994,6 +2994,9 @@
       if (x.status === 'pending') return '<span class="pgx-st pgx-off">Waiting for approval</span>' + man;
       if (x.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + man;
       if (x.status === 'connecting') return '<span class="pgx-st pgx-off">Connecting…</span>' + man;
+      // (2026-12-22: these read "Not working" with a Reconnect that could do nothing.)
+      if (x.status === 'rejected') return '<span class="pgx-st pgx-off">Not used</span>' + man;
+      if (x.status === 'skipped' || x.status === 'not configured') return '<span class="pgx-st pgx-off">' + (x.status === 'skipped' ? 'Skipped' : 'Not set up') + '</span>' + man;
       return '<span class="pgx-st pgx-warn" data-tip="' + esc(mcpWhyTitle(x.why)) + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
     };
     const lmLoad = async (tries = 0) => {
@@ -3028,6 +3031,11 @@
         (x.status === 'needs authentication' || (web && !x.signedIn && x.status === 'failed') ? '<button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>' : '') +
         (web && x.signedIn ? '<button type="button" class="cx-btn" data-act="lsignout" data-li="' + i + '">Clear sign-in</button>' : '') +
         (['connected', 'failed', 'connecting', 'needs authentication'].includes(x.status) ? '<button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>' : '') +
+        // (TURN OFF AND ON, AND THE FOLDER'S QUESTION, 2026-12-22: only /mcp had these, so one turned off, or a folder's shared one waiting
+        // for a yes, could not be used again from this page.)
+        (x.status === 'pending' ? '<button type="button" class="cx-btn" data-act="lreject" data-li="' + i + '">Don’t use</button>' : '') +
+        (x.status === 'pending' || x.status === 'rejected' ? '<button type="button" class="cx-btn cx-btn-dark" data-act="lapprove" data-li="' + i + '">Use</button>' : '') +
+        (x.status === 'disabled' ? '<button type="button" class="cx-btn" data-act="lenable" data-li="' + i + '">Turn on</button>' : ['connected', 'failed', 'connecting', 'needs authentication'].includes(x.status) ? '<button type="button" class="cx-btn" data-act="ldisable" data-li="' + i + '">Turn off</button>' : '') +
         (x.removable ? '<button type="button" class="cx-btn" data-act="lremove" data-li="' + i + '">Remove</button>' : '') + '</div></div>' +
         '<p class="cx-url"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span> · ' + esc(x.shown || '') + '</p>' +
         '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + (x.ownClient ? ' · your own OAuth client' : '') + (x.scopes ? ' · scopes: ' + esc(x.scopes) : '') + (x.callbackPort ? ' · sign-in port ' + esc(String(x.callbackPort)) : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
@@ -3156,7 +3164,8 @@
     const perm = async (c, body) => {
       // (A connector on this computer: each tool's choice kept for its folder by the runner, local-mcp.mjs act "tool".)
       if (c.local) {
-        const names = body.tool ? [body.tool] : c.tools.filter((t) => body.group === 'all' || (body.group === 'read') === !!t.readOnly).map((t) => t.name);
+        // (Every tool at once in one go, the ones past the 200 shown here too. 2026-12-22.)
+        const names = body.tool ? [body.tool] : body.group === 'all' ? ['*'] : c.tools.filter((t) => body.group === 'all' || (body.group === 'read') === !!t.readOnly).map((t) => t.name);
         for (const t of names) await lmDo({ action: 'tool', server: c.name, tool: t, perm: body.perm });
         return paint();
       }
@@ -3216,6 +3225,7 @@
       const end = () => wrap.remove();
       box.querySelector('.cd-sure-no').onclick = end;
       wrap.onclick = (e) => { if (e.target === wrap) end(); };
+      box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
       box.querySelector('#cxKey').focus();
       box.onsubmit = async (e) => {
         e.preventDefault();
@@ -3239,12 +3249,12 @@
       // (An add answers before a slow connection ends, 2026-12-11: the list is read again until nothing is "connecting".)
       if (what === 'addlocal') return mcpAddForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); lmSettle(); });
       if (what === 'lunhide') { b.disabled = true; await lmDo({ action: 'disable', server: b.getAttribute('data-name') }, b.getAttribute('data-name') + ' on this computer is off. Chats here use the web connector.'); return paint(); }
-      if (/^l(signin|signout|reconnect|remove)$/.test(what)) {
+      if (/^l(signin|signout|reconnect|remove|enable|disable|approve|reject)$/.test(what)) {
         const x = lmRows()[Number(b.getAttribute('data-li'))];
         if (!x) return;
         if (what === 'lremove' && !(await askSure('Remove ' + x.name + '?', 'It is taken out of ' + (x.scope === 'project' ? 'the folder’s .mcp.json, for everyone who uses the folder' : 'your MCP settings in ~/.coder.json') + ', and its sign-in and tool choices are deleted.', 'Remove'))) return;
         b.disabled = true;
-        const done2 = { lsignout: x.name + ' is signed out.', lreconnect: 'Reconnected ' + x.name + '.', lremove: x.name + ' was removed.' }[what];
+        const done2 = { lsignout: x.name + ' is signed out.', lreconnect: 'Reconnected ' + x.name + '.', lremove: x.name + ' was removed.', lenable: x.name + ' is on.', ldisable: x.name + ' is off.', lapprove: 'Chats in this folder use ' + x.name + '.', lreject: 'Chats in this folder don’t use ' + x.name + '.' }[what];
         const r2 = await lmDo({ action: what.slice(1), server: x.name }, done2);
         if (r2 && what === 'lremove') st.open = '';
         return paint();
@@ -8679,7 +8689,10 @@
     const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmimp'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Import from another app’s settings');
     box.innerHTML = '<div class="cd-sure-title">Import from another app’s settings</div><div class="cd-sure-text">Reading the connectors saved in another desktop app on ' + esc(p.computer || 'this computer') + '…</div>';
     wrap.append(box); document.body.append(wrap);
-    const end = () => wrap.remove();
+    // (Escape closes it, as every other connector box: 2026-12-22.)
+    const esc1 = (e) => { if (!wrap.isConnected) return document.removeEventListener('keydown', esc1); if (e.key === 'Escape') { e.preventDefault(); end(); } };
+    const end = () => { document.removeEventListener('keydown', esc1); wrap.remove(); };
+    document.addEventListener('keydown', esc1);
     wrap.onclick = (e) => { if (e.target === wrap) end(); };
     const r = await mcpAsk(p, 'GET', null, '/mcp?importable=1');
     const b = r && r.status === 200 && r.body ? r.body : null;
@@ -8866,9 +8879,16 @@
       const value = field().value.trim();
       if (!value) { note.textContent = kind === 'web' ? 'Type the server’s address.' : 'Type the command that starts the server.'; field().focus(); return; }
       const name = box.querySelector('#lmName').value.trim() || mcpGuessName(kind, value);
+      // (Words that are no address gave no name, and the answer was about the name. 2026-12-22.)
+      if (kind === 'web' && !name) { note.textContent = 'The web address must start with https:// (or http:// for one on this computer).'; field().focus(); return; }
+      // (A LINE OF KEYS THAT CAN'T BE READ IS SAID, 2026-12-22: it was dropped in silence, and the connector then failed to sign in.
+      // By its number: the line may hold a secret.)
+      const keyLine = kind === 'web' ? /^\s*([^:=\s]+)\s*[:=]\s*(.*)$/ : /^\s*([^=\s]+)\s*=(.*)$/;
+      const lines = box.querySelector('#lmKeys').value.split(/\r?\n/), badLine = lines.findIndex((l) => l.trim() && !keyLine.test(l));
+      if (badLine >= 0) { box.querySelector('details').open = true; note.textContent = 'Line ' + (badLine + 1) + ' of Keys isn’t written as ' + (kind === 'web' ? 'Name: value' : 'NAME=value') + '.'; box.querySelector('#lmKeys').focus(); return; }
       const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Adding…';
       const keys = {};
-      for (const line of box.querySelector('#lmKeys').value.split(/\r?\n/)) { const m = kind === 'web' ? /^\s*([^:=\s]+)\s*[:=]\s*(.*)$/.exec(line) : /^\s*([^=\s]+)\s*=(.*)$/.exec(line); if (m) keys[m[1]] = m[2].trim(); }
+      for (const line of lines) { const m = keyLine.exec(line); if (m) keys[m[1]] = m[2].trim(); }
       // (Only the ones typed are sent.)
       const own = {};
       if (kind === 'web') { const cid = box.querySelector('#lmCid').value.trim(), sec = box.querySelector('#lmCsec').value, port = box.querySelector('#lmPort').value.trim(), sc = box.querySelector('#lmScopes').value.trim(); if (cid) own.clientId = cid; if (sec) own.clientSecret = sec; if (port) own.callbackPort = port; if (sc) own.scopes = sc; }
