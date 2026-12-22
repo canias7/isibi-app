@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: edit and write match Claude Code on three more details
+
+- **Emptied lines.** When an edit takes out everything on a line, the line goes too. Before, a blank line stayed.
+- **Spaces at line ends.** Edit and write leave them out of new text, except in Markdown files (`.md`, `.mdx`). Spaces already in the file stay.
+- **A file Coder had not read.** After an edit of a memory file it hadn't read, Coder is shown the lines around the change. Any other file must still be read first.
+- **One thing kept different.** Claude Code also joins two lines when an edit takes out only the end of a line, such as a comment. Coder doesn't: that can break code.
+
+Tests: `edit-rules-1222.test.mjs`, and `edit-rules` in the scripted runs. Details in `docs/tool-by-tool.md`, end of section 3. No paid calls.
+
 ## 2026-12-22: settings, accounts, Changes, the terminal and updates, tested to their limits
 
 Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; stand-in accounts only; nothing published. What was wrong, now fixed:
