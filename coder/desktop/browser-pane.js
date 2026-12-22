@@ -456,6 +456,13 @@ function nonWebScheme(u) {
   const m = /^([a-z][a-z0-9+.-]*):/i.exec(s);
   return m && !/^https?$/i.test(m[1]) ? m[1].toLowerCase() : "";
 }
+/** The keys for back and forward: Cmd+[ and Cmd+] on a Mac, Alt+Left and Alt+Right elsewhere, and a keyboard's own two. → "back", "forward" or "". */
+function historyKey(k, mac) {
+  if (k.key === "BrowserBack") return "back";
+  if (k.key === "BrowserForward") return "forward";
+  if (k.shift || k.control || (mac ? !k.meta || k.alt : !k.alt || k.meta)) return "";
+  return (mac ? { BracketLeft: "back", BracketRight: "forward" }[k.code] : { ArrowLeft: "back", ArrowRight: "forward" }[k.key]) || "";
+}
 const nonWebTold = (sch) => "the Browser pane opens web addresses only (http and https), not \"" + sch + ":\" addresses";
 
 /**
@@ -476,7 +483,7 @@ function guardSession(ses) {
   return true;
 }
 
-function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", sessionOf = (p) => { try { const s = require("electron").session; return s && s.fromPartition ? s.fromPartition(p) : null; } catch { return null; } }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads"), downloadsDir = () => path.join(os.homedir(), "Downloads"), isMac = process.platform === "darwin" }) {
+function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", sessionOf = (p) => { try { const s = require("electron").session; return s && s.fromPartition ? s.fromPartition(p) : null; } catch { return null; } }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads"), downloadsDir = () => path.join(os.homedir(), "Downloads"), isMac = process.platform === "darwin", askSite = async () => true }) {
   // Each chat's tabs (by its chat id; a caller that names no chat, by its folder): key → { key, folder, chat, tabs: Map(id →
   // { id, view, wc, console, network, win }), sel }.
   const sets = new Map();
@@ -498,7 +505,11 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   }
   const selTab = (s) => s.tabs.get(s.sel) || null;
   const tabList = (s) => [...s.tabs.values()].map((t) => ({ id: t.id, url: t.wc.getURL(), title: t.wc.getTitle() }));
-  const snap = (s) => { const t = selTab(s); return { folder: s.folder, ...(s.chat ? { chat: s.chat } : {}), url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", tabs: tabList(s), sel: t ? t.id : 0, ...(t && t.broken ? { broken: t.broken } : {}) }; };
+  /** Whether the tab has a page to go back or forward to, for the pane's two buttons. */
+  function ways(t) {
+    try { const h = t && t.wc.navigationHistory; return { back: !!(h && h.canGoBack()), forward: !!(h && h.canGoForward()) }; } catch { return { back: false, forward: false }; }
+  }
+  const snap = (s) => { const t = selTab(s); return { folder: s.folder, ...(s.chat ? { chat: s.chat } : {}), url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", tabs: tabList(s), sel: t ? t.id : 0, ...(t && t.broken ? { broken: t.broken } : {}), ...ways(t) }; };
   const tell = (s, extra = {}) => send("desk:browser", { ...snap(s), ...extra });
   /** A new tab in this chat's pane (the lowest free id), selected unless `select` is false. */
   function newTab(s, { select = true, adopt = null } = {}) {
@@ -547,23 +558,25 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     try { wc.on("did-fail-load", (_e, code, desc, url, main) => { if (main === false || code === -3) return; t.failed = { code: desc || String(code), url: String(url || "") }; if (!live()) return; t.broken = { why: "This page didn’t open: " + loadWords(desc || code) + "." }; place(); tell(s); }); } catch { /* a test's view */ }
     // (Its process ended: it crashed, or another tab's stuck page that shared it was ended. Coder's next step opens it again.)
     try { wc.on("render-process-gone", () => { t.gone = true; t.dialog = null; if (!live() || t.ending) return; t.broken = { why: "This page stopped working. Reload it to go on." }; place(); tell(s); }); } catch { /* a test's view */ }
-    try { wc.on("will-prevent-unload", () => { t.kept = true; }); } catch { /* a test's view */ }
+    try { wc.on("will-prevent-unload", () => { t.kept = true; t.hist = ""; }); } catch { /* a test's view */ }
     // (The person's own mouse and keys in the page, apart from Coder's: a dialog or a file that follows is then theirs.)
     try { wc.on("before-mouse-event", (_e, m) => { if (!t.busy && m && m.type === "mouseDown") t.hand = "person"; }); wc.on("before-input-event", (_e, k) => { if (!t.busy && k && k.type === "keyDown") t.hand = "person"; }); } catch { /* a test's view */ }
     watchDialogs(t);
     wc.on("console-message", (...a) => { const e = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] }; const lv = typeof e.level === "number" ? ["log", "info", "warning", "error"][e.level] || "log" : String(e.level || "log"); t.console.push({ type: lv === "warning" ? "warn" : lv, text: String(e.message || "").slice(0, 2000), url: String(e.sourceId || "").slice(0, 300), line: Number(e.lineNumber) || 0 }); if (t.console.length > 500) t.console.shift(); });
     const live = () => s.tabs.get(id) === t;
     // (`trail`: each page this tab went to, so a step's answer can say every site it may hold something of: sitesOf.)
-    wc.on("did-navigate", (_e, url) => { t.gone = false; wentTo(t, String(url || "")); if (!live()) return; t.frameNos.clear(); place(); tell(s); });
+    wc.on("did-navigate", (_e, url) => { t.gone = false; t.hist = ""; wentTo(t, String(url || "")); if (t.hand === "person") mayOpen(s, siteName(url)); if (!live()) return; t.frameNos.clear(); place(); tell(s); });
     // (A page that changes its address itself, as a search's results do, keeps the address bar right too.)
-    wc.on("did-navigate-in-page", (_e, _url, main) => { if (main !== false && live()) tell(s); });
+    // (A frame's own steps are steps of the tab's history too.)
+    wc.on("did-navigate-in-page", () => { if (live()) tell(s); });
+    try { wc.on("did-frame-navigate", (_e, _u, _c, _s, main) => { if (main === false && live()) tell(s); }); } catch { /* a test's view */ }
     wc.on("page-title-updated", () => { if (live()) tell(s); });
-    try { wc.on("did-start-navigation", (e, _u, same, main) => { if (e && e.isMainFrame !== undefined ? e.isMainFrame && !e.isSameDocument : main && !same) { t.startedAt = Date.now(); if (t.broken && live()) { t.broken = null; tell(s); } } if (live()) place(); }); } catch { /* a test's view */ }
+    try { wc.on("did-start-navigation", (e, u, same, main) => { if (heldBack(t, e, u, same, main)) return; if (e && e.isMainFrame !== undefined ? e.isMainFrame && !e.isSameDocument : main && !same) { t.startedAt = Date.now(); if (t.broken && live()) { t.broken = null; tell(s); } } if (live()) place(); }); } catch { /* a test's view */ }
     // (Cmd/Ctrl+T and Cmd/Ctrl+W while the tab's own page has the keys: a new tab, or this one closed, as the strip's + and x.)
     try {
       wc.on("before-input-event", (e, input) => {
         if (!live() || !input || input.type !== "keyDown" || input.alt || input.shift) return;
-        const mod = process.platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
+        const mod = isMac ? input.meta && !input.control : input.control && !input.meta;
         const k = String(input.key || "").toLowerCase();
         if (!mod || (k !== "t" && k !== "w")) return;
         e.preventDefault();
@@ -571,6 +584,13 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         place();
         tell(s);
       });
+    } catch { /* a test's view */ }
+    // (Back and forward by the usual keys and the mouse's side buttons, while this page has them: never the app's own Back, which
+    //  has the same keys. A key Coder pressed does nothing here: it has navigate.)
+    try {
+      const go = (e, way) => { try { e.preventDefault(); } catch { /* gone */ } if (live() && !t.busy) step(s, t, way); };
+      wc.on("before-input-event", (e, k) => { const way = k && k.type === "keyDown" ? historyKey(k, isMac) : ""; if (way && k.isAutoRepeat) { try { e.preventDefault(); } catch { /* gone */ } } else if (way) go(e, way); });
+      wc.on("before-mouse-event", (e, m) => { const way = m && { back: "back", forward: "forward" }[m.button]; if (!way || (m.type !== "mouseDown" && m.type !== "mouseUp")) return; if (m.type === "mouseUp") go(e, way); else e.preventDefault(); });
     } catch { /* a test's view */ }
     try {
       const ses = wc.session;
@@ -660,13 +680,39 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     tell(s, { open: true });
     return { ok: true, url: t.wc.getURL(), ...snap(s) };
   }
+  // BACK AND FORWARD FOR THE PERSON (2026-12-22): the pane's two buttons, the keys and the mouse's side buttons. Going back to a site
+  // follows the same approval as opening it: one the person opened, or Coder with their approval, just shows; any other (a page Coder's
+  // steps led to, say) asks the address box's own question first. Which page it is only the browser knows (it skips a page
+  // that sent you on by itself), so it is seen as the step starts and stopped there while the question is up.
+  const mayOpen = (s, host) => { const h = String(host || "").toLowerCase(); if (h) (s.sites || (s.sites = new Set())).add(h); };
+  const localSite = (h) => h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "[::1]";
+  function heldBack(t, e, u, same, main) {
+    const way = t.hist, d = e && e.isMainFrame !== undefined ? e : { url: u, isSameDocument: same, isMainFrame: main };
+    if (!way || !d.isMainFrame) return false;
+    t.hist = "";
+    const host = siteName(d.url).toLowerCase();
+    if (d.isSameDocument || !host || localSite(host) || (t.set.sites && t.set.sites.has(host))) return false;
+    t.asking = true;
+    // (Stopped a moment later: Electron itself crashes when a step is stopped from inside its own start.)
+    const stop = () => new Promise((ok) => setImmediate(() => { try { t.wc.stop(); } catch { /* gone */ } ok(); }));
+    stop().then(() => askSite(host)).catch(() => false).then((yes) => { t.asking = false; if (yes !== true || t.set.tabs.get(t.id) !== t) return; mayOpen(t.set, host); step(t.set, t, way); });
+    return true;
+  }
+  async function step(s, t, way) {
+    const can = () => s.tabs.get(t.id) === t && !t.asking && ways(t)[way];
+    if (!can()) return;
+    await unstick(t);
+    if (!can()) return;
+    t.hand = "person"; t.hist = way;
+    const h = t.wc.navigationHistory;
+    if (way === "back") h.goBack(); else h.goForward();
+  }
   async function nav({ folder, chat, action, url }) {
     const s = setOf(chat, String(folder || ""));
     if (action === "go") return load(folder, String(url || ""), chat);
     const t = selTab(s);
     if (!t) return { ok: true };
-    if (action === "back" && t.wc.navigationHistory.canGoBack()) t.wc.navigationHistory.goBack();
-    else if (action === "forward" && t.wc.navigationHistory.canGoForward()) t.wc.navigationHistory.goForward();
+    if (action === "back" || action === "forward") await step(s, t, action);
     else if (action === "reload") t.wc.reload();
     return { ok: true };
   }
@@ -776,6 +822,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     await unstick(t);
     t.kept = false; t.failed = null;
     const was = t.wc.getURL(), held = t.held.length;
+    mayOpen(t.set, siteName(url)); // (Coder opens an address only once its site is allowed: coder-chrome.mjs siteGate.)
     const r = await within(t.wc.loadURL(url).then(() => null, (e) => e || new Error("failed")), ms, NO_ANSWER);
     place();
     tell(t.set);
@@ -1451,6 +1498,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         }
         // (The looks that go with another step are not steps of their own: a page that is stuck is told by the step.)
         if (op === "frameSites") return { sites: frameSites(v) };
+        // (Where back or forward would go: its site is asked about before the step, as an address's is.)
+        if (op === "historyUrl") { try { const h = v.wc.navigationHistory, e = h.getEntryAtIndex(h.getActiveIndex() + (a.way === "forward" ? 1 : -1)); return { url: String((e && e.url) || "") }; } catch { return { url: "" }; } }
         if (op === "hidden" || op === "elInfo" || op === "gifShot" || op === "gifPoint") return v.dialog ? (op === "hidden" ? { hidden: [] } : op === "elInfo" ? null : {}) : within(cc(v, op, a), ALIVE_MS, new Error(FROZEN));
         return drive(v, () => cc(v, op, a), { leaving: op === "forward" });
       },
@@ -1504,4 +1553,4 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   return { setBounds, load, nav, tab, pick, pickCancel, clearData, hub, forAgent, closeAll, place, shown: () => shown };
 }
 
-module.exports = { comboOf, keyOfName, macCommand, loadWords, HIDDEN_JS, TEXT_JS, nonWebScheme, guardSession, PANE_ALLOWED, makePane, parkBounds, sideSize, TABS_MAX, OUTLINE_JS, PICK_JS, NOT_HERE, farBoxes, CARD_FIELDS, MASK_FIELDS, MASK_JS, BLANKED, cardSpans, redactCardText, paintBoxes, pictureBoxes, maskPicture };
+module.exports = { historyKey, comboOf, keyOfName, macCommand, loadWords, HIDDEN_JS, TEXT_JS, nonWebScheme, guardSession, PANE_ALLOWED, makePane, parkBounds, sideSize, TABS_MAX, OUTLINE_JS, PICK_JS, NOT_HERE, farBoxes, CARD_FIELDS, MASK_FIELDS, MASK_JS, BLANKED, cardSpans, redactCardText, paintBoxes, pictureBoxes, maskPicture };

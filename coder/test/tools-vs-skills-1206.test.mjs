@@ -38,11 +38,11 @@ const ROW_TOOL = {
   workflow: "workflow", sendmessage: "send_message",
   artifact: "artifact", pushnotification: "notify", enterworktree: "enter_worktree", exitworktree: "exit_worktree",
   skill: "skill", "task-list": "task_create",
-  reportfindings: "report_findings", sendfeedback: "send_feedback",
+  reportfindings: "report_findings",
   // (Added 2026-12-06, the owner: every tool a local chat really offers gets its own row.)
   "browser-read": "get_page_text", "browser-plan": "update_plan", "browser-gif": "gif_creator", listagents: "list_agents",
   "page-comments": "page_comments", "page-data": "page_data", listskills: "list_skills", searchskills: "search_skills",
-  suggestskills: "suggest_skills", listplugins: "list_plugins", searchplugins: "search_plugins", rolepicker: "show_onboarding_role_picker",
+  suggestskills: "suggest_skills", listplugins: "list_plugins", searchplugins: "search_plugins",
   // (Added 2026-12-07: a local chat's session-scoped scheduling tools, local-cron-1207.)
   croncreate: "cron_create", cronlist: "cron_list", crondelete: "cron_delete", schedulewakeup: "schedule_wakeup",
   // (Added 2026-12-22: sharing ONBOARDING.md, a local chat's since FO1.)
@@ -94,7 +94,7 @@ test("the Skill row says it is the tool that loads a skill, and points to the Sk
   // A saved choice on a hidden or GitHub row is kept as it was (nothing dropped).
   // (Since 2026-12-15 saved choices are moved to the two lists, v 2: the Auto list starts from them, Ask as Always allow.)
   assert.deepEqual(cleanToolChoices({ "github:push_branch": "deny", "save-skill": "deny", skill: "ask" }), { "github:push_branch": "deny", "save-skill": "deny", skill: "ask", "auto:skill": "allow", "auto:save-skill": "deny", v: 2 });
-  assert.equal(TOOL_ROWS.length, 61);
+  assert.equal(TOOL_ROWS.length, 59);
   assert.equal(SHOWN_TOOL_ROWS.find((r) => r.id === "skill").group, "Loading skills");
   assert.ok(!SHOWN_TOOL_GROUPS.includes("Skills"));
 });
@@ -179,7 +179,7 @@ test("Tools page in Chromium, a local chat: a line under the title, only tool ro
     // (The page's groups fold since 2026-12-17: all opened here.)
     await page.waitForSelector(".cd-tools .cd-pm-fold");
     await openAllFolds(page);
-    await page.waitForSelector(".cd-tools .cd-tl-row[data-tool='sendfeedback']");
+    await page.waitForSelector(".cd-tools .cd-tl-row[data-tool='enterworktree']");
     await shot(page, "tools-top.png");
     await page.evaluate(() => { const r = document.querySelector(".cd-tools [data-tool='skill']"); r.scrollIntoView({ block: "center" }); });
     await shot(page, "tools-skill-row.png");

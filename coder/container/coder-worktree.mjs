@@ -1,35 +1,30 @@
 import { readFileSync, writeFileSync, renameSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, basename, join } from "node:path";
 import { driveMsys, winShown } from "./coder-winpath.mjs";
-// CLAUDE CODE'S EnterWorktree, ExitWorktree, SendFeedback AND ReportFindings, AS CODER'S enter_worktree,
-// exit_worktree, send_feedback AND report_findings (2026-11-23).
+// CLAUDE CODE'S EnterWorktree, ExitWorktree AND ReportFindings, AS CODER'S enter_worktree,
+// exit_worktree AND report_findings (2026-11-23).
 //
-// From Claude Code's docs (tools-reference.md: "EnterWorktree tool behavior", "SendFeedback
-// tool behavior", the table rows for ExitWorktree and ReportFindings; worktrees.md; the Agent SDK's TypeScript reference for
+// From Claude Code's docs (tools-reference.md: "EnterWorktree tool behavior", the table rows for ExitWorktree and ReportFindings; worktrees.md; the Agent SDK's TypeScript reference for
 // each tool's input and output). Coder's differences, said plainly:
 //   - Worktrees live on the chat's machine, under the repository's .claude/worktrees/ (Claude Code's own place), on a branch
 //     named worktree-<name>. The chat's commands then start there, as after a cd.
 //   - ExitWorktree with action "remove" refuses work at risk (uncommitted files, commits not pushed or not on the original
 //     branch) unless discard_changes is true, and then asks the owner on a card first (Claude Code 2.1.327 asks too).
-//   - SendFeedback: Coder has no Anthropic feedback service. The draft is a card for the owner, kept with the chat, with Copy;
-//     nothing is sent anywhere by itself.
+//   - SendFeedback: Coder has none (the owner, 2026-12-22; Claude Code removed its own on 2026-12-07). The person writes a report with
+//     /feedback.
 //   - EndConversation: Coder has none (the owner, 2026-12-08, removed it on purpose: Grok isn't trained for it, and a misfire
 //     would lock the owner's chat).
 //   - ReportFindings: the findings as a list card in the chat; Coder's /code-review uses it.
 // No Node module here, so the page's tests and the Worker can read the same words.
 
 /** Coder's names and Claude Code's (hooks, rules and permission texts use Claude Code's). */
-export const CC_NAMES = Object.freeze({ enter_worktree: "EnterWorktree", exit_worktree: "ExitWorktree", send_feedback: "SendFeedback", report_findings: "ReportFindings" });
+export const CC_NAMES = Object.freeze({ enter_worktree: "EnterWorktree", exit_worktree: "ExitWorktree", report_findings: "ReportFindings" });
 
 /** Where the worktrees go, inside the repository (Claude Code's). */
 export const WORKTREE_DIR = ".coder/worktrees";
 /** A save's nested repository that is one of Coder's own worktrees (under .claude/worktrees/): kept out of the save without a
  * "Not saved" line, as Claude Code shows none for its worktrees (live test, 2026-11-24). Other nested repositories are still named. */
 export const ownWorktreePath = (p) => { const x = String(p || "").replace(/^\.\//, ""); return x.startsWith(WORKTREE_DIR + "/") && x.length > WORKTREE_DIR.length + 1 && !x.split("/").includes(".."); };
-/** At most this many draft cards a chat; after that only a count of queued drafts (Claude Code: "at most three cards in a session"). */
-export const FEEDBACK_MAX = 3;
-/** The owner's queue (src/coder-plugins.mjs): 10 drafts across all chats, the oldest dropped; each expires after 30 days. */
-export const FEEDBACK_QUEUE_MAX = 10, FEEDBACK_TTL_DAYS = 30;
 /** At most this many findings a call (Claude Code's). */
 export const FINDINGS_MAX = 32;
 export const LEVELS = Object.freeze(["low", "medium", "high", "xhigh", "max"]);
@@ -118,13 +113,6 @@ export const EXIT_WORKTREE_PARAMS = Object.freeze({ type: "object", properties: 
 }, required: ["action"], additionalProperties: false });
 
 
-export const SEND_FEEDBACK_DESCRIPTION = "Drafts a feedback report about Coder, covering a product problem or your own behavior in the chat, and queues it for the owner to review. Nothing is sent by you: the draft shows as a card in the chat (1 to review, 2 twice to send it to Coder's makers, 0 to dismiss; it stays queued), and Send transcript decides whether this conversation goes with it. Draft one when a tool or command keeps failing, when you can't help with something the owner asked for, when the owner points out a mistake you made or you notice one, or when the owner asks you to file feedback. Draft less often for a small slip that cost the owner nothing (a typo you fixed at once, a command that worked when run again): those need no report. title: one short line. area: what it is about (a tool's name, \"commands\", \"the page\"…). details: what happened, what was expected, and the steps, plainly; no secrets or keys. Each draft joins the owner's queue (at most " + FEEDBACK_QUEUE_MAX + " across all chats, the oldest dropped; a draft expires after " + FEEDBACK_TTL_DAYS + " days); the owner sees at most " + FEEDBACK_MAX + " draft cards a chat, then only a count of queued drafts.";
-export const SEND_FEEDBACK_PARAMS = Object.freeze({ type: "object", properties: {
-  title: { type: "string", description: "One short line naming the problem." },
-  area: { type: "string", description: "What it is about, e.g. a tool's name." },
-  details: { type: "string", description: "What happened, what was expected, and how to make it happen again." },
-}, required: ["title", "details"], additionalProperties: false });
-
 export const REPORT_FINDINGS_DESCRIPTION = "Reports code-review findings as a structured list, so the owner sees them as a list card instead of text. Call it when code-review instructions tell you to (the owner's /code-review or /review), once, after you have checked each finding. Order findings most severe first, at most " + FINDINGS_MAX + "; pass an empty array when none survived. Each finding: file (repo-relative path), line (optional, 1-indexed), summary (one sentence stating the defect), failure_scenario (the concrete inputs and state that lead to the wrong output or crash), and optionally short_summary (at most 60 characters), category (a short kebab-case slug such as correctness or test-coverage), severity (important, nit or pre_existing: a defect the change brings in, a minor point, or a problem that was there before the change), verdict (CONFIRMED or PLAUSIBLE, when a verify pass ran) and outcome (fixed, skipped or no_change_needed, only when re-reporting after applying fixes: after you fix reported findings, call report_findings again with every finding and its outcome). level: optional, the effort level of the review. After it, answer in a sentence or two; don't repeat the list.";
 export const REPORT_FINDINGS_PARAMS = Object.freeze({ type: "object", properties: {
   level: { type: "string", enum: LEVELS.slice() },
@@ -138,9 +126,8 @@ export const REPORT_FINDINGS_PARAMS = Object.freeze({ type: "object", properties
 const fn = (name, description, parameters) => Object.freeze({ type: "function", function: { name, description, parameters } });
 export const ENTER_WORKTREE_TOOL = fn("enter_worktree", ENTER_WORKTREE_DESCRIPTION, ENTER_WORKTREE_PARAMS);
 export const EXIT_WORKTREE_TOOL = fn("exit_worktree", EXIT_WORKTREE_DESCRIPTION, EXIT_WORKTREE_PARAMS);
-export const SEND_FEEDBACK_TOOL = fn("send_feedback", SEND_FEEDBACK_DESCRIPTION, SEND_FEEDBACK_PARAMS);
 export const REPORT_FINDINGS_TOOL = fn("report_findings", REPORT_FINDINGS_DESCRIPTION, REPORT_FINDINGS_PARAMS);
-export const CC_TOOLS = Object.freeze([REPORT_FINDINGS_TOOL, ENTER_WORKTREE_TOOL, EXIT_WORKTREE_TOOL, SEND_FEEDBACK_TOOL]);
+export const CC_TOOLS = Object.freeze([REPORT_FINDINGS_TOOL, ENTER_WORKTREE_TOOL, EXIT_WORKTREE_TOOL]);
 
 // ── INPUT CHECKS (before any hook, as Claude Code's validation) ────────────────────────────────────────────────────────
 const str = (v) => (typeof v === "string" ? v : "");
@@ -257,13 +244,6 @@ export function checkExitWorktree(args) {
   if (a.discard_changes !== undefined && typeof a.discard_changes !== "boolean") return { error: "error: discard_changes must be true or false" };
   return { args: { action: a.action, ...(a.discard_changes === true ? { discard_changes: true } : {}) } };
 }
-export function checkSendFeedback(args) {
-  const a = args && typeof args === "object" ? args : {};
-  const title = oneLine(a.title, 200), details = str(a.details).replace(/\r\n?/g, "\n").trim().slice(0, 8000), area = oneLine(a.area, 80);
-  if (!title) return { error: "error: give a title" };
-  if (!details) return { error: "error: give the details" };
-  return { args: { title, details, ...(area ? { area } : {}) } };
-}
 /** One finding as the card and Coder's answer take it, or a string saying what is wrong with it. */
 export function cleanFinding(f, i = 0) {
   if (!f || typeof f !== "object" || Array.isArray(f)) return "finding " + (i + 1) + " is not an object";
@@ -290,7 +270,7 @@ export function checkReportFindings(args) {
   for (let i = 0; i < a.findings.length; i++) { const f = cleanFinding(a.findings[i], i); if (typeof f === "string") return { error: "error: " + f }; findings.push(f); }
   return { args: { findings, ...(a.level ? { level: a.level } : {}) } };
 }
-export const CC_INPUT_CHECKS = Object.freeze({ enter_worktree: checkEnterWorktree, exit_worktree: checkExitWorktree, send_feedback: checkSendFeedback, report_findings: checkReportFindings });
+export const CC_INPUT_CHECKS = Object.freeze({ enter_worktree: checkEnterWorktree, exit_worktree: checkExitWorktree, report_findings: checkReportFindings });
 
 // ── WHAT THE TOOLS ANSWER ──────────────────────────────────────────────────────────────────────────────────────────────
 /** report_findings' answer to Coder (Claude Code's output carries the count and the findings back). */
@@ -303,10 +283,6 @@ export function findingsResult(args) {
 export function findingsText(findings) {
   return findings.map((f, i) => (i + 1) + ". " + f.file + (f.line ? ":" + f.line : "") + (f.category ? " [" + f.category + "]" : "") + (f.severity ? " (" + f.severity + ")" : "") + " — " + f.summary + "\n   " + f.failure_scenario).join("\n");
 }
-/** send_feedback's answer when the chat already showed its three cards (the draft is queued, shown only as a count). */
-export const feedbackQuietText = (queued) => "Draft queued for the owner's review (" + queued + " in the queue). This chat already showed " + FEEDBACK_MAX + " draft cards, so the owner sees only the count. Nothing has been sent.";
-/** send_feedback's answer to Coder. */
-export const FEEDBACK_QUEUED = "Draft saved for the owner's review as a card in the chat. Nothing has been sent; the owner decides whether to send it.";
 
 // ── WORKTREES, ON THE CHAT'S MACHINE ───────────────────────────────────────────────────────────────────────────────────
 /** A shell word, single-quoted. */

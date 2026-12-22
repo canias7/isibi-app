@@ -79,6 +79,6 @@ Before and after: `docs/screens/heavy-1222-pane-server-gone-*.png`.
 1. **Each chat used since the app opened keeps its program, about 50 MB, until the app is closed.** 20 chats is about 1 GB. Ending the
    ones idle for long would free it, but other chats could no longer read or message them until they are opened.
 2. **Pictures in the Files pane.** It shows text only.
-3. **Back and Forward in the Browser pane.** The app can do both; the pane has no button for them.
+3. **Back and Forward in the Browser pane.** Decided and built on 2026-12-22: `coder/desktop/test/browser-history-1222.test.mjs` (BH1 to BH3), `coder/test/browser-tabs-1217.test.mjs` (TB9 to TB11), part `pane`.
 4. **Steps past 4,000.** They could be kept apart and shown with "Show earlier", instead of let go.
 5. **The chat list reads each chat's record.** Past about 1,000 chats this may meet the server's limit of reads for one request.

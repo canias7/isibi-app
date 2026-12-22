@@ -53,6 +53,14 @@ export default async function heavyParts(T) {
     await p().click('[data-bn="reload"]');
     v = await until(async () => { const x = await paneNow(); return !x.empty && x.st === "Live" && x.tabs.join() === "Shop" ? x : null; }, 8000) || await paneNow();
     check("it runs again: a reload shows the page", !v.empty && v.st === "Live" && v.tabs.join() === "Shop", JSON.stringify(v));
+    // Back and Forward, by the pane's buttons and by the keys in the page (browser-history-1222.test.mjs has the rest).
+    const ways = () => p().run("return [...document.querySelectorAll('[data-bway]')].map((b) => (b.hidden ? 'hidden' : b.disabled ? 'grey' : 'on')).join(' ');");
+    const urlIs = (u) => until(async () => (await paneNow()).url === u, 6000);
+    await go(at + "/two"); await urlIs("http://" + at + "/two");
+    const w0 = await ways(); await p().click('[data-bway="back"]'); await urlIs("http://" + at + "/"); await until(async () => (await ways()).endsWith("on"), 3000);
+    const w1 = await ways(), u1 = (await paneNow()).url; await p().click('[data-bway="forward"]'); await urlIs("http://" + at + "/two"); const w2 = await ways(), u2 = (await paneNow()).url;
+    check("Back and Forward go where they say, and turn grey with nowhere to go", w0 === "on grey" && w1.endsWith("on") && u1 === "http://" + at + "/" && w2 === "on grey" && u2 === "http://" + at + "/two", JSON.stringify([w0, w1, u1, w2, u2]));
+    await go(at + "/"); await until(async () => (await paneNow()).tabs.join() === "Shop", 6000);
     // An address nothing answers at.
     const none = await freePort();
     await go("localhost:" + none);

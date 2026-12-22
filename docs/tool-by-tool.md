@@ -3696,7 +3696,9 @@ Everything against stand-ins for GitHub; nothing was written to the real one.
 
 Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Findings are FO1 to FO19. The tables show
 what the test found. **Fixed the same day: FO1, FO9, FO11, FO14, FO15, FO17, FO18, FO19, and the guide's and the role picker's
-parts of FO3 and FO13** (see "Fixed on 2026-12-22", at the end of this section). Everything about feedback Coder drafts waits for O-FO1.
+parts of FO3 and FO13** (see "Fixed on 2026-12-22", at the end of this section). **send_feedback was removed the same
+day (O-FO1, settled: see "Drafted feedback removed", at the end), and so was
+show_onboarding_role_picker** (O-FO2, settled: "The role picker removed"). 19a, 19c and their findings below are what they were.
 
 **Claude Code's docs** (read 2026-12-22: the tools reference, the Agent SDK's tool types, commands, data usage, settings,
 environment variables, the `.claude` folder page, and every changelog line naming feedback, drafts or onboarding, up to
@@ -3857,12 +3859,12 @@ Low:
 
 ### The owner's calls
 
-- **O-FO1 Keep drafted feedback?** Claude Code removed it on 2026-12-07 and kept only `/feedback` and `/bug`, written by the
+- **O-FO1 (settled 2026-12-22: removed) Keep drafted feedback?** Claude Code removed it on 2026-12-07 and kept only `/feedback` and `/bug`, written by the
   person. Coder's rule is to follow Claude Code. Removing it also ends FO2, FO3 (its half), FO4 to FO8, FO10 and FO12. Keeping
   it means a deliberate difference, and those to fix.
-- **O-FO2 Keep the role picker?** Claude Code has it only in Cowork's onboarding. Remove it, show it only on a first use, or
+- **O-FO2 (settled 2026-12-22: removed) Keep the role picker?** Claude Code has it only in Cowork's onboarding. Remove it, show it only on a first use, or
   leave it?
-- **O-FO3 Should a role picked in Plan install its plugin right away?** The person picked it, but Plan is for changing nothing.
+- **O-FO3 (settled with O-FO2: there is no picker) Should a role picked in Plan install its plugin right away?** The person picked it, but Plan is for changing nothing.
 - **O-FO4 Say what happens to feedback.** Neither the guide at /docs nor the Privacy page mentions feedback reports. They name
   the account and are kept until the account is deleted.
 
@@ -3926,6 +3928,40 @@ The checks still failing there are drafted feedback's (FO2, FO3, FO4, FO8, FO10,
 
 Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-card-stopped.png`, `onboarding-1222-shared-mine.png`,
 `onboarding-1222-shared.png`, `onboarding-1222-roles.png`, `feedback-1222-report-sent.png`, `permissions-1222-sharing.png`.
+
+### Drafted feedback removed, 2026-12-22
+
+Coder no longer drafts feedback (O-FO1), as Claude Code since 2026-12-07. Gone: `send_feedback`, its cards, the drafts list, the
+"AI-drafted feedback" switch, its Permissions row. Kept: `/feedback`, `/bug` and `/share`, which open the report form; `/feedback`
+alone opens it empty. On the form, Cancel and Send are level now.
+
+- **Closed with it: FO2, FO3's half about drafts, FO4, FO5, FO6, FO7, FO8, FO10, FO12, and FO13's half about drafts.** FO16 stays open: it is about
+  the report form.
+- **What an earlier version left does no harm:** a chat with a draft card opens without it; saved drafts, the switch and card states stay
+  in storage, unread, and go when the account is deleted; a permission rule, a Permissions choice or a hook naming SendFeedback does
+  nothing and says nothing. An older installed app that still asks for a draft is told drafting is off, and is told so at each turn.
+- Tests: `feedback-dry` (scenarios `fb-gone` and `old-drafts`), `feedback-page-1222.test.mjs`, `feedback-1209.test.mjs`. Pictures:
+  `docs/screens/feedback-1222-form-before.png`, `feedback-1222-form-after.png`.
+
+### The role picker removed, 2026-12-22
+
+Coder no longer has `show_onboarding_role_picker` (O-FO2; O-FO3 with it): the tool, its card, the plugin and connectors a pick
+installed, its Permissions row. Kept: the plugins themselves (search_plugins and the marketplace), all a person already installed, and the
+onboarding guide with its sharing.
+
+- An old chat's picker is not drawn: a role that was picked shows as "You picked: Backend", a skipped or unanswered one shows nothing. One
+  left unanswered doesn't hold its chat, nor a scheduled run, nor a phone. If an older app's agent still shows one, the page answers it
+  with Skip at once.
+- Rules, Permissions choices and hooks naming ShowOnboardingRolePicker do nothing and say nothing.
+- Tests: `feedback-dry` (scenario `role-gone`), `feedback-page-1222.test.mjs`. `feedback-dry` is 85 checks now, 84 pass; the one left is FO16.
+
+### An email for each report, 2026-12-22
+
+A sent report was only kept, and nobody was told. Coder's makers can now get a plain-text email about each one, never with the
+conversation, through Cloudflare's own binding, once it is set up (`coder/README.md`, "An email for each feedback report").
+The report is kept first and its record says whether the email went. 3 a day for one account and 10 in all, then one "more reports are
+waiting". Tests: `feedback-mail-1222.test.mjs` (a stand-in; no real email). The same code was also run once in Cloudflare's local
+runtime, with its own stand-in for sending. Not tested: a real email, which needs the setup.
 
 ### The gap pass, 2026-12-22
 
@@ -4225,6 +4261,13 @@ page's errors, started a dev server, and told the person about a page that gave 
 
 **Every parameter, 2026-12-22:** every value of its tools, the most and the fewest (`every-value`); `find` with nothing to find, a step's input that is no object and a list as a field's value are refused. See section 23.
 
+### Built after the owner's decisions, 2026-12-22
+
+- **Back and Forward in the pane**, left of the address: grey with nowhere to go, each tab on its own, by click, keys and the mouse's side buttons while
+  the pane has the focus. A step back to a site the person never opened or allowed asks first. Coder's own `navigate` back and forward ask before the page
+  loads; they asked after. `browser-history-1222.test.mjs`, `browser-tabs-1217.test.mjs` TB9 to TB11, part `pane` of `tools-app-dry`.
+  Picture: `docs/screens/browser-1222-back-forward.png`.
+
 ---
 
 ## 21. The release check: every free test on one version (2026-12-22)
@@ -4383,8 +4426,7 @@ effect. On the code before, about 700 of its 2,500 checks failed; now 2,651 of 2
 - A refused call's row in the chat now keeps the tool's plain name.
 
 **Kept as they are, because Claude Code or an earlier decision says so:** an empty list of `edits` is no edits; `task_create` repairs a call; `skill` ignores
-an unknown parameter; bash's `timeout_ms` and `command_description` are read as `timeout` and `description`; `send_feedback`'s unknown parameters (on hold,
-O-FO1).
+an unknown parameter; bash's `timeout_ms` and `command_description` are read as `timeout` and `description`.
 
 **It stays whole:** `coder/test/tool-coverage-1222.test.mjs` runs with every `npm test`. It fails when a tool, a parameter, a listed value or a limit is in a
 definition and not in `coder/test/tool-coverage.json`, the list made from the recorded calls (`coder/test/tool-coverage.mjs` says how to make it again).

@@ -55,6 +55,7 @@ const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue",
  * chat of this computer was gone from the list for good. The copy beside it is used, and the file mended, when it can't be read.
  */
 function installId(file) {
+  if (!file) return crypto.randomBytes(16).toString("hex"); // (no place to keep it: this run only)
   const copy = file + ".copy", idIn = (f) => { try { const v = JSON.parse(fs.readFileSync(f, "utf8")); return v && /^[a-f0-9]{32}$/.test(v.id) ? v.id : ""; } catch { return ""; } };
   const own = idIn(file), id = own || idIn(copy) || crypto.randomBytes(16).toString("hex");
   if (!own) { try { writeWhole(file, JSON.stringify({ id })); } catch { /* this run only */ } }

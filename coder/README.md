@@ -159,8 +159,7 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    by Git URL (`src/coder-marketplace.mjs`: marketplace.json 5 MiB/10 s, archive zips 256 MiB/120 s/5
    redirects, 100,000 entries, 512 MiB a file, 1 GiB, 50x ratio; Plugins ▸ Marketplaces tab); artifacts up
    to 32 MiB (16 until 2026-12-21) with the `db` capability (`window.claude.db`, `src/gloopy-pages.mjs`) and `contract` 1.0.0;
-   the feedback draft card's 1 / 2 twice / 0 keys with Send transcript (sent to `coder-feedback/`); the
-   commands /code-review --comment, /security-review, /team-onboarding, /rename and /autofix-pr; /clear
+   the commands /code-review --comment, /security-review, /team-onboarding, /rename and /autofix-pr; /clear
    reopens a chat Coder ended. Tests: `test/cc-z4-parity.test.mjs`.
 
    **Plugins and skills, as in Claude Code** (2026-11-23): a plugin bundles skills,
@@ -168,7 +167,7 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    owner (`src/coder-plugins.mjs`: a small built-in catalog, `coder/<uid>/plugins.json`,
    the owner's saved skills in `coder/<uid>/skills.json`). Coder's tools for them
    (`container/coder-plugins.mjs`): search_plugins, suggest_plugin_install,
-   suggest_skills and show_onboarding_role_picker upfront; list_plugins, list_skills,
+   and suggest_skills upfront (no role picker since 2026-12-22); list_plugins, list_skills,
    search_skills, propose_skills and share_onboarding_guide held back for tool_search.
    Installed plugins' skills (`plugin:skill`) and saved skills join the repository's
    for the skill tool. A suggestion card shows at once in every mode (its button is the
@@ -179,8 +178,9 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    plugin's hooks join the owner's hooks (`hooksForTurn`), its agents (agents/<name>.md
    text) are subagents named `plugin:agent` (`coder-agents.mjs` `pluginAgentsFrom`),
    `/plugin:skill` runs its skill from the box, the list/search tools take Claude Code's
-   `keywords`, enter_worktree copies `.worktreeinclude` files, send_feedback drafts
-   join a 10-draft, 30-day queue (`coder/<uid>/feedback-drafts.json`) (tests: `cc-tools-parity`).
+   `keywords`, enter_worktree copies `.worktreeinclude` files (tests: `cc-tools-parity`).
+   Since 2026-12-22 Coder drafts no feedback (send_feedback, its cards, list and switch are gone): the person writes a report with
+   `/feedback`, `/bug` or `/share`. An older app asking for a draft is told drafting is off; what was saved for drafts is ignored.
    Since 2026-12-22: share_onboarding_guide is in local chats too, one link for each project
    (`coder/<uid>/guides.json`; `DELETE /shared/<guide id>` is Stop sharing), and every report and
    guide has its keys hidden (`container/coder-hidekeys.mjs`; run `node make-hidekeys.mjs` from
@@ -2888,15 +2888,14 @@ the plugin, skill, guide, feedback and project actions (`WHOLE_ANSWER`); a subag
 told once to hand back (`HANDBACK_NUDGE`), and the handback is a step in the chat; workflow takes scriptPath, then script, then
 name.
 
-WORKTREES, FEEDBACK AND REVIEW FINDINGS (2026-11-23, `container/coder-worktree.mjs`):
-Claude Code's EnterWorktree, ExitWorktree and SendFeedback as `enter_worktree`,
-`exit_worktree` and `send_feedback` (held back until `tool_search` loads them;
+WORKTREES AND REVIEW FINDINGS (2026-11-23, `container/coder-worktree.mjs`):
+Claude Code's EnterWorktree and ExitWorktree as `enter_worktree` and
+`exit_worktree` (held back until `tool_search` loads them;
 none from GitHub), and ReportFindings as `report_findings` (upfront; `/code-review` asks for it).
 Worktrees are made on the chat's machine under the repository's `.coder/worktrees/<name>`, on a
 branch `worktree-<name>`, through the chat's own shell, so its next commands start there; removing one
 with uncommitted files or unpushed commits is refused unless `discard_changes`, and then asks the
-owner on a card. `send_feedback` only shows a draft card (with Copy) kept with the chat: nothing is
-sent. Coder has no EndConversation (removed on purpose, the owner, 2026-12-08: Grok isn't trained for it and a
+owner on a card. Coder has no SendFeedback (removed 2026-12-22, above) and no EndConversation (removed on purpose, the owner, 2026-12-08: Grok isn't trained for it and a
 misfire would lock the chat; an old chat's `convoEnded` mark is ignored). `report_findings` shows the findings
 (file, line, summary, failure scenario, category, severity) as a list card.
 Since 2026-12-09 (`test/findings-1209.test.mjs`) the card is Claude Code's desktop "Code review" card: `severity` (important, nit, pre_existing) is in the schema, rows show `short_summary` (full summary on expand), the verdict and a file link that opens the local changes view, the level shown is the one `/code-review` ran at (`reviewLevel` from the turn, never the model's), and Walk through in changes, Fix this one and Apply fixes ask Coder to fix and re-report with `outcome`. `/code-review --max-findings <n|all|default>` is capped at 32 and remembered by the page.
@@ -4643,6 +4642,8 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `CODER_TEST_TOKEN_SEED` | optional (2026-12-18): the test copies' token key is made from it instead of the client secret |
 | `CODER_TEST_XAI_API_KEY` | optional (2026-12-18): the test copies' Grok key instead of the live one |
 | `AGENT_SIGNING_KEY` | optional (2026-12-19): signs the agent's code for installed apps; without it the code goes out unsigned, with a warning (see "Signed agent updates") |
+| `FEEDBACK_EMAIL_TO` | optional (2026-12-22), live only: where the email about each feedback report goes (see "An email for each feedback report") |
+| `FEEDBACK_EMAIL_FROM` | optional (2026-12-22), live only: the address that email is sent from, on a domain set up in Cloudflare's Email Sending |
 
 The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
 (a tag named main does not pass), and the Worker and its keys are sent with the
@@ -4666,6 +4667,45 @@ summary) so it gets fixed. More than 10 failed files is a real break: nothing
 is run again. A test file that runs for more than 6 minutes is stopped and
 counts as failed (it used to hold the whole run). The tests' screenshots go to a temp folder; only
 `UPDATE_SCREENS=1` writes them into `docs/screens` (`test/shots.mjs`).
+
+## An email for each feedback report (2026-12-22)
+
+A report sent from `/feedback`, `/bug` or `/share` is kept as `coder-feedback/<receipt>.json` in the bucket. When it is set up,
+Coder's makers also get a plain-text email about it (`src/coder-feedback-mail.mjs`), through Cloudflare's own `send_email`
+binding. No other company is used.
+
+- **What it says**: title, area, details, app version, system, model, account id, time, receipt, and whether a conversation was
+  added; never the conversation itself. Keys stay hidden, and nothing typed in a report can reach the email's headers.
+- **The report comes first.** It is kept, the person is told "sent", and only then is the email tried, for up to 15 seconds. The
+  record has `emailed: true` once it went; otherwise `emailed: false`, with `emailWhy` when it was tried or was over the limit.
+  An email that failed is not tried again.
+- **Limits**, by the UTC day: 3 emails about one account's reports and 10 in all, then one "more reports are waiting" email. Every
+  report is still kept. A refused email doesn't count. The numbers are at the top of the file.
+- **Off until it is set up.** The deploy adds the binding `FEEDBACK_EMAIL` only when both secrets `FEEDBACK_EMAIL_TO` and
+  `FEEDBACK_EMAIL_FROM` are there and each is one plain address (`feedback-mail-config.mjs` writes `wrangler.live.json`). If
+  Cloudflare refuses that deploy, the ordinary one runs. The test copies never send.
+
+**Setting it up**, once, in Cloudflare and GitHub:
+
+1. Cloudflare → Compute → Email Service → Email Routing → Destination Addresses: add the address that should get the emails, then
+   click the link in the email Cloudflare sends it. This changes no domain.
+2. Cloudflare → DNS → Records of the domain: look at its `MX` and `TXT` records first (what they mean is below).
+3. Compute → Email Service → Email Sending → Onboard Domain: pick a **subdomain used for nothing else** (for example
+   `alerts.<domain>`), not the domain itself, and check the records it lists before Done.
+4. GitHub → the repository → Settings → Secrets and variables → Actions → New repository secret: `FEEDBACK_EMAIL_TO` (the address of
+   step 1) and `FEEDBACK_EMAIL_FROM` (any name at the subdomain of step 3, for example `coder@alerts.<domain>`; no mailbox is needed).
+5. Deploy live, then send one report with `/feedback`.
+
+**What it does to a domain's mail** (Cloudflare's docs, read 2026-12-22): Email Sending adds records under `cf-bounce.<the domain
+picked>` and `cf-bounce._domainkey.<the domain picked>` only, so the domain's `MX` and SPF records, which decide where its mail goes, are
+not touched. It also adds a DMARC record, `v=DMARC1; p=reject;`, at `_dmarc.<the domain picked>` **when there is none**. On the main
+domain that could make other services' mail (the sign-in codes, for one) be refused; on a subdomain used for nothing else it can't.
+Email **Routing** is a different thing: turning it on for a domain replaces its `MX` records. It isn't needed here; only its
+Destination Addresses page is.
+
+**Cost**: none. Cloudflare sends to a verified destination address for free on every plan, outside the monthly and daily limits.
+
+Tests: `test/feedback-mail-1222.test.mjs`, with a stand-in for the binding; no real email is sent.
 
 ## Signed agent updates (2026-12-19)
 

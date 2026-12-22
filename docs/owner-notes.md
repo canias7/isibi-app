@@ -23,6 +23,56 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - For you to choose: a colour-blind theme, and the same darker backing for the other round buttons in Screen control.
 - Not tried with a real screen reader yet, and not run on a Mac. The full list: `docs/features/keyboard-access.md`. No paid call.
 
+## 2026-12-22: moving from the released app (0.1.89) to the new one
+
+- **Nothing a person made is lost**, checked with the real 0.1.89 on Windows and Linux: chats, settings, environments with their secrets, connectors, tasks and timers.
+- **Either order is safe.** Best: deploy the page and the agent's code first, then release the app. Going back to 0.1.89 works too.
+- Fixed on the way: another account's old chat files could be cleaned up after the update; a helper such as "Prüfer" lost its memory; one damaged small
+  file hid every chat for good; a half-written list of tasks or folders was written over.
+- **Windows: a chat or scheduled task with the Worktree switch on never started.** It does now.
+- Table: `docs/features/updating.md`. No paid call. Not run on a Mac yet.
+
+## 2026-12-22: the "What kind of work do you do?" card is gone
+
+- Coder could show a card that asked your role and then installed a plugin and connectors for it. That card is removed.
+- Kept: all the plugins, everything you already installed, and `/team-onboarding` with sharing the guide.
+- An old chat that has the card shows only "You picked: …", or nothing. One that was never answered doesn't hold the chat up.
+- No paid call. Not run on a Mac.
+
+## 2026-12-22: Coder no longer writes feedback by itself
+
+- Coder used to draft feedback reports on its own and show them as cards. That is gone: the cards, the list of drafts and the
+  "AI-drafted feedback" switch in Settings.
+- `/feedback`, `/bug` and `/share` stay. They open the form you write yourself, and it sends as before. `/feedback` alone opens it empty.
+- Old chats that had a draft card open normally, without the card. Drafts saved before are ignored, not deleted.
+- On the form, Cancel and Send now line up. Pictures: `docs/screens/feedback-1222-form-before.png` and `feedback-1222-form-after.png`.
+- No paid call. Not run on a Mac.
+
+## 2026-12-22: an email when someone sends feedback (off until you set it up)
+
+- When someone sends a feedback report, Coder can now email you about it: the title, area, details, app version, system, model, account,
+  time and receipt. It says whether a conversation was added, but never includes it.
+- The report is always saved first. If the email fails, the person still sees "sent", and the saved report is marked as not emailed.
+- At most 3 emails a day about one account and 10 a day in all, then one "more reports are waiting" email. All reports are still saved.
+- It is free, and it goes through Cloudflare, which Coder already uses.
+- **Waiting on you:** the setup in Cloudflare and two GitHub secrets, `FEEDBACK_EMAIL_TO` and `FEEDBACK_EMAIL_FROM`. The steps are in
+  `coder/README.md`, "An email for each feedback report". Until then everything works as before, and the test copies never send.
+
+## 2026-12-22: a search box on Pages
+
+- **Search pages**, at the top of the Pages screen. It narrows the list as you type, by title and description, over all your pages and the ones shared with
+  you. Capitals and accents don't matter, and the words can be in any order.
+- The ✕ or Escape clears it. The words stay when you open a page and come back.
+- When the list couldn't be read, the screen also said "No pages yet". It doesn't any more.
+- Pictures: `docs/screens/pages-search-1222-before.png`, `-after.png`, `-dark.png` and `-phone.png`. No paid call.
+## 2026-12-22: Back and Forward in the Browser pane
+
+- Two arrows left of the address box. Grey when there is nowhere to go. Each tab has its own history.
+- They stay right after a reload, a new tab, a redirect, a page that changes its own address, and a page that crashed.
+- Keys (Cmd [ and ] on a Mac, Alt and the arrows on Windows) and the mouse's side buttons work too, only while you are in the pane.
+- Going back to a site you never opened or allowed asks first, as opening it does. When Coder goes back, its site card now comes before the page loads, not after.
+- Pictures: `docs/screens/browser-1222-back-forward.png`, `-dark.png`. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: suggestion cards: asked once, and connectors only when they fit
 
 - **When Coder suggests a plugin or proposes a skill, you answer once.** In Manual and Plan a permission card came first. Nothing is added or saved until you
