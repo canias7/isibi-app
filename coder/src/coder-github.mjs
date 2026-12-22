@@ -356,12 +356,17 @@ export async function branchAt(token, repo, from, to, fetchFn = fetch) {
 }
 /** The pull request for `head` into `base`: opened, or the one already open. `{ url, number }` or null. */
 export async function openPullRequest(token, repo, { head, base, title, body, draft = false }, fetchFn = fetch) {
-  const made = await gh(token, "/repos/" + repo + "/pulls", { method: "POST", body: { head, base, title, body, ...(draft ? { draft: true } : {}) }, fetchFn });
+  let made = await gh(token, "/repos/" + repo + "/pulls", { method: "POST", body: { head, base, title, body, ...(draft ? { draft: true } : {}) }, fetchFn });
   if (made.ok && made.data) return { url: made.data.html_url, number: made.data.number };
   const owner = repo.split("/")[0];
   const open = await gh(token, "/repos/" + repo + "/pulls?state=open&head=" + encodeURIComponent(owner + ":" + head), { fetchFn });
   const pr = open.ok && Array.isArray(open.data) ? open.data[0] : null;
   if (pr) return { url: pr.html_url, number: pr.number, existed: true };
+  // (NO DRAFTS ON THIS REPOSITORY'S PLAN: a normal one is opened instead, and that is said, `noDraft`. The owner's decision, 2026-12-22.)
+  if (draft && made.status === 422 && /draft pull requests? (?:are|is) not supported/i.test(prRefusal(made.data))) {
+    made = await gh(token, "/repos/" + repo + "/pulls", { method: "POST", body: { head, base, title, body }, fetchFn });
+    if (made.ok && made.data) return { url: made.data.html_url, number: made.data.number, noDraft: true };
+  }
   // (A rate limit or a refused sign-in is not "you can't push": GH7, 2026-12-22.)
   if (ghTrouble(made)) return { why: ghTrouble(made) };
   // (NO PUSH ACCESS, owner 2026-12-11: said plainly; no fork is made.)

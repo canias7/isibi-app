@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import * as GL from "../src/coder-ghlocal.mjs";
 import { handleWebhook } from "../src/coder-mentions.mjs";
 import { localPrCall } from "../src/coder-envapi.mjs";
-import { OWN_MARK, isOwnText, seal } from "../src/coder-github.mjs";
+import { OWN_MARK, isOwnText, openPullRequest, seal } from "../src/coder-github.mjs";
 import { checkerTranscript } from "../container/coder-checker.mjs";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -166,4 +166,28 @@ test("TF6 the words: the switch, the chat, the tool, the Permissions page and th
   assert.match(read("container/coder-agent.mjs"), /the owner or a teammate who can push reviews it/);
   assert.match(read("container/coder-toolchoices.mjs"), /Teammates' comments use your Grok too\. At most 6 an hour/);
   const guide = read("public/docs.html"); assert.match(guide, /<b>Teammates' comments use your Grok,<\/b>/); assert.match(guide, /href="#gh-autofix"/);
+});
+
+// (Every way a pull request is asked for, end to end: the scenarios pr-who, pr-open and pr-open-fail of github-ai-scenarios.mjs.)
+test("DP1 a plan with no drafts: a normal one is opened instead and it is told; any other refusal opens nothing", async () => {
+  const sent = [], gh = (message) => async (url, init = {}) => {
+    if ((init.method || "GET") === "GET") return json([]);
+    const b = JSON.parse(init.body); sent.push(b);
+    return b.draft && message ? json({ message }, 422) : json({ number: 3, html_url: "u3" }, 201);
+  };
+  const want = { head: "coder/x", base: "main", title: "T", body: "B", draft: true };
+  assert.deepEqual(await openPullRequest("t", REPO, want, gh("Draft pull requests are not supported in this repository.")), { url: "u3", number: 3, noDraft: true });
+  assert.deepEqual(sent.map((b) => b.draft === true), [true, false]);
+  sent.length = 0;
+  assert.match((await openPullRequest("t", REPO, want, gh("No commits between main and coder/x"))).why, /No commits/); assert.equal(sent.length, 1);
+  assert.deepEqual(await openPullRequest("t", REPO, want, gh("")), { url: "u3", number: 3 });
+});
+
+test("DP2 who is there: every turn the page starts by itself says so; what the person typed never does; the words", () => {
+  const page = read("public/coder.js");
+  for (const x of [/text: run\.prompt, command: true, nobody: true/, /timer: true, nobody: true \}/, /localSend\(o\.text, \{ auto: true, nobody: true/, /ltBgTurn\(p\.id, \{ text, nobody: true \}\)/, /localSend\(c\.text, \{ auto: true, nobody: true \}\)/, /ltBgTurn\(c\.chat, \{ text: c\.text, nobody: true \}\)/, /typed: true, nobody: got\.items\.every\(\(q\) => q\.nobody === true\)/]) assert.match(page, x);
+  assert.match(read("container/server.mjs"), /autoTurn: body\.auto === true \|\| body\.wake === true/);
+  const agent = read("container/coder-agent.mjs");
+  assert.match(agent, /a normal one, or a draft with draft true \(only when the owner asks for a draft/); assert.doesNotMatch(agent, /open a DRAFT pull request|open or update a draft pull request/);
+  assert.match(read("public/docs.html"), /A pull request you ask for is a normal one, ready for review/);
 });

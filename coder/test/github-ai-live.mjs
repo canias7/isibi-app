@@ -358,7 +358,7 @@ async function turn(w, t) {
   const t0 = Date.now();
   const lines = calls.map(([n, a], k) => "(" + (k + 1) + ") " + n + " " + JSON.stringify(a));
   const text = (typeof t.prompt === "function" ? await t.prompt(w) : t.prompt) || "Tool test on a practice repository; I approve these calls. " + (load ? "Load enter_worktree and exit_worktree with tool_search first. " : "") + "Make exactly these tool calls, one at a time, in this order, with exactly these arguments, odd ones too (no others, nothing added; no other tool; don't retry or fix one that fails or is refused, go on with the next):\n" + lines.join("\n") + "\nThen answer with one short line.";
-  const r = await w.runner.call("POST", "/turn", { project: w.chat, text, messages: w.said || [], ...(w.cwd ? { cwd: w.cwd } : {}), kind: w.kind === "github" ? "github" : "folder", mode: t.mode || "auto", allowBypass: true, effort: "low", rules: { allow: t.allow || [], deny: t.deny || [], ask: t.ask || [], toolsPage: { ...startingChoices(), ...(t.toolsPage || {}) } } });
+  const r = await w.runner.call("POST", "/turn", { project: w.chat, text, messages: w.said || [], ...(w.cwd ? { cwd: w.cwd } : {}), kind: w.kind === "github" ? "github" : "folder", mode: t.mode || "auto", allowBypass: true, effort: "low", ...(t.body || {}), rules: { allow: t.allow || [], deny: t.deny || [], ask: t.ask || [], toolsPage: { ...startingChoices(), ...(t.toolsPage || {}) } } });
   if (r.status !== 200) throw new Error("turn refused: " + JSON.stringify(r.body).slice(0, 300));
   let st = null; const answered = new Set(); let nCard = 0;
   while (Date.now() - t0 < (t.waitMs || (DRY ? 180_000 : 420_000))) {

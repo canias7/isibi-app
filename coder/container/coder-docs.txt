@@ -559,6 +559,16 @@ You don't have to wait for Coder to finish before you write the next message.
 
 In a chat started on a GitHub project, Coder can push its branch, open pull requests and look after them.
 
+### Pull requests
+
+- Ask for one in the chat: "Open a pull request." Coder shows you its title and description, pushes the chat's branch when you say yes, and opens it. It never merges one; you do that on GitHub.
+
+- A pull request you ask for is a normal one, ready for review. For a draft, say so: "Open a draft pull request." The card tells you when it is a draft.
+
+- When Coder works without you, in a scheduled task, after a background command or in auto-fix, it opens a draft, so nobody is asked to review work you haven't seen. If you write in the chat while it works, it counts you as there.
+
+- Some GitHub plans have no drafts for private projects. Coder then opens a normal pull request instead, and tells you.
+
 ### Auto-fix
 
 - Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. Turn it on for a project in Plugins, Connectors, GitHub, or ask in the chat: "Watch this pull request and fix what fails."

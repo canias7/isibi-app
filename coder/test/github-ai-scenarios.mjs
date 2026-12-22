@@ -163,11 +163,11 @@ export function scenarios(H) {
     ] });
 
   // ── pull_request ──
-  add({ id: "pr-open", live: [1, 2, 3, 4], what: "pull_request: opened as a draft into main, updated, a base named, titles, unknown and mistyped parameters, GitHub's refusals",
+  add({ id: "pr-open", live: [1, 2, 3, 4], what: "pull_request: a normal one opened into main, updated, a base named, titles, unknown and mistyped parameters, GitHub's refusals",
     mode: "auto", answer: "yes",
     calls: () => [
       ["pull_request", { title: "Nothing yet", body: "x" }, "no commits: refused with GitHub's own reason and a link", err(/No commits between main and coder\//)],
-      ["pull_request", { title: "Add b", body: "Adds b.\n\nHow to test: run it." }, "one card (Auto too), pushed, a DRAFT opened into main, its number and address back", all(cards(1), has(/^ok: Draft pull request #1 opened into main from coder\/.*https:\/\/github\.com\/ana\/shop\/pull\/1/), then((w) => [w.g.prs.get(1).draft === true && w.g.prs.get(1).base.ref === "main" && /How to test/.test(w.g.prs.get(1).body), JSON.stringify(w.g.prs.get(1)).slice(0, 200)])), { before: (w) => put(w.p("b.js"), "b\n") }],
+      ["pull_request", { title: "Add b", body: "Adds b.\n\nHow to test: run it." }, "one card (Auto too), pushed, a normal one opened into main (the person is in the chat), its number and address back", all(cards(1), has(/^ok: Pull request #1 opened into main from coder\/.*https:\/\/github\.com\/ana\/shop\/pull\/1/), then((w) => [w.g.prs.get(1).draft === false && w.g.prs.get(1).base.ref === "main" && /How to test/.test(w.g.prs.get(1).body), JSON.stringify(w.g.prs.get(1)).slice(0, 200)])), { before: (w) => put(w.p("b.js"), "b\n") }],
       ["pull_request", { title: "Add b and c", body: "Now c too." }, "again: the same one updated, title and description changed on GitHub", all(has(/^ok: Pull request #1 updated/), then((w) => [w.g.prs.size === 1 && w.g.prs.get(1).title === "Add b and c" && /Now c too/.test(w.g.prs.get(1).body), w.g.prs.get(1).title])), { before: (w) => put(w.p("c.js"), "c\n") }],
       ["pull_request", { title: "Into release", body: "x", base: "release" }, "a base that exists: the open one moved to it", all(has(/^ok: Pull request #1 updated/), then((w) => [w.g.prs.get(1).base.ref === "release", w.g.prs.get(1).base.ref])), { before: (w) => w.upstream("release", "r.txt", "r\n") }],
       ["pull_request", { title: "", body: "x" }, "title empty: refused before any card or push", all(noCard, err(/title/))],
@@ -175,25 +175,43 @@ export function scenarios(H) {
       ["pull_request", { title: "T", body: "x", base: "not a branch!" }, "a base that is no branch name: refused before any card", all(noCard, err(/branch name/))],
       ["pull_request", { title: "T", body: "x", repo: "ana/other" }, "another repository: refused before any card", all(noCard, err(/only in its own/))],
       ["pull_request", { title: "T", body: "x", labels: ["bug"] }, "an unknown parameter (labels): refused", badInput(/labels/)],
-      ["pull_request", { title: "Ready one", body: "x", draft: false }, "draft: false (not one of its parameters here): refused, or said that it stays a draft", (x) => [/InputValidationError|unknown parameter|draft/i.test(out(x)), out(x).slice(0, 200)]],
-      // (2026-12-22: the other two its cloud form has and a local chat's leaves out.)
-      ["pull_request", { title: "Draft said", body: "x", draft: true }, "draft: true (every one is a draft here): taken", (x) => [/^ok: Pull request #1 (updated|opened)/.test(out(x)), out(x).slice(0, 160)]],
+      ["pull_request", { title: "Ready one", body: "x", draft: false }, "draft: false: taken", has(/^ok: Pull request #1 updated/)],
+      ["pull_request", { title: "Draft said", body: "x", draft: true }, "draft: true on one already open: updated, taken", (x) => [/^ok: Pull request #1 (updated|opened)/.test(out(x)), out(x).slice(0, 160)]],
       ["pull_request", { title: "Other branch", body: "x", branch: "other" }, "branch (the chat's own is the only one): refused before any card", all(noCard, badInput(/branch/))],
     ],
     after: (w) => [["never merged, one pull request in all, main untouched", w.g.prs.size === 1 && !posted(w, /merge/).length && gitTry(w.bare, "rev-list", "--count", "main").out === "1", ""], ["the chat remembers it (Recents shows its number)", w.srv.meta().pr && w.srv.meta().pr.number === 1, JSON.stringify(w.srv.meta().pr)]] });
   add({ id: "pr-open-fail", what: "pull_request when GitHub says no: drafts not supported, no permission, a base missing, a merged one, sign-in ended, rate limited, offline, a long title and body",
     mode: "auto", answer: "yes", dryOnly: true,
     calls: () => [
-      ["pull_request", { title: "T", body: "x" }, "a repository whose plan has no draft pull requests: says so in GitHub's words, with a link (the only kind Coder opens)", all(err(/[Dd]raft pull requests are not supported/), has(/github\.com\/ana\/shop\/compare/)), { before: (w) => { put(w.p("b.js"), "b\n"); w.g.draftOk = false; } }],
-      ["pull_request", { title: "T", body: "x", base: "nope" }, "a base GitHub doesn't have: said", err(/base/), { before: (w) => { w.g.draftOk = true; } }],
-      ["pull_request", { title: "t".repeat(300), body: "b".repeat(70_000) }, "a 300-character title and a 70,000-character description: opened, and what was cut is said", all(has(/^ok: Draft pull request #1/), (x, w) => [w.g.prs.get(1).body.length > 69_000 || /cut|shorten|too long/i.test(out(x)), "description on GitHub: " + w.g.prs.get(1).body.length + " characters, title " + w.g.prs.get(1).title.length + "; " + out(x).slice(0, 80)])],
-      ["pull_request", { title: "After the merge", body: "x" }, "its pull request was merged meanwhile: a new one is opened", all(has(/^ok: Draft pull request #2/)), { before: (w) => { const p = w.g.prs.get(1); p.state = "closed"; p.merged = true; p.merged_at = "2026-12-21T00:00:00Z"; put(w.p("d.js"), "d\n"); } }],
-      ["pull_request", { title: "Closed", body: "x" }, "its pull request was closed without merging: a new one is opened", all(has(/^ok: Draft pull request #3/)), { before: (w) => { w.g.prs.get(2).state = "closed"; } }],
+      ["pull_request", { title: "T", body: "x", draft: true }, "a draft on a repository whose plan has none: a normal one is opened instead, and that is said", all(has(/^ok: Pull request #1 opened into main .*a normal pull request, not a draft: GitHub has no draft pull requests/), then((w) => [w.g.prs.size === 1 && w.g.prs.get(1).draft === false, ""])), { before: (w) => { put(w.p("b.js"), "b\n"); w.g.draftOk = false; } }],
+      ["pull_request", { title: "T", body: "x", base: "nope" }, "a base GitHub doesn't have: said", err(/base/), { before: (w) => { w.g.draftOk = true; w.g.prs.clear(); } }],
+      ["pull_request", { title: "t".repeat(300), body: "b".repeat(70_000) }, "a 300-character title and a 70,000-character description: opened, and what was cut is said", all(has(/^ok: Pull request #1/), (x, w) => [w.g.prs.get(1).body.length > 69_000 || /cut|shorten|too long/i.test(out(x)), "description on GitHub: " + w.g.prs.get(1).body.length + " characters, title " + w.g.prs.get(1).title.length + "; " + out(x).slice(0, 80)])],
+      ["pull_request", { title: "After the merge", body: "x" }, "its pull request was merged meanwhile: a new one is opened", all(has(/^ok: Pull request #2/)), { before: (w) => { const p = w.g.prs.get(1); p.state = "closed"; p.merged = true; p.merged_at = "2026-12-21T00:00:00Z"; put(w.p("d.js"), "d\n"); } }],
+      ["pull_request", { title: "Closed", body: "x" }, "its pull request was closed without merging: a new one is opened", all(has(/^ok: Pull request #3/)), { before: (w) => { w.g.prs.get(2).state = "closed"; } }],
       ["pull_request", { title: "RO", body: "x" }, "no push permission: plain words", err(/can't push|not push/), { before: (w) => { w.g.push = false; } }],
       ["pull_request", { title: "Expired", body: "x" }, "the sign-in ended: says to connect GitHub again", err(/connect/i), { before: async (w) => { w.g.push = true; await w.srv.expire(); } }],
       ["pull_request", { title: "Rate", body: "x" }, "rate limited: says rate limit or later, not that the repository is missing", err(/rate|later|limit/i), { before: async (w) => { await w.srv.connect(); w.g.rate = "primary"; } }],
       ["pull_request", { title: "Offline", body: "x" }, "GitHub's API out of reach: said", err(/reach/), { before: (w) => { w.g.rate = ""; w.g.offline = true; } }],
     ] });
+  // WHO IS THERE (the owner's decision, 2026-12-22): a normal one for the person in the chat, a draft in a turn that started by itself.
+  const prNew = (name, conf, args, expect, label) => ({ name, answer: "yes", mode: "default", ...conf, prep: (w) => { w.g.prs.clear(); put(w.p("n.txt"), String(Math.random())); if (conf.prep) conf.prep(w); }, calls: () => [["pull_request", { title: name, body: "x", ...args }, label, expect]] });
+  const isDraft = (d) => then((w) => [w.g.prs.size === 1 && [...w.g.prs.values()][0].draft === d, JSON.stringify([...w.g.prs.values()].map((p) => p.draft))]);
+  const LONER = { body: { auto: true } };
+  add({ id: "pr-who", what: "a normal pull request or a draft: asked for in the chat, by a schedule, by a turn that started by itself, by the two buttons, on a plan with no drafts", dryOnly: true, turns: [
+    prNew("In the chat", {}, {}, all(has(/^ok: Pull request #\d+ opened/), isDraft(false)), "asked for in the chat: a normal one"),
+    prNew("Draft asked", {}, { draft: true }, all(card(/Title \(a draft pull request\)/), has(/^ok: Draft pull request/), isDraft(true)), "a draft asked for: a draft, and its card says so"),
+    prNew("By itself", LONER, {}, all(card(/Title \(a draft pull request\)/), has(/^ok: Draft pull request .*this turn started by itself; the owner can mark it ready/), isDraft(true)), "a turn that started by itself: a draft, and why"),
+    prNew("By itself, false", LONER, { draft: false }, all(has(/^ok: Draft pull request/), isDraft(true)), "and with draft: false: still a draft"),
+    prNew("Scheduled", { prompt: "(Scheduled task t1, every day at 9.)\n\nOpen a pull request." }, {}, all(has(/^ok: Draft pull request/), isDraft(true)), "a scheduled task's turn: a draft"),
+    prNew("By itself, no drafts", { ...LONER, prep: (w) => { w.g.draftOk = false; } }, {}, all(has(/^ok: Pull request #\d+ opened .*a normal pull request, not a draft/), isDraft(false)), "by itself on a plan with no drafts: a normal one, and it is said"),
+    { name: "A message meanwhile", mode: "default", answer: "yes", ...LONER, prep: (w) => { w.g.draftOk = true; w.g.prs.clear(); put(w.p("n.txt"), "m"); }, calls: () => [
+      ["pr_read", { pr: "99" }, "a step, while the person writes", () => [true, ""], { before: async (w) => { const r = await w.runner.call("POST", "/queue", { project: w.chat, qid: "q" + Date.now().toString(36) + "aa", text: "I am here now." }); if (!r.body || !r.body.ok) throw new Error("not queued: " + JSON.stringify(r.body)); } }],
+      ["pull_request", { title: "Together", body: "x" }, "the person wrote in the turn: a normal one", all(has(/^ok: Pull request #\d+ opened/), isDraft(false))]] },
+    { name: "News meanwhile", mode: "default", answer: "yes", ...LONER, prep: (w) => { w.g.prs.clear(); put(w.p("n.txt"), "n"); }, calls: () => [
+      ["pr_read", { pr: "99" }, "a step, while more news comes", () => [true, ""], { before: async (w) => { await w.runner.call("POST", "/queue", { project: w.chat, auto: true, qid: "q" + Date.now().toString(36) + "bb", text: "@coder on pull request #7: look." }); } }],
+      ["pull_request", { title: "Alone", body: "x" }, "what came was not typed in the chat: a draft", all(has(/^ok: Draft pull request/), isDraft(true))]],
+      after: async (w) => { const r = []; for (const draft of [false, true]) { w.g.prs.clear(); put(w.p("b.txt"), String(draft)); const x = await w.runner.call("POST", "/git/pr", { title: "Button", ...(draft ? { draft } : {}) }); r.push([draft ? "Create draft PR: a draft" : "Create PR: a normal one", x.body.ok === true && x.body.draft === draft && [...w.g.prs.values()][0].draft === draft, JSON.stringify(x.body)]); } return r; } },
+  ] });
   const prOne = (name, conf, expect, label) => ({ name, ...conf, prep: (w) => put(w.p("n.txt"), String(Math.random())), calls: () => [["pull_request", { title: name, body: "x" }, label, expect]] });
   const notOpened = (name) => then((w) => [![...w.g.prs.values()].some((p) => p.title === name), ""]);
   add({ id: "pr-rules", what: "who decides a pull request: its row, typed rules under each name, and the modes", dryOnly: true, turns: [

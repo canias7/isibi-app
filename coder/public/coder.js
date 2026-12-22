@@ -1759,7 +1759,7 @@
         // (The task's model and effort for this run only; the person's own pick under the box is not touched.)
         const model = run.model && MODELS.some((m) => m.id === run.model) ? run.model : '';
         const effort = lscEffortOf(run);
-        const ok = await ltBgTurn(chat, { text: run.prompt, command: true, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}), ...(lscOnAskOf(run) === 'skip' ? { skipAsks: true } : {}) });
+        const ok = await ltBgTurn(chat, { text: run.prompt, command: true, nobody: true, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}), ...(lscOnAskOf(run) === 'skip' ? { skipAsks: true } : {}) });
         if (!ok) throw new Error('The run could not be started on this computer.');
         drawSide();
         watchScheduled(run, chat);
@@ -13537,7 +13537,7 @@
     const got = localQueueTake(id);
     if (!got.text) return;
     const it = got.items[0];
-    if (!it.cmd) return localSend(got.text, { auto: true, typed: true });
+    if (!it.cmd) return localSend(got.text, { auto: true, typed: true, nobody: got.items.every((q) => q.nobody === true) });
     // (One that starts no turn, /clear: what waits behind it goes next.)
     return Promise.resolve(localSlash(it.text, { queued: true })).then(() => { if (/^\/(clear|reset|new)(?:\s|$)/i.test(it.text)) return localQueueGo(id); });
   }
@@ -13571,7 +13571,7 @@
     if (ltOn(id)) { if (S.running) return; return localQueueSend(id); }
     const got = localQueueTake(id);
     if (!got.text) return;
-    const ok = await (got.items[0].cmd ? localCmdBg(id, got.items[0].text) : ltBgTurn(id, { text: got.text, typed: true, ...(btwShownOf(got.text) ? { shown: btwShownOf(got.text) } : {}) })).catch(() => false);
+    const ok = await (got.items[0].cmd ? localCmdBg(id, got.items[0].text) : ltBgTurn(id, { text: got.text, typed: true, nobody: got.items.every((q) => q.nobody === true), ...(btwShownOf(got.text) ? { shown: btwShownOf(got.text) } : {}) })).catch(() => false);
     if (ok) return;
     S.localQ = [...got.items, ...(S.localQ || [])];
     // (Opened meanwhile: it goes out there.)
@@ -14052,10 +14052,10 @@
         if (nx === null) x.crons = x.crons.filter((k) => k !== c); else { c.next = nx; c.fire = lcFire(c); }
         undo = () => { if (!x.crons.some((k) => k.id === was.id)) x.crons.push({ ...was, fire: Date.now() + 60000 }); };
       }
-      if (ltOn(id)) { localSend(text, { auto: true, shown: shown.slice(0, 300) }); continue; }
+      if (ltOn(id)) { localSend(text, { auto: true, nobody: true, shown: shown.slice(0, 300) }); continue; }
       // (Its chat is not on screen: the run goes there all the same. One that could not start is tried again in a minute.)
       x.firing = true;
-      ltBgTurn(id, { text, shown: shown.slice(0, 300), timer: true }).then((ok) => { if (!ok) undo(); }).catch(() => undo()).finally(() => { x.firing = false; });
+      ltBgTurn(id, { text, shown: shown.slice(0, 300), timer: true, nobody: true }).then((ok) => { if (!ok) undo(); }).catch(() => undo()).finally(() => { x.firing = false; });
     }
     for (const [id, x] of [...LCRON.entries()]) if (!x.crons.length && !x.wake && !x.off && !x.firing && !x.lastWake) LCRON.delete(id);
     if (S.project && LCRON.has(S.project.id) && !S.running) drawLoopLine();
@@ -14372,7 +14372,7 @@
       await mcpApproveOnce(p).catch(() => null);
       if (me.stop) return localSendStopped(me);
       // (The level the review runs at, for its findings card: the one typed after /code-review, else the chat's effort.)
-      const body = ltBody(p, st, { ...secFoundIn(S.project && S.project.id === p.id ? S.events : []), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.voice === true ? { voice: true } : {}), ...noticesFor(st, turn || bang || cmp !== null ? '/' : text) });
+      const body = ltBody(p, st, { ...secFoundIn(S.project && S.project.id === p.id ? S.events : []), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.voice === true ? { voice: true } : {}), ...(opts && opts.nobody === true ? { auto: true } : {}), ...noticesFor(st, turn || bang || cmp !== null ? '/' : text) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body, p.id);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
@@ -15000,7 +15000,7 @@
       if (turn) o = { ...o, text: turn.text, shown: turn.label };
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
       const bang = !o.wake && !turn && o.typed === true ? localBang(o.text) || '' : '';
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(typeof o.compact === 'string' ? { compact: { focus: o.compact } } : {}), text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn || typeof o.compact === 'string' ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(typeof o.compact === 'string' ? { compact: { focus: o.compact } } : {}), text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.nobody === true ? { auto: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn || typeof o.compact === 'string' ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) return false;
@@ -15926,16 +15926,18 @@
     return null;
   }
   /** Sends `text` in an existing local chat on this computer: the open one, or in the background (queued when it is busy). */
-  async function ghaSendIn(id, text) {
+  // (`person`: the words are the person's own, sent on by the split view. Else nobody is there, `nobody`: a pull request opens as a draft.)
+  async function ghaSendIn(id, text, person) {
+    const nobody = person !== true;
     const open = S.project && S.project.id === id && S.project.where === 'local';
     if (open) {
-      if (!S.running) { await localSend(text, { auto: true }); return true; }
+      if (!S.running) { await localSend(text, { auto: true, nobody }); return true; }
       const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      const r = await localCall('POST', '/queue', { qid, text }).catch(() => null);
-      S.localQ = [...(S.localQ || []), { id, qid: r && r.body && r.body.ok ? qid : '', text }]; draw(); return true;
+      const r = await localCall('POST', '/queue', { qid, text, ...(nobody ? { auto: true } : {}) }).catch(() => null);
+      S.localQ = [...(S.localQ || []), { id, qid: r && r.body && r.body.ok ? qid : '', text, ...(nobody ? { nobody: true } : {}) }]; draw(); return true;
     }
-    if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text }).catch(() => null); return true; }
-    return ltBgTurn(id, { text });
+    if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text, ...(nobody ? { auto: true } : {}) }).catch(() => null); return true; }
+    return ltBgTurn(id, { text, nobody });
   }
   /** A new local chat in the repository's copy on this computer (cloned when needed, on `branch`), its first turn `text`. */
   async function ghaNewChat(repo, branch, text, title) {
@@ -15955,7 +15957,7 @@
     const p = r.data.project;
     S.projects = [{ ...entryOf(p), empty: false, title: p.title || String(title || '').slice(0, 80) }, ...(S.projects || []).filter((x) => x.id !== p.id)];
     drawSide();
-    if (!(await ltBgTurn(p.id, { text }))) throw new Error('The chat could not start on this computer.');
+    if (!(await ltBgTurn(p.id, { text, nobody: true }))) throw new Error('The chat could not start on this computer.');
     drawSide();
     return p.id;
   }
@@ -16371,10 +16373,10 @@
   function pageCommentTurn(c) {
     if (!c || !c.chat || !c.text) return true;
     if (LT.has(c.chat) || LT_ENDING.has(c.chat) || (ltOn(c.chat) && (S.running || S.sending))) {
-      if (!(S.localQ || []).some((q) => q.id === c.chat && q.pc === c.mid)) S.localQ = [...(S.localQ || []), { id: c.chat, qid: '', text: c.text, pc: c.mid }];
+      if (!(S.localQ || []).some((q) => q.id === c.chat && q.pc === c.mid)) S.localQ = [...(S.localQ || []), { id: c.chat, qid: '', text: c.text, pc: c.mid, nobody: true }];
       return true;
     }
-    if (ltOn(c.chat)) { localSend(c.text, { auto: true }); return true; }
+    if (ltOn(c.chat)) { localSend(c.text, { auto: true, nobody: true }); return true; }
     return false;
   }
   async function pageInboxTick() {
@@ -16387,7 +16389,7 @@
         if (r && r.status === 200 && r.data && Array.isArray(r.data.comments)) S.pcPending = S.pcPending.concat(r.data.comments.filter((c) => c && !S.pcPending.some((x) => x.chat === c.chat && x.mid === c.mid)));
         const left = [];
         if (S.pcPending.length && !(S.local && S.local.info)) await loadLocal();
-        for (const c of S.pcPending) { if (pageCommentTurn(c)) continue; if (!(await ltBgTurn(c.chat, { text: c.text })) && !(S.chatGone && S.chatGone.has(c.chat))) left.push(c); }
+        for (const c of S.pcPending) { if (pageCommentTurn(c)) continue; if (!(await ltBgTurn(c.chat, { text: c.text, nobody: true })) && !(S.chatGone && S.chatGone.has(c.chat))) left.push(c); }
         S.pcPending = left;
       }
     } catch (er) { /* tried again next time */ }
@@ -19263,8 +19265,8 @@
     if (S.project && S.project.id === id && S.phase === 'chat') {
       if (o.wake) { await localWake(id); return true; }
       // (A scheduled prompt or a loop's wake-up, shown as in the window's own chat: lcTick.)
-      if (o.timer === true) { if (S.running) return false; await localSend(o.text, { auto: true, shown: o.shown }); return true; }
-      return o.text ? ghaSendIn(id, o.text) : false;
+      if (o.timer === true) { if (S.running) return false; await localSend(o.text, { auto: true, nobody: true, shown: o.shown }); return true; }
+      return o.text ? ghaSendIn(id, o.text, o.nobody !== true) : false;
     }
     return ltBgTurn(id, o);
   }

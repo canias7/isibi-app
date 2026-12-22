@@ -84,6 +84,7 @@
       <a class="dc-sub" href="#oc-split">Two chats side by side</a>
       <a href="#while-working">Writing while Coder works</a>
       <a href="#github">Working with GitHub</a>
+      <a class="dc-sub" href="#gh-pr">Pull requests</a>
       <a class="dc-sub" href="#gh-autofix">Auto-fix</a>
       <a href="#own">Your own instructions and helpers</a>
       <a class="dc-sub" href="#own-files">Instruction files</a>
@@ -597,6 +598,14 @@
       <section id="github">
         <h2>Working with GitHub</h2>
         <p class="dc-lead">In a chat started on a GitHub project, Coder can push its branch, open pull requests and look after them.</p>
+
+        <h3 id="gh-pr">Pull requests</h3>
+        <ul>
+          <li>Ask for one in the chat: "Open a pull request." Coder shows you its title and description, pushes the chat's branch when you say yes, and opens it. It never merges one; you do that on GitHub.</li>
+          <li>A pull request you ask for is a normal one, ready for review. For a draft, say so: "Open a draft pull request." The card tells you when it is a draft.</li>
+          <li>When Coder works without you, in a scheduled task, after a background command or in auto-fix, it opens a <b>draft</b>, so nobody is asked to review work you haven't seen. If you write in the chat while it works, it counts you as there.</li>
+          <li>Some GitHub plans have no drafts for private projects. Coder then opens a normal pull request instead, and tells you.</li>
+        </ul>
 
         <h3 id="gh-autofix">Auto-fix</h3>
         <ul>

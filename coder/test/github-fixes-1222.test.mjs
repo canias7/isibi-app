@@ -37,8 +37,8 @@ test("GF2 (GH13) each GitHub tool's input check is its definition's own paramete
   no("review", { kind: "speed" }, /kind/);
   no("pr_comments", { summary: "s", comments: [{ path: "a", line: 1, body: "b", side: "LEFT" }] }, /comments\[0\]\.side/);
   no("report_findings", { findings: [{ file: "a", summary: "s", failure_scenario: "f", colour: "red" }] }, /findings\[0\]\.colour/);
-  no("pull_request", { title: "T", body: "b", draft: false }, /always/, { local: true });
-  assert.deepEqual(inputCheckFor("pull_request")({ title: "T", body: "b", draft: true }, { local: true }).args, { title: "T", body: "b" });
+  assert.deepEqual(inputCheckFor("pull_request")({ title: "T", body: "b", draft: false }, { local: true }).args, { title: "T", body: "b", draft: false });
+  assert.deepEqual(inputCheckFor("pull_request")({ title: "T", body: "b", draft: true }, { local: true }).args, { title: "T", body: "b", draft: true });
   assert.deepEqual(inputCheckFor("pr_read")({ pr: 7 }).args, { pr: "7" });
 });
 

@@ -65,7 +65,7 @@ export function ghPost(name, args) {
   const a = args || {};
   if (name === "pr_update") return (a.op === "comment" || a.op === "reply") && a.body ? [{ at: a.op === "reply" ? "Your reply" : "Your comment", text: a.body }] : [];
   if (name === "pr_comments") return [{ at: "The review", text: reviewHead(a.summary) }, ...a.comments.map((x) => ({ at: x.path + ":" + x.line, text: x.body }))];
-  if (name === "pull_request") return [{ at: "Title", text: a.title }, { at: "Description", text: a.body || "(empty)" }];
+  if (name === "pull_request") return [{ at: a.draft === true ? "Title (a draft pull request)" : "Title", text: a.title }, { at: "Description", text: a.body || "(empty)" }];
   return [];
 }
 /**

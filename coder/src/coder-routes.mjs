@@ -3306,7 +3306,7 @@ export async function handleCoder(request, env, ctx, deps) {
           if (x.readOnly) { extraNotes.push(noPrNote(x.repo)); continue; }
           if (!t) { extraNotes.push("No pull request in " + x.repo + ": connect GitHub again first."); continue; }
           const made = await openPullRequest(t.token, x.repo, { head: meta.branch, base: x.base, title: String(want.title || "Changes by Coder").slice(0, 200), body: String(want.body || "").slice(0, 8000) + madeWith(chatLink, attribution), draft: want.draft === true }, fetchFn).catch(() => null);
-          if (made && made.number) { prs = { ...prs, [x.repo]: made }; extraNotes.push((want.draft === true ? "Draft pull request #" : "Pull request #") + made.number + " opened in " + x.repo + ": " + made.url); }
+          if (made && made.number) { prs = { ...prs, [x.repo]: made }; extraNotes.push((want.draft === true && !(made && made.noDraft) ? "Draft pull request #" : "Pull request #") + made.number + " opened in " + x.repo + ": " + made.url); }
           else extraNotes.push("The pull request in " + x.repo + " could not be opened on GitHub: " + prFailNote(x.repo, x.base, meta.branch, made, "is its branch saved?"));
         }
         if (!p.ok) {
@@ -3380,7 +3380,7 @@ export async function handleCoder(request, env, ctx, deps) {
           pr = made && made.number ? made : null;
           // (The branch really pushed is the pull request's own: the card names it, 2026-11-26.)
           if (pr && head !== meta.branch && pushNote.startsWith("Pushed to the branch " + meta.branch)) pushNote = "Pushed to the branch " + head + pushNote.slice(("Pushed to the branch " + meta.branch).length);
-          pushNote = (pushNote ? pushNote + " · " : "") + (pr ? (want.draft === true ? "Draft pull request #" : "Pull request #") + pr.number + " opened: " + pr.url : "The pull request could not be opened on GitHub: " + prFailNote(meta.repo, base, head, made));
+          pushNote = (pushNote ? pushNote + " · " : "") + (pr ? (want.draft === true && !(made && made.noDraft) ? "Draft pull request #" : "Pull request #") + pr.number + " opened: " + pr.url : "The pull request could not be opened on GitHub: " + prFailNote(meta.repo, base, head, made));
         }
       } else if (want) pushNote = (pushNote ? pushNote + " · " : "") + (t ? "No pull request: there are no changes on this chat's branch yet." : "");
       // THE REVIEW ON THE PULL REQUEST Coder was asked for (like Claude Code's /code-review --comment).
