@@ -6,7 +6,7 @@ on the old code. Tests: `coder/desktop/test/desk-app-1222.test.mjs` (DA; the app
 (PLACES; a real mouse and keyboard and pictures of the whole screen). On real Windows: the Windows test button's suite `places`
 (scenarios `all`, `places`, `app`, or one test's name); on a real Mac: the same suite of the Mac button.
 
-Runs: Windows, PLACES all 59 checks (run 51142899190) and DA 19 of 19 (run 51140480363). Mac (run 51140628408), PLACES all passed and DA 16
+Runs: Windows, PLACES all 59 checks (run 51142899190) and DA 19 of 19 (run 51140480363); with quitting (DA13 to DA16), DA 26 of 26 (run 51160060124). Mac (run 51140628408), PLACES all passed and DA 16
 of 17: the one was the test's own mistake (a Mac picks the word you right-click, so Copy shows beside Copy link), put right after and not run
 on a Mac again; the shortcuts with real keys (DA3) are pressed on Windows and Linux only. Linux: all of DA, but Ctrl+Q after a reload in the
 look of today, where the test desktop loses the keys; on Windows it works.

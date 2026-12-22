@@ -3,11 +3,13 @@
 2026-12-22. No paid call: a scripted model, Coder's real local runner, real commands and files, the real page in Chromium.
 
 Tests: `perms-live` = `coder/test/perms-live.mjs` (`npm test` runs it through `perms-live-1222.test.mjs`; on the Mac and Windows
-buttons: suite `modes-dry`, no scenario names, its own "checks:" line), `PM1222…` = `coder/test/permissions-1222.test.mjs`, `PC…` =
+buttons: suite `modes-dry`, its own "checks:" line), `PM1222…` = `coder/test/permissions-1222.test.mjs`, `PC…` =
 `coder/test/perm-cards-1222.test.mjs` (browser), `TH…` = `coder/desktop/test/trust-home-1222.test.mjs`. "Earlier" = a test that was
 already there.
 
-Runs of `perms-live`: Linux 413 of 413; Windows WINRESULT; **not run on a Mac** (suite `modes-dry`).
+Runs of `perms-live`: Linux 413 of 413; Windows run 51150606765 (all four groups: 760 of 781, every
+one of the 240 row checks passed; the 21 others are fixed below) and run 51158985435 (special, typed and folder again: 541 of 541).
+**Not run on a Mac**: suite `modes-dry` (the scenarios box can name groups: `rows,special,typed,folder`).
 
 ## The Permissions page
 
@@ -18,6 +20,8 @@ Runs of `perms-live`: Linux 413 of 413; Windows WINRESULT; **not run on a Mac** 
 | The last rows of the list set to Never, with rules of your own too | Still Never | **Fixed**: only the first 400 rules counted, and the page alone makes about 400. A few rules of yours, or of the folder, pushed the last rows off | PM1222, perms-live |
 | "Reading files outside this chat's folders", for a command (`cat ../x`, `Get-Content`) | As for the reading tool: Ask shows a card, Never refuses, in every mode | **Fixed**: only the reading tools followed it | PM1222, perms-live |
 | "Password and key folders", for a command | Followed by any path to them: `cd` first, `*`, a link, a variable | **Fixed**: some spellings got past | PM1222, perms-live |
+| "Deleting important folders", for PowerShell (`Remove-Item -Recurse` on the chat's own folder) | Ask or Never, as the row says | **Fixed**: it asked in Manual whatever the row said, and ran in Auto | perms-live (Windows) |
+| "Reading files outside" on Always allow, for `Get-Content` | Runs with no card | **Fixed**: still asked | PM1222k, perms-live (Windows) |
 | Copying a file in from outside, with reading outside on Always allow | Asks | As before, on purpose | perms-live |
 | Changing a row while a card waits | Never closes the card; anything else leaves it | Works | earlier (IC, PM) |
 
@@ -33,7 +37,8 @@ Runs of `perms-live`: Linux 413 of 413; Windows WINRESULT; **not run on a Mac** 
 | The same command written another way: joined with `;` `&&` `\|`, quotes, a full path, `env`, `sudo`, `xargs`, `bash -c` | The rule still counts | Works | perms-live, earlier |
 | `eval`, `trap`, `su -c`, text fed to a shell, `cmd /c`, `powershell -c`, `busybox`, `caffeinate` | The rule still counts | **Fixed**: not looked into | PM1222, perms-live |
 | Letters: `CURL` on a Mac or Windows | The same program | **Fixed** | PM1222 |
-| `Read` and `Edit` rules, for the files a PowerShell command names | Count, short names (`gc`, `sc`) too | **Fixed**: bash only | PM1222, perms-live |
+| `Read` and `Edit` rules, for the files a PowerShell command names | Count, short names (`gc`, `sc`), `cmd /c type`, `[IO.File]::…` too | **Fixed**: bash only | PM1222, PM1222k, perms-live |
+| A program that opens a file from its own code (`python -c`, `node -e`) | Not seen by a file rule | A known limit: "Any other command" decides, and in Auto the safety checker looks | - |
 | File names on Windows: `SECRET~1`, a dot or space at the end, `file:stream`; accents written two ways | The same file | **Fixed** | PM1222 |
 | A name worked out while the command runs (`$(echo curl)`, `/usr/bin/cur?`, a copy of the program) | Can't be known beforehand: "Any other command" decides, and in Auto the safety checker looks | A known limit, now in the guide | perms-live |
 

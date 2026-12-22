@@ -121,7 +121,9 @@ test("DA15 the question open: the work ends, and it goes and the app quits; the 
   if (!WIN) for (const how of ["shutdown", "end"]) { const s = of(how); assert.deepEqual([s.taken, s.quit, s.boxes], [true, true, 1], how); assert.ok(s.ms < 3500, how + " " + s.ms); }
   if (!WIN) { const n = of("none"); assert.deepEqual([n.quit, n.boxes], [true, 0]); }
 });
-if (process.platform !== "darwin") for (const [look, one] of LOOKS) test("DA16 the real question with real keys, " + look + ": Escape and Enter keep working; with the window away; Windows may shut down; it goes when the work ends", T, () => {
-  const o = run("quitreal", one, { env: process.env.PLACES_OUT ? { QUIT_SHOT: process.env.PLACES_OUT } : {} });
+if (process.platform !== "darwin") for (const [look, one] of LOOKS) test("DA16 the real question with real keys, " + look + ": Escape and Enter keep working; with the window away; Windows may shut down; it goes when the work ends", T, async () => {
+  const out = process.env.PLACES_OUT, o = run("quitreal", one, { env: out ? { QUIT_SHOT: out } : {} });
+  // (PLACES_PRINT=1: the pictures as text in the log too, as one-view-live.mjs does.)
+  if (WIN && out && process.env.PLACES_PRINT === "1") for (const f of ["quit-question-two", "quit-question-away"].map((x) => x + (one ? "" : "-today"))) for (const l of (await require("./fixtures/win-desk.js").jpeg(join(out, f + ".png"), 1000)).match(/.{1,4000}/g) || []) console.log("PICTURE " + f + " " + l);
   assert.deepEqual([o.esc, o.enter, o.away, o.quit], [[true, 2], [true, 2], false, true]); if (WIN) assert.match(o.end, /^[1-9]\d* 0$/, "every window says yes to a shutdown");
 });
