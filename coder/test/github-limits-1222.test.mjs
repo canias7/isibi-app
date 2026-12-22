@@ -36,6 +36,7 @@ export const KNOWN = Object.freeze({
   GH21: [["review", "review: a fork's, with hidden"]],
   GH22: [["helper", "and pull, like the others"]],
   GH24: [["hooks-wt", "exit_worktree: remove without"], ["hooks-wt", "exit_worktree: keep"]],
+  GH25: [["pr-update-rules", "[m1b]"], ["pr-comments-rules", "[m1b]"]],
 });
 const starts = (name, k) => name.startsWith(k);
 

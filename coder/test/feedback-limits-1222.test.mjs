@@ -22,16 +22,15 @@ const KNOWN = {
   FO8: ["fb-private|nothing of the private chat is stored"],
   FO9: ["send-content|with the conversation: a key", "send-content|a key typed into the details"],
   FO10: ["fb-down|send_feedback: ", "fb-down|the card can be sent"],
-  FO11: ["fb-deny-cc|send_feedback: ", "fb-deny-cc|nothing drafted", "fb-deny-own|send_feedback: ", "fb-deny-own|nothing drafted", "fb-ask-cc|send_feedback: ", "fb-ask-own|send_feedback: ", "fb-ask-no|nothing drafted", "role-deny-cc|show_onb", "role-deny-own|show_onb", "role-ask-cc|show_onb"],
-  FO12: ["role-scheduled|show_onb"],
-  FO13: ["drafts|two sends of one draft", "drafts|two drafts made"],
-  FO14: ["fb-params|send_feedback: an unknown parameter", "fb-params|send_feedback: title over 200", "role-chips|show_onboarding_role_picker: an unknown", "share-guide|an unknown parameter"],
-  FO15: ["send-scope|a chat with nothing saved", "send-scope|a private chat"],
-  FO16: ["role-words|show_onboarding_role_picker: typed frontend"],
-  FO17: ["send-scope|this project means"],
-  FO18: ["send-content|the version it names"],
-  FO19: ["share-guide|sharing again updates", "share-guide|the owner can take", "share-guide|the shared page says which project"],
-  FO20: ["share-guide|a key in the guide", "share-guide|ONBOARDING.md that is a link"],
+  FO11: ["role-scheduled|show_onb"],
+  FO12: ["drafts|two sends of one draft", "drafts|two drafts made"],
+  FO13: ["fb-params|send_feedback: an unknown parameter", "fb-params|send_feedback: title over 200", "role-chips|show_onboarding_role_picker: an unknown", "share-guide|an unknown parameter"],
+  FO14: ["send-scope|a chat with nothing saved", "send-scope|a private chat"],
+  FO15: ["role-words|show_onboarding_role_picker: typed frontend"],
+  FO16: ["send-scope|this project means"],
+  FO17: ["send-content|the version it names"],
+  FO18: ["share-guide|sharing again updates", "share-guide|the owner can take", "share-guide|the shared page says which project"],
+  FO19: ["share-guide|a key in the guide", "share-guide|ONBOARDING.md that is a link"],
   "O-FO3": ["role-plan|Plan: nothing is installed"],
 };
 const known = Object.values(KNOWN).flat();
@@ -51,7 +50,7 @@ test("FO1222: send_feedback, share_onboarding_guide and show_onboarding_role_pic
       if (!c.pass && !k) failing.push(s.id + "|" + c.name + " — " + c.detail.slice(0, 200));
       if (!c.pass && k) met.add(k);
     }
-    assert.ok(n >= 170, "only " + n + " checks ran");
+    assert.ok(n >= 180, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
     assert.deepEqual(known.filter((k) => !met.has(k)), [], "a finding now passes: take it off KNOWN and the docs' list");
   } finally { rmSync(out, { recursive: true, force: true }); }
