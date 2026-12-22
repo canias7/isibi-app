@@ -15,8 +15,8 @@
 // allowed only for the commands whose every option only reads.
 import { psRuleMatches, psExactRule, psAllParts } from "./coder-ps.mjs";
 import { winPathKind, deviceDriveMsys, driveMsys, winCriticalMsys, winShown, posixFull, relInside, gitBashPath } from "./coder-winpath.mjs";
-import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psWriteTargets, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
-import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers } from "./coder-shell.mjs";
+import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psWriteTargets, psRuleFiles, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
+import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers, FOLD_NAMES } from "./coder-shell.mjs";
 import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, anchorOf, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
 import { docSite, pickDomainRule, webFetchRuleProblem } from "./coder-webfetch-sites.mjs";
 import { findPruneDelete, macKernelPath } from "./coder-cmdsafety.mjs";
@@ -950,8 +950,11 @@ function noteVars(c, known, unknown) {
   if (prog === "unset") { for (const n of names(1)) { known.delete(n); unknown.delete(n); } return; }
   if (prog === "read" || prog === "mapfile" || prog === "readarray" || prog === "getopts" || prog === "printf") lose(names(1));
 }
-export function readCommand(command, { cwd = "/", home = "" , vars = false } = {}) {
-  const r = parseShell(String(command || ""));
+export function readCommand(command, { cwd = "/", home = "" , vars = false, fold = FOLD_NAMES } = {}) {
+  const r = parseShell(String(command || ""), { fold });
+  // (For deny and ask rules, `vars`, the commands written inside another program's words too, `eval "curl x"`: coder-shell.mjs
+  // `hidden`. 2026-12-22.)
+  if (vars && r.hidden.length) r.commands = [...r.commands, ...r.hidden];
   const writes = [], reads = [];
   let dir = cwd, cdAway = false, unsureDir = false, cdSeen = false, prevDir = "";
   // THE FOLDER IN EACH BRACKET GROUP (a subshell, a $(…), a `…`, a <(…)), for deny and ask rules (`vars`): where it started,
@@ -1826,6 +1829,8 @@ function textsOf(words) {
   const raw = words.map((x) => x.raw).join(" "), plain = words.map((x) => x.text).join(" ");
   return raw === plain ? [raw] : [raw, plain];
 }
+/** A command's or a rule's text with its program's name in small letters: Mac's and Windows' disks take `CURL` for curl. */
+const lowName = (t) => String(t ?? "").replace(/^\s*\S+/, (x) => x.toLowerCase());
 /**
  * For deny and ask rules: every form Claude Code tries (its `hY` for deny and ask rules: "A deny or ask rule matches past
  * any leading assignment"; and "Bash deny rules now match commands wrapped in env/sudo/watch/ionice/setsid and similar
@@ -2318,12 +2323,13 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   const linkOutWhy = (f, t) => linkOutWhyOf(winShown(f, workdirs), winShown(t, workdirs));
   if (normMode(mode) === "default" && pageAllows(rules, "Bash")) { mode = "acceptEdits"; byCommand = true; }
   rules = onlyOwnPageRules(rules, "Bash");
-  const read = readCommand(command, { cwd, home });
+  const fold = platform === "darwin" || platform === "win32";
+  const read = readCommand(command, { cwd, home, fold });
   // (A command that sets HOME itself: its ~ and $HOME can't be placed, so the path checks below get no home folder and ask;
   // the owner's rules on ~/… still read ~ as the real home. 2026-12-14.)
   const cmdHome = setsHome(command) ? "" : home;
   // (For deny and ask rules, the command read a second time with the variables it sets put in: readCommand's `vars`.)
-  const shadow = readCommand(command, { cwd, home, vars: true });
+  const shadow = readCommand(command, { cwd, home, vars: true, fold });
   if (shadow.tooLong) return { verdict: "deny", rule: "", why: BASH_TOO_LONG, suggest: null };
   const deny = rulesFor(rules.deny, "Bash", true), ask = rulesFor(rules.ask, "Bash", true), allow = rulesFor(rules.allow, "Bash");
   // DENY, THEN ASK: a rule on one of the call's settings (Bash(run_in_background:true), see settingSpec), or a rule on the
@@ -2337,7 +2343,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // be checked before it runs"; tried in its command-line version, 2026-11-11. In Auto, where that would go to the checker,
   // Coder still holds such a name to the owner's rules.)
   const ruleCmds = (cmds) => (normMode(mode) === "auto" ? cmds : cmds.filter((c) => !c.quotedHead));
-  const commandHit = (list) => { const on = list.filter((x) => !settingSpec(x.spec, settings)); for (const c of ruleCmds([...read.cmds, ...shadow.cmds])) for (const t of [...denyTexts(c), partText(c)]) { const r = on.find((x) => bashSpecMatches(x.spec, t)); if (r) return r; } return null; };
+  const commandHit = (list) => { const on = list.filter((x) => !settingSpec(x.spec, settings)); for (const c of ruleCmds([...read.cmds, ...shadow.cmds])) for (const t of [...denyTexts(c), partText(c)]) { const r = on.find((x) => bashSpecMatches(x.spec, t) || (fold && typeof x.spec === "string" && bashSpecMatches(lowName(x.spec), lowName(t)))); if (r) return r; } return null; };
   // THE WHOLE COMMAND AS ONE TEXT, for a rule with no wildcard (Claude Code's exact candidates, its `pXt`; Bash docs pass 9:
   // `Bash(git status && npm test)` as a deny rule never refused its own text, nor approved it as an allow rule).
   const whole = String(command ?? "").trim().replace(/[ \t]+/g, " ");
@@ -3807,7 +3813,7 @@ export function browserSiteDecision(host, rules = {}) {
  * readOnly, covered }: `readOnly`, nothing for the checker to judge; `covered`, the owner's allow rules cover it all.
  * `pathAbs(p)` is a path as the machine resolves it (null when it cannot be told); `inside(p)`, inside the working folders.
  */
-export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly = () => false, parsed = null, pathAbs = () => null, inside = () => false, cwd = "", home = "", byCommand = true, input = null, dirs = [] } = {}) {
+export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly = () => false, parsed = null, pathAbs = () => null, inside = () => false, cwd = "", home = "", byCommand = true, input = null, dirs = [], pathNamed = pathAbs, real = null, expand = null } = {}) {
   if (normMode(mode) === "default" && pageAllows(rules, "PowerShell")) { mode = "acceptEdits"; byCommand = true; }
   rules = onlyOwnPageRules(rules, "PowerShell");
   const cmd = String(command ?? "").trim();
@@ -3825,11 +3831,14 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
   const pieces = p.valid ? [] : cmd.replace(/<#[\s\S]*?#>/g, " ").replace(/`[\r\n]+\s*/g, "").split(/[;|\n\r{}()&]+/).map((x) => x.trim()).filter(Boolean);
   const d = settingHit(rulesFor(rules.deny, "PowerShell", true)) || hit(rulesFor(rules.deny, "PowerShell", true), [...texts, ...pieces]);
   if (d) return { verdict: "deny", rule: d.text, why: "Permission to use PowerShell with command " + cmd + " has been denied.", suggest: null };
+  const byFile = psFileRules(cmd, p, all, { rules, cwd, home, dirs, pathNamed, real, expand, mode: m });
+  if (byFile && byFile.verdict === "deny") return byFile;
   const gone = psRemovals(p, pieces, { pathAbs, cwd, home });
   if (gone.deny) return { verdict: "deny", why: gone.deny, suggest: null, removal: true };
   { const same = psRedefines(p); if (same) return { verdict: "deny", why: psRedefinesWhy(same), suggest: null, redefines: true }; }
   const a = settingHit(rulesFor(rules.ask, "PowerShell", true)) || hit(rulesFor(rules.ask, "PowerShell", true), [...texts, ...pieces]);
   if (a) return { verdict: "ask", rule: a.text, why: ruleAskWhy(a.text, m), told: askedWhy("PowerShell"), suggest: null, byRule: true };
+  if (byFile) return byFile;
   // (The "don't ask again" rule each question offers is Claude Code's: the command itself for its safety checks, provider
   // paths and file redirections; none for a command it cannot parse, the git, archive and .git checks, or deleting the
   // working folder; on the last question, each command that needs approval. See psExactRule.)
@@ -3881,6 +3890,52 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
   // the reading ones beside them, when every path they are given is inside the working folders.
   if (m === "acceptEdits" && byCommand !== false && psEditsOnly(p, all, { nativeReadOnly, inside })) return { verdict: "allow", why: "", suggest: null, readOnly: false, covered: false };
   return auto ? { verdict: "allow", why: "", suggest: null, readOnly: false, covered: false } : asks(outsideWhy || (all.some((c) => psPathArgs(c).some(psQuoted)) ? PS_QUOTED_WHY : ""), [...new Set(need.flatMap(psExactRule))]);
+}
+/**
+ * THE PERSON'S READ AND EDIT RULES ON THE FILES A POWERSHELL COMMAND NAMES (2026-12-22), as bashDecision holds a Bash command's
+ * to them: `Get-Content .env` ran in every mode past a deny rule Read(.env) that `cat .env` met. A deny rule refuses it, an ask
+ * rule asks; a wildcard is held to the files it names, or asks when that can't be known; a listing of every file below a folder
+ * piped into something that reads them asks when a Read deny rule covers one there. Its programs (git, rg, findstr) are read as
+ * Bash's. Null when no such rule has a say.
+ */
+function psFileRules(cmd, p, all, { rules, cwd, home, dirs, pathNamed, real, expand, mode }) {
+  const has = (kind, tool) => (rules[kind] || []).some((x) => new RegExp("^" + tool + "(\\(|$)").test(String(x).trim()));
+  if (!["deny", "ask"].some((k) => has(k, "Read") || has(k, "Edit"))) return null;
+  const at = posixFull(cwd) || cwd || "/", homeP = posixFull(home) || home;
+  const px = (x) => posixFull(x) || x;
+  const fctx = { root: dirs[0] || cwd || "/", cwd: cwd || dirs[0] || "/", home, roots: dirs.slice(1), sources: rules.sources || null, real: typeof real === "function" ? (q) => { try { return real(q) || ""; } catch { return ""; } } : null };
+  const got = psRuleFiles({ ...p, text: cmd }), files = [];
+  let unsure = null;
+  for (const f of got.files) {
+    const full = pathNamed(f.word);
+    if (!full) continue;
+    if (!/[*?[]/.test(f.word)) { files.push({ tool: f.tool, path: full }); continue; }
+    let names = null;
+    if (typeof expand === "function") { try { names = expand(full); } catch { names = null; } }
+    files.push({ tool: f.tool, path: full });
+    if (Array.isArray(names)) for (const n of names) files.push({ tool: f.tool, path: n });
+    else unsure ||= f;
+  }
+  for (const c of got.native) {
+    const read = readCommand(String(c.text || "").replace(/^\s*[&.]\s+/, "").replace(/\\/g, "/"), { cwd: at, home: homeP, vars: true });
+    for (const f of commandFiles(read, { cwd: at, home: homeP })) for (const pr of fileProbes(f)) files.push({ tool: f.tool, path: pr.p, isDir: pr.dir });
+  }
+  const hit = (kind) => { for (const f of files) { const r = fileRuleHit(rules[kind], f.tool, f.path, kind, { ...fctx, isDir: !!f.isDir }); if (r) return r; } return ""; };
+  const d = hit("deny");
+  if (d) return { verdict: "deny", rule: d, why: "Permission to use PowerShell with command " + cmd + " has been denied.", suggest: null };
+  const ask = (why, rule) => ({ verdict: "ask", ...(rule ? { rule } : {}), why, told: askedWhy("PowerShell"), suggest: null, byRule: true });
+  const a = hit("ask");
+  if (a) return ask(ruleAskWhy(a, mode), a);
+  if (unsure && (has("deny", unsure.tool) || has("ask", unsure.tool))) return ask(GLOB_RULES_WHY(unsure.word, unsure.tool));
+  // (`gci -Recurse | Select-String key`: every file below the folder is read, none of them named.)
+  if (has("deny", "Read") && all.some((c) => ["select-string", "get-content", "copy-item", "foreach-object"].includes(psCmdlet(c.name)))) {
+    for (const c of all) {
+      if (psCmdlet(c.name) !== "get-childitem") continue;
+      const words = psPathArgs(c), w = words[0] || ".", full = pathNamed(w);
+      if (full && denyReachesInto(rules.deny, px(full), { ...fctx, root: px(fctx.root), cwd: px(fctx.cwd), home: homeP, roots: fctx.roots.map(px) })) return ask(SEARCH_RULES_WHY(w));
+    }
+  }
+  return null;
 }
 /**
  * WHETHER A POWERSHELL COMMAND'S PATH IS THE CHAT'S OWN PLAN FILE (round 6, 2026-11-14; the owner: "do what claude code
