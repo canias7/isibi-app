@@ -241,6 +241,15 @@ test("O11 one user of the microphone at a time: the voice stops a dictation firs
   await ctx.close();
 });
 
+test("O12 the window coming to the front puts no keyboard ring on the Assistant's icon; Tab still does", { skip }, async () => {
+  const { p, ctx, errors } = await site({ open: "local-w" });
+  const ring = () => p.evaluate(() => document.querySelectorAll("#gfPlaces :focus-visible").length);
+  await p.evaluate(() => { document.activeElement.blur(); window.dispatchEvent(new Event("focus")); document.querySelector("#gfPlaces button").focus({ focusVisible: true }); }); assert.equal(await ring(), 0);
+  await p.waitForTimeout(400); await p.evaluate(() => { const b = document.querySelectorAll("#gfPlaces button"); b[0].focus({ focusVisible: true }); b[1].focus({ focusVisible: true }); }); assert.equal(await ring(), 1);
+  await p.keyboard.press("Tab"); assert.equal(await ring(), 1); await p.evaluate(() => window.dispatchEvent(new Event("focus"))); assert.equal(await ring(), 1, "tabbed there: it stays");
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 test("O8 the switch off (today's app), and a browser: nothing of it", { skip }, async () => {
   const { p, ctx } = await site({ on: false, open: "c1" });
   assert.deepEqual(await p.evaluate(() => [document.documentElement.classList.contains("gf-one"), typeof window.gfOne, !!document.querySelector(".gf-places, .gf-soon")]), [false, "undefined", false]);

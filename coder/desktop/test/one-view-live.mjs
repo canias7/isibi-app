@@ -40,11 +40,12 @@ for (const s of [...(dark.states || []), ...(o.states || [])]) for (const k of [
 if (WIN) {
   const all = (x, name) => {
     if (x.error) return;
+    check(x.ring === 0, name + ": no keyboard ring on the icons when the window opens: " + x.ring);
     check(x.states.length === 6 && x.states[5].full, name + ": every state was seen: " + x.states.map((s) => s.name).join(", "));
     check(!x.picSaid, name + ": the pictures were taken" + (x.picSaid ? ": " + x.picSaid : ""));
     check(near(x.dragged, [80, 40], 6), name + ": dragged by its title bar by 80, 40: it moved " + x.dragged + " " + (x.dragSaid || ""));
-    const h = x.snapped, a = x.area; check(Math.abs(h.x - a.x) <= 10 && Math.abs(h.width - a.width / 2) <= 20 && h.height >= a.height - 4, name + ": snapped to the left half with the Windows key: " + JSON.stringify(h) + " of " + JSON.stringify(a) + (x.keySaid || ""));
-    check(x.maximized && x.stillMax, name + ": a double click on the title bar maximizes it, and it still is after Screen control: " + [x.maximized, x.stillMax]);
+    const h = x.snapped, a = x.area; check(Math.abs(h.x - a.x) <= 10 && Math.abs(h.width - Math.max(960, a.width / 2)) <= 20 && h.height >= a.height - 4, name + ": snapped to the left half with the Windows key (never narrower than 960): " + JSON.stringify(h) + " of " + JSON.stringify(a) + (x.keySaid || ""));
+    check(x.maximized && x.stillMax, name + ": a double click on the title bar maximizes it, and it still is after Screen control: " + [x.maximized, x.stillMax] + " " + JSON.stringify(x.dbl));
     check(x.taskbar.some((t) => /Go Farther|Electron/i.test(t)), name + ": its button is in the taskbar: " + JSON.stringify(x.taskbar));
     check(x.minimized && x.backUp, name + ": minimized, opening the app again brings it up"); check(x.closed === true, name + ": Alt+F4 closes the app");
   };

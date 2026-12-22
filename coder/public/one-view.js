@@ -63,6 +63,12 @@
     if (id !== 'screen') { Promise.resolve(one.go(id)).catch(() => {}); return; }
     Promise.resolve(quiet).then(() => (picked === id ? one.go(id) : null)).catch(() => {});
   }
+  // (The window opened or came to the front: Chromium puts the keyboard on the page's first button, which drew a ring round the
+  //  Assistant's icon though nobody pressed Tab; seen on real Windows, 2026-12-22. Tabbing to it still shows it.)
+  let front = 0, tabbed = 0;
+  window.addEventListener('focus', () => { front = Date.now(); const a = document.activeElement; if (a && nav.contains(a) && Date.now() - tabbed > 1000) a.blur(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Tab') tabbed = Date.now(); }, true);
+  nav.addEventListener('focusin', (e) => { if (!e.relatedTarget && Date.now() - front < 300 && Date.now() - tabbed > 1000 && e.target.matches(':focus-visible')) e.target.blur(); });
   nav.addEventListener('click', (e) => { const b = e.target.closest('[data-place]'); if (b) to(b.dataset.place); });
   // (`top`: on a Mac with the window filling the screen, the menu bar's height, kept free above the icons; desktop/main.js oneTop.)
   const inset = (n) => { root.style.setProperty('--o-in', (Number(n) || 0) + 'px'); tellSquares(); };

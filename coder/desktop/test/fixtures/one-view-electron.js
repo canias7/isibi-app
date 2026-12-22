@@ -137,7 +137,7 @@ async function moves(o) {
   };
   if (process.env.ONE_VIEW_THEME) await js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'); 0");
   const area = screen.getPrimaryDisplay().workArea; o.area = area;
-  w.setBounds({ x: area.x + 40, y: area.y + 30, width: Math.min(1100, area.width - 80), height: Math.min(700, area.height - 60) }); o.scale = screen.getPrimaryDisplay().scaleFactor; await round("normal"); if (process.env.ONE_VIEW_MOVES === "quick") return;
+  w.setBounds({ x: area.x + 40, y: area.y + 30, width: Math.min(1100, area.width - 80), height: Math.min(700, area.height - 60) }); o.scale = screen.getPrimaryDisplay().scaleFactor; await wait(500); o.ring = await js(p, "document.querySelectorAll('#gfPlaces :focus-visible').length"); await round("normal"); if (process.env.ONE_VIEW_MOVES === "quick") return;
   // By its title bar, with the mouse.
   { const b = w.getBounds(), c = w.getContentBounds(), y = c.y - 12; o.title = c.y - b.y; w.focus(); const r = await drag(c.x + 500, y, c.x + 580, y + 40); await wait(900); const n = w.getContentBounds(); o.dragged = [n.x - c.x, n.y - c.y]; o.dragSaid = r.err;
     if (MAC) { const t = await jxa('var p = Application("System Events").processes.whose({ unixId: ' + process.pid + ' })[0]; var w = p.windows.whose({ name: "Go Farther" })[0]; JSON.stringify(w.buttons().map(function (b) { return [b.subrole(), b.position(), b.size()]; }))'); try { o.buttons = JSON.parse(t.out); } catch { o.buttonsSaid = t.err || t.out; } o.icons = await here(); } }
@@ -147,7 +147,7 @@ async function moves(o) {
     const front = async () => { w.focus(); const c = w.getContentBounds(); await WIN.click(screen.dipToScreenPoint({ x: c.x + 420, y: c.y - 12 })); await wait(600); };
     o.taskbar = await WIN.taskbar();
     await front(); o.keySaid = (await WIN.keys("win+left")).err; await wait(1200); await WIN.keys("esc"); await wait(500); o.snapped = w.getBounds(); await round("snapped");
-    w.setBounds({ x: area.x + 60, y: area.y + 40, width: 1000, height: 640 }); await wait(500); await front(); await wait(900); { const c = w.getContentBounds(); w.focus(); await WIN.click(screen.dipToScreenPoint({ x: c.x + 420, y: c.y - 12 }), true); } await wait(1200); o.maximized = w.isMaximized(); if (!o.maximized) w.maximize(); await wait(500); await round("maximized"); o.stillMax = w.isMaximized(); w.unmaximize(); await wait(500);
+    w.setBounds({ x: area.x + 60, y: area.y + 40, width: 1000, height: 640 }); await wait(500); await front(); await wait(900); { const c = w.getContentBounds(); w.focus(); await WIN.click(screen.dipToScreenPoint({ x: c.x + 420, y: c.y - 12 }), true); } await wait(1200); o.maximized = w.isMaximized(); o.dbl = [c, w.getBounds(), w.isFocused()]; if (!o.maximized) w.maximize(); await wait(500); await round("maximized"); o.stillMax = w.isMaximized(); w.unmaximize(); await wait(500);
     w.minimize(); await wait(700); o.minimized = w.isMinimized(); app.emit("second-instance", {}, ["app"]); await wait(900); o.backUp = w.isVisible() && !w.isMinimized();
   }
   w.setBounds({ x: area.x + 120, y: area.y + 60, width: 640, height: 520 }); await round("small");
