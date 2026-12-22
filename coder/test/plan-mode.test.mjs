@@ -609,7 +609,7 @@ test("PM19 enter_plan_mode as the model sees it: Claude Code 2.1.325's EnterPlan
   assert.equal(names[names.indexOf("ask_user") + 1], "enter_plan_mode");
   assert.equal(A.CODER_TOOLS[names.indexOf("enter_plan_mode")], P.ENTER_PLAN_TOOL);
   assert.ok(!A.GITHUB_TOOLS.some((t) => t.function.name === "enter_plan_mode"), "a job from GitHub is no one's to ask (Claude Code's non-interactive runs have no EnterPlanMode)");
-  assert.deepEqual(A.PROMPT_TOOLS, ["ask_user", "enter_plan_mode", "exit_plan_mode", "show_onboarding_role_picker"], "left out under denyInsteadOfPrompting, as Claude Code leaves out AskUserQuestion, EnterPlanMode and ExitPlanMode");
+  assert.deepEqual(A.PROMPT_TOOLS, ["ask_user", "enter_plan_mode", "exit_plan_mode"], "left out under denyInsteadOfPrompting, as Claude Code leaves out AskUserQuestion, EnterPlanMode and ExitPlanMode");
   // Claude Code's name, for hooks and rules (a rule on the whole tool only).
   assert.equal(H.ccTool("enter_plan_mode"), "EnterPlanMode");
   assert.deepEqual([PERMS.parseRule("EnterPlanMode"), PERMS.parseRule("EnterPlanMode(*)"), PERMS.parseRule("EnterPlanMode(x)")], [{ tool: "EnterPlanMode", spec: null }, { tool: "EnterPlanMode", spec: null }, null]);

@@ -178,7 +178,9 @@ class Tab {
 const targets = async () => (await (await realFetch("http://127.0.0.1:" + port + "/json/list")).json());
 async function tabOf(test, ms = 90000) { const t = await until(async () => (await targets()).find((x) => x.webSocketDebuggerUrl && test(x)), ms, 400); if (!t) throw new Error("no such window; the app said: " + appLog.slice(-1500)); return Tab.open(t.webSocketDebuggerUrl); }
 const isCoder = (x) => /^https:\/\/gofarther\.dev\//.test(x.url) && x.type !== "iframe" && !/\/page\//.test(x.url), isVoice = (x) => /voice\.html/.test(x.url);
+let RUNNING = null;
 async function startApp(t, more = {}) {
+  RUNNING = t;
   port = 20000 + Math.floor(Math.random() * 20000); appLog = "";
   const e = {}; for (const [k, v] of Object.entries(process.env)) if (!/TOKEN|SECRET|PASSWORD|_KEY$|^ACTIONS_|PROXY$|_proxy$|^(CLAUDE|CODER|ANTHROPIC)/i.test(k)) e[k] = v;
   Object.assign(e, { HOME: home, USERPROFILE: home, HTTPS_PROXY: PROXY, HTTP_PROXY: PROXY, NO_PROXY: "127.0.0.1,localhost", NODE_USE_ENV_PROXY: "1", NODE_EXTRA_CA_CERTS: join(certs, "ca.crt"), CODER_ENABLE_PROMPT_SUGGESTION: "false", GOFARTHER_AGENT_OTA: "1", ...more });
@@ -190,13 +192,19 @@ async function startApp(t, more = {}) {
 }
 const READY = "return !!(window.CoderView && window.CoderView._state && window.CoderView._state.local && window.CoderView._state.local.info && document.querySelector('#cdSideNew'));";
 async function signIn(who) { for (const k of store.keys()) if (k.startsWith("coder/signin")) store.delete(k); // (many sign-ins in one run: the hour's limit is not what is tried here)
+  
+  if (!existsSync(join(RUNNING.desktop, "account.js"))) { // (before 2026-12-19 the page signed in by itself)
+    const p = await tabOf(isCoder), ok = await until(() => p.run("await window.Auth.sendCode(" + JSON.stringify(who.email) + "); await window.Auth.verifyCode(" + JSON.stringify(who.email) + ", '123456', 'email'); return !!localStorage.getItem('gf_session_v1');"), 20000, 1000); if (!ok) throw new Error("not signed in"); await p.run("location.reload();").catch(() => {}); await sleep(2000); return;
+  }
   const v = await tabOf(isVoice); const s = await until(async () => { const r = await v.run("const a = await voiceApp.account.sendCode(" + JSON.stringify(who.email) + "); return { a, b: a.ok ? await voiceApp.account.verify('123456') : null };"); return r && r.b && r.b.ok ? r : null; }, 20000, 1000); if (!s) throw new Error("not signed in"); }
 /** The app of version `t` opened over the data folder → { p, stayed }: Coder's page in it, and whether it was still signed in. */
 async function openApp(t, { who = ANA, more = {} } = {}) {
   await startApp(t, more); pageErrors = [];
   if (!(await until(async () => (await targets()).some((x) => isCoder(x) || isVoice(x)), 90000, 400))) throw new Error("the app did not open; it said: " + appLog.slice(-1500));
   await sleep(2000);
-  const stayed = !!(await targets()).find(isCoder);
+  let stayed = !!(await targets()).find(isCoder);
+  // (Older versions open the window signed out, with the page's own sign-in in it.)
+  if (stayed) { const q = await tabOf(isCoder); stayed = await until(async () => (await q.run(READY)) || ((await q.run("return /Continue with email/.test(document.body.innerText);")) ? "out" : null), 60000).catch(() => null) === true; }
   if (!stayed) await signIn(who);
   return { p: await coderPage(), stayed };
 }
@@ -229,7 +237,11 @@ async function newChat(p, text, { folder = proj, before = null } = {}) {
   if (!id) throw new Error("no chat was made: " + (await st(p, "return JSON.stringify({ err: S.local.error, e2: S.error, text: document.body.innerText.slice(0, 500) });")));
   return id;
 }
-async function open(p, id) { await st(p, "const b = document.querySelector('[data-chat=\"" + id + "\"]'); if (b) b.click();"); if (!(await until(() => st(p, "return S.project && S.project.id === '" + id + "' && S.phase !== 'loading';"), 20000))) throw new Error("the chat did not open: " + id + " · " + await st(p, "return JSON.stringify({ phase: S.phase, at: S.project && S.project.id, err: S.error || '', on: !!document.querySelector('[data-chat=\"" + id + "\"]'), text: document.body.innerText.slice(0, 1200) });")); await sleep(1200); }
+async function open(p, id) {
+  // (The voice's "Coder follows my chat" can bring the page back to the chat before for a moment after a sign-in: said, and opened again.)
+  for (let i = 0; i < 3; i++) { await openOnce(p, id); if (await st(p, "return !!S.project && S.project.id === '" + id + "';")) return; log("  (the page went back to another chat by itself; opened again)"); }
+}
+async function openOnce(p, id) { await st(p, "const b = document.querySelector('[data-chat=\"" + id + "\"]'); if (b) b.click();"); if (!(await until(() => st(p, "return S.project && S.project.id === '" + id + "' && S.phase !== 'loading';"), 8000)) && !(await st(p, "const b = document.querySelector('[data-chat=\"" + id + "\"]'); if (b) b.click(); return !!b;") && await until(() => st(p, "return S.project && S.project.id === '" + id + "' && S.phase !== 'loading';"), 20000))) throw new Error("the chat did not open: " + id + " · " + await st(p, "return JSON.stringify({ phase: S.phase, at: S.project && S.project.id, err: S.error || '', on: !!document.querySelector('[data-chat=\"" + id + "\"]'), text: document.body.innerText.slice(0, 1200) });")); await sleep(1200); }
 async function turn(p, text, ms) { const n = await st(p, "return (S.events || []).filter((e) => e.type === 'done').length;"); await type(p, text); return until(() => st(p, "return !S.running && (S.events || []).filter((e) => e.type === 'done').length > " + n + ";"), ms || 60000); }
 const task = (mark, steps, end = "Done.") => { SCRIPT.push({ mark, steps, end }); return mark; };
 /** A real picture, `w` wide, of one colour. */
@@ -241,16 +253,16 @@ const chats = {};
 /** Everything the page and the app show of what is kept, as plain values. */
 async function look(p) {
   const v = await st(p, `
-    const D = window.gofartherDesktop, tok = await window.Auth.accessToken(), s = await D.account.get();
+    const D = window.gofartherDesktop, tok = await window.Auth.accessToken(), s = D.account ? await D.account.get() : JSON.parse(localStorage.getItem('gf_session_v1'));
     const get = async (x) => { const r = await fetch('/api/coder' + x, { headers: { authorization: 'Bearer ' + tok, 'x-coder-proof': s.proof } }); return r.ok ? r.json() : { status: r.status }; };
     const pr = await get('/projects'), set = await get('/settings'), envs = (await D.local.envs()) || [], list = Array.isArray(envs) ? envs : envs.envs || [];
     const vars = {}; for (const e of list) vars[e.name] = (await D.local.envVars(e.id).catch((x) => ({ error: String(x) }))) ;
-    const mem = await D.local.memory({ folder: ${JSON.stringify(proj)} }).catch((e) => String(e)), ins = await D.local.instructions({ folder: ${JSON.stringify(proj)} }).catch((e) => String(e));
-    const act = await D.local.activity({ days: 30 }).catch((e) => ({ error: String(e) }));
+    const mem = await Promise.resolve().then(() => D.local.memory({ folder: ${JSON.stringify(proj)} })).catch((e) => String(e)), ins = await Promise.resolve().then(() => D.local.instructions({ folder: ${JSON.stringify(proj)} })).catch((e) => String(e));
+    const act = await Promise.resolve().then(() => D.local.activity({ days: 30 })).catch((e) => ({ error: String(e) }));
     const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
     return { titles: Object.fromEntries((pr.projects || []).map((x) => [x.id, x.title || x.name || ''])), order: (S.projects || []).map((x) => x.id), prefs: set.prefs || set, pick: set.pick || null,
       envs: list.map((e) => ({ name: e.name, folders: (e.folders || []).map((f) => f.path || f), names: e.varNames || [], net: e.network || null, desc: e.description || '' })), vars, tasks: (await D.scheduled.list()).map((t) => ({ name: t.name, prompt: t.prompt, enabled: t.enabled, allowed: t.allowed || [], schedule: t.schedule })),
-      crons: await D.local.cronsLoad(), recent: (await D.local.recent()).map((f) => [f.path, f.trusted === true]), mem: JSON.stringify(mem), ins: JSON.stringify(ins), act: (act.items || []).length, voice: await D.voice.settings(), look: D.voice.look ? await D.voice.look() : null, awake: (await D.awake.get()).on, ls, sideText: (document.querySelector('.gf-side, #gfSide, aside') || document.body).innerText };`);
+      crons: D.local.cronsLoad ? await D.local.cronsLoad() : {}, recent: (await D.local.recent()).map((f) => [f.path, f.trusted === true]), mem: JSON.stringify(mem), ins: JSON.stringify(ins), act: (act.items || []).length, voice: D.voice ? await D.voice.settings() : null, look: D.voice && D.voice.look ? await D.voice.look() : null, awake: D.awake ? (await D.awake.get()).on : null, ls, sideText: (document.querySelector('.gf-side, #gfSide, aside') || document.body).innerText };`);
   v.chat = {};
   for (const [name, id] of Object.entries(chats)) {
     if (!v.titles[id] && v.titles[id] !== "") { v.chat[name] = null; continue; }
@@ -259,9 +271,12 @@ async function look(p) {
   }
   return v;
 }
+/** What changed on purpose since versions older than the released one: the sign-in moved from the page to the app, Screen control's list of apps it never opens grew, and "how long a question waits" went (all before the released one). */
+const OLDER = !existsSync(join(old.desktop, "account.js"));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** `now` has everything `was` had. */
 function compare(where, was, is, { skipLs = [] } = {}) {
+  if (OLDER) { const cut = (v) => ({ ...v, voice: null, look: null, prefs: { ...v.prefs, computer: null, askTimeout: undefined }, ls: { ...v.ls, gf_session_v1: undefined } }); was = cut(was); is = cut(is); }
   const miss = (o, n) => Object.keys(o).filter((k) => !same(o[k], n[k]));
   check(where + ": every chat is on the list, under its name", !miss(was.titles, is.titles).length, miss(was.titles, is.titles).map((k) => was.titles[k] + " → " + is.titles[k]).join(" | ") || Object.keys(was.titles).length + " chats");
   for (const [n, c] of Object.entries(was.chat)) {
@@ -328,10 +343,10 @@ try {
       await L.local.envSave({ id: '', name: 'Work', folders: [f, g], vars: 'API_URL=http://localhost\\nDB_PASSWORD=made-up-secret-9', worktree: false, description: 'The app', network: { mode: 'limited', sites: ['example.com'] } });
       await L.scheduled.create({ name: 'Nightly', prompt: 'Say NIGHTLY', folder: f, mode: 'default', model: '', schedule: { kind: 'daily', time: '03:10' } });
       await L.scheduled.create({ name: 'Tree run', prompt: 'SETUP-TREE', folder: f, mode: 'auto', worktree: true, schedule: { kind: 'manual' } });
-      await L.voice.save({ speed: 1.2, volume: 60, alwaysConnected: true }); await L.awake.set(true);
-      await L.local.memWrite({ folder: f, where: 'memory', name: 'MEMORY.md', text: '- MEMORY-LINE: likes tea\\n', base: '' }).catch(() => null);
+      if (L.voice) await L.voice.save({ speed: 1.2, volume: 60, alwaysConnected: true }); if (L.awake) await L.awake.set(true);
+      await Promise.resolve().then(() => L.local.memWrite({ folder: f, where: 'memory', name: 'MEMORY.md', text: '- MEMORY-LINE: likes tea\\n', base: '' })).catch(() => null);
       localStorage.setItem('gf_local_notify', '1'); localStorage.setItem('coder.reviewMaxFindings', '7');`);
-    const post = (x, b) => st(p, "const s = await window.gofartherDesktop.account.get(); const r = await fetch('/api/coder" + x + "', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + s.access_token, 'x-coder-proof': s.proof }, body: " + JSON.stringify(JSON.stringify(b)) + " }); return r.status + ' ' + (await r.text()).slice(0, 300);");
+    const post = (x, b) => st(p, "const s = window.gofartherDesktop.account ? await window.gofartherDesktop.account.get() : JSON.parse(localStorage.getItem('gf_session_v1')); const r = await fetch('/api/coder" + x + "', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + s.access_token, 'x-coder-proof': s.proof }, body: " + JSON.stringify(JSON.stringify(b)) + " }); return r.status + ' ' + (await r.text()).slice(0, 300);");
     log("  settings: " + await post("/settings", { prefs: { keepChats: 90, bgHours: 4 } }));
     chats.words = await newChat(p, task("SETUP-WORDS", [], "Here:\n\n1. one\n   - inner\n2. two\n\n```c++\nint x;\n```\n\n> quoted\n\n*soft* and **bold**")); await idle(p);
     chats.files = await newChat(p, task("SETUP-FILES", [["read", { path: "a.txt" }], ["write", { path: "a.txt", content: "second\n" }], ["task_create", { subject: "First job", description: "Do it" }], ["bash", { command: "echo hi > b.txt", description: "Make b" }]], "FILES-ONE")); await answerCards(p); await idle(p);
@@ -352,11 +367,11 @@ try {
     chats.always = await newChat(p, task("SETUP-ALWAYS", [["bash", { command: "npm test --version", description: "The version" }]], "MADE-IT"), { before: () => p.run("window.CoderView._state.nlMode = 'default';") }); check("made: a command the settings allow isn't asked about", (await answerCards(p, "yes", 20000)) === 0 && await idle(p));
     chats.ask = await newChat(p, task("SETUP-ASK", [["ask_user", { questions: [{ question: "Which colour?", header: "Colour", options: [{ label: "Red", description: "r" }, { label: "Blue", description: "b" }], multiSelect: false }] }]], "ANSWERED")); await sleep(6000);
     await post("/projects/" + chats.words, { title: "My named chat ünïcode 审查" }); await p.run("localStorage.setItem('gf_pinned', JSON.stringify([" + JSON.stringify(chats.words) + "]));");
-    if (chats.tree) { const at = await st(p, "return JSON.stringify((S.projects || []).find((x) => x.id === '" + chats.tree + "') || null);"), run = asked.filter((a) => a.users.some((u) => u.includes("SETUP-TREE"))); if (!run.some((a) => a.outs.length) || /"empty":true/.test(at) || at === "null") { check("made: the scheduled run in its own copy worked", false, at + " asked " + run.length + " " + JSON.stringify((run.at(-1) || { outs: [] }).outs) + " " + JSON.stringify(await p.run("return (await window.gofartherDesktop.scheduled.list());")).slice(0, 900) + " " + appLog.slice(-300)); delete chats.tree; } }
+    if (chats.tree) { const at = await st(p, "return JSON.stringify((S.projects || []).find((x) => x.id === '" + chats.tree + "') || null);"), run = asked.filter((a) => a.users.some((u) => u.includes("SETUP-TREE"))); if (!run.some((a) => a.outs.length) || /"empty":true/.test(at) || at === "null") { await open(p, chats.tree); const why = JSON.stringify((await p.run("return (await window.gofartherDesktop.scheduled.list()).find((t) => t.name === 'tree-run');") || {}).history || ""); if (WIN && FROM === "50e842cf7") log("  (the released app can't start a Worktree run on Windows; the new one can: checked in \"update\")"); else check("made: the scheduled run in its own copy worked", false, why + (await st(p, "return JSON.stringify([S.error || '', (S.events || []).map((e) => e.type + ':' + String(e.text || '').slice(0, 120)), ((document.querySelector('#cdLog') || {}).innerText || '').slice(0, 300)]);")) + " " + at + " asked " + run.length + " " + JSON.stringify((run.at(-1) || { outs: [] }).outs) + " " + JSON.stringify(await p.run("return (await window.gofartherDesktop.scheduled.list());")).slice(0, 900) + " " + appLog.slice(-300)); delete chats.tree; } }
     log("  chats: " + JSON.stringify(chats)); await p.shot("made"); await quitApp();
     ({ p } = await openApp(old)); was = await look(p); await p.shot("made-again"); await quitApp();
     for (const [n, c] of Object.entries(was.chat)) log("  " + n + ": " + (c ? c.users.length + " messages, " + c.done.length + " answers, reads " + c.msgs + ", pictures " + c.imgs + ", waiting " + c.waiting + ", mode " + c.mode.replace(/\s+/g, " ") + (c.error ? ", error " + c.error : "") : "not on the list"));
-    check("made: the old app shows it all again", Object.values(was.chat).every((c) => c && c.users.length && !c.error) && was.tasks.length === 2 && Object.keys(was.crons).length === 1 && was.envs.some((e) => e.name === "Work") && JSON.stringify(was.vars).includes("made-up-secret-9"), JSON.stringify({ tasks: was.tasks.length, crons: Object.keys(was.crons).length, envs: was.envs.map((e) => e.name), act: was.act }));
+    check("made: the old app shows it all again", Object.values(was.chat).every((c) => c && c.users.length && !c.error) && was.tasks.length === 2 && (OLDER || Object.keys(was.crons).length === 1) && was.envs.some((e) => e.name === "Work") && JSON.stringify(was.vars).includes("made-up-secret-9"), JSON.stringify({ tasks: was.tasks.length, crons: Object.keys(was.crons).length, envs: was.envs.map((e) => e.name), act: was.act }));
     writeFileSync(join(OUT, "made.json"), JSON.stringify(was, null, 1)); made = saveUd("made");
   } catch (e) { check("made ran to its end", false, (e && e.stack) || e); log(appLog.slice(-1500)); await quitApp().catch(() => {}); }
   if (made) {
@@ -368,6 +383,10 @@ try {
     await part("update", "the NEW app over it all", async () => {
       if (!wants("deploy")) restore(made); SITE = now; const { p, stayed } = await openApp(now); still("update", stayed);
       compare("update", was, await look(p)); await p.shot("update"); await goOn("update", p, "UPDATE"); await everyPage("update", p);
+      const n0 = asked.length; for (const [name, mark] of [["nightly", "NIGHTLY"], ["tree-run", "SETUP-TREE"]]) {
+        await p.run("await window.gofartherDesktop.scheduled.runNow('" + name + "');"); const ran = await until(() => asked.slice(n0).some((a) => a.users.some((u) => u.includes(mark))), 60000);
+        check("update: the old app's task \"" + name + "\" runs when asked", ran, JSON.stringify((await p.run("return (await window.gofartherDesktop.scheduled.list()).find((t) => t.name === '" + name + "');")).history || "")); await sleep(4000);
+      }
       const v = await tabOf(isVoice); await v.run("await voiceApp.account.signOut();"); await until(async () => !(await targets()).some(isCoder), 20000); await signIn(BEN);
       const q = await coderPage(), hers = await look(q).catch((e) => ({ err: String(e) }));
       check("update: a second person signs in and sees none of the first one's chats, tasks or timers", !hers.err && !Object.keys(hers.titles).length && !hers.tasks.length && !Object.keys(hers.crons).length, JSON.stringify(hers.err || { t: hers.titles, k: hers.tasks, c: hers.crons }));

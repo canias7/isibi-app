@@ -232,7 +232,7 @@ export function checkFindingsKeys(args) {
 }
 
 /**
- * THE TOOLS THAT TAKE NOTHING (2026-12-22, FO13): share_onboarding_guide and show_onboarding_role_picker refuse any parameter, in
+ * A TOOL THAT TAKES NOTHING (2026-12-22, FO13): share_onboarding_guide refuses any parameter, in
  * the same words as every strict tool, before any hook or card. Until then one was ignored.
  */
 const noArgsCheck = (name) => (args) => {
@@ -241,7 +241,7 @@ const noArgsCheck = (name) => (args) => {
   return issues.length ? { error: "error: InputValidationError: " + failedText(name, issues) } : { args: a };
 };
 
-export const INPUT_CHECKS = { ...SKILL_TOOL_CHECKS, ...CONNECTOR_TOOL_CHECKS, ...Object.fromEntries(Object.keys(GH_TOOL_PARAMS).map((n) => [n, ghCheck(n)])), report_findings: checkFindingsKeys, share_onboarding_guide: noArgsCheck("share_onboarding_guide"), show_onboarding_role_picker: noArgsCheck("show_onboarding_role_picker"), read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_chat: chatToolCheck("rename_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput, notebook_edit: (args) => checkNotebookInput(args) };
+export const INPUT_CHECKS = { ...SKILL_TOOL_CHECKS, ...CONNECTOR_TOOL_CHECKS, ...Object.fromEntries(Object.keys(GH_TOOL_PARAMS).map((n) => [n, ghCheck(n)])), report_findings: checkFindingsKeys, share_onboarding_guide: noArgsCheck("share_onboarding_guide"), read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_chat: chatToolCheck("rename_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput, notebook_edit: (args) => checkNotebookInput(args) };
 
 /** A tool's input check, when it has one (these tools). */
 export const inputCheckFor = (name) => (Object.prototype.hasOwnProperty.call(INPUT_CHECKS, name) && typeof INPUT_CHECKS[name] === "function" ? INPUT_CHECKS[name] : null);
