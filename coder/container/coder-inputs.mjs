@@ -47,6 +47,9 @@ export function checkLsp(args, ctx = {}) {
  */
 export function checkStopJobInput(args) {
   const a = args && typeof args === "object" && !Array.isArray(args) ? { ...args } : {};
+  // (A parameter it doesn't have is refused, as Coder's other tools refuse one: FC19, 2026-12-22.)
+  const extra = zodIssues(fromJsonSchema({ type: "object", properties: { task_id: {}, shell_id: {}, job: {} }, required: [], additionalProperties: false }), a).filter((x) => x.code === "unrecognized_keys");
+  if (extra.length) return { error: "error: InputValidationError: " + failedText("stop_job", extra) };
   const pick = [a.job, a.task_id, a.shell_id].find((v) => typeof v === "string" && v.trim());
   if (!pick) return { error: "error: give task_id, the id of the background command or monitor to stop" };
   a.job = pick.trim();

@@ -133,11 +133,12 @@
 .cd-files .cd-wchg { margin-left: 0; }
 .cd-fchg-note { margin: 2px 0 6px; font-size: 12.5px; color: #6b7280; }
 .cd-fchg-note code { font: 12px "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #374151; }
-/* THE NEW PROBLEMS A WRITE MADE (the owner, 2026-11-09): one line under the step, the list a tap away. */
-.cd-probs { margin: -2px 0 8px 21px; }
-.cd-probs-row { display: inline-flex; align-items: center; gap: 10px; border: 1px solid #f3d9a4; background: #fffaf0; color: #92400e; border-radius: 999px; padding: 3px 12px; font: 500 12.5px Inter, system-ui, sans-serif; cursor: pointer; }
+/* THE NEW PROBLEMS A WRITE MADE (the owner, 2026-11-09): one line under the step, the list a tap away. It floats like the other rows,
+   lined up with Coder's words: no border, no background (it was an amber box until 2026-12-22, O-FC4). */
+.cd-probs { margin: 0 0 8px; }
+.cd-probs-row { display: inline-flex; align-items: center; gap: 10px; border: 0; background: none; color: #8a857d; padding: 4px 0; font: 14px Inter, system-ui, sans-serif; text-align: left; cursor: pointer; }
 .cd-probs-row span { color: #0f766e; }
-.cd-probs-list { margin: 6px 0 0; padding: 8px 12px; border: 1px solid #f3d9a4; border-radius: 8px; background: #fffdf7; color: #7c2d12; font: 12px/1.55 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-x: auto; }
+.cd-probs-list { margin: 2px 0 0; padding: 0; border: 0; background: none; color: #4b5563; font: 12px/1.55 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-x: auto; }
 /* The pages Gloopy's browser ended on, under its answer (2026-11-12, Grok Bot's result screenshots). */
 .cd-result-pics { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 12px; }
 .cd-result-pics img { display: block; width: min(320px, 100%); height: auto; border: 1px solid #ebe7e0; border-radius: 10px; background: #fff; }

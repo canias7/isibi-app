@@ -2809,7 +2809,7 @@ Tested on 2026-12-22 at full limits and parameters. **That pass only tested**; w
 "Owner's calls".
 
 **Fixed on 2026-12-22:** GH1 to GH16, GH20 to GH23 and GH25, each marked "Fixed" under Findings with what it does now. The tables below
-are how the tools were when tested. Checked with the free suite github-dry on a real Mac (run MACRUN) and Windows (run WINRUN); the
+are how the tools were when tested. Checked with the free suite github-dry on a real Mac (run 50955193300) and Windows (run 50955196571): 496 of 496 on each; the
 parts and the cards on the page: `coder/test/github-fixes-1222.test.mjs`.
 
 ### Which tools are Coder's own, and who gets them
