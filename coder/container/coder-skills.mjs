@@ -777,7 +777,7 @@ export function skillEventList(list, root, clean = (t) => String(t || ""), { hom
     const body = kind === "folder" || kind === "personal" || kind === "plugin" ? (kind === "plugin" ? withoutFrontMatter(x.body) : String(x.body || "")) : ""; // (Coder's own skills: their text stays on the machine.)
     // (An account plugin's skill has no folder on this computer: "(plugin x: no folder)", so no file is named.)
     const file = x.builtin || kind === "saved" || kind === "connector" || String(x.dir || "").startsWith("(") ? "" : rel(x.dir) ? rel(x.dir).replace(/\/$/, "") + (x.command ? "/" + String(x.name).split(":").pop() + ".md" : /\.md$/i.test(String(x.dir)) ? "" : "/SKILL.md") : "";
-    return { name: x.name, ...(x.displayName ? { display: clean(x.displayName).slice(0, 100) } : {}), description: clean(x.description).slice(0, 200), ...(x.argHint ? { hint: clean(x.argHint).slice(0, 100) } : {}), source: kind, ...(kind === "plugin" && src ? { plugin: src.replace(/^plugin\s*/, "").slice(0, 60) } : {}), ...(file ? { file: clean(file).slice(0, 300) } : {}), ...(body ? { text: clean(body.slice(0, 1500)), ...(body.length > 1500 ? { cut: true } : {}) } : {}) };
+    return { name: x.name, ...(x.displayName ? { display: clean(x.displayName).slice(0, 100) } : {}), description: clean(x.description).slice(0, 200), ...(x.argHint ? { hint: clean(x.argHint).slice(0, 100) } : {}), source: kind, ...(kind === "plugin" && src ? { plugin: src.replace(/^plugin\s*/, "").slice(0, 60) } : {}), ...(x.model === false ? { manual: true } : {}), ...(file ? { file: clean(file).slice(0, 300) } : {}), ...(body ? { text: clean(body.slice(0, 1500)), ...(body.length > 1500 ? { cut: true } : {}) } : {}) };
   });
 }
 

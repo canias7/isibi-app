@@ -269,7 +269,7 @@ test("W9 Windows paths where the tools need them: Git Bash's folder names, the s
   assert.equal(W.msysToWin("/tmp/x"), "/tmp/x"); assert.equal(W.msysToWin("/home/ana"), "/home/ana");
   // The project's and the person's settings, the home folder and the working folders: the platform's own separator.
   assert.equal((SERVER.match(/inside = cd\.startsWith\(rr \+ sep\)/g) || []).length, 2);
-  assert.ok(SERVER.includes("!f.startsWith(LOCAL_HOME + sep)") && SERVER.includes("real.startsWith(r + sep)"));
+  assert.ok(SERVER.includes("real.startsWith(r + sep)") && SERVER.includes("v = join(HOME, t.slice(2))"));
   // Folder lists handed to the file tools: ";" on Windows, where "C:\\x" holds a ":".
   assert.ok(SERVER.includes("CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter)") && SERVER.includes("CODER_WORK_DIRS: addDirs.join(delimiter)"));
   const TOOLS = read("container/coder-tools.mjs");

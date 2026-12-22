@@ -262,7 +262,7 @@ export const CMD_ROWS = Object.freeze([
   cmdRow("Bash", "docker", "docker", "Build and run containers", [B("docker *")]),
   cmdRow("Bash", "web", "curl, wget", "Download from the web", [B("curl *"), B("wget *")]),
   cmdRow("Bash", "sudo", "sudo", "Run a command as the computer's administrator", [B("sudo *"), B("doas *"), B("su *"), B("pkexec *")], { risky: true }),
-  cmdRow("Bash", "pipe-run", "curl … | sh", "Download and run in one go", [B("sh"), B("bash"), B("zsh"), B("sh -"), B("bash -"), B("sh -s *"), B("bash -s *"), B("zsh -s *")], { risky: true }),
+  cmdRow("Bash", "pipe-run", "curl … | sh", "Download and run in one go", [B("sh"), B("bash"), B("zsh"), B("sh -"), B("bash -"), B("sh -s *"), B("bash -s *"), B("zsh -s *"), B("dash"), B("ksh"), B("sh -e"), B("sh -x"), B("bash -e"), B("bash -x"), B("bash -ex"), B("sh -ex"), B("sh /dev/stdin *"), B("bash /dev/stdin *"), B("fish")], { risky: true }),
   cmdRow("Bash", "force-push", "git push --force", "Overwrite history on the remote", [B("git push --force *"), B("git push -f *"), B("git push --force-with-lease *"), B("git push * --force"), B("git push * -f"), B("git push * --force-with-lease")], { risky: true }),
   cmdRow("Bash", "reset-hard", "Throw away changes", THROW_LINE, THROW_AWAY.map(B), { risky: true }),
   cmdRow("Bash", "disk", "Disk wiping: dd, mkfs, diskutil erase", "Erase or format a disk", [B("dd *"), B("mkfs *"), ...["ext2", "ext3", "ext4", "vfat", "fat", "msdos", "exfat", "ntfs", "xfs", "btrfs", "f2fs"].map((f) => B("mkfs." + f + " *")), B("mke2fs *"), B("wipefs *"), B("diskutil eraseDisk *"), B("diskutil eraseVolume *"), B("diskutil zeroDisk *"), B("diskutil secureErase *")], { risky: true }),

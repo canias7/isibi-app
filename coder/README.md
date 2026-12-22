@@ -4487,8 +4487,9 @@ Off, the app is as described above, and a browser or the phone app never has it.
   message box's Voice mode button; the engine's window is never shown and `voice:live` sends the wave, state and words to the page.
   It talks in the chat open on screen and follows the person to another. One voice at a time, and never while dictation records.
 - Closing the window: on Windows it quits; on a Mac the app stays in the Dock; with Remote Control kept running it goes to the tray.
-- Tests: `test/one-view-1222.test.mjs` (the page) and `desktop/test/one-view-1222.test.mjs` (the real app in Electron); on a real Mac, the Mac test
-  button's suite `places` (`desktop/test/one-view-live.mjs`; free).
+- Tests: `test/one-view-1222.test.mjs` (the page) and `desktop/test/one-view-1222.test.mjs` (the real app in Electron); on a real Mac and
+  real Windows, the test buttons' suite `places` (`desktop/test/one-view-live.mjs`, then `desk-app-1222.test.mjs`, the whole app at its limits; free).
+- Sleep or a locked screen, a crashed voice view and signing out all leave Screen control as its ✕ does (`main.js` `oneAsleep`, `voiceCrashed`).
 
 ## Computer control: its rules and numbers (desktop app, 2026-12-19)
 

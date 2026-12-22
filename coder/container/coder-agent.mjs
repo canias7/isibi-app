@@ -98,7 +98,7 @@ const checkAction = async (deps, a = {}) => {
   return v;
 };
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, blockedWhy, inputBlockedWhy, commandReadPaths, psReadPaths, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -595,6 +595,8 @@ export function gitFolderPath(p, roots = []) {
 export function protectedFile(path) {
   // (A device-prefixed drive path, \\?\C:\x or \??\C:\x, is the plain drive path: coder-winpath.mjs, 2026-12-19.)
   let parts = String(plainWinPath(String(path || "")) || "").replace(/\\/g, "/").split("/").filter((x) => x && x !== ".").map((x) => x.toLowerCase());
+  // (The dots and spaces Windows drops from a name's end, and a file's own stream: `.npmrc.` and `.npmrc::$DATA` are .npmrc. 2026-12-22.)
+  parts = parts.map((x, i) => (x === ".." || (i === 0 && /^[a-z]:$/.test(x)) ? x : x.replace(/(.):.*$/s, "$1").replace(/(.)[. ]+$/s, "$1")));
   // (A WORKTREE'S OWN FILES are not .claude's: the reference's protected paths except ".claude, with a few exceptions, such as:
   // Claude's own git worktrees under .claude/worktrees/". Inside one, its path from its own top is checked as any checkout's:
   // its own .git, .claude or .husky stay protected. Live test 2026-12-02.)
@@ -3622,8 +3624,10 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // (A skill's allowed-tools and disallowed-tools, for this turn: Claude Code's "The grant clears when you send your next
   // message"; each message of the owner's is a turn of its own here. 2026-11-28.)
   const turnGrants = [], turnDenies = [];
-  // (Up to 400 rules: the page's command rows add many of their own. 2026-12-15.)
-  for (const k of ["allow", "ask", "deny"]) for (const r of Array.isArray(rules0 && rules0[k]) ? rules0[k].slice(0, 400) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(ruleByCcName(k, r));
+  // (EVERY RULE, however many (2026-12-22). Only the first 400 of a list were taken; the page's own rows come last and are about
+  // 400 by themselves, so a few typed rules, or a folder's file of refusals, which needs no trust, pushed the page's last
+  // "Never" rows off the end with no word. The lists are held to a size where they are kept: RULES_MAX, repoSettings.)
+  for (const k of ["allow", "ask", "deny"]) for (const r of Array.isArray(rules0 && rules0[k]) ? rules0[k] : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(ruleByCcName(k, r));
   // (Which settings each deny and ask rule came from, the owner's or the repository's, for a `!` file rule: rulesSources.)
   ownRules.sources = rulesSources(rules0); ownRules.toolChoices = rules0 && rules0.toolChoices ? rules0.toolChoices : null;
   // THE TOOLS PAGE'S CHOICES that Coder's rule reader has no name for (Agent, CronCreate, connector tools ...), and its Ask for
@@ -3704,7 +3708,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   function takeRules(all) {
     const nr = rulesFor(all, modeNow());
     if (!nr || typeof nr !== "object") return;
-    for (const k of ["allow", "ask", "deny"]) { ownRules[k] = []; for (const r of Array.isArray(nr[k]) ? nr[k].slice(0, 400) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(ruleByCcName(k, r)); }
+    for (const k of ["allow", "ask", "deny"]) { ownRules[k] = []; for (const r of Array.isArray(nr[k]) ? nr[k] : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(ruleByCcName(k, r)); }
     ownRules.sources = rulesSources(nr); ownRules.toolChoices = nr && nr.toolChoices ? nr.toolChoices : null;
     picked = toolChoiceSets(nr);
     for (const r of rulesAdded) if (!ownRules.allow.includes(r)) ownRules.allow.push(r);
@@ -8788,7 +8792,10 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // Monitor rule as written: namedForMonitor. Claude Code's own ask for the command, without auto mode, is its cloud's
         // "default", Accept edits with such commands asked about (decideIn("acceptEdits", false)): its card after a mode switch
         // while auto mode checked the command, and what Coder is told at the limit of blocks where no one can answer. Round 6.)
-        const decideIn = async (m, byCmd, rIn = null) => { const r0 = rIn || ownRules, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), isDir: (p) => isFolder(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile), ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
+        // (THE ROW "Reading files outside this chat's folders" ON ALWAYS ALLOW opens a command's reads there too, as it does the
+        // read tools': what a Read rule on every path does. Password and key folders keep their own row. 2026-12-22.)
+        const readsOpen = !github && outsideReadOf() === "allow" ? { allow: ["Read(//**)"] } : null;
+        const decideIn = async (m, byCmd, rIn = null) => { const r00 = rIn || ownRules, r0 = readsOpen && m !== "auto" ? { ...r00, allow: [...r00.allow, ...readsOpen.allow] } : r00, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs, pathNamed: psNamed, real: (p) => realPath(p), expand: (p) => expandGlob(p) }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), isDir: (p) => isFolder(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile), ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
         let dec = github ? { verdict: "allow" } : tooLongToRead ? await (async () => { let d0 = null; try { d0 = await decideIn(modeB, fileEdits !== false); } catch { d0 = null; } return d0 && d0.verdict === "deny" && d0.rule ? d0 : { verdict: "ask", why: "", suggest: null }; })() : await decideIn(modeB, fileEdits !== false);
         if (dec.verdict === "deny") { const sh = c.ps ? "PowerShell" : "Bash"; refuse(dec.rule === sh && pageMadeRule(ownRules, sh) ? toolChoiceDenied(sh) : dec.why); continue; }
         // A COMMAND ROW'S ASK YIELDS TO THE OWNER'S OWN ALLOW RULE (the Permissions page, 2026-12-15): Bash(npm run *) asks for
@@ -8894,7 +8901,27 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         }
         // PASSWORD AND KEY FOLDERS (Special permissions, the owner 2026-12-15): a command that names one (~/.ssh, ~/.aws …) is
         // refused on Never, and asked about on Ask, in every mode, with a one-time Yes; never sent to the checker.
-        if (!ask && !github && !c.rerun) { const kf = keyFolderInCommand(command, deps.home || ""); const ks = kf ? specialOf("keys") : ""; if (ks === "deny") { refuse(keysDeniedWhy(kf)); continue; } if (ks === "ask") ask = { kind: "keys", paths: [], allow: [allowRunText(command)], why: keysAskWhy(kf), note: "it reads or changes " + kf, github: keysAskWhy(kf) }; }
+        // (By any path that leads there too: `cd ~; cat .ssh/config`, `cat ../.ssh/config`, a link. 2026-12-22.)
+        const px0 = (x) => posixFull(x) || x;
+        const cmdReads = github || c.rerun ? [] : c.ps ? psReadPaths(await psParse(command), command, { full: psNamed, cwd: where0 || deps.root || "/", home: deps.home || "" }) : commandReadPaths(command, { cwd: px0(where0 || deps.root || "/"), home: px0(deps.home || "") });
+        const keysHit = () => { const h = deps.home || "", hr = (() => { try { return realPath(h) || h; } catch { return h; } })(); for (const f of cmdReads) { const all = [f.path]; if (f.glob) { try { all.push(...(expandGlob(f.pat && f.pat.startsWith("/") ? f.pat : f.path) || [])); } catch { /* not worked out */ } } for (const p of all) { let to = ""; try { to = realPath(p) || ""; } catch { to = ""; } const k = keyFolderOf(px0(p), px0(h)) || (to && (keyFolderOf(px0(to), px0(hr)) || keyFolderOf(px0(to), px0(h)))); if (k) return k; } } return ""; };
+        if (!ask && !github && !c.rerun) { const kf = keyFolderInCommand(command, deps.home || "") || keysHit(); const ks = kf ? specialOf("keys") : ""; if (ks === "deny") { refuse(keysDeniedWhy(kf)); continue; } if (ks === "ask") ask = { kind: "keys", paths: [], allow: [allowRunText(command)], why: keysAskWhy(kf), note: "it reads or changes " + kf, github: keysAskWhy(kf) }; }
+        // READING FILES OUTSIDE THIS CHAT'S FOLDERS, BY A COMMAND (2026-12-22). The Folders row decided only for the read, grep and
+        // glob tools: on Never, `cat ../notes.txt` still ran in Auto and showed a card in Manual, and Auto's Ask never asked. Now a
+        // command that reads, searches or lists a file there by name follows it: Never refuses in every mode, Ask asks (Manual's
+        // own check already did). The files Coder keeps for the chat, its scratch folder and its memory are its own.
+        if (!ask && !github && !c.rerun && cmdReads.length && ["ask", "deny"].includes(outsideReadOf())) {
+          const never = outsideReadOf() === "deny";
+          if (never || (modeB !== "bypassPermissions" && (dec.verdict === "allow" || (modeB === "plan" && planChecks && dec.verdict === "ask" && !dec.byRule)) && !sbxAuto)) {
+            const own = [...ownDirsOf(deps), SCRATCH, ...sbxWritable, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [memoryDirOf(deps.memFile)] : [])].filter(Boolean);
+            const inOwn = (p) => own.some((d) => p === d || p.startsWith(String(d).replace(/\/+$/, "") + "/"));
+            const openTo = withoutPageRules(ownRules), octx = { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) };
+            const out = cmdReads.map((f) => ({ ...f, to: f.glob ? f.path : leadsTo(f.path, workdirs, realPath) || f.path })).find((f) => !psP.inside(f.to) && !inOwn(f.path) && !inOwn(f.to) && (never || !outsideReadAllowed(openTo, "read", f.to, octx)));
+            const at = out ? winShown(out.to, workdirs) : "";
+            if (out && never) { refuse(outsideNeverWhy(true, at)); continue; }
+            if (out) { const why = out.name ? blockedWhy(out.name, out.to, workdirs) : inputBlockedWhy(out.to, workdirs); ask = { kind: "outread", paths: [at], allow: [allowRunText(command)], why, note: "it reads " + at + ", outside this chat's folders", github: why }; }
+          }
+        }
         // EDITING SAFETY HOOK SCRIPTS (Special permissions, the owner 2026-12-15): a command that changes a script one of the
         // chat's PreToolUse or PermissionRequest hooks runs is refused on Never and asked about on Ask, in every mode, even
         // where the page or a rule would let it run; never sent to the checker for it. (It took the place of the switch

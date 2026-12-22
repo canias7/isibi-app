@@ -102,7 +102,7 @@ test("PP4 uninstall: keep the data folder (n) or delete it; the machine keeps a 
   // (The list reaches both machines.)
   assert.match(read("src/coder-routes.mjs"), /pluginKeepData: x\.keepData/);
   assert.match(read("container/server.mjs"), /keep: body\.pluginKeepData/);
-  assert.match(read("container/coder-local.mjs"), /keep: parts && parts\.keepData/);
+  assert.match(read("container/coder-local.mjs"), /keep: \[\.\.\.\(\(parts && parts\.keepData\) \|\| \[\]\), \.\.\.pre\.dataFolders/);
 });
 
 test("PP5 the page's words: no product names, .coder not .claude", () => {
@@ -235,10 +235,11 @@ test("PP6 page: Installed grouped, Discover with Will install and links, Errors,
       await page.click('[data-pp-tab="errors"]');
       await page.waitForSelector(".cpx-errs");
       const errs = await page.textContent(".cpx-errs");
-      assert.match(errs, /deploy@acme[\s\S]*Not installed here: 1 connector that runs a command on a computer \(deploy-api\)\.[\s\S]*local chat/);
+      // (A connector that runs on the computer works in a chat, which runs there: no error since 2026-12-22.)
+      assert.doesNotMatch(errs, /deploy-api/);
       assert.match(errs, /lint@acme[\s\S]*Its hooks were not run: lint@other has the same name[\s\S]*Turn lint@other off/);
       assert.match(errs, /acme[\s\S]*could not be refreshed[\s\S]*Check its address/);
-      assert.equal(await page.textContent('[data-pp-tab="errors"] i'), "3");
+      assert.equal(await page.textContent('[data-pp-tab="errors"] i'), "2");
       if (!dark) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "plugins-page-1209-errors-" + tag + ".png") });
       // MARKETPLACES: Update updates its plugins and says which it left.
       await page.click('[data-pp-tab="markets"]');
