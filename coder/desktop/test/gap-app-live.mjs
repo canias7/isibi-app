@@ -12,6 +12,7 @@ import { createServer as httpServer } from "node:http";
 import { createServer as tlsServer } from "node:https";
 import { connect } from "node:net";
 import { createRequire } from "node:module";
+import { passOn } from "../../test/live-answer.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
@@ -115,11 +116,13 @@ globalThis.fetch = async (url, o = {}) => {
     if (chat) asked.push({ at: Date.now(), users, outs: items.filter((x) => x && x.type === "function_call_output").map((x) => (typeof x.output === "string" ? x.output : JSON.stringify(x.output))) });
     if (DRY) return J({ id: "r", status: "completed", output: dryAnswer(req), usage: { input_tokens: 10, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } });
     if (capped || usd() + Math.max(0.05, dearest) > MAX_USD) { if (!capped) log("THE $" + MAX_USD + " STOP: no more paid calls"); capped = true; return J({ error: { message: "the test's budget is spent" } }, 400); }
-    const was = usd(), r = await realFetch(CODER_ENDPOINT, { ...o, headers: { ...o.headers, authorization: "Bearer " + KEY } }), t = await r.text();
-    usage.calls++;
-    let used = null; try { used = JSON.parse(t).usage; } catch { for (const l of t.split("\n")) if (l.startsWith("data:") && l.includes('"usage"')) { try { const j = JSON.parse(l.slice(5)); used = (j.response && j.response.usage) || used; } catch { /* a piece */ } } }
-    if (used) { usage.ticks += Number(used.cost_in_usd_ticks) || 0; dearest = Math.max(dearest, usd() - was); }
-    return new Response(t, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+    const was = usd();
+    return passOn(realFetch(CODER_ENDPOINT, { ...o, headers: { ...o.headers, authorization: "Bearer " + KEY } }), (t, how) => {
+      usage.calls++;
+      let used = null; try { used = JSON.parse(t).usage; } catch { for (const l of t.split("\n")) if (l.startsWith("data:") && l.includes('"usage"')) { try { const x = JSON.parse(l.slice(5)); used = (x.response && x.response.usage) || used; } catch { /* a piece */ } } }
+      if (used) { usage.ticks += Number(used.cost_in_usd_ticks) || 0; dearest = Math.max(dearest, usd() - was); }
+      if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder" : ""));
+    });
   }
   throw new TypeError("not reachable from this test: " + u.slice(0, 80));
 };

@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: pages, schedules and plans, a second look
+
+What the first round had left untested, tried in the real desktop app on Linux, Mac and Windows and with real Grok.
+
+**Pages**
+- **News about a page a chat watches reaches the chat now** (a new version, a comment). In chats on your computer it never came.
+- **Pause all ends when you type the next message,** as it says. For chats on your computer it never ended.
+- **Big pages and files:** one of about 30 MB needed more memory than Coder's server has, so it could fail. It fits now. A slow
+  connection also gets the time it needs, instead of 30 seconds.
+
+**Schedules**
+- Timers work in the real app: they run on time, come back after you quit and open the app, and never run twice. A private chat's timers leave nothing behind.
+- **A chat you removed on another device** kept trying its timed message every minute. It stops now.
+
+**Plans**
+- **A plan approved by one of your hooks** put a Manual chat in Auto. It goes back to the mode you had.
+- **Your own folder for plans** (`plansDirectory`) was ignored in your personal settings, and never worked on Windows. Both work.
+- **A helper that plans first** could not show you its plan. It can now, on its own card.
+- After a hook changes the mode, the switch shows it.
+
+The app needs its next code update, and the site a deploy, for these to reach you. Details: sections 10, 11 and 14 of `docs/tool-by-tool.md`.
+
 ## 2026-12-22: helpers follow your rules like the chat does, and messages to them don't get lost
 
 A second look at helpers, web, asking you, the task list, other chats and file search: what the first round had left untested.

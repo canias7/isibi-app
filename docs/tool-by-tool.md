@@ -1475,13 +1475,45 @@ tools leave no step in the chat's events, so their calls and answers are read fr
   Auto" and "… and use Manual"; Claude Code adds one "Yes, clear context and …" for the mode the session continues in. As
   designed (mockup 41-two); keep?
 
-**Not covered here:** a PreToolUse/PermissionRequest hook approving the plan, `plansDirectory`, a fork's or helper's plan,
-and the 32 KB limit of a plan passed as `plan` with no plan file (a local chat always has a plan file) are covered by the unit
-tests (`plan-mode.test.mjs`, `exitplan-1208.test.mjs`, `planchecker-1216.test.mjs`); the page's card itself was read from the
-code, not driven in the desktop app.
+**The gap pass, 2026-12-22: what the first pass left untested.**
+
+| # | What | Claude Code | Coder now | Result |
+|---|---|---|---|---|
+| 26 | A PermissionRequest hook allows the plan with `updatedInput` | approved with no card; the mode from before plan mode comes back | the same: Manual, Accept edits or Auto as it was | **fixed (PM3)** |
+| 27 | The same hook also sets the mode (`updatedPermissions`, `setMode`) | that mode | that mode, and the chat's switch shows it | **fixed (PM5)** |
+| 28 | A PreToolUse hook's allow with `updatedInput`; an allow without it; a hook's allow with no plan written | approves; the card still comes; refused | the same | pass |
+| 29 | A hook denies the plan | its words reach the model, still in plan mode | the same | pass |
+| 30 | `plansDirectory` in the project's settings, in the person's own settings, outside the project | used, used, not used (the default folder) | the same; the person's own was ignored | **fixed (PM4)** |
+| 31 | `plansDirectory` on Windows (`docs/plans`, `docs\plans`) | used | was refused on every Windows computer; used now | **fixed (PM7)** |
+| 32 | A helper whose `permissionMode` is plan | asks with its own plan, which ends its own plan mode only | the card names the helper; the chat's mode doesn't move | **fixed (PM8)** |
+| 33 | A helper's plan over 32 KB (what its card can carry) | (its plan is in a file) | refused with its size, a shorter one is taken | pass |
+| 34 | A fork in plan mode | can't leave it | refused with the reason: put the plan in the report | **fixed (PM6)** |
+| 35 | The plan card in the real desktop app: Plan mode, the file in `plansDirectory`, approved with Auto | | card shown, file written, the switch says Auto | pass on Linux, Mac, Windows |
+
+- **PM3 A plan approved by a hook sent a Manual chat to Auto.** The mode before plan mode is now kept with the chat and sent
+  with each message (`server.mjs` `planExitFor`, `coder.js` `keepChatPlan`).
+- **PM4 `plansDirectory` in the person's own `~/.coder/settings.json` was ignored.** It is read now; the project's wins.
+- **PM5 The switch stayed on Plan after a hook set another mode.** It follows now.
+- **PM6 A fork's exit_plan_mode said only "no such tool".** It says why and what to do.
+- **PM7 `plansDirectory` never worked on Windows.** The rule "no backslash in the path" is for other systems; every Windows path
+  has one (`coder-plan-file.mjs`). Found by plan-dry on Windows (run 50978324663, 160 of 163).
+- **PM8 A helper in plan mode could not hand its plan over.** It was offered the chat's form of exit_plan_mode, which has no
+  `plan`, while the refusal asked for `plan`; Grok called it empty six times in a row (run 50982134730). Helpers now get the form
+  that takes the plan (`coder-agents.mjs` `subagentTools`). A scripted run could not see it: a script passes `plan` anyway.
+
+**Runs:** plan-dry: Mac 50981894065 (160 of 160, before PM8), Windows 50983678252 (164 of 164). Real Grok on Windows: 50980105902 (38
+of 44: PM1 and PM2 and the hook rows pass; two rows Grok called in another order, one asks for a call to a tool that is no longer
+offered, three were past the run's budget), 50981267360 (PM4 and PM7: every row passes; the helper past the budget), 50983660698
+(PM8, 7 of 7). The app: see section 11. Tests: `plan-ai-live.mjs` (scenarios `pm-hook-…`, `pm-dir…`, `pm-helper…`, `pm-fork`),
+`gap-pages-sched-1222.test.mjs`, `pass6.test.mjs`.
+
+**Still not covered:** a fork's refusal (PM6) and the hook rows `pm-hook-enter`, `-auto`, `-bare` and `-empty` with real Grok (the
+budget; all pass scripted on the three systems).
+
+**Difference, not changed:** a helper has no plan file here; its plan goes in the call, at most 32 KB.
 
 **Grok used:** 79 model calls, 2.39 million input tokens (1.97 million cached) and 31,200 output:
-**$2.02** by xAI's own counts (Windows $1.02, Mac $0.99). The scripted runs (Linux, Mac 50900639781, Windows 50901735619;
+**$2.02** by xAI's own counts (Windows $1.02, Mac $0.99); the gap pass **$2.30** more. The scripted runs (Linux, Mac 50900639781, Windows 50901735619;
 the first Windows run 50900644708 used an earlier script) made no AI call.
 
 ## 11. Scheduling: cron_create, cron_list, cron_delete, schedule_wakeup, remote_trigger and the Schedule page's tasks (Claude Code: CronCreate, CronList, CronDelete, ScheduleWakeup, RemoteTrigger, Desktop scheduled tasks)
@@ -1624,9 +1656,32 @@ saving in a child process at `TZ=America/New_York`. Two ways:
   Claude Code asks before creating, changing or running a cloud scheduled task (v2.1.317) and its auto mode hands other
   actions to its classifier. Keep, ask, or send them to the checker?
 
-**Not tested here:** Plan mode with these tools; a timer firing inside the real desktop app with real Grok (the page's timer
-code ran on a fake clock, the Schedule page's scheduler for real with a 2-second wait); the computer really sleeping (the
-clock moved and the wake check called, as the app does on the system's resume).
+**The gap pass, 2026-12-22: what the first pass left untested.** The real desktop app (Electron) on the real page and Coder's
+real Worker, all on one machine with made-up accounts, at real time (`coder/desktop/test/gap-app-live.mjs`; the test buttons'
+suites **gapapp-dry** and **gapapp-ai**).
+
+| # | What | Coder | Result |
+|---|---|---|---|
+| 44 | Plan mode: the two lists; cron_create, schedule_wakeup, create_scheduled_task | the lists run; the others ask on a card; No schedules nothing; Yes schedules it | pass |
+| 45 | An every-minute job and a wake-up in the real app | each ran by itself: the job within 80 s, the wake-up 60 s after it was asked for (its shortest) | pass, with real Grok too (Windows) |
+| 46 | A scheduled task made from a chat | ran at its time as a chat of its own, then off and in its history (up to 3 minutes after: its spread) | pass |
+| 47 | The app quit and opened again | the jobs were on the computer while it was closed, nothing ran, nothing was made up; the every-minute job ran again without its chat being opened; a one-time job whose time had passed and the wake-up were gone; each job once | pass |
+| 48 | A private chat's timer | ran while the chat was open; nothing of it was in the app's files, in the home folder or on the server; gone after reopening | pass |
+
+- **SC9, fixed: a chat removed on another device kept its timed prompt trying every minute for good.** The page now takes a
+  removed chat's jobs off this computer (`coder.js` `ltDrop`; `gap-pages-sched-1222.test.mjs`).
+
+**Runs:** gapapp-dry: Mac 50978321749 and Windows 50979718653 (30 of 30 each). sched-dry: Mac 50978315401 and Windows 50978327661
+(107 of 107 each). Real Grok on Windows: gapapp-ai 50982169108 (12 of 12), sched-ai 50980086410 (37 of 45: SC2, SC3, SC4, SC5, SC7 and
+the clamps pass; see below), 50982151566 (O2: every row passes; the Plan rows past the budget), 50984121264 (Plan, 6 of 6). In all **$2.25**.
+
+**One thing the paid run showed that is not Coder's:** asked to pass 4,500 times the same letter, Grok's own service broke off
+("Internal error during token generation") ten times in a row, and Coder retried each time as it should. SC6 (over 4,000
+characters) is therefore proved by the scripted runs only.
+
+**Still not testable:** the computer really asleep. The test machines are virtual and can't be put to sleep and woken; the
+clock moved and the wake check called stand in for it, as before. SC1 (deny rules), SC8 (daylight saving) and "Yes in Plan" with
+real Grok were left for the budget; all pass scripted on the three systems.
 
 **Grok used:** 138 model calls (none by the safety checker), 4.19 million input tokens (3.78 million cached) and 26,250
 output: **$2.86** by xAI's own counts (Windows $1.55, Mac $1.31). The scripted runs (Linux, Mac 50901358205, Windows
@@ -2122,9 +2177,37 @@ with title, version, when updated, its own `/page/…` link, pinned marked and n
 description are kept by the server but are not in the list (Claude Code shows the title in its gallery; the icon is the
 browser tab's). Not looked at in the browser in this pass.
 
-**Not covered here:** asset uploads (`asset`, `file_paths`, `from_url`), page types and `quickstart`, editor sharing by
-invitation, a comment actually sent from a page (Send to Coder), watch notices arriving in a chat, and the page's own
-runtime (db, state, sample, downloads from a viewer's browser).
+**The gap pass, 2026-12-22: what the first pass left untested.**
+
+| What | Coder | Result |
+|---|---|---|
+| Asset uploads: one, three at once, a CSV alone, copied from another page, listed, read by id, saved with `out_dir`, deleted; the limits (500 a page, 1 to 10 ids, 32 MiB) | each works or is refused with the reason; served from its url byte for byte | pass, real Grok too |
+| An upload in Manual, in Plan, into a public page | one card naming the file; No stores nothing; a public page is named as public | pass, real Grok too |
+| Size: a 31.5 MiB page and a 31 MiB file through Cloudflare's own runtime (workerd, on this machine) | the Worker held up to 174 MB and 875 MB, where a deployed one has 128; now 109 MB and 85 MB, and 106 MB to open the page | **fixed (PG14)** |
+| Page types: `quickstart`, the nine types with their sample content, a data file, design systems, `auto_open`, list by type | as described | pass (scripted); `quickstart` with real Grok |
+| Inviting an editor: the link, signed out, accepted, turned off; an editor's update, a viewer's | the role is given on accepting; a viewer can't update; an update without reading first is refused with the live page | pass, real Grok too |
+| A comment sent from a page | reaches the chat that made the page, once, on that computer only; waits while replies are paused, in Plan and after stopping background work | pass; real Grok answered in the thread too |
+| A watch notice | a new version or comment on a watched page is told with the chat's next message | **fixed (PG12)** |
+| The page used by someone invited, in a real browser: who they are, the shared store, the database and its rules, asking Coder, adding a file, a download, saving the page; and by someone signed out | all work at the person's level; a stranger can write, ask and add nothing | pass (`page-runtime-1222.test.mjs`) |
+| `prompt` on a list | ignored | pass |
+
+- **PG12 Notices about watched pages never reached a local chat.** They were kept for the paused cloud chats only. Now they go with
+  the next message, once, and are kept if that message fails.
+- **PG13 "Pause all" never ended for local chats.** The next message you type ends it, as the page says.
+- **PG14 Big pages and files needed more memory than Coder's server has.** They came inside JSON, files as base64. They now go as their
+  own bytes after the call's fields (`coder-servercall.mjs` `frameBody`, `coder-envapi.mjs` `bodyFields`); an app that still sends
+  JSON is taken as before.
+- **PG15 A big upload was given up after 30 seconds** whatever the connection. It now has the time a slow connection (1 Mbit/s) needs.
+
+**Runs:** pages-dry: Linux 314 of 314, Mac 50981874385 (314 of 314), Windows 50978330647 (313 of 313). The memory: `pages-workerd-live.mjs`, 11
+of 11 on Linux (not part of `npm test`: it needs the runtime installed). Real Grok on Windows: 50980066897 (48 of 70: PG1, PG3, PG4,
+PG7 and PG8 pass; Grok put seven deliberately wrong values right itself, and fifteen rows were past the budget), 50981289061
+(assets: every row passes; types mostly past the budget), 50981308012 (PG9: with the deny rule the tool isn't offered, so there is no
+refusal to see), 50982116475 (inviting: every row passes), 50984699604 (a comment sent from a page, 9 of 9). In all **$3.31**.
+
+**Still not covered:** the page types past `quickstart` and the notice itself (PG12) with real Grok (the budget; both pass scripted); a deployed Worker under real load (nothing was deployed; the runtime is the same, its memory was sampled, not
+capped). PG10 and PG11 with real Grok (the budget; both pass scripted). There is no "connection lost" notice to test: a chat asks
+for its notices with each message and keeps no connection open.
 
 **Findings** (PG1 to PG8, PG10 and PG11 fixed on 2026-12-21, each line below; PG9 is left to the fix of every tool's deny rules):
 
