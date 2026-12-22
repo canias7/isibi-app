@@ -1483,8 +1483,8 @@ the first Windows run 50900644708 used an earlier script) made no AI call.
 
 ## 11. Scheduling: cron_create, cron_list, cron_delete, schedule_wakeup, remote_trigger and the Schedule page's tasks (Claude Code: CronCreate, CronList, CronDelete, ScheduleWakeup, RemoteTrigger, Desktop scheduled tasks)
 
-Tool group 6 of the 2026-12-21 test program: every parameter and limit. **This pass only tested.** Whatever
-differs from Claude Code is listed under "Findings" for the owner to decide; nothing in the product was changed.
+Tool group 6 of the 2026-12-21 test program: every parameter and limit. The first pass only tested; the findings SC1-SC8 were
+**fixed the same day** (see "Fixed 2026-12-21" at the end of this section). The table's Result column says which.
 
 **Claude Code's docs** (read in full 2026-12-21: scheduled-tasks, desktop-scheduled-tasks, routines, the tools reference's
 rows for CronCreate, CronDelete, CronList, RemoteTrigger and ScheduleWakeup, the Agent SDK's input and output types for them,
@@ -1548,30 +1548,30 @@ saving in a child process at `TZ=America/New_York`. Two ways:
 | 3 | No prompt | refused | `prompt: give the prompt to run each time` | pass |
 | 4 | The answer's fields | id, humanSchedule, recurring, durable, nextFireAt, maxAgeMs | all six | pass |
 | 5 | `recurring: false` | fires once, deletes itself | `…, once, session-only). … It deletes itself after running.`, no maxAgeMs | pass |
-| 6 | A second one-shot | `otherOneShots` lists the first | not in the answer | **SC3** |
-| 7 | `durable: true` | kept across restarts | kept past `/clear` only; ends when the app closes (its tool text says so) | owner's call O1 |
-| 8 | `*/90 * * * *` (runs hourly at :00), `0 */30 * * *` (runs daily) | named by when they run (fixed) | "every 90 minutes", "every 30 hours at :00" | **SC2** |
-| 9 | The answer's words in a local chat | (no cost caps on session timers) | "at effort low; at most 100 scheduled runs an hour here" | **SC4** |
-| 10 | A 4,500-character prompt | (no limit named) | kept as 4,000 characters, nothing said | **SC6** |
+| 6 | A second one-shot | `otherOneShots` lists the first | now in the answer (up to 10, `{ id, humanSchedule, prompt }`) | fixed (SC3) |
+| 7 | `durable: true` | kept across restarts | was: kept past `/clear` only, ended when the app closed; now every job comes back when the app opens again, and `durable` also outlives a `/clear` | done (O1) |
+| 8 | `*/90 * * * *` (runs hourly at :00), `0 */30 * * *` (runs daily) | named by when they run (fixed) | was "every 90 minutes", "every 30 hours at :00"; now "every hour at :00", "every day at 00:00" | fixed (SC2) |
+| 9 | The answer's words in a local chat | (no cost caps on session timers) | was "at effort low; at most 100 scheduled runs an hour here"; now "It runs only while this chat is idle and the desktop app is open." | fixed (SC4) |
+| 10 | A 4,500-character prompt | (no limit named) | was kept as 4,000 characters, nothing said; now refused: "prompt: 4,500 characters, over the 4,000 a scheduled prompt can have; nothing was scheduled …" | fixed (SC6) |
 | 11 | `cron_list` | every job, its prompt, nextFireAt not before now; the pending wake-up | the same (the wake-up as a line of text) | pass |
 | 12 | `cron_delete` by id; the same id again; an unknown id | deleted; refused | `Cancelled job a1b2c3d4.`; `Error: no scheduled job with id …` | pass |
 | 13 | 50 at most | the 51st refused | refused ("already has 50 scheduled tasks"); after one delete one more fits; the page keeps 50 even when sent 70 | pass |
 | 14 | Recurring end | 30 days, one final run | `maxAgeMs` 2592000000; the page runs it a final time, then drops it | pass |
 | 15 | Firing (the page's code, fake clock) | between turns; busy → once when free; no catch-up | the same; every minute late by the same amount each run | pass |
 | 16 | Jitter, recurring | ≤ half the gap, ≤ 30 min; `*/5` 15 s early | every 10 min: 0-5 min late; every 30: 0-15; hourly and daily: 0-30; `*/5`: 15 s early | pass |
-| 17 | Jitter, one-shot | :00, :15, :30, :45 up to 5 min early | :00 and :30 up to 90 s early; :15 and :45 on time | **SC7** |
+| 17 | Jitter, one-shot | :00, :15, :30, :45 up to 5 min early | was :00 and :30 up to 90 s early; now :00, :15, :30 and :45 up to 5 min early (runner and page) | fixed (SC7) |
 | 18 | Daylight saving ends (01:00-01:59 twice) | runs once | runs once (runner, page and Schedule page) | pass |
-| 19 | Daylight saving starts (`30 2 * * *` on a day 2:30 doesn't exist) | (not documented) | the chat is told 01:30, the page fires at 03:30, the Schedule page skips the day | **SC8** |
+| 19 | Daylight saving starts (`30 2 * * *` on a day 2:30 doesn't exist) | (not documented) | was: the chat told 01:30, the page fired at 03:30, the Schedule page skipped the day; now all three: once at 03:00, the first minute after the jump | fixed (SC8) |
 | 20 | `schedule_wakeup` 10 s, 0 s, 99,999 s, 1,200 s | 60, 60, 3600, 1200 | the same, `wasClamped` right | pass |
-| 21 | `noop` or `reason` left out | scheduled anyway (fixed) | refused (`noop: required unless stop is true`) | **SC5** |
+| 21 | `noop` or `reason` left out | scheduled anyway (fixed) | was refused; now scheduled (no noop is false; no reason, none shown) | fixed (SC5) |
 | 22 | `delaySeconds` left out | (required) | refused | pass |
 | 23 | `stop: true` with one pending; again | cancelledWakeups 1, then 0 | the same, "Pending wakeup cancelled" | pass |
 | 24 | A loop started over 30 days ago | expired | `This loop started more than 30 days ago and has expired` | pass |
 | 25 | Manual: cron_list, cron_delete, list_scheduled_tasks | no card | no card | pass |
 | 26 | Manual: cron_create, schedule_wakeup, create and update_scheduled_task | asked | a card each ("Your Permissions page says to ask before Coder uses CronCreate."); No → nothing scheduled or made | pass |
-| 27 | A typed deny rule `CronCreate` or `ScheduleWakeup` (Manual) | refused | **run with no card at all**, and still offered to Grok (live, Mac and Windows). `cron_create` as a rule: the usual card | **SC1** |
+| 27 | A typed deny rule `CronCreate` or `ScheduleWakeup` (Manual) | refused | was run with no card and still offered to Grok; now taken out of the chat, "Permission to use CronCreate has been denied." (either name, `CronCreate` or `cron_create`) | fixed (SC1) |
 | 28 | The Permissions page set to Never | refused | not offered; `Permission to use CronCreate has been denied` | pass |
-| 29 | Auto: cron_create, schedule_wakeup, create and update_scheduled_task | (auto mode's classifier) | no card and no safety-checker call (live) | owner's call O2 |
+| 29 | Auto: cron_create, schedule_wakeup, create and update_scheduled_task | (auto mode's classifier) | was: no card and no checker; now cron_create and schedule_wakeup go to the safety checker (not a `stop: true`), and create and update_scheduled_task ask on a card | done (O2) |
 | 30 | `CODER_DISABLE_CRON=1` | create and wake-up go; list and delete stay while held | the same; the turn's result says `cronOff` | pass |
 | 31 | `remote_trigger` in a local chat | (cloud only) | `No such tool available` | pass |
 | 32 | Schedule page from a chat: `*/5 * * * *` | allowed (not held to hourly) | created, its `SKILL.md` written | pass |
@@ -1585,34 +1585,34 @@ saving in a child process at `TZ=America/New_York`. Two ways:
 | 40 | A run still going; a 4th at once | skipped, saying why | "The previous run was still in progress"; "Other scheduled tasks were already running" (3 at once) | pass |
 | 41 | Delete; editing `SKILL.md` | folder stays; next run uses it | the same | pass |
 | 42 | How many tasks | (no limit named) | 250 made, no cap | pass |
-| 43 | Closing the app with timers set | the session ends; `--resume` restores unexpired ones | gone for good (kept only in the open page) | owner's call O1 |
+| 43 | Closing the app with timers set | the session ends; `--resume` restores unexpired ones | was: gone for good; now restored: one-shots whose time passed and recurring jobs past 30 days dropped, the next run the first after reopening, nothing caught up; a self-paced `/loop` is not restored | done (O1) |
 
-**Findings (not changed; for the owner):**
+**Findings (all fixed 2026-12-21, below):**
 
-- **SC1 A typed deny rule doesn't stop CronCreate or ScheduleWakeup, and in Manual it even removes their card.** With
+- **SC1, fixed 2026-12-21:** **A typed deny rule doesn't stop CronCreate or ScheduleWakeup, and in Manual it even removes their card.** With
   `CronCreate` and `ScheduleWakeup` in the deny rules, both ran with no card (Linux, Mac and Windows; live on Mac and Windows:
   Grok found them, loaded them and they ran). Coder's own name (`cron_create`) as a rule: the usual card. The Permissions
   page's Never works. Repro: `sched-deny`. Likely cause: a rule written with the row's own name is taken as the Permissions
   page's rule for that row (so its Ask goes), while the scheduling tools' calls never check deny rules themselves.
-- **SC2 A cron step over 59 minutes or 23 hours is named by its step, not by when it runs**: `*/90 * * * *` is "every 90
+- **SC2, fixed 2026-12-21:** **A cron step over 59 minutes or 23 hours is named by its step, not by when it runs**: `*/90 * * * *` is "every 90
   minutes" but runs hourly at :00; `0 */30 * * *` is "every 30 hours" but runs daily. Claude Code fixed this. Repro:
   `cron-params`, SL2.
-- **SC3 No `otherOneShots` in cron_create's answer** for a new one-shot (Claude Code's SDK: "up to 10 other session-only
+- **SC3, fixed 2026-12-21:** **No `otherOneShots` in cron_create's answer** for a new one-shot (Claude Code's SDK: "up to 10 other session-only
   one-shot jobs that haven't fired"). Repro: `cron-params`.
-- **SC4 A local chat's cron_create and schedule_wakeup answers state the paused cloud version's caps** ("at effort low; at
+- **SC4, fixed 2026-12-21:** **A local chat's cron_create and schedule_wakeup answers state the paused cloud version's caps** ("at effort low; at
   most 100 scheduled runs an hour here"). In a local chat each run goes as the chat's own message at its own effort, and no
   hourly count is kept (only the 50). Repro: `cron-params`.
-- **SC5 schedule_wakeup refuses a call that leaves out `noop` or `reason`**, so the loop stops; Claude Code fixed wake-ups
+- **SC5, fixed 2026-12-21:** **schedule_wakeup refuses a call that leaves out `noop` or `reason`**, so the loop stops; Claude Code fixed wake-ups
   "not being scheduled when Claude left a field out of its request". Repro: `wakeup`.
-- **SC6 A scheduled prompt over 4,000 characters is cut to 4,000 without a word** (cron_create and schedule_wakeup; Claude
+- **SC6, fixed 2026-12-21:** **A scheduled prompt over 4,000 characters is cut to 4,000 without a word** (cron_create and schedule_wakeup; Claude
   Code names no limit). Repro: `cron-params`.
-- **SC7 One-shot timing differs from Claude Code's docs**: one-shots on :00, :15, :30 or :45 can run up to 5 minutes early
+- **SC7, fixed 2026-12-21:** **One-shot timing differs from Claude Code's docs**: one-shots on :00, :15, :30 or :45 can run up to 5 minutes early
   there; Coder runs :00 and :30 up to 90 seconds early and :15 and :45 on time. Repro: SL2.
-- **SC8 A daily time that doesn't exist on the day daylight saving starts** (`30 2 * * *` on 2026-03-08 in New York): the chat
+- **SC8, fixed 2026-12-21:** **A daily time that doesn't exist on the day daylight saving starts** (`30 2 * * *` on 2026-03-08 in New York): the chat
   is told 01:30 (an hour early), the page fires it at 03:30, and a Schedule page task skips that day. Claude Code's docs don't
   say; standard cron runs it just after the jump. Repro: SL4.
 
-**The owner's call:**
+**The owner's calls (both decided 2026-12-21: match Claude Code; done, below):**
 - **O1 Closing the app ends a chat's timers for good.** Claude Code restores unexpired ones on `--resume`, and `durable: true`
   keeps a job across restarts; Coder's `durable` only outlives `/clear`, and its tool text says so. Keep, or bring them back
   when the app opens again?
@@ -1628,6 +1628,57 @@ clock moved and the wake check called, as the app does on the system's resume).
 **Grok used:** 138 model calls (none by the safety checker), 4.19 million input tokens (3.78 million cached) and 26,250
 output: **$2.86** by xAI's own counts (Windows $1.55, Mac $1.31). The scripted runs (Linux, Mac 50901358205, Windows
 50901362436) made no AI call.
+
+**Fixed 2026-12-21** (all eight; Claude Code's docs and changelog read again for each; Linux `npm test`, and GitHub's real Mac
+and Windows with the free suites, all checks passing: **sched-dry** 97 of 97 (Mac 50927363510, Windows 50927373906),
+**chats-dry** 108 of 108 (Mac 50927367073, Windows 50927377655), **pages-dry** 209 of 209 (Mac 50927370192, Windows 50927381195)):
+- **SC1, the cause:** a typed rule naming a tool that Coder's rule reader had no rule for (`CronCreate`, `ScheduleWakeup`,
+  `ArtifactData`, `read_chat`, `cron_create` …) was dropped when the turn's rules were read, but it still set the Permissions
+  page's row aside (a written rule decides for its tool), so the row's Ask went and nothing refused the call. **The fix,
+  for every tool:** a rule written bare or `Name(*)` with any of Coder's tools' names, Claude Code's or Coder's own (every
+  name in Coder's Claude Code name map and on the Permissions page), is now a rule on the whole tool, for deny, ask and
+  allow (`coder-perms.mjs` plainToolRule, toolRuleName); a deny takes the tool out of the chat. Either name sets the row
+  aside. Tools this changed besides the scheduling ones: every tool Coder's rule reader didn't know by name, among them
+  read_chat, stop_chat, rename_peer_chat and open_in_split_view (OC5, section 13), page_data and page_comments
+  (`ArtifactData`, `ArtifactComments`: PG9, section 14), RemoteTrigger, CronList, CronDelete, list, create and
+  update_scheduled_task, SendUserFile, PushNotification, EnterWorktree, ExitWorktree, Workflow, SubagentHandback, the skill
+  and plugin tools (ListSkills, SearchSkills, SuggestSkills, ListPlugins, SearchPlugins, SuggestPluginInstall,
+  propose_skills), ShowOnboardingRolePicker, ShareOnboardingGuide, ReportFindings, SendFeedback, rename_chat,
+  undo_last_job, suggest_connectors, the connector-file tools and the browser's tools by Coder's names, and Coder's own
+  lower-case names of the tools that already had rules (`bash`, `web_fetch` …). Test `deny-every-tool-1221.test.mjs`
+  loops over every one.
+- **SC2:** `cronWords` (runner) and the page's line name a step past the field's end by the one time it matches, and an
+  uneven step (`*/45`, `0 */5`) by its expression.
+- **SC3:** `otherOneShots` for a new one-shot: up to 10 other one-shots not yet run that end with the session.
+- **SC4:** a local chat's answers say "while this chat is idle and the desktop app is open"; the paused cloud chats' keep
+  their caps.
+- **SC5:** a left-out `noop` is false and a left-out `reason` is none; `delaySeconds` and `prompt` are still required.
+- **SC6:** Claude Code names no limit and cuts nothing; Coder keeps its 4,000 (every turn carries the chat's scheduled
+  prompts) but refuses a longer one in words, for cron_create and schedule_wakeup.
+- **SC7:** one-shots on :00, :15, :30 and :45 up to 5 minutes early, never before the moment they are made.
+- **SC8:** Claude Code's docs say nothing; standard cron runs a skipped time just after the change. The runner
+  (`cronInstant`), the page (`lcAt`) and the Schedule page (`localAt`) now all run it once at the first minute after the
+  jump (03:00 in New York), and every time inside the gap gives that one run.
+- **O1, done: a chat's timers come back when the app opens again.** Claude Code's scheduled-tasks docs: on `--resume` it
+  "restores tasks scheduled with `CronCreate`, except expired recurring tasks and one-shot tasks whose time has passed"; "A
+  restored recurring task doesn't fire for the runs it missed while the session wasn't running. Its next run is the first
+  one due after you resume, and jitter applies to that run"; a self-paced loop: "rerun your earlier `/loop` command"; and
+  `durable: true` "requests persistence ... so the job survives restarts". In Coder the open desktop app is every local
+  chat's session, so reopening it is the resume: the page saves each chat's cron_create jobs to the desktop app's own file
+  (`desktop/session-crons.js`, `session-crons.json` in the app's data folder) whenever they change, and loads them when it
+  starts (`public/coder.js` lcRestore), dropping and moving runs as above; a schedule_wakeup wake-up is not kept. `/clear`
+  still ends the session-only jobs and keeps the durable ones. Needs the new desktop app (an older one keeps nothing, as
+  before). Tests: SL2's restart (the real file, three pages in a row), `desktop/test/session-crons-1221.test.mjs`.
+- **O2, done: Auto.** Claude Code's permission-modes docs, "How auto mode evaluates actions": allow, ask and deny rules
+  first; "Read-only actions and file edits in your working directory are auto-approved"; "Everything else goes to the
+  classifier". Its changelog: "an `autoMode.allow` list without `"$defaults"` no longer removes the built-in rule on
+  scheduled-task prompts" and "Fixed auto mode sometimes refusing Claude's call to stop a /loop"; its tools reference
+  (RemoteTrigger): "Creating, changing, or running a task needs permission". So: cron_create and schedule_wakeup go to
+  Coder's safety checker in Auto (the prompt it would run later is what it judges; a block refuses it and counts with the
+  others; never a `stop: true`, never past a typed allow rule; cron_list and cron_delete as before), and create and
+  update_scheduled_task ask on a card in Auto as in Manual (their Auto list now offers Ask and starts there; Always allow
+  stays the owner's to pick). Tests: `sched-auto-1221.test.mjs`, the sched-dry suite's `sched-auto`.
+
 
 ## 12. The task list: task_create, task_get, task_list, task_update and todo_write (Claude Code: TaskCreate, TaskGet, TaskList, TaskUpdate and TodoWrite)
 
@@ -1863,7 +1914,7 @@ call. Two ways:
 | 29 | Manual: each tool's card | a card (archive, split view) | "Read chat Peer docs’s recent messages", "Rename chat Peer docs to “Nope name”", "Stop Peer docs?", "Open Peer docs in split view?"; Yes runs it, No doesn't | pass |
 | 30 | Auto | no card | no card for any of the four; **no safety-checker call** for any (0 calls) | pass; owner's call O1 |
 | 31 | Permissions page set to Never (Manual and Auto lists) | | each refused: "… is set to Never on your Permissions page" | pass |
-| 32 | A written deny rule naming the tool (`read_chat`, `stop_chat`, `rename_peer_chat`, `open_in_split_view`) | refused (deny rules name Desktop's tools) | **all four ran, and in Manual with no card**; a deny rule on another tool (WebFetch) leaves their cards | **OC5** |
+| 32 | A written deny rule naming the tool (`read_chat`, `stop_chat`, `rename_peer_chat`, `open_in_split_view`) | refused (deny rules name Desktop's tools) | was: all four ran, and in Manual with no card; now each refused and taken out of the chat (fixed with SC1, section 11); a deny rule on another tool (WebFetch) leaves their cards | fixed (OC5) |
 | 33 | Plan mode | | read runs; rename and stop ask a card and run on Yes; split view of a chat started from this one asks | pass (O2 for rename/stop) |
 | 34 | From a helper | (the main session's tools) | not offered: "no such tool: read_chat" (all four) | pass |
 | 35 | open_in_split_view by title, case and dashes, a chat not running, by id, as an @-mention | opens | `ok: chat “Peer docs” is open in split view…`; the page opened that chat | pass |
@@ -1902,7 +1953,7 @@ Windows machine (run 50917688818): 104 of 108 checks on each, the 4 left being O
   that two running chats get: the running chats are searched first and the page's list only when none matches. Repro: `rename`.
   **Fixed 2026-12-21:** a name is looked for among all the chats, running or not, so two that share it are refused with their
   refs; only a ref is settled among the running chats alone. (A page that doesn't answer is asked once a turn, not at every call.)
-- **OC5 A written deny rule naming read_chat, stop_chat, rename_peer_chat or open_in_split_view doesn't stop them; in Manual it
+- **OC5, fixed 2026-12-21 with SC1 (section 11; chats-dry 108 of 108: Mac 50927367073, Windows 50927377655):** **A written deny rule naming read_chat, stop_chat, rename_peer_chat or open_in_split_view doesn't stop them; in Manual it
   even takes their card away** (each ran with no card). A deny rule on another tool leaves the cards; the Permissions page's
   Never works. The same family as SC1 (section 11: a typed deny rule doesn't stop CronCreate, and removes its card). Repro:
   `perms-deny`, `perms-deny-other`, `perms-never`.
@@ -2041,7 +2092,7 @@ session had no sign-in to test.gofarther.dev, and the handler is the same code).
 | 7 | `watch` with no url; `unwatch`; `watch` | | lists 2 pages; done; done | pass |
 | 8 | The 61st automatic reply in an hour | refused (60) | "Coder has handled 60 comments on this page in the last hour" | pass |
 | 9 | A reply on a **public** page | asks before each reply | **no card; refused: "the page … is public, so the owner is asked before each reply"** (live on Windows too) | fixed 2026-12-21 (**PG11**) |
-| 10 | A deny rule `ArtifactComments` | refused | **ran** ("No comments on the page") | **PG9** |
+| 10 | A deny rule `ArtifactComments` | refused | was: ran ("No comments on the page"); now refused, "Permission to use ArtifactComments has been denied." | fixed (PG9) |
 
 ### 14c. page_data
 
@@ -2061,7 +2112,7 @@ session had no sign-in to test.gofarther.dev, and the handler is the same code).
 | 12 | `delete` without, with `if_version`; unknown action; a page with no db | | refused; done; refused; "has no database. Republishing helps" | pass |
 | 13 | Manual (Page data set to Ask): a write | one card | **two cards** ("Use ArtifactData", then the write's own) | fixed 2026-12-21 (**PG7**) |
 | 14 | Manual: a read of the owner's own page data | no ask | **a card** | fixed 2026-12-21 (**PG8**) |
-| 15 | A deny rule `ArtifactData`; the Permissions page set to Deny | refused | **the rule ignored: read and write ran** (live on Windows too); the page's Deny works | **PG9** |
+| 15 | A deny rule `ArtifactData`; the Permissions page set to Deny | refused | was: the rule ignored, read and write ran; now both refused, nothing written (fixed with SC1, section 11); the page's Deny works | fixed (PG9) |
 
 **What the Pages sidebar shows** (the Worker's own Pages list, `artifactPages`, after publishes from a chat): each page
 with title, version, when updated, its own `/page/…` link, pinned marked and no public link while private. The icon and
@@ -2103,7 +2154,7 @@ runtime (db, state, sample, downloads from a viewer's browser).
   only, and fixed asking before reading your own artifact or its data. Cause: the Permissions page's default for Pages and
   Page data is Ask, and it covers every action of the tool (see the owner's call below).
   **Fixed 2026-12-21: listing, reading, opening and pinning the owner's own pages, reading comments and reading page data ask nothing. With Pages on Ask, Manual asks before every publish (the row's line is "Publish a page"); Plan asks before the first publish of each page only, as Claude Code does.**
-- **PG9 Deny rules `ArtifactData` and `ArtifactComments` are ignored**: page_data read and wrote, page_comments listed
+- **PG9, fixed 2026-12-21 with SC1 (section 11; pages-dry 209 of 209: Mac 50927370192, Windows 50927381195):** **Deny rules `ArtifactData` and `ArtifactComments` are ignored**: page_data read and wrote, page_comments listed
   (scripted on all three machines, live on Windows). A deny rule `Artifact` works, and so does the Permissions page's
   Deny for all three. These two are the names the Permissions page itself maps to Page data and Page comments.
 - **PG10 Auto: only the first change to a public page goes to the safety checker**; later changes in the same chat go

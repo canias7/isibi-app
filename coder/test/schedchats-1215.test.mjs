@@ -113,7 +113,7 @@ test("SCH4 a timer's time: one-time shows once and when it fires; recurring its 
   const P = pageCron(now);
   P.lcApply("shop-a1", { cronAdds: [{ id: "a1b2c3d4", cron: "30 14 15 12 *", prompt: "Tell me if the deploy finished", recurring: false }] }, "");
   const c = P.LCRON.get("shop-a1").crons[0];
-  assert.ok(c.fire <= c.next && c.fire > c.next - 91000, "a one-time timer on :30 fires up to 90 seconds early");
+  assert.ok(c.fire <= c.next && c.fire > c.next - 5 * 60000 - 1000, "a one-time timer on :30 fires up to 5 minutes early (SC7, 2026-12-21)");
   const [row] = P.chatTimerGroups([], [], now)[0].rows;
   assert.equal(row.when, "Once · Dec 15, " + P.lcClock(c.fire), "the moment it really fires, said once");
   assert.doesNotMatch(row.when, /next|at 14:30/);

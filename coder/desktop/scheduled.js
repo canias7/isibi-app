@@ -97,19 +97,37 @@ function parseCron(expr) {
   return c.min && c.hour && c.dom && c.mon && c.dow ? c : null;
 }
 const dayOk = (c, d) => c.mon.has(d.getMonth() + 1) && (c.domAll || c.dowAll ? c.dom.has(d.getDate()) && c.dow.has(d.getDay()) : c.dom.has(d.getDate()) || c.dow.has(d.getDay()));
+/**
+ * A cron time's instant in local time. One the clock skips when daylight saving starts (2:30 on the spring-forward day in New
+ * York) runs once at the first minute after the jump, as standard cron does and as a chat's own timers do
+ * (container/coder-schedule.mjs cronInstant, public/coder.js lcAt): finding SC8, 2026-12-21. Before, that day was skipped.
+ */
+function localAt(y, mo, d, h, mi) {
+  const t = new Date(y, mo, d, h, mi).getTime(), x = new Date(t);
+  if (x.getHours() === h && x.getMinutes() === mi && x.getDate() === d) return t;
+  const want = Date.UTC(y, mo, d, h, mi), wall = (ms) => { const q = new Date(ms); return Date.UTC(q.getFullYear(), q.getMonth(), q.getDate(), q.getHours(), q.getMinutes()); };
+  let lo = Math.floor(t / MIN) * MIN - 4 * HOUR, hi = lo + 8 * HOUR;
+  if (wall(lo) > want || wall(hi) <= want) return t;
+  while (hi - lo > MIN) { const mid = lo + Math.floor((hi - lo) / 2 / MIN) * MIN; if (wall(mid) > want) hi = mid; else lo = mid; }
+  return hi;
+}
 /** The first time after `after` (ms) the cron matches, in local time; null within `limit`. */
 function nextCron(expr, after, limit = 400 * DAY) {
   const c = typeof expr === "string" ? parseCron(expr) : expr;
   if (!c) return null;
-  const d = new Date(Math.floor(after / MIN) * MIN + MIN);
-  const end = after + limit;
-  while (d.getTime() <= end) {
-    if (!dayOk(c, d)) { d.setDate(d.getDate() + 1); d.setHours(0, 0, 0, 0); continue; }
-    if (!c.hour.has(d.getHours())) { d.setHours(d.getHours() + 1, 0, 0, 0); continue; }
-    if (!c.min.has(d.getMinutes())) { d.setMinutes(d.getMinutes() + 1, 0, 0); continue; }
-    return d.getTime();
+  const end = after + limit, s = new Date(after);
+  const hours = [...c.hour].sort((a, b) => a - b), mins = [...c.min].sort((a, b) => a - b);
+  // (Day by day in wall-clock time, each matching hour and minute in order: the first instant after `after`.)
+  for (let i = 0; ; i++) {
+    const day = new Date(s.getFullYear(), s.getMonth(), s.getDate() + i);
+    if (day.getTime() > end) return null;
+    if (!dayOk(c, day)) continue;
+    const y = day.getFullYear(), mo = day.getMonth(), d = day.getDate();
+    for (const h of hours) {
+      if (i === 0 && h < s.getHours() - 2) continue;
+      for (const mi of mins) { const t = localAt(y, mo, d, h, mi); if (t > after) return t <= end ? t : null; }
+    }
   }
-  return null;
 }
 /** Every time the cron matched in (from, to], oldest first (at most `max`). */
 function cronTimes(expr, from, to, max = 20000) {

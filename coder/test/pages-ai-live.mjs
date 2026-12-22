@@ -467,21 +467,31 @@ const SCEN = [
     },
   },
   {
-    id: "data-deny", what: "a deny rule on ArtifactData (Claude Code's name, the Permissions page's rule for Page data): page_data refused",
-    mode: "auto", deny: ["ArtifactData"],
+    id: "data-deny", what: "a deny rule on ArtifactData (Claude Code's name, the Permissions page's rule for Page data): page_data refused (taken out of the chat, as a deny rule does; PG9 fixed 2026-12-21)",
+    mode: "auto", deny: ["ArtifactData"], noSteps: true,
     setup: async (c, w) => ({ id: (await w.publishAs({ html: html("Data denied"), title: "Data denied", icon: "chart", capabilities: { db: {} } }, { chat: w.chat })).id }),
     calls: (c, st) => [
-      ["page_data", { action: "get", url: st.id, collection: "c", doc_id: "d" }, "deny ArtifactData: a read refused", refused(/denied/)],
-      ["page_data", { action: "set", url: st.id, collection: "c", doc_id: "d", data: { a: 1 } }, "deny ArtifactData: a write refused, nothing written", refused(/denied/)],
+      ["page_data", { action: "get", url: st.id, collection: "c", doc_id: "d" }, "deny ArtifactData: a read refused", null],
+      ["page_data", { action: "set", url: st.id, collection: "c", doc_id: "d", data: { a: 1 } }, "deny ArtifactData: a write refused, nothing written", null],
     ],
+    after: async (o, st) => {
+      const notes = o.ev.filter((e) => e.type === "note" && /Permission to use ArtifactData has been denied/.test(String(e.text || ""))).length;
+      const ran2 = steps(o).filter((x) => x.res && x.res.code === 0).length;
+      const db = await artifactNow(o.w.env, o.w.bucket, UID, null, { op: "db", id: st.id, dbOp: "get", collection: "c", doc: "d" }, { chat: o.w.chat });
+      return [["page_data: deny ArtifactData: both calls refused (\"Permission to use ArtifactData has been denied.\")", notes >= 2 && ran2 === 0, notes + " refusals, " + ran2 + " ran"], ["page_data: deny ArtifactData: nothing written", /null/.test(String(db.text)), String(db.text || db.error).slice(0, 80)]];
+    },
   },
   {
-    id: "comments-deny", what: "a deny rule on ArtifactComments: page_comments refused",
-    mode: "auto", deny: ["ArtifactComments"],
+    id: "comments-deny", what: "a deny rule on ArtifactComments: page_comments refused (PG9 fixed 2026-12-21)",
+    mode: "auto", deny: ["ArtifactComments"], noSteps: true,
     setup: async (c, w) => ({ id: (await w.publishAs({ html: html("Comments denied"), title: "Comments denied", icon: "doc" }, { chat: w.chat })).id }),
     calls: (c, st) => [
-      ["page_comments", { action: "list", url: st.id }, "deny ArtifactComments: refused", refused(/denied/)],
+      ["page_comments", { action: "list", url: st.id }, "deny ArtifactComments: refused", null],
     ],
+    after: async (o) => {
+      const notes = o.ev.filter((e) => e.type === "note" && /Permission to use ArtifactComments has been denied/.test(String(e.text || ""))).length;
+      return [["page_comments: deny ArtifactComments: refused (\"Permission to use ArtifactComments has been denied.\")", notes >= 1 && steps(o).filter((x) => x.res && x.res.code === 0).length === 0, notes + " refusals"]];
+    },
   },
   {
     id: "tools-deny", what: "the Permissions page set to Deny for Pages, Page comments and Page data (Manual and Auto lists)",
