@@ -226,7 +226,7 @@ test("SF10 a plan never opens what its sites could not: a blocked or denied one 
   assert.equal(x.cards.length, 1); assert.equal(x.cards[0].financial, true); assert.match(x.cards[0].why, /chase\.com looks like a financial site/);
   x = await plan(["www.chase.com", "CHASE.com"], { auto: true }); assert.equal(x.cards.length, 1); assert.match(x.out, /owner said no/);
   x = await plan(["ask.test"], { auto: true, siteRule: () => ({ verdict: "ask", rule: "Browser(domain:ask.test)" }) }); assert.equal(x.cards.length, 1);
-  x = await plan(["new.test"], { auto: true, browserDefault: true }); assert.equal(x.cards.length, 1);
+  x = await plan(["new.test"], { auto: true, browserDefault: true }); assert.equal(x.cards.length, 0, "\"Use the browser by default\" adds no card in Auto");
   x = await plan(["ok.test"], { auto: true }); assert.equal(x.cards.length, 0); assert.match(x.out, /approved \(Auto mode\)/);
 });
 

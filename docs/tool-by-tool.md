@@ -2501,7 +2501,7 @@ Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and P
   the list of variables a chat reads.
   **Fixed:** both work, from the computer's environment and any settings file's `env`, also under Claude Code's names.
 - **PS8.** A chat opened in a subfolder doesn't get the skills at the repository's top, nor those of a folder added to the chat.
-  **Fixed:** both load. The nearest folder wins a shared name; an added folder's skill of a taken name is `folder:skill`, as Claude Code's. (Folders a settings file lists under `permissions.additionalDirectories` give file access only.)
+  **Fixed:** both load. The nearest folder wins a shared name; an added folder's skill of a taken name is `folder:skill`, as Claude Code's. (Folders listed in `.coder/settings.local.json` load them too since the gap pass below, PS29; ones in the shared `settings.json` give file access only.)
 - **PS9.** A plugin's skill file is read by a simpler reader: a description over several lines shows as `>-`, a missing one stays
   empty, a name that already has the plugin's prefix is dropped, and a skill folder with a space in its name doesn't load.
   **Fixed:** read by the same reader as every skill, for this computer's plugins and the account's.

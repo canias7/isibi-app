@@ -3,6 +3,7 @@
 // function of (answer, call, o) giving [pass, detail]. `more` adds checks read from the events, the notes and the disk. Every
 // expectation is Claude Code's behaviour (its docs, or its own tools tried on 2026-12-22): one that fails is a finding, PS….
 // `live: true`: the scenario also runs with real Grok (suite plugins-ai).
+import { execFileSync } from "node:child_process";
 export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join }) {
   const S = (s) => {
     const own = [];
@@ -388,6 +389,35 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       ["skill", { skill: "added" }, "a skill of a folder added to the chat", loadedText(/ADDED-TEXT/)],
     ] }],
   }));
+  // (The folders the project's own settings file lists: Claude Code's "Load skills from a directory listed in settings.local.json".)
+  const LISTED = (extra) => ({
+    setup: (c) => {
+      const git = (...a) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.com", ...a], { cwd: c.proj, stdio: "pipe" });
+      for (const n of ["listed", "stranger", "shared"]) c.skill("from-" + n, D("From " + n), n.toUpperCase() + "-TEXT", join(c.top, n));
+      c.skill("same", D("The project's"), "SAME-PROJ"); c.skill("same", D("The listed folder's"), "SAME-LISTED", join(c.top, "listed"));
+      put(join(c.top, "listed", ".coder", "commands", "listed-cmd.md"), "LISTED-CMD");
+      if (extra !== "nogit") { git("init", "-q", "."); put(c.p("a.txt"), "a"); git("add", "a.txt"); git("commit", "-qm", "one"); }
+      c.settings({ permissions: { additionalDirectories: ["../shared"] } });
+      put(c.p(".coder", "settings.local.json"), JSON.stringify({ permissions: { additionalDirectories: ["../listed", join(c.top, "stranger")] } }));
+      if (extra === "past") { git("add", "-f", ".coder/settings.local.json"); git("commit", "-qm", "two"); git("rm", "-q", "--cached", ".coder/settings.local.json"); git("commit", "-qm", "three"); }
+    },
+    trusted: (c) => [join(c.top, "listed"), join(c.top, "shared")],
+  });
+  list.push(S({ id: "skill-listed", live: true, what: "a folder the project's own settings.local.json lists: its skills load once it and the project are trusted; the shared file's give file access only", ...LISTED(""),
+    turns: [
+      { calls: [["skill", { skill: "from-listed", args: "x" }, "the project itself not trusted: not loaded", /Unknown skill/]] },
+      { trust: true, calls: [
+        ["skill", { skill: "from-listed" }, "listed in settings.local.json and trusted: loads", loadedText(/LISTED-TEXT/)],
+        ["skill", { skill: "listed:same" }, "one of a taken name, under its folder's name", loadedText(/SAME-LISTED/)],
+        ["skill", { skill: "listed-cmd" }, "its command files too", loadedText(/LISTED-CMD/)],
+        ["skill", { skill: "from-stranger" }, "listed, but that folder was never trusted: not loaded", /Unknown skill/],
+        ["skill", { skill: "from-shared" }, "listed in the shared settings.json: not loaded", /Unknown skill/],
+        ["read", { file_path: "../shared/.coder/skills/from-shared/SKILL.md" }, "which still gives access to its files", /SHARED-TEXT/],
+      ] },
+    ],
+    more: (o) => [["the Skills page lists it too, and says why the other folder's skills are not there", async () => { const b = (await o.r.call("GET", "/state?skills=1")).body; return [b.skills.some((x) => x.name === "from-listed") && !b.skills.some((x) => x.name === "from-stranger") && (b.issues || []).some((x) => /stranger .*not trusted that folder yet/.test(x)), JSON.stringify(b.issues || [])]; }]] }));
+  for (const [id, why] of [["nogit", "the project is no git repository"], ["past", "git once tracked the local file"]]) list.push(S({ id: "skill-listed-" + id, what: "a folder listed in settings.local.json, but " + why + ": file access only", ...LISTED(id), turns: [{ trust: true, calls: [["skill", { skill: "from-listed" }, "not loaded", /Unknown skill/]] }],
+    more: (o) => [["the Skills page says why", async () => { const b = (await o.r.call("GET", "/state?skills=1")).body; return [(b.issues || []).some((x) => /The skills in .*listed.*settings\.local\.json\) are not loaded: .*git/.test(x)), JSON.stringify(b.issues || [])]; }]] }));
   list.push(S({
     id: "skill-live-change", what: "a skill written while the chat is open",
     setup: (c) => { c.skill("old-one", D("Old"), "OLD-TEXT"); },

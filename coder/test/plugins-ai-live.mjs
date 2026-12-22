@@ -22,6 +22,7 @@ import * as RUN from "../container/coder-local.mjs";
 import { makeLocalPlugins } from "../container/local-plugin-install.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
+import { passOn } from "./live-answer.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
 import * as L from "../src/coder-local.mjs";
 import * as ROUTES from "../src/coder-routes.mjs";
@@ -68,19 +69,19 @@ async function toXai(url, opts) {
   const bodyText = String(opts.body);
   const made = modelCallBody(new TextEncoder().encode(bodyText), { models, cacheKey });
   if (made.error) return new Response(JSON.stringify({ error: { message: made.error } }), { status: made.status, headers: { "content-type": "application/json" } });
-  const r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } });
-  const text = await r.text();
-  usage.calls++;
-  if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
-  const u = usageOf(text);
-  if (u) {
-    usage.input += Number(u.input_tokens) || 0; usage.output += Number(u.output_tokens) || 0;
-    usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
-    const t = Number(u.cost_in_usd_ticks) || 0;
-    usage.ticks += t; usage.dearest = Math.max(usage.dearest, t / 1e10);
-  }
-  if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
-  return new Response(text, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+  return passOn(fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }), (text, how) => {
+    usage.calls++;
+    if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
+    const u = usageOf(text);
+    if (u) {
+      usage.input += Number(u.input_tokens) || 0; usage.output += Number(u.output_tokens) || 0;
+      usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
+      const t = Number(u.cost_in_usd_ticks) || 0;
+      usage.ticks += t; usage.dearest = Math.max(usage.dearest, t / 1e10);
+    }
+    if (!how.ok) log("  MODEL " + how.status + ": " + text.slice(0, 300));
+    if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder (its cost is not in the total)" : ""));
+  });
 }
 const realSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, fetchFn: toXai });
 
@@ -210,6 +211,7 @@ async function run(s, c, w) {
     if (OVER) break;
     REC.turn = k;
     if (t.before) await t.before(c, w, o);
+    if (s.trusted) r.trustedDirs(s.trusted(c)); // (What the desktop app says before each message: the folders trusted on this computer.)
     const calls = t.calls || [];
     mainQ = calls.slice(); subQ = (t.sub || []).slice();
     const rules = { allow: t.allow || [], deny: t.deny || [], ask: t.ask || [], toolsPage: { ...startingChoices(), ...(t.page || {}) }, ...(t.trust ? { trust: true } : {}) };
