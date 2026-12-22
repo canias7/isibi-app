@@ -255,10 +255,12 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   }
   // (THE ACCOUNT PLUGINS' HOOKS, AGENTS AND FILES, 2026-12-09: as a cloud turn got them (ownerPluginParts), so a local chat
   // loads the account's plugins whole, as Claude Code loads synced plugins. No model call.)
-  if (body && body.plugins === true) return json({ ok: true, ...(await ownerPluginParts(bucket, uid, env).catch(() => ({ hooks: [], agents: [], files: [] }))) });
+  if (body && body.plugins === true) { try { return json({ ok: true, ...(await ownerPluginParts(bucket, uid, env)) }); } catch { return err(STORE_TROUBLE, 503); } }
+  // (When storage fails, both answer 503, so the chat keeps the ones it last had: an empty answer took every plugin and skill
+  // out of the chat. 2026-12-22.)
   // (THE ACCOUNT'S SKILLS, 2026-12-06: saved "Yours" skills and the account plugins' skills, as the cloud route sent them with
   // each turn (ownerSkills). No model call. Live check: a skill added from Discover was "Unknown command" in a local chat.)
-  if (body && body.skills === true) return json({ ok: true, skills: await ownerSkills(bucket, uid).catch(() => []) });
+  if (body && body.skills === true) { try { return json({ ok: true, skills: await ownerSkills(bucket, uid) }); } catch { return err(STORE_TROUBLE, 503); } }
   return mcpCallFor(env, bucket, uid, chat, LOCAL_MCP_TURN, meta, body, { fetchFn, now });
 }
 

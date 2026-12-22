@@ -122,16 +122,27 @@ function dropEscapingLinks(root) {
 
 /**
  * Unpacks each plugin not on the disk yet (files: [{ id, key, base, root, data }]), makes its data folder (owned by the user
- * Coder's commands run as), and deletes the data folders of plugins no longer installed. → [{ id, error }] for those that failed.
+ * Coder's commands run as), and deletes the data folders of plugins no longer installed, and the files of versions no longer
+ * used for OLD_VERSION_MS (Claude Code: "once the marker is at least 14 days old"). → [{ id, error }] for those that failed.
+ * `clean: false`: nothing is deleted (the list may not be the whole one).
  */
-export async function ensurePluginFiles(files, fetchZip, { uid = null, gid = null, home = PLUGIN_HOME, map = (p) => p, keep: kept = [] } = {}) {
+export const OLD_VERSION_MS = 14 * 24 * 60 * 60 * 1000;
+export async function ensurePluginFiles(files, fetchZip, { uid = null, gid = null, home = PLUGIN_HOME, map = (p) => p, keep: kept = [], clean = true, now = Date.now() } = {}) {
   const failed = [];
   if (!Array.isArray(files)) return failed;
   const list = files.filter((f) => f && ID_RE.test(String(f.id || "")) && okPath(f.root) && okPath(f.data) && typeof f.key === "string").slice(0, 30);
+  const makeData = (d) => {
+    if (existsSync(d)) return;
+    mkdirSync(d, { recursive: true, mode: 0o755 });
+    if (Number.isInteger(uid)) { try { chownSync(d, uid, Number.isInteger(gid) ? gid : uid); } catch { /* not root */ } }
+  };
   for (const f0 of list) {
     const f = { ...f0, root: map(f0.root), data: map(f0.data) };
+    // (`stamp`: when it was installed or updated. The same version put in again, removed and installed after its author changed it,
+    // is unpacked again: the old files stayed. 2026-12-22.)
+    const there = () => { try { const was = readFileSync(join(f.root, DONE), "utf8"); return !f.stamp || was === "at " + f.stamp; } catch { return false; } };
     try {
-      if (!existsSync(join(f.root, DONE))) {
+      if (!there()) {
         const bytes = await fetchZip(f.key);
         const tmp = join(home, ".tmp-" + process.pid + "-" + Date.now());
         mkdirSync(tmp, { recursive: true, mode: 0o700 });
@@ -140,24 +151,35 @@ export async function ensurePluginFiles(files, fetchZip, { uid = null, gid = nul
           unzipInto(bytes, base, join(tmp, "x"));
           const from = join(tmp, "x");
           dropEscapingLinks(from);
-          writeFileSync(join(from, DONE), String(Date.now()));
+          writeFileSync(join(from, DONE), f.stamp ? "at " + f.stamp : String(Date.now()));
+          // (Another chat put it there while this one fetched it: that copy is left as it is, its files may be in use. 2026-12-22.)
+          if (there()) continue;
           rmSync(f.root, { recursive: true, force: true });
           mkdirSync(join(f.root, ".."), { recursive: true, mode: 0o755 });
           renameSync(from, f.root);
-          execFileSync("chmod", ["-R", "u+rwX,go+rX,go-w", f.root], { stdio: "ignore" });
-        } finally { rmSync(tmp, { recursive: true, force: true }); }
+          // (Not on Windows, which has no chmod: its failure left the plugin without its data folder. 2026-12-22.)
+          if (process.platform !== "win32") execFileSync("chmod", ["-R", "u+rwX,go+rX,go-w", f.root], { stdio: "ignore" });
+        } finally { rmSync(tmp, { recursive: true, force: true }); makeData(f.data); }
       }
-      if (!existsSync(f.data)) {
-        mkdirSync(f.data, { recursive: true, mode: 0o755 });
-        if (Number.isInteger(uid)) { try { chownSync(f.data, uid, Number.isInteger(gid) ? gid : uid); } catch { /* not root */ } }
-      }
+      makeData(f.data);
     } catch (e) { failed.push({ id: f.id, error: String((e && e.message) || e).slice(0, 200) }); }
   }
+  if (!clean) return failed;
   // (Uninstalled: its lasting folder goes, as Claude Code's "deletes the ${CLAUDE_PLUGIN_DATA} directory when you uninstall".)
   try {
     // (And those the owner chose to keep when uninstalling: `keep`, folder names. 2026-12-09.)
     const keep = new Set([...list.map((f) => f.data.split("/").pop()), ...(Array.isArray(kept) ? kept : []).filter((x) => typeof x === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(x))]);
     for (const n of readdirSync(join(home, "data"))) if (!keep.has(n)) rmSync(join(home, "data", n), { recursive: true, force: true });
   } catch { /* no data folder yet */ }
+  try { dropOldVersions(join(home, "cache"), new Set(list.map((f) => map(f.root).split("\\").join("/"))), now); } catch { /* none yet */ }
   return failed;
+}
+/** Deletes each <marketplace>/<plugin>/<version> folder not in `used` whose files were put there more than OLD_VERSION_MS ago. */
+function dropOldVersions(cache, used, now) {
+  const dirs = (d) => { try { return readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(d, e.name)); } catch { return []; } };
+  for (const v of dirs(cache).flatMap(dirs).flatMap(dirs)) {
+    if (used.has(v.split("\\").join("/"))) continue;
+    let at = 0; try { at = statSync(join(v, DONE)).mtimeMs; } catch { continue; }
+    if (now - at > OLD_VERSION_MS) rmSync(v, { recursive: true, force: true });
+  }
 }

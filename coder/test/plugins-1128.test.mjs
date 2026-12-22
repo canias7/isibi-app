@@ -260,7 +260,7 @@ test("P7 name clashes: a marketplace plugin before a built-in one of the same na
 test("P8 the machine's side: links that leave the plugin dropped, the data folder its commands' user owns, the zip only for this owner, bin/ on the PATH", () => {
   const src = read("container/coder-pluginfiles.mjs");
   assert.match(src, /dropEscapingLinks\(from\)/);
-  assert.match(src, /chownSync\(f\.data, uid/);
+  assert.match(src, /chownSync\(d, uid/);
   const env = read("src/coder-envapi.mjs");
   assert.match(env, /body\.action === "plugin_zip"/);
   assert.match(env, /key\.startsWith\("coder\/" \+ uid \+ "\/plugin-zips\/"\)/);

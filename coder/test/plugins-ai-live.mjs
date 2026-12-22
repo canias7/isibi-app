@@ -131,8 +131,9 @@ const send = async (req) => {
 // ── Coder's server, its real handlers, on storage of its own ──
 function memBucket() {
   const m = new Map();
-  const obj = (v) => ({ text: async () => v, json: async () => JSON.parse(v), arrayBuffer: async () => new TextEncoder().encode(v).buffer, body: v, size: Buffer.byteLength(v) });
-  return { m, async get(k) { return m.has(k) ? obj(m.get(k)) : null; }, async head(k) { return m.has(k) ? { size: obj(m.get(k)).size } : null; }, async put(k, v) { m.set(k, typeof v === "string" ? v : new TextDecoder().decode(v)); }, async delete(k) { for (const x of [].concat(k)) m.delete(x); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }; } };
+  // (A plugin's zip stays bytes: read as text it was damaged.)
+  const obj = (v) => { const str = typeof v === "string" ? v : new TextDecoder().decode(v); return { text: async () => str, json: async () => JSON.parse(str), arrayBuffer: async () => new Uint8Array(Buffer.from(v)).buffer, body: v, size: Buffer.byteLength(v) }; };
+  return { m, async get(k) { return m.has(k) ? obj(m.get(k)) : null; }, async head(k) { return m.has(k) ? { size: obj(m.get(k)).size } : null; }, async put(k, v) { m.set(k, typeof v === "string" ? v : new Uint8Array(v)); }, async delete(k) { for (const x of [].concat(k)) m.delete(x); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }; } };
 }
 const UID = "user-plugins1222abcd", ME = { id: UID, email: "ana@example.com" }, INSTALL = "0123456789abcdef0123456789abcdef";
 async function worker(chat, folder) {
@@ -262,6 +263,12 @@ if (DRY && ONLY.some((x) => x.startsWith("fx-"))) {
   const { FEATURES } = await import("./features-chs-scenarios.mjs");
   const more = FEATURES({ WIN, put, installLocal, connector, REC: () => REC, join, sleep });
   if (ONLY.includes("fx-all")) ONLY.splice(ONLY.indexOf("fx-all"), 1, ...more.map((x) => x.id));
+  SCEN.push(...more);
+}
+// (THE ACCOUNT'S PLUGINS AND SKILLS AS THE PERSON USES THEM, features-plugins-scenarios.mjs: the same way, "fp-all" or their ids.)
+if (DRY && ONLY.some((x) => x.startsWith("fp-"))) {
+  const more = (await import("./features-plugins-scenarios.mjs")).PLUGIN_FEATURES({ WIN, put, REC: () => REC, P, UID, join, sleep });
+  if (ONLY.includes("fp-all")) ONLY.splice(ONLY.indexOf("fp-all"), 1, ...more.map((x) => x.id));
   SCEN.push(...more);
 }
 
