@@ -499,6 +499,20 @@ Your chats on this computer can talk to each other, open or not. One chat's Code
 
 - You can also ask Coder from a chat: type, for example, "Open auth-fix in split view." Coder finds that chat by its name (or part of it) and shows it beside the one you are in. If no chat or several chats match, Coder says so and opens nothing. In Manual and Plan you see a card first ("Open Auth fix in split view?"); in Auto it opens without one. The Permissions page (in the sidebar, under More) has a row for it, Open in split view, where you can choose Always allow, Ask or Never.
 
+## Writing while Coder works
+
+You don't have to wait for Coder to finish before you write the next message.
+
+- Press Enter as always. The message shows in the chat as Queued until Coder reads it, right after the step it is on.
+
+- Commands, such as /review, and your own ! commands show Runs when Coder is done. They run one at a time, in the order you sent them.
+
+- To take one back, click its ✕. To take them all back, press the Up key in the message box. The words go back in the box, so you can change them and send them again.
+
+- To send now, press Ctrl+Enter (⌘+Enter on a Mac). A command that is running moves to the background; otherwise Coder stops what it is writing and reads your message.
+
+- Esc, or the Stop button, stops Coder. What is still queued then goes next.
+
 ## Your own instructions and helpers
 
 Files Coder reads at the start of a chat, so you don't have to repeat yourself. They stay on your computer.

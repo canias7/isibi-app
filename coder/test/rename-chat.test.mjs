@@ -82,7 +82,7 @@ test("RN3 the page: the title's ▾ menu with Rename (inline edit, Enter saves, 
   assert.doesNotMatch(js, /id="cdRename"/, "Rename left the menu: a click on the title renames (2026-12-11)");
   assert.match(js, /on\('#cdTitleBar', 'click', startRename\)/);
   assert.match(js, /on\('#cdTitleIn', 'keydown'[\s\S]{0,200}e\.key === 'Escape'[\s\S]{0,200}e\.key !== 'Enter'/);
-  assert.match(js, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\), \{ method: 'POST', body: JSON\.stringify\(\{ title:/);
+  assert.match(js, /call\('\/projects\/' \+ encodeURIComponent\(id\), \{ method: 'POST', body: JSON\.stringify\(\{ title:/);
   assert.match(js, /e\.type === 'renamed'\) out\.push\([^\n]*Renamed chat/);
   assert.match(js, /e\.type === 'renamed' && e\.text && S\.project\) \{ S\.project\.title = [^\n]*syncEntry\(\); drawSide\(\);/);
   for (const rule of css.match(/^[^\n{]*\.cd-title-(more|menu|wrap|in)[^\n{]*\{/gm) || []) assert.match(rule, /^#gfApp /, rule);

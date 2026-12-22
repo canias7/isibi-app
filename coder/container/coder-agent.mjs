@@ -6998,7 +6998,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // hooks as "compact", their context with the summary. Coder does not answer it: the job ends here.
   if (compact && typeof compact === "object") {
     const focus = String(compact.focus || "").trim().slice(0, 20000);
-    emit({ type: "user", text: "/compact" + (focus ? " " + focus : ""), compact: true });
+    emit({ type: "user", text: typeof compact.label === "string" && compact.label ? compact.label : "/compact" + (focus ? " " + focus : ""), compact: true });
     const history = convo.slice();
     // (DISABLE_COMPACT turns the owner's /compact off too, as Claude Code's: "both automatic compaction and the manual /compact
     // command". Coder's chats. 2026-11-14.)

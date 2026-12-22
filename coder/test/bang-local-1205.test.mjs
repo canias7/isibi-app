@@ -35,7 +35,7 @@ const SHOTS = process.env.BANG_SHOTS || "", TAG = process.env.BANG_TAG || "after
 
 test("BL1 the page's wiring: a typed \"!\" becomes the turn's shell field; only what was typed or queued; the styles are in both sheets; no vendor names", () => {
   assert.match(PAGE, /const localBang = \(text\) => \(\/\^!\/\.test\(String\(text \|\| ''\)\) \? String\(text\)\.replace\(\/\^!\\s\*\/, ''\)\.trim\(\) : null\);/);
-  assert.match(PAGE, /return S\.running \? localQueue\(t\) : localSend\(t, \{ typed: true \}\);/, "the message box's own path says it was typed");
+  assert.match(PAGE, /return S\.running \? localQueue\(t, now\) : localSend\(t, \{ typed: true \}\);/, "the message box's own path says it was typed");
   assert.match(PAGE, /const bang = opts && opts\.typed === true && !pics\.length && !att\.length \? localBang\(text\) \|\| '' : '';/, "never with a picture or a file, never unless typed");
   assert.match(PAGE, /text: bang \? '' : turn \? turn\.text : text, \.\.\.\(bang \? \{ shell: bang \} : \{\}\)/, "the runner gets `shell`, and no words for the AI");
   // What is sent for you is never a command: a /loop round, a held batch of line comments. (A pull request's failing checks
@@ -46,7 +46,7 @@ test("BL1 the page's wiring: a typed \"!\" becomes the turn's shell field; only 
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\)/);
   // (2026-12-13, reliab-1213: a message that waited goes out through localQueueGo, on screen or not, and again when its chat
   // is opened; so the turn's end and a stopped send no longer have their own, and localQueueGo has three.)
-  assert.equal((PAGE.match(/typed: true/g) || []).length, 10, "the box, a message queued as the turn ended (audit-lost-1212), localQueueGo's three (on screen, not on screen, opened meanwhile), a chat opened with a message waiting, /plan's task (typed-cmds-1206), and a message typed on the phone, open or not on screen (remote-control-1210), and /btw's Fork to a helper (skills-1215)");
+  assert.equal((PAGE.match(/typed: true/g) || []).length, 8, "the box, /plan's task (typed-cmds-1206), a command that waited (chat-queue-1222), localQueueSend's (on screen: the turn's end, a chat opened with a message waiting, opened meanwhile), localQueueGo's own (not on screen), a message typed on the phone, open or not on screen (remote-control-1210), and /btw's Fork to a helper (skills-1215)");
   assert.match(CSS, /\.cd-pl-d\.cd-pl-stack \{/); assert.match(CSS, /\.cd-sbx > \.cd-sbx-body \{/); assert.match(CSS, /ul\.cd-sbx-chips \{/);
   assert.match(DARK, /ul\.cd-sbx-chips li code \{/, "the dark sheet was made again (it holds the colours only)");
   for (const [name, text] of [["coder.js", PAGE], ["coder.css", CSS], ["coder-dark.css", DARK]]) assert.equal(/Claude|Anthropic/.test(text), false, "no vendor names in " + name);

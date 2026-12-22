@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the chat and its commands, tested the way you use them
+
+- Everything in the chat was tried on the real page with a pretend AI: queued messages, Stop, files, the chat list, and about 70 command lines. What didn't work is fixed:
+- **A message sent while Coder works now shows in the chat as "Queued".** Before, it vanished from the box until Coder read it. The ✕ or the Up key
+  brings it back to change it, and Ctrl+Enter sends it now.
+- **Commands typed while Coder works are not lost any more.** Several, like /review and /compact, did nothing. Now they wait and run one at a time.
+- Waiting messages stay after a reload. The 51st no longer pushes out the first, and very long ones are not cut.
+- Pressing Stop or Esc says "Stopped." once. Esc closes an open side question before it stops Coder.
+- **Answers are drawn properly:** lists inside lists, headings, quotes and italics showed their marks, and C++ code began with "++". Links to pages on your own computer (localhost) can be clicked.
+- A picture, or a new name, could land on another chat if you switched quickly. Each stays with its chat.
+- /compact showed twice; a mistyped command emptied the box; /cost and /stats went to the AI. Fixed.
+- The guide has a new part, "Writing while Coder works". The full list is in `docs/features/chat.md`.
+- Pictures: `docs/screens/chat-queue-1222-before.png` and `-after.png`, `chat-answer-1222-before.png` and `-after.png`.
 ## 2026-12-22: your own instructions and your own helpers, tested at their limits
 
 - Tried every kind of CODER.md, rule, import, helper and output style file, with a scripted model (no paid call). The biggest things that didn't work, now fixed:
