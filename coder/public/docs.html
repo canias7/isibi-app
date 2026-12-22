@@ -428,6 +428,7 @@
         <h3 id="conn-coder">In Coder's chats</h3>
         <ul>
           <li>The connectors button by the message box turns each connector on or off for that chat.</li>
+          <li>When what you ask for needs a service you haven't connected (<i>check my Linear issues</i>, <i>what's in my inbox</i>), Coder can show a <b>Suggested connectors</b> card: the ones in Discover that fit, three at most, each with <b>Connect</b>. For Gmail, Google Calendar, Slack and others with no connector of their own there, that is Zapier. Nothing fits, or it is connected already: no card. Set <b>Suggest connectors</b> to Never on the Permissions page to never see it.</li>
           <li>Needs approval asks first in every mode, Auto too. In Plan, a tool that changes something asks first, even one set to Always allow.</li>
           <li>A step shows as <code>Used DeepWiki: Read Wiki Structure</code>, with the answer under it.</li>
         </ul>
@@ -458,7 +459,7 @@
           <li><b>Discover</b> (or <b>+ Add</b>) lists Coder's own plugins and those of the marketplaces you added, each with what it will install. Search, then press <b>Install</b>.</li>
           <li>A plugin from a marketplace shows its details and a warning first: plugins can run code on your computer, with access to your files and shell. Install only the ones you trust. If it needs other plugins, they are installed with it.</li>
           <li>From a chat: <code>/plugin install name@marketplace</code> opens that plugin's details, and <code>/plugin install owner/repo</code> adds that marketplace.</li>
-          <li>When Coder suggests a plugin in a chat, <b>Add</b> installs it and <b>Manage</b> opens it under Installed.</li>
+          <li>When Coder suggests a plugin in a chat, or a skill it wrote for you, the card shows at once, in Manual and Plan too. Nothing is installed or saved until you press <b>Add</b> or <b>Save</b>. Once a plugin is added, <b>Manage</b> opens it under Installed. A rule of yours still counts: deny <code>suggest_plugin_install</code> or <code>propose_skills</code> to stop these cards, or ask to be asked first.</li>
         </ul>
 
         <h3 id="plug-manage">Managing the ones you have</h3>

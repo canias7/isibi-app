@@ -369,6 +369,8 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - The connectors button by the message box turns each connector on or off for that chat.
 
+- When what you ask for needs a service you haven't connected (check my Linear issues, what's in my inbox), Coder can show a Suggested connectors card: the ones in Discover that fit, three at most, each with Connect. For Gmail, Google Calendar, Slack and others with no connector of their own there, that is Zapier. Nothing fits, or it is connected already: no card. Set Suggest connectors to Never on the Permissions page to never see it.
+
 - Needs approval asks first in every mode, Auto too. In Plan, a tool that changes something asks first, even one set to Always allow.
 
 - A step shows as Used DeepWiki: Read Wiki Structure, with the answer under it.
@@ -405,7 +407,7 @@ A plugin bundles skills, connectors and more, and is installed or removed as one
 
 - From a chat: /plugin install name@marketplace opens that plugin's details, and /plugin install owner/repo adds that marketplace.
 
-- When Coder suggests a plugin in a chat, Add installs it and Manage opens it under Installed.
+- When Coder suggests a plugin in a chat, or a skill it wrote for you, the card shows at once, in Manual and Plan too. Nothing is installed or saved until you press Add or Save. Once a plugin is added, Manage opens it under Installed. A rule of yours still counts: deny suggest_plugin_install or propose_skills to stop these cards, or ask to be asked first.
 
 ### Managing the ones you have
 
