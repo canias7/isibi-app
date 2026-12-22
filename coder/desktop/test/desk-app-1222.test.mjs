@@ -75,7 +75,7 @@ for (const [look, one] of LOOKS) {
   test("DA6 the page in trouble, " + look + ": it crashes and comes back; not answering, the person is asked once; crashing again and again, it says so", T, () => {
     const o = run("page", one); assert.equal(o.crashed, "came back"); assert.deepEqual(o.hung, [["Coder isn't answering.", "Wait,Load again"]]); assert.equal(o.reloaded, true); assert.match(o.often, /^Coder's window stopped working/); assert.equal(o.again, true);
   });
-  test("DA7 the voice view crashes, " + look + ": nothing dead is left over the screen, its microphone is off, and it opens again", T, () => {
+  for (let i = 1; i <= (Number(process.env.DESK_APP_TIMES) || 1); i++) test("DA7 the voice view crashes, " + look + ": nothing dead is left over the screen, its microphone is off, and it opens again", T, () => {
     const o = run("voicecrash", one); assert.notEqual(o.crashed, true); assert.deepEqual(o.after, { window: true, voice: !one }); assert.equal(o.again, true); if (one) assert.equal(o.coderVoice, false, "Coder's voice is off in the message box too");
   });
   test("DA8 the window's place, " + look + ": kept; started hidden it stays hidden, and fills the screen again when it is opened; a place on no screen, a tiny size or a broken file: the usual place", T, () => {

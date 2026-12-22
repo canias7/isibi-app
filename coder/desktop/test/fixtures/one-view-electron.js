@@ -147,7 +147,7 @@ async function moves(o) {
     const front = async () => { w.focus(); const c = w.getContentBounds(); await WIN.click(screen.dipToScreenPoint({ x: c.x + 420, y: c.y - 12 })); await wait(600); };
     o.taskbar = await WIN.taskbar();
     await front(); o.keySaid = (await WIN.keys("win+left")).err; await wait(1200); await WIN.keys("esc"); await wait(500); o.snapped = w.getBounds(); await round("snapped");
-    w.setBounds({ x: area.x + 60, y: area.y + 40, width: 1000, height: 640 }); await wait(500); await front(); await wait(900); { const c = w.getContentBounds(); w.focus(); await WIN.click(screen.dipToScreenPoint({ x: c.x + 420, y: c.y - 12 }), true); } await wait(1200); o.maximized = w.isMaximized(); o.dbl = [c, w.getBounds(), w.isFocused()]; if (!o.maximized) w.maximize(); await wait(500); await round("maximized"); o.stillMax = w.isMaximized(); w.unmaximize(); await wait(500);
+    w.setBounds({ x: area.x + 60, y: area.y + 40, width: 1000, height: 640 }); await wait(500); await front(); await wait(900); const c = w.getContentBounds(); { w.focus(); await WIN.click(screen.dipToScreenPoint({ x: c.x + 420, y: c.y - 12 }), true); } await wait(1200); o.maximized = w.isMaximized(); o.dbl = [c, w.getBounds(), w.isFocused()]; if (!o.maximized) w.maximize(); await wait(500); await round("maximized"); o.stillMax = w.isMaximized(); w.unmaximize(); await wait(500);
     w.minimize(); await wait(700); o.minimized = w.isMinimized(); app.emit("second-instance", {}, ["app"]); await wait(900); o.backUp = w.isVisible() && !w.isMinimized();
   }
   w.setBounds({ x: area.x + 120, y: area.y + 60, width: 640, height: 520 }); await round("small");
