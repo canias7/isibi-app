@@ -106,7 +106,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // THE MEMORY PAGE EDITS (2026-12-16; memory.js write / remove): `where` personal, rule, project, prule or auto; `base` the
     // text the page started from (null: not there), so a file changed on disk meanwhile is not saved over unless `check` is false.
     memWrite: (o) => ipcRenderer.invoke("local:memwrite", { folder: String((o && o.folder) || ""), where: String((o && o.where) || ""), name: String((o && o.name) || ""), text: String((o && o.text) || ""), base: o && typeof o.base === "string" ? o.base : null, check: !(o && o.check === false) }),
-    memDelete: (o) => ipcRenderer.invoke("local:memdelete", { folder: String((o && o.folder) || ""), where: String((o && o.where) || ""), name: String((o && o.name) || "") }),
+    memDelete: (o) => ipcRenderer.invoke("local:memdelete", { folder: String((o && o.folder) || ""), where: String((o && o.where) || ""), name: String((o && o.name) || ""), ...(o && typeof o.base === "string" ? { base: o.base } : {}) }),
     // PHASE 2 (2026-11-30): sign the app in for Local (the credential stays in the app), start a chat's runner in a trusted
     // folder, talk to it (a turn, its steps, answers, the mode), and stop it (its whole process tree).
     signin: (o) => ipcRenderer.invoke("local:signin", { token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),

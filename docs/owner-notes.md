@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: Schedule, Memory, private chats and keeping chats, tested to their limits
+
+- Schedule: a task whose folder is gone, or a run cut off by closing the app, now says so in History, and the task is not stuck. A damaged list, a wrong computer clock and 29 February no longer stop tasks. Editing a one-time task keeps its date. History has Show more.
+- Memory: leaving before you save keeps your changes. A full disk no longer empties a file. More than 30 folders show.
+- Private chats: checked in the real app, killed in the middle too. Nothing stays, except two small notes in the browser's storage, which are fixed.
+- Keep chats for: picking a shorter time now asks first and says how many chats would go. The chat you have open, and one with a timer to come, are never deleted.
+- These screens now fit small windows and phones. Pictures: `docs/screens/2026-12-22-schedule-*`, `memory-390-*`, `keep-chats-shorter-asks`. Details: `docs/features/schedule-memory-private.md`.
+
 ## 2026-12-22: passwords in a chat's environment no longer show
 
 - If a command printed a plain password from the chat's environment (like DB_PASSWORD), it showed in the chat, went to the model and was saved on our server. Now it shows as [hidden] everywhere: commands, live output, files Coder reads, hooks and helpers.

@@ -561,7 +561,7 @@
 
         <h3 id="own-files">Instruction files</h3>
         <ul>
-          <li><code>~/.coder/CODER.md</code> is for every chat. In a project, <code>CODER.md</code> or <code>.coder/CODER.md</code> is for everyone who works on it, and <code>CODER.local.md</code> is for you alone. The Memory page's Instructions tab shows and changes them; <code>/init</code> writes a project's first one with you.</li>
+          <li><code>~/.coder/CODER.md</code> is for every chat. In a project, <code>CODER.md</code> or <code>.coder/CODER.md</code> is for everyone who works on it, and <code>CODER.local.md</code> is for you alone. The Memory page's Instructions tab shows and changes them; <code>/init</code> writes a project's first one with you. If you leave the Memory page before saving, your changes are there when you come back.</li>
           <li>Rules are more of the same, one <code>.md</code> file per topic, in <code>~/.coder/rules/</code> or the project's <code>.coder/rules/</code>, in sub folders too. A rule with <code>paths:</code> at its top is given to Coder only when it works on a file that matches.</li>
           <li>Coder reads yours first, then those in the folders above the project, then the project's. A sub folder's own <code>CODER.md</code> comes when Coder works on a file in it.</li>
           <li><code>AGENTS.md</code> is read when there is no <code>CODER.md</code> in the project or above it.</li>
@@ -670,8 +670,8 @@
         <ul>
           <li>A chat whose last message or step is older than your choice is deleted: its messages and steps on your Coder account, and its own files on your computer (its plans, its checkpoints for rewinding, its background output and helpers' records, in <code>~/.coder/projects/</code>). It is the same as deleting it from its menu.</li>
           <li>The check runs each time Coder opens or your chat list is loaded again, and in the desktop app as it starts.</li>
-          <li>Never deleted: a chat that is working, or waiting for your answer or approval; a pinned chat (pinned on any of your devices); your settings, memory, rules, connectors, plugins, schedules and pages; and the files in a chat's folder, which are yours.</li>
-          <li><b>Forever</b> never deletes a chat. You can change the setting at any time; a shorter time applies from the next check.</li>
+          <li>Never deleted: a chat that is working, or waiting for your answer or approval; a pinned chat (pinned on any of your devices); the chat you have open; a chat with a timed prompt still to come; your settings, memory, rules, connectors, plugins, schedules and pages; and the files in a chat's folder, which are yours.</li>
+          <li><b>Forever</b> never deletes a chat. You can change the setting at any time; a shorter time asks you first, says how many chats on this computer it would delete, and applies at once.</li>
         </ul>
 
         <h3 id="keep-first">The first time</h3>

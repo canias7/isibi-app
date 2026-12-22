@@ -528,7 +528,7 @@
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
-    const end = () => { try { const t = S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 4000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
+    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 4000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : null;
     if (!token) { if (window.Auth && window.Auth.end) end(); return { status: 401, data: { error: 'sign in first' } }; }
     let r;
@@ -627,7 +627,16 @@
   // (In two headers, so the list's address stays /projects.)
   function projectsInit() {
     const dev = retentionDev();
-    return dev ? { headers: { 'x-coder-dev': dev, 'x-coder-pinned': pinnedIds().join(',').slice(0, 20000) } } : {};
+    return dev ? { headers: { 'x-coder-dev': dev, 'x-coder-pinned': [...new Set([...retentionInUse(), ...pinnedIds()])].filter((id) => !isPrivateId(id)).join(',').slice(0, 20000) } } : {};
+  }
+  // (A CHAT IN USE IS KEPT AS A PINNED ONE IS, 2026-12-22: the one open on screen, where you may be typing (it was deleted under
+  // you, and what you had typed with it), and one with a timed prompt still to come. Only those quiet for six days are named:
+  // no choice deletes sooner.)
+  function retentionInUse() {
+    const quiet = Date.now() - 6 * 86400000, at = (id) => { const x = (S.project && S.project.id === id ? S.project : null) || (S.projects || []).find((y) => y.id === id); return x && Number(x.at) > 0 ? Number(x.at) : 0; };
+    const ids = S.project && S.project.where === 'local' ? [S.project.id] : [];
+    if (typeof LCRON !== 'undefined') for (const [id, x] of LCRON) if (x && x.crons && x.crons.length) ids.push(id);
+    return ids.filter((id) => at(id) < quiet);
   }
   const KEEP_CHATS_WORDS = { 7: '7 days', 30: '30 days', 90: '90 days', 365: '1 year', forever: 'Forever' };
   function retentionDesktop(ret, all) {
@@ -768,6 +777,7 @@
     if (g.status !== 200) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Coder could not be reached.'; return draw(); }
     S.github = g.data; S.ghAt = Date.now(); S.ghFail = false;
     // NO GITHUB WALL (owner, 2026-12-03, with cloud gone): local chats work from a folder, so GitHub is optional (pull requests).
+    await S.lcReady; // (the chats' timed prompts, back from the desktop app: retentionInUse names them)
     const [p] = await Promise.all([call('/projects', projectsInit()), hereEnsure()]);
     S.projects = onlyHere(p.data && p.data.projects);
     // CLOUD CHATS PAUSED (2026-12-03): the start screen says so, and points to Local mode in the desktop app.
@@ -2407,7 +2417,15 @@
       $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
-      $('cdSetKeep').onchange = async (e) => { const v = e.currentTarget.value; await save('keepChats', v === 'forever' ? 'forever' : Number(v)); S.keepChats = prefs.keepChats; refreshProjects(); };
+      $('cdSetKeep').onchange = async (e) => { const el = e.currentTarget, v = el.value, was = String(prefs.keepChats || 30);
+        // (A SHORTER TIME ASKS FIRST, 2026-12-22: it deleted the older chats the moment it was picked, and on Windows the arrow
+        // keys pick each choice on the way to the next.)
+        if (v !== 'forever' && (was === 'forever' || Number(v) < Number(was))) {
+          const cut = Date.now() - Number(v) * 86400000, pins = pinnedIds(), n = (S.projects || []).filter((x) => x && x.where === 'local' && !isPrivateId(x.id) && Number(x.at) > 0 && Number(x.at) < cut && !pins.includes(x.id)).length;
+          const yes = await askSure('Keep chats for ' + KEEP_CHATS_WORDS[v].toLowerCase() + '?', 'Chats with no activity for longer than that are deleted from now on, on all your computers. ' + (n ? n + (n === 1 ? ' chat' : ' chats') + ' on this computer ' + (n === 1 ? 'is' : 'are') + ' older than that and will be deleted now. ' : '') + 'This can’t be undone.', n ? 'Delete old chats' : 'Change it');
+          if (!yes) { if (el.isConnected) { el.value = was; el.focus(); } return; }
+        }
+        await save('keepChats', v === 'forever' ? 'forever' : Number(v)); S.keepChats = prefs.keepChats; refreshProjects(); };
       $('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
       $('cdSetChatSend').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); const v = n >= 1 ? Math.min(n, 100000) : 100; e.currentTarget.value = String(v); save('chatSendMax', v); };
@@ -2588,14 +2606,19 @@
     const get = (k) => { const x = new RegExp('^' + k + '[ \\t]*:[ \\t]*(.*)$', 'm').exec(m[1]); return x ? x[1].trim().replace(/^(["'])(.*)\1$/, '$2') : ''; };
     return { name: get('name') || memTitle(file), description: get('description'), type: get('type'), modified: get('modified'), text: t.slice(m[0].length).replace(/^\r?\n/, '') };
   };
+  // (WHAT YOU WERE TYPING IS KEPT, 2026-12-22: leaving Memory for a chat or another page dropped unsaved changes without a word;
+  // they are here again when Memory is opened next, until saved, cancelled or the app is closed. { folder, tab, edit }.)
+  let memDraft = null;
   async function showMemory() {
     const p = S.project;
+    if (PAGE.cur && PAGE.cur.hash === 'memory') PAGE.close(true);
     // (A FOLDER ON THIS COMPUTER: the open local chat's, to begin with.)
     const memApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.memory === 'function' ? DESKTOP_LOCAL : null;
     const insApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.instructions === 'function' ? DESKTOP_LOCAL : null;
     // (Changing the files: a desktop app built before it has no writer, and says so.)
     const editApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.memWrite === 'function' && typeof DESKTOP_LOCAL.memDelete === 'function' ? DESKTOP_LOCAL : null;
-    let folder = p && p.where === 'local' && p.folder && localHere(p) ? p.folder : '', folders = folder ? [folder] : [], folderWhy = '';
+    const kept = editApi ? memDraft : null; memDraft = null;
+    let folder = kept ? kept.folder : p && p.where === 'local' && p.folder && localHere(p) ? p.folder : '', folders = folder ? [folder] : [], folderWhy = '';
     const folderName = (f) => String(f).split(/[\\/]/).filter(Boolean).pop() || f;
     const chatRunner = (f) => p && p.where === 'local' && p.folder === f && localHere(p);
     // (The open chat's runner's /memory: every file on its list, for an app built before the app's own readers.)
@@ -2635,7 +2658,7 @@
     const wrap = document.createElement('div'); wrap.className = 'cd-mempage';
     const box = document.createElement('div'); box.className = 'cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
     wrap.append(box); PAGE.mount(wrap, 'memory', () => close());
-    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const close = () => { document.removeEventListener('keydown', key); if (edited()) memDraft = { folder, tab: st.tab, edit: { ...st.edit } }; wrap.remove(); };
     const key = (e) => { if (e.key !== 'Escape' || document.querySelector('.cd-automem') || document.querySelector('.cd-sure-ask')) return; if (st.menu) { st.menu = false; paint(); } else if (st.edit) { if (!edited()) { if (st.edit.id.startsWith('new:')) st.open = 'personal'; st.edit = null; paint(); } } else close(); };
     document.addEventListener('keydown', key);
     // (The folders trusted on this computer; with the app's own reader, how many memories each has.)
@@ -2643,7 +2666,7 @@
     const loadFolders = async () => {
       if (!DESKTOP_LOCAL) return;
       foldersLoaded = true;
-      try { folders = [...new Set([...(folder ? [folder] : []), ...((await DESKTOP_LOCAL.recent()) || []).filter((x) => x && x.trusted && x.path).map((x) => x.path)])].slice(0, 30); } catch (er) { /* the chat's own folder */ }
+      try { folders = [...new Set([...(folder ? [folder] : []), ...((await DESKTOP_LOCAL.recent()) || []).filter((x) => x && x.trusted && x.path).map((x) => x.path)])]; } catch (er) { /* the chat's own folder */ }
       if (memApi) for (const f of folders) { const x = await readFolder(f); counts['\n' + f] = Object.keys(x.files).length; }
     };
     const chooseFolder = async (f) => {
@@ -2696,7 +2719,8 @@
       const f = memFields(files[o.slice(4)] || '', o.slice(4)), a = memAgo(f.modified);
       return { title: o.slice(4) === 'MEMORY.md' ? 'Memory index' : f.name, info: esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Saved in <code>' + esc(o.slice(4)) + '</code> on this computer', text: f.text, desc: f.description };
     };
-    const gone = (o) => !o || (o === 'personal' && !DESKTOP_LOCAL) || (o.startsWith('new:') && !(st.edit && st.edit.id === o)) || (o.startsWith('rule:') && !(o.slice(5) in ins.rules)) || (o.startsWith('proj:') && !(o.slice(5) in ins.project) && !(o === 'proj:CODER.md' && missingMain())) || (o.startsWith('prule:') && !(o.slice(6) in ins.projectRules)) || (o.startsWith('mem:') && !(o.slice(4) in files));
+    const gone = (o) => !(st.edit && st.edit.id === o) && gone0(o); // (what is being typed stays, its file deleted meanwhile or not)
+    const gone0 = (o) => !o || (o === 'personal' && !DESKTOP_LOCAL) || (o.startsWith('new:') && !(st.edit && st.edit.id === o)) || (o.startsWith('rule:') && !(o.slice(5) in ins.rules)) || (o.startsWith('proj:') && !(o.slice(5) in ins.project) && !(o === 'proj:CODER.md' && missingMain())) || (o.startsWith('prule:') && !(o.slice(6) in ins.projectRules)) || (o.startsWith('mem:') && !(o.slice(4) in files));
     // ── CHANGING A FILE (2026-12-16) ──
     // (Which file an item is: where the desktop app writes it, its name there, its whole text now (null: not there), and
     // whether it can be deleted: a rule or a memory, as the reference app's docs say of them.)
@@ -2755,8 +2779,8 @@
       if (!f.del || !editApi || f.raw === null || f.link) return;
       const ok = await askSure(f.del === 'rule' ? 'Delete this rule?' : 'Delete this memory?', (f.del === 'rule' ? 'This deletes ' + f.path + (f.where === 'prule' ? ' in ' + folderName(folder) : '') : 'Coder forgets this about ' + folderName(folder) + ': ' + f.path + ' is deleted') + ' on this computer. This can’t be undone.', 'Delete');
       if (!ok) return;
-      const r = await editApi.memDelete({ folder: folder || '', where: f.where, name: f.name }).catch(() => null);
-      if (!r || !r.ok) { st.err = (r && r.why) || 'The desktop app did not answer, so nothing was deleted.'; paint(); return; }
+      const r = await editApi.memDelete({ folder: folder || '', where: f.where, name: f.name, ...(skipOf(st.open) || typeof f.raw !== 'string' ? {} : { base: f.raw }) }).catch(() => null);
+      if (!r || !r.ok) { if (r && r.changed) await reload(); st.err = (r && r.why) || 'The desktop app did not answer, so nothing was deleted.'; paint(); return; }
       st.err = ''; st.saved = ''; await reload(); st.open = st.tab === 'ins' ? 'personal' : null; paint();
     };
     const newRule = (where) => !editApi ? '' : '<button type="button" class="cd-mem-new" data-new="' + where + '">+ New rule</button>';
@@ -2861,6 +2885,7 @@
       for (const b of box.querySelectorAll('[data-mem]')) b.onclick = async () => { const id = b.getAttribute('data-mem'); if (st.edit && st.edit.id === id) return; if (!(await leave())) return; st.open = id; st.err = ''; st.saved = ''; paint(); };
       for (const b of box.querySelectorAll('[data-new]')) b.onclick = async () => { if (!(await leave())) return; startEdit('new:' + b.getAttribute('data-new')); };
     };
+    if (kept) { st.tab = kept.tab; st.open = kept.edit.id; st.edit = { ...kept.edit, changed: false, warn: 'You left before saving this. Your changes are still here.' }; }
     paint();
     loadFolders().then(() => { if (wrap.isConnected && st.menu) paint(); }).catch(() => {});
   }
@@ -10467,8 +10492,11 @@
   const LOCAL_MODE_LIST = [MODE_LIST[3], MODE_LIST[1], MODE_LIST[2], MODE_LIST[0]];
   const isLocalChat = () => !!(S.project && S.project.where === 'local' && !GLOOPY);
   // (Kept on this computer, as the local chats themselves are: the device's own storage, read and written only here.)
-  function devGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
-  function devSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* this device can't keep it */ } }
+  // (WHAT IS KEPT FOR ONE CHAT BY ITS ID, for a private chat, stays in this page: its plan mode and its added folders were
+  // written in the browser's storage and stayed there after it closed. 2026-12-22.)
+  const DEV_PRIV = new Map(), devPriv = (k) => /(?:^|[^a-z0-9])priv-[a-z0-9]{16}$/.test(String(k));
+  function devGet(k) { if (devPriv(k)) return DEV_PRIV.get(k) || ''; try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function devSet(k, v) { if (devPriv(k)) { if (v) DEV_PRIV.set(k, String(v)); else DEV_PRIV.delete(k); return; } try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* this device can't keep it */ } }
   function devAll(pre) { try { return Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith(pre) && k.length > pre.length).map((k) => [k.slice(pre.length), localStorage.getItem(k)])); } catch (e) { return null; } }
   const localModeList = () => LOCAL_MODE_LIST;
   // (A new key since Auto came back on 2026-12-07: a folder's Auto kept from before 2026-12-04 does not come back by itself.)
@@ -13519,7 +13547,7 @@
   const LQ_KEEP = 'gf_localq';
   if (!GLOOPY) window.addEventListener('pagehide', () => {
     try {
-      const keep = (S.localQ || []).filter((q) => q.lid && !q.wait && !PRIV.has(q.id)).slice(0, 50).map((q) => ({ id: q.id, qid: q.qid || '', lid: q.lid, text: q.text, ...(q.shell ? { shell: true } : {}), ...(q.cmd ? { cmd: true } : {}) }));
+      const keep = (S.localQ || []).filter((q) => q.lid && !q.wait && !isPrivateId(q.id)).slice(0, 50).map((q) => ({ id: q.id, qid: q.qid || '', lid: q.lid, text: q.text, ...(q.shell ? { shell: true } : {}), ...(q.cmd ? { cmd: true } : {}) }));
       if (keep.length) sessionStorage.setItem(LQ_KEEP, JSON.stringify(keep)); else sessionStorage.removeItem(LQ_KEEP);
     } catch (er) { /* no storage */ }
   });
@@ -13947,7 +13975,7 @@
     lcTimer();
     return n;
   }
-  { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') Promise.resolve().then(() => d.cronsLoad()).then((all) => lcRestore(all)).catch(() => {}); }
+  { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') S.lcReady = Promise.resolve().then(() => d.cronsLoad()).then((all) => lcRestore(all)).catch(() => {}); }
   // (Busy: a turn of that chat is running, starting or ending. The task waits.)
   const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking)) || lcPaneBusy(id);
   // (Or it runs in split view's other pane, whose turns this page doesn't follow.)

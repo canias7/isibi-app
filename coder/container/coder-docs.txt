@@ -519,7 +519,7 @@ Files Coder reads at the start of a chat, so you don't have to repeat yourself. 
 
 ### Instruction files
 
-- ~/.coder/CODER.md is for every chat. In a project, CODER.md or .coder/CODER.md is for everyone who works on it, and CODER.local.md is for you alone. The Memory page's Instructions tab shows and changes them; /init writes a project's first one with you.
+- ~/.coder/CODER.md is for every chat. In a project, CODER.md or .coder/CODER.md is for everyone who works on it, and CODER.local.md is for you alone. The Memory page's Instructions tab shows and changes them; /init writes a project's first one with you. If you leave the Memory page before saving, your changes are there when you come back.
 
 - Rules are more of the same, one .md file per topic, in ~/.coder/rules/ or the project's .coder/rules/, in sub folders too. A rule with paths: at its top is given to Coder only when it works on a file that matches.
 
@@ -649,9 +649,9 @@ Chats are deleted by themselves once they have had no activity for a while. You 
 
 - The check runs each time Coder opens or your chat list is loaded again, and in the desktop app as it starts.
 
-- Never deleted: a chat that is working, or waiting for your answer or approval; a pinned chat (pinned on any of your devices); your settings, memory, rules, connectors, plugins, schedules and pages; and the files in a chat's folder, which are yours.
+- Never deleted: a chat that is working, or waiting for your answer or approval; a pinned chat (pinned on any of your devices); the chat you have open; a chat with a timed prompt still to come; your settings, memory, rules, connectors, plugins, schedules and pages; and the files in a chat's folder, which are yours.
 
-- Forever never deletes a chat. You can change the setting at any time; a shorter time applies from the next check.
+- Forever never deletes a chat. You can change the setting at any time; a shorter time asks you first, says how many chats on this computer it would delete, and applies at once.
 
 ### The first time
 
