@@ -2559,8 +2559,8 @@ Most serious first in each group.
 
 ## 18. GitHub: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review, reply_review, report_findings, auto_fix, enter_worktree, exit_worktree (Claude Code: ReportFindings, EnterWorktree, ExitWorktree; the rest are Coder's own)
 
-Tested on 2026-12-22 at full limits and parameters. **This pass only tested**: nothing in the product was changed. What differs is
-listed under "Findings" (GH…) and "Owner's calls".
+Tested on 2026-12-22 at full limits and parameters. **That pass only tested**; what differs is listed under "Findings" (GH…) and
+"Owner's calls". Fixed since: the ones marked (fixed), see "Worktrees fixed, 2026-12-22" at the end.
 
 ### Which tools are Coder's own, and who gets them
 
@@ -2571,7 +2571,7 @@ tools instead, which go through the GitHub connection made in Coder.
 
 | Coder's tool | In Claude Code | Folder chat (also a clone of a GitHub repository) | Chat started on a GitHub repository, GitHub connected | The same, GitHub not connected or its sign-in ended | Private chat on a GitHub repository |
 |---|---|---|---|---|---|
-| enter_worktree | **EnterWorktree** | yes (found with tool_search) | offered, but always refuses a new one (GH17) | the same | the same |
+| enter_worktree | **EnterWorktree** | yes (found with tool_search) | yes (it always refused a new one: GH17, fixed) | the same | the same |
 | exit_worktree | **ExitWorktree** | yes (found with tool_search) | yes | yes | yes |
 | report_findings | **ReportFindings** | yes, from the start | yes | yes | yes |
 | push_branch | none: `git push` in Bash | no | yes | no | yes (GH3: the guide says off) |
@@ -2719,19 +2719,19 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
 | 3 | A pull request's number (`#7`); one GitHub lacks | its commit in `pr-7`; an error | the same | pass |
 | 4 | The same name again; a new one from inside one; a switch by path | reopened; refused; switched | the same | pass |
 | 5 | A worktree outside the folder | always asked, even with an allow rule | the same | pass |
-| 6 | Leaving that one with `keep` | back in the folder | **a no-op: the chat stays there** | **GH18** |
-| 7 | Isolation: an edit, or git, aimed at the main checkout | refused | refused on Mac and Linux; **goes through on Windows** | **GH26** |
-| 8 | worktree settings (baseRef, linked folders, sparse paths) | any settings file | the project's file only | **GH19** |
-| 9 | In a chat started on a GitHub repository | works in a session opened inside a linked worktree | always "Already in a worktree session" | **GH17** |
+| 6 | Leaving that one with `keep` | back in the folder | a no-op: the chat stays there; **since the fix** back in the folder | pass (GH18 fixed) |
+| 7 | Isolation: an edit, or git, aimed at the main checkout | refused | refused on Mac and Linux; went through on Windows, **since the fix** refused there too | pass (GH26 fixed) |
+| 8 | worktree settings (baseRef, linked folders, sparse paths) | any settings file | the project's file only; **since the fix** the owner's own file too | pass (GH19 fixed) |
+| 9 | In a chat started on a GitHub repository | works in a session opened inside a linked worktree | always "Already in a worktree session"; **since the fix** made, inside the chat's own copy | pass (GH17 fixed) |
 | 10 | A linked worktrees folder, a leftover folder, includeIf, no commit, no git | refused | refused | pass |
 | 11 | Remove: clean; uncommitted files; commits; `discard_changes` | removed; asked, or refused where no card shows; removed, counted | the same, files and commits named on the card | pass |
 | 12 | One question for a removal | one | two in Manual | **GH20** |
-| 13 | A program still running there | refused | Mac, Linux: refused. Windows: tries, fails half way | **GH28** |
+| 13 | A program still running there | refused | Mac, Linux: refused. Windows: tried, failed half way; **since the fix** refused | pass (GH28 fixed) |
 | 14 | Another branch checked out there | kept with its commits | the same | pass |
-| 15 | Exit with none | a no-op | a no-op; with no git, an error | **GH18** |
+| 15 | Exit with none | a no-op | a no-op; with no git an error, **since the fix** a no-op | pass (GH18 fixed) |
 | 16 | The next message in the chat | still in the worktree | the same | pass |
 | 17 | Rows, typed rules under both names, Plan, `blockWritesOutsideWorkingDirectories` | hold | hold (typed rules since 2026-12-22) | pass |
-| 18 | Hooks: PreToolUse by Claude Code's names; WorktreeCreate's folder | a deny holds; used, isolated, removable | a deny holds; used, but not isolated nor removable; on Windows its path is refused | **GH24**, **GH27** |
+| 18 | Hooks: PreToolUse by Claude Code's names; WorktreeCreate's folder | a deny holds; used, isolated, removable | a deny holds; used, but not isolated nor removable, and on Windows its path refused; **since the fix** isolated, removable, and taken on Windows | pass (GH24, GH27 fixed) |
 | 19 | A helper; a helper in its own worktree | may use both; has no ExitWorktree | the same | pass |
 
 ### Findings
@@ -2744,7 +2744,7 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
   whenever the text is not a plain number. Seen live, Mac and Windows.
 - **GH2 pull throws away a merge the owner has under way.** With a half-resolved merge in the folder, pull's own merge fails, and its
   clean-up (`git merge --abort`, `container/local-git.mjs` `localPullNow`) undoes the owner's merge; conflicts resolved by hand are lost.
-- **GH26 On Windows, a worktree chat is not kept out of the main checkout.** An edit of `D:\…\README.md` and a `git -C` commit in the main
+- **GH26 (fixed) On Windows, a worktree chat is not kept out of the main checkout.** An edit of `D:\…\README.md` and a `git -C` commit in the main
   checkout both went through, from inside a worktree. Cause: `container/coder-worktree.mjs` `sessionIsolationCheck` and
   `worktreeCommandCheck` compare only paths that start with `/`. Seen scripted and live.
 
@@ -2768,16 +2768,16 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
 - **GH13 Unknown, missing and mistyped parameters are ignored** by the nine GitHub tools, and unknown ones by report_findings.
   `auto_fix` with `on: "false"` as text turns auto-fix on; `review` with an unknown kind runs the code review.
 - **GH15 Auto-fix is blind past 100 comments or checks,** and failures that came while it was stopped at 3 are never taken up.
-- **GH17 enter_worktree can't make a worktree in a chat started on a GitHub repository:** the chat's folder is itself a git worktree, so it
+- **GH17 (fixed) enter_worktree can't make a worktree in a chat started on a GitHub repository:** the chat's folder is itself a git worktree, so it
   says "Already in a worktree session … exit_worktree first", and exit_worktree does nothing.
-- **GH18 exit_worktree can't leave a worktree outside `.coder/worktrees`:** "no active worktree session", and the chat stays there. Also: with
+- **GH18 (fixed) exit_worktree can't leave a worktree outside `.coder/worktrees`:** "no active worktree session", and the chat stays there. Also: with
   the folder deleted by hand, "could not check the worktree"; with no git, an error where Claude Code does nothing.
-- **GH24 A worktree made by a WorktreeCreate hook** can't be removed by exit_worktree even with `discard_changes`, and the chat isn't
+- **GH24 (fixed) A worktree made by a WorktreeCreate hook** can't be removed by exit_worktree even with `discard_changes`, and the chat isn't
   isolated in it: its folder is outside the repository, so the chat's record of it is never made (`wtEvent`).
 - **GH25 The cards for a comment and a review don't show the words to be posted in the owner's name,** nor, for a review or this
   chat's pull request, which pull request; the review's step reads "on pull request" and then nothing.
-- **GH27 On Windows a WorktreeCreate hook's path is refused** (`/D:\…/D:/…`), so worktree hooks don't work there.
-- **GH28 On Windows, removing a worktree while a program runs in it is tried, not refused:** "Permission denied", the folder stays, and
+- **GH27 (fixed) On Windows a WorktreeCreate hook's path is refused** (`/D:\…/D:/…`), so worktree hooks don't work there.
+- **GH28 (fixed) On Windows, removing a worktree while a program runs in it is tried, not refused:** "Permission denied", the folder stays, and
   the chat has lost track of it. Git Bash's `/proc` lists only its own programs.
 
 **Low**
@@ -2786,7 +2786,7 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
 - **GH14** Cuts that are not said: descriptions and comments past 8,000 characters (GitHub takes 65,536), findings past 2,000, the
   31st review comment on, and entries with no line or path.
 - **GH16** A reply to a reply fails with "404" (GitHub wants the thread's first comment); threads past the 100th can't be resolved.
-- **GH19** The owner's own `~/.coder/settings.json` worktree settings don't reach enter_worktree.
+- **GH19 (fixed)** The owner's own `~/.coder/settings.json` worktree settings don't reach enter_worktree.
 - **GH20** Cards: two for one removal; one for a pull_request that is then refused for its title, base or repository; one for turning
   auto-fix **off**; one for pr_read in Plan, which only reads; push_branch's card doesn't say where it pushes, as the guide
   says; none in Bypass for push_branch and pull_request, though the README says every mode (Bypass isn't on the page today).
@@ -2818,6 +2818,32 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
 
 **Grok used:** 96 model calls (3 by the safety checker), 2.76 million input tokens (2.26 million cached) and 14,900 output: **$2.22** by
 xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no AI call.
+
+### Worktrees fixed, 2026-12-22 (GH17, GH18, GH19, GH24, GH26, GH27, GH28)
+
+- **GH26 fixed (Windows):** the isolation checks read every spelling of a path as one place (`D:\a`, `D:/a`, `/d/a`, any case of letters,
+  device prefixes, short names), with the reader the file rules use (`coder-winpath.mjs`); a refusal names the folder as Windows does. The
+  same check had other holes on every system, closed too: a short path (`../../../README.md`), `~` in the person's own home, another name
+  of the same folder (a link), and a `cd` inside brackets. A command that ended outside the project put the next one in the main
+  checkout; it now goes on in the worktree.
+- **GH17 fixed:** a chat's own folder that is itself a linked worktree (a GitHub chat's copy, or one opened by hand) counts as the
+  chat's project. A new worktree goes in that folder's own `.coder/worktrees`, and the chat stays out of both that copy and the shared
+  one. Deleting such a chat removes the worktrees inside its copy too, so the delete window now names their unsaved work.
+- **GH18 fixed:** a worktree outside `.coder/worktrees` is left like any other, at a later message too. The cause went further than
+  found: after "Switched to worktree" the commands were still run in the main checkout; they now run in the worktree. A folder deleted by hand is
+  left cleanly; its branch goes only when it has no commit of its own. With no git, exit is a no-op.
+- **GH19 fixed:** `~/.coder/settings.json`'s `worktree` settings count, the project's over them, for helpers' worktrees too.
+- **GH24 fixed:** a hook's worktree is recorded with the checkout it came from: isolated, still entered at the next message, and
+  removed with `discard_changes` by the WorktreeRemove hook, or as `git worktree remove --force` would (a folder git doesn't know stays).
+- **GH27 fixed (Windows):** a hook's path is taken in each spelling; a network path is refused; WorktreeRemove hooks get `D:\…`.
+- **GH28 fixed (Windows):** before anything is touched the folder is renamed and renamed back, which Windows refuses while any program
+  has it or a file in it open: then nothing is removed, even with `discard_changes`, and the chat stays in the worktree.
+- **Nothing is lost unasked:** commits on the worktree's own branch count when another branch is checked out there; a nested name's
+  branch (`worktree-feat/one`) is found, counted and removed; a removal git refuses leaves everything in place; a helper's worktree is kept when git
+  can't say what is in it (it counted as empty, and was removed).
+- **Tests:** `worktree-fixes-1222.test.mjs`, `desktop/test/chat-worktree-1211.test.mjs` (CW5b), and new scenarios wt-outside-stay,
+  wt-lose-nothing, wt-workspace-more and hooks-wt-git in the scripted run. @@RUNS@@
+- **Not changed:** the leftover `worktree-<name>` branch (O5, on hold); two cards for one removal (GH20).
 
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
 
