@@ -26,6 +26,15 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - It needs the next desktop app. In today's app it keeps saying "Can't show this file".
 - Pictures: `docs/screens/files-picture-1222-before.png`, `-after.png` and `-dark.png`. No paid call. Not run on a Mac yet.
 
+## 2026-12-22: moving from the released app (0.1.89) to the new one
+
+- **Nothing a person made is lost**, checked with the real 0.1.89 on Windows and Linux: chats, settings, environments with their secrets, connectors, tasks and timers.
+- **Either order is safe.** Best: deploy the page and the agent's code first, then release the app. Going back to 0.1.89 works too.
+- Fixed on the way: another account's old chat files could be cleaned up after the update; a helper such as "Prüfer" lost its memory; one damaged small
+  file hid every chat for good; a half-written list of tasks or folders was written over.
+- **Windows: a chat or scheduled task with the Worktree switch on never started.** It does now.
+- Table: `docs/features/updating.md`. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: the "What kind of work do you do?" card is gone
 
 - Coder could show a card that asked your role and then installed a plugin and connectors for it. That card is removed.
