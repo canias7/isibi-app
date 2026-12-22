@@ -112,8 +112,8 @@ test("R9b Enter on a command's whole name runs it (/autocompact alone says the w
 test("R9c the chat's memory folder reaches the real command check (decideIn), and the read block lets file tools at the folder itself through", () => {
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   const decideIn = agent.slice(agent.indexOf("const decideIn = async"), agent.indexOf("\n", agent.indexOf("const decideIn = async")));
-  assert.match(decideIn, /planFile: planPath\(\), memoryDir: typeof deps\.memFile === "string" && deps\.memFile \? pathPosix\.dirname\(deps\.memFile\) : ""/);
-  assert.match(agent, /isMemoryPath\(targetOf\(\), deps\.memFile\) \|\| pathPosix\.normalize\(String\(targetOf\(\) \|\| ""\)\)\.replace\(\/\\\/\+\$\/, ""\) === pathPosix\.dirname\(deps\.memFile\)/);
+  assert.match(decideIn, /planFile: planPath\(\), memoryDir: memoryDirOf\(deps\.memFile\)/);
+  assert.match(agent, /isMemoryPath\(targetOf\(\), deps\.memFile\) \|\| isMemoryDir\(targetOf\(\), deps\.memFile\)/);
 });
 
 test("R9d only git config --get runs without asking, as in Claude Code; other config reads and writes ask", async () => {
