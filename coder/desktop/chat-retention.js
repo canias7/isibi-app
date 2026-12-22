@@ -7,6 +7,10 @@
 // and /tmp/coder-scratch/<chat>/ (Mac and Linux). Those are what go, and nothing else: never memory/, project.json,
 // worktree-chats.json, ~/.coder/settings.json, CODER.md, rules, plugins, skills, the chat's own folder or a worktree with work in it.
 //
+// (ANOTHER ACCOUNT'S CHATS ARE NEVER SWEPT, 2026-12-22: once a second account has signed in on this computer, a chat that isn't
+// on the list may be the other account's, so only a chat this account was once seen to have goes; account-data.js keeps each
+// account's own record.)
+//
 // The page gives this the account's setting (`keep`, `asked`) and the account's chats as the list said (`known`, every id the
 // server still has), the chats the server just deleted (`deleted`) and this device's pins. A chat's files go:
 //   - at once, when the server says it deleted the chat;
@@ -40,7 +44,7 @@ function chatsIn(dir, fsx = fs) {
   return ids;
 }
 
-function makeChatRetention({ file, home, running = () => [], scratchRoot = process.platform === "win32" ? "" : "/tmp/coder-scratch", now = () => Date.now(), fsx = fs } = {}) {
+function makeChatRetention({ file, home, running = () => [], scratchRoot = process.platform === "win32" ? "" : "/tmp/coder-scratch", now = () => Date.now(), fsx = fs, shared = () => false } = {}) {
   const projects = home ? path.join(home, ".coder", "projects") : "";
   const read = () => { try { const v = JSON.parse(fsx.readFileSync(file, "utf8")); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
   const write = (v) => { try { fsx.mkdirSync(path.dirname(file), { recursive: true }); fsx.writeFileSync(file, JSON.stringify(v)); } catch { /* next time */ } };
@@ -79,17 +83,22 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
    * → { keep, asked, forgot: [ids] }.
    */
   function apply(o = {}) {
-    const keep = KEEP.includes(o.keep) ? o.keep : 30;
+    // (No setting, or one this version doesn't know, a newer page's say: nothing is deleted by age, and the last one stays.)
+    const old = read();
+    if (!KEEP.includes(o.keep)) return { keep: KEEP.includes(old.keep) ? old.keep : 30, asked: old.asked === true, forgot: [] };
+    const keep = o.keep;
     const asked = o.asked === true;
     const ids = (a) => (Array.isArray(a) ? a.map(String).filter((x) => CHAT_ID.test(x)) : []);
     const s = { keep, asked, pinned: ids(o.pinned).slice(0, 500), at: now() };
     // (The account's list is kept only when it came: a call without it sweeps nothing by age.)
     if (Array.isArray(o.known)) s.known = ids(o.known).slice(0, 20000);
-    else if (Array.isArray(read().known)) s.known = read().known;
+    else if (Array.isArray(old.known)) s.known = old.known;
+    // (Every chat this account ever had here: `ever`.)
+    s.ever = [...new Set([...(Array.isArray(s.known) ? s.known : []), ...ids(old.ever || old.known)])].slice(0, 40000);
     write(s);
     const forgot = [];
     const open = busy(), pins = new Set(s.pinned);
-    for (const id of ids(o.deleted)) if (!open.has(id) && !pins.has(id) && forgetOne(id) > 0) forgot.push(id);
+    for (const id of ids(o.deleted).slice(0, 20000)) if (!open.has(id) && !pins.has(id) && forgetOne(id) > 0) forgot.push(id);
     forgot.push(...sweep().forgot);
     return { keep, asked, forgot };
   }
@@ -98,10 +107,11 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
     const s = read(), forgot = [];
     if (!KEEP.includes(s.keep) || s.keep === "forever" || s.asked !== true || !Array.isArray(s.known)) return { forgot };
     const cutoff = now() - s.keep * DAY_MS, known = new Set(s.known), pins = new Set(Array.isArray(s.pinned) ? s.pinned : []), open = busy();
+    const ever = new Set(Array.isArray(s.ever) ? s.ever : s.known), many = shared();
     const all = new Map();
     for (const dir of projectDirs()) for (const id of chatsIn(dir, fsx)) { const t = Math.max(...entriesOf(dir, id).map(lastOf), 0); all.set(id, Math.max(all.get(id) || 0, t)); }
     for (const [id, last] of all) {
-      if (known.has(id) || pins.has(id) || open.has(id)) continue;
+      if (known.has(id) || pins.has(id) || open.has(id) || (many && !ever.has(id))) continue;
       if (!last || last >= cutoff) continue;
       if (forgetOne(id) > 0) forgot.push(id);
     }

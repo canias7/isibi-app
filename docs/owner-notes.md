@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: settings, accounts, Changes, the terminal and updates, tested to their limits
+
+Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; stand-in accounts only; nothing published. What was wrong, now fixed:
+
+- **Two people on one computer.** The second one to sign in could see the first one's scheduled tasks and past voice talk, those tasks could run
+  for them, and Keep chats for could delete the first one's old chats. Now each person's things are put aside when the other signs in, and come back.
+- **Settings.** Two devices changing settings at once could undo each other. If Coder doesn't know a saved "Keep chats for" time, it now deletes nothing.
+- **Sign-in.** A code copied with a space or a dash works.
+- **Changes.** A renamed file, a deleted one, a picture, an empty one or a very long one now says what it is instead of "No lines to show".
+  Big changes open fast. Saving a file keeps its Windows line endings, and a file in an old text format is never saved over.
+- **The terminal.** Each chat's folder keeps its own terminals. A long paste goes whole (it was cut without a word). It is dark in Dark. No shell is
+  left running where you can't see it.
+- **Updates.** Offline, Check for Updates says it couldn't check (it said "up to date"). A failed download says why, and you can try again.
+- Pictures: `docs/screens/changes-terminal-1222-before-changes.png` and `-after-changes.png`; the same two for `terminal-dark`.
+
 ## 2026-12-22: the connector tools, tested at every limit
 
 - Tested with pretend connectors on Linux, a real Mac and real Windows, free (179 of 179 checks on each): every tool a connector gives Coder, its files, refresh, waiting, and renaming a chat.

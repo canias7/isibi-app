@@ -169,8 +169,9 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
   // THE TERMINAL PANE (the reference app's integrated terminal): a real terminal (node-pty) per tab, in the folder, with this
   // app's environment. Its output goes to the page (or to the tab's own window when it is popped out), and the last part is
   // kept so a redrawn or docked pane shows what was there.
-  const terms = new Map();
-  const TERM_KEEP = 200_000;
+  // (A SHELL THAT ENDED keeps its last output until its tab closes, so a tab docked back still shows it: `ended`, the last 20.)
+  const terms = new Map(), ended = new Map();
+  const TERM_KEEP = 200_000, PASTE_MAX = 10_000_000;
   function termStart({ id, folder, cols, rows }) {
     folder = trusted(folder); id = String(id || "");
     if (!TERM_ID.test(id)) throw new Error("bad terminal");
@@ -187,13 +188,16 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     const t = { p, folder, buf: "" };
     terms.set(id, t);
     p.onData((d) => { t.buf = (t.buf + d).slice(-TERM_KEEP); send("desk:term", { id, data: String(d) }); });
-    p.onExit(({ exitCode }) => { if (terms.get(id) === t) terms.delete(id); send("desk:term", { id, exit: exitCode == null ? -1 : exitCode }); });
+    p.onExit(({ exitCode }) => { if (terms.get(id) === t) { terms.delete(id); ended.set(id, t.buf); if (ended.size > 20) ended.delete(ended.keys().next().value); } send("desk:term", { id, exit: exitCode == null ? -1 : exitCode }); });
     return { ok: true, shell: path.basename(sh) };
   }
   function termInput({ id, data }) {
     const t = terms.get(String(id || ""));
     if (!t) return { ok: false, error: "The terminal is closed." };
-    t.p.write(String(data || "").slice(0, 100000));
+    // (A long paste goes whole: it was cut at 100,000 characters without a word. 2026-12-22.)
+    const d = String(data || "");
+    if (d.length > PASTE_MAX) return { ok: false, error: "That is too much to paste at once." };
+    t.p.write(d);
     return { ok: true };
   }
   function termResize({ id, cols, rows }) {
@@ -202,9 +206,9 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     try { t.p.resize(Math.max(20, Math.min(500, Number(cols) || 80)), Math.max(5, Math.min(200, Number(rows) || 24))); } catch { /* gone */ }
     return { ok: true };
   }
-  function termBuffer({ id }) { const t = terms.get(String(id || "")); return { ok: !!t, buffer: t ? t.buf : "" }; }
+  function termBuffer({ id }) { id = String(id || ""); const t = terms.get(id); return ended.has(id) && !t ? { ok: true, buffer: ended.get(id), ended: true } : { ok: !!t, buffer: t ? t.buf : "" }; }
   function kill(child) { if (!child || !(Number(child.pid) > 1)) return; /* never -1 or -0: kill(-1) on a Mac or Linux ends every process the user owns (found 2026-12-04: a test's pid 1 ended the build machine) */ try { if (platform === "win32") spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }); else process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* gone */ } } }
-  function termStop({ id }) { const t = terms.get(String(id || "")); if (!t) return { ok: true, stopped: false }; terms.delete(String(id)); try { t.p.kill(); } catch { /* gone */ } return { ok: true, stopped: true }; }
+  function termStop({ id }) { ended.delete(String(id || "")); const t = terms.get(String(id || "")); if (!t) return { ok: true, stopped: false }; terms.delete(String(id)); try { t.p.kill(); } catch { /* gone */ } return { ok: true, stopped: true }; }
 
   // PREVIEW: the dev servers of .claude/launch.json, one per folder and name.
   const servers = new Map();

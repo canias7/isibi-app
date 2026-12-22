@@ -110,7 +110,7 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
   if (what === "oauth/claim") {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {};
-    try { body = await request.json(); } catch { body = {}; }
+    try { body = (await request.json()) || {}; } catch { body = {}; }
     const id = typeof body.id === "string" ? body.id : "";
     const k = typeof body.k === "string" ? body.k : "";
     if (!ready || !ID.test(id) || !/^[A-Za-z0-9_-]{43}$/.test(k)) return json({ error: "Sign-in didn't finish. Try again." }, 400);
