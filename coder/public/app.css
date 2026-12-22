@@ -56,7 +56,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-nav:hover:not(:disabled) { background: #ece9e3; }
 .gf-nav:disabled { color: #b5b1aa; cursor: default; }
 .gf-nav svg { flex: none; }
-.gf-rec { font: 500 13px Inter, system-ui, sans-serif; color: #8a857d; padding: 18px 10px 6px; }
+.gf-rec { font: 500 13px Inter, system-ui, sans-serif; color: #706c65; padding: 18px 10px 6px; }
 .gf-recents { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .gf-item { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; font: 15px Inter, system-ui, sans-serif; color: #0d1b2a; cursor: pointer; }
 .gf-item:hover { background: #ece9e3; }
@@ -65,7 +65,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-dot { width: 7px; height: 7px; border-radius: 50%; background: #e8912d; flex: none; }
 .gf-item:hover .gf-dot { display: none; }
 .gf-dot.is-wait { background: #2b7de9; }
-.gf-none { color: #8a857d; font-size: 13px; padding: 4px 10px; margin: 0; }
+.gf-none { color: #706c65; font-size: 13px; padding: 4px 10px; margin: 0; }
 .gf-none a { color: inherit; text-decoration: underline; }
 .gf-none button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-decoration: underline; cursor: pointer; }
 /* The desktop app's update item (2026-12-03), just above the account row; update-item.js draws it. */
@@ -74,7 +74,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-upd:hover { background: #ece9e3; }
 .gf-upd svg { flex: none; color: #0f766e; }
 .gf-upd-t { flex: 1; min-width: 0; }
-.gf-upd-v { font-size: 12px; color: #8a857d; }
+.gf-upd-v { font-size: 12px; color: #706c65; }
 .gf-upd-bar { position: relative; height: 4px; border-radius: 999px; background: #e4e0d9; margin: 4px 0 0; overflow: hidden; }
 .gf-upd-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #0f766e; border-radius: 999px; }
 .gf-upd.ready { background: #effaf7; border: 1px solid #b7e0d9; padding: 7px 9px; }
@@ -174,13 +174,13 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-item:hover .gf-failed { display: none; }
 /* Archive (round 6, 2026-11-21): the row's ⋯ menu, the Archived list and Unarchive */
 .gf-item { position: relative; }
-.gf-more { display: none; border: 0; background: none; color: #8a857d; font-size: 15px; line-height: 1; padding: 0 3px; cursor: pointer; flex: none; }
+.gf-more { display: none; border: 0; background: none; color: #706c65; font-size: 15px; line-height: 1; padding: 0 3px; cursor: pointer; flex: none; }
 .gf-item:hover .gf-more, .gf-more[aria-expanded="true"] { display: block; }
 .gf-rowmenu { position: absolute; right: 6px; top: calc(100% - 2px); z-index: 20; background: #fff; border: 1px solid #e0dbd2; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.1); padding: 4px; min-width: 120px; }
 .gf-rowmenu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; }
 .gf-rowmenu button:hover { background: #f3efe8; }
-.gf-archived { display: block; width: 100%; text-align: left; border: 0; background: none; color: #8a857d; font: inherit; font-size: 12px; padding: 10px 10px 4px; cursor: pointer; }
-.gf-item.is-archived .gf-item-t { color: #8a857d; }
+.gf-archived { display: block; width: 100%; text-align: left; border: 0; background: none; color: #706c65; font: inherit; font-size: 12px; padding: 10px 10px 4px; cursor: pointer; }
+.gf-item.is-archived .gf-item-t { color: #706c65; }
 .gf-unarch { border: 1px solid #e0dbd2; background: #fff; color: #5b564e; font-size: 11px; border-radius: 6px; padding: 1px 6px; cursor: pointer; flex: none; }
 
 /* THE SIDE MENU'S "!" NOTES (the owner's approved layout, 2026-11-24): placed beside the sidebar by coder.js (sideTips). The
@@ -193,19 +193,19 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-item.is-starting { cursor: default; }
 .gf-item.is-starting:hover { background: none; }
 .gf-item.is-starting:hover .gf-dot { display: block; }
-.gf-removing { flex: none; font-style: normal; font-size: 12px; color: #8a857d; }
-.gf-loading { color: #8a857d; }
+.gf-removing { flex: none; font-style: normal; font-size: 12px; color: #706c65; }
+.gf-loading { color: #706c65; }
 /* The account menu from the name (2026-12-11), and Sign out of Coder set apart at its end. */
 .gf-meav, .gf-mename { cursor: pointer; }
 /* Search chats over Recents (2026-12-11). */
-.gf-search { display: flex; align-items: center; gap: 6px; margin: 2px 8px 6px; padding: 5px 8px; border: 1px solid #e3ded6; border-radius: 8px; color: #8a857d; background: #fff; }
+.gf-search { display: flex; align-items: center; gap: 6px; margin: 2px 8px 6px; padding: 5px 8px; border: 1px solid #e3ded6; border-radius: 8px; color: #706c65; background: #fff; }
 .gf-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; }
-.gf-search-k { font: 11px Inter, system-ui, sans-serif; color: #a39e95; }
+.gf-search-k { font: 11px Inter, system-ui, sans-serif; color: #706c65; }
 .gf-rowmenu .gf-rowmenu-del { color: #cf222e; }
 .gf-rowmenu .gf-rowmenu-sep { height: 1px; background: #e6e2db; margin: 4px 2px; }
 /* THE SIDEBAR'S MORE (owner, 2026-12-17): a row like the others with a chevron; its small menu holds Permissions. */
 .gf-more-wrap { position: relative; }
-.gf-more-nav .gf-more-chev { margin-left: auto; display: inline-flex; color: #8a857c; transition: transform .15s; }
+.gf-more-nav .gf-more-chev { margin-left: auto; display: inline-flex; color: #706c65; transition: transform .15s; }
 .gf-more-nav.is-open .gf-more-chev { transform: rotate(180deg); }
 .gf-rowmenu.gf-moremenu { left: 8px; right: 8px; top: calc(100% + 2px); min-width: 0; }
 .gf-rowmenu.gf-moremenu button { display: flex; align-items: center; gap: 10px; font-size: 14px; padding: 8px 10px; color: #0d1b2a; }
@@ -221,11 +221,11 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-prov { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 42px; border-radius: 999px; border: 1px solid #d9d6cf; background: #fff; color: #0f1b2a; font: 500 14px Inter, system-ui, sans-serif; cursor: pointer; }
 .gf-prov:hover { background: #f6f5f1; }
 .gf-prov svg { width: 18px; height: 18px; flex: none; }
-.gf-or { display: flex; align-items: center; gap: 10px; color: #9ca3af; font-size: 12px; margin: 4px 0; }
+.gf-or { display: flex; align-items: center; gap: 10px; color: #676d78; font-size: 12px; margin: 4px 0; }
 .gf-or::before, .gf-or::after { content: ""; flex: 1; height: 1px; background: #ece9e2; }
 .gf-card #gfStep1 input { width: 100%; box-sizing: border-box; height: 42px; }
 .gf-card .gf-go { height: 42px; padding: 0 18px; }
-.gf-small { margin: 0; font-size: 12px; color: #9ca3af; text-align: center; }
+.gf-small { margin: 0; font-size: 12px; color: #676d78; text-align: center; }
 .gf-legal { margin-top: -4px; }
 /* TWO-FACTOR'S STEP (2026-12-19): six boxes, the trust switch, Verify, "Cancel and sign out", "Lost your phone? Contact us". */
 #gfStep3[hidden], #gfMfaActs[hidden], .gf-legal[hidden] { display: none; }
@@ -262,7 +262,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-chatctx { position: fixed; z-index: 90; background: #fff; border: 1px solid #e0dbd2; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 4px; min-width: 150px; font-size: 13px; }
 .gf-chatctx-item { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; text-align: left; border: 0; background: none; color: #1f1e1d; padding: 7px 10px; border-radius: 7px; font: inherit; cursor: pointer; }
 .gf-chatctx-item:hover, .gf-chatctx-item:focus-visible, .gf-chatctx-item[aria-expanded="true"] { background: #f3efe8; outline: none; }
-.gf-chatctx-arrow { color: #8a857c; font-size: 15px; line-height: 1; }
+.gf-chatctx-arrow { color: #706c65; font-size: 15px; line-height: 1; }
 .gf-chatctx-sub { position: absolute; left: calc(100% + 2px); top: 0; }
 /* IN THE DESKTOP APP, SIGNED OUT (stage 2, 2026-12-19): the sign-in is in Go Farther's voice view; the page only waits. */
 .gf-gate.gf-appwait > :not(#gfAppWait) { display: none !important; }
@@ -270,3 +270,9 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-appwait-msg { text-align: center; color: #57534e; max-width: 320px; }
 .gf-appwait-msg b { display: block; color: #1f1e1c; font-size: 17px; margin-bottom: 6px; }
 .gf-appwait-msg p { margin: 0; font-size: 14px; line-height: 1.45; }
+
+/* THE KEYBOARD AND SCREEN READERS (2026-12-22, coder-keys.js): words only a screen reader hears, and the first Tab's button. */
+.gf-sr { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gf-skip { position: fixed; z-index: 1000; top: 8px; left: 8px; padding: 9px 14px; border: 0; border-radius: 10px; background: #1f1e1c; color: #fff; font: 500 14px/1.2 Inter, system-ui, sans-serif; cursor: pointer; }
+.gf-skip:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.gf-skip:focus-visible { outline: 2px solid #1f1e1c; outline-offset: 2px; }

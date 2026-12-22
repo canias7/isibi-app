@@ -45,7 +45,7 @@
     let box = null, on = null, timer = 0;
     const hide = () => { clearTimeout(timer); timer = 0; on = null; if (box) box.classList.remove('show'); };
     const show = (el) => {
-      if (!el.isConnected || !el.matches(':hover')) return;
+      if (!el.isConnected || !el.matches(':hover, :focus-visible')) return;
       const t = el.getAttribute('data-tip') || '';
       // (The words are already there, in full: no label.)
       if (!t || (t === words(el) && el.scrollWidth <= el.clientWidth + 1)) return;
@@ -69,6 +69,12 @@
     }, true);
     for (const ev of ['mousedown', 'keydown', 'wheel', 'scroll', 'blur']) (ev === 'blur' ? window : document).addEventListener(ev, hide, true);
     document.addEventListener('mouseleave', hide);
+    // (Reached with Tab too: an icon alone says nothing to someone who doesn't point at it. 2026-12-22.)
+    document.addEventListener('focusin', (e) => {
+      const el = e.target; hide();
+      if (!el || !el.matches || !el.matches('button[data-tip]:focus-visible, a[data-tip]:focus-visible, [role="button"][data-tip]:focus-visible')) return;
+      on = el; timer = setTimeout(() => show(el), TIP_WAIT);
+    }, true);
     window.CoderTip = set;
     return set;
   })();
@@ -202,7 +208,7 @@
       const page = document.createElement('div'); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
       page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + SET_BACK + 'Back to app</button>' +
         SET_MENU.map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
-        '</nav><main class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></main>';
+        '</nav><div class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
       const body = page.querySelector('.cd-set-body'); body.append(wrap);
@@ -1059,7 +1065,9 @@
   document.addEventListener('keydown', (e) => {
     if (GLOOPY || e.defaultPrevented || e.isComposing || !S.root || !S.root.isConnected || S.root.offsetParent === null) return;
     if (e.target && e.target.closest && e.target.closest('.xterm, #cdTermBody')) return;
-    const code = e.code || '', k = String(e.key || '').toLowerCase();
+    // (THE LETTER, NOT ITS PLACE, 2026-12-22: on a French keyboard Ctrl+Z is where W is, and it closed the chat; on a German one
+    // Ctrl+- is where / is. The place counts only where the key types no Latin letter or sign: Russian, Greek, Arabic…)
+    const latin = /^[!-~]$/.test(e.key || ''), code = latin ? '' : e.code || '', k = String(e.key || '').toLowerCase();
     // (1–9 in the open model and effort menu: that item of the part the keys opened it on.)
     if (S.mddOpen === 'cdModelEff' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) {
       const rows = S.root.querySelectorAll(S.mddPart === 'effort' ? '[data-me-effort]' : S.mddPart === 'model' ? '[data-me-model]' : '[data-me-model], [data-me-effort]');
@@ -9163,7 +9171,7 @@
         ['!', 'Run your own command on this computer; Tab completes a path'], ['Tab or →', 'Take the suggested message (empty box)'],
         ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to dictate, once voice is on (/voice)']] : [])],
       ['Chats', [[M + '+/', 'Show the keyboard shortcuts'], [M + '+W', 'Close the chat (it stays in the list)'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Switch between chats'], [M + '+Shift+] / ' + M + '+Shift+[', 'Next or previous chat'], [M + '+;', 'Ask a side question (/btw)'], ['Ctrl+O', 'Switch the transcript view: Normal, Verbose']]],
-      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Plan, Auto'], [M + '+Shift+I', 'Open the model menu'], [M + '+Shift+E', 'Open the effort menu'], ['1–9', 'In an open menu: pick that item'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
+      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Manual, Plan, Auto'], [M + '+Shift+I', 'Open the model menu'], [M + '+Shift+E', 'Open the effort menu'], ['1–9', 'In an open menu: pick that item'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
         ['Enter / ' + M + '+Enter / Esc', 'On an approval card: allow once / always allow / deny'], ['1–9', 'On an approval card: pick that option'],
         ['1 / 2 / 0', 'On a feedback draft: review / send (press 2 twice) / dismiss']]],
       ['Changes (the diff)', [['Enter', 'Add the comment'], [M + '+Enter', 'Add the comment and send the comments'], ['Esc', 'Cancel the comment, or close the diff']]],
@@ -12053,6 +12061,7 @@
     if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || S.phase !== 'chat' || !S.project) return;
     const esc0 = e.key === 'Escape' && !e.ctrlKey && !e.metaKey, enter = e.key === 'Enter';
     if (!esc0 && !enter) return;
+    if (window.gfKeys && window.gfKeys.closes(e)) return; // (a menu or a window is open: the key is its own)
     // (Esc anywhere skips the waiting question card while it locks the box: the box's placeholder says so.)
     if (esc0 && askLockPid() && !document.querySelector('.cd-sure, #cdPageView, [role=dialog]')) {
       const b = S.root && S.root.querySelector('.cd-ask.is-live [data-ask-skip]:not(:disabled)');
@@ -12090,7 +12099,7 @@
   }
   function escStop(e) {
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return false;
-    if (!escCanStop()) return false;
+    if (!escCanStop() || (window.gfKeys && window.gfKeys.closes(e))) return false; // (a menu was open: the key closed it)
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     if (document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]') || S.titleMenu || S.rowMenu || S.modeMenu || S.reviewMenu || S.ctxOpen || S.renaming || S.sideRename || S.commenting) return false;
     if (liveCardEl() || (typeof waitsOnYou === 'function' && waitsOnYou())) return false;
@@ -12606,7 +12615,7 @@
   // CMD+OPTION+1–9 / 0 (the docs' keyboard shortcuts; Alt on Windows): on the new chat screen, select an environment in the
   // selector's order (This computer, then the saved ones), or open the New environment dialog.
   function nlEnvKey(e) {
-    if (!e.altKey || e.shiftKey || !/^Digit[0-9]$/.test(e.code || '')) return;
+    if (!e.altKey || e.shiftKey || !/^Digit[0-9]$/.test(e.code || '') || (e.getModifierState && e.getModifierState('AltGraph'))) return; // (AltGr types { [ ] } on many keyboards)
     const mac = !!(S.local && S.local.info && S.local.info.platform === 'darwin');
     if (mac ? !e.metaKey || e.ctrlKey : e.metaKey || e.ctrlKey) return;
     if (!S.root || !S.root.isConnected || !S.root.querySelector('#cdNlForm') || S.envDlg || (S.local && S.local.trustAsk)) return;
@@ -16959,7 +16968,7 @@
     if (BRW_TABS && !S.brTabKeys) { S.brTabKeys = true; window.addEventListener('keydown', (e) => {
       const bp = document.getElementById('cdBrowser'), f = document.activeElement;
       if (!bp || bp.hidden || !f || !bp.contains(f) || e.altKey || e.shiftKey || !cmdKey(e)) return;
-      const k = String(e.key || '').toLowerCase(), t = e.code === 'KeyT' || k === 't', w = e.code === 'KeyW' || k === 'w';
+      const k = String(e.key || '').toLowerCase(), at = /^[!-~]$/.test(e.key || '') ? '' : e.code, t = at === 'KeyT' || k === 't', w = at === 'KeyW' || k === 'w'; // (the letter, not its place)
       if (!t && !w) return;
       e.preventDefault(); e.stopPropagation();
       const B0 = S.desk && S.desk.br;
@@ -17506,7 +17515,7 @@
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'd' || e.key === 'D') && deskOk(S.project)) { e.preventDefault(); return deskChanges(); }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'f' || e.key === 'F') && deskOk(S.project) && !(e.target && e.target.closest && e.target.closest('#cdTermBody, .cd-tp-find'))) { e.preventDefault(); return deskFiles(); } // (in the terminal, its own Find: LD2)
       // Cmd+\ (Ctrl+\ on Windows) closes the focused pane: the terminal or the browser, whichever holds the focus.
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '\\' || e.code === 'Backslash') && deskOk(S.project)) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '\\' || (e.code === 'Backslash' && !/^[!-~]$/.test(e.key || ''))) && deskOk(S.project)) {
         const f = document.activeElement, tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');
         if (tp && !tp.hidden && f && tp.contains(f)) { e.preventDefault(); return deskTerm(false); }
         if (bp && !bp.hidden && f && bp.contains(f)) { e.preventDefault(); return deskBrowser(false); }
@@ -17901,6 +17910,7 @@
     const term = root.querySelector('#cdWebTerm');
     if (term) term.scrollTop = term.scrollHeight;
     jumpSee();
+    if (!GLOOPY && window.gfKeys) window.gfKeys.chat(S, root); // (what a screen reader hears: coder-keys.js)
     if (GLOOPY) setTimeout(hoSync, 0);
   }
   // THE HAND-OFF CARD'S LIVE SCREEN (2026-11-12): while a hand-off waits for you, the live view's pictures come for the
@@ -19139,7 +19149,7 @@
   }
   const splitKeyHit = (e) => {
     const mac = /Mac/.test(navigator.platform || '');
-    const w = e.code === 'KeyW' || String(e.key).toLowerCase() === 'w';
+    const w = String(e.key).toLowerCase() === 'w' || (e.code === 'KeyW' && !/^[!-~]$/.test(e.key || '')); // (the letter, not its place: Ctrl+Alt+Z on a French keyboard)
     return w && !e.shiftKey && (mac ? e.metaKey && e.ctrlKey && !e.altKey : e.ctrlKey && e.altKey && !e.metaKey);
   };
   // THE SIDEBAR'S CHAT ROW: Alt+click opens it beside; a plain click opens it in the focused pane.
@@ -19309,7 +19319,7 @@
       pressRepair();
       if (!GLOOPY) splitInit();
       if (!S.pick) S.pick = { model: MODELS[0].id, effort: MODELS[0].effort };
-      if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen || S.nlMenu || S.mddOpen) { S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; S.nlMenu = ''; S.mddOpen = ''; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.ctxOpen || S.mddOpen)) { S.ctxOpen = false; S.mddOpen = ''; draw(); } }); }
+      if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen || S.nlMenu || S.mddOpen) { S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; S.nlMenu = ''; S.mddOpen = ''; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.ctxOpen || S.mddOpen)) { e.preventDefault(); S.ctxOpen = false; S.mddOpen = ''; draw(); } }); }
       // Escape closes a file's preview (the audit, 2026-11-10).
       if (GLOOPY && !S.viewCloser) { S.viewCloser = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.view) { S.view = null; draw(); } }); }
       // THE MODE MENU FROM THE KEYBOARD (the reference app's desktop app: Cmd+Shift+M "Open permission mode menu", 1–9 "Select item in an open menu").
