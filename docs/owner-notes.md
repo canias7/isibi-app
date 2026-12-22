@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: Activity, saved environments and the Background window, tested at every limit
+
+- The three were tried on the real page and in the real desktop app, with no AI call. The main things that didn't work are fixed:
+- **Background window:** a chat could show another chat's running work, and its Stop button. "Stop all" could go on in the chat you opened next.
+  Stop on something that had just ended gave an error. A finished command's output could not be opened after 3 hours. The window now keeps
+  itself up to date while it is open, stays where you are reading, and hides your environment's secret values.
+- **Saved environments:** a wrong line in the variables was dropped without a word; now the form says which line. With many environments the
+  list ran off the screen. A full disk looked like a save that worked. A damaged file made the next save wipe every environment.
+- **Chats already started keep their folders and network limit** when you edit or delete their environment. Before, an old chat could lose its
+  limit after the app was reopened, or stop with "That environment is gone". Deleting one also deletes its variables, so those chats go on without them.
+- **Activity:** a blocked step older than the newest 2,000 lines was not found; now it is. It also reads well on a phone.
+- The guide has a new part, "Saved environments". Row by row: `docs/features/activity-environments-background.md`.
+  Pictures: `docs/screens/2026-12-22-env-menu-before.png` and `-after.png`, `2026-12-22-env-wrong-line-after.png`, `2026-12-22-activity-phone-after.png`.
+
 ## 2026-12-22: reading, writing and editing files, tested at every limit
 
 - Coder's three file tools were tried at every setting and limit on Linux, a real Mac and real Windows, with no AI call. Every check passes now:

@@ -153,7 +153,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     // (ITS NETWORK ACCESS, 2026-12-14: Full, Limited with its sites, or None; the runner enforces it, coder-envnet.mjs.)
     let network = null;
     if (envId && envs) {
-      const e = envs.raw(envId);
+      const e = before && typeof envs.rawFor === "function" ? envs.rawFor(chat, envId) : envs.raw(envId);
       if (!e) throw new Error("That environment is gone. Start a new chat.");
       folder = e.folders[0]; extra = e.folders.slice(1);
       // (Kept encrypted and this computer can't open them now: said, never started without them. Their values are never logged.)

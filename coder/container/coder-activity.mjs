@@ -113,23 +113,28 @@ export function appendActivity(file, entries, { secrets = [], days = ACTIVITY_DA
 /**
  * The lines for the Activity page, newest first: `days` old at most, `limit` of them. Lines that can't be read are skipped.
  * Prunes the file first when it is stale (the desktop app reads it with no chat running). → { ok, items, days } or { ok: false }.
+ * Past `limit` (2026-12-22: a blocked step older than the newest 2,000 lines was in the file and "Nothing matches" was said):
+ * `more` true, and `older` the blocked and asked lines further back, `limit` of them.
  */
 export function readActivity(file, { days = ACTIVITY_DAYS, limit = 2000, now = Date.now(), prune = true } = {}) {
   try {
     if (!file || !existsSync(file)) return { ok: true, items: [], days };
     if (prune && activityStale(file, { days, now })) pruneActivity(file, { days, now });
     const cut = now - (Number(days) >= 1 ? Number(days) : ACTIVITY_DAYS) * DAY;
-    const items = [];
+    const items = [], older = [];
+    let more = false;
     const lines = readFileSync(file, "utf8").split("\n");
-    for (let i = lines.length - 1; i >= 0 && items.length < limit; i--) {
+    for (let i = lines.length - 1; i >= 0 && older.length < limit; i--) {
       if (!lines[i]) continue;
+      if (items.length >= limit && more && !/"decision":"(?:blocked|asked)"/.test(lines[i])) continue;
       let o; try { o = JSON.parse(lines[i]); } catch { continue; }
       if (!o || typeof o !== "object" || !KINDS.includes(o.kind) || !DECISIONS.includes(o.decision)) continue;
       const t = Date.parse(o.at);
       if (!Number.isFinite(t) || t < cut) continue;
-      items.push(o);
+      if (items.length < limit) items.push(o);
+      else { more = true; if (o.decision !== "allowed") older.push(o); }
     }
-    return { ok: true, items, days };
+    return { ok: true, items, days, ...(more ? { more, older } : {}) };
   } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }
 }
 

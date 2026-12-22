@@ -2084,7 +2084,7 @@
   const actWhen = (iso, now = new Date()) => {
     const d = new Date(iso); if (isNaN(d)) return '';
     const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + t;
+    return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }) + ', ' + t;
   };
   /** The lines the filter and the search leave. */
   const actPick = (items, filter, q) => {
@@ -2098,7 +2098,7 @@
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape' && !(e.target && e.target.id === 'cdActQ' && e.target.value)) close(); };
     document.addEventListener('keydown', key);
-    const st = { filter: 'all', q: '', items: null, days: 30, err: '' };
+    const st = { filter: 'all', q: '', items: null, older: [], more: false, days: 30, err: '' };
     const can = !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.activity === 'function');
     const titleOf = (x) => { const p = (S.projects || []).find((y) => y && y.id === x.chat); return (p && p.title) || x.title || 'Untitled chat'; };
     const rowHTML = (x) => '<button type="button" class="cd-act-row" data-act-chat="' + esc(x.chat || '') + '"' + (x.chat ? '' : ' disabled') + '>' +
@@ -2111,7 +2111,7 @@
       if (!can) return '<p class="cd-set-fact cd-act-none" id="cdActWeb">' + esc(DESKTOP_LOCAL ? 'Update the desktop app to see Activity.' : ACT_WEB) + '</p>';
       if (st.err) return '<p class="cd-secret-err">' + esc(st.err) + '</p>';
       if (!st.items) return '<p class="cd-set-fact cd-act-none">Reading the activity on this computer…</p>';
-      const shown = actPick(st.items, st.filter, st.q);
+      const shown = actPick(st.filter === 'all' ? st.items : st.items.concat(st.older), st.filter, st.q);
       if (!shown.length) return '<p class="cd-set-fact cd-act-none">' + (st.items.length ? 'Nothing matches.' : 'No activity yet. Commands, file edits, web fetches and connector calls in your chats on this computer show here.') + '</p>';
       return '<div class="cd-act-list" role="list"><div class="cd-act-row cd-act-headrow" aria-hidden="true"><span>When</span><span>Chat</span><span>What</span><span>Result</span><span>Who decided</span></div>' + shown.map(rowHTML).join('') + '</div>';
     };
@@ -2119,7 +2119,7 @@
     const wireRows = () => box.querySelectorAll('[data-act-chat]').forEach((b) => { b.onclick = () => { const id = b.dataset.actChat; if (!id) return; close(); PAGE.close(); openProject(id); }; });
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Activity</div>' +
-        '<p class="cd-set-fact cd-act-top">' + esc(can ? 'What Coder did in your chats on this computer, and who decided. Kept on this computer for ' + st.days + ' days.' : 'What Coder did in your chats on your computer, and who decided.') + '</p>' +
+        '<p class="cd-set-fact cd-act-top">' + esc(can ? 'What Coder did in your chats on this computer, and who decided. Kept on this computer for ' + st.days + (st.days === 1 ? ' day.' : ' days.') + (st.more ? ' All shows the newest ' + st.items.length.toLocaleString('en-US') + '; Blocked and Asked go further back.' : '') : 'What Coder did in your chats on your computer, and who decided.') + '</p>' +
         (can ? '<div class="cd-act-bar"><div class="cd-mem-tabs cd-act-tabs" role="tablist">' + ACT_FILTERS.map(([k, n]) => '<button type="button" role="tab" data-act-filter="' + k + '" aria-selected="' + (k === st.filter) + '">' + n + '</button>').join('') + '</div>' +
           '<input class="cd-mem-search cd-act-search" id="cdActQ" type="search" placeholder="Search" aria-label="Search activity" value="' + esc(st.q) + '"></div>' : '') +
         '<div class="cd-act-body">' + listHTML() + '</div>';
@@ -2131,7 +2131,7 @@
     if (!can) return;
     try {
       const r = await DESKTOP_LOCAL.activity({});
-      if (r && r.ok) { st.items = Array.isArray(r.items) ? r.items : []; if (Number(r.days) >= 1) st.days = Number(r.days); }
+      if (r && r.ok) { st.items = Array.isArray(r.items) ? r.items : []; st.older = Array.isArray(r.older) ? r.older : []; st.more = r.more === true; if (Number(r.days) >= 1) st.days = Number(r.days); }
       else st.err = 'The activity could not be read on this computer.' + (r && r.error ? ' ' + r.error : '');
     } catch (e) { st.err = 'The activity could not be read: the desktop app did not answer.'; }
     if (wrap.isConnected) paint();
@@ -4176,6 +4176,9 @@
     // (The chats in the order they were opened, newest first: Ctrl+Tab's order.)
     S.mru = [id, ...(S.mru || []).filter((x) => x !== id)].slice(0, 50);
     stopBgWatch(); stopBgOut(); S.bgOut = null; S.bgUntold = 0;
+    // (THE LAST CHAT'S BACKGROUND WORK GOES WITH IT, 2026-12-22: a chat on this computer whose own program was not running kept
+    // showing the last chat's commands and helpers, their count and their Stop, whose ids ("job1") are the same in every chat.)
+    if (!(S.project && S.project.id === id)) { S.background = undefined; S.bgFinished = undefined; S.bgErr = ''; if (S.bgPanel) { stopBgTr(); S.bgPanel = null; S.bgTr = null; S.bgMenu = false; } }
     S.phase = 'chat'; S.project = null; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
     const seq = S.openSeq = (S.openSeq || 0) + 1;
     // (Split view: the other pane lets go of this chat's running turn first, so one page follows it: splitTake.)
@@ -4190,7 +4193,7 @@
     // (A message sent while the chat was still loading goes out once it has loaded: sendAfterOpen.)
     const after = S.sendAfterOpen && S.sendAfterOpen.id === id ? S.sendAfterOpen : null;
     if (S.sendAfterOpen && S.sendAfterOpen.id !== id) S.sendAfterOpen = null;
-    if (r.status !== 200) { S.sendAfterOpen = null; S.openFailed = id; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
+    if (r.status !== 200) { S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     // (ANOTHER COMPUTER'S CHAT, opened by its link, a notification or as the last chat in the desktop app (owner, 2026-12-17):
     // not shown here; a new chat instead, as for a chat that doesn't exist. hereEnsure/notHere above.)
     if (DESKTOP_LOCAL && r.data && r.data.project && r.data.project.where === 'local') {
@@ -5101,15 +5104,16 @@
   // (The two save buttons of a workflow run and what its last save said: the panel's transcript and the run's own block.)
   const wfSaveButtons = (run) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="project" data-tip="Save to .coder/workflows/ in this project: shared with everyone who clones it">Save as command</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="personal" data-tip="Save to your personal workflows: in every project, visible only to you">Save as personal command</button>' + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
   const wfSaveBarHTML = (run) => '<div class="cd-wf-save cd-bgp-wfbar">' + wfSaveButtons(run) + '</div>';
-  async function wfControl(run, what, btn) {
-    const id = S.project && S.project.id;
+  async function wfControl(run, what, btn, p = S.project) {
+    const id = p && p.id;
     if (!id) return;
-    if (btn) { btn.disabled = true; btn.textContent = what.stop || what.stopAgent ? 'Stopping…' : what.pause ? 'Pausing…' : what.resume ? 'Resuming…' : what.restart ? 'Restarting…' : 'Skipping…'; }
-    const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ workflow: run, ...what }) });
+    if (btn) { btn.disabled = true; if (!btn.classList.contains('cd-bgp-stop')) btn.textContent = what.stop || what.stopAgent ? 'Stopping…' : what.pause ? 'Pausing…' : what.resume ? 'Resuming…' : what.restart ? 'Restarting…' : 'Skipping…'; }
+    const r = await bgPost(p, { workflow: run, ...what });
+    if (!S.project || S.project.id !== id) return;
     // (A STOP ON A WORKFLOW THAT HAS ENDED, live test 2026-12-02 b: "that workflow is not running" showed as an error and the
     // row stayed. Its row is cleared instead: it is already over.)
     if (what.stop && r.data && r.data.ok !== true && /that workflow is not running/.test(String(r.data.error || r.data.why || ''))) { S.wfGone = { ...(S.wfGone || {}), [run]: true }; draw(); return; }
-    if (!(r.status === 200 && r.data && r.data.ok)) { S.error = (r.data && r.data.error) || (what.stop ? 'It could not be stopped.' : 'It could not be skipped.'); draw(); }
+    if (!(r.status === 200 && r.data && r.data.ok)) { bgSaid((r.data && r.data.error) || (what.stop ? 'It could not be stopped.' : 'It could not be skipped.')); draw(); }
   }
   function monitorHTML(m) {
     const lines = Array.isArray(m.lines) ? m.lines.filter((l) => typeof l === 'string').slice(-40) : [];
@@ -9813,6 +9817,14 @@
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
   // STOP ALL (recheck 1201; the reference app's Ctrl+X Ctrl+K: "Stop all running background subagents in this session"): the
   // running helpers and workflows only; shells and monitors are left running. The link shows from two of them.
+  // (WHICH CHAT, 2026-12-22: Stop, Stop all and a workflow's controls act on the chat they were pressed in, also when another
+  // chat is opened before they are done; the ids are the same in every chat, so Stop all went on in the chat opened next.)
+  const bgPost = (p, body) => { const init = { method: 'POST', body: JSON.stringify(body) }; return p.where === 'local' && localHere(p) && DESKTOP_LOCAL ? localBackground(init, new URLSearchParams(''), p) : call('/projects/' + encodeURIComponent(p.id) + '/background', init); };
+  // (Being stopped now, by chat and id: its button stays pressed through a redraw, and a second press asks for nothing.)
+  const bgStoppingKey = (id, chat) => String(chat || (S.project && S.project.id) || '') + ' ' + id;
+  const bgStoppingNow = (id) => S.bgStopping instanceof Set && S.bgStopping.has(bgStoppingKey(id));
+  // (What went wrong with one is said in the Background window when that is open: the line above the message box is behind it.)
+  const bgSaid = (text) => { if (S.bgPanel) S.bgErr = text; else S.error = text; };
   const bgStopAllOf = (running) => (Array.isArray(running) ? running : []).filter((b) => b && !b.ended && (b.wfRun || bgIsHelper(b)));
   // (Live test 2026-12-02: Stop all on two helpers took only one off the panel, as each stop's answer put the list back as
   // the machine had it, the other one still in it. Now every one stopped stays off until the machine says how it ended. And
@@ -9821,15 +9833,19 @@
     const fin = bgFinishedList();
     const live = bgLive().filter((b) => !fin.some((f) => f.id === b.id));
     const list = bgStopAllOf(live);
+    const p = S.project;
+    if (!p || S.bgStoppingAll === p.id) return;
+    S.bgStoppingAll = p.id;
     if (btn) { btn.disabled = true; btn.textContent = 'Stopping…'; }
     const gone = new Set();
-    for (const b of list) {
-      if (b.wfRun && !b.bgId) await wfControl(b.wfRun, { stop: true });
-      else await stopBg(b.bgId || b.id);
+    try { for (const b of list) {
+      if (b.wfRun && !b.bgId) await wfControl(b.wfRun, { stop: true }, null, p);
+      else await stopBg(b.bgId || b.id, null, p);
+      if (!S.project || S.project.id !== p.id) continue;
       gone.add(b.bgId || b.id);
       if (b.wfRun) S.wfGone = { ...(S.wfGone || {}), [b.wfRun]: true };
       S.background = bgList().filter((x) => !gone.has(x.id));
-    }
+    } } finally { if (S.bgStoppingAll === p.id) S.bgStoppingAll = ''; }
     draw();
   }
   // ONE WORKFLOW, ONE ROW (live test 2026-12-02: a workflow left running after the answer showed twice, "Workflow · name"
@@ -9958,7 +9974,7 @@
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgType(b)) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(modelEffortLabel(b.model, b.effort)) + '</span>' : '') + (b.by && !bgIsHelper(b) ? '<span class="cd-bgp-type cd-bgp-by">' + esc(bgByWords(b.by)) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
       (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div>' + bgWfAgentsHTML(b) + '<button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
-      (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + '</div>';
+      (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '"' + (bgStoppingNow(b.bgId || b.id) ? ' disabled aria-busy="true"' : '') + ' aria-label="Stop ' + esc(b.desc || b.id) + '" data-tip="Stop"><span aria-hidden="true"></span></button>') + '</div>';
   }
   // EARLIER IN THIS SESSION (the reference app's changelog: "an 'Earlier in this session' row to /tasks that lists finished
   // subagents, so you can reopen one and message it even after it leaves the list or you restart"): the chat's finished
@@ -10011,13 +10027,14 @@
     const k = BG_KINDS.find((x) => x.id === kind), mine = per[kind];
     const nav = BG_KINDS.map((x) => '<button type="button" class="cd-bgw-kind' + (x.id === kind ? ' on' : '') + '" data-bg-kind="' + x.id + '" aria-pressed="' + (x.id === kind ? 'true' : 'false') + '"><span class="cd-bgw-kname">' + x.name + '</span><span class="cd-bgw-n' + (per[x.id].n ? ' some' : '') + '">' + per[x.id].n + '</span></button>').join('');
     // (Stop all, for the running helpers and workflows: on Helpers and Workflows, from two of them.)
-    const all = ['helpers', 'workflows'].includes(kind) && bgStopAllOf(bgTree(list.filter((b) => !b.ended))).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1">Stop all</button>' : '';
+    const all = ['helpers', 'workflows'].includes(kind) && bgStopAllOf(bgTree(list.filter((b) => !b.ended))).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1"' + (S.project && S.bgStoppingAll === S.project.id ? ' disabled>Stopping…' : '>Stop all') + '</button>' : '';
     const word = (BG_SHOWS.find((x) => x[0] === show) || BG_SHOWS[0])[1];
     const menu = S.bgMenu ? '<div class="cd-bgw-menu" role="menu" aria-label="Show">' + BG_SHOWS.map(([id, w]) => '<button type="button" role="menuitemradio" aria-checked="' + (id === show ? 'true' : 'false') + '" class="cd-bgw-mi' + (id === show ? ' on' : '') + '" data-bg-show="' + id + '">' + w + '</button>').join('') + '</div>' : '';
     const empty = show === 'running' ? k.run || 'No ' + k.noun + ' running in this chat' : show === 'finished' ? 'No finished ' + k.noun + ' in this chat' : 'Nothing in ' + k.name + ' in this chat';
     return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background</div></div>' +
       '<div class="cd-bgw-body"><nav class="cd-bgw-nav" aria-label="Kinds">' + nav + '</nav><div class="cd-bgw-list" data-bg-for="' + kind + '">' +
       '<div class="cd-bgw-bar">' + all + '<div class="cd-bgw-dd"><button type="button" class="cd-bgw-showb' + (S.bgMenu ? ' open' : '') + '" data-bg-showmenu="1" aria-haspopup="menu" aria-expanded="' + (S.bgMenu ? 'true' : 'false') + '">Show: <b>' + word + '</b> <span class="cd-bgw-car" aria-hidden="true">&#9662;</span></button>' + menu + '</div></div>' +
+      (S.bgErr ? '<p class="cd-errline cd-bgw-err" role="alert">' + esc(S.bgErr) + '</p>' : '') +
       (mine.html || '<div class="cd-bgw-empty"><div class="cd-bgw-empty-t">' + empty + '</div><div class="cd-bgw-empty-h">' + esc(k.hint) + '</div></div>') + '</div></div>';
   }
   // (The workflow filter's order and names, as the machine's WORKFLOW_FILTERS: all, running, done, failed.)
@@ -10112,14 +10129,14 @@
       }
       o.loaded = true; draw(); if (S.running) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS); return;
     }
-    const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(want));
+    const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(want)).catch(() => ({ status: 0 }));
     if (!S.bgPanel || S.bgPanel.tr !== want || !S.project || S.project.id !== id) return;
     const o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false });
     if (r.status === 200 && r.data && r.data.ok) { o.prompt = String(r.data.prompt || ''); o.steps = Array.isArray(r.data.steps) ? r.data.steps : []; o.count = Number(r.data.count) || o.steps.length; o.helper = r.data.helper || ''; o.error = ''; }
-    else o.error = (r.data && r.data.error) || 'Its transcript could not be read.';
+    else if (!o.steps) o.error = (r.data && r.data.error) || 'Its transcript could not be read.';
     o.loaded = true;
     draw();
-    if (!o.error && bgList().some((b) => b.id === want && !b.ended)) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS);
+    if (bgList().some((b) => b.id === want && !b.ended)) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS);
   }
   // (Its clocks tick every second while it is open: live retest 1130c, where a timer stood at 53s because nothing redrew it.)
   function bgClockTick() { if (!S.bgPanel) { clearInterval(S.bgClockT); S.bgClockT = 0; return; } document.querySelectorAll('.cd-bgp-when[data-bg-at]').forEach((el) => { el.textContent = bgClock({ at: Number(el.dataset.bgAt) }); }); }
@@ -10131,15 +10148,23 @@
     stopBgTr(); const fresh = !S.bgPanel;
     if (fresh) { S.bgPanelNew = true; S.bgKind = ''; }
     if (kind) S.bgKind = kind;
-    S.bgMenu = false; S.bgPanel = tr ? { tr } : {};
+    S.bgMenu = false; S.bgPanel = tr ? { tr } : {}; S.bgErr = '';
+    bgPanelWatch();
     if (tr) { S.bgTr = { id: tr, more: false, loaded: false }; bgTrTick(); } else { bgFinishedNow(); if (S.project) loadChatSched(S.project.id); }
     draw();
     if (!tr) bgFocus('.cd-bgw-kind.on');
   }
+  // (WHILE IT IS OPEN IT LOOKS EVERY FEW SECONDS, 2026-12-22: a command that ended stayed under Running, its clock going, for up
+  // to 20 seconds, and for as long as Coder worked. A chat on this computer only: it asks the chat's own program there.)
+  function bgPanelWatch() {
+    clearTimeout(S.bgPanelT); S.bgPanelT = 0;
+    if (!S.bgPanel || !isLocalChat()) return;
+    S.bgPanelT = setTimeout(async () => { S.bgPanelT = 0; if (!S.bgPanel) return; if (document.visibilityState === 'visible') await bgFinishedNow(); if (!S.bgPanelT) bgPanelWatch(); }, BG_OUT_POLL_MS);
+  }
   const bgFocus = (sel) => { const el = S.root && S.root.querySelector('.cd-bgp ' + sel); if (el) try { el.focus({ preventScroll: true }); } catch (e) { /* not focusable now */ } };
   // (The panel opened: the chat's finished shells and monitors are asked for, for its Finished section. Live fixes 1130b.)
-  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } if (Array.isArray(r.data.background)) S.background = r.data.background; if (r.data.project) S.project = r.data.project; if (!S.running) draw(); }
-  function closeBgPanel() { stopBgTr(); clearInterval(S.bgClockT); S.bgClockT = 0; S.bgPanel = null; S.bgTr = null; S.bgMenu = false; draw(); }
+  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } if (Array.isArray(r.data.background)) S.background = r.data.background; if (S.project.where === 'local' && Number.isFinite(Number(r.data.untold))) S.bgUntold = Number(r.data.untold); if (r.data.project) S.project = r.data.project; if (!S.running || S.bgPanel) draw(); }
+  function closeBgPanel() { clearTimeout(S.bgPanelT); S.bgPanelT = 0; S.bgErr = ''; stopBgTr(); clearInterval(S.bgClockT); S.bgClockT = 0; S.bgPanel = null; S.bgTr = null; S.bgMenu = false; draw(); }
   // (The Show menu: arrow keys, Home and End move between its choices, Enter picks one, Esc or a click elsewhere closes it.)
   function bgMenuClose(back) { if (!S.bgMenu) return; S.bgMenu = false; draw(); if (back) bgFocus('[data-bg-showmenu]'); }
   // ONE'S OUTPUT, OPENED FROM ITS ROW (like the reference app's tasks list, where a background task shows its output): its last
@@ -10148,9 +10173,9 @@
   function bgOutHTML(job) {
     const o = S.bgOut;
     if (!o || o.id !== job) return '';
-    const body = o.error ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>'
+    const body = o.error && !o.lines.length ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>'
       : !o.loaded ? '<div class="cd-bg-outnote">Loading…</div>'
-      : (o.lines.length ? '<pre class="cd-bg-outlines">' + esc(noColor(o.lines.join('\n'))) + '</pre>' : '<div class="cd-bg-outnote">No output yet.</div>');
+      : (o.lines.length ? '<pre class="cd-bg-outlines">' + esc(noColor(o.lines.join('\n'))) + '</pre>' : '<div class="cd-bg-outnote">No output yet.</div>') + (o.error ? '<div class="cd-bg-outnote">' + esc(o.error) + '</div>' : '');
     return '<div class="cd-bg-out">' + body + (o.file ? '<div class="cd-bg-file">Full output: <code>' + esc(o.file) + '</code></div>' : '') + '</div>';
   }
   function stopBgOut() { if (S.bgOutTimer) clearTimeout(S.bgOutTimer); S.bgOutTimer = 0; }
@@ -10158,14 +10183,17 @@
     stopBgOut();
     const o = S.bgOut, id = S.project && S.project.id;
     if (!o || !id) return;
-    const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(o.id));
+    const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(o.id)).catch(() => ({ status: 0 }));
     if (S.bgOut !== o || !S.project || S.project.id !== id) return;
     if (r.status === 200 && r.data && r.data.ok) { o.lines = Array.isArray(r.data.lines) ? r.data.lines : []; o.file = String(r.data.file || ''); o.error = ''; }
     else o.error = (r.data && r.data.error) || 'Its output could not be read.';
+    // (Newest at the bottom, followed there; a person reading further up is left where they are. 2026-12-22.)
+    const was = S.root.querySelector('.cd-bg-outlines'), top = was ? was.scrollTop : 0, end = !o.loaded || !was || was.scrollHeight - was.clientHeight - top < 8;
     o.loaded = true;
     draw();
-    const pre = S.root.querySelector('.cd-bg-outlines'); if (pre) pre.scrollTop = pre.scrollHeight;
-    if (!o.error && bgList().some((b) => b.id === o.id)) S.bgOutTimer = setTimeout(bgOutTick, BG_OUT_POLL_MS);
+    const pre = S.root.querySelector('.cd-bg-outlines'); if (pre) pre.scrollTop = end ? pre.scrollHeight : top;
+    // (Looked at again also after a look that failed, while it runs: one failed look had ended them all. 2026-12-22.)
+    if (bgList().some((b) => b.id === o.id)) S.bgOutTimer = setTimeout(bgOutTick, BG_OUT_POLL_MS);
   }
   function toggleBgOut(job) {
     stopBgOut();
@@ -10253,17 +10281,27 @@
     }
     startBgWatch();
   }
-  async function stopBg(job, btn) {
-    const id = S.project && S.project.id;
+  async function stopBg(job, btn, p = S.project) {
+    const id = p && p.id;
     if (!id) return;
+    if (!(S.bgStopping instanceof Set)) S.bgStopping = new Set();
+    const key = bgStoppingKey(job, id);
+    if (S.bgStopping.has(key)) return;
+    S.bgStopping.add(key);
     if (btn) { btn.disabled = true; if (!btn.classList.contains('cd-bgp-stop')) btn.textContent = 'Stopping…'; }
-    const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ id: job }) });
+    let r = null;
+    try { r = await bgPost(p, { id: job }); } catch (e) { r = null; } finally { S.bgStopping.delete(key); }
     if (!S.project || S.project.id !== id) return;
     // (Coder is told it was stopped, in a turn of its own: the page goes on looking until then.)
-    if (r.status === 200 && r.data && r.data.ok) { S.background = (r.data.background || []).filter((b) => b.id !== job); S.bgUntold = Math.max(1, Number(r.data.untold) || 0); if (r.data.project) S.project = r.data.project; }
-    else S.error = (r.data && r.data.error) || 'It could not be stopped.';
+    if (r && r.status === 200 && r.data && r.data.ok) { S.background = (r.data.background || []).filter((b) => b.id !== job); if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Math.max(1, Number(r.data.untold) || 0); S.bgErr = ''; if (r.data.project) S.project = r.data.project; }
+    // (IT ENDED BY ITSELF MEANWHILE, 2026-12-22: "that background command is not running" showed as an error and its row stayed.
+    // The list is looked at again instead; what it asked for is so.)
+    else if (r && r.data && /is not running$/.test(String(r.data.error || ''))) { S.background = bgList().filter((b) => b.id !== job); await bgFinishedNow(); }
+    else bgSaid((r && r.data && r.data.error) || 'It could not be stopped.');
+    if (!S.project || S.project.id !== id) return;
     draw(); startBgWatch();
   }
+
 
   // ── THE PERMISSION MODE (the owner, 2026-11-09: "lets build the permission things", with the reference app's mode menu) ──
   // the reference app's cloud sessions offer Auto, Accept edits and Plan, picked in a menu under the message box, "both when you
@@ -12359,7 +12397,7 @@
       '<p class="cd-envdlg-note cd-env-help" id="cdEnvKept">' + (d.kept === 'plain' ? 'One KEY=value per line. This computer has no keychain the app can use, so they are kept as plain text on this computer.' : 'One KEY=value per line. Kept encrypted on this computer.') + '</p>' +
       (d.locked && d.vars === null ? '<p class="cd-envdlg-note" id="cdEnvLocked">The saved variables could not be unlocked on this computer. Type them again to replace them.</p>' : '') +
       (d.error ? '<p class="cd-errline" role="alert" id="cdEnvErr">' + esc(d.error) + '</p>' : '') +
-      (d.confirmDel ? '<p class="cd-envdlg-note cd-envdlg-del-q">Delete this environment? Chats started from it keep working.</p>' : '') +
+      (d.confirmDel ? '<p class="cd-envdlg-note cd-envdlg-del-q">Delete this environment? Its variables are deleted too. Chats started from it keep working, without them.</p>' : '') +
       '<div class="cd-sure-row cd-envdlg-foot">' +
         (edit ? (d.confirmDel ? '<button type="button" class="cd-envdlg-del" id="cdEnvDelYes">Delete</button>' : '<button type="button" class="cd-envdlg-del cd-env-del" id="cdEnvDel">Delete environment</button>') : '') +
         '<span class="cd-envdlg-gap"></span><button type="button" class="cd-sure-no" id="cdEnvCancel">Cancel</button>' +
@@ -12431,12 +12469,15 @@
     draw();
   }
   async function envDelete() {
-    const d = S.envDlg; if (!d || !d.id) return;
-    try { await DESKTOP_LOCAL.envDelete(d.id); } catch (er) { d.error = 'The environment could not be deleted.'; return draw(); }
+    const d = S.envDlg; if (!d || !d.id || d.busy) return;
+    d.busy = true;
+    try { await DESKTOP_LOCAL.envDelete(d.id); } catch (er) { d.busy = false; d.error = ipcWhy(er) || 'The environment could not be deleted.'; return draw(); }
     if (S.nlEnvId === d.id) S.nlEnvId = '';
     S.envDlg = null;
     await loadLocal();
   }
+  // (Escape closes the form, as every other box here. 2026-12-22.)
+  document.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || e.defaultPrevented || !S.envDlg || S.envDlg.busy || (S.local && S.local.trustAsk)) return; e.preventDefault(); S.envDlg = null; draw(); });
   // CMD+OPTION+1–9 / 0 (the docs' keyboard shortcuts; Alt on Windows): on the new chat screen, select an environment in the
   // selector's order (This computer, then the saved ones), or open the New environment dialog.
   function nlEnvKey(e) {
@@ -14676,36 +14717,36 @@
   // THE BACKGROUND LIST OF A LOCAL CHAT, from its runner, in the shape Coder's server gives a cloud chat's (src/coder-routes.mjs
   // "background"): its rows, finished ones, how many ended that Coder was not told of, and its helpers' cards shown after the
   // turn ended (project.lateCards). Saving a run's script is a Coder machine's (not here yet). 2026-12-03.
-  async function localBackground(init, q) {
-    const p = S.project, post = !!(init && init.method === 'POST');
+  async function localBackground(init, q, p = S.project) {
+    const post = !!(init && init.method === 'POST');
     let b = {}; try { b = init && init.body ? JSON.parse(init.body) : {}; } catch (er) { b = {}; }
     const gone = { status: 503, data: { error: 'The desktop app did not answer.' } };
     if (!post && q.get('output')) {
-      const r = await localCall('GET', '/bgout?project=' + encodeURIComponent(p.id) + '&id=' + encodeURIComponent(q.get('output'))).catch(() => null);
+      const r = await localCall('GET', '/bgout?project=' + encodeURIComponent(p.id) + '&id=' + encodeURIComponent(q.get('output')), null, p.id).catch(() => null);
       if (!r || !r.body) return gone;
       return r.body.ok === true ? { status: 200, data: r.body } : { status: 404, data: { error: String(r.body.why || 'that background command is not running') } };
     }
     // (Run in background (Ctrl+B) and a workflow saved as a command: both work locally in the reference's docs. 2026-12-03.)
     if (post && b.move === true) {
-      const r = await localCall('POST', '/bgmove', { project: p.id, ...(typeof b.agent === 'string' ? { agent: b.agent } : {}) }).catch(() => null);
+      const r = await localCall('POST', '/bgmove', { project: p.id, ...(typeof b.agent === 'string' ? { agent: b.agent } : {}) }, p.id).catch(() => null);
       return r && r.body && r.body.ok === true ? { status: 200, data: { ok: true, moved: true } } : { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be moved.' } };
     }
     if (post && b.save === true && typeof b.workflow === 'string') {
-      const r = await localCall('POST', '/wfsave', { project: p.id, run: b.workflow, ...(b.where === 'personal' ? { personal: true } : {}) }).catch(() => null);
+      const r = await localCall('POST', '/wfsave', { project: p.id, run: b.workflow, ...(b.where === 'personal' ? { personal: true } : {}) }, p.id).catch(() => null);
       return r && r.body && r.body.ok === true ? { status: 200, data: { ok: true, name: r.body.name, path: r.body.path, ...(r.body.personal ? { personal: true } : {}) } } : { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be saved.' } };
     }
     if (post && typeof b.workflow === 'string') {
       const what = b.stop === true ? { stop: true } : b.pause === true ? { pause: true } : b.resume === true ? { resume: true } : { agent: b.agent, ...(b.restart === true ? { restart: true } : b.stopAgent === true ? { stopAgent: true } : {}) };
-      const r = await localCall('POST', '/wfctl', { run: b.workflow, ...what }).catch(() => null);
+      const r = await localCall('POST', '/wfctl', { run: b.workflow, ...what }, p.id).catch(() => null);
       return r && r.body && r.body.ok === true ? { status: 200, data: { ok: true } } : { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be done.' } };
     }
     let stopped = false;
     if (post) {
-      const r = await localCall('POST', '/bgstop', { id: String(b.id || '') }).catch(() => null);
+      const r = await localCall('POST', '/bgstop', { id: String(b.id || '') }, p.id).catch(() => null);
       if (!r || !r.body || r.body.ok !== true) return { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be stopped.' } };
       stopped = true;
     }
-    const r = await localCall('GET', '/bgstate?project=' + encodeURIComponent(p.id)).catch(() => null);
+    const r = await localCall('GET', '/bgstate?project=' + encodeURIComponent(p.id), null, p.id).catch(() => null);
     const st = r && r.status === 200 && r.body && r.body.ok ? r.body : null;
     if (!st) return gone;
     const project = { ...p, lateCards: Array.isArray(st.late) ? st.late : [] };
@@ -17216,7 +17257,8 @@
         // cloud welcome, "Coder reads the code, runs commands in its own Linux machine ...", with its three starts). No chat is
         // open here, so nothing is offered to send to: one plain line and Try again. The cloud words are only for a cloud
         // chat that is really open (they are paused, not deleted).
-        (openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>Check your connection, then try again. Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
+        // (A chat that was deleted, from an old line in Activity or an old link: said so, not "Check your connection". 2026-12-22.)
+        (openFail && S.openGone ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is no longer there.</b><p>It was deleted, or it belongs to another account.</p></div>' : openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>Check your connection, then try again. Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
         '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +
