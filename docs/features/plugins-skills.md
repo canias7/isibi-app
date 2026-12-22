@@ -20,7 +20,7 @@ Runs: RUNSLINE Not run on a Mac: suite `plugins-dry`, scenarios `fp-all`. Pictur
 | A skill over 20,000 characters | Whole, to 256 KB | **Fixed**: cut | fp-life |
 | Its commands in subfolders, with arguments | `/plugin:folder:name` | **Fixed**: missing | fp-life |
 | Its settings in its connectors | The saved values | **Fixed**: the defaults, and an empty secret | fp-life |
-| Its helpers and hooks | Run | Works | fp-life |
+| Its helpers and hooks | Run | Works; **fixed on Windows**: its hooks, `bin/` and monitors weren't told or given the plugin's folder | fp-life, FP13 |
 | Over 50 skills in one plugin (130) | All | **Fixed**: past 50 missing | fp-many |
 | Off, updated, on, removed while the chat is open | From the next message; every part goes | Works | fp-life |
 | Its data folder | Kept when off and on update; goes on uninstall; kept with Keep data | **Fixed**: turning off or another account signing in deleted it, Keep data kept nothing, the last plugin's was never deleted | fp-life, FP10 |
