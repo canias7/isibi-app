@@ -36,7 +36,7 @@ test("LB1 the turn's end waits while a helper's card is open, and stops waiting 
   await S.asksSettled({ stop: false }, 5);
 });
 test("LB2 the turn marks itself over only after its helpers' cards settled", () => {
-  assert.match(server, /\.finally\(\(\) => asksSettled\(t\)\.then\(\(\) => \{ t\.over = true; \}\)\)/);
+  assert.match(server, /\.finally\(\(\) => \{ t\.settling = true; return asksSettled\(t\)\.then\(\(\) => \{ t\.over = true; \}\); \}\)/);
   assert.doesNotMatch(server, /\.finally\(\(\) => \{ t\.over = true; \}\)/);
 });
 
