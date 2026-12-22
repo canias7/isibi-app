@@ -21,14 +21,15 @@ export const plansDirWarning = (raw) => "plansDirectory must be within project r
  * THE plansDirectory SETTING AS CLAUDE CODE 2.1.325 TAKES IT ("Claude Code resolves the path relative to the project root";
  * it "stores plans in ~/.claude/plans instead of the directory you set" when "the path resolves outside the project root" or
  * "the resolved path contains a backslash"): the folder, resolved from the project's folder, when it is inside it, has no
- * backslash, and the nearest folder of it that exists is, its links followed, inside the project's own real folder; else
+ * backslash off Windows, and the nearest folder of it that exists is, its links followed, inside the project's own real folder; else
  * null (the chat's default plans folder is used, with plansDirWarning).
  */
 export async function plansDirectoryFor(raw, root) {
   if (typeof raw !== "string" || !raw || typeof root !== "string" || !root) return null;
   const want = resolve(root, raw), base = resolve(root);
   if (want !== base && !want.startsWith(base + sep)) return null;
-  if (want.includes("\\")) return null;
+  // (Off Windows only, as the warning says: there every path has backslashes, and "docs/plans" was refused too. PM7, 2026-12-22.)
+  if (sep !== "\\" && want.includes("\\")) return null;
   let rootReal;
   try { rootReal = await realpath(base); } catch { return null; }
   for (let at = want; ; at = dirname(at)) {
@@ -122,6 +123,8 @@ export function planStore({ dir, stateFile, uid = null, gid = null, rand = Math.
       let held = null, fh;
       try {
         held = await heldDir(s);
+        // (Windows has no O_NOFOLLOW: a link is told apart before it is opened.)
+        if (!constants.O_NOFOLLOW && (await lstat(join(held.path, s.slug + ".md"))).isSymbolicLink()) return null;
         fh = await open(join(held.path, s.slug + ".md"), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
         const t = await fh.stat();
         if (!t.isFile() || t.nlink !== 1 || (own && t.uid !== uid)) return null;
