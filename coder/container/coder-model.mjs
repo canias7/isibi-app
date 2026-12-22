@@ -220,15 +220,18 @@ export async function readStream(r, onDelta, idleMs = 0) {
     // agents' watchdog, which had this too, was taken for a dropped connection and retried ten times. 2026-12-22.)
     return Promise.race([reader.read(), idle]).finally(() => clearTimeout(t));
   };
-  for (;;) {
-    const { value, done } = await next();
-    if (value) buf += dec.decode(value, { stream: true });
-    buf = buf.replace(/\r\n/g, "\n");
-    let k;
-    while ((k = buf.indexOf("\n\n")) >= 0) { const block = buf.slice(0, k); buf = buf.slice(k + 2); take(block); }
-    if (done) break;
-  }
-  if (buf.trim()) take(buf);
+  // (An answer that says it failed is let go of, as a silent one is: its connection had stayed open while the retries ran. 2026-12-22.)
+  try {
+    for (;;) {
+      const { value, done } = await next();
+      if (value) buf += dec.decode(value, { stream: true });
+      buf = buf.replace(/\r\n/g, "\n");
+      let k;
+      while ((k = buf.indexOf("\n\n")) >= 0) { const block = buf.slice(0, k); buf = buf.slice(k + 2); take(block); }
+      if (done) break;
+    }
+    if (buf.trim()) take(buf);
+  } catch (e) { Promise.resolve().then(() => reader.cancel()).catch(() => {}); throw e; }
   if (!final) throw new TypeError("the stream ended before the answer did");
   return final;
 }

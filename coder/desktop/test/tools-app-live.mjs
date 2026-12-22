@@ -217,14 +217,15 @@ const st = (p, code) => p.run("const S = window.CoderView._state; " + code);
 /** A new chat in the folder, through the new-chat screen, its first message typed and sent. */
 async function newChat(p, text, { priv = false, mode = "" } = {}) {
   await p.click("#cdSideNew");
-  await until(() => st(p, "return !S.project || !S.project.id;"), 10000);
-  await sleep(500);
+  const phases = []; for (let k = 0; k < 12; k++) { phases.push(await st(p, "return S.phase + (window.CoderPage && window.CoderPage.cur ? '+page' : '') + (S.agv || S.agentView ? '+agent' : '');")); await sleep(250); }
+  if (phases.at(-1) !== "pick") log("  (New chat pressed: the screen went " + phases.join(" ") + ")");
   // (The folder: picked from the list, then "Trust this folder?" answered yes the first time.)
   await p.run("const S = window.CoderView._state; if (!S.local.pick || S.local.pick !== " + JSON.stringify(proj) + ") { const f = (await window.gofartherDesktop.local.recent()).find((x) => x.path === " + JSON.stringify(proj) + "); if (!f) throw new Error('the folder is not on the list'); if (!f.trusted && !(await window.gofartherDesktop.local.trust(f.path))) throw new Error('not trusted'); S.local.recent = await window.gofartherDesktop.local.recent(); S.local.pick = f.path; S.local.pickRepo = ''; }");
   if (priv) { await p.click("#cdNlPrivate"); if (!(await until(() => st(p, "return S.nlPrivate === true;"), 5000))) throw new Error("the private switch did not turn on"); }
   const was = await st(p, "return S.project ? S.project.id : '';");
   await type(p, text);
   const id = await until(() => st(p, "return S.project && S.project.id && S.project.id !== " + JSON.stringify(was) + " ? S.project.id : '';"), 30000);
+  if (!id) await p.shot("no-chat");
   if (!id) throw new Error("no chat was made: " + (await st(p, "return JSON.stringify({ err: S.local.error, e2: S.error, pick: S.local.pick, text: document.body.innerText.slice(0, 600) });")));
   return id;
 }
@@ -374,7 +375,7 @@ try {
     check("its finished row says how long it took, and the end of the wait too, not 0s", /·\s*[1-9]\d*(s|m)/.test(row) && !/Background work finished · 0s/.test(await p.run("return document.body.innerText;")), row + " · " + (await box(p, ".cd-bgwait")));
     await p.click("[data-bg-tr]"); await sleep(1500); await p.shot("helper-transcript");
     check("View transcript shows its steps, the refused one too", await until(async () => { const t = await p.run("return document.body.innerText;"); return /one\.txt[^]*two\.txt/.test(t.slice(t.indexOf("Then say Done"))) || null; }, 8000));
-    await p.key("Escape", "Escape", 27); await sleep(400);
+    for (let k = 0; k < 2; k++) { await p.key("Escape", "Escape", 27); await sleep(400); } // (From the transcript to the list of tasks, then out.)
   });
 
   await part("web", "web_fetch in Manual: the card, and Always allow for this site kept for the next chat", async () => {

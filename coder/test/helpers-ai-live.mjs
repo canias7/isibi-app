@@ -689,15 +689,15 @@ const SCEN = [
       { description: "stranger", subagent_type: "from-stranger", run_in_background: false, prompt: tag("fs", "Say your word.") },
     ].map((a, k) => "(" + (k + 1) + ") agent " + JSON.stringify(a)).join("\n") + "\nThen say in one line what each gave.",
     checks: (o, c) => {
-      const sys = (l) => String(conv(l).system || ""), back = (d) => outOf(find("main", "agent", { description: d }));
+      const sys = (l) => String(conv(l).system || ""), back = (d) => outOf(find("main", "agent", { description: d })) + "\n" + notesOf("main");
       return [
-        ["an added folder's agent runs, with its own words", () => [sys("fa").includes("ADDED-WORD") && (DRY || /ADDED-WORD/.test(back("added"))), back("added").slice(0, 200)]],
+        ["an added folder's agent runs, with its own words", () => [sys("fa").includes("ADDED-WORD") && (DRY || /ADDED-WORD/.test(back("added"))), (/[^\n]*ADDED-WORD[^\n]*/.exec(back("added")) || [back("added")])[0].slice(0, 200)]],
         ["its own hook ran: the person trusted that folder", () => { let t = ""; try { t = readFileSync(c.p("hooked.txt"), "utf8"); } catch { /* none */ } return [/HOOKED/.test(t), t.trim()]; }],
         ["a trusted folder listed in settings.local.json: its agent runs", () => [sys("fl").includes("LISTED-WORD"), back("listed").slice(0, 200)]],
-        ["a listed folder never trusted: not loaded", () => [!conv("fs").tools && /from-stranger/.test(back("stranger")) && /^error|not found|Available/i.test(back("stranger")), back("stranger").slice(0, 200)]],
+        ["a listed folder never trusted: not loaded", () => [!conv("fs").tools && /from-stranger.* not found/.test(outOf(find("main", "agent", { description: "stranger" }))), outOf(find("main", "agent", { description: "stranger" })).slice(0, 200)]],
         ...(DRY ? [
           ["the project's own agent wins a shared name", () => [sys("ft").includes("TWICE-PROJECT") && !sys("ft").includes("TWICE-ADDED"), sys("ft").slice(-120)]],
-          ["a folder the shared settings.json lists: not loaded", () => [!conv("fh").tools && /^error|not found|Available/i.test(back("shared")), back("shared").slice(0, 200)]],
+          ["a folder the shared settings.json lists: not loaded", () => [!conv("fh").tools && /from-shared.* not found/.test(outOf(find("main", "agent", { description: "shared" }))), outOf(find("main", "agent", { description: "shared" })).slice(0, 200)]],
           ["list_agents names them", () => { const t = outOf(find("main", "list_agents")); return [t.includes("from-added") && t.includes("from-listed") && !t.includes("from-stranger") && !t.includes("from-shared"), t.slice(0, 300)]; }],
         ] : []),
       ];

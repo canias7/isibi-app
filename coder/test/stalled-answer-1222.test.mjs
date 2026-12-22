@@ -47,3 +47,18 @@ test("Stop while it waits still ends it at once, with no retry", async () => {
   assert.equal(seen.calls, 1);
   assert.deepEqual(seen.notes, []);
 });
+
+test("an answer that says it failed is let go of before the retry: its connection does not stay open", async () => {
+  const { coderSend } = await import("../container/coder-model.mjs");
+  let n = 0, cancelled = 0;
+  const enc = new TextEncoder(), sse = (o) => enc.encode("data: " + JSON.stringify(o) + "\n\n");
+  const send = coderSend({}, { wait: async () => {}, via: { url: "https://x.invalid/", headers: {} }, fetchFn: async () => {
+    n++;
+    const body = n === 1 ? new ReadableStream({ start(c) { c.enqueue(sse({ type: "error", message: "Internal error during token generation" })); }, cancel() { cancelled++; } })
+      : new ReadableStream({ start(c) { c.enqueue(sse({ type: "response.completed", response: { status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "hi" }] }], usage: {} } })); c.close(); } });
+    return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+  } });
+  const r = await send({ messages: [{ role: "user", content: "x" }], tools: [], onDelta: () => {} });
+  assert.equal(r.message.content, "hi");
+  assert.equal(n, 2); assert.equal(cancelled, 1);
+});
