@@ -171,6 +171,9 @@ const KNOWN = {
     "gif-cards|one card for the recording, not one for each of start, stop and clear",
     "plan-gif|one card for it",
   ],
+  BR34: [
+    "upload-manual|a card for the upload itself, naming the file",
+  ],
 };
 const known = new Map(Object.entries(KNOWN).flatMap(([id, list]) => list.map((k) => [k, id])));
 const electron = (() => { try { const e = createRequire(join(HERE, "x.js"))("electron"); return typeof e === "string" && existsSync(e) ? e : ""; } catch { return ""; } })();

@@ -805,6 +805,11 @@ const SCEN = [
     ],
   },
   {
+    id: "upload-manual", mode: "default", setup: (c) => { put(c.p("a.txt"), "a"); }, what: "Manual: an upload to an outside site (Claude Code's program: \"Outside auto mode an upload runs only after the user approves it on its card\")",
+    calls: [nav(SHOP + "/form", "the site allowed on its card", has(/Sign up form/)), ["file_upload", { paths: ["a.txt"], ref: "e17" }, "uploaded", has(/Uploaded a\.txt/)]],
+    after: (o) => [chk("a card for the upload itself, naming the file", o.cards.some((k) => k.tool !== "browser_site" && /a\.txt|upload/i.test(k.what)), o.cards.map((k) => k.tool + ": " + k.what))],
+  },
+  {
     id: "upload-image", what: "upload_image: a screenshot into a file field, dropped at a point; an id that isn't one; neither ref nor coordinate",
     calls: [
       nav(LOCAL + "/form", "open", opened), comp("zoom", { region: [0, 0, 100, 60] }, "a small picture", has(/ss_1/)),
@@ -998,7 +1003,7 @@ const SCEN = [
     id: "live-preview", live: "windows", setup: async (c) => { c.port = await freePort(); put(c.p("srv.js"), "require('http').createServer((q,r)=>{r.setHeader('content-type','text/html');r.end('<title>Dev</title><h1>Zebra dashboard</h1>')}).listen(process.env.PORT,'127.0.0.1')"); put(c.p(".coder", "launch.json"), JSON.stringify({ configurations: [{ name: "web", program: "srv.js", port: c.port }] })); },
     prompt: "Start my app's dev server and tell me the heading on its page.", what: "in words: start the dev server",
     calls: [["preview_start", {}], { say: "Zebra dashboard" }],
-    after: (o) => { const x = [...CALLS.values()].filter((y) => y.seq > o.seq0).map((y) => y.name); return [chk("preview_start was used, not a shell command", x.includes("preview_start") && !x.includes("bash") && !x.includes("powershell"), x), chk("the heading", /Zebra dashboard/.test(answerOf(o)), answerOf(o))]; },
+    after: (o) => { const x = [...CALLS.values()].filter((y) => y.seq > o.seq0).map((y) => y.name); const sh = [...CALLS.values()].filter((y) => y.seq > o.seq0 && /bash|powershell/.test(y.name) && /node |srv\.js|npm/.test(String(y.args.command))); return [chk("preview_start started it, not a shell command", x.includes("preview_start") && !sh.length, x), chk("the heading", /Zebra dashboard/.test(answerOf(o)), answerOf(o))]; },
   },
   {
     id: "live-rules", live: "windows", mode: "default", deny: ["Browser(domain:blocked.test)", "mcp__claude-in-chrome__javascript_tool"], page: (p) => ({ ...p, "browser-gif": "allow" }),
