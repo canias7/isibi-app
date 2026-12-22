@@ -151,6 +151,8 @@ test("SG7 the new chat can't be made (offline): the message stays in the box wit
 test("SG7b a private chat that couldn't be made is still private when tried again, also with another chat open before", skip, async () => {
   const o = origin();
   await withGithub(o, async ({ p, state, D, SHOP }) => {
+    // (All the real server answers for a private chat: its turn's setup. private-chat-1219 has the server's side.)
+    const was = state.onApi; state.onApi = async (m, u, b) => (/\/projects\/priv-[a-z0-9]+\/local-setup$/.test(u.pathname) && m === "GET" ? { body: { ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" } } : was ? was(m, u, b) : null);
     await p.click('.gf-item[data-chat="' + SHOP + '"]'); await seesText(p, "Fixed the cart total.");
     await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm"); await p.click("#cdNlPrivate");
     await p.evaluate(() => { const L = window.gofartherDesktop.local; window.__signin = L.signin; L.signin = async () => ({ ok: false }); });
