@@ -478,7 +478,7 @@ export function rweScenarios({ put, link, has, lacks, all, failed, ran, outOf, r
   if (WIN || MAC) add({
     id: "case-paths", what: "a disk that takes a name in any case (Mac and Windows): a file read by one spelling is the same file by another",
     setup: (c) => { put(c.p("Dir", "File.txt"), "a\n"); put(c.p("w.txt"), "w\n"); },
-    calls: (c) => [rd("Dir/File.txt"), ed("dir/file.TXT", "a", "b", "edited by another case, with no second read", all(ok, bytes("Dir/File.txt", "b\n"))), rd("W.TXT"), wr("w.txt", "x\n", "written by another case", all(ok, bytes("w.txt", "x\n"))), ...(MAC ? [rd("nfd-" + "é".normalize("NFD") + ".txt", "an accent spelled the other way: missing is missing", notRun)] : [rd(c.p("w.txt")[0].toLowerCase() + c.p("w.txt").slice(1), "a small drive letter", ok), wr(c.p("w.txt"), "y\n", "and written by the big one", ok)])],
+    calls: (c) => [rd("Dir/File.txt"), ed("dir/file.TXT", "a", "b", "edited by another case, with no second read", all(ok, bytes("Dir/File.txt", "b\n"))), rd("W.TXT"), wr("w.txt", "x\n", "written by another case", all(ok, bytes("w.txt", WIN ? "y\n" : "x\n"))), ...(MAC ? [rd("nfd-" + "é".normalize("NFD") + ".txt", "an accent spelled the other way: missing is missing", notRun)] : [rd(c.p("w.txt")[0].toLowerCase() + c.p("w.txt").slice(1), "a small drive letter", ok), wr(c.p("w.txt"), "y\n", "and written by the big one", ok)])],
   });
   void failed; void dirname; void rel;
   return S;
