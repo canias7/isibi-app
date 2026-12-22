@@ -416,7 +416,7 @@ for (const s of LIST) {
   log("\n═════ " + s.id + ": " + s.what + " ═════");
   // (A scenario that is test files: each test in them is a check. They run on this machine as they are, no AI call.)
   if (s.tests) {
-    const t0 = Date.now(), r = spawnSync(process.execPath, ["--test", "--test-concurrency=1", "--test-reporter=tap", "--test-timeout=180000", ...s.tests], { encoding: "utf8", maxBuffer: 64e6, timeout: 25 * 60000 }), tap = String(r.stdout || "");
+    const t0 = Date.now(), r = spawnSync(process.execPath, ["--test", "--test-concurrency=1", "--test-reporter=tap", "--test-timeout=180000", ...s.tests], { encoding: "utf8", maxBuffer: 64e6, timeout: 25 * 60000, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "NODE_TEST_CONTEXT")) }), tap = String(r.stdout || "");
     const checks = tap.split(/\r?\n(?=(?:not )?ok \d+ - )/).map((x) => /^(not )?ok \d+ - (.*?)( # SKIP.*)?(?:\r?\n([^]*))?$/.exec(x)).filter(Boolean).map((m) => [m[2] + (m[3] ? " (left out here)" : ""), !m[1], m[1] ? String(m[4] || "").slice(0, 900) : ""]);
     for (const [name, pass, detail] of checks) log("  " + (pass ? "PASS" : "FAIL") + "  " + name + (pass ? "" : "\n" + detail));
     for (const x of tap.split(/\r?\n/).filter((l) => l.startsWith("# LAST: "))) log("  " + x.slice(2, 2500));
