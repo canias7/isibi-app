@@ -356,7 +356,7 @@ async function ghAutoRouteIn(request, env, bucket, uid, parts, { fetchFn = fetch
     return json({ ok: true, title: String(pr.data.title || ""), body: String(pr.data.body || "").slice(0, 4000), head: pr.data.head && pr.data.head.ref, base: pr.data.base && pr.data.base.ref, sha: pr.data.head && pr.data.head.sha, files });
   }
   if (request.method !== "POST") return json({ error: "method" }, 405);
-  let b = {}; try { b = await request.json(); } catch { b = {}; }
+  let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
   if (what === "autofix" || what === "human") {
     const chat = String(b.chat || "");
     if (!CHAT_ID.test(chat)) return json({ error: "bad chat" }, 400);
