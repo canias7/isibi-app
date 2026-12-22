@@ -19,6 +19,16 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Remote Control was left out for now. No paid calls. The full list: [`docs/features/remote-phone.md`](features/remote-phone.md).
 - Before: ![before](screens/phone-1222-before.png) After: ![after](screens/phone-1222-after.png)
 
+## 2026-12-22: the new layout, one app with three places (off for now)
+
+- Three square icons at the top left: Assistant (coming soon), Screen control and Coder. They stay in the same spot when you switch.
+- Coder is a normal window again, light or dark, with its own sidebar under the icons. More is gone: Permissions is in Settings. Settings
+  also has your profile, theme, language and the two delete buttons. Updates show in the sidebar.
+- Screen control is the dark command center, for the screen only. Clicking its icon turns it on; leaving turns it off and stops what it was
+  doing. Its model and effort are at the bottom right. The ✕ goes back to Coder.
+- Coder's own voice comes next; its button still says it is coming soon.
+- It is off until you say so; today's app looks and works as before. Tried in the real app on a test computer not yet on a real Mac or Windows computer. How to turn it on: "The new layout" in `coder/README.md`.
+
 ## 2026-12-22: on a Mac, a copy inside a chat's copy is seen whatever the letters of its path
 
 - A chat on a GitHub project works in its own copy, and can make another copy inside it. Before a chat's copy is deleted, Coder counts the unsaved work in both.

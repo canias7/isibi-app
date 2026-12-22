@@ -4429,6 +4429,28 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
 - Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`, `voicecut-1218.test.mjs`, `voiceidle-1218.test.mjs`, `voiceprogress-1218.test.mjs`, `voicesay-1218.test.mjs`;
   `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`, `test/voiceretell-1217.test.mjs`. No test calls xAI.
 
+## The new layout: one app, three places (desktop app, 2026-12-22, off by default)
+
+Three square icons, always in the same place on the screen: Assistant (coming soon), Screen control and Coder. The switch is read
+once, in `desktop/one-view.js`, and is off unless one of these turns it on:
+
+- the environment variable `GOFARTHER_ONE_VIEW=1` (`0` turns it off, whatever the file says), or
+- the file `one-view.json` in the app's data folder with `{"on": true}`; then start the app again.
+
+Off, the app is as described above, and a browser or the phone app never has it. On:
+
+- **Coder** opens first: a normal window (`main.js`, `createWindow` and the `one…` functions; its place is kept in `window.json`).
+  The page draws the icons above its sidebar (`public/one-view.js`, `one-view.css`; the page knows from the preload's
+  `gofartherDesktop.one`). There is no More: Permissions is in Settings, with Profile (name, photo, plan, sign out, two-factor,
+  both deletions), General (with Theme, dictation Language) and Activity. App updates are in the sidebar.
+- **Screen control** is the voice view without Coder in it. Being there is what turns it on; leaving it (another icon, the ✕, a
+  chat's notification) stops a screen task, lets go of the computer and ends the voice. The screen helper's Model and Effort are at the
+  bottom right; its panel keeps App access and Permissions. The window is hidden meanwhile; its chats keep working and notifying.
+- **Assistant** is the same window with an empty sidebar.
+- Screen control's voice has only its own tools (`voice-tools.js` `PLACE_TOOLS`) and rules (`voice-logic.js` `PLACE_INSTRUCTIONS`).
+- Closing the window: on Windows it quits; on a Mac the app stays in the Dock; with Remote Control kept running it goes to the tray.
+- Tests: `test/one-view-1222.test.mjs` (the page) and `desktop/test/one-view-1222.test.mjs` (the real app in Electron).
+
 ## Computer control: its rules and numbers (desktop app, 2026-12-19)
 
 ONLY THE VOICE USES THE SCREEN (owner, 2026-12-19: "Computer use (the screen) belongs to the voice only"). Coder's chats have

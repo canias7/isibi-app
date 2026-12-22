@@ -94,8 +94,7 @@ test("O5 one Settings place: Appearance and Language are kept with the app; the 
   await p.click("#gfGear"); await p.waitForSelector("#cdSetTheme");
   assert.equal(await p.$$eval("#cdSetTheme", (x) => x.length), 1);
   await p.selectOption("#cdSetTheme", "dark");
-  const lang = await p.$$eval('.cd-set-page select', (s) => s.map((x) => x.id || x.dataset.vs || x.name));
-  assert.ok((await p.innerText(".cd-set-body")).includes("Language"), "Language: " + lang);
+  assert.equal(await p.$$eval('[data-voice-set="language"]', (x) => x.length), 1);
   assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] === "look"), [["look", { theme: "dark" }]]);
   await p.click('.cd-set-nav [data-set="profile"]'); await p.waitForSelector(".gf-one-prof");
   const text = await p.innerText(".cd-set-body");

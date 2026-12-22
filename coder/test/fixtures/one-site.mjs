@@ -62,7 +62,7 @@ export async function oneSite(browser, { on = true, dark = true, width = 1440, h
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await p.waitForSelector(".gf-item[data-chat='c1']", { state: "attached", timeout: 20000 });
   if (open === "new") { await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm"); }
-  else if (open) { await p.click(".gf-item[data-chat='" + open + "']"); await p.waitForSelector("#cdForm"); }
+  else if (open) { await p.$eval(".gf-item[data-chat='" + open + "']", (e) => e.click()); await p.waitForSelector("#cdForm"); }
   await p.waitForTimeout(300);
   return { ctx, p, errors };
 }
