@@ -622,7 +622,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #bbb7b3 }
 .cd-mem-name { border: 1px solid #53514c; background: #252525; color: #ecebeb }
 .cd-mem-edit { border: 1px solid #5d5954; background: #252525; color: #ecebeb }
 .cd-mem-warn { border: 1px solid #5e5b55; background: #2f2e2b; color: #ebd5ae }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
 .cd-mem-side { border-bottom: 1px solid #484641 }
 }
 .cd-card-until { color: #e7d7a1 }
@@ -855,6 +855,7 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-fbox-all { border-top: 1px solid rgba(0, 0, 0, 0.08) }
 #gfApp .cd-fbox-all:hover { background: rgba(237, 237, 237, 0.03) }
 #gfApp .cd-sg-err { color: #d86c64 }
+#gfApp .cd-sg-for { color: #a9a59f }
 #gfApp .cd-sg-btn { border: 1px solid #56534e; background: #252525; color: #edeceb }
 #gfApp .cd-sg-btn:hover { background: #2f2e2b }
 #gfApp .cd-sg-on { color: #a9a59f }

@@ -107,7 +107,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // THE MEMORY PAGE EDITS (2026-12-16; memory.js write / remove): `where` personal, rule, project, prule or auto; `base` the
     // text the page started from (null: not there), so a file changed on disk meanwhile is not saved over unless `check` is false.
     memWrite: (o) => ipcRenderer.invoke("local:memwrite", { folder: String((o && o.folder) || ""), where: String((o && o.where) || ""), name: String((o && o.name) || ""), text: String((o && o.text) || ""), base: o && typeof o.base === "string" ? o.base : null, check: !(o && o.check === false) }),
-    memDelete: (o) => ipcRenderer.invoke("local:memdelete", { folder: String((o && o.folder) || ""), where: String((o && o.where) || ""), name: String((o && o.name) || "") }),
+    memDelete: (o) => ipcRenderer.invoke("local:memdelete", { folder: String((o && o.folder) || ""), where: String((o && o.where) || ""), name: String((o && o.name) || ""), ...(o && typeof o.base === "string" ? { base: o.base } : {}) }),
     // PHASE 2 (2026-11-30): sign the app in for Local (the credential stays in the app), start a chat's runner in a trusted
     // folder, talk to it (a turn, its steps, answers, the mode), and stop it (its whole process tree).
     signin: (o) => ipcRenderer.invoke("local:signin", { token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
@@ -192,7 +192,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     paneTab: (o) => ipcRenderer.invoke("desk:paneTab", { folder: String((o && o.folder) || ""), chat: String((o && o.chat) || ""), action: String((o && o.action) || ""), id: Number((o && o.id) || 0) }),
     paneClear: () => ipcRenderer.invoke("desk:paneClear"),
     panePick: (o) => ipcRenderer.invoke("desk:panePick", { folder: String((o && o.folder) || ""), chat: String((o && o.chat) || ""), cancel: !!(o && o.cancel) }),
-    onBrowser: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ folder: String((m && m.folder) || ""), chat: String((m && m.chat) || ""), url: String((m && m.url) || ""), title: String((m && m.title) || ""), open: !!(m && m.open), ...(m && m.broken && m.broken.why ? { broken: { why: String(m.broken.why) } } : {}), ...(m && Array.isArray(m.tabs) ? { tabs: m.tabs.slice(0, 10).map((t) => ({ id: Number(t && t.id) || 0, url: String((t && t.url) || ""), title: String((t && t.title) || "") })), sel: Number(m.sel) || 0 } : {}) }); ipcRenderer.on("desk:browser", h); return () => ipcRenderer.removeListener("desk:browser", h); },
+    onBrowser: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ folder: String((m && m.folder) || ""), chat: String((m && m.chat) || ""), url: String((m && m.url) || ""), title: String((m && m.title) || ""), open: !!(m && m.open), ...(m && typeof m.back === "boolean" ? { back: m.back, forward: m.forward === true } : {}), ...(m && m.broken && m.broken.why ? { broken: { why: String(m.broken.why) } } : {}), ...(m && Array.isArray(m.tabs) ? { tabs: m.tabs.slice(0, 10).map((t) => ({ id: Number(t && t.id) || 0, url: String((t && t.url) || ""), title: String((t && t.title) || "") })), sel: Number(m.sel) || 0 } : {}) }); ipcRenderer.on("desk:browser", h); return () => ipcRenderer.removeListener("desk:browser", h); },
     focus: () => ipcRenderer.invoke("desk:focus"),
   },
   // FILES CODER SENT YOU IN A LOCAL CHAT (2026-12-17; sent-files.js): only the paths that chat's send_user_file sent. read: a

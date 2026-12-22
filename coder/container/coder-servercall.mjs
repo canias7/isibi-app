@@ -31,7 +31,7 @@ export function remoteAliases(name) {
 export const REMOTE_SOURCE = "dynamic";
 
 /** The actions whose whole answer goes back to the tool that asked (coder-resources.mjs, coder-plugins.mjs, coder-projects.mjs). */
-export const WHOLE_ANSWER = new Set(["artifact", "mcp_resources", "mcp_wait", "plugins_list", "plugins_search", "plugins_install", "skills_owner", "skills_catalog", "guide_share", "feedback_queue", "projects"]);
+export const WHOLE_ANSWER = new Set(["artifact", "mcp_resources", "mcp_wait", "plugins_list", "plugins_search", "plugins_install", "skills_owner", "skills_catalog", "connectors_fit", "guide_share", "feedback_queue", "projects"]);
 // (pull_request's base and head, kept: live, 2026-11-26, they were dropped here, so the card under the answer and the step's
 // detail named the chat's branch for a pull request opened from the branch the owner named.)
 const branchOk = (v) => (typeof v === "string" && /^[A-Za-z0-9._\/-]{1,250}$/.test(v) ? v : "");

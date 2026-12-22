@@ -2760,7 +2760,7 @@ marketplace that is a folder made by the test, and a small connector made by the
 | `+word`; an exact name; `mcp__server`; words past the 32nd; 20,000 characters; symbols | required; that tool alone; the server's tools; not read; no error; no error | the same |
 | query missing, a number, a list; `max_results` a text | refused | the same |
 | an unknown parameter | refused (`additionalProperties: false`) | ignored: **PS12** |
-| nothing matches | said plainly; no card | said plainly, and the Suggested connectors card shows: **PS17** |
+| nothing matches | said plainly; no card | the same since the fix; a card only when a connector really fits (it showed every time: **PS17**) |
 | a connector's tools: short name, a description's first 4,096 characters, `alwaysLoad` | as named | the same |
 | a connector tool's own search hint | matched (its program; the docs don't say) | only for the account's connectors, not this computer's: **PS18** |
 | a held-back tool called before loading | runs if the input fits; else refused with "load it first" | the same |
@@ -2807,9 +2807,9 @@ marketplace that is a folder made by the test, and a small connector made by the
 | list_plugins | the account's | the account's and this computer's, each on or off (the owner's choice of 2026-12-09) |
 | list_skills | the account's | every skill Coder can load; bundled ones are tagged "repository": **PS25** |
 | search_skills | the account's | also shows skills Coder can't load as ones it can: **PS16** |
-| suggest_plugin_install | a card; "Claude carries on with the task either way" | the same; in Manual and Plan a permission card comes first: **PS26** |
+| suggest_plugin_install | a card; "Claude carries on with the task either way" | the same, at once in every mode since the fix (in Manual and Plan a permission card came first: **PS26**) |
 | suggest_plugin_install, suggest_skills, propose_skills over their limits | not documented | the extra ones are dropped without a word: **PS13** |
-| suggest_connectors | from its own registry search (cloud only) | a card of the person's connectors and the catalog's |
+| suggest_connectors | from its own registry search (cloud only) | a card of the matching connectors that aren't connected, the person's and the catalog's (the connected ones showed too before PS17's fix) |
 | typed deny and ask rules | `SearchPlugins` and `SuggestPluginInstall` denied stops the suggestions | work since the typed-rules fix merged the same day (they did nothing in the first runs), but for `SuggestConnectors`: **PS3** |
 | the Permissions page: Ask, Never, Always allow | – | works for the six rows shown |
 | Coder's server can't be reached | – | said so; the local parts still work; one silence: **PS24** |
@@ -2823,7 +2823,7 @@ Pictures: `docs/screens/plugins-1222-card-plugins.png`, `plugins-1222-trust.png`
 
 ### Findings
 
-Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and PS26, which are the owner's calls** (runs under
+Most serious first in each group. **All fixed on 2026-12-22 but PS23, which is the owner's call** (PS17 and PS26 were decided and built the same day: "PS17 and PS26" below) (runs under
 "The fixes" below); each item keeps its text as it was found. The tables above show how it was before the fixes.
 
 **High**
@@ -2902,12 +2902,10 @@ Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and P
   **Fixed:** starts after it.
 
 ### Owner's calls
-- **O1 (PS26).** In Manual and Plan, suggest_plugin_install and propose_skills ask permission before showing their card, so
-  the person answers twice; Claude Code shows its card at once. Their two rows (starting at Ask) are hidden on the Permissions page, so this can't
-  be changed there. Recommended: show the card at once.
-- **O2 (PS17).** The Suggested connectors card shows after any tool search that finds nothing, even one that has nothing to do with
-  connectors. It was asked for in November; suggest_connectors has done that job since. Recommended: only when the search names
-  connectors.
+- **O1 (PS26), decided and done:** the card shows at once. In Manual and Plan, suggest_plugin_install and propose_skills asked
+  permission before showing their card, so the person answered twice; Claude Code shows its card at once.
+- **O2 (PS17), decided and done:** the Suggested connectors card shows by itself only when a connector fits. It showed after any tool
+  search that found nothing.
 - **O3 (PS23).** Keep the 256 KB limit on a skill file, or lift it.
 
 ### The fixes (2026-12-22)
@@ -2937,6 +2935,29 @@ Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and P
 - **Pictures:** `docs/screens/plugins-1222-card-plugins.png`, `plugins-1222-replace.png`, `plugins-1222-reopened.png`,
   `plugins-1222-card-plugins-phone.png`.
 - **Not tested:** the changed cards on gofarther.dev itself (nothing is deployed), and these fixes with real Grok (no paid run).
+
+### PS17 and PS26, 2026-12-22
+
+- **PS26.** The two tools' rows start at Always allow instead of Ask, as suggest_skills' and suggest_connectors' did. Nothing is installed or
+  saved without the card's own button. An Ask or Never the person set, by a row or a typed rule, still holds. The two rows stay hidden on the
+  Permissions page; a typed rule does the same. No other tool that only shows a suggestion card asked first.
+- **PS17.** Coder's server matches the search with the directory (`coder/src/coder-connector-fit.mjs`; no model call), and the person's
+  own message too when the search found nothing. The card lists at most three, best first, and never one that is connected.
+  - A name that is no ordinary word (Supabase, Jira) counts wherever a search has it. One that is (Linear, Notion, Sentry) counts beside its own
+    words ("linear issues", not "linear gradient"), alone, or with its capital. A verb or a computer word (Make, Close, Port) counts only with
+    "connector", "account" and the like.
+  - In the person's message the service must be somewhere to look or put things ("in Linear", "the Jira ticket"), not something their code
+    uses ("fix the Stripe webhook").
+  - "My email", "my calendar", Gmail, Slack and the like have no connector of their own in the directory: Zapier is offered, with "Works with Gmail" under its
+    name. Not when Zapier, or a connector of the person's own for it, is connected.
+  - A search often finds unrelated tools by another word ("notion page" finds read_page). The card shows then too, by the search's words alone.
+  - No card when Suggest connectors is on Never or Ask, when all connectors are turned off, or when the server doesn't answer within 4 seconds.
+  - suggest_connectors, called on purpose, leaves out what is connected and says so when nothing is left ("Linear is already connected."). One
+    connected but turned off in the chat stays, with Use.
+- **Tests:** `coder/test/connector-fit-1222.test.mjs` (a table of 127 searches and messages, 66 of which show nothing), the scenarios
+  `search-connectors-card` and `suggest-modes`, and nine more checks of the page in Chromium. Not tested with real Grok.
+- **Pictures:** `docs/screens/connectors-fit-1222-before.png`, `connectors-fit-1222-after.png`.
+- RUNS_LINE
 
 ### Runs
 - **Scripted, free:** 389 checks each on Linux, a real Mac (run 50940018639: 306 pass, as on Linux) and a real Windows machine (run
@@ -4215,6 +4236,13 @@ page's errors, started a dev server, and told the person about a page that gave 
   checks were counted; this is read from its record.
 
 **Every parameter, 2026-12-22:** every value of its tools, the most and the fewest (`every-value`); `find` with nothing to find, a step's input that is no object and a list as a field's value are refused. See section 23.
+
+### Built after the owner's decisions, 2026-12-22
+
+- **Back and Forward in the pane**, left of the address: grey with nowhere to go, each tab on its own, by click, keys and the mouse's side buttons while
+  the pane has the focus. A step back to a site the person never opened or allowed asks first. Coder's own `navigate` back and forward ask before the page
+  loads; they asked after. `browser-history-1222.test.mjs`, `browser-tabs-1217.test.mjs` TB9 to TB11, part `pane` of `tools-app-dry`.
+  Picture: `docs/screens/browser-1222-back-forward.png`.
 
 ---
 

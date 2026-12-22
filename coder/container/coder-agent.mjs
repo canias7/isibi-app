@@ -1873,7 +1873,7 @@ export function secretAsk(args) {
 }
 
 /** suggest_connectors' description: when the model should show the owner the Suggested connectors card. */
-export const SUGGEST_CONNECTORS_WORDS = "Show the owner the Suggested connectors card: each of their connectors (MCP integrations such as Linear, Notion, Zapier, Neon) with a button to Connect, Use (turn on in this chat) or Reconnect it, and a link to browse more. Call it whenever the owner asks about connectors, integrations or MCP (\"search connector tools\", \"what connectors do I have\", \"connect Linear\"), or asks for something in a service you have no tools for. Call it instead of tool_search or request_secret for these. Then tell the owner in a sentence what the card offers.";
+export const SUGGEST_CONNECTORS_WORDS = "Show the owner the Suggested connectors card: the connectors (MCP integrations such as Linear, Notion, Zapier, Neon) that match and aren't connected yet, each with a button to Connect, Use (turn on in this chat) or Reconnect it, and a link to browse more. Its answer names the ones already connected. Call it whenever the owner asks about connectors, integrations or MCP (\"search connector tools\", \"what connectors do I have\", \"connect Linear\"), or asks for something in a service you have no tools for. Call it instead of tool_search or request_secret for these. Then tell the owner in a sentence what the card offers.";
 /** (Claude Code 2.1.309: no stray @names in what it posts on GitHub, which would notify strangers.) */
 /** How long a local notify waits for the page's word that it showed (the page looks every 400 ms). */
 export const NOTIFY_ACK_MS = 4000;
@@ -2262,15 +2262,26 @@ export function deferConnectors(tools) {
   return JSON.stringify(tools.map((t) => [t.name, String(t.description).slice(0, CONNECTOR_DESC_UPFRONT), t.parameters])).length > CONNECTOR_UPFRONT_CHARS;
 }
 /**
- * CLAUDE CODE'S "SUGGESTED CONNECTORS" CARD (owner, 2026-11-16): when Coder searches for connector tools (a tool_search that
- * names connectors, MCP or an integration, or one that finds nothing), the chat shows the owner's connectors, each with
- * Connect, Use or Reconnect. True when a search should show it.
+ * CLAUDE CODE'S "SUGGESTED CONNECTORS" CARD AFTER A SEARCH (owner, 2026-11-16; since 2026-12-22, PS17, only when a connector
+ * fits). It showed after every tool_search that found nothing. Now Coder's server matches the search, and the person's own
+ * message when the search found nothing, with its directory (src/coder-connector-fit.mjs; no model call), and the card shows
+ * only the ones that fit and aren't connected yet. This says what to ask the server, or null: never for an exact name
+ * (select:), nor once a connector's own tool was found.
  */
-export function suggestConnectorsFor(query, foundCount) {
+export function connectorFitAsk(query, found, said) {
   const q = String(query || "").trim();
-  if (!q || /^select:/i.test(q)) return false;
-  return /\b(connectors?|mcp|integrations?)\b/i.test(q) || !foundCount;
+  if (!q || /^select:/i.test(q)) return null;
+  const names = Array.isArray(found) ? found : [];
+  if (names.some((n) => /^mcp__/.test(n))) return null;
+  return { action: "connectors_fit", query: q.slice(0, 500), ...(!names.length && typeof said === "string" && said.trim() ? { request: said.slice(0, 6000) } : {}) };
 }
+/** The longest a search waits for that answer. */
+export const FIT_WAIT_MS = 4000;
+/** What the server answered, for the card: [{ name, url, id?, logo?, for? }]. */
+export const connectorFits = (r) => (r && Array.isArray(r.fit) ? r.fit : []).filter((x) => x && typeof x.name === "string" && x.name && typeof x.url === "string" && /^https?:\/\//.test(x.url)).slice(0, 5)
+  .map((x) => ({ name: x.name.slice(0, 80), url: x.url.slice(0, 500), ...(typeof x.id === "string" && x.id ? { id: x.id.slice(0, 80) } : {}), ...(typeof x.logo === "string" && /^[\w.-]+$/.test(x.logo) ? { logo: x.logo } : {}), ...(Array.isArray(x.for) && x.for.length ? { for: x.for.slice(0, 5).map((n) => String(n).slice(0, 40)) } : {}) }));
+/** What Coder is told with the card. */
+export const connectorFitNote = (list) => "The owner now sees a Suggested connectors card with " + list.map((x) => x.name + (x.for ? " (it reaches " + x.for.join(", ") + ")" : "")).join(", ") + ", which " + (list.length === 1 ? "is" : "are") + " not connected yet, so you can't use " + (list.length === 1 ? "it" : "them") + " now. If the request needs it, tell the owner in a sentence they can connect it from the card; otherwise carry on. Do not ask for keys.";
 export function searchTool(tools) {
   return { type: "function", function: { name: "connector_search",
     description: "Find the owner's connector tools (MCP) you need, then call them. Their full descriptions are not loaded yet; these are their names:\n" + tools.map((t) => t.name + " (" + t.label + ")").join("\n").slice(0, 8000) + "\nquery: words to look for (e.g. \"linear issue\"), or \"select:<name>,<name>\" for exact names. The tools found can be called from then on.",
@@ -5600,6 +5611,9 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     return announcement({ deferred: [...deferredNow], loaded: rec.loaded, announced: rec.announced, listed: rec.listed, retracted, told: rec.told, needsAuth: github ? null : mcpWaiting, failed: github ? null : mcpFailed, lastNeedsAuth: rec.lastNeedsAuth, lastFailed: rec.lastFailed, upfront: new Set([...here].filter((n) => n && !deferredNow.has(n))), refused: github ? new Set() : rec.refused });
   };
   // (The connector tools' own search hints, by name, for tool_search's keyword search.)
+  // (The connectors on in this chat, by each name they go by: left out of the Suggested connectors card. PS17, 2026-12-22.)
+  const connectorNames = () => [...new Set(mcpTools.flatMap((t) => [t.label, t.connector, t.server, t.mcpFrom && t.mcpFrom.name]).filter((n) => typeof n === "string" && n))].slice(0, 60);
+  const fitShown = new Set();
   const mcpHints = new Map(mcpTools.filter((t) => t.searchHint).map((t) => [t.name, t.searchHint]));
   /**
    * A CONNECTOR THAT FINISHES CONNECTING WHILE CODER WORKS (2026-12-15; Claude Code's MCP docs, "Tools from a server that is
@@ -11762,9 +11776,22 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
           r = runToolSearch(c.args, { pool, deferred, hints: mcpHints, descMax: descUp, failed: mcpFailed, pending: deps.connectorsConnecting() });
         }
         toolFacts.set(c.id, r.facts);
-        if (!gTs && !sTs && !subTs && !github && suggestConnectorsFor(c.args && c.args.query, (r.loaded || []).length)) emit({ type: "connectors_suggest", id: c.id, query: scrub(String(c.args.query || "")).slice(0, 100) });
+        // THE SUGGESTED CONNECTORS CARD, ONLY WHEN ONE FITS (PS17, 2026-12-22): connectorFitAsk above. Not when the person set
+        // suggest_connectors to Never or Ask, by the page or a rule of theirs; the same connector once a turn; and nothing when the
+        // server gives no answer.
+        const fitAsk = !gTs && !sTs && !subTs && !github && typeof deps.envApi === "function" && chatTools.some((t) => t && t.function && t.function.name === "suggest_connectors") && !toolDenied("suggest_connectors") && !wholeAskTyped(ccTool("suggest_connectors")) && !pickedAsk("suggest_connectors", ccTool("suggest_connectors")) ? connectorFitAsk(c.args && c.args.query, r.matches, ownerWords(checkConvo || convo, 1)[0]) : null;
+        let fitNote = "";
+        if (fitAsk) {
+          let fit = [];
+          // (A slow server doesn't hold the search up: no card then.)
+          let timer; const late = new Promise((done) => { timer = setTimeout(done, FIT_WAIT_MS, null); });
+          try { fit = connectorFits(await Promise.race([deps.envApi({ ...fitAsk, have: connectorNames(), known: [...mcpFailed.map((f) => f.name), ...mcpWaiting] }), late])); } catch { fit = []; }
+          clearTimeout(timer);
+          if (fit.length) fitNote = "\n\n(Note from Coder's app, not the owner: " + connectorFitNote(fit) + ")";
+          if (fit.some((x) => !fitShown.has(x.url))) { for (const x of fit) fitShown.add(x.url); emit({ type: "connectors_suggest", id: c.id, query: scrub(String(c.args.query || "")).slice(0, 100), fit }); }
+        }
         c.tsAnswer = (v) => toolSearchAnswer(v, { pool, deferred });
-        c.keepTail = r.note ? "\n\n(Note from Coder's app, not the owner: " + r.note + ")" : "";
+        c.keepTail = (r.note ? "\n\n(Note from Coder's app, not the owner: " + r.note + ")" : "") + fitNote;
         reply(r.text + c.keepTail, { toolsLoaded: r.loaded, ...(r.defs.length ? { toolDefs: r.defs } : {}) });
       } else if (PLUGIN_TOOL_NAMES.includes(c.name) && !github && (!offered || isSubHere())) {
         // (Claude Code's plugin, skill and onboarding tools: coder-plugins.mjs, 2026-11-23.)
@@ -11839,9 +11866,9 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       } else if (c.name === "suggest_connectors" && !github && !offered) {
         // (Claude Code's Suggested connectors, as its own tool: the card, then a short list for the model. 2026-11-16.)
         const q = scrub(String((c.args && c.args.query) || "")).slice(0, 100);
-        emit({ type: "connectors_suggest", id: c.id, query: q });
+        emit({ type: "connectors_suggest", id: c.id, query: q, have: connectorNames().map((n) => scrub(n)) });
         const on = [...new Set(mcpTools.map((t) => t.label).filter(Boolean))], bad = mcpFailed.map((f) => f.name);
-        reply("ok: the owner now sees the Suggested connectors card (Connect, Use or Reconnect for each connector, and Browse more connectors). " + (on.length ? "Connectors on in this chat: " + on.join(", ") + ". " : "No connector is on in this chat. ") + (bad.length ? "Can't be reached: " + bad.join(", ") + ". " : "") + "Tell the owner in a sentence; do not ask for keys.");
+        reply("ok: the owner now sees the Suggested connectors card (Connect, Use or Reconnect for each one that is not connected or is off in this chat, and Browse more connectors; the ones already connected are left out). " + (on.length ? "Connectors on in this chat: " + on.join(", ") + ". " : "No connector is on in this chat. ") + (bad.length ? "Can't be reached: " + bad.join(", ") + ". " : "") + "Tell the owner in a sentence; do not ask for keys.");
       } else if (c.name === "connector_search" && mcpDeferred) {
         const found = findConnectorTools(mcpTools, c.args.query);
         for (const t of found) if (!mcpLoaded.has(t.name)) { mcpLoaded.add(t.name); chatTools.push(asFn(t, true)); }
