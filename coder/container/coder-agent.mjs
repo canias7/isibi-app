@@ -3303,6 +3303,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     } catch { /* the skills as they were */ }
   };
   const offered = Array.isArray(tools) ? new Set(tools.map((t) => t && t.function && t.function.name).filter(Boolean)) : null;
+  // (GLOOPY'S OWN RUNS, NOT A HELPER'S. `offered` is set for a helper too, since a helper is given its own tool list; the checks
+  // below that leave Gloopy's runs out by it left every helper out with them, so in Manual a helper's web search ran with no
+  // card, even over an ask rule, its commits and pushes were not scanned for secrets, its edits of a hook's own script were not
+  // checked in Auto, and a file outside the chat's folders was refused in place of asked about. 2026-12-22.)
+  const gloopyRun = !!offered && !(subagent && typeof subagent === "object");
   // (A PermissionRequest hook's interrupt: true ends the turn as a Stop does: its Interrupt hooks hear the system stopped it, a
   // denial: interruptNow below. 2026-12-19.)
   let hookInterrupted = false;
@@ -8791,7 +8796,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // commits are scanned before anything else may let the command run; a hit asks on the secret card in every mode, and
         // "It's fine, continue" is this command's one-time Yes (the push card it would also have had included).
         // (Local chats: the cloud's paused chats are left as they were.)
-        if (onLocal && !c.rerun && !c.monitor && !offered) {
+        if (onLocal && !c.rerun && !c.monitor && !gloopyRun) {
           const sc = await secretScan(command);
           if (sc && sc.hits.length) {
             const g = await secretGate(c.id, sc, command);
@@ -9153,7 +9158,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // helpers keep to Gloopy's own permission settings: no card for their searches. Then the chat's budget, then the search:
         // one separate Grok call.
         const refuse = (m) => { emit({ type: "result", id: c.id, code: -1, ran: false, output: scrub(m).slice(0, 2000) }); reply(m); };
-        const ruled = !offered && !github;
+        const ruled = !gloopyRun && !github;
         const sDec = ruled ? searchDecision({ mode: modeNow(), rules: ownRules, planChecks, input: c.args }) : { verdict: github && checker ? "check" : "allow" };
         const args0 = c.args || {};
         emit({ type: "bash", id: c.id, tool: "web_search", verb: RUN_TOOLS.web_search.verb, command: scrub(String(RUN_TOOLS.web_search.label(args0))).slice(0, 300) });
@@ -10353,7 +10358,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // first, a hook's allow included, so Coder cannot rewrite its own gatekeeper unseen. A block refuses it; at Claude Code's
         // limit of blocks the owner is asked on the edit's card instead (`hookEditAsk`), as for a command.
         let hookEditAsk = null;
-        const hookEdit = hookScriptCheck !== false && !specialOf("hookScripts") && editsFile && !c.rerun && !!checker && modeT === "auto" && !fileAsk && !ruleAsk && !offered ? hookScriptHit([targetFor(c.name, args)]) : "";
+        const hookEdit = hookScriptCheck !== false && !specialOf("hookScripts") && editsFile && !c.rerun && !!checker && modeT === "auto" && !fileAsk && !ruleAsk && !gloopyRun ? hookScriptHit([targetFor(c.name, args)]) : "";
         if (hookEdit) {
           const editKey = c.name + "\n" + hookEdit;
           if (declinedAgain(c, editKey, c.name, reply)) continue;
@@ -10429,7 +10434,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // permissions, an Edit rule that covers both paths), this card is today's. The PreToolUse hooks saw the call once,
         // above; the outside card's PermissionRequest hooks are its own, as before.
         let outsideFirst = false;
-        if ((fileAsk || ruleAsk) && editsFile && !offered && !github) {
+        if ((fileAsk || ruleAsk) && editsFile && !gloopyRun && !github) {
           let how = "";
           try {
             const w = await deps.exec({ ...toolsCall({ tool: "where", args: { path: String(args.path ?? ""), tool: c.name } }), timeoutS: 60, tool: true, here: true });
@@ -10546,7 +10551,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
             const told = outsideTold(c.name, where);
             const m0 = modeNow();
             if (m0 !== "bypassPermissions" && !netReadsOk) {
-              if (github || offered || m0 === "dontAsk") { emit({ type: "result", id: c.id, code: -1, ran: false, output: told }); reply(told); continue; }
+              if (github || gloopyRun || m0 === "dontAsk") { emit({ type: "result", id: c.id, code: -1, ran: false, output: told }); reply(told); continue; }
               const card = { tool: c.name, id: c.id, path: where, why: networkWhy(c.name, where), told };
               const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
               if (!a) { emit({ type: "result", id: c.id, code: -1, ran: false, output: told }); reply(told); continue; }
@@ -10584,7 +10589,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // the path the write resolves to"; "Allow rules: apply only when both the requested path and the file it resolves to
         // match", so only an Edit rule on a path that covers both skips the card, never Always allow or a rule on the whole
         // tool. A read through such a link goes ahead as the outside read it is: it asks as one when that is on (below).
-        const outErr = r && r.code !== 0 && !offered && !github && OUTSIDE_TOOLS.has(c.name) ? /^(?:error: )?that path (is|leads) outside the project\b/.exec(String(r.output || "").trim()) : null;
+        const outErr = r && r.code !== 0 && !gloopyRun && !github && OUTSIDE_TOOLS.has(c.name) ? /^(?:error: )?that path (is|leads) outside the project\b/.exec(String(r.output || "").trim()) : null;
         if (outErr) {
           const op = outsidePlan(outErr[1], netOk);
           let ok = op.ok;
