@@ -2122,6 +2122,18 @@ export const FORK_NO_PLAN_EXIT = "error: a fork runs under its parent's permissi
  * the cap of 80 is gone, and Gloopy keeps its own, gloopyConnectorTools), each with its connector (`server`) and its own
  * search hint (`searchHint`, its server's `_meta["anthropic/searchHint"]`).
  */
+/**
+ * WHAT WAS SENT WITH A MESSAGE, for its UserPromptSubmit hooks (Claude Code 2.1.348: "an attachments array for images and
+ * documents sent with the prompt. Each entry has a type of image or document, and can have a media_type and a saved image's
+ * file_path"): the pictures, then the attached files; nothing when there are none. 2026-12-22.
+ */
+export function promptAttachments(images, files) {
+  const list = [
+    ...(Array.isArray(images) ? images : []).filter((x) => x && typeof x.type === "string" && /^image\//.test(x.type)).slice(0, 4).map((x) => ({ type: "image", media_type: x.type, ...(typeof x.path === "string" && x.path ? { file_path: x.path } : {}) })),
+    ...(Array.isArray(files) ? files : []).filter((f) => f && typeof f === "object").slice(0, 20).map((f) => ({ type: "document", ...(/\.pdf$/i.test(String(f.name || "")) ? { media_type: "application/pdf" } : {}), ...(typeof f.path === "string" && f.path ? { file_path: f.path } : {}) })),
+  ];
+  return list.length ? { attachments: list } : {};
+}
 export function connectorTools(list) {
   // (A local chat's own server's tool keeps its case, mcp__<server>__<Tool>: local-mcp.mjs, 2026-12-15.)
   return (Array.isArray(list) ? list : []).filter((t) => t && typeof t.name === "string" && /^mcp__[A-Za-z0-9_-]{1,59}$/.test(t.name))
@@ -2137,6 +2149,8 @@ export function connectorTools(list) {
       ...(typeof t.connector === "string" && t.connector.trim() ? { connector: t.connector.trim().slice(0, 64) } : {}),
       ...(typeof t.tool === "string" && t.tool ? { tool: t.tool.slice(0, 100) } : {}),
       ...(t.failed === true ? { failed: true } : {}),
+      // (This computer's own server: its name and where its settings came from, for its hooks' mcp_server. 2026-12-22.)
+      ...(t.mcpFrom && typeof t.mcpFrom === "object" && typeof t.mcpFrom.name === "string" ? { mcpFrom: { name: t.mcpFrom.name.slice(0, 200), source: String(t.mcpFrom.source || "").slice(0, 20) } } : {}),
       parameters: t.parameters && typeof t.parameters === "object" && !Array.isArray(t.parameters) && t.parameters.type === "object" ? t.parameters : { type: "object", properties: {} } }));
 }
 /**
@@ -4385,7 +4399,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // (`agent`: in one of Coder's subagents, its id and type, Claude Code's agent_id and agent_type on every hook that fires there.)
   // (The model a PreModelSwitch hook kept, for the turn's result: the Worker keeps it as the chat's model. 2026-11-27.)
   let modelKept = "";
-  const hookCtx = () => ({ session: String(deps.chatId || ""), cwd: String((typeof deps.here === "function" && deps.here()) || deps.root || ""), mode: hookMode(), effort: String(effort || ""), promptId, ...(subagent && typeof subagent === "object" && subagent.id ? { agent: { id: subagent.id, type: subagent.type || "" } } : {}) });
+  const hookCtx = () => ({ session: String(deps.chatId || ""), cwd: String((typeof deps.here === "function" && deps.here()) || deps.root || ""), mode: hookMode(), effort: String(effort || ""), promptId, model: String(model || ""), contextSize: modelWindow(model), ...(subagent && typeof subagent === "object" && subagent.id ? { agent: { id: subagent.id, type: subagent.type || "" } } : {}) });
   // (Where a file tool's short path and ~ lead, for its hooks: read's, write's and edit's path in full, as Claude Code's hooks get
   // it, coder-hooks.mjs hookPath. Round 6.)
   const pathAt = () => ({ cwd: hookCtx().cwd, home: String(deps.home || "") });
@@ -4546,7 +4560,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     const list = [...(hookList.length ? hooksFor(typeof skip === "function" ? hookList.filter((h) => !skip(h)) : hookList, event, value, call) : []), ...(Array.isArray(more) && more.length ? hooksFor(more, event, value, call) : [])];
     if (!list.length) return null;
     // (An MCP tool's server, as Claude Code's tool events carry it: mcp_server, coder-hooks.mjs withMcpServer. D2 of recheck 3.)
-    const input = hookInput(event, { ...hookCtx(), transcript: transcriptNow() }, withMcpServer(event, extra, (n) => (mcpByName.get(n) || {}).connector));
+    const input = hookInput(event, { ...hookCtx(), transcript: transcriptNow() }, withMcpServer(event, extra, (n) => { const t = mcpByName.get(n) || {}; return t.mcpFrom || t.connector; }));
     // (A Bash matcher's hook on a Monitor command gets a Bash call, Claude Code 2.1.314: asBashInput.)
     const inputFor = (h) => (h.asBash ? asBashInput(input) : input);
     // (A guard hook whose matcher does not compile blocks, background or not: guardBlock, safety item 5 of 2026-12-15.)
@@ -5275,7 +5289,10 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // (Decided at the chat's first request, as Claude Code keeps its tool list: a later rule doesn't add or drop them.)
   const declaredBefore = (Array.isArray(messages) ? messages : []).find((m) => m && Array.isArray(m.toolsDeclared));
   // (A Tools page choice by the call's name: Claude Code's name, Coder's own, or "mcp__*" for any connector's tool.)
-  const pickedFor = (set, name) => !!set.size && (set.has(ccTool(name)) || set.has(name) || (set.has("mcp__*") && typeof name === "string" && (name.startsWith("mcp__"))));
+  const pickedFor = (set, name) => !!set.size && (set.has(ccTool(name)) || set.has(name) || (set.has("mcp__*") && typeof name === "string" && name.startsWith("mcp__") && !(set === picked.ask && mcpByName.has(name))));
+  // (A CONNECTOR'S TOOL FOLLOWS ITS OWN SETTING, NOT THE HIDDEN "Connector tools" ROW'S ASK, 2026-12-22: that row is no longer on the
+  // Permissions page but its starting Ask still went with every message, so in Manual a tool set to Always allow on its
+  // connector's page asked every time, its card naming a page with no such row.)
   // (ON WINDOWS THEY ARE THERE FROM THE START, 2026-12-06: the reference's tools reference, "On Windows, it's part of the
   // default tool set"; a local chat on a Windows computer gets both, and Never on the Tools page (a deny rule) takes either away.)
   const winSearch = isLocal && String(local.platform || "") === "win32";
@@ -5753,7 +5770,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   const ownSaid = () => (typeof ownWords === "string" && ownWords.trim() ? ownWords : typeof shown === "string" && shown.trim() ? shown : text);
   if (typeof text === "string" && text.trim()) {
     const typed = (typeof shown === "string" && shown.trim() ? shown : text).trim();
-    const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...titleOn() }) : null;
+    const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...promptAttachments(images, attached), ...titleOn() }) : null;
     if (up && (up.stop || up.decision === "block")) {
       emit({ type: opening === "note" ? "note" : "user", text: typed, ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, who === "Gloopy" ? 10 : 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
       const why = up.stop ? up.stop.reason : up.reason;
@@ -6648,13 +6665,13 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       agentHooks: (def) => agentHooksOf(def, { trusted: repoTrusted === true || (!!def && def.ownTrust === true) }),
       note: (t) => emit({ type: "note", text: scrub(String(t)).slice(0, 400), warn: true }),
       hookStart: async (id, type) => { const o = hookList.length ? await runHooks("SubagentStart", type, { agent_id: id, agent_type: type }) : null; return o ? o.context : []; },
-      hookStop: async ({ agentId, type, active, last, messages: subMsgs, hooks: fmStop }) => {
+      hookStop: async ({ agentId, type, active, last, messages: subMsgs, hooks: fmStop, model: subModel }) => {
         if (!hookList.length && !(Array.isArray(fmStop) && fmStop.length)) return "";
         // (agent_transcript_path: "the subagent's own transcript stored in a nested subagents/ folder", written now;
         // background_tasks and session_crons: "scoped to the parent session, not the subagent". 2026-11-27.)
         let agentTranscript = "";
         if (typeof deps.transcript === "function" && Array.isArray(subMsgs)) { try { agentTranscript = String(deps.transcript(subMsgs, { model, agent: String(agentId || "") }) || ""); } catch { agentTranscript = ""; } }
-        const o = await runHooks("SubagentStop", type, { stop_hook_active: active, agent_id: agentId, agent_type: type, agent_transcript_path: agentTranscript, last_assistant_message: scrub(last).slice(0, 20000), background_tasks: backgroundTasks(jobs, agentBg), session_crons: sessionCrons(cronSt, { local: isLocal }) }, null, Array.isArray(fmStop) ? okHooks(fmStop) : null);
+        const o = await runHooks("SubagentStop", type, { stop_hook_active: active, agent_id: agentId, agent_type: type, agent_transcript_path: agentTranscript, last_assistant_message: scrub(last).slice(0, 20000), background_tasks: backgroundTasks(jobs, agentBg), session_crons: sessionCrons(cronSt, { local: isLocal }), ...(subModel ? { model: String(subModel), context_window: { context_window_size: modelWindow(subModel) } } : {}) }, null, Array.isArray(fmStop) ? okHooks(fmStop) : null);
         if (!o || o.stop) return "";
         if (o.decision === "block") return markUntrusted(o.blocks.join("\n") || o.reason || "", "hook output").text;
         return o.context.length ? markUntrusted("SubagentStop hook feedback:\n" + o.context.join("\n"), "hook output").text : "";

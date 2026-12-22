@@ -494,7 +494,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // _meta["anthropic/alwaysLoad"]; unset, each tool's own mark.)
   // (THE TOOL'S NAME KEEPS ITS CASE, 2026-12-15: mcp__<server>__<Tool> as its server spells it, so two tools whose names
   // differ only in case stay two; coder-agentmcp.mjs distinctNames keeps every name apart within Grok's 64 characters.)
-  const toolsOf = (row, s) => s.tools.map((t) => { const { alwaysLoad, ...rest } = t; return { ...rest, ...(serverAlwaysLoad(row.config, t) ? { alwaysLoad: true } : {}), name: t.name, orig: t.name, label: row.name + ": " + t.tool, perm: "mode", local: true, server: row.key }; });
+  const toolsOf = (row, s) => s.tools.map((t) => { const { alwaysLoad, ...rest } = t; return { ...rest, ...(serverAlwaysLoad(row.config, t) ? { alwaysLoad: true } : {}), name: t.name, orig: t.name, label: row.name + ": " + t.tool, perm: "mode", local: true, server: row.key, mcpFrom: { name: row.name, source: row.scope } }; });
   function watch(rec, s) {
     rec.tools = toolsOf(rec.row, s);
     // (Its resources, read in the background: the @ list and /mcp show them; list_mcp_resources asks the server afresh.)

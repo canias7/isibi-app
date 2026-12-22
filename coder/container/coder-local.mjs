@@ -391,7 +391,11 @@ export function withAccount(account, { settings = {}, mine = { personal: "", rul
   const merged = {};
   for (const ev of [...new Set([...Object.keys(pageHooks), ...Object.keys(fileHooks)])]) merged[ev] = [...(Array.isArray(pageHooks[ev]) ? pageHooks[ev] : []), ...(Array.isArray(fileHooks[ev]) ? fileHooks[ev] : [])];
   const off = typeof settings.disableAllHooks === "boolean" ? settings.disableAllHooks : typeof ah.disableAllHooks === "boolean" ? ah.disableAllHooks : null;
-  const hooks = { ...(Object.keys(merged).length ? { hooks: merged } : {}), ...(off === null ? {} : { disableAllHooks: off }) };
+  // (THE HTTP HOOKS' ALLOWED LISTS, 2026-12-22: allowedHttpHookUrls and httpHookAllowedEnvVars were dropped here, so one in
+  // ~/.coder/settings.json or in the Settings box limited nothing. Claude Code: "Arrays merge across settings files".)
+  const lists = {};
+  for (const k of ["allowedHttpHookUrls", "httpHookAllowedEnvVars"]) if (Array.isArray(ah[k]) || Array.isArray(settings[k])) lists[k] = [...(Array.isArray(ah[k]) ? ah[k] : []), ...(Array.isArray(settings[k]) ? settings[k] : [])];
+  const hooks = { ...(Object.keys(merged).length ? { hooks: merged } : {}), ...lists, ...(off === null ? {} : { disableAllHooks: off }) };
   const ap = obj(a.prefs) || {}, out = {};
   for (const k of ACCOUNT_PREFS) if (ap[k] === true || (k === "instructionFiles" && typeof ap[k] === "string" && ap[k].length < 60) || (k === "checkinMin" && [5, 10, 30, 60].includes(ap[k])) || (k === "chatSendMax" && Number.isInteger(ap[k]) && ap[k] >= 1 && ap[k] <= 100_000)) out[k] = ap[k];
   return { personal, personalRules, hooks, prefs: { ...out, ...(obj(prefs) || {}) } };
@@ -615,7 +619,7 @@ export function attachName(name) {
   return n || "file";
 }
 export function keepAttached(dir, { images = [], files = [], now = Date.now() } = {}) {
-  const pics = [], put = [], missed = [], shown = [];
+  const pics = [], put = [], missed = [], shown = [], at = []; // (`at`: where each picture was saved, by its place in the message)
   const list = Array.isArray(files) ? files.filter((f) => f && typeof f === "object") : [];
   const imgs = (Array.isArray(images) ? images : []).filter((x) => x && PIC_EXT[x.type] && typeof x.data === "string" && x.data && B64.test(x.data)).slice(0, 4);
   if (!imgs.length && !list.length) return { pics, put, missed, left: 0, shown };
@@ -623,7 +627,7 @@ export function keepAttached(dir, { images = [], files = [], now = Date.now() } 
   const stamp = new Date(now).toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
   for (const [n, x] of imgs.entries()) {
     const f = join(dir, "picture-" + stamp + "-" + (n + 1) + "." + PIC_EXT[x.type]);
-    try { writeFileSync(f, Buffer.from(x.data, "base64"), { mode: 0o600 }); pics.push(f); } catch { /* the picture itself still goes to Coder */ }
+    try { writeFileSync(f, Buffer.from(x.data, "base64"), { mode: 0o600 }); pics.push(f); at[n] = f; } catch { /* the picture itself still goes to Coder */ }
   }
   // (The newest ATTACH_PICS_KEEP pictures stay, as in a cloud chat's pictures folder.)
   try { const old = readdirSync(dir).filter((f) => /^picture-\d{8}-\d{6}-\d\.(png|jpg|webp|gif)$/.test(f)).sort(); for (const f of old.slice(0, Math.max(0, old.length - ATTACH_PICS_KEEP))) unlinkSync(join(dir, f)); } catch { /* kept */ }
@@ -639,9 +643,9 @@ export function keepAttached(dir, { images = [], files = [], now = Date.now() } 
       const at = join(dir, k === 1 ? name : stem + " (" + k + ")" + ext);
       try { writeFileSync(at, bytes, { flag: "wx", mode: 0o600 }); done = at; } catch (e) { if (e && e.code === "EEXIST") continue; why = e && e.code === "ENOSPC" ? " (the disk is full)" : ""; break; }
     }
-    if (done) { put.push(done + " (" + sizeSaid(bytes.length) + ")"); shown.push({ id: "", name, size: bytes.length }); } else missed.push(name + why);
+    if (done) { put.push(done + " (" + sizeSaid(bytes.length) + ")"); shown.push({ id: "", name, size: bytes.length, path: done }); } else missed.push(name + why);
   }
-  return { pics, put, missed, left: Math.max(0, list.length - ATTACH_MAX), shown };
+  return { pics, put, missed, left: Math.max(0, list.length - ATTACH_MAX), shown, sent: imgs.map((x, n) => ({ ...x, ...(at[n] ? { path: at[n] } : {}) })) };
 }
 /** What Coder is told of them, after the owner's own words ("" when there is nothing to say). */
 export function attachedNote({ pics = [], put = [], missed = [], left = 0 } = {}) {
@@ -1005,6 +1009,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     // (EVERY COMMAND THIS RUNNER STARTED, ENDED: when the app quits or stops this runner. Each runs in a process group of
     // its own, so ending the runner alone left a dev server running after the app was closed. 2026-12-04.)
     endCommands() { try { return S.endAllCommands("SIGKILL"); } catch { return 0; } },
+    // (THE CHAT'S SESSIONEND HOOKS, 2026-12-22: only the paused cloud machines ran them, as they stopped, so on a person's own
+    // computer they never ran. Claude Code: "Runs when a Claude Code session ends", here as its runner ends: endOnExit.)
+    sessionEnd(reason = "other") { return typeof app.sessionEnd === "function" ? app.sessionEnd(reason) : Promise.resolve(0); },
+    sessionEndMs() { try { return typeof app.sessionEndMs === "function" ? app.sessionEndMs() : 0; } catch { return 0; } },
     /** The folders the person trusted on this computer, as the app says them before each message (coder-listed-dirs.mjs). */
     trustedDirs(list) { info.trustedDirs = (Array.isArray(list) ? list : []).filter((x) => typeof x === "string").slice(0, 200); },
     // A fresh sign-in token from the page (they last an hour): the same address, new headers, in memory.
@@ -1174,6 +1182,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
           const said = attachedNote(kept);
           if (said) { b.shown = typeof body.shown === "string" && body.shown ? body.shown : String(body.text || ""); b.text = String(body.text || "") + said; }
           if (kept.shown.length) b.attached = kept.shown;
+          // (Where each picture was saved goes with it, for UserPromptSubmit hooks' `attachments`. 2026-12-22.)
+          if (Array.isArray(kept.sent) && kept.sent.length) b.images = kept.sent;
         }
         // (ITS @server:uri MENTIONS OF THIS COMPUTER'S SERVERS' RESOURCES, 2026-12-15: read and attached, the words the person
         // typed shown, as the Worker attaches the account's; a mention of an account connector is left for the Worker.)
@@ -1317,7 +1327,7 @@ export function checkpointCall(cpOf, p, method, path, body) {
 
 /**
  * THE RUNNER'S END (2026-12-04): every command it started is ended at once, then its MCP servers, then the process itself, a
- * second later at most. `getRunner()`: the runner, or null before it is made. `proc`: this process (a test's stand-in).
+ * second later at most. Before its servers, the chat's SessionEnd hooks, within their time (2026-12-22). `getRunner()`: the runner, or null before it is made. `proc`: this process (a test's stand-in).
  */
 export function endOnExit(getRunner, proc = process) {
   let ending = false;
@@ -1327,8 +1337,10 @@ export function endOnExit(getRunner, proc = process) {
     if (ending) return;
     ending = true;
     const r = getRunner();
-    Promise.resolve(r && r.close()).catch(() => {}).finally(() => { endCommands(); proc.exit(0); });
-    const t = setTimeout(() => { endCommands(); proc.exit(0); }, 1000);
+    const ms = r && typeof r.sessionEndMs === "function" ? r.sessionEndMs() : 0;
+    const closed = ms > 0 ? Promise.resolve(r.sessionEnd("other")).catch(() => 0).then(() => r.close()) : Promise.resolve(r && r.close());
+    closed.catch(() => {}).finally(() => { endCommands(); proc.exit(0); });
+    const t = setTimeout(() => { endCommands(); proc.exit(0); }, 1000 + ms);
     if (typeof t.unref === "function") t.unref();
   };
   proc.on("disconnect", endNow);
@@ -1365,7 +1377,7 @@ export function keepRunning(proc = process, log = console.error) {
 // RUN BY THE DESKTOP APP: told the folder and the model's address on its IPC channel, then each request.
 if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_RUNNER === "1") {
   if (typeof process.send !== "function") { console.error("coder-local: run only by the desktop app"); process.exit(2); }
-  let runner = null;
+  let runner = null, endMs = 0;
   const pane = paneAsker((x) => process.send(x));
   const peers = peerAsker((x) => process.send(x));
   process.on("message", async (m) => {
@@ -1382,6 +1394,8 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
     if (m.type === "token" && runner) { runner.renew(m.model); return; }
     if (m.type === "trustedDirs" && runner) { runner.trustedDirs(m.dirs); return; }
     if (m.type === "call") await answerCall(runner, m, (x) => process.send(x));
+    // (How long its SessionEnd hooks may take, told when that changes: the app then waits that long before it ends this process.)
+    if (m.type === "call" && runner) { const ms = runner.sessionEndMs(); if (ms !== endMs) { endMs = ms; try { process.send({ type: "endMs", ms }); } catch { /* the app is gone */ } } }
   });
   keepRunning();
   // (Its MCP servers are ended first, as Claude Code stops them when a session ends.)

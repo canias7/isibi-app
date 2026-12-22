@@ -23,6 +23,17 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   error in place of a guess; a missing file suggests the one you probably meant; a rule that allows edits in a folder covers new files there too.
 - The full list, row by row, is in `docs/tool-by-tool.md`, sections 1 to 3.
 
+## 2026-12-22: connectors, hooks, the sandbox and plugins, tested the way you use them
+
+- The Connectors page, your hooks, /sandbox and installing plugins were tried on the real page and with Coder's real desktop code. Most of it worked. What didn't is fixed:
+- **"Always allow" on a connector's tool still asked every time in Manual.** Its card named a setting that isn't on the Permissions page any more. Now Always allow means no question.
+- **A connector on this computer that was turned off couldn't be turned on again from its page.** It now has Turn on and Turn off, and one shared by a folder has Use and Don't use.
+- **On a phone, a connector's name was squeezed to one letter** when it needed a sign-in. The name now has its own line.
+- **A folder with many shared connectors asked about them in a box taller than the window,** so its buttons couldn't be reached. The list now scrolls.
+- A mistyped line of keys in Add local connector was dropped without a word. Now it says which line, without showing the key.
+- Hooks: the ones for "when a chat ends" never ran on your computer; your list of web addresses hooks may call wasn't followed; the same hook in two plugins ran only once; and some hooks weren't told the model, attached files or connector.
+- What was checked, and what is still open: `docs/features/connectors-hooks-sandbox.md`.
+
 ## 2026-12-22: the phone, notifications and Keep computer awake, tested through and fixed
 
 - Notifications: a chat that broke off (an error, out of time, or it crashed) now says "Coder stopped" and why. Before, it said "Coder finished", or nothing at all. Clicking a notification now shows the chat even when Settings or Pages covers it. Notifications you switched off stay off even if the server was away when the app opened.

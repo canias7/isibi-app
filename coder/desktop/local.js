@@ -216,6 +216,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       // (A runner whose code can't keep a chat read only (an older copy) never runs one: said, and ended. 2026-12-19.)
       else if (m.type === "ready" && readOnly && m.readOnly !== true) { started(); const why = "This copy of Coder can't keep a chat read only. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
       else if (m.type === "ready") { started(); if (envs && m.worktree) envs.noteWorktree(chat, m.worktree); r.ok(m); }
+      // (ITS SESSIONEND HOOKS' TIME, 2026-12-22: with some set, it is given that much longer to end. A minute at most, as in Claude Code.)
+      else if (m.type === "endMs") r.endMs = Math.min(60_000, Math.max(0, Number(m.ms) || 0));
       // (A start that failed ends its runner and is forgotten, so the next message starts a fresh one. 2026-12-03 e.)
       else if (m.type === "error") { started(); gone.set(chat, String(m.error || "Coder could not start on this computer.")); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(m.error)); killTree(child, platform); }
       // (Coder's browser steps for this chat, answered by the Browser pane of its folder: browser-pane.js. 2026-12-03.)
@@ -350,22 +352,22 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     const drop = () => { if (isPrivate(chat) && !runners.has(String(chat))) dropPrivate(String(chat), { platform }); };
     if (!r) { drop(); return { ok: true, stopped: false }; }
     runners.delete(String(chat)); gone.delete(String(chat));
-    clearTimeout(r.startTimer); killTree(r.child, platform); r.letGo();
-    if (isPrivate(chat)) { gone.delete(String(chat)); drop(); const t = setTimeout(drop, KILL_GRACE_MS + 500); if (typeof t.unref === "function") t.unref(); }
+    clearTimeout(r.startTimer); killTree(r.child, platform, spawnSync, KILL_GRACE_MS + (r.endMs || 0)); r.letGo();
+    if (isPrivate(chat)) { gone.delete(String(chat)); drop(); const t = setTimeout(drop, KILL_GRACE_MS + (r.endMs || 0) + 500); if (typeof t.unref === "function") t.unref(); }
     return { ok: true, stopped: true };
   }
-  /** When these have ended, or after their time to end (never more than `KILL_GRACE_MS` and a second). */
-  const endedAll = (list) => {
+  /** When these have ended, or after their time to end (`KILL_GRACE_MS`, their SessionEnd hooks' time `more`, and a second). */
+  const endedAll = (list, more = 0) => {
     const left = list.filter((c) => c && c.exitCode == null && c.signalCode == null && typeof c.once === "function");
     if (!left.length) return Promise.resolve();
-    let t; const late = new Promise((ok) => { t = setTimeout(ok, KILL_GRACE_MS + 1000); });
+    let t; const late = new Promise((ok) => { t = setTimeout(ok, KILL_GRACE_MS + more + 1000); });
     return Promise.race([Promise.all(left.map((c) => new Promise((ok) => c.once("exit", ok)))), late]).then(() => { clearTimeout(t); });
   };
   // (For the page, which removes the chat's worktree next: on Windows a folder can't go while the runner still runs in it.)
-  const stopAndWait = async ({ chat }) => { const r = runners.get(String(chat || "")), said = stop({ chat }); if (r && platform === "win32") await endedAll([r.child]); return said; };
+  const stopAndWait = async ({ chat }) => { const r = runners.get(String(chat || "")), said = stop({ chat }); if (r && platform === "win32") await endedAll([r.child], r.endMs || 0); return said; };
   // (→ when every runner is gone: main.js waits for it on Windows before the app quits, as the timer that ends a stuck one goes with
   // the app.)
-  const stopAll = () => { const list = [...runners.values()].map((r) => r.child); for (const chat of [...runners.keys()]) stop({ chat }); return endedAll(list); };
+  const stopAll = () => { const all = [...runners.values()], list = all.map((r) => r.child), more = Math.max(0, ...all.map((r) => r.endMs || 0)); for (const chat of [...runners.keys()]) stop({ chat }); return endedAll(list, more); };
   /** Every private chat ended and its folders deleted (the page was loaded again, so the chats it held in memory are gone). */
   const dropAllPrivate = () => { for (const chat of [...runners.keys()]) if (isPrivate(chat)) stop({ chat }); return sweepPrivate({ keep: [...runners.keys()], platform }); };
   // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
