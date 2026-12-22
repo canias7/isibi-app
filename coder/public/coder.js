@@ -12903,6 +12903,12 @@
   // folders off until the box on the Permission rules page.
   // (Read only is offered where the desktop app can keep it, and never for an environment's folder.)
   const roOffered = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.readOnly === 'function' && !(S.local && S.local.trustFor === 'env'));
+  /** Esc on "Trust this folder?" is its Cancel, as in every other window here (2026-12-22). */
+  function trustKey(e) {
+    if (e.key !== 'Escape' || e.isComposing || !(S.local && S.local.trustAsk) || !(S.root && S.root.isConnected && S.root.querySelector('#cdTrustWrap'))) return;
+    e.preventDefault(); e.stopPropagation();
+    trustFolder(false);
+  }
   function trustHTML() {
     const f = S.local && S.local.trustAsk;
     if (!f) return '';
@@ -12940,7 +12946,7 @@
       S.local.info = info || null; S.local.folders = Array.isArray(folders) ? folders : [];
       S.local.envs = Array.isArray(envs) ? envs : [];
       if (S.nlEnvId && !S.local.envs.some((x) => x.id === S.nlEnvId)) S.nlEnvId = '';
-      if (!S.nlEnvKeys) { S.nlEnvKeys = true; document.addEventListener('keydown', nlEnvKey); }
+      if (!S.nlEnvKeys) { S.nlEnvKeys = true; document.addEventListener('keydown', nlEnvKey); document.addEventListener('keydown', trustKey, true); }
     } catch (er) { S.local.folders = S.local.folders || []; S.local.error = 'The desktop app did not answer. Try again.'; }
     draw();
     // (A local chat opened before this computer was known: its skills are asked for now. refreshChatSkills.)

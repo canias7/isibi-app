@@ -8,6 +8,8 @@
 //      nothing runs; the next message works
 //  PC5 the mode changed while a card waits: the card stays; the next call follows the new mode
 //  PC6 two windows with the same card: one answer counts, the other window lets go of it
+//  PC7 "Trust this folder?" at its limits: a folder that asks for a great deal, a very long path, a folder that can't be trusted;
+//      the buttons stay in view; Cancel and Esc trust nothing; the first screen with no folder yet
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -50,7 +52,7 @@ for (const [W, H, dark, one] of [[1280, 820, false, false], [390, 760, true, fal
         assert.ok(g.n >= 2, what); assert.deepEqual({ ...g, n: 0 }, { n: 0, seen: true, lines: open ? "nonenone" : g.lines, inside: true, wide: true, tall: true, box: true }, what + (open ? " opened" : ""));
       }
       await pick(p, "no"); await p.keyboard.press("Escape").catch(() => {});
-      await waitFor(async () => !(await p.$(CARD))); await idle(p);
+      assert.ok(await waitFor(async () => !(await p.$(CARD))), "the card is gone"); await idle(p);
     }
     assert.ok(!existsSync(join(c.proj, "one.txt")));
     assert.deepEqual(errors, []);
@@ -137,7 +139,36 @@ test("PC6 the same card in two windows: one answer counts and the command runs o
     for (const w of [p, q]) await w.waitForFunction((s) => { const x = document.querySelector(s); return x && x.innerText.includes("k2"); }, CARD, { timeout: 15000 });
     assert.equal(readFileSync(join(c.proj, "count.txt"), "utf8"), "once\n");
     await pick(q, "no"); await q.keyboard.press("Escape").catch(() => {});
-    await waitFor(async () => !(await p.$(CARD))); assert.equal((await p.$$(CARD)).length, 0); assert.ok(!existsSync(join(c.proj, "k2")));
+    assert.ok(await waitFor(async () => !(await p.$(CARD))), "the card is gone"); assert.equal((await p.$$(CARD)).length, 0); assert.ok(!existsSync(join(c.proj, "k2")));
     assert.deepEqual(errors, []);
   }, { mode: "default" });
+});
+
+for (const [W, H, dark, one] of [[1280, 820, false, false], [390, 700, true, false], [1024, 640, true, true]]) test("PC7 the trust question at its limits, " + W + " wide, " + (dark ? "dark" : "light") + (one ? ", the new layout" : ""), skip, async () => {
+  await withChat(model, async ({ p, errors }) => {
+    const long = "/Users/ana/" + "a-very-long-folder-name-".repeat(9) + "end";
+    await p.evaluate((long) => {
+      const L = window.gofartherDesktop.local; window.__t = [];
+      L.recent = async () => []; L.choose = async () => window.__pick;
+      L.trust = async (x) => { window.__t.push("trust " + x); return true; }; L.readOnly = async (x) => { window.__t.push("readOnly " + x); return true; };
+      const many = (f) => Array.from({ length: 60 }, (_, i) => f(i));
+      L.inspect = async (x) => (x === "/Users" ? { problem: "This folder has your whole home folder in it, so it can't be trusted. Choose a folder inside your home folder.", grants: null }
+        : { problem: "", grants: { files: [".coder/settings.json", ".coder/settings.local.json"], allow: many((i) => "Bash(npm run step-" + i + " " + "x".repeat(120) + " *)"), dirs: many((i) => "/srv/shared/" + i), mode: "bypassPermissions", hooks: many((i) => "PreToolUse: ./hook-" + i + ".sh"), bad: [] } });
+      window.__pick = { path: long, label: long, name: "end", trusted: false };
+    }, long);
+    const fits = () => p.evaluate(() => { const bs = [...document.querySelectorAll("#cdTrustWrap .cd-sure-row button")]; return { n: bs.length, seen: bs.every((b) => { const r = b.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && !!at && b.contains(at); }), wide: document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("#cdTrustWrap .cd-sure-box")].every((b) => b.scrollWidth <= b.clientWidth + 1) }; });
+    const shot = async (n) => { if (SHOTS) await p.screenshot({ path: join(SHOTS, ["trust", n, W, dark ? "dark" : "light", one ? "new" : "today"].join("-") + ".png") }); };
+    if (W < 700) await p.evaluate(() => document.querySelector("#cdSideNew").click()); else await p.click("#cdSideNew");
+    await p.waitForSelector("#cdNlOpenFolder"); await sleep(300); await shot("first-screen");
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.click("#cdNlOpenFolder"); await p.waitForSelector("#cdTrustYes:not([disabled])"); await sleep(150); await shot("asks-for-a-lot");
+    assert.deepEqual(await fits(), { n: 3, seen: true, wide: true });
+    await p.keyboard.press("Escape"); await p.waitForSelector("#cdTrustWrap", { state: "detached", timeout: 5000 });
+    await p.click("#cdNlOpenFolder"); await p.waitForSelector("#cdTrustYes:not([disabled])"); await p.click("#cdTrustNo"); await p.waitForSelector("#cdTrustWrap", { state: "detached", timeout: 5000 });
+    await p.evaluate(() => { window.__pick = { path: "/Users", label: "/Users", name: "Users", trusted: false }; });
+    await p.click("#cdNlOpenFolder"); await p.waitForSelector(".cd-trust-problem"); await shot("not-possible");
+    assert.match(await p.innerText(".cd-trust-problem"), /whole home folder/); assert.deepEqual(await fits(), { n: 3, seen: true, wide: true });
+    assert.deepEqual(await p.$$eval("#cdTrustYes, #cdTrustRo", (b) => b.map((x) => x.disabled)), [true, true]);
+    await p.click("#cdTrustNo"); assert.deepEqual(await p.evaluate(() => window.__t), []); assert.deepEqual(errors, []);
+  }, { W, H, dark, one, mode: "default" });
 });
