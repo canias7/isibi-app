@@ -4457,13 +4457,18 @@ Off, the app is as described above, and a browser or the phone app never has it.
 - **Screen control** is the voice view without Coder in it. Being there is what turns it on; leaving it (another icon, the ✕, a
   chat's notification) stops a screen task, lets go of the computer and ends the voice. The screen helper's Model and Effort are at the
   bottom right; its panel keeps App access and Permissions. The window is hidden meanwhile; its chats keep working and notifying.
-- **Assistant** is the same window with an empty sidebar.
+- **Assistant** is the same window; its sidebar has only the profile and Settings, as Coder's.
+- **The icons' place** (`one-view.js` `squaresAt`): the page tells the app where they are in the window, and the voice view draws its own
+  at the same point of the same screen. They move only when the window is so low or so far right that they would cover the voice
+  view's own controls. A window filling the screen leaves that for Screen control and fills it again on the way back. The window's
+  title bar follows the page's light or dark.
 - **Two voices on one engine** (`voice-overlay.js`), each with its own tools (`voice-tools.js` `PLACE_TOOLS`), rules
   (`voice-logic.js` `PLACE_INSTRUCTIONS`) and kept talk (`voice-transcript-screen.json`, `-coder.json`). Coder's starts from the
   message box's Voice mode button; the engine's window is never shown and `voice:live` sends the wave, state and words to the page.
   It talks in the chat open on screen and follows the person to another. One voice at a time, and never while dictation records.
 - Closing the window: on Windows it quits; on a Mac the app stays in the Dock; with Remote Control kept running it goes to the tray.
-- Tests: `test/one-view-1222.test.mjs` (the page) and `desktop/test/one-view-1222.test.mjs` (the real app in Electron).
+- Tests: `test/one-view-1222.test.mjs` (the page) and `desktop/test/one-view-1222.test.mjs` (the real app in Electron); on a real Mac, the Mac test
+  button's suite `places` (`desktop/test/one-view-live.mjs`; free).
 
 ## Computer control: its rules and numbers (desktop app, 2026-12-19)
 
