@@ -30,7 +30,7 @@ import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAu
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
-import { winNetworkOrDevice, plainWinPath, driveMsys, winShown, posixFull } from "./coder-winpath.mjs";
+import { winNetworkOrDevice, plainWinPath, driveMsys, winShown, posixFull, isFullPath, relInside } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
@@ -45,6 +45,7 @@ import { inputCheckFor } from "./coder-inputs.mjs";
 import { pullRefOf, prShown, GH_WHAT, ghWords, ghPost, ghCommands, cutNote } from "./coder-prref.mjs";
 import { PRIVATE_NOT_KEPT } from "./coder-private.mjs";
 import { worktreeCommandCheck, protectedCheckouts, sessionIsolationCheck, reenterCheckScript, notReenteredText, shq as wtShq } from "./coder-worktree.mjs";
+import { samePlace, placeIn, EDIT_TOOL_NAMES, WORKTREE_DIR, boundHereScript, goneExitScript, NOT_GIT, EXIT_OPEN_WINDOWS, leftOverText, worktreeGoneText, worktreeRootOf } from "./coder-worktree.mjs";
 import { notMadeHereText, otherChatText, changedSinceAskedText, branchOfScript } from "./coder-worktree.mjs";
 import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree,checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, LEVELS as FINDING_LEVELS, FEEDBACK_QUEUED, FEEDBACK_MAX, enterResult, exitResult, feedbackQuietText, EXIT_BUSY_UNKNOWN, ALREADY_IN_TEXT } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
@@ -61,7 +62,7 @@ import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCr
 import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, schedTaskCall, schedTaskVerb, schedTaskMode } from "./coder-schedtasks.mjs";
 // ANOTHER CHAT IN SPLIT VIEW, FROM A LOCAL CHAT (2026-12-15): open_in_split_view, answered by the page (coder-splitview.mjs).
 import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat, splitBypassAsks, SPLIT_BYPASS_WHY } from "./coder-splitview.mjs";
-import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
+import { worktreeHookPath, hookWorktreePath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
 import { TASK_TOOLS, isTaskTool, checkTaskInput, sharedTaskList, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
 import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews } from "./coder-askuser.mjs";
@@ -1683,12 +1684,12 @@ export async function rereadFiles(deps, kept, touched, emit = () => {}, { lead =
   const seen = new Set();
   for (const m of Array.isArray(kept) ? kept : []) {
     // Files the owner @-mentioned in a kept message are there whole already.
-    if (m && m.role === "user" && Array.isArray(m.files)) for (const p of m.files) seen.add(normPath(p));
+    if (m && m.role === "user" && Array.isArray(m.files)) for (const p of m.files) seen.add(rootRel(deps, p));
     if (!m || m.role !== "assistant") continue;
     for (const c of readCalls(m)) {
       if (!c.args) continue;
       if (c.name === "read" && typeof c.args.path === "string") seen.add(rootRel(deps, c.args.path));
-      if (c.name === "bash") { const v = viewedFile(c.args.command); if (v) seen.add(normPath(v)); }
+      if (c.name === "bash") { const v = viewedFile(c.args.command); if (v) seen.add(rootRel(deps, v)); }
     }
   }
   // The most recently touched first (the tie-break), at most 50 of them.
@@ -1721,7 +1722,11 @@ export async function rereadFiles(deps, kept, touched, emit = () => {}, { lead =
 }
 const normPath = (p) => String(p || "").trim().replace(/^(\.\/)+/, "");
 /** A path as the record of touched files names it: a full path in the project's folder from that folder. */
-const rootRel = (deps, p) => { const n = normPath(p), root = deps && typeof deps.root === "string" ? deps.root : ""; return root && n.startsWith(root + "/") ? n.slice(root.length + 1) : n; };
+// (On Windows too, D:\proj\web\a.txt and web\a.txt being web/a.txt: before, a nested folder's skills never loaded there and a
+// file was read again after a summary that still held it. PSW2, 2026-12-22.)
+const rootRel = (deps, p) => { const n = normPath(p), root = deps && typeof deps.root === "string" ? deps.root : ""; return relInside(root, n) || (driveMsys(root) && !isFullPath(n) ? n.replace(/\\/g, "/") : n); };
+/** The skills a turn keeps: every one it was given, up to SKILLS_MAX, with a connector's on top (PS5, 2026-12-22: three places kept 100). */
+const keptSkills = (list) => { const all = (Array.isArray(list) ? list : []).filter((s) => s && typeof s.name === "string" && typeof s.body === "string"); return all.slice(0, SKILLS_MAX + all.filter((s) => s.mcp).length); };
 
 /**
  * A NOTE WHEN A COMMAND CHANGES A FILE CODER READ (the owner, 2026-11-08: "Yes do that too"; Claude Code's docs: "A note
@@ -2089,7 +2094,8 @@ export const HOSTS_UNCHECKED = "(Its allowed_domains were not opened: no one app
 const PAGES_OWN_CARDS = new Set(["artifact", ARTIFACT_COMMENTS, ARTIFACT_DATA]);
 const RULED_TOOLS = new Set(["bash", "monitor", "read", "write", "edit", "notebook_edit", "grep", "glob", "lsp", "web_fetch", "web_search"]);
 /** Claude Code's tools that it leaves out under permissions.denyInsteadOfPrompting (2.1.325's isEnabled; 2026-11-14). */
-export const PROMPT_TOOLS = Object.freeze(["ask_user", "enter_plan_mode", "exit_plan_mode"]);
+// (And Coder's role picker, which waits for an answer as ask_user does: 2026-12-22, FO11.)
+export const PROMPT_TOOLS = Object.freeze(["ask_user", "enter_plan_mode", "exit_plan_mode", "show_onboarding_role_picker"]);
 /** A fork's exit_plan_mode, refused (Claude Code 2.1.285: a fork "cannot exit plan mode"). */
 export const FORK_NO_PLAN_EXIT = "error: a fork runs under its parent's permission mode and cannot exit plan mode: only the main chat leaves Plan, with the owner's approval. Put your plan in your final report instead.";
 /**
@@ -2424,7 +2430,9 @@ export const NO_REPO_NOTE = "\n\nNO REPOSITORY: this chat was started by a sched
 // cloud scheduled tasks.)
 // (And wait_for_mcp_servers, 2026-12-09: Coder's server refuses its wait from a local chat (src/coder-envapi.mjs
 // LOCAL_ENV_REFUSED), so every call failed; a local chat's connectors are connected before its turn starts.)
-export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree"), "request_secret", "remote_trigger", WAIT_SERVERS]);
+export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree" && n !== "share_onboarding_guide"), "request_secret", "remote_trigger", WAIT_SERVERS]);
+// (share_onboarding_guide is a local chat's since 2026-12-22, FO1: it was taken over from the no-repository list by mistake, and
+// /team-onboarding ended by asking for a tool no chat had. It shares the ONBOARDING.md in the chat's folder.)
 // (A LOCAL GITHUB CHAT'S OWN TOOLS, 2026-12-10: a folder cloned from github.com gets push_branch and pull_request back, the
 // cloud's, through the runner's push (local-git.mjs localPushNow) and Coder's server (src/coder-envapi.mjs localPrOpen).)
 // (A GITHUB WORKSPACE'S CONNECTOR TOOLS, owner 2026-12-11, "the workspace decides how GitHub works": a local chat started on a
@@ -2859,7 +2867,7 @@ export function inFolder(deps, cwd0) {
     // (coder-worktree.mjs worktreeCommandCheck); one whose worktree is gone fails instead of running in the main checkout.)
     exec: (o) => {
       const own = o && typeof o.command === "string" && !o.tool && !o.hook;
-      const no = own && top ? worktreeCommandCheck(o.command, { wt: cwd, mains: protectedCheckouts(top) }) : null;
+      const no = own && top ? worktreeCommandCheck(o.command, { wt: cwd, mains: protectedCheckouts(top), home: String(deps.home || "") }) : null;
       if (no) return Promise.resolve({ code: 1, output: no, isolationBlocked: true });
       // (A BACKGROUND COMMAND AND A MONITOR TOO, 2026-12-07: before, only a foreground command got the `cd`, so a helper's
       // background commands and monitors ran in the chat's folder. `wtDir` tells the runner which worktree is this helper's,
@@ -3244,7 +3252,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // THE REPOSITORY'S SKILLS (coder-skills.mjs; the audit, 2026-11-20): Coder's chats only, never Gloopy's or a job from GitHub.
   // (A subagent has them too, Claude Code's "Subagents can still invoke unlisted project, user, and plugin skills through the
   // Skill tool": its parent passes the list when the agent has the skill tool. 2026-11-28.)
-  let skillList = Array.isArray(skills) && (!Array.isArray(tools) || !!subagent) && !github ? skills.filter((s) => s && typeof s.name === "string" && typeof s.body === "string").slice(0, SKILLS_MAX + (skills.filter((s) => s && s.mcp).length)) : [];
+  let skillList = Array.isArray(skills) && (!Array.isArray(tools) || !!subagent) && !github ? keptSkills(skills) : [];
   // (SKILLS AND SUBAGENTS ROUND, 2026-11-28, Claude Code's skills docs: nested .claude/skills folders load when Coder first
   // touches a file there; a skill with `paths` is listed once a file it covers is touched; ${CLAUDE_*} variables.)
   let nestedRoots = [];
@@ -3257,8 +3265,17 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   let modelBeforeSkill = "";
   const sessionModel = () => modelBeforeSkill || model;
   // (The skill files as this turn found them, for the live change check before each answer: local chats only. 2026-12-09.)
+  // (Every folder the skills come from: the chat's, those above it, the added ones and the person's own. PS27, 2026-12-22.)
   let skillSigSeen = null;
-  try { skillSigSeen = local && !subagent && !github && !Array.isArray(tools) && typeof deps.root === "string" && deps.root ? skillFilesSig(deps.root) : null; } catch { skillSigSeen = null; }
+  const skillRoots = () => { try { const r = typeof deps.skillRoots === "function" ? deps.skillRoots() : null; return Array.isArray(r) && r.length ? r : [deps.root]; } catch { return [deps.root]; } };
+  // (The skills read again in the middle of a turn: what a touched file brought stays, its nested folders' skills read again too.)
+  const freshSkills = (again) => {
+    const was = new Map(skillList.map((x) => [x.name, x]));
+    let list = keptSkills(again).map((x) => (was.has(x.name) && was.get(x.name).active ? { ...x, active: true } : x));
+    for (const r of nestedLoaded) { try { list = keptSkills([...list, ...nestedSkillsFor(deps.root, r, [r], null, list).skills]); } catch { /* without them */ } }
+    return list;
+  };
+  try { skillSigSeen = local && !subagent && !github && !Array.isArray(tools) && typeof deps.root === "string" && deps.root ? skillFilesSig(skillRoots()) : null; } catch { skillSigSeen = null; }
   // (A plugin's skill also has ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA}, in its text and its allowed-tools' rules; the
   // data folder is made when the plugin is unpacked, coder-pluginfiles.mjs. 2026-11-29.)
   // (A built-in skill also has the chat's own transcript file, ${CODER_TRANSCRIPT_PATH}: /debug, live fix 1215.)
@@ -3271,7 +3288,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     if (github || Array.isArray(tools) || typeof rel !== "string" || !rel) return;
     try {
       const got = nestedRoots.length ? nestedSkillsFor(deps.root, rel, nestedRoots, nestedLoaded, skillList) : { skills: [] };
-      if (got.skills.length) { skillList = [...skillList, ...got.skills].slice(0, 150); skillsNews = true; }
+      if (got.skills.length) { skillList = keptSkills([...skillList, ...got.skills]); skillsNews = true; }
       for (const sk of skillList) if (!sk.active && pathsMatch(sk, rel)) { sk.active = true; skillsNews = true; }
     } catch { /* the skills as they were */ }
   };
@@ -3646,7 +3663,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // WHERE COMMANDS MAY CHANGE FILES WITHOUT ASKING in Accept edits: the project and the chat's other repositories.
   const workdirs = [deps.root, ...(Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
   // (A folder the owner added while Coder works: its DirectoryAdded hooks too, 2026-11-27.)
-  syncDirsNow = () => { for (const d of Array.isArray(deps.otherRoots) ? deps.otherRoots : []) if (typeof d === "string" && d.startsWith("/") && !workdirs.includes(d)) { workdirs.push(d); try { directoryAddedHook(d); } catch { /* before the hooks are set up */ } } };
+  syncDirsNow = () => { for (const d of Array.isArray(deps.otherRoots) ? deps.otherRoots : []) if (typeof d === "string" && posixFull(d) && !workdirs.includes(d)) { workdirs.push(d); try { directoryAddedHook(d); } catch { /* before the hooks are set up */ } } };
   // (The folder Coder's commands are in, where a relative file rule's path counts from first, as Claude Code's current folder:
   // round 4, 2026-11-14; coder-filerules.mjs relativeBases.)
   const ruleCwd = () => (typeof deps.here === "function" && String(deps.here() || "")) || deps.root || "/";
@@ -5584,7 +5601,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     if (o && o.context.length) convo.push({ role: "user", appNote: true, content: hookNote("SessionStart", o.context) });
     // (reloadSkills: "re-scans the skill and command directories after the SessionStart hooks complete", so skills a hook wrote
     // are there for this message: Coder's machine reads them again, deps.reloadSkills.)
-    if (o && o.reloadSkills && typeof deps.reloadSkills === "function" && !github && !Array.isArray(tools)) { try { const again = await deps.reloadSkills(); if (Array.isArray(again)) skillList = again.filter((x) => x && typeof x.name === "string" && typeof x.body === "string").slice(0, 100 + again.filter((x) => x && x.mcp).length); } catch { /* the skills as read */ } }
+    if (o && o.reloadSkills && typeof deps.reloadSkills === "function" && !github && !Array.isArray(tools)) { try { const again = await deps.reloadSkills(); if (Array.isArray(again)) skillList = freshSkills(again); } catch { /* the skills as read */ } }
     // (initialUserMessage: "the first user message of the session … It becomes the first turn even if you pass no prompt. A
     // prompt you do pass follows as the next turn": on a new conversation, never on a resume.)
     if (o && o.initialUserMessage && source !== "resume") { const first = scrub(o.initialUserMessage); convo.push({ role: "user", content: first }); emit({ type: "note", text: "SessionStart hook's first message: " + first.slice(0, 2000), hook: "SessionStart" }); }
@@ -5710,7 +5727,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       // saved workflows are read from their files at each run, so an edited one runs as edited.
       if (!subagent && opening !== "note" && !github && isReloadSkills(text) && typeof deps.reloadSkills === "function") {
         let rep;
-        try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { rep = reloadSkillsReport(skillList, again); skillList = again.filter((x) => x && typeof x.name === "string" && typeof x.body === "string").slice(0, 100 + again.filter((x) => x && x.mcp).length); } } catch { rep = null; }
+        try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { rep = reloadSkillsReport(skillList, again); skillList = freshSkills(again); } } catch { rep = null; }
         const said = rep ? rep.text + " Saved workflows are read again from their files each time they run." : "The skills could not be read again; the earlier list stays.";
         emit({ type: "note", text: said });
         convo.push({ role: "user", appNote: true, content: "(Note from Coder's app: the owner ran /reload-skills. " + said + " Tell the owner this in one line; do nothing else.)" });
@@ -5736,12 +5753,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       // (Stacked, Claude Code's "/write-tests /fix-issue 123": the first skill and up to five more, each with the trailing text
       // as its arguments, in the order typed. 2026-11-29.)
       for (const sk of sl ? [sl.skill, ...(sl.more || [])] : []) {
-        if (toolDenied("skill") || skillRule(ownRules, "deny", sk.name, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) break;
+        if (toolDenied("skill") || skillRule(ownRules, "deny", sk, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) break;
         // (skillOverrides "off": "Invoking a hidden skill by its full name returns the skillOverrides error instead of running it".)
         // (The reference app's 2.1 changelog: "Changed scheduled tasks and `/loop` to ask before running a skill that declares
         // `allowed-tools` or hooks; add `Skill(name)` to `permissions.allow` to run it unattended". Said no: the prompt goes as
         // plain text.)
-        if (slFire && typeof sk.asks === "string" && /\b(hooks|allowed-tools)\b/.test(sk.asks) && modeNow() !== "bypassPermissions" && !skillRule(ownRules, "allow", sk.name, parseRule)) {
+        if (slFire && typeof sk.asks === "string" && /\b(hooks|allowed-tools)\b/.test(sk.asks) && modeNow() !== "bypassPermissions" && !skillRule(ownRules, "allow", sk, parseRule)) {
           const card = { tool: "skill", id: "sched-" + randomUUID().slice(0, 8), what: "Run the skill " + sk.name + " for a scheduled task", why: "This skill sets " + sk.asks + ". A scheduled task asks before running it; add Skill(" + sk.name + ") to the allow rules to run it unattended.", told: askedWhy("Skill") };
           const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
           if (!a || answerOutcome(a) !== "go") { emit({ type: "note", text: "The skill " + sk.name + " was not run for this scheduled task." }); break; }
@@ -5898,7 +5915,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // The instruction files this job's start shows only in part (after the reset above, which would undo the marks).
   await markShownStart(deps, context);
   const watching = () => deps.seen === true && (followed || touched.size > 0);
-  const touch = (p) => { const k = normPath(p); if (!k || k.length > 500) return; touched.delete(k); touched.set(k, ++touchN); if (touched.size > 200) touched.delete(touched.keys().next().value); skillsTouched(k); };
+  const touch = (p) => { const k = rootRel(deps, p); if (!k || k.length > 500) return; touched.delete(k); touched.set(k, ++touchN); if (touched.size > 200) touched.delete(touched.keys().next().value); skillsTouched(k); };
   // THE FILES THIS JOB'S WRITE AND EDIT CHANGED, by the project's own names (Rewind's "Restore code" puts back only those,
   // as Claude Code's checkpoints: "Claude Code tracks all changes made by its file editing tools"; the owner, 2026-11-13).
   // Only the project's own files (a path outside it, the scratch folder, another repository's, is no part of its commits).
@@ -6347,24 +6364,28 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   const bindChat = String(deps.chatId || "");
   const bindsOk = !!(bindChat && !isSubHere() && deps.wtBinds && typeof deps.wtBinds.get === "function" && typeof deps.wtBinds.put === "function");
   const isoNow = () => chatIso || (isSubHere() && typeof deps.isoOf === "function" ? deps.isoOf() : null);
-  const wtEvent = (path = "", branch = "", main = "", orig = "") => {
-    const p = String(path || "").replace(/\/+$/, "");
-    const mains = p ? (main ? [String(main).replace(/\/+$/, "")] : protectedCheckouts(p).slice(1)) : [];
+  // (`repo`, 2026-12-22: the repository's own main checkout, when the chat's folder is itself a linked worktree of it (a GitHub
+  // chat's): the chat stays out of both. `hook`: a WorktreeCreate hook made it. The record keeps both, so a later message is
+  // isolated in a worktree outside .coder/worktrees too. Folders are compared in any spelling: samePlace.)
+  const wtEvent = (path = "", branch = "", main = "", orig = "", { repo = "", hook = false } = {}) => {
+    const trim = (x) => String(x || "").replace(/\/+$/, "");
+    const p = trim(path);
+    const mains = p ? (main ? [trim(main), trim(repo)].filter((m, i, l) => m && !samePlace(m, p) && l.findIndex((x) => samePlace(x, m)) === i) : protectedCheckouts(p).slice(1)) : [];
     // (`orig`: the folder the commands were in before enter_worktree, where exit_worktree goes back to. 2026-12-08.)
     // (`made` and `base`, 2026-12-09: whether this chat created the worktree with enter_worktree, and the branch it was on then;
     // kept across its messages in the machine's record (deps.wtBinds), so a later message knows too.)
-    const was = chatIso && chatIso.wt === p ? chatIso : bindsOk && p ? (() => { const r = deps.wtBinds.get(bindChat); return r && String(r.wt).replace(/\/+$/, "") === p ? r : null; })() : null;
-    chatIso = p && mains.length ? { wt: p, mains, ...(orig ? { orig: String(orig) } : was && was.orig ? { orig: was.orig } : {}), made: !!(was && was.made), base: (was && was.base) || "" } : null;
+    const was = chatIso && samePlace(chatIso.wt, p) ? chatIso : bindsOk && p ? (() => { const r = deps.wtBinds.get(bindChat); return r && samePlace(r.wt, p) ? r : null; })() : null;
+    chatIso = p && mains.length ? { wt: p, mains, ...(orig ? { orig: String(orig) } : was && was.orig ? { orig: was.orig } : {}), made: !!(was && was.made), base: (was && was.base) || "", ...(hook || (was && was.hook) ? { hook: true } : {}) } : null;
     // (`orig` too, 2026-12-14: exit_worktree goes back to the folder the chat was in before its FIRST enter, also after a switch,
     // a reload or a restart of the runner; before, a later message forgot it and went to the project's top folder.)
-    if (bindsOk) { try { deps.wtBinds.put(bindChat, chatIso ? { wt: chatIso.wt, made: chatIso.made, base: chatIso.base, ...(chatIso.orig ? { orig: chatIso.orig } : {}) } : null); } catch { /* the record is best effort */ } }
+    if (bindsOk) { try { deps.wtBinds.put(bindChat, chatIso); } catch { /* the record is best effort */ } }
     return worktreeEvent(path, branch, main);
   };
   /** The chat's worktree was just created by its own enter_worktree: it may remove it; `base` is the branch it came from. */
   const wtMadeHere = (base) => {
     if (!chatIso) return;
     chatIso.made = true; chatIso.base = String(base || "");
-    if (bindsOk) { try { deps.wtBinds.put(bindChat, { wt: chatIso.wt, made: true, base: chatIso.base, ...(chatIso.orig ? { orig: chatIso.orig } : {}) }); } catch { /* best effort */ } }
+    if (bindsOk) { try { deps.wtBinds.put(bindChat, chatIso); } catch { /* best effort */ } }
   };
   // (A LOCAL CHAT TOO, 2026-12-08, the owner: "match Claude Code": "When you resume a session that ended isolated in its worktree
   // ... Claude Code returns the session to that worktree and keeps it isolated" (worktrees.md). A local chat's commands come back
@@ -6387,7 +6408,20 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     } catch { /* checked again next message */ }
     try {
       const h = markOf((await deps.exec({ command: "(\n" + AT_CHAT_CWD + hereScript() + "\n)", timeoutS: 20, tool: true, here: true, desc: "Check the worktree" })).output);
-      if (h && h.kind === "HERE") { const [p0, b0, m0] = h.rest.split("|"); emit(wtEvent(p0, b0, m0)); } else if (!isLocal) emit(wtEvent()); else wtEvent();
+      const bound = bindsOk ? deps.wtBinds.get(bindChat) : null;
+      if (h && h.kind === "HERE") { const [p0, b0, m0, r0] = h.rest.split("|"); emit(wtEvent(p0, b0, m0, "", { repo: r0 })); }
+      else if (bound && Array.isArray(bound.mains) && bound.mains[0]) {
+        // (THE WORKTREE THE CHAT ENTERED AND DIDN'T EXIT, 2026-12-22: outside .coder/worktrees, or one its commands had left.)
+        const g = markOf((await deps.exec({ command: boundHereScript({ wt: bound.wt, main: bound.mains[0] }), timeoutS: 20, tool: true, here: true, desc: "Check the worktree" })).output);
+        if (g && g.kind === "HERE") {
+          emit(wtEvent(bound.wt, g.rest.split("|")[1] || "", bound.mains[0], bound.orig || "", { repo: bound.mains[1] || "" }));
+          if (!placeIn(typeof deps.here === "function" ? String(deps.here() || "") : "", bound.wt)) await deps.exec({ command: "cd -- " + wtShq(bound.wt), timeoutS: 20, here: true, follow: true, desc: "Go back to the worktree", addRoot: bound.wt });
+        } else if (g) {
+          if (g.kind === "REFUSED") emit({ type: "note", text: notReenteredText(g.rest.split("|")[0], g.rest.split("|").slice(2).join("|")) });
+          else if (!worktreeRootOf(bound.wt)) emit({ type: "note", text: worktreeGoneText(bound.wt, deps.root || bound.mains[0]) });
+          if (!isLocal) emit(wtEvent()); else wtEvent();
+        }
+      } else if (!isLocal) emit(wtEvent()); else wtEvent();
     } catch { /* no top-bar chip this turn */ }
   }
   // (THE SWEEP IN A LOCAL CHAT, 2026-12-04: there is no service of Coder's there; the runner sweeps with the owner's own git
@@ -6490,7 +6524,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         if (!a) return { ok: false, why: card.told };
         const o = answerOutcome(a);
         return o === "go" ? { ok: true } : { ok: false, why: o === "said" ? saidReply(a) : REJECTED };
-      }, mode: modeNow(), autoOff: autoOff === true, skills: skillList, skillText: (sk) => skillLoaded(sk, "", skillVars(sk)), root: deps.root || "", home: deps.home || "",
+      }, mode: modeNow(), autoOff: autoOff === true, skills: skillList, skillDenied: (sk) => !!(skillRule(ownRules, "deny", sk, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)), skillText: (sk) => skillLoaded(sk, "", skillVars(sk)), root: deps.root || "", home: deps.home || "",
       customAgents: () => (customAgentsP = customAgentsP || (typeof deps.customAgents === "function" ? Promise.resolve(deps.customAgents()) : shRun(agentFilesScript(), 20).then((r) => customAgentsFrom(agentFilesOf(r && r.output)).defs)).catch(() => [])),
       // (A helper's own worktree's git snapshot, for its context: coder-agents.mjs withOwnGit, 2026-12-01 parity.)
       gitSnapshotOf: async (path) => { const r = await shRun("(\n" + worktreeGitSnapshotScript(path) + "\n)", 20); return r && r.code === 0 ? String(r.output || "").replace(/^[\s\S]*?(?=GIT STATUS \()/, "") : ""; },
@@ -6500,7 +6534,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // (THE LOCK, 2026-12-01: Claude Code "takes a git worktree lock on the worktree it creates for an agent, so that
         // concurrent cleanup can't remove it during the agent's first run"; its reason names the chat, the job and the
         // machine. Released when the helper finishes, before keep or remove.)
-        create: async (name) => { if (hasHooksFor("WorktreeCreate")) return worktreeByHook(name); if (typeof deps.worktree === "function") { const w = await makeWorktreeByService(deps, (cmd) => shRun("(\n" + cmd + "\n)", 120), name); if (w.error) return { error: w.error }; const m = markOf(w.r && w.r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "could not set up the worktree" }; const [path, branch] = m.rest.split("|"); await Promise.resolve(deps.worktree({ op: "lock", main: w.main, path, reason: wtLockReason })).catch(() => null); return { path, branch, main: w.main }; } await freshFetchOnce(); const r = await shRun(agentWorktreeScript(name, { cfg: worktreeSet, defaultBranch: base }), 120); const m = markOf(r && r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "git could not create the worktree" + noMarkWhy(r) }; const [path, branch] = m.rest.split("|"); await shRun("(\n" + lockScript(path, wtLockReason) + "\n)", 30).catch(() => null); return { path, branch }; },
+        create: async (name) => { if (hasHooksFor("WorktreeCreate")) return worktreeByHook(name); if (typeof deps.worktree === "function") { const w = await makeWorktreeByService(deps, (cmd) => shRun("(\n" + cmd + "\n)", 120), name); if (w.error) return { error: w.error }; const m = markOf(w.r && w.r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "could not set up the worktree" }; const [path, branch] = m.rest.split("|"); await Promise.resolve(deps.worktree({ op: "lock", main: w.main, path, reason: wtLockReason })).catch(() => null); return { path, branch, main: w.main }; } await freshFetchOnce(); const r = await shRun(agentWorktreeScript(name, { cfg: worktreeSet, defaultBranch: base, inside: chatIso ? { wt: chatIso.wt, main: chatIso.mains[0] } : null }), 120); const m = markOf(r && r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "git could not create the worktree" + noMarkWhy(r) }; const [path, branch] = m.rest.split("|"); await shRun("(\n" + lockScript(path, wtLockReason) + "\n)", 30).catch(() => null); return { path, branch }; },
         finish: async (wt) => { if (wt && wt.byHook) return { kept: true }; if (wt && wt.path) { if (typeof deps.worktree === "function" && wt.main) await Promise.resolve(deps.worktree({ op: "unlock", main: wt.main, path: wt.path })).catch(() => null); else await shRun("(\n" + unlockScript(wt.path) + "\n)", 30).catch(() => null); } const fr = await shRun(agentWorktreeFinishScript(wt, { service: typeof deps.worktree === "function" }), 120); const m = markOf(fr && fr.output); if (m && m.kind === "CLEAN" && typeof deps.worktree === "function") { const w = await deps.worktree({ op: "remove", main: m.rest.trim(), path: wt.path, branch: wt.branch }).catch(() => null); return { kept: !(w && w.ok) }; } return { kept: !(m && (m.kind === "REMOVED" || m.kind === "GONE")) }; },
       },
       // (SubagentStart: matched on the agent's type; its additionalContext goes to the agent. SubagentStop: a block or
@@ -8254,7 +8288,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       // to proceed" (worktrees.md). coder-worktree.mjs sessionIsolationCheck.
       if (!github && c.args && typeof c.args === "object" && isoNow()) {
         const iso = isoNow();
-        const isoNo = sessionIsolationCheck(c.name, c.args, { wt: iso.wt, mains: iso.mains, ps: !!c.ps });
+        const hereNow = () => (typeof deps.here === "function" ? String(deps.here() || "") : "");
+        // (A command that ended outside the working folders puts the shell back in the project's folder, which is the main checkout:
+        // the chat's commands go on in its worktree, as Claude Code's do. 2026-12-22.)
+        if (!isSubHere() && (c.name === "bash" || EDIT_TOOL_NAMES.has(c.name)) && hereNow() && !placeIn(hereNow(), iso.wt) && iso.mains.some((m) => placeIn(hereNow(), m))) { try { await deps.exec({ command: "cd -- " + wtShq(iso.wt), timeoutS: 20, here: true, follow: true, desc: "Go back to the worktree" }); } catch { /* checked below as it is */ } }
+        const isoNo = sessionIsolationCheck(c.name, c.args, { wt: iso.wt, mains: iso.mains, ps: !!c.ps, home: String(deps.home || ""), cwd: hereNow() });
         if (isoNo) {
           if (c.name === "bash") emit({ type: "bash", id: c.id, command: scrub(String(c.args.command || "")).slice(0, 2000), ...(c.monitor ? { monitor: true } : {}) });
           else emit({ type: "note", text: isoNo, warn: true });
@@ -10756,7 +10794,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // (Why it can't load, the reference's way: a failed plugin's skill, one only the owner may run, or the full name of the
         // one meant. coder-skills.mjs skillMissText, 2026-12-09.)
         if (!sk || sk.override === "off" || (!sk.model && !ownerNamed)) { const m = skillMissText(nm, skillList, { found: sk, failed: skillSet && Array.isArray(skillSet.failedPlugins) ? skillSet.failedPlugins : [] }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
-        if (skillRule(ownRules, "deny", sk.name, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) { const m = "Permission to use Skill with skill " + sk.name + " has been denied."; emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
+        if (skillRule(ownRules, "deny", sk, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) { const m = "Permission to use Skill with skill " + sk.name + " has been denied."; emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
         if (sk.mcp) {
           // A CONNECTOR'S SKILL (Skills over MCP, coder-mcpskills.mjs mcpSkillDecision): no card in Auto; a card in Plan, and
           // otherwise until its version is allowed ("Always allow" here is Claude Code's "Allow this version"); an ask rule's
@@ -10778,11 +10816,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           reply("Launching skill: " + sk.name + "\n\n" + loaded.text);
           continue;
         }
-        const askR0 = skillRule(ownRules, "ask", sk.name, parseRule);
+        const askR0 = skillRule(ownRules, "ask", sk, parseRule);
         // (A skill that sets hooks asks first, as Claude Code's can, unless a Skill(name) (allowed-tools and disallowed-tools
         // don't, since 2026-11-28: Claude Code's allowed-tools pre-approves tools for the turn)
         // allow rule covers it or the chat bypasses permissions. 2026-11-23.)
-        const askFields = !askR0 && typeof sk.asks === "string" && /\b(hooks|allowed-tools|disallowed-tools)\b/.test(sk.asks) && modeNow() !== "bypassPermissions" && !skillRule(ownRules, "allow", sk.name, parseRule) ? sk.asks : "";
+        const askFields = !askR0 && typeof sk.asks === "string" && /\b(hooks|allowed-tools|disallowed-tools)\b/.test(sk.asks) && modeNow() !== "bypassPermissions" && !skillRule(ownRules, "allow", sk, parseRule) ? sk.asks : "";
         const askR = askR0 || askFields;
         if (askR) {
           const card = { tool: "skill", id: c.id, what: "Load the skill " + sk.name, why: askR0 ? ruleAskWhy(askR0, modeNow(), "tool") : "This skill sets " + askFields + (/hooks/.test(askFields) ? "; its hooks run commands while it is in use." : ", which changes which tools Coder may use while it is in use."), told: askedWhy("Skill") };
@@ -10912,7 +10950,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         const enter = c.name === "enter_worktree";
         const v = enter ? checkEnterWorktree(c.args) : checkExitWorktree(c.args);
         if (v.error) { reply(v.error); continue; }
-        const run = async (command, desc) => { try { return await deps.exec({ command, timeoutS: 120, here: true, follow: true, desc }); } catch (e) { return { code: -1, output: String((e && e.message) || e) }; } };
+        const run = async (command, desc, more = {}) => { try { return await deps.exec({ command, timeoutS: 120, here: true, follow: true, desc, ...more }); } catch (e) { return { code: -1, output: String((e && e.message) || e) }; } };
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         // (NOT PUT DOWN TO THE NEXT COMMAND, 2026-12-14, the tool audit's WHITE note on exit_worktree: files read in a worktree
         // that exit_worktree removed (or that the move left behind) were reported by the NEXT command's result as "deleted or
@@ -10923,20 +10961,21 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           const name = v.args.path ? "" : v.args.name || randomWorktreeName();
           emit({ type: "bash", id: c.id, tool: "worktree", verb: "Entered a worktree", command: plain(v.args.path || name).slice(0, 200) });
           let r, m;
+          const inside = chatIso ? { wt: chatIso.wt, main: chatIso.mains[0] } : null;
           if (!v.args.path && hasHooksFor("WorktreeCreate")) {
             // (A WorktreeCreate hook makes the worktree: its path, and the chat's shell moves there. No branch, and
             // .worktreeinclude "is not processed".)
             const here = markOf((await run(hookWorktreeHereScript(), "Check the worktree")).output);
-            if (here && here.kind === "HOOKWT") { no("error: " + ALREADY_IN_TEXT((chatIso && chatIso.mains[0]) || "the repository")); continue; }
+            if ((here && here.kind === "HOOKWT") || chatIso) { no("error: " + ALREADY_IN_TEXT((chatIso && chatIso.mains[0]) || "the repository")); continue; }
             const w = await worktreeByHook(name);
             if (w.error) { no("error: " + w.error); continue; }
             let e0; try { e0 = await deps.exec({ command: enterHookWorktreeScript(w.path), timeoutS: 120, here: true, follow: true, desc: "Enter worktree", addRoot: w.path }); } catch (er) { e0 = { code: -1, output: String((er && er.message) || er) }; }
             const e = markOf(e0 && e0.output);
             if (!e || e.kind !== "OK") { no("error: " + (e && e.kind === "ERR" ? e.rest : "could not enter the worktree")); continue; }
-            const wtp = e.rest.split("|")[0];
+            const [wtp, , hMain, , , hOrig, hRepo] = e.rest.split("|");
             const saidH = "Created worktree at " + wtp + " (made by the WorktreeCreate hook). Your commands now start in the worktree. Use exit_worktree to leave it.";
             emit({ type: "result", id: c.id, code: 0, output: saidH, label: "Created worktree " + plain(name).slice(0, 80) });
-            emit(wtEvent(wtp, "")); await quietSeen();
+            emit(wtEvent(wtp, "", hMain, hOrig, { repo: hRepo, hook: true })); await quietSeen();
             wtMadeHere("");
             reply(enterResult(wtp, "", saidH));
             continue;
@@ -10948,7 +10987,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
             r = w.r;
           } else {
             if (!v.args.path && !v.args.pr) await freshFetchOnce(5);
-            r = await run(v.args.path ? enterPathScript(v.args.path) : enterNewScript(name, { fresh: freshBase(worktreeSet), cfg: worktreeSet, defaultBranch: base, pr: v.args.pr || null }), "Enter worktree");
+            r = await run(v.args.path ? enterPathScript(v.args.path, false, { inside }) : enterNewScript(name, { fresh: freshBase(worktreeSet), cfg: worktreeSet, defaultBranch: base, pr: v.args.pr || null, inside }), "Enter worktree");
           }
           m = markOf(r && r.output);
           if (m && m.kind === "ASK") {
@@ -10959,22 +10998,24 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
             const a = modeNow() === "bypassPermissions" ? { choice: "yes" } : await askOwner({ tool: "enter_worktree", hookTool: "EnterWorktree", id: c.id, what: "Move Coder's commands into the worktree at " + where, why: "It is outside .coder/worktrees/, so Coder's commands and file changes would happen there.", path: where });
             if (a.choice === "stop") return stopNow(reply);
             if (a.choice !== "yes" && a.choice !== "always") { no(refusedBy(a, "entering " + where)); continue; }
-            r = await run(enterPathScript(v.args.path, true), "Enter worktree");
+            // (`addRoot`: approved, so the chat's commands may stay there: a folder outside the project otherwise puts them back in
+            // it, and "Switched to worktree" was not true. GH18, 2026-12-22.)
+            r = await run(enterPathScript(v.args.path, true, { inside }), "Enter worktree", { addRoot: where });
             m = markOf(r && r.output);
           }
           if (!m || m.kind !== "OK") { no("error: " + (m && m.kind === "ERR" ? m.rest : "could not enter the worktree")); continue; }
-          const [wt, br, wtMain, copied, reo, orig0] = m.rest.split("|");
+          const [wt, br, wtMain, copied, reo, orig0, wtRepo] = m.rest.split("|");
           // (SWITCHING BETWEEN WORKTREES MID-CHAT, 2026-12-14, the owner: "add switching work copy mid chat"; Claude Code's
           // changelog: "EnterWorktree can now switch between Claude-managed worktrees mid-session"; worktrees.md: "the previous
           // worktree stays on disk untouched"; ExitWorktree "returns to the original working directory". From inside a worktree
           // the script's "orig" is that worktree, so the folder from before the first enter is kept instead: exit_worktree goes
           // back there, not to the worktree switched away from.)
-          const prevWt = chatIso && chatIso.wt && chatIso.wt !== String(wt).replace(/\/+$/, "") ? chatIso : null;
+          const prevWt = chatIso && chatIso.wt && !samePlace(chatIso.wt, wt) ? chatIso : null;
           const orig = prevWt ? prevWt.orig || prevWt.mains[0] || orig0 : orig0;
           const nCopied = Number(copied) || 0;
           const said = (v.args.path ? "Switched to worktree at " + wt + (prevWt ? "; the worktree you left, " + prevWt.wt + ", stays on disk untouched" : "") : reo === "reopened" ? "Opened the existing worktree at " + wt + (br ? " on branch " + br : "") : "Created worktree at " + wt + (br ? " on branch " + br : "") + (nCopied ? "; copied " + nCopied + " file" + (nCopied === 1 ? "" : "s") + " named in .worktreeinclude" : "")) + ". Your commands now start in the worktree. Use exit_worktree to leave it.";
           emit({ type: "result", id: c.id, code: 0, output: said, label: prevWt ? "Switched to worktree " + plain(String(wt).split("/").pop()).slice(0, 80) : v.args.path ? "Entered the worktree at " + plain(wt).slice(0, 160) : reo === "reopened" ? "Opened worktree " + plain(name).slice(0, 80) : "Created worktree " + plain(name).slice(0, 80) });
-          emit(wtEvent(wt, br, wtMain, orig || "")); await quietSeen();
+          emit(wtEvent(wt, br, wtMain, orig || "", { repo: wtRepo })); await quietSeen();
           // (Created here, not entered by path nor reopened: this chat may remove it, and its commits at risk are those not on
           // the branch it came from. 2026-12-09.)
           if (!v.args.path && reo !== "reopened") {
@@ -10994,7 +11035,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           const keepIfNotOwn = (top) => {
             if (!remove) return;
             const t = String(top || "").replace(/\/+$/, "");
-            if (!(chatIso && chatIso.made && chatIso.wt === t)) { remove = false; keptWhy = notMadeHereText(t); return; }
+            if (!(chatIso && chatIso.made && samePlace(chatIso.wt, t))) { remove = false; keptWhy = notMadeHereText(t); return; }
             let others = [];
             if (bindsOk && typeof deps.wtBinds.others === "function") { try { others = deps.wtBinds.others(bindChat, t) || []; } catch { others = []; } }
             if (others.length) { remove = false; keptWhy = otherChatText(t); }
@@ -11016,11 +11057,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           // (A worktree a WorktreeCreate hook made: Coder can't check it for work at risk ("expect ExitWorktree to refuse
           // unless Claude passes discard_changes: true"); its WorktreeRemove hooks remove it, else git as `git worktree remove
           // --force` would, and one git doesn't know stays on disk. 2026-11-27.)
-          const hw = hasHooksFor("WorktreeCreate") ? markOf((await run(hookWorktreeHereScript(), "Check the worktree")).output) : null;
+          const wtMain0 = chatIso ? chatIso.mains[0] : "";
+          const inUse = async (top) => { if (typeof deps.folderInUse !== "function") return false; try { return await deps.folderInUse(top); } catch (e) { return String((e && e.message) || e); } };
+          const hw = chatIso && chatIso.hook ? { kind: "HOOKWT", rest: chatIso.wt + "|" + (chatIso.orig || wtMain0) } : hasHooksFor("WorktreeCreate") ? markOf((await run(hookWorktreeHereScript(), "Check the worktree")).output) : null;
           if (hw && hw.kind === "HOOKWT") {
             const [hp, ho] = hw.rest.split("|");
             keepIfNotOwn(hp);
             if (remove && !v.args.discard_changes) { no("Worktree at " + hp + " was made by a WorktreeCreate hook, so Coder can't check it for uncommitted files or commits. Removing may discard work permanently. Confirm with the user, then re-invoke with discard_changes: true — or use action: \"keep\" to preserve the worktree."); continue; }
+            if (remove && (await inUse(hp))) { no(EXIT_OPEN_WINDOWS); continue; }
             { const g = await rowOk(); if (g === "stop") return stopNow(reply); if (g !== "go") continue; }
             const left = markOf((await run(leaveHookWorktreeScript({ path: hp, origin: ho }), "Leave the worktree")).output);
             const back = left && left.kind === "LEFT" ? left.rest.split("|")[0] : ho;
@@ -11028,7 +11072,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
             if (remove) {
               let gone = false, why = "";
               if (hasHooksFor("WorktreeRemove")) {
-                const runs = await rawHookRuns("WorktreeRemove", { worktree_path: hp });
+                const runs = await rawHookRuns("WorktreeRemove", { worktree_path: hookWorktreePath(hp, hookCtx().cwd) });
                 const g = markOf((await shRun(goneScript(hp), 20)).output);
                 gone = !!(g && g.rest.trim() === "1");
                 why = worktreeRemoveFailed(runs, gone);
@@ -11036,7 +11080,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
                 const g = markOf((await shRun(gitRemoveScript(hp), 120)).output);
                 gone = !!(g && g.rest.trim() === "1");
               }
-              if (why) { no("error: the WorktreeRemove hook " + why + "; the worktree stays at " + hp + ". The chat's commands are back in " + back + "."); continue; }
+              if (why) { no("error: the WorktreeRemove hook " + why + "; the worktree stays at " + hp + ". The chat's commands are back in " + back + "."); emit(wtEvent()); continue; }
               saidW = gone ? "Exited and removed the worktree at " + hp + ". Your commands now start in " + back + "." : "Exited the worktree; " + hp + " is still on disk (" + (hasHooksFor("WorktreeRemove") ? "the WorktreeRemove hook left it" : "git doesn't know it as a worktree") + "). Your commands now start in " + back + ".";
             }
             saidW = withKept(saidW);
@@ -11045,15 +11089,32 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
             reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: back, worktreePath: hp, message: saidW }));
             continue;
           }
-          let f = markOf((await run(exitFactsScript({ base: wtBase }), "Check the worktree")).output);
+          const facts = { base: wtBase, ...(chatIso ? { wt: chatIso.wt, main: wtMain0 } : {}) };
+          let f = markOf((await run(exitFactsScript(facts), "Check the worktree")).output);
+          // (No git here and no worktree entered: nothing to exit, a no-op as Claude Code's. GH18, 2026-12-22.)
+          if (f && f.kind === "ERR" && f.rest.trim() === NOT_GIT && !chatIso) f = { kind: "NONE", rest: "" };
           // (THE CHAT'S WORKTREE, THOUGH ITS COMMANDS LEFT IT (live test 2026-12-02: the commands had gone back to the main
           // checkout, so exit_worktree found "no worktree", and the worktree, its registration and its branch were left behind).
           // Claude Code's ExitWorktree acts on the worktree the session entered, wherever its commands are: so does Coder's.)
-          if (f && f.kind === "NONE" && chatIso && chatIso.wt) {
-            const g = markOf((await run(worktreeAgainScript(chatIso.wt, { base: wtBase }), "Check the worktree")).output);
+          // (Also when no answer came: its folder deleted by hand, so nothing could start in it. GH18, 2026-12-22.)
+          if ((!f || f.kind !== "STATE") && chatIso && chatIso.wt) {
+            const g = markOf((await run(worktreeAgainScript(chatIso.wt, { base: wtBase, main: wtMain0 }), "Check the worktree")).output);
+            if (g && g.kind === "GONE" && typeof deps.worktree !== "function" && wtMain0) {
+              const wt0 = chatIso.wt;
+              keepIfNotOwn(wt0);
+              { const g1 = await rowOk(); if (g1 === "stop") return stopNow(reply); if (g1 !== "go") continue; }
+              const l = markOf((await run(goneExitScript({ wt: wt0, main: wtMain0, base: wtBase, remove, discard: v.args.discard_changes === true, back: chatIso.orig || "" }), "Leave the worktree")).output);
+              if (!l || l.kind !== "LEFT") { no("error: " + (l && l.kind === "ERR" ? l.rest : "could not leave the worktree")); continue; }
+              const [back1, nKept, del, ownBr] = l.rest.split("|");
+              const saidG = withKept("Exited the worktree; its folder " + wt0 + " was already gone" + (remove ? ", so its git record was removed" + (del === "1" ? " with its branch " + ownBr : "") : "") + ". " + (remove && ownBr && del !== "1" ? "Its branch " + ownBr + " stays: it has " + (Number(nKept) || "some") + " commit" + (nKept === "1" ? "" : "s") + " not on the original branch. " : "") + "Your commands now start in " + back1 + ".");
+              emit({ type: "result", id: c.id, code: 0, output: saidG, label: "Left the worktree" });
+              emit(wtEvent()); await quietSeen();
+              reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: back1, worktreePath: wt0, message: saidG }));
+              continue;
+            }
             if (g && g.kind === "GONE" && typeof deps.worktree === "function" && chatIso.mains[0]) {
               // (Its folder is already gone: only its registration and its own branch are left. Coder's service clears them.)
-              const wt0 = chatIso.wt, main0 = chatIso.mains[0], own0 = "worktree-" + wt0.split("/").pop();
+              const wt0 = chatIso.wt, main0 = chatIso.mains[0], own0 = "worktree-" + (placeIn(wt0, main0 + "/" + WORKTREE_DIR) ? wt0.slice(main0.length + WORKTREE_DIR.length + 2) : wt0.split("/").pop());
               keepIfNotOwn(wt0);
               { const g = await rowOk(); if (g === "stop") return stopNow(reply); if (g !== "go") continue; }
               if (remove) { let w; try { w = await deps.worktree({ op: "remove", main: main0, path: wt0, branch: own0 }); } catch (e) { w = { ok: false, why: String((e && e.message) || e) }; } if (!w || !w.ok) { no("error: git could not remove the worktree: " + String((w && w.why) || "no answer").slice(0, 200) + "."); continue; } }
@@ -11078,6 +11139,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           if (remove && !busyHere && !v.args.discard_changes) { const b = markOf((await run(busyScript(st.top), "Check the worktree")).output); if (b && b.kind === "BUSY") busyHere = String(b.rest).trim() === "?" ? -1 : Number(b.rest) || 0; }
           // (-1: the computer could not tell, so nothing is removed. 2026-12-04.)
           if (busyHere && !v.args.discard_changes) { no(busyHere < 0 ? EXIT_BUSY_UNKNOWN : exitBusyText(busyHere)); continue; }
+          // (ON WINDOWS a folder a program has open can't be deleted, with discard_changes or not, and Git Bash sees only its own
+          // programs: the computer itself is asked, before anything is touched (GH28, 2026-12-22; server.mjs winFolderInUse).)
+          if (remove && (await inUse(st.top))) { no(EXIT_OPEN_WINDOWS); continue; }
           // (THE FIRST TRY ASKS (live test 2026-12-02: "exit the worktree and remove it" with an uncommitted file was refused
           // before any card, so the owner saw no Keep/Remove and Coder asked in words). The worktrees docs: "The worktree has work
           // in it: Claude prompts you to keep or remove the worktree"; the tools reference: permission "to remove a worktree when
@@ -11096,7 +11160,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
             // a hand edit) was never shown, so it is not deleted: the card comes again with the new list; after three rounds the
             // worktree is kept. `shown`: every file and commit the owner has seen on a card.)
             const shown = { files: new Set(), commits: new Set(), nFiles: 0, nCommits: 0 };
-            let lost = riskListOf((await run(riskListScript({ base: wtBase }), "Check the worktree")).output);
+            let lost = riskListOf((await run(riskListScript({ base: wtBase, main: st.main }), "Check the worktree")).output);
             let again = false, rounds = 0, stopped = false, refused = false;
             for (;;) {
               rounds++;
@@ -11107,9 +11171,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
               for (const x of lost.files) shown.files.add(x);
               for (const x of lost.commits) shown.commits.add(x);
               shown.nFiles = Math.max(shown.nFiles, st.files); shown.nCommits = Math.max(shown.nCommits, st.commits);
-              const f2 = markOf((await run(exitFactsScript({ base: wtBase }), "Check the worktree")).output);
+              const f2 = markOf((await run(exitFactsScript(facts), "Check the worktree")).output);
               const st2 = f2 && f2.kind === "STATE" ? exitState(f2.rest) : null;
-              const lost2 = riskListOf((await run(riskListScript({ base: wtBase }), "Check the worktree")).output);
+              const lost2 = riskListOf((await run(riskListScript({ base: wtBase, main: st.main }), "Check the worktree")).output);
               const fresh = !st2 || st2.files < 0 || st2.commits < 0 || st2.files > shown.nFiles || st2.commits > shown.nCommits || lost2.files.some((x) => !shown.files.has(x)) || lost2.commits.some((x) => !shown.commits.has(x));
               if (!fresh) break;
               if (rounds >= 3 || !st2) { remove = false; keptWhy = changedSinceAskedText(st.top); break; }
@@ -11121,17 +11185,17 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           const byService = typeof deps.worktree === "function";
           // (Back to the folder the commands were in before entering (repo/src stays repo/src), or the main checkout when that
           // folder is gone. 2026-12-08.)
-          const back0 = chatIso && chatIso.wt === String(st.top).replace(/\/+$/, "") && chatIso.orig ? chatIso.orig : "";
+          const back0 = chatIso && samePlace(chatIso.wt, st.top) && chatIso.orig ? chatIso.orig : "";
           const m = markOf((await run(exitScript({ top: st.top, main: st.main, branch: st.own, remove, service: byService, back: back0 }), "Leave the worktree")).output);
-          if (!m || m.kind !== "OK") { no("error: " + (m && m.kind === "ERR" ? m.rest : "could not leave the worktree")); continue; }
+          if (!m || (m.kind !== "OK" && m.kind !== "PART")) { no("error: " + (m && m.kind === "ERR" ? m.rest : "could not leave the worktree")); continue; }
           const backTo = String(m.rest || "").trim() || st.main;
           if (remove && byService) {
             let w;
             try { w = await deps.worktree({ op: "remove", main: st.main, path: st.top, branch: st.own }); } catch (e) { w = { ok: false, why: String((e && e.message) || e) }; }
             if (!w || !w.ok) { no("error: git could not remove the worktree: " + String((w && w.why) || "no answer").slice(0, 200) + ". The chat's commands are back in " + st.main + "; the worktree is still at " + st.top + "."); continue; }
           }
-          const said = withKept(keptByOwner ? "The owner chose to keep the worktree. " : "") + (remove ?"Exited and removed the worktree at " + st.top + (st.own ? " and its branch " + st.own : "") + (risk ? " (discarded " + risk + ")" : "") + ". Your commands now start in " + backTo + "." : "Exited the worktree. Your work is preserved at " + st.top + (st.branch ? " on branch " + st.branch : "") + ". Your commands now start in " + backTo + ".");
-          emit({ type: "result", id: c.id, code: 0, output: said, label: remove ? "Removed the worktree" : "Left the worktree (kept)" });
+          const said = withKept(keptByOwner ? "The owner chose to keep the worktree. " : "") + (m.kind === "PART" ? leftOverText(st.top) + " Your commands now start in " + backTo + "." : remove ? "Exited and removed the worktree at " + st.top + (st.own ? " and its branch " + st.own : "") + (risk ? " (discarded " + risk + ")" : "") + ". Your commands now start in " + backTo + "." : "Exited the worktree. Your work is preserved at " + st.top + (st.branch ? " on branch " + st.branch : "") + ". Your commands now start in " + backTo + ".");
+          emit({ type: "result", id: c.id, code: 0, output: said, label: m.kind === "PART" ? "Left the worktree (part of it is still on disk)" : remove ? "Removed the worktree" : "Left the worktree (kept)" });
           emit(wtEvent()); await quietSeen();
           reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: backTo, worktreePath: st.top, worktreeBranch: st.branch, discardedFiles: remove && risk ? Math.max(0, st.files) : 0, discardedCommits: remove && risk ? Math.max(0, st.commits) : 0, message: said }));
         }
@@ -11382,7 +11446,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         reply(r.text + c.keepTail, { toolsLoaded: r.loaded, ...(r.defs.length ? { toolDefs: r.defs } : {}) });
       } else if (PLUGIN_TOOL_NAMES.includes(c.name) && !github && (!offered || isSubHere())) {
         // (Claude Code's plugin, skill and onboarding tools: coder-plugins.mjs, 2026-11-23.)
-        const o = await pluginTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, skills: skillList, descChars: skillSet && skillSet.descChars, root: deps.root, canAsk, askOwner, answerOutcome, askQuestions: (ev) => askQuestions(ev, c.args || {}, c.id) });
+        const o = await pluginTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, skills: skillList, descChars: skillSet && skillSet.descChars, root: deps.root, canAsk, noPrompts: denyInstead === true, askOwner, answerOutcome, askQuestions: (ev) => askQuestions(ev, c.args || {}, c.id),
+          readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }) });
         if (o === "stop") return stopNow(reply);
         if (o === "no") return noEnd(i, "stopped: the owner said no");
       } else if (CHROME_TOOL_NAMES.includes(c.name) && !github && !offered) {
@@ -11704,14 +11769,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // ConfigChange hook exit with code 2"); else the skills are read again and listed anew. 2026-12-09.)
     if (skillSigSeen && !subagent && !github && typeof deps.reloadSkills === "function") {
       let now2 = null;
-      try { now2 = skillFilesSig(deps.root); } catch { now2 = null; }
+      try { now2 = skillFilesSig(skillRoots()); } catch { now2 = null; }
       if (now2 && now2.sig !== skillSigSeen.sig) {
         const f = changedSkillFile(skillSigSeen, now2);
         skillSigSeen = now2;
         let blocked = false;
         if (hookList.some((h) => h && h.event === "ConfigChange")) { const o = await runHooks("ConfigChange", "skills", { source: "skills", ...(f ? { file_path: f.slice(0, 500) } : {}) }).catch(() => null); blocked = !!(o && o.decision === "block"); }
         if (blocked) emit({ type: "note", text: scrub("A ConfigChange hook blocked reloading the skills after " + (f || "a skill file") + " changed.").slice(0, 600), warn: true });
-        else { try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { const keep = new Map(skillList.map((x) => [x.name, x])); skillList = again.filter((x) => x && typeof x.name === "string" && typeof x.body === "string").slice(0, 100 + again.filter((x) => x && x.mcp).length).map((x) => (keep.has(x.name) && keep.get(x.name).active ? { ...x, active: true } : x)); skillsNews = true; } } catch { /* the skills as they were */ } }
+        else { try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { skillList = freshSkills(again); skillsNews = true; } } catch { /* the skills as they were */ } }
       }
     }
     // (SKILLS A TOUCHED FILE BROUGHT: nested ones, and `paths` ones it turned on; the listing again, and the page's / menu.)

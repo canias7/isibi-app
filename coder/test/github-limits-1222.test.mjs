@@ -13,11 +13,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 // finding → [scenario, the start of the check's name (after "tool: ")]
 export const KNOWN = Object.freeze({
-  // (GH1 to GH16, GH20 to GH23 and GH25 were fixed on 2026-12-22 and are off this list: github-fixes-1222.test.mjs has their parts.)
-  GH17: [["wt-workspace", "enter_worktree: made"]],
-  GH18: [["wt-outside-exit", "exit_worktree: keep"], ["wt-exit-busy", "exit_worktree: the folder deleted"], ["wt-nogit", "exit_worktree: exit with none"], ["wt-nogit", "exit_worktree: remove with none"]],
-  GH19: [["wt-settings-home", "enter_worktree: from the local HEAD"]],
-  GH24: [["hooks-wt", "exit_worktree: remove without"], ["hooks-wt", "exit_worktree: keep"]],
+  // (Every finding of section 18 was fixed on 2026-12-22: github-fixes-1222.test.mjs and worktree-fixes-1222.test.mjs have their parts.)
 });
 const starts = (name, k) => name.startsWith(k);
 

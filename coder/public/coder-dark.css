@@ -1846,6 +1846,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cpx-body { background: #2d2d2a }
 #gfApp .cpx-chip { border: 1px solid #56534e; background: #252525; color: #edeceb }
 #gfApp .cpx-chip:hover:not(:disabled) { background: #2f2e2b; border-color: #e3e2e0 }
+#gfApp .cpx-gives { color: #a9a59f }
+#gfApp .cpx-gives b { color: #c8c5c0 }
 #gfApp .cpx-in, .cpx-modal .cpx-in { border: 1px solid #57554f; color: #ecebeb; background: #252525 }
 .cpx-modal .cpx-seg { border: 1px solid #4d4b46 }
 .cpx-modal .cpx-seg button { color: #c8c5c0 }

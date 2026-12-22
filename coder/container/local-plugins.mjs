@@ -17,6 +17,8 @@ import { join, resolve, isAbsolute, basename } from "node:path";
 import { pluginMonitorsOf } from "./coder-pluginmonitors.mjs";
 import { marketplaceLoadError, satisfies } from "./local-plugin-install.mjs";
 import { lspServerNames } from "./coder-lsp-plugins.mjs";
+import { frontMatter, nameOk, skillFrom } from "./coder-skills.mjs";
+import { drivePathSlashed } from "./coder-winpath.mjs";
 
 const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 5_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" ? j : null; } catch { return null; } };
 const readText = (f, max = 1_000_000) => { try { const st = statSync(f); return st.isFile() && st.size <= max ? readFileSync(f, "utf8") : null; } catch { return null; } };
@@ -56,14 +58,7 @@ export function installedFor(home, folder) {
   return out;
 }
 
-/** A Markdown file's frontmatter `name` and `description`, read simply. */
-function front(text) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(String(text || ""));
-  const f = {};
-  if (m) for (const line of m[1].split(/\r?\n/)) { const x = /^([A-Za-z_-]+):\s*(.*)$/.exec(line); if (x) f[x[1]] = x[2].replace(/^["']|["']$/g, "").trim(); }
-  return f;
-}
-const withVars = (text, root, data, opts = null) => withUserConfig(String(text || "").split("${CLAUDE_PLUGIN_ROOT}").join(root).split("${CLAUDE_PLUGIN_DATA}").join(data), opts);
+const withVars = (text, root, data, opts = null) => withUserConfig(String(text || "").split("${CLAUDE_PLUGIN_ROOT}").join(drivePathSlashed(root)).split("${CLAUDE_PLUGIN_DATA}").join(drivePathSlashed(data)), opts);
 /**
  * A PLUGIN'S userConfig VALUES FOR ITS SKILLS AND AGENTS (the reference's manifest docs: "${user_config.KEY}: substituted in ...
  * skill and agent content. In skill and agent content, only non-sensitive values are substituted, and a sensitive value there
@@ -175,11 +170,16 @@ export function readPlugin(home, id, root) {
   const p = { id, plugin: ns, root, data, description: typeof manifest.description === "string" ? manifest.description.replace(/\s+/g, " ").slice(0, 300) : "", skills: [], agents: [], hooks: null, servers: {}, skillIssues: [], ...(manifest.lspServers !== undefined ? { lspDeclared: manifest.lspServers } : {}) };
   // (A "skills" path of "." is the plugin's own folder, holding one SKILL.md: the reference's changelog. 2026-12-09.)
   const skillDirs = [join(root, "skills"), ...manifestPaths(root, manifest.skills), ...((Array.isArray(manifest.skills) ? manifest.skills : [manifest.skills]).some((x) => typeof x === "string" && /^\.\/?$/.test(x.trim())) ? [root] : [])];
+  // (Read as any skill's file is, PS9, 2026-12-22: a description over several lines, or its text's first line when it has none; a
+  // folder with a space in its name; a name that already starts with the plugin's, "acme:fancy", not doubled.)
   const skillOne = (dir, n) => {
-    const body = readText(join(dir, "SKILL.md"));
-    if (body === null || !NAME_RE.test(n)) return;
-    const f = front(body);
-    const name = ns + ":" + (NAME_RE.test(f.name || "") ? f.name : n);
+    const file = join(dir, "SKILL.md"), body = readText(file);
+    if (body === null || !nameOk(n) || n.includes(":")) return;
+    const own = frontMatter(body).meta.name, given = typeof own === "string" || typeof own === "number" ? String(own).trim() : "";
+    const short = given.toLowerCase().startsWith(ns.toLowerCase() + ":") ? given.slice(ns.length + 1) : given;
+    const name = ns + ":" + (nameOk(short) && !short.includes(":") ? short : n);
+    const wrong = [], f = skillFrom(body, name, dir, { plugin: true, issues: wrong, file }) || {};
+    for (const x of wrong) if (x.kind === "broken" && p.skillIssues.length < 20) p.skillIssues.push(x);
     // (Two skill folders with one name: the first is kept, the same one each time, and both folders are named, the reference's
     // "/plugin warning that names the folders". 2026-12-09.)
     const was = p.skills.find((s) => s.name.toLowerCase() === name.toLowerCase());
@@ -202,7 +202,7 @@ export function readPlugin(home, id, root) {
   const addCommand = (name, body, desc) => {
     const full = ns + ":" + name;
     if (body === null || p.skills.some((s) => s.name.toLowerCase() === full.toLowerCase()) || p.skills.length >= 200) return;
-    p.skills.push({ name: full, description: desc || front(body).description || "", body: withVars(body, root, data, opts), source: "plugin " + ns, plugin: id, root, data, dir: root });
+    p.skills.push({ name: full, description: desc || (skillFrom(body, full, root, { plugin: true, command: true }) || {}).description || "", body: withVars(body, root, data, opts), source: "plugin " + ns, plugin: id, root, data, dir: root });
   };
   const ignoredDefault = (key, folder, paths) => { const d = join(root, folder); if (isDir(d) && !paths.some((f) => insideOf(d, f))) issues.push("Default " + folder + "/ folder is ignored because the manifest sets \"" + key + "\""); };
   const cmdName = (segs, f) => [...segs, basename(f, ".md")].join(":");

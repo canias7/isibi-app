@@ -46,6 +46,9 @@ async function rig(opts = {}) {
   r.meta = () => JSON.parse(r.bucket.m.get(r.key("meta.json")));
   r.json = (f, d) => (r.bucket.m.has(r.key(f)) ? JSON.parse(r.bucket.m.get(r.key(f))) : d);
   r.until = async (f = (s) => !s.running) => { let st; for (let i = 0; i < 300; i++) { st = await r.go("/state?since=0"); if (st.data && f(st.data)) return st.data; await sleep(40); } return st && st.data; };
+  // (The job has paused on its card, asked of the machine itself, so the Worker has not saved it yet. It was a fixed 0.7 s, too
+  // short on a busy machine: the message then stopped a running job instead of closing a card. 2026-12-22.)
+  r.pausedNow = async () => { for (let i = 0; i < 600; i++) { const st = await fetch(base + "/state?project=" + id + "&since=0").then((x) => x.json()).catch(() => null); if (st && st.running === false && (st.events || []).some((e) => e.type === "permission")) return st; await sleep(40); } throw new Error("the job never paused on its card"); };
   r.close = async () => { await r.post("/background", { id: "job1" }).catch(() => {}); srv.close(); };
   r.R = R; r.id = id;
   return r;
@@ -133,7 +136,7 @@ test("LB2c-B1b Ctrl+Enter after the job paused on its permission card (not saved
     await sleep(120);
     const q = await r.post("/message", { text: "also this", mid: "m-bbbbbbbb2" });
     assert.equal(q.data.queued, true);
-    await sleep(700);
+    await r.pausedNow();
     const now = await r.post("/queue", { now: q.data.qid });
     assert.deepEqual([now.status, now.data.ok, now.data.reload], [200, true, true]);
     await settle(r);
@@ -148,7 +151,7 @@ test("LB2c-B1b Ctrl+Enter after the job paused on its permission card (not saved
     await r.post("/message", { text: "run two", mid: "m-cccccccc3" });
     await sleep(120);
     const q2 = await r.post("/message", { text: "and this", mid: "m-dddddddd4" });
-    await sleep(700);
+    await r.pausedNow();
     await r.until();
     assert.equal(r.meta().parked.kind, "permission", "saved waiting on its card");
     const now2 = await r.post("/queue", { now: q2.data.qid });

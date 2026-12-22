@@ -14,7 +14,7 @@ const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"
 const AGENT = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
 
 function pageCron(now) {
-  const from = PAGE.indexOf("  const LCRON = new Map();"), to = PAGE.indexOf("  // /resume (previous session) AFTER /clear");
+  const from = PAGE.indexOf("  const LCRON = "), to = PAGE.indexOf("  // /resume (previous session) AFTER /clear");
   assert.ok(from > 0 && to > from);
   const clock = { t: now };
   const env = { S: { project: null, running: false }, LT: new Map(), LT_ENDING: new Map(), LT_SENDING: new Map(), sent: [], bg: [], notes: [] };

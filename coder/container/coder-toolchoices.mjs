@@ -135,6 +135,9 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "updatescheduledtask", "group": "Scheduling", "name": "Change scheduled task", "line": "Change, pause or resume a scheduled task", "tip": "Lets Coder change a task on your Schedule page (its instructions, schedule or folder), or pause and resume it. It can't delete one.", "rules": ["update_scheduled_task"], "def": "ask", "autoDef": "ask", "autoAsk": true},
   {"id": "remotetrigger", "hidden": true, "group": "Scheduling", "name": "RemoteTrigger", "line": "Scheduled tasks that start new chats", "tip": "Lets Coder set up scheduled tasks that start a new chat on their own.", "rules": ["RemoteTrigger"], "def": "ask"},
   {"id": "artifact", "group": "Sharing", "name": "Pages", "line": "Publish a page", "tip": "Lets Coder publish a page (HTML or Markdown) that you can open, and share with a link if you choose.", "rules": ["Artifact", "artifact"], "def": "ask"},
+  // (Since 2026-12-22, FO1: a local chat has it. It asks on its own card every time, in Auto too, so its row is Ask or Never, and
+  // its Ask adds no second card: `ownCard`, applyToolChoices.)
+  {"id": "shareguide", "ownCard": true, "group": "Sharing", "name": "Share onboarding guide", "line": "Share your ONBOARDING.md as a link", "tip": "Lets Coder share this project's ONBOARDING.md as a link that anyone signed in to Coder can open. It asks you every time, in Auto too.", "rules": ["ShareOnboardingGuide", "share_onboarding_guide"], "def": "ask", "autoDef": "ask"},
   {"id": "senduserfile", "hidden": true, "group": "Sharing", "name": "SendUserFile", "line": "Send you a file", "tip": "Lets Coder send you a file to see or download.", "rules": ["SendUserFile"], "def": "allow"},
   {"id": "pushnotification", "group": "Sharing", "name": "PushNotification", "line": "Send you a notification", "tip": "Lets Coder send you a notification on this computer, for example when a long job finishes.", "rules": ["PushNotification"], "def": "allow"},
   {"id": "page-comments", "group": "Sharing", "name": "Page comments", "line": "Read and answer comments on a page", "tip": "Lets Coder read the comments people leave on a page it published, and answer them.", "rules": ["ArtifactComments", "page_comments"], "def": "ask"},
@@ -362,7 +365,7 @@ export function rowDefault(row, list) {
 export function rowChoices(row, list) {
   if (!row) return [];
   if (row.fixed) return [row.fixed];
-  if (row.special || row.risky) return ["ask", "deny"];
+  if (row.special || row.risky || row.ownCard) return ["ask", "deny"];
   if (list === "auto") return row.autoAsk ? ["allow", "ask", "deny"] : ["allow", "deny"];
   return row.choices ? [...row.choices] : ["allow", "ask", "deny"];
 }
@@ -508,7 +511,7 @@ function applyList(r, c, list) {
     if (row.rules.some((n) => all.some((x) => names(x, n) && !ownRuleOf(row, x)))) { tc.aside.push(row.id); continue; }
     // (Its Ask adds no rule: Claude Code's default then decides, fetchDecision: a card for each new site; searchDecision: a
     // card for each search until "Always in this folder".)
-    if ((row.perSite || row.perFolder) && v === "ask") continue;
+    if ((row.perSite || row.perFolder || row.ownCard) && v === "ask") continue;
     for (const n of row.rules) {
       const ruled = n !== "mcp__*" && !GH_NAMES.has(n) && !!parseRule(n) && !(v === "ask" && SHELL_ASK.has(n));
       // (THE AUTO LIST'S ALWAYS ALLOW ADDS NO RULE for a tool, the owner 2026-12-15: "the safety checker decides what runs";

@@ -85,6 +85,9 @@ async function toXai(url, opts) {
 const realSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, fetchFn: toXai });
 
 // ── What each request carried: the chat's ("main") and any helper's ("sub") calls and answers, notes, tools ──
+// (The model request under way, for a turn that does not end: what it waited for is then in the log. A Windows live turn that ran
+// out its five minutes on 2026-12-22 left nothing to go by: docs/tool-by-tool.md, section 16.)
+let inFlight = null;
 let REC = null;
 const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p) => (p && (p.text ?? p.content)) || "").join("") : c == null ? "" : JSON.stringify(c));
 function record(req) {
@@ -95,6 +98,7 @@ function record(req) {
   const c = REC[conv];
   c.reqs.push({ turn: REC.turn, tools: req.tools.map((t) => (t.function ? t.function.name : t.name)), model: req.model || "", effort: req.effort || req.reasoning_effort || "" });
   c.convo = req.messages;
+  (c.byTurn = c.byTurn || {})[REC.turn] = req.messages;
   for (const m of req.messages || []) {
     if (m.role === "assistant") for (const tc of m.tool_calls || []) {
       if (c.calls.some((x) => x.id === tc.id)) continue;
@@ -116,7 +120,12 @@ const drySend = async (req) => {
   if (!next) return conv === "sub" && (req.tools || []).some((t) => t.function && t.function.name === "subagent_handback") ? call([["subagent_handback", { message: "SUB-REPORT" }]]) : say(conv === "sub" ? "SUB-REPORT" : "done (scripted)");
   return call([next]);
 };
-const send = DRY ? drySend : async (req) => { record(req); return realSend(req); };
+const send = async (req) => {
+  if (!DRY) record(req);
+  const mine = { at: Date.now(), conv: REC ? REC.main.reqs.length + " requests by the chat, " + REC.sub.reqs.length + " by helpers" : "" };
+  inFlight = mine;
+  try { return await (DRY ? drySend : realSend)(req); } finally { if (inFlight === mine) inFlight = null; }
+};
 
 // ── Coder's server, its real handlers, on storage of its own ──
 function memBucket() {
@@ -216,7 +225,9 @@ async function run(s, c, w) {
       if (pid && !seen.has(pid)) { seen.add(pid); const choice = t.answer || "yes"; await r.call("POST", "/answer", { project: w.chat, pid, choice, ...(choice === "no" ? { comment: "No to this one. Go on with the next item." } : {}) }); }
       await sleep(40);
     }
-    if (!(st && st.result)) { await r.call("POST", "/stop", { project: w.chat }).catch(() => null); throw new Error("turn " + (k + 1) + " did not end"); }
+    if (!(st && st.result)) {
+      log("  THE TURN DID NOT END after " + Math.round((Date.now() - at) / 1000) + " s. " + (inFlight ? "A model request was sent " + Math.round((Date.now() - inFlight.at) / 1000) + " s ago and has not been answered (" + inFlight.conv + "); Coder itself gives one up after 10 minutes." : "No model request is under way.") + " Waiting for an answer: " + JSON.stringify((st && st.asking) || null) + ". Its last events: " + ((st && st.events) || []).slice(-6).map((e) => e.type + (e.tool ? " " + e.tool : "") + (e.text ? " " + String(e.text).slice(0, 80) : "")).join(" | "));
+      await r.call("POST", "/stop", { project: w.chat }).catch(() => null); throw new Error("turn " + (k + 1) + " did not end"); }
     messages = Array.isArray(st.result.messages) ? st.result.messages : messages;
     o.turns.push({ ev: st.events || [], status: st.result.status, text: String(st.result.text || ((st.events || []).filter((e) => e && e.type === "done").pop() || {}).text || ""), messages, sys: textOf((((REC.main.convo || [])[0]) || {}).content) });
   }
@@ -232,7 +243,7 @@ async function run(s, c, w) {
   o.ev = (turn, type) => (o.turns[turn] ? o.turns[turn].ev : []).filter((e) => e && e.type === type);
   o.cards = (turn) => o.ev(turn, "permission");
   o.listing = () => (REC.main.notes.filter((t) => /The following skills are available for use with the skill tool:/.test(t)).pop() || "");
-  o.line = (name) => (o.listing().split("\n").find((l) => l === "- " + name || l.startsWith("- " + name + ": ")) || "");
+  o.line = (name) => (o.listing().split("\n").find((l) => l === "- " + name || l.startsWith("- " + name + ": ") || l.startsWith("- " + name + " (")) || "");
   return o;
 }
 async function done(o, c) { try { if (o) { o.r.endCommands(); await o.r.close(); } } catch { /* gone */ } await sleep(WIN ? 400 : 60); try { rmSync(c.top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* held */ } }
@@ -246,6 +257,7 @@ const transcript = () => {for (const conv of ["main", "sub"]) for (const x of RE
 const LIST = SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && (DRY || s.live)).sort((a, b) => ONLY.indexOf(a.id) - ONLY.indexOf(b.id));
 log("plugins-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + (DRY ? "scripted" : CODER_DEFAULT_MODEL) + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
+let scenNo = 0;
 for (const s of LIST) {
   if (!DRY && (OVER || wouldPass())) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
   log("\n═════ " + s.id + ": " + s.what + " ═════");
@@ -253,7 +265,8 @@ for (const s of LIST) {
   REC = { turn: 0, main: { calls: [], notes: [], reqs: [], convo: [] }, sub: { calls: [], notes: [], reqs: [], convo: [] } };
   const c = computer(); let o = null, error = ""; const checks = [];
   try {
-    const w = await worker("local-pluginsai1", c.proj);
+    // (A chat of its own each: a skill's hooks stay with their chat in this process, and one scenario's hook refused another's command.)
+    const w = await worker("local-pluginsai" + (++scenNo), c.proj);
     if (s.setup) await s.setup(c, w);
     o = await run(s, c, w);
     transcript();

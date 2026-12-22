@@ -158,7 +158,7 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    **Marketplaces, artifacts, feedback and commands, "z4"** (2026-11-23): plugin marketplaces added
    by Git URL (`src/coder-marketplace.mjs`: marketplace.json 5 MiB/10 s, archive zips 256 MiB/120 s/5
    redirects, 100,000 entries, 512 MiB a file, 1 GiB, 50x ratio; Plugins ▸ Marketplaces tab); artifacts up
-   to 16 MiB with the `db` capability (`window.claude.db`, `src/gloopy-pages.mjs`) and `contract` 1.0.0;
+   to 32 MiB (16 until 2026-12-21) with the `db` capability (`window.claude.db`, `src/gloopy-pages.mjs`) and `contract` 1.0.0;
    the feedback draft card's 1 / 2 twice / 0 keys with Send transcript (sent to `coder-feedback/`); the
    commands /code-review --comment, /security-review, /team-onboarding, /rename and /autofix-pr; /clear
    reopens a chat Coder ended. Tests: `test/cc-z4-parity.test.mjs`.
@@ -178,6 +178,18 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    `/plugin:skill` runs its skill from the box, the list/search tools take Claude Code's
    `keywords`, enter_worktree copies `.worktreeinclude` files, send_feedback drafts
    join a 10-draft, 30-day queue (`coder/<uid>/feedback-drafts.json`) (tests: `cc-tools-parity`).
+   Since 2026-12-22: share_onboarding_guide is in local chats too, one link for each project
+   (`coder/<uid>/guides.json`; `DELETE /shared/<guide id>` is Stop sharing), and every report and
+   guide has its keys hidden (`container/coder-hidekeys.mjs`; run `node make-hidekeys.mjs` from
+   `coder/` after changing the key shapes, it writes the page's copy `public/coder-hidekeys.js`)
+   (tests: `feedback-fixes-1222`, `feedback-limits-1222`, `feedback-page-1222`).
+   Skills since 2026-12-22 (`coder-skills.mjs`): a chat has the skills of its folder, of the
+   folders above it up to the repository's top, and of the folders added to it (a taken name is
+   `folder:skill`), all watched while a turn runs; the person's `~/.coder/settings.json` may hold the
+   skill settings too (`skillOverrides`, `disableBundledSkills`, `disableSkillShellExecution`,
+   `skillListingBudgetFraction`), under the project's; a deny or ask rule on either of a skill's two
+   names holds; a saved skill is replaced only with `replace: true` (409 otherwise), and what was
+   answered on a chat's suggestion cards is kept in `coder/<uid>/<chat>/suggest-cards.json`.
    Agents and workflows, Claude Code's way (2026-11-23, `coder-agents.mjs`): an agent
    started from the main chat runs in the background unless run_in_background is false
    (a subagent's own agents wait), with outputFile in `/tmp/coder-agents/`; subagents
@@ -4491,7 +4503,7 @@ subagent memory and everything in the projects, and lists what it could not dele
   window exists (and only in the instance that holds the single-instance lock), `desktop/wipe.js` `runPending` deletes and
   removes the note; once ready a dialog says what was deleted and lists what wasn't.
 - Deleted: in userData `local-folders.json`, `local-repos.json`, `local-worktrees.json`, `local-envs.json`,
-  `scheduled-tasks.json`, `keep-awake.json`, `computer.json`, `screen-helper.json`, `voice.json`, `voice-transcript.json`,
+  `scheduled-tasks.json`, `session-crons.json`, `keep-awake.json`, `computer.json`, `screen-helper.json`, `voice.json`, `voice-transcript.json`,
   `voice-past.json`, `voice-picks.json`, `voice-terms.json`, `sent-files.json`, `coder-window.json`, the activity log
   (`activity.json`, `activity.jsonl` or `activity/`) and `logs/` (and a Mac's `~/Library/Logs/Go Farther`); in `~/.coder`
   `projects/` (memory, checkpoints, plans, tasks, background output, git data), `debug/` and `scheduled-tasks/`.

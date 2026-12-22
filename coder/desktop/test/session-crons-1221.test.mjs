@@ -21,6 +21,9 @@ test("kept per chat, checked on the way in and out; an empty list forgets the ch
     assert.equal(s.load()["local-2"].length, 50, "50 at most, as a chat holds");
     s.save("local-1", []);
     assert.deepEqual(Object.keys(s.load()), ["local-2"]);
+    // (A private chat leaves nothing on the disk: local.js's own ids for one. 2026-12-22.)
+    assert.deepEqual(s.save("priv-0123456789abcdef", [job]), { ok: true, kept: 0 });
+    assert.deepEqual(Object.keys(s.load()), ["local-2"]);
     if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o777, 0o600);
     writeFileSync(file, "{not json");
     assert.deepEqual(s.load(), {});

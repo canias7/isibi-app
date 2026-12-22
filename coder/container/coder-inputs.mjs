@@ -75,6 +75,34 @@ const chatToolCheck = (name) => (args) => {
 export const checkChatToolInput = (name, args) => (Object.hasOwn(CHAT_TOOL_PARAMS, name) ? chatToolCheck(name)(args) : { args });
 
 /**
+ * THE SKILL, PLUGIN AND SUGGESTION TOOLS' INPUT (PS11 and PS12, 2026-12-22), refused in the same words before any hook, card or
+ * run: a parameter they don't have, a missing one, a wrong type. `skill` alone ignores a parameter it doesn't have, as Claude
+ * Code's own Skill does. How many keywords, plugins or skills, and how long each, is each tool's own check (coder-plugins.mjs).
+ */
+const LIST = { type: "array", items: { type: "string" } }, TEXT = { type: "string" };
+const strictParams = (properties, required) => ({ type: "object", properties, required, additionalProperties: false });
+const SKILL_TOOL_PARAMS = Object.freeze({
+  skill: { type: "object", properties: { skill: TEXT, args: TEXT }, required: ["skill"] },
+  list_plugins: strictParams({ keywords: LIST }, []),
+  list_skills: strictParams({ keywords: LIST }, []),
+  search_plugins: strictParams({ keywords: LIST }, ["keywords"]),
+  search_skills: strictParams({ keywords: LIST }, ["keywords"]),
+  suggest_plugin_install: strictParams({ plugins: LIST, reason: TEXT }, ["plugins"]),
+  suggest_skills: strictParams({ skills: LIST, reason: TEXT }, ["skills"]),
+  suggest_connectors: strictParams({ query: TEXT }, []),
+  propose_skills: strictParams({ skills: { type: "array", items: strictParams({ name: TEXT, description: TEXT, instructions: TEXT }, ["name", "description", "instructions"]) } }, ["skills"]),
+});
+const skillToolCheck = (name) => {
+  const schema = fromJsonSchema(SKILL_TOOL_PARAMS[name], false);
+  return (args) => {
+    const a = args && typeof args === "object" && !Array.isArray(args) ? args : {};
+    const issues = zodIssues(schema, a);
+    return issues.length ? { error: inputErrorText(name, issues) } : { args: a };
+  };
+};
+const SKILL_TOOL_CHECKS = Object.fromEntries(Object.keys(SKILL_TOOL_PARAMS).map((n) => [n, skillToolCheck(n)]));
+
+/**
  * NOTIFY, CLAUDE CODE'S PUSHNOTIFICATION (2026-12-21, tool-by-tool AY1): its schema, strict as Claude Code's tool schemas are:
  * `message` a string, `status` optional and only "proactive" (optional since Claude Code fixed a duplicate when it was left
  * out). An unknown parameter, another status or a message that is not a string is refused before any hook, in Claude Code's
@@ -172,7 +200,17 @@ export function checkFindingsKeys(args) {
   return issues.length ? { error: inputErrorText("ReportFindings", issues) } : { args };
 }
 
-export const INPUT_CHECKS = { ...Object.fromEntries(Object.keys(GH_TOOL_PARAMS).map((n) => [n, ghCheck(n)])), report_findings: checkFindingsKeys, read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput };
+/**
+ * THE TOOLS THAT TAKE NOTHING (2026-12-22, FO13): share_onboarding_guide and show_onboarding_role_picker refuse any parameter, in
+ * the same words as every strict tool, before any hook or card. Until then one was ignored.
+ */
+const noArgsCheck = (name) => (args) => {
+  const a = args && typeof args === "object" && !Array.isArray(args) ? args : {};
+  const issues = zodIssues(fromJsonSchema({ type: "object", properties: {}, required: [], additionalProperties: false }), a);
+  return issues.length ? { error: "error: InputValidationError: " + failedText(name, issues) } : { args: a };
+};
+
+export const INPUT_CHECKS = { ...SKILL_TOOL_CHECKS, ...Object.fromEntries(Object.keys(GH_TOOL_PARAMS).map((n) => [n, ghCheck(n)])), report_findings: checkFindingsKeys, share_onboarding_guide: noArgsCheck("share_onboarding_guide"), show_onboarding_role_picker: noArgsCheck("show_onboarding_role_picker"), read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput };
 
 /** A tool's input check, when it has one (these tools). */
 export const inputCheckFor = (name) => (Object.prototype.hasOwnProperty.call(INPUT_CHECKS, name) && typeof INPUT_CHECKS[name] === "function" ? INPUT_CHECKS[name] : null);

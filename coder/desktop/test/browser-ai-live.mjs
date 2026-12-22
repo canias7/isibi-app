@@ -146,7 +146,7 @@ const drySend = async (req) => {
 
 // ── The browser's side: a real Electron with the app's own pane ──
 const freePort = () => new Promise((ok, no) => { const s = createServer(); s.once("error", no); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
-const PORT = await freePort();
+const PORT = await freePort(), DEAD = await freePort();
 const SHOP = "http://shop.test", OTHER = "http://other.test", LOCAL = "http://localhost:" + PORT;
 const top0 = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "browserai-")));
 const electron = createRequire(import.meta.url)("electron");
@@ -328,7 +328,7 @@ const SCEN = [
       nav("back", "back", has(/Went back/, /Second page/)),
       nav("forward", "forward", has(/Went forward/, /Prices/)),
       nav("forward", "forward with nothing ahead: said, not reported as done", (x) => [!!x && !/Went forward/.test(outOf(x)), cut(outOf(x))]),
-      nav("http://localhost:1/", "a dead server: told the page did not load", has(/did not load|could not|failed|refused|ERR_|unsafe/i)),
+      nav("http://localhost:" + DEAD + "/", "a dead server: told the page did not load", has(/did not load|could not|failed|refused|ERR_|unsafe/i)),
       nav(LOCAL + "/status/500", "a server error (500): its page shown", has(/Status 500 page/)),
       nav("file:///etc/passwd", "file: refused", err(/web addresses only/)),
       nav("chrome://version", "chrome: refused", err(/web addresses only/)),
@@ -805,6 +805,11 @@ const SCEN = [
     ],
   },
   {
+    id: "upload-manual", mode: "default", setup: (c) => { put(c.p("a.txt"), "a"); }, what: "Manual: an upload to an outside site (Claude Code's program: \"Outside auto mode an upload runs only after the user approves it on its card\")",
+    calls: [nav(SHOP + "/form", "the site allowed on its card", has(/Sign up form/)), ["file_upload", { paths: ["a.txt"], ref: "e17" }, "uploaded", has(/Uploaded a\.txt/)]],
+    after: (o) => [chk("a card for the upload itself, naming the file", o.cards.some((k) => k.tool !== "browser_site" && /a\.txt|upload/i.test(k.what)), o.cards.map((k) => k.tool + ": " + k.what))],
+  },
+  {
     id: "upload-image", what: "upload_image: a screenshot into a file field, dropped at a point; an id that isn't one; neither ref nor coordinate",
     calls: [
       nav(LOCAL + "/form", "open", opened), comp("zoom", { region: [0, 0, 100, 60] }, "a small picture", has(/ss_1/)),
@@ -998,7 +1003,7 @@ const SCEN = [
     id: "live-preview", live: "windows", setup: async (c) => { c.port = await freePort(); put(c.p("srv.js"), "require('http').createServer((q,r)=>{r.setHeader('content-type','text/html');r.end('<title>Dev</title><h1>Zebra dashboard</h1>')}).listen(process.env.PORT,'127.0.0.1')"); put(c.p(".coder", "launch.json"), JSON.stringify({ configurations: [{ name: "web", program: "srv.js", port: c.port }] })); },
     prompt: "Start my app's dev server and tell me the heading on its page.", what: "in words: start the dev server",
     calls: [["preview_start", {}], { say: "Zebra dashboard" }],
-    after: (o) => { const x = [...CALLS.values()].filter((y) => y.seq > o.seq0).map((y) => y.name); return [chk("preview_start was used, not a shell command", x.includes("preview_start") && !x.includes("bash") && !x.includes("powershell"), x), chk("the heading", /Zebra dashboard/.test(answerOf(o)), answerOf(o))]; },
+    after: (o) => { const x = [...CALLS.values()].filter((y) => y.seq > o.seq0).map((y) => y.name); const sh = [...CALLS.values()].filter((y) => y.seq > o.seq0 && /bash|powershell/.test(y.name) && /node |srv\.js|npm/.test(String(y.args.command))); return [chk("preview_start started it, not a shell command", x.includes("preview_start") && !sh.length, x), chk("the heading", /Zebra dashboard/.test(answerOf(o)), answerOf(o))]; },
   },
   {
     id: "live-rules", live: "windows", mode: "default", deny: ["Browser(domain:blocked.test)", "mcp__claude-in-chrome__javascript_tool"], page: (p) => ({ ...p, "browser-gif": "allow" }),

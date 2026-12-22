@@ -125,12 +125,12 @@ test("WP6 the wiring: the tool's words name worktree.baseRef; the server hands t
   const s = readFileSync(HERE("container/server.mjs"), "utf8");
   assert.match(s, /const w = \{ fetchPr, cfg: \(t\.repoSet && t\.repoSet\.worktree\) \|\| null, defaultBranch: String\(body\.base \|\| ""\)/);
   assert.match(s, /return worktreeNow\(\{ \.\.\.a, \.\.\.w \}\);/);
-  assert.match(s, /worktreeSet: repoSet\.worktree \|\| null/);
+  assert.match(s, /worktreeSet: LOCAL && !gloopy \? worktreeSettingsWith\(body\.userSettings, repoSet\.worktree\) : repoSet\.worktree \|\| null/);
   assert.match(s, /if \(j\.worktree\) out\.worktree = worktreeSettingsFrom\(j, out\.worktree\)/);
   const a = readFileSync(HERE("container/coder-agent.mjs"), "utf8");
   assert.ok(!a.includes('{ base: "fresh" }'));
-  assert.match(a, /enterNewScript\(name, \{ fresh: freshBase\(worktreeSet\), cfg: worktreeSet, defaultBranch: base(?:, pr: v\.args\.pr \|\| null)? \}\)/);
-  assert.match(a, /agentWorktreeScript\(name, \{ cfg: worktreeSet, defaultBranch: base \}\)/);
+  assert.match(a, /enterNewScript\(name, \{ fresh: freshBase\(worktreeSet\), cfg: worktreeSet, defaultBranch: base(?:, pr: v\.args\.pr \|\| null)?(?:, inside)? \}\)/);
+  assert.match(a, /agentWorktreeScript\(name, \{ cfg: worktreeSet, defaultBranch: base, inside: [^}]*\} : null \}\)/);
 });
 
 test("WP7 a folder linked by symlinkDirectories is never work at risk, even with .gitignore's `node_modules/`: exit_worktree's check and a helper's clean-up skip it; real untracked files still count", async () => {

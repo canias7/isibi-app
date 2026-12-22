@@ -28,6 +28,91 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   only rules out pages and pull requests, and the test had read the wrong part of the guide.
 - **Still yours to decide:** the six questions in `docs/tool-by-tool.md`, section 18. Nothing about them changed.
 
+## 2026-12-22: the plugin and skill problems fixed, all but your three calls
+
+- **Windows:** Coder now knows a skill's folder, so it can open the files beside it, and skills in a subfolder load.
+- **Many skills:** adding or changing one while Coder works no longer loses the ones after the first 100.
+- **Your saved skills are safe:** saving a suggested skill with the name of one of yours now asks first, "Replace it" or "Keep mine".
+- **Rules:** a skill can have two names (its folder's and the one in its file). A rule that blocks one name now blocks the skill
+  under both, also when a helper would load it.
+- **Where skills come from:** a chat opened in a subfolder gets the skills at the repository's top, and those of folders you add to
+  the chat. A skill you add to your home folder while Coder works is found at once.
+- **Your home settings file** counts for skills too: turning a skill off, hiding the built-in ones, stopping skills' commands.
+- **The suggestion cards:** each plugin says what it holds ("2 skills"); after you open the chat again, what you added, saved or
+  closed stays that way.
+- **Coder is told more:** when a suggestion had too many items, a name twice or a text too long, it is told, so it no longer says it showed
+  you something it didn't. Wrong inputs are refused with the reason.
+- **Checked:** 409 automatic checks on this machine, a real Mac and a real Windows machine, and the cards in a real browser. No paid
+  run, and nothing is live yet.
+- **The Windows turn that never ended in the last test:** I couldn't prove why. It fits an AI request that was never answered (Coder
+  waits up to 10 minutes, the test gave it 5). The test now writes down what it was waiting for.
+- **Found on the way:** on Windows, a folder you added to a chat was ignored without a word, for its files too. Fixed.
+- **Still yours to choose:** the three questions in the entry below.
+- Pictures: `docs/screens/plugins-1222-replace.png`, `docs/screens/plugins-1222-card-plugins.png`,
+  `docs/screens/plugins-1222-reopened.png`.
+
+## 2026-12-22: lsp, undo, stop_job and memory tested at every parameter and limit (nothing changed yet)
+
+- **What was tested:** looking up code (lsp), undo, stopping a background program (stop_job) and memory, on Linux and on real Mac and
+  Windows machines, then with real Grok ($2.85 of the $3.00 approved). About 375 checks a machine. Details, causes and run numbers:
+  `docs/tool-by-tool.md`, section 17.
+- **Works on Linux and the Mac:** all nine lookups with the real TypeScript and Python servers, errors reported after an edit, undo in
+  every case tried inside the folder, stopping commands, monitors, helpers and workflows, saving and reading memory, the Memory page.
+- **The worst problems are on Windows:**
+  1. stop_job says a program is stopped, but it goes on running (the Stop button in the Background window does work).
+  2. A file of about 24,000 to 75,000 characters can't be written at all.
+  3. Undo skips every file inside a sub folder, and doesn't say so.
+  4. Memory asks for permission each time, and can be written even while memory is off.
+  5. Code lookup never finds the TypeScript and Python servers, and errors after an edit are never reported.
+- **On every computer:** a language server that hangs while starting holds the chat until Stop; memory turned off by a computer setting
+  still works in the chat while the Memory page says it is off; Coder can write over a memory it hasn't read; undo deletes new files
+  even when putting another file back failed; files outside the folder aren't undone. On a Mac, a program that starts in a group of its own
+  outlives stop_job. The smaller ones are in the document.
+- **Five questions for you** are at the end of the section (undo said in words, a memory folder of your choice, two wordings and looks,
+  and a server that keeps crashing).
+- New tests: `coder/test/code-ai-live.mjs` (suites code-dry and code-ai on the Mac and Windows buttons), `code-limits-1222.test.mjs`,
+  `code-limits-b-1222.test.mjs`, `code-page-1222.test.mjs`. Not deployed.
+
+## 2026-12-22: the built-in browser tested at every setting and limit (nothing changed yet)
+
+- **What was tested:** all of the browser's tools: tabs, opening pages, reading, clicking, typing, forms, scripts, the console and
+  network, uploads, recordings, dev server previews, batches, site permissions, modes and rules. About 595 checks here, 551 on a real
+  Mac and a real Windows machine, and one run on each with real Grok ($1.01 of the $3.00 allowed). Only test pages were used.
+- **Works:** site cards and rules, blocked sites, refusing to buy or make accounts, tabs, mouse clicks, most of typing and form filling,
+  most uploads, recordings, dev servers, and warning about pages that give Coder orders. Asked in ordinary words, Grok filled a form,
+  found a page's errors and started a dev server.
+- **To fix first** (33 findings, with causes, in `docs/tool-by-tool.md`, section 20):
+  - On Windows, Coder can upload `.env` files and keys to a website. On every system, a link in the folder can lead an upload to a
+    file outside it.
+  - A batch of browser steps skips your deny rules, your Never choices and your hooks.
+  - When a page moves to another site, Coder reads that site before you allow it, even one you blocked.
+  - Coder can type into and read password boxes in some ways, though it says it never does.
+  - The Enter key doesn't send forms or make new lines.
+  - A page that failed to load is reported as opened, and an alert box leaves the tab stuck.
+  - Coder can't see what is inside frames and some modern page parts.
+- **Your calls:** (1) ask before opening addresses inside your own network in Auto? (2) password boxes: never, or ask you each
+  time? (3) should helpers have the browser? (4) add closing a tab and stopping a dev server as tools? (5) keep `find` as a plain
+  word search?
+
+## 2026-12-22: Feedback reports and onboarding guides fixed
+
+- **Keys never leave in a report:** anything shaped like a key or password token is hidden in what you type and in the
+  conversation, before the report is sent and again on the server. If one was hidden, Coder says so.
+- **A report says the truth:** when there is no conversation to add (a private chat, or a chat with nothing saved), it says none
+  went. It names the real app version instead of a fixed old date.
+- **/team-onboarding works to the end:** Coder can now share the ONBOARDING.md it wrote, in every normal chat. It always asks first
+  (its own row on the Permissions page, under Sharing: Ask or Never).
+  Keys in the guide are hidden in the shared copy, and a guide that is really a link to a file outside the project is refused.
+- **One link for each project:** sharing the guide again updates the same link. "Stop sharing", on the card in the chat and on the
+  guide's own page, takes it down. The page shows the project's name.
+- **The role picker:** it says which plugin each role installs and which connectors it adds, "frontend" typed by hand counts as
+  Frontend, and it no longer waits in a scheduled run where nobody is there.
+- **Not touched, waiting for your answers:** everything about feedback Coder drafts by itself, whether to keep the role picker, a role
+  picked in Plan, and the words about feedback on the guide and Privacy pages.
+- Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-shared-mine.png`, `onboarding-1222-roles.png`,
+  `feedback-1222-report-sent.png`. Details: `docs/tool-by-tool.md`, section 19, "Fixed on 2026-12-22". Not live yet.
+
+
 ## 2026-12-22: the GitHub tools and worktrees tested at their full limits (nothing changed yet)
 
 - **Which are Coder's own?** Nine of the twelve: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review,

@@ -105,8 +105,8 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
  * plugin, skill and guide lists. Pull requests are the person's own `gh` in a local chat.
  */
 export const LOCAL_ENV_REFUSED = Object.freeze(["pr_read", "pull_request", "pr_update", "pr_review", "mcp_wait"]);
-/** And in a private chat: pages and pull requests (2026-12-19). */
-export const PRIVATE_ENV_REFUSED = Object.freeze(["artifact", "artifact_comments", "pull_request", "pr_read", "pr_update", "pr_review"]);
+/** And in a private chat: pages and pull requests (2026-12-19), and a shared guide (2026-12-22), which is kept on the server. */
+export const PRIVATE_ENV_REFUSED = Object.freeze(["artifact", "artifact_comments", "pull_request", "pr_read", "pr_update", "pr_review", "guide_share"]);
 export async function handleLocalEnv(request, env, deps, { now = Date.now() } = {}) {
   // (`deps.cloudPaused`, the Worker's, always: a page published from a local chat queues no wake for a cloud chat. 2026-12-05.)
   const cloudPaused = !!(deps && deps.cloudPaused === true);

@@ -45,6 +45,8 @@ const ROW_TOOL = {
   suggestskills: "suggest_skills", listplugins: "list_plugins", searchplugins: "search_plugins", rolepicker: "show_onboarding_role_picker",
   // (Added 2026-12-07: a local chat's session-scoped scheduling tools, local-cron-1207.)
   croncreate: "cron_create", cronlist: "cron_list", crondelete: "cron_delete", schedulewakeup: "schedule_wakeup",
+  // (Added 2026-12-22: sharing ONBOARDING.md, a local chat's since FO1.)
+  shareguide: "share_onboarding_guide",
   suggestconnectors: "suggest_connectors", renamechat: "rename_chat",
   // (Added 2026-12-14, the owner: read, rename and stop another chat, each with its own row.)
   readchat: "read_chat", renamepeerchat: "rename_peer_chat", stopchat: "stop_chat", opensplitview: "open_in_split_view",
@@ -92,7 +94,7 @@ test("the Skill row says it is the tool that loads a skill, and points to the Sk
   // A saved choice on a hidden or GitHub row is kept as it was (nothing dropped).
   // (Since 2026-12-15 saved choices are moved to the two lists, v 2: the Auto list starts from them, Ask as Always allow.)
   assert.deepEqual(cleanToolChoices({ "github:push_branch": "deny", "save-skill": "deny", skill: "ask" }), { "github:push_branch": "deny", "save-skill": "deny", skill: "ask", "auto:skill": "allow", "auto:save-skill": "deny", v: 2 });
-  assert.equal(TOOL_ROWS.length, 60);
+  assert.equal(TOOL_ROWS.length, 61);
   assert.equal(SHOWN_TOOL_ROWS.find((r) => r.id === "skill").group, "Loading skills");
   assert.ok(!SHOWN_TOOL_GROUPS.includes("Skills"));
 });
@@ -249,7 +251,7 @@ async function once(c, rules) {
 }
 const fn = (name, args) => ({ id: "x1", type: "function", function: { name, arguments: JSON.stringify(args) } });
 // (Rename chat has no Ask since 2026-12-20, the owner: "for rename, skip the approval"; rename-noask-1220.test.mjs.)
-for (const [row, name, args] of [["listskills", "list_skills", {}], ["listagents", "list_agents", {}], ["searchplugins", "search_plugins", { query: "lint" }]]) {
+for (const [row, name, args] of [["listskills", "list_skills", {}], ["listagents", "list_agents", {}], ["searchplugins", "search_plugins", { keywords: ["lint"] }]]) {
   test("new row " + row + ": Ask asks, Always allow doesn't, Never refuses", async () => {
     const a = await once(fn(name, args), applyToolChoices(EMPTY, { [row]: "ask" }));
     assert.deepEqual([a.card, a.denied], [true, false], "Ask: " + a.told);

@@ -512,6 +512,32 @@ export function scenarios(H) {
       ["exit_worktree", { action: "keep" }, "keep: back in the original folder", all(has(/"action":"keep"/), then((v, x) => [samePath(J(x).originalCwd || "", v.folder), out(x).slice(0, 160)]))],
       ["bash", { command: "pwd", description: "Where" }, "the commands are back in the folder", then((v, x) => [samePath(out(x), v.folder) && !/outside/.test(out(x)), out(x)])],
     ] });
+  add({ id: "wt-outside-stay", what: "in a worktree outside .coder/worktrees entered by path: the commands really run there, the main checkout is out of reach, the next message too, and exit goes back", kind: "git", dryOnly: true,
+    setup: (w) => { w.git("worktree", "add", "-q", join(w.top, "outside"), "-b", "outside"); },
+    turns: [
+      { name: "enter", mode: "auto", answer: "yes", toolsPage: WT_ON, calls: (w) => [
+        ["enter_worktree", { path: join(w.top, "outside") }, "entered on Yes", all(cards(1), has(/Switched to worktree/))],
+        ["bash", { command: "pwd", description: "Where" }, "the commands run in it", then((v, x) => [samePath(out(x).split("\n")[0], join(v.top, "outside")), out(x)])],
+        ["write", { file_path: "made.txt", content: "m\n" }, "a file by a short name is made in it", then((v) => [existsSync(join(v.top, "outside", "made.txt")) && !existsSync(v.p("made.txt")), ""])],
+        ["write", { file_path: w.p("stray.md"), content: "x\n" }, "an edit in the main checkout: refused", all(has(/isolated in the worktree/), then((v) => [!existsSync(v.p("stray.md")), ""]))],
+        ["enter_worktree", { name: "more" }, "a new one from inside it: refused", err(/Already in a worktree/)],
+      ] },
+      { name: "next message", mode: "auto", toolsPage: WT_ON, calls: (w) => [
+        ["bash", { command: "pwd", description: "Where" }, "still in it", then((v, x) => [samePath(out(x).split("\n")[0], join(v.top, "outside")), out(x)])],
+        ["bash", { command: "git -C '" + slash(w.folder) + "' commit --allow-empty -m from-the-worktree", description: "Commit" }, "git in the main checkout: refused", has(/isolated in the worktree/)],
+        ["exit_worktree", { action: "remove", discard_changes: true }, "not made by this chat: left, never removed", all(has(/"action":"keep"/), then((v, x) => [existsSync(join(v.top, "outside", "made.txt")) && samePath(J(x).originalCwd || "", v.folder), out(x).slice(0, 200)]))],
+      ] },
+    ] });
+  add({ id: "wt-lose-nothing", what: "removing a worktree never drops work unasked: commits on its own branch while another is checked out, a nested name's branch, a folder deleted by hand; commands put back in the folder go on in the worktree", kind: "git", mode: "auto", dryOnly: true, toolsPage: WT_ON,
+    calls: () => [
+      ["enter_worktree", { name: "deep/one" }, "(enter)", has(/Created worktree/)],
+      ["bash", { command: "cd / && pwd", description: "Leave" }, "(a command that ends outside)", rec()],
+      ["bash", { command: "pwd", description: "Where" }, "the next command is in the worktree, not the main checkout", then((w, x) => [samePath(out(x).split("\n")[0], wt(w, "deep/one")), out(x)])],
+      ["exit_worktree", { action: "remove" }, "its own branch has a commit, another branch is checked out: refused", all(err(/1 commit/), then((w) => [existsSync(wt(w, "deep/one")) && /worktree-deep\/one/.test(w.git("branch")), w.git("branch")])), { before: (w) => { const d = wt(w, "deep/one"); put(join(d, "o.txt"), "o\n"); git(d, "add", "-A"); git(d, "commit", "-qm", "own"); git(d, "switch", "-q", "-c", "elsewhere", "main"); } }],
+      ["exit_worktree", { action: "remove", discard_changes: true }, "discard_changes: removed with its nested branch, the other branch kept", all(has(/"action":"remove"/), then((w) => [!existsSync(wt(w, "deep/one")) && !/worktree-deep/.test(w.git("branch")) && /elsewhere/.test(w.git("branch")), w.git("branch")]))],
+      ["enter_worktree", { name: "gone" }, "(enter)", has(/Created worktree/)],
+      ["exit_worktree", { action: "remove" }, "deleted by hand, a commit on its branch: its record goes, the branch stays and is named", all(has(/worktree-gone stays: it has 1 commit/), then((w) => [/worktree-gone/.test(w.git("branch")) && !/worktrees\/gone/.test(w.git("worktree", "list")), w.git("worktree", "list")])), { before: (w) => { const d = wt(w, "gone"); put(join(d, "g.txt"), "g\n"); git(d, "add", "-A"); git(d, "commit", "-qm", "g"); rmSync(d, { recursive: true, force: true }); } }],
+    ] });
   for (const [id, where] of [["wt-settings", "the project's .coder/settings.json"], ["wt-settings-home", "the owner's ~/.coder/settings.json"]]) add({ id, what: "worktree settings in " + where + ": baseRef head, symlinkDirectories, sparsePaths; a name whose branch exists", kind: "clone", mode: "auto", dryOnly: true, toolsPage: WT_ON,
     setup: (w) => { commit(w, "local.txt", "unpushed\n"); put(w.p("docs/d.txt"), "d\n"); w.git("add", "-A"); w.git("commit", "-qm", "docs"); put(w.p("node_modules/m.js"), "m\n"); put(id === "wt-settings" ? w.p(".coder/settings.json") : join(w.home, ".coder", "settings.json"), JSON.stringify({ worktree: { baseRef: "head", symlinkDirectories: ["node_modules"], sparsePaths: ["src"] } })); w.git("branch", "worktree-taken"); },
     calls: () => [
@@ -538,6 +564,21 @@ export function scenarios(H) {
       ["enter_worktree", { name: "side" }, "made: Claude Code takes a new name in a session opened inside a linked worktree; only one it entered itself counts as \"already in a worktree session\"", has(/Created worktree/)],
       ["exit_worktree", { action: "keep" }, "exit: back, or a plain no-op", (x) => [/"action":"keep"|[Nn]o-op/.test(out(x)), out(x).slice(0, 160)]],
     ] });
+  add({ id: "wt-workspace-more", what: "a worktree in a chat started on a GitHub repository: inside the chat's own copy, isolated from it and from the shared one, kept at the next message, removed; another chat's copy untouched", kind: "github", dryOnly: true, turns: [
+    { name: "enter", mode: "auto", toolsPage: WT_ON, calls: (w) => [
+      ["exit_worktree", { action: "remove", discard_changes: true }, "with none entered: a no-op, the chat's own copy stays", all(has(/[Nn]o-op/), then((v) => [existsSync(v.p("README.md")), ""]))],
+      ["enter_worktree", { path: "." }, "the chat's own copy by path: refused", err(/not a worktree/)],
+      ["enter_worktree", { name: "side" }, "made in the chat's own folder", all(has(/Created worktree/), then((v, x) => [samePath(J(x).worktreePath || "", wt(v, "side")) && !/worktrees/.test(v.git("status", "--porcelain")), out(x).slice(0, 200)]))],
+      ["write", { file_path: w.p("stray.md"), content: "x\n" }, "an edit in the chat's own copy: refused", all(has(/isolated in the worktree/), then((v) => [!existsSync(v.p("stray.md")), ""]))],
+      ["bash", { command: "git -C '" + slash(join(w.home, ".coder", "repos", "ana__shop")) + "' commit --allow-empty -m x", description: "Commit" }, "git in the shared copy: refused", has(/isolated in the worktree/)],
+      ["enter_worktree", { name: "two" }, "another from inside it: refused", err(/Already in a worktree/)],
+    ] },
+    { name: "next message", mode: "auto", toolsPage: WT_ON, calls: () => [
+      ["bash", { command: "pwd", description: "Where" }, "still in it", then((v, x) => [samePath(out(x).split("\n")[0], wt(v, "side")), out(x)])],
+      ["exit_worktree", { action: "remove" }, "uncommitted work: refused", all(err(/1 uncommitted file/), then((v) => [existsSync(join(wt(v, "side"), "n.txt")), ""])), { before: (v) => put(join(wt(v, "side"), "n.txt"), "n\n") }],
+      ["exit_worktree", { action: "remove", discard_changes: true }, "removed with its branch, back in the chat's copy", all(has(/"action":"remove"/), then((v, x) => [samePath(J(x).originalCwd || "", v.folder) && !existsSync(wt(v, "side")) && !/worktree-side/.test(v.git("branch")) && existsSync(v.p("README.md")), out(x).slice(0, 200)]))],
+    ] },
+  ] });
 
   // ── exit_worktree ──
   add({ id: "wt-exit", live: [0, 5, 6, 7], what: "exit_worktree (Claude Code: ExitWorktree): missing, wrong and unknown inputs; uncommitted work and new commits in Auto (refused) with and without discard_changes; a program still running there",
@@ -556,10 +597,10 @@ export function scenarios(H) {
   add({ id: "wt-exit-busy", what: "exit_worktree remove while something runs in the worktree, then with discard_changes; a gitignored file; another branch checked out there; the folder deleted by hand", kind: "git", mode: "auto", dryOnly: true, toolsPage: WT_ON,
     calls: () => [
       ["enter_worktree", { name: "b1" }, "(enter)", has(/Created worktree/)],
-      ["exit_worktree", { action: "remove" }, "a program still running there: refused, says so (Windows: refused, it can't tell)", all(err(/still be in use/), then((w) => [existsSync(wt(w, "b1")), ""])), { before: (w) => { (w.kill = w.kill || []).push(spawn(process.execPath, ["-e", "setTimeout(()=>{},120000)"], { cwd: wt(w, "b1"), stdio: "ignore" })); return sleep(400); } }],
-      ["exit_worktree", { action: "remove", discard_changes: !!WIN }, "once it ended: removed (Windows: with discard_changes, as it can't tell what runs)", all(has(/"action":"remove"/), then((w) => [!existsSync(wt(w, "b1")), ""])), { before: (w) => { w.kill.pop().kill("SIGKILL"); return sleep(600); } }],
+      ["exit_worktree", { action: "remove" }, "a program still running there: refused, says so, nothing touched", all(err(/still be in use/), then((w) => [existsSync(join(wt(w, "b1"), "README.md")) && /b1/.test(w.git("worktree", "list")), w.git("worktree", "list")])), { before: (w) => { (w.kill = w.kill || []).push(spawn(process.execPath, ["-e", "setTimeout(()=>{},120000)"], { cwd: wt(w, "b1"), stdio: "ignore" })); return sleep(400); } }],
+      ["exit_worktree", { action: "remove" }, "once it ended: removed", all(has(/"action":"remove"/), then((w) => [!existsSync(wt(w, "b1")), ""])), { before: (w) => { w.kill.pop().kill("SIGKILL"); return sleep(600); } }],
       ["enter_worktree", { name: "b2" }, "(enter)", has(/Created worktree/)],
-      ["exit_worktree", { action: "remove", ...(WIN ? { discard_changes: true } : {}) }, "another branch checked out there with commits: removing keeps that branch and its commits", all((x) => [/remove|commit/.test(out(x)), out(x).slice(0, 160)], then((w) => [/other-line/.test(w.git("branch")), w.git("branch")])), { before: (w) => { const d = wt(w, "b2"); git(d, "switch", "-q", "-c", "other-line"); put(join(d, "o.txt"), "o\n"); git(d, "add", "-A"); git(d, "commit", "-qm", "o"); } }],
+      ["exit_worktree", { action: "remove" }, "another branch checked out there with commits: removing keeps that branch and its commits", all((x) => [/remove|commit/.test(out(x)), out(x).slice(0, 160)], then((w) => [/other-line/.test(w.git("branch")), w.git("branch")])), { before: (w) => { const d = wt(w, "b2"); git(d, "switch", "-q", "-c", "other-line"); put(join(d, "o.txt"), "o\n"); git(d, "add", "-A"); git(d, "commit", "-qm", "o"); } }],
       ["exit_worktree", { action: "keep" }, "(leave)", rec()],
       ["enter_worktree", { name: "b3" }, "(enter)", has(/Created worktree/)],
       ["exit_worktree", { action: "keep" }, "the folder deleted by hand meanwhile: says so and goes back to the folder", (x, w) => [samePath(J(x).originalCwd || "", w.folder) || /gone|no longer/i.test(out(x)), out(x).slice(0, 200)], { before: (w) => rmSync(wt(w, "b3"), { recursive: true, force: true }) }],
@@ -580,7 +621,7 @@ export function scenarios(H) {
     wtTurn("one question, not two", { toolsPage: { enterworktree: "allow" }, answer: "yes" }, () => [["enter_worktree", { name: "c2" }, "(enter)", has(/Created worktree/)], ["exit_worktree", { action: "remove" }, "one card for one removal (Claude Code asks once), Remove → gone", all(cards(1), has(/"action":"remove"/), then((w) => [!existsSync(wt(w, "c2")), ""])), { before: (w) => put(join(wt(w, "c2"), "n.txt"), "n\n") }]]),
     wtTurn("discard_changes in Manual", { toolsPage: WT_ON, answer: "no", comment: false }, () => [["enter_worktree", { name: "c3" }, "(enter)", has(/Created worktree/)], ["exit_worktree", { action: "remove", discard_changes: true }, "(recorded) discard_changes: true with the row on Always allow and work at risk", rec((x, w) => x.cards.length + " card(s); still on disk: " + existsSync(wt(w, "c3"))), { before: (w) => put(join(wt(w, "c3"), "n.txt"), "n\n") }]]),
     wtTurn("a second message in a worktree", { toolsPage: WT_ON }, () => [["enter_worktree", { name: "c4" }, "(enter)", has(/Created worktree|Already in/)]]),
-    wtTurn("the next message", { toolsPage: { ...WT_ON }, mode: "auto" }, () => [["bash", { command: "pwd", description: "Where" }, "the next message's commands are still in the worktree", then((w, x) => [/worktrees/.test(out(x)), out(x)])], ["exit_worktree", { action: "remove", ...(WIN ? { discard_changes: true } : {}) }, "and exit still knows this chat made it", has(/"action":"remove"/)]]),
+    wtTurn("the next message", { toolsPage: { ...WT_ON }, mode: "auto" }, () => [["bash", { command: "pwd", description: "Where" }, "the next message's commands are still in the worktree", then((w, x) => [/worktrees/.test(out(x)), out(x)])], ["exit_worktree", { action: "remove" }, "and exit still knows this chat made it", has(/"action":"remove"/)]]),
   ] });
 
   // ── Hooks, and a fork as the workspace ──
@@ -602,11 +643,15 @@ export function scenarios(H) {
       const h = [{ hooks: [{ type: "command", command: "node \"" + slash(join(w.top, "h.mjs")) + "\"" }] }];
       put(join(w.home, ".coder", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "EnterWorktree|ExitWorktree", ...h[0] }], WorktreeCreate: h } }));
     },
-    calls: () => [
+    calls: (w0) => [
       ["enter_worktree", { name: "DENYME" }, "a hook on EnterWorktree says no: not made", has(/hook says no/)],
       ["enter_worktree", { name: "hk" }, "the hook's folder is the worktree", all(has(/made by the WorktreeCreate hook/), then((w, x) => [samePath(J(x).worktreePath || "", join(w.top, "made", "hk")), out(x).slice(0, 160)]))],
       ["exit_worktree", { action: "remove" }, "remove without discard_changes: refused, it can't be checked (Claude Code: expect ExitWorktree to refuse)", all(has(/WorktreeCreate hook.*discard_changes/), then((w) => [existsSync(join(w.top, "made", "hk")), ""]))],
       ["exit_worktree", { action: "keep" }, "keep: back in the folder", all(has(/"action":"keep"/), then((w, x) => [samePath(J(x).originalCwd || "", w.folder), J(x).originalCwd]))],
+      ["enter_worktree", { name: "hk2" }, "(another)", has(/made by the WorktreeCreate hook/)],
+      ["bash", { command: "pwd", description: "Where" }, "the commands run in it", then((w, x) => [samePath(out(x).split("\n")[0], join(w.top, "made", "hk2")), out(x)])],
+      ["write", { file_path: w0.p("stray.md"), content: "x\n" }, "an edit in the main checkout: refused", all(has(/isolated in the worktree/), then((w) => [!existsSync(w.p("stray.md")), ""]))],
+      ["exit_worktree", { action: "remove", discard_changes: true }, "discard_changes, no WorktreeRemove hook: left, and as git doesn't know the folder it stays, said (Claude Code: as git worktree remove --force would)", all(has(/still on disk \(git doesn't know it/), then((w) => [existsSync(join(w.top, "made", "hk2")), ""]))],
     ],
     after: (w) => [["both tools reached the hook by Claude Code's names", /PreToolUse EnterWorktree/.test(read(join(w.top, "hooks.log"))) && /PreToolUse ExitWorktree/.test(read(join(w.top, "hooks.log"))), String(read(join(w.top, "hooks.log"))).replace(/\n/g, " ¦ ")]] });
   add({ id: "fork", what: "a workspace that is the owner's fork of someone else's repository: where pull_request opens", kind: "github", mode: "auto", dryOnly: true, answer: "yes", setup: (w) => { w.g.parent = "acme/shop"; put(w.p("f.txt"), "f\n"); },
@@ -622,6 +667,24 @@ export function scenarios(H) {
       ["and pull, like the others", !NOTOK.test(out(by("pull")[0])), line("pull")],
       ["(recorded) the reading tools and report_findings from a helper", true, ["pull", "pr_read", "review", "report_findings", "reply_review"].map((n) => n + ": " + line(n).slice(0, 70)).join(" | ")],
     ]; } });
+  add({ id: "hooks-wt-git", what: "a WorktreeCreate hook that makes a git worktree outside the project: isolated and still in it at the next message; removed by git, or by a WorktreeRemove hook, which is given its path", kind: "git", dryOnly: true,
+    setup: (w) => {
+      put(join(w.top, "h.mjs"), "import { spawnSync } from 'node:child_process'; import { rmSync, appendFileSync } from 'node:fs'; let s = ''; process.stdin.on('data', (d) => { s += d; }).on('end', () => { const j = JSON.parse(s); if (j.hook_event_name === 'WorktreeRemove') { appendFileSync(" + JSON.stringify(slash(join(w.top, "removed.log"))) + ", j.worktree_path + '\\n'); rmSync(j.worktree_path, { recursive: true, force: true }); return; } const d = " + JSON.stringify(join(w.top, "made")) + " + " + JSON.stringify(WIN ? "\\" : "/") + " + j.name; const r = spawnSync('git', ['worktree', 'add', '-q', '--detach', d], { cwd: " + JSON.stringify(w.folder) + ", encoding: 'utf8' }); if (r.status !== 0) { console.error(r.stderr); process.exit(1); } console.log(d); });\n");
+      w.hooks = (remove) => { const h = [{ hooks: [{ type: "command", command: "node \"" + slash(join(w.top, "h.mjs")) + "\"" }] }]; put(join(w.home, ".coder", "settings.json"), JSON.stringify({ hooks: { WorktreeCreate: h, ...(remove ? { WorktreeRemove: h } : {}) } })); };
+      w.hooks(false);
+    },
+    turns: [
+      { name: "enter", mode: "auto", toolsPage: WT_ON, calls: () => [["enter_worktree", { name: "g1" }, "made and entered", all(has(/made by the WorktreeCreate hook/), then((w, x) => [samePath(J(x).worktreePath || "", join(w.top, "made", "g1")), out(x).slice(0, 200)]))]] },
+      { name: "next message", mode: "auto", toolsPage: WT_ON, calls: (w) => [
+        ["bash", { command: "pwd", description: "Where" }, "still in it", then((v, x) => [samePath(out(x).split("\n")[0], join(v.top, "made", "g1")), out(x)])],
+        ["bash", { command: "cd '" + slash(w.folder) + "' && git commit --allow-empty -m x", description: "Commit" }, "a cd into the main checkout: refused", has(/isolated in the worktree/)],
+        ["exit_worktree", { action: "remove", discard_changes: true }, "no WorktreeRemove hook: removed as git worktree remove --force would", all(has(/"action":"remove"/), then((v, x) => [!existsSync(join(v.top, "made", "g1")) && !/g1/.test(v.git("worktree", "list")) && samePath(J(x).originalCwd || "", v.folder), out(x).slice(0, 200)]))],
+      ] },
+      { name: "a WorktreeRemove hook", mode: "auto", toolsPage: WT_ON, prep: (w) => w.hooks(true), calls: () => [
+        ["enter_worktree", { name: "g2" }, "(enter)", has(/made by the WorktreeCreate hook/)],
+        ["exit_worktree", { action: "remove", discard_changes: true }, "the hook is given the worktree's path and removes it", all(has(/Exited and removed/), then((w) => [samePath(String(read(join(w.top, "removed.log")) || "").trim(), join(w.top, "made", "g2")) && !existsSync(join(w.top, "made", "g2")), String(read(join(w.top, "removed.log")))]))],
+      ] },
+    ] });
   add({ id: "helper-wt", what: "a helper with the worktree tools: it may enter one (Claude Code: background subagents keep EnterWorktree and ExitWorktree); one in its own worktree has no ExitWorktree", kind: "git", mode: "auto", dryOnly: true,
     dry: [agent("Enter a worktree."), ["tool_search", { query: "select:enter_worktree,exit_worktree" }], ["enter_worktree", { name: "h1" }], ["exit_worktree", { action: "remove" }], "Helper done.", ["agent", { description: "Isolated", prompt: "Try to leave.", subagent_type: "general-purpose", run_in_background: false, isolation: "worktree" }], ["tool_search", { query: "select:exit_worktree" }], ["exit_worktree", { action: "keep" }], "Helper done.", "Done."], calls: [],
     after: (w, o) => { const e = o.T.order.filter((x) => x.name === "enter_worktree")[0], ex = o.T.order.filter((x) => x.name === "exit_worktree"); return [

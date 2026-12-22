@@ -2200,7 +2200,7 @@ run.
 
 The owner, 2026-12-21, picked the tool group "Helpers" next, to be tested at every parameter and limit.
 The first pass only tested; whatever differed from Claude Code is listed under "Findings". **The same day HL2 to HL10 and
-HLW1 were fixed** (see "Fixed, 2026-12-21" below); HL1 waits for the owner's call (O2).
+HLW1 were fixed** (see "Fixed, 2026-12-21" below); HL1 is decided: Coder keeps 20 (O2, 2026-12-22).
 
 **Claude Code's docs** (read 2026-12-21, in full: the tools reference's tools table and "Agent tool behavior" and "Monitor
 tool" (with its WebSocket source), the sub-agents page (built-in agents, frontmatter, tools, foreground and background, names,
@@ -2264,7 +2264,7 @@ each helper, each workflow agent), the tools each was offered, the chat's events
 | 14 | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` in the project's settings `env` | no nesting | the helper has no `agent` (scripted and live, Windows) | pass |
 | 15 | Concurrent limit 2 (`CODER_MAX_CONCURRENT_SUBAGENTS` in the app's environment), three in one message | two run, the third refused, not queued | `error: Concurrent subagent limit reached: 2 subagents are already running … Do not retry this call.`; the third never ran (scripted and live) | pass |
 | 16 | The same limit in the project's settings `env` (`CLAUDE_CODE_…` and `CODER_…`) | applies | ignored: all three ran; **since the fix** two run, the third refused | pass (HL2 fixed) |
-| 17 | The default limit | 64 (32 with 4 GB or less) since 2.1.349 | **20** | **HL1** |
+| 17 | The default limit | 64 (32 with 4 GB or less) since 2.1.349 | **20**, kept on purpose | pass (HL1, decided: O2) |
 | 18 | `Agent(Explore)` deny rule | refused | `Permission to use Agent with subagent_type Explore has been denied.`; general-purpose still runs (scripted and live) | pass |
 | 19 | send_message to a finished helper by name | resumes with its history | ran its new step after its first run's steps; `completed`; the new report delivered | pass |
 | 20 | send_message: unknown name; no message; to `main` from the chat; a 250-character summary | refused; refused; refused; cut at 200 | `no agent is called ghost`; `give to … and message`; `main is you`; the page shows 200 characters and `…` | pass |
@@ -2289,9 +2289,9 @@ each helper, each workflow agent), the tools each was offered, the chat's events
 | 39 | `resumeFromRunId` of a run whose second agent in `parallel()` failed | the completed first agent returns its saved result (2.1.353) | Linux and Mac: the completed first agent ran again; Windows: not again (it depended on which agent ended first); **since the fix** never again | pass (HL4 fixed) |
 | 40 | The page | the run's view | workflow events with its view (name, phase, agents) | pass |
 
-**Findings** (HL2 to HL10 and HLW1 fixed the same day: see "Fixed, 2026-12-21" below; HL1 is the owner's call, O2):
+**Findings** (HL2 to HL10 and HLW1 fixed the same day: see "Fixed, 2026-12-21" below; HL1 is decided, O2):
 
-- **HL1 The default number of helpers at once is 20**; Claude Code 2.1.349 changed it to 64 (32 on a machine with 4 GB of
+- **(Decided 2026-12-22: 20 stays) HL1 The default number of helpers at once is 20**; Claude Code 2.1.349 changed it to 64 (32 on a machine with 4 GB of
   memory or less). Coder's tool text, list_agents and the code (`SUBAGENTS_AT_ONCE`) say 20. Repro: `agent-limit`'s last
   check. (The cap was copied from the docs of the time, "at least 20".)
 - **(Fixed 2026-12-21) HL2 The limit set in a settings file's `env` is ignored**: `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` (or
@@ -2361,12 +2361,14 @@ run 50916062942, and a real Windows machine, run 50916066823; no AI call):
   slash and any letter case. Found in runs 50912753753 and 50913613487; Windows run 50916066823: kept with its change,
   removed without one, the chat's folder untouched.
 
-**The owner's call:**
-- **O1 Explore and Plan can still change files through bash.** They have no write or edit tool, as in Claude Code, but they
+**Decided (2026-12-22):**
+- **O1 decided: Explore and Plan keep their commands**, as Claude Code's do. **Explore and Plan can still change files through bash.** They have no write or edit tool, as in Claude Code, but they
   keep bash; live on the Mac, Grok, told to create a file from an Explore helper, used `printf 'x' > …/explore.txt` and auto
   mode's checker let it through. Claude Code's Explore also keeps Bash (its docs: "denied access to Write and Edit tools"), so
-  this matches it; Coder could hold their bash to read-only commands. Keep, or hold it?
-- **O2 Which default for helpers at once (HL1):** Claude Code's 64/32, or keep 20 to bound Grok spend?
+  this matches it; holding their bash to read-only commands was the other choice.
+- **O2 decided: 20 helpers at once stays the default (HL1)**, a deliberate difference from Claude Code's 64/32 that bounds
+  Grok's spend. `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` or `CODER_MAX_CONCURRENT_SUBAGENTS` still changes it. `helpers-ai-live.mjs`
+  now expects 20, so its known list (`helpers-limits-1221.test.mjs`) is empty and all 91 checks pass.
 
 **Not tested:** agent teams and remote agents (Coder has none; refused or ignored as said above); custom agents from
 `.coder/agents/` and plugin agents (their own earlier tests); usage-limit pauses of workflows (Grok has no such limit);
@@ -2467,55 +2469,83 @@ Pictures: `docs/screens/plugins-1222-card-plugins.png`, `plugins-1222-trust.png`
 
 ### Findings
 
-Most serious first in each group.
+Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and PS26, which are the owner's calls** (runs under
+"The fixes" below); each item keeps its text as it was found. The tables above show how it was before the fixes.
 
 **High**
 - **PSW1 (Windows).** Every skill is told "This skill has no folder of its own", so its other files (references, scripts) are out of
   Coder's sight, and `@file` lines are not put in. Cause: the folder is taken as one only when its path starts with `/`
   (`coder-skills.mjs` `head` and `withSkillImports`).
+  **Fixed:** a Windows folder counts as a folder (`isFullPath`), so the skill is told where it is and `@file` lines are put in. The same was wrong, and is fixed, for the files named on the Skills page and for a worktree reading its main checkout's skills.
 - **PS5.** In a chat with more than 100 skills, adding or changing one skill file, or /reload-skills, cuts the list to the first
   100: the others are "Unknown skill" until the next message. Cause: `.slice(0, 100 + …)` in three places in `coder-agent.mjs`, where a turn's start keeps 1,000 (a
   touched nested folder cuts it at 150).
+  **Fixed:** one rule for all four places (`keptSkills`): every skill, up to 1,000. A nested folder's skills also stay after a reload in the same turn.
 
 **Medium**
 - **PSW2 (Windows).** A nested folder's skills never load. Cause: `rootRel` in `coder-agent.mjs` looks for `/` after the project's
   folder, so a Windows path is never taken as inside it.
+  **Fixed:** a path is matched to the project in any Windows spelling and any case (`relInside`).
 - **PS1.** The Suggested plugins card says "no skills or connectors" under every plugin, whatever it holds. Cause: the event carries
   the contents as words, the card counts lists it doesn't have (`coder-plugins.js` `shownContents`).
+  **Fixed:** the card reads the words: "2 skills", "1 skill · 2 connectors", "from the … marketplace".
 - **PS2.** Saving a proposed skill whose name is already one of the person's saved skills replaces the old one with no warning; the
   old text is gone.
+  **Fixed:** Coder's server refuses to replace a saved skill unless asked to, and the card asks first: "Replace it" or "Keep mine". An older page gets the refusal and shows it.
 - **PS4.** A deny rule on one of a skill's two names (its folder's, its frontmatter's) doesn't stop it when it is called by either.
+  **Fixed:** a deny or ask rule on either name (or a pattern, or an account skill's full name) holds for the skill, whichever name it is called or typed by, and when a helper's `skills:` would preload it. An allow rule still counts for the listed name only.
 - **PS6.** `skillOverrides`, `disableBundledSkills`, `disableSkillShellExecution` and `skillListingBudgetFraction` are read from the
   project's settings file only, not from `~/.coder/settings.json`. A person who turned skills' commands off at home still has them run.
+  **Fixed:** read from both files; the project's value wins for one skill's setting and the budget, and a switch that turns something off holds in either file.
 - **PS7.** `CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET` and `CODER_DISABLE_BUNDLED_SKILLS` do nothing in a local chat: they are missing from
   the list of variables a chat reads.
+  **Fixed:** both work, from the computer's environment and any settings file's `env`, also under Claude Code's names.
 - **PS8.** A chat opened in a subfolder doesn't get the skills at the repository's top, nor those of a folder added to the chat.
+  **Fixed:** both load. The nearest folder wins a shared name; an added folder's skill of a taken name is `folder:skill`, as Claude Code's. (Folders a settings file lists under `permissions.additionalDirectories` give file access only.)
 - **PS9.** A plugin's skill file is read by a simpler reader: a description over several lines shows as `>-`, a missing one stays
   empty, a name that already has the plugin's prefix is dropped, and a skill folder with a space in its name doesn't load.
+  **Fixed:** read by the same reader as every skill, for this computer's plugins and the account's.
 - **PS13.** The fourth plugin, the fifth skill, an unknown skill's name and instructions past 20,000 characters are dropped with no
   word to Coder, so it can tell the person something was suggested that wasn't.
+  **Fixed:** what is left out is named; a name given twice counts once; too long instructions are refused with their size, nothing shown; a cut description is said.
 - **PS16.** search_skills lists user-only skills and ones turned off under "Skills you can load now".
+  **Fixed:** only skills Coder can load.
 
 **Low**
 - **PS3.** Typed deny and ask rules: `SuggestConnectors`, Claude Code's name for suggest_connectors, isn't known (`suggest_connectors` is).
   In this pass's first runs typed rules did nothing for any of the eight tools, nor for `skill` and `tool_search` under Coder's own names; the
   fix for every tool ("typed rules now work for every tool") was merged while this pass ran, and the scripted run after it passes for the rest.
+  **Fixed:** known.
 - **PS10.** `ID$1` and, with 21 arguments or more, `$20` are replaced; Claude Code leaves them.
+  **Fixed:** both stay as written.
 - **PS11.** skill's input isn't checked: a missing name gives "Unknown skill: ", `args` as an object becomes `[object Object]`.
+  **Fixed:** refused in Claude Code's words.
 - **PS12.** Unknown parameters are ignored (all but skill, where Claude Code ignores them too), and suggest_plugin_install,
   suggest_connectors and propose_skills take mistyped inputs or a missing description.
+  **Fixed:** refused in Claude Code's words, tool_search's too.
 - **PS14.** Two proposed skills of one name are allowed, and saving one marks both Saved.
+  **Fixed:** two of one name are refused, and the card marks the one saved, not its name.
 - **PS15.** After the chat is opened again, an added or saved skill shows Add or Save again, and a card closed with Not now is back.
+  **Fixed:** answers are kept with the chat; a skill shows Added while it is saved, and Add again once it was removed.
 - **PS18.** Search hints of a connector on this computer are not used.
+  **Fixed:** used.
 - **PS19.** suggest_plugin_install can't suggest a plugin past the first 200 of the catalog.
+  **Fixed:** asked for by name, wherever it stands.
 - **PS20.** The list doesn't show a skill's folder name when its name differs.
+  **Fixed:** shown as `name (folder)`.
 - **PS21.** Some YAML that doesn't parse is taken anyway (`name: [x` becomes the name `[x`), and the person isn't told.
+  **Fixed:** a quote, `[` or `{` that never closes leaves no field set, and the person is told.
 - **PS22.** `skillOverrides` can't name a skill with an accent or another alphabet's letters.
-- **PS23.** A SKILL.md over 256 KB doesn't load (no limit in Claude Code's docs); frontmatter over 64 KB does (it shouldn't).
+  **Fixed:** any alphabet.
+- **PS23.** A SKILL.md over 256 KB doesn't load (no limit in Claude Code's docs); frontmatter over 64 KB does (it shouldn't). (Not changed: O3.)
 - **PS24.** With Coder's server unreachable, search_skills doesn't say that the skills to add could not be checked.
+  **Fixed:** says so.
 - **PS25.** Coder's bundled skills are tagged "repository" in list_skills and search_skills.
+  **Fixed:** tagged "bundled".
 - **PS27.** A home skill written while Coder works is found only from the next message.
+  **Fixed:** found at once, as are those of the folders above and the added ones.
 - **PS28.** A plugin skill's loaded text starts with its raw frontmatter.
+  **Fixed:** starts after it.
 
 ### Owner's calls
 - **O1 (PS26).** In Manual and Plan, suggest_plugin_install and propose_skills ask permission before showing their card, so
@@ -2525,6 +2555,27 @@ Most serious first in each group.
   connectors. It was asked for in November; suggest_connectors has done that job since. Recommended: only when the search names
   connectors.
 - **O3 (PS23).** Keep the 256 KB limit on a skill file, or lift it.
+
+### The fixes (2026-12-22)
+- **Tests:** `coder/test/plugins-fix-1222.test.mjs` (Windows paths in every spelling, rules on both names, YAML, settings, saving
+  over a skill, the cards' record), and `plugins-limits-1222.test.mjs`, whose list of known failures holds only the owner's calls now.
+  The scripted run grew from 392 to 409 checks. One of its own faults was fixed too: every scenario used one chat, so a skill's hook from one
+  scenario refused another's command, and PS27's check had never written its file; each has its own chat now.
+- **Free runs (plugins-dry):** a real Windows machine (run 50950934319) and a real Mac (run 50950929468): 403 of 409 pass on each, as on Linux; the six
+  that fail are PS17 (1), PS23 (2) and PS26 (3). An earlier pair (50950047156 on Windows, 50950042074 on the Mac) showed that on Windows a folder added to
+  a chat was passed over without a word, for its files too (`extraDirsOf` in `server.mjs` took only paths starting with `/`); that is fixed
+  as well.
+- **Also found and fixed beside them:** a path put into a skill's commands is written `D:/…` on Windows, as Git Bash reads a `\` as an
+  escape; a plugin's language server at a Windows path with a space (`C:\Program Files\…`) was refused.
+- **The page in Chromium:** 30 checks, all pass, none left on its list of known failures.
+- **The Windows turn that did not end** (run 50941697829): the cause can't be proved, as that run kept no record of the turn. What is known:
+  the same eleven calls, scripted, end normally on Windows, Mac and Linux; a question or a card waiting for an answer also ends in
+  the test. The one thing found that gives the same picture is a request to the AI that is never answered: Coder waits
+  up to 10 minutes for one (Claude Code's own limit) and then tries again, and the test gave the turn 5 minutes. The run's bill fits: it
+  counts only answered requests, and several had been. Nothing found points at Windows or at the tool. The test now writes down what a turn that doesn't end was waiting for.
+- **Pictures:** `docs/screens/plugins-1222-card-plugins.png`, `plugins-1222-replace.png`, `plugins-1222-reopened.png`,
+  `plugins-1222-card-plugins-phone.png`.
+- **Not tested:** the changed cards on gofarther.dev itself (nothing is deployed), and these fixes with real Grok (no paid run).
 
 ### Runs
 - **Scripted, free:** 389 checks each on Linux, a real Mac (run 50940018639: 306 pass, as on Linux) and a real Windows machine (run
@@ -2542,7 +2593,7 @@ Most serious first in each group.
   - Told to call list_skills and search_skills in one reply without loading them first, Grok called list_agents and search_plugins
     in their place. Loaded first, it called the right ones.
   - The Windows turn that didn't end (suggest_plugin_install with eleven calls) kept no record of its calls; a shorter list of
-    the same calls ended normally on the Mac. The cause isn't known.
+    the same calls ended normally on the Mac. The cause isn't known (see "The fixes").
   - Reached with real Grok: every tool of the group. Scripted only: `+word` and keyword searches beyond the ones Grok made itself, commands in a skill's text,
     most Skill rules, forked skills past their first call.
 
@@ -2554,6 +2605,203 @@ Most serious first in each group.
 - Claude Code's own suggestion cards side by side: SuggestPluginInstall, SuggestSkills, SuggestConnectors and propose_skills were not
   among the tools of the session used, so their limits and refusals could not be read from the program.
 - An organization's managed settings and the enterprise skills folder: Coder has neither.
+
+---
+
+## 17. Files and code, the rest: lsp, undo_last_job (and /undo), stop_job, memory (Claude Code: LSP, /rewind's checkpoints, TaskStop, auto memory)
+
+Tool group 10 of the test program (2026-12-22): every parameter, limit, error and permission case. **Testing only: nothing was
+fixed.** What differs from Claude Code is under "Findings" (FC…), each with its cause.
+
+**Claude Code's docs** (read 2026-12-22, the pages named in full, and every changelog entry to 2.1.354 naming these tools): the
+tools reference (LSP and TaskStop, background commands), plugins/code-intelligence, "LSP servers" in plugins/components and the
+manifest reference, checkpointing, memory, the errors page's entries for them, sub-agents' tool filters, permissions, hooks,
+interactive mode's background commands. What they must do:
+
+- **LSP:** nine read-only lookups (definition, references, hover, document and workspace symbols, implementation, call
+  hierarchy), and errors reported by itself after each edit. The server's program is the person's own, started by name from the
+  `PATH`. One that can't start: an error for each call. One silent or ending while it starts: the call fails at once, or gives up
+  after `requestTimeout`, 60 s by default (2.1.333); calls made while it starts wait for it (2.1.330); Esc ends a waiting call
+  (2.1.330); files git ignores left out, names that aren't ASCII too, and a symbol's line is its name's, not an annotation's
+  (2.1.334). `Read(…)` deny rules cover it.
+- **Undo:** there is no undo tool. The person runs `/rewind` or `/undo`: a checkpoint for each message, 100 kept, for the files the
+  file tools edited; commands' changes to other files, links, hard links and most helpers' edits aren't put back.
+- **TaskStop:** a background command, monitor, helper (id or name) or workflow; an unknown id lists the running helpers (2.1.203);
+  what left the command's shell stops too (2.1.257, on macOS and Linux); a stopped helper's monitors stop (2.1.257); a long command is
+  shown by its start and end (2.1.321); a foreground helper's background commands end with it.
+- **Auto memory is not a tool there either**: `MEMORY.md` and one file a memory, in `~/.claude/projects/<project>/memory/`, written with
+  the file tools with no card; shared by a repository's worktrees and sub folders; the first 200 lines or 25 KB load; an error past
+  that and a reminder near it, front matter and comments not counted; `modified` stamped; `autoMemoryEnabled`,
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY` and `autoMemoryDirectory`; a memory not read isn't overwritten, nor lines another
+  session added to the index (2.1.347); switched off, nothing more is saved in an open chat (2.1.345).
+
+**Coder:** `lsp` (`coder-lsp.mjs`) is a copy of Claude Code's 2.1.325 tool with TypeScript and Python servers of its own and those
+of plugins. `stop_job` is TaskStop. `undo_last_job` belongs to the paused cloud chats (it reverts a job's commit): **a local chat doesn't
+have it**; undo there is `/rewind`, `/checkpoint` or `/undo` (`local-checkpoints.mjs`). **There is no memory tool**: memory is files, as in
+Claude Code (`memory-files.mjs`, `server.mjs`), with its page (`desktop/memory.js`).
+
+**The test:** `coder/test/code-ai-live.mjs` with its scenarios in `coder/test/fixtures/code-ai/`: the real local runner, a small stand-in language
+server with eighteen habits (crash, hang, silence, noise …) and the real TypeScript and Python servers from npm; every check read
+from the answers, the chat's events, the disk and whether programs are still running.
+- **Scripted, no AI call** (suite **code-dry**; `npm test`: `code-limits-1222.test.mjs` and `code-limits-b-1222.test.mjs`): Linux 346 of 377 checks pass, Mac 343 of 375
+  (run 50944054732), Windows 281 of 360 (run 50941547974, then 50943620102 and 50944487841 for the parts sharpened after it). All that fail
+  are the findings below, but three checks of the test itself, since corrected (Linux: a definition asked for while the TypeScript project was
+  still loading, which now passes; Mac: a workflow agent that never started; Windows: checks that only followed from a card).
+- **The page:** `code-page-1222.test.mjs` (steps, problems row, `/undo`'s picker), and the Memory page's own tests again (25 of 25).
+- **Live, real Grok 4.7 at effort Low** (suite **code-ai**): three runs, **$2.85** in all by xAI's own count, under the $3.00 approved:
+  Mac 50945874984 ($1.1720: real servers, undo, memory, stop_job's kinds, reported errors; 40 of 40), Windows 50945878495 ($1.1448: plain
+  requests, stop_job, the nine lookups, memory off; 23 of 28, the misses are FC23, FC24, what followed from FC24, and one check of the test's own
+  that was wrong) and Windows 50950698200 ($0.5343, budget lowered to $0.60: servers that fail; 6 of 7, the miss is FC5's warning; stop_job's
+  kinds ran too, but the budget ended it before its checks were read). Each run stopped at its budget. Told in plain words to remember something, undo and
+  stop a program (Windows), Grok picked fitting tools by itself. (There is no FC21.)
+
+### lsp
+
+| # | Parameter, limit or case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | The nine operations with a working server, 1-based positions | an answer each | the same words (`Defined in a.fk:5:4`, `Found 4 references across 2 files:` …) | pass |
+| 2 | Nothing there: off a symbol, no callers, empty file, no match, no `query` | its "No … found" texts | the same | pass |
+| 3 | Two definitions; a file in `node_modules` | both; left out | the same | pass |
+| 4 | A symbol under an annotation or comment | the line of its name (2.1.334) | the annotation's line | **FC1** |
+| 5 | A git-ignored file named `skip-é.fk` | left out (2.1.334) | listed | **FC2** |
+| 6 | Relative, full, `..`, spaces around, a name with space `#` `%`, accents, after `cd` | taken | taken, and named rightly in the answers | pass |
+| 7 | CRLF; a byte-order mark | (not said) | CRLF right; with the mark, line 1 is one column off | **FC17** |
+| 8 | A line or column past the end; `line` 0, negative, a fraction, text, too big; a wrong or missing operation; `query` or `filePath` a number; an unknown parameter; broken JSON | no information; refused | the same, in Claude Code's words | pass |
+| 9 | A missing file, a folder, an empty path, a type with no server, over 10 MB | an error each | the same | pass |
+| 10 | A 100,000-character query; a 150,000-character answer | sent; saved with a preview | the same | pass |
+| 11 | Server not installed; crashes; crashes once; answers an error; prints to stdout; "content modified"; hangs | named error; restarted at the next call; retried; given up at `requestTimeout` | the same; the person is warned once (not on Windows, FC5) | pass |
+| 12 | Three lookups together while a server starts | each waits (2.1.330) | the 2nd and 3rd fail: `server is starting` | **FC3** |
+| 13 | A server silent, or ending with code 0, while it starts | fails at once or after `requestTimeout` (2.1.333) | waits for good; only Stop ends it. `startupTimeout`, when set, works | **FC4** |
+| 14 | Two servers for one ending, the first missing; `.R`; `"diagnostics": false` | the next one; its language; none sent | the same | pass |
+| 15 | One server kept for the chat, ended with it | yes | Linux and Mac yes; Windows starts one for every lookup | **FC5** |
+| 16 | Errors after a write: told to Coder, shown in the chat, once, 10 a file, 30 in all | yes | Linux and Mac yes; **Windows never** | **FC6** |
+| 17 | The real TypeScript and Python servers, installed as their pages say | work | Linux and Mac: all right (the chat's very first definition lookup gave the import line; the next one the function). **Windows: "not found on the PATH"** | **FC8** |
+| 18 | Manual, Plan, Auto | no card | no card | pass |
+| 19 | Deny `LSP`, `LSP(operation:hover)`, `Read(secret.fk)`; ask `LSP`; the page's Ask and Never, both lists | refused, taken out; a card | the same (a symbol search from an allowed file still names a symbol in the denied one) | pass |
+| 20 | Deny `lsp`, Coder's own name | (its names only) | runs, with no warning; the other tools' own names work since 2026-12-21 | **FC22** |
+| 21 | A file outside the folder, or a link to one | asked as Read is | refused with no card; `read` of the same file asks and reads it | **FC7** |
+| 22 | Hooks: PreToolUse blocks, PostToolUse's result; helpers, Explore | as LSP | the same | pass |
+
+### undo (undo_last_job, and /undo in a local chat)
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 23 | undo_last_job in a local chat, with and without `confirmed` | no such tool | not offered; `No such tool available` | pass (O-FC1) |
+| 24 | undo_last_job in the paused cloud chats | none | its four existing tests pass (revert, ask first, permissions) | pass |
+| 25 | An edit, a new file, a command's change to a tracked file, a tracked file deleted; three undos in a row; again with nothing left | put back | put back, byte for byte (CRLF, byte-order mark, a program's mode) | pass |
+| 26 | A new or edited file **in a sub folder** | put back | Linux and Mac yes; **Windows never**, and it isn't counted in the list | **FC25** |
+| 27 | A file only a command changed; a helper's edit | stay | stay | pass |
+| 28 | The person changed the file after Coder's edit | lost, as the docs warn | the same; the window says files go back as they were | pass |
+| 29 | …after an edit that failed, or that they refused; a missing file made later by them | theirs stays (2.1.333, 2.1.345) | stays | pass |
+| 30 | A link, a hard link, a folder in the file's place | skipped, counted | skipped and named: "Restored the code, but skipped 1 file …" | pass |
+| 31 | A file outside the folder that Coder edited | tracked like any other | not tracked, and not said | **FC10** |
+| 32 | A snapshot missing | files made since are kept: "Kept N files …" (2.1.331) | that file skipped, but the new files are deleted | **FC11** |
+| 33 | A file over 10 MB | (no number given) | skipped and named | recorded |
+| 34 | A notebook cell; 105 messages; the app started again; an unknown checkpoint; checkpoints switched off | undone; 100 kept; kept; error; none | the same | pass |
+
+### stop_job
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 35 | `task_id`, `shell_id` (old), `job` (Coder's older) | the message as JSON | `Successfully stopped task: job1 (Keep a program open)` | pass |
+| 36 | **Does the program really end?** A plain one, a tree, one that ignores the signal, `nohup`, `setsid`, `timeout`, moved to the background, PowerShell | yes | Linux yes; Mac yes, but one started in a group of its own goes on (**FC27**); **Windows: says stopped, and every one goes on running** | **FC23** |
+| 37 | Stopped twice, finished, failed, unknown, empty, none, a number, 100,000 characters | an error each | `is not running (status: …)`, `No task found with ID: …`, `give task_id …` | pass |
+| 38 | An unknown parameter | (not said) | passed over; Coder's other tools refuse one | **FC19** |
+| 39 | A command over 1,000 characters | its start and end | the same | pass |
+| 40 | A monitor; a helper by id and by name; one agent of a workflow; the workflow; the list of running helpers | each stopped | the same | pass |
+| 41 | A stopped helper's running command and its monitor; its own background command | end; goes on | the same (Windows: FC23) | pass |
+| 42 | A foreground helper's background command when it finishes | ends | ends (Windows: FC23) | pass |
+| 43 | A job from an earlier message; another chat's; a helper stopping its own, or a helper it started | works; not found; works | the same. A helper can also stop the chat's own command | pass |
+| 44 | After closing and opening the app | ended | ended on all three; the old id isn't found | pass |
+| 45 | Deny `TaskStop`, `KillShell`, `stop_job`, `TaskStop(task_id:…)`; ask; the page's Ask and Never, both lists; Manual, Plan | refused, taken out; a card; none | the same | pass |
+| 46 | Hooks as TaskStop | `task_id` | `task_id`, and Coder's `job` beside it | **FC18** |
+
+### memory
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 47 | Write, read and edit a memory and the index in Manual, Plan and Auto | no card | Linux and Mac none; **Windows a card each time** ("sensitive file") | **FC24** |
+| 48 | `modified:` stamped; "Saved 1 memory", "Recalled 1 memory" | yes | the same; not on Windows | **FC24** |
+| 49 | A new chat starts with the index, not with the memories' own text | yes | the same | pass |
+| 50 | 165 lines, 214 lines, over 80% of 25 KB, over 25 KB | a reminder; an error; written all the same | the same | pass |
+| 51 | A long comment block in the index | not counted (2.1.211) | counted: an error though all of it loads | **FC12** |
+| 52 | What loads of 214 lines; of exactly 200 | the first 200; all | 200, but "15 more lines" for 14, and "1 more line … not loaded" for 200 | **FC20** |
+| 53 | A memory it hasn't read; a line another chat added | not overwritten (2.1.347) | overwritten, both lost | **FC9** |
+| 54 | Hidden characters and text that imitates Coder's own notes | made harmless | the same | pass |
+| 55 | `..` out of the folder, another project's memory, not `.md`, a sub folder, a link, a deny rule, Never for Write | guarded | asked about or refused; nothing written | pass |
+| 56 | A key in a memory | (recorded) | refused: "potential secrets". Its words say memory is synced to the account; it no longer is | O-FC3 |
+| 57 | `ls` and `cat` there in Manual; `rm` | no card; a card | the same; on Windows all ask (FC24) | pass |
+| 58 | The switch: off in an open chat, on again; the project's settings file | refused with the reason; works | the same; on Windows, after Yes on its card, it is **written while memory is off** (FC24) | pass |
+| 59 | `CODER_DISABLE_AUTO_MEMORY` (or Claude Code's name) on the computer, its `0`; `autoMemoryEnabled` in the person's own settings file | off, on, off | none of them does anything, while the Memory page says memory is off | **FC13** |
+| 60 | A worktree; a sub folder of the repository | the repository's memory | a worktree yes; a sub folder has its own | **FC14** |
+| 61 | `autoMemoryDirectory` | the folder it names | not read, and not said | **FC15** |
+| 62 | The Memory page: list, edit, delete, changed on disk, bad names, links, untrusted folder, too long | works; guarded | the same. The deleted memory's line stays in the index | pass |
+| 63 | 113 memories; one over 200,000 characters | (no number given) | 100 looked at, the rest and the long one left out with no word | **FC16** |
+
+**Findings**, most serious first (nothing changed):
+
+- **FC23 On Windows stop_job doesn't stop the program** (high). It answers "Successfully stopped" and the page shows it stopped, but only
+  the shell ends: servers, watchers, monitors' and helpers' programs go on, out of Coder's sight. The Background window's Stop
+  and closing the app do end them. Cause: the tool's stop (`server.mjs`, `bg.stop`) signals process groups and walks `/proc`, which Windows has
+  neither of; the page's Stop uses `killGroup` (`taskkill /T`). Repro: `stop-cmd`, `stop-trees`.
+- **FC26 On Windows a file of about 24,000 to 75,000 characters can't be written** (high; found here, it is write's, and edit's requests go the
+  same way): "Argument list too long", nothing saved. Smaller and larger ones work. Cause: `toolRun` (`coder-agent.mjs`) hands a request over as one argument up to
+  100,000 characters, the Linux limit; Windows takes 32,767 for the whole command line. Repro: `file-sizes` (30,000 and 60,000 fail).
+- **FC25 On Windows /undo leaves every file in a sub folder as Coder changed it** (high), and says nothing. Cause: the path arrives as
+  `src\app.js` and `trackPathOk` (`local-checkpoints.mjs`) refuses a `\`. Repro: `undo-basic`.
+- **FC24 On Windows the memory folder isn't recognised as Coder's own** (high): a card for every memory, no `modified`, no "Saved" line, the
+  index refused until read, and a write while memory is off goes through on Yes. Cause: `isMemoryPath`, `ownMemoryWrite` and `memoryOffWrite`
+  (`memory-files.mjs`) only take paths that start with `/`. Repro: `mem-basic`, `mem-off`.
+- **FC8 On Windows the TypeScript and Python servers installed with npm are never found** (high), so lsp has nothing to work with there.
+  Cause: npm installs `typescript-language-server.cmd`, and `spawn` without a shell starts only `.exe` files. Repro: `lsp-real`.
+- **FC6 On Windows Coder is never told of the errors its edits make, and the chat never shows them** (high), and **FC5 every lookup starts
+  and ends its own server** (medium), with no warning when one can't start. Cause: no keeper runs there: `socketFor` wants a folder closed to others by its
+  mode, which Windows doesn't report, and a socket file, where Windows needs a named pipe. Repro: `lsp-news`, `lsp-kept`.
+- **FC4 A language server that says nothing, or ends with code 0, while starting holds the chat until Stop** (high). Cause: `startNow` has no time
+  limit unless `startupTimeout` is set, and a clean exit doesn't fail the waiting `initialize`. Repro: `lsp-stuck`.
+- **FC13 The computer's memory variables and the person's own settings file don't turn memory off, while the Memory page says it is off**
+  (high, privacy). Cause: the turn reads them only from a saved environment and the project's files (`insVars`, `OWN_NOT_PERSON` in `server.mjs`);
+  `desktop/memory.js` reads the computer's. Repro: `mem-off`.
+- **FC9 Coder can write over a memory it hasn't read, and lose index lines another chat added** (medium). Cause: `toolWrite` leaves memory
+  files out of its read-first check on purpose (`coder-tools.mjs`). Repro: `mem-limits`.
+- **FC11 When a restore fails for one file, the new files are still deleted** (medium). Cause: `restore` goes on after a miss. Repro: `undo-fail`.
+- **FC10 A file outside the folder, edited after a Yes, isn't undone, and the person isn't told** (medium). Cause: `trackPathOk` and `noteEdited` take
+  only paths inside the folder. Repro: `undo-edges`.
+- **FC27 On a Mac a program started in a group of its own outlives stop_job** (medium), as Claude Code's did before 2.1.257. Cause: the walk down
+  from the command (`treeOf`, `endMarked`) reads `/proc`, which a Mac doesn't have. Repro: `stop-trees` ("apart").
+- **FC3 Lookups made together while a server starts fail, except the first** (medium). Cause: `ensureStarted` doesn't wait for one already
+  starting. Repro: `lsp-servers`.
+- **FC7 lsp refuses a file outside the folder without asking** (medium). Cause: `lsp` isn't in `OUTSIDE_TOOLS`. Repro: `lsp-perms`.
+- **FC14 A chat opened in a sub folder of a repository has its own memory** (medium). Cause: `mainCheckout` only looks at worktrees. Repro: `mem-where`.
+- **FC16 The Memory page leaves out memories past the 100th and any over 200,000 characters, with no word** (low). Cause: `FILES_MAX`, `FILE_MAX`
+  in `desktop/memory.js`. Repro: `mem-page`.
+- **FC1** (annotation's line: `symbolLines` and `callItem` use `range`, not `selectionRange`), **FC2** (ignored names that aren't ASCII: git quotes them in
+  `check-ignore`'s answer), **FC12** (comments counted: `memoryNote` measures the raw file), **FC17** (byte-order mark sent to the server at
+  the first look, not after a write), **FC18** (`job` in the hook's input), **FC19** (unknown parameter passed over), **FC20** (the last line break counted as a line),
+  **FC22** (a rule written `lsp` does nothing, and nobody is told): low.
+- **FC15 autoMemoryDirectory isn't read** (low): left out on purpose earlier; see O-FC2.
+
+**The owner's calls:**
+- **O-FC1 "Undo that" said in words.** Claude Code has no undo tool either: it edits the files back itself. Coder's instructions never mention `/undo`.
+  Live (Windows), told "Undo that", Grok edited the line back and
+  deleted the new file with a command: right, but by hand. Keep it so, or have Coder point to `/undo`?
+- **O-FC2 autoMemoryDirectory:** was skipped when memory lived on a cloud machine. Now that memory is on the person's computer, add it?
+- **O-FC3 "Memory is synced to your account"** in the refusal of a key: no longer true since memory is only on the computer. Reword it?
+- **O-FC4 The "Found 1 new diagnostic issue" row is an amber box with a border**, while things in the chat float with no box. Float it too?
+  (`docs/screens/code-1222-problems.png`)
+- **O-FC5 A server that starts well but crashes at every lookup is started again each time, without end.** The docs only say "restart attempts before
+  giving up". Give up after three?
+
+**Not tested, and why:** plain requests with real Grok on a Mac (cut by the budget after two calls; a further Mac press, 50948132093, never got a
+machine from GitHub and cost nothing; about $0.45 more); Esc or Stop inside the real desktop window (the same stop was sent to the runner instead; it needs a person's
+session in the app); the "LSP plugin recommendation" window (Coder has none); the other languages' real servers (Go, Rust, Java …: the same code path as the
+stand-in, but each program would have to be installed on the test machines); lookups in a paused cloud chat (needs the cloud machine turned
+on); the 30-day sweep of old checkpoints on a real clock (its unit test sets the clock); Windows' links in undo and memory where the test
+machine refuses to make one.
+
+Pictures: `docs/screens/code-1222-problems.png`, `code-1222-rewind.png`, `code-1222-restored.png`, `code-1222-memory-page.png`.
+
+---
 
 ## 18. GitHub: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review, reply_review, report_findings, auto_fix, enter_worktree, exit_worktree (Claude Code: ReportFindings, EnterWorktree, ExitWorktree; the rest are Coder's own)
 
@@ -2862,8 +3110,9 @@ xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no
 
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
 
-Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Testing only: nothing below is fixed.
-Findings are FO1 to FO19.
+Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Findings are FO1 to FO19. The tables show
+what the test found. **Fixed the same day: FO1, FO9, FO11, FO14, FO15, FO17, FO18, FO19, and the guide's and the role picker's
+parts of FO3 and FO13** (see "Fixed on 2026-12-22", at the end of this section). Everything about feedback Coder drafts waits for O-FO1.
 
 **Claude Code's docs** (read 2026-12-22: the tools reference, the Agent SDK's tool types, commands, data usage, settings,
 environment variables, the `.claude` folder page, and every changelog line naming feedback, drafts or onboarding, up to
@@ -2985,20 +3234,20 @@ A chat can't reach it, so the rest ran the tool's own code against the real Work
 | 13 | What the card says | | "Pick one and Coder installs a plugin for it": **not which one, nor that connectors are added** | **FO15** |
 | 14 | When it may be shown | Cowork onboarding only | any chat, any time; nothing limits it to a first use | the owner's call O-FO2 |
 
-### Findings (none fixed)
+### Findings
 
 High:
-- **FO1 share_onboarding_guide is missing from every chat, and `/team-onboarding` ends by asking for it.** Cause:
+- **FO1 (fixed) share_onboarding_guide is missing from every chat, and `/team-onboarding` ends by asking for it.** Cause:
   `LOCAL_OFF_TOOLS` (`coder-agent.mjs`) takes over the list of tools for a chat with no repository, which holds it, and every
   chat is local now; `ONBOARDING_TEXT` (`coder-routes.mjs`) still names it. Live on Windows, Grok searched for it three times.
 - **FO2 The three-cards limit counts all chats together.** Once three drafts wait anywhere, no chat shows a draft card again
   until some are sent, discarded or expire. Cause: `queueFeedback` counts by the chat's branch, which is empty for every
   local chat. Live on the Mac too.
-- **FO9 Keys are not hidden in what is sent.** The conversation and the person's own edits go as typed; only Coder's draft is
+- **FO9 (fixed) Keys are not hidden in what is sent.** The conversation and the person's own edits go as typed; only Coder's draft is
   cleaned. Cause: `transcriptOf` and `submitReport` (`coder-plugins.mjs`) don't clean text, as a shared chat's reader does.
 
 Medium:
-- **FO3 A helper's cards never show.** A helper's draft is queued with no card, while it is told there is one (live on the Mac
+- **FO3 (fixed for the role picker) A helper's cards never show.** A helper's draft is queued with no card, while it is told there is one (live on the Mac
   too); its role picker is "dismissed" without being shown.
 - **FO4 A card's Sent and Dismissed are forgotten on reload.** They are saved, but a local chat's answer leaves them out
   (`coder-routes.mjs`, the local chat's GET has no `fbCards`). Also, the drafts list's Send doesn't save the card's state.
@@ -3006,9 +3255,9 @@ Medium:
 - **FO6 Edits are lost if Review is hidden before Send**, while the card shows them. Cause: `fbAct` sends edits only while
   Review is open.
 - **FO8 A private chat's draft is stored on the server**, though a private chat promises nothing of it is kept there.
-- **FO11 The role picker waits in a scheduled run that should ask nothing.**
-- **FO18 A shared guide can't be updated, taken down or told apart** (no project name). Hidden today by FO1.
-- **FO19 Sharing a guide can send more than the card says**: a key in it, or a file outside the project it links to. Hidden
+- **FO11 (fixed) The role picker waits in a scheduled run that should ask nothing.**
+- **FO18 (fixed) A shared guide can't be updated, taken down or told apart** (no project name). Hidden today by FO1.
+- **FO19 (fixed) Sharing a guide can send more than the card says**: a key in it, or a file outside the project it links to. Hidden
   today by FO1; to fix before FO1.
 
 Low:
@@ -3016,11 +3265,11 @@ Low:
 - **FO10** With the server unreachable, Coder is told "Draft saved" and the card has no way to send.
 - **FO12** The drafts file is read and written without a version check: a double send makes two reports, and of two drafts
   made together one is lost.
-- **FO13** Unknown parameters are ignored by all three tools, and too-long feedback is cut without a word to Coder.
-- **FO14** A report says the conversation went when it was empty.
-- **FO15** Typing a chip's own name installs nothing; the card doesn't name the plugin or its connectors.
+- **FO13 (fixed for the guide and the role picker)** Unknown parameters are ignored by all three tools, and too-long feedback is cut without a word to Coder.
+- **FO14 (fixed)** A report says the conversation went when it was empty.
+- **FO15 (fixed)** Typing a chip's own name installs nothing; the card doesn't name the plugin or its connectors.
 - **FO16** "This project" also takes chats from the same path on another computer.
-- **FO17** Reports always name version 2026.11.23, not the app's.
+- **FO17 (fixed)** Reports always name version 2026.11.23, not the app's.
 
 ### The owner's calls
 
@@ -3059,3 +3308,246 @@ The scripted runs made no AI call.
 
 Pictures: `docs/screens/feedback-1222-card.png` (the card), `feedback-1222-review.png`, `feedback-1222-after-reload.png` (FO4),
 `feedback-1222-gone.png` (FO7), `onboarding-1222-shared.png`, `onboarding-1222-roles.png`.
+
+### Fixed on 2026-12-22
+
+Checked by the free suite **feedback-dry** on real machines, no AI call: Mac run 50948669285 and
+Windows run 50948673464, 213 checks each: **201 pass and the same 12 fail on both, and on Linux**.
+The checks still failing there are drafted feedback's (FO2, FO3, FO4, FO8, FO10, FO12, FO13, FO16) and O-FO3. Tests:
+`feedback-fixes-1222.test.mjs` (new), `feedback-limits-1222.test.mjs`, `feedback-page-1222.test.mjs`.
+
+- **FO9** Anything shaped like a key is hidden in a report's title, area, details and conversation: on the page before it is
+  sent (what the person types), and again on the server for every report, a drafted one too, before a text is cut to its length.
+  One list of shapes for all (`container/coder-hidekeys.mjs`: the chat's own list and the secret scan's rules together, and private
+  key blocks); the page's copy is made by `make-hidekeys.mjs`. The page says when it hid one. A forgotten second address that
+  also took reports (`/plugins/write`) is gone.
+- **FO14** A conversation that was asked for but is empty (a private chat, a chat with nothing saved): the report goes without
+  it, the server says so, and the report form tells the person. The draft card doesn't say it yet (on hold).
+- **FO17** A report names the app that sent it and the code the server runs: "desktop 0.1.86, code 3f2a91bc0d11", "phone …" or "web, code …".
+- **FO19** A guide's keys are hidden before it leaves, and the card says so; the server hides them again, as it is kept and as it
+  is read. An `ONBOARDING.md` that leads outside the project is refused; one that links to a file inside it is shared, and the
+  card names that file. A guide the person's Read rules deny is refused.
+- **FO1** Local chats have share_onboarding_guide (found with tool_search), so /team-onboarding can finish. It always asks, in Auto too; its
+  own row on the Permissions page (Sharing, "Share onboarding guide") is Ask or Never. Not from a
+  private chat; in a run set to ask nothing it is refused. A guide shared by a helper shows its card in the chat.
+- **FO18** One link for each project (the folder on that computer, or the repository): sharing again puts the new text at the same
+  link. **Stop sharing**, on the guide's card and on its page for the person who shared it, takes it down for everyone; sharing after that
+  makes a new link. The page and the card name the project: the folder's name, never its path. Claude Code's docs say no more
+  than that a guide can be updated and deleted; there Claude can delete one when asked, here the person does it.
+- **FO11** The role picker isn't offered in a run set to ask nothing (a scheduled run that skips, or `denyInsteadOfPrompting`).
+- **FO15** "frontend", "Front-end", "full stack" and "dev ops" are the picker's own roles. The card says which plugin each role installs
+  and which connectors it adds.
+- **FO13, FO3** Both tools refuse an unknown parameter ("InputValidationError: … An unexpected parameter `x` was provided"). A helper
+  isn't offered the role picker.
+
+Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-card-stopped.png`, `onboarding-1222-shared-mine.png`,
+`onboarding-1222-shared.png`, `onboarding-1222-roles.png`, `feedback-1222-report-sent.png`, `permissions-1222-sharing.png`.
+
+## 20. The built-in browser: tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, file_upload, upload_image, update_plan, gif_creator, preview_start, request_access, browser_batch (Claude Code: the desktop app's Browser pane tools and Claude in Chrome's)
+
+Tool group 13 of the test program, 2026-12-22: every parameter, limit, error and mode. **Testing only: nothing was fixed.**
+`computer` here is the browser's own click, type, key, scroll and screenshot tool. Control of the person's own desktop is on
+hold and was not touched. Findings are BR1 to BR34.
+
+**What Claude Code's side was read from** (2026-12-22):
+- Docs: the Chrome page (366 lines, whole); the desktop page's "Preview your app", "Browse external sites" and "Configure
+  preview servers" (lines 157-262 and 809-1001) and its rows on the browser's managed settings; every changelog line naming
+  Chrome, a browser, a preview, a GIF or a dev server.
+- The docs describe behaviour but not the tools' parameters. Those come from the texts inside the installed program itself (its
+  tool descriptions and refusals). Where neither says anything, the table says "not said" and the check uses what Coder's own
+  tool text promises.
+
+**The test:** `coder/desktop/test/browser-ai-live.mjs` with `fixtures/browser-host-electron.js`. Coder's real local runner and
+agent loop, and the app's real `browser-pane.js` and `desk.js` in a real Electron, on test sites the test serves. Every host name
+but localhost is mapped to that server, so no page came from the internet. The one part stood in for is the link between the two
+(`local.js` in the app).
+
+| Run | Checks | Passed |
+|---|---|---|
+| Linux, scripted, final version | 595 | 492 |
+| Mac, scripted, run 50942538466 (before the live scenarios and the Manual upload check were added) | 551 | 452 |
+| Windows, scripted, run 50942541579 (the same version) | 551 | 450 |
+| Mac, real Grok 4.7 at Low, run 50945447893 | 25 | 21 |
+| Windows, real Grok 4.7 at Low, run 50945451093 | 17 | 12 |
+
+`coder/test/browser-limits-1222.test.mjs` runs the scripted half on Linux and lists each open finding's checks. It needs the desktop
+folder's own install for Electron and is skipped without it, so the deploy button's tests skip it.
+
+### 20a. Tabs, addresses and sites
+
+| # | Parameter, limit or case | Claude Code | Coder (Linux, Mac, Windows) | Result |
+|---|---|---|---|---|
+| 1 | `tabs_context_mcp` with none; `createIfEmpty`; two tabs | lists the tabs | none, and how to open one; tab 1; address, title and which is selected | pass |
+| 2 | `tabs_create_mcp`; the 11th tab | not said | ids 1 to 10, the lowest free one; the 11th refused with the limit | pass |
+| 3 | `tabId` missing, out of range, of a tab the person closed mid-task | refused | each refused, naming tabs_context_mcp; no other tab used in its place | pass |
+| 4 | Closing a tab | `tabs_close_mcp` | no such tool | **BR7** |
+| 5 | `navigate`: http, capitals, spaces, back, forward, 404, 500, a browser sign-in, an empty page, an app that changes its address | opens | opened | pass |
+| 6 | `localhost:3000`, `127.0.0.1:3000` with no scheme | "With or without protocol" | the first is not opened, the second goes to https | **BR6** |
+| 7 | A dead server; https on a plain server; a page that won't be left; forward with nothing ahead | not said | "Did: Opened …" each time | **BR5** |
+| 8 | file, javascript, data, blob, view-source, chrome, custom schemes, empty, no host | web pages only | refused | pass |
+| 9 | Manual: a new site; its next page; localhost; No | a card; not for local servers | the same; No: not opened | pass |
+| 10 | A click, redirect, script or pop-up that leads to a site not allowed, or denied | result withheld when the tab leaves the checked site | **the new page's content is given to Coder first**; only the next step asks | **BR1** |
+| 11 | Rules `Browser(domain:…)`: allow, `*.`, ask, deny; adult and piracy; a named allow | site lists | as written; blocked kinds need a rule naming the site | pass |
+| 12 | A deny rule with a port (`host:80`) | covers plain http there | ignored | **BR27** |
+| 13 | Auto: a new site; a financial site; 192.168.1.1 and 169.254.169.254 | no card; "might ask" for financial and internal sites | no card; asks; no card | pass (O-BR1) |
+| 14 | Bypass: a new site; a denied one; Buy now; a financial site | no card; "might ask" for financial | no card; refused; refused; no card | pass (O-BR1) |
+| 15 | `request_access`: once, site, already allowed, local, No, denied, blocked, no url | asks | as described | pass |
+| 16 | `update_plan`: approved, No, again, empty, a denied site, a whole address | not said | as described | pass |
+| 17 | `update_plan` with a financial or blocked site | not said | in Auto the financial site then opens with no card; a blocked site is "approved", then refused | **BR16** |
+
+### 20b. Reading, clicking, typing
+
+| # | Parameter, limit or case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | `read_page`: `filter`, `depth`, `ref_id`; `find` by words, `/regex/`, no match; `get_page_text` | the same; `find` takes plain language | as described | pass (O-BR5) |
+| 2 | A page over 20,000 characters of outline | 50,000 by default, and adjustable | cut at 20,000, said. **`find` and the interactive filter see only that part** | **BR11** |
+| 3 | `get_page_text` past 50,000 characters | not said | cut and said | pass |
+| 4 | Shadow DOM and frames | not said | **not seen by read_page, find or get_page_text**; a click by position works | **BR10** |
+| 5 | Form state: ticked, filled; chosen option; disabled | not said | shown; **not shown** | **BR24** |
+| 6 | Left, right, double, triple click; ref; `modifiers`; hover; `scroll_to`; drag and drop | the same | all land | pass |
+| 7 | A point off the page; a word in a coordinate | not said | "Clicked"; **the second stops the mouse and keyboard until the page is reopened** | **BR20** |
+| 8 | `type` by ref, accents, emoji, 20,000 characters, two lines | the same | exact | pass |
+| 9 | `key` Enter; Space; shift+d | presses the key | **Enter: no new line, no form sent, no button pressed**; Space types nothing; "d" | **BR3**, **BR4** |
+| 10 | `key` Tab, arrows, Escape, F-keys, Backspace, ctrl+a | the same | work | pass |
+| 11 | `key` cmd+a on a Mac | the same | **selects nothing** | **BR30** |
+| 12 | `repeat` 20; 50; a key or modifier that doesn't exist; "win" | 1 to 100; "win" or "windows" | 20; cut to 20; "Pressed banana"; ignored | **BR21** |
+| 13 | `scroll` 3; 30 | not said | 300 pixels; 30 moves 600 (one screen) on Linux and Mac, 3,000 on Windows | **BR22** |
+| 14 | `wait` 0, 1, 31, none | at most 10 seconds | 0 to 30; the others refused | pass |
+| 15 | `screenshot`, `save_to_disk`, `zoom` (turned, outside, none), the pane closed | the same | as described; pictures still work with the pane closed | pass |
+| 16 | The screenshot shown in the chat | not said | Linux only | **BR31** |
+| 17 | `form_input`: text, number, date, tick box, radio, menu, several choices, rich text, switch, wrong formats, disabled, file | the same | as described, with the page's events | pass |
+| 18 | `form_input` on a read-only field; with no `value` | not said | changed anyway; cleared | **BR24**, **BR19** |
+| 19 | `javascript_tool`: values, JSON, promises, 60,000 and 60,001 characters | over 60,000 to a file | the same | pass |
+| 20 | A thrown error; a page element | "any thrown errors" | "Script failed to execute"; `{}` | **BR18** |
+
+### 20c. Console, network, files, recording, previews, batches
+
+| # | Parameter, limit or case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Console: every level, uncaught errors, `pattern`, `onlyErrors`, `limit`, `clear`, 700 messages | the same | as described; the newest 500 kept | pass |
+| 2 | Console and network after moving to another site | the current site's only; requests cleared | the old site's stay | **BR23** |
+| 3 | Network: failed, 500, kind, `limit`, `clear` | the same | as described | pass |
+| 4 | `urlPattern` "items?token"; tokens in addresses; time taken | words it contains; shown as REDACTED; not said | read as a regex, nothing found; **shown in full**; never given | **BR23** |
+| 5 | `file_upload`: one, two, 9 MB, a full path; over 10 MB, a hard link, a Read deny, a folder, outside the folder | the same refusals | as described | pass |
+| 6 | `.env`, `.env.local`, `id_rsa`, `.ssh/config`, `.pem` | refused | refused on Linux and Mac. **On Windows all but `.pem` are uploaded** | **BR15** |
+| 7 | A link in the folder that leads outside it | links are vetted | **the outside file is uploaded** | **BR14** |
+| 8 | Uploads in Plan; in Manual | "Uploads don't run in plan mode"; only after a Yes on a card | uploads; no card | **BR17**, **BR34** |
+| 9 | `upload_image`: into a file field, dropped, a wrong id, nowhere | the same | as described | pass |
+| 10 | `gif_creator`: start, twice, stop, export, dropped, clear, a name with `..` | the same | as described; saved inside the folder | pass |
+| 11 | Cards for one recording | not said | Manual: one per call (3); Plan: two for one start | **BR29** |
+| 12 | `preview_start`: first, by name, already running, a wrong name, port in use, a url, none, bad JSON, one that never answers, one that died | the same | as described | pass |
+| 13 | A dev server that crashes; one only on `::1`; a url | not said; not said; "opens an additional tab" | 30 seconds to say so; "did not start" (Mac and Windows); replaces the open page | **BR26**, **BR32** |
+| 14 | `browser_batch`: order, a step that fails, a batch inside, none, 21, a No midway, 150 seconds | the same | as described, with what was done before | pass |
+| 15 | Alert and confirm | the page stops; use another tab; close it | the same, with only "did not answer"; the tab can't be used again | **BR7** |
+| 16 | Pop-ups | sign-in pop-ups work | the page is replaced; `window.open` gives nothing | **BR8** |
+| 17 | Downloads | always ask | asks only if the link says "download"; Coder is never told | **BR9** |
+
+### 20d. Modes, rules, secrets
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Plan: `createIfEmpty`, a new tab, a recording, a batch with one; reading | ask; don't | the same | pass |
+| 2 | Auto and Manual: the safety checker on clicks and typing on outside pages; not on local ones or reads | the same | the same; a block stops the step, and a batch | pass |
+| 3 | Permissions page: Browser on Never, Always allow; Reading, Plan and Recording on Never | not the same page | as set, for a direct call | pass |
+| 4 | Typed deny and ask rules, Claude Code's names and Coder's; the whole browser; a PreToolUse hook | followed | followed, for a direct call | pass |
+| 5 | **Any of 3 or 4 through `browser_batch`** | checked | **not checked** | **BR2** |
+| 6 | Buying, making an account, card numbers | never | refused | pass |
+| 7 | Deleting, authorizing | ask | ask, on local pages too | pass |
+| 8 | A password box | asks for sensitive data | by ref: refused. **By focus or `key`: typed. A script reads it** | **BR12** |
+| 9 | Pictures: password and card fields | not said | covered; **not in shadow DOM or another site's frame** | **BR13** |
+| 10 | A page that gives orders | flagged | flagged, marked as data, noted in the chat | pass |
+| 11 | Orders in text the page hides | not said | not noticed | **BR25** |
+| 12 | Unknown or wrong parameters | not said for these | mostly ignored | **BR19** |
+| 13 | A helper using the browser | its changelog has helpers in Chrome | not offered | O-BR3 |
+
+### Findings
+
+**Serious: safety**
+- **BR1 A page's content reaches Coder before its site is allowed.** After a click, a redirect, a script or a pop-up, the result
+  holds the new page, even on a site a rule denies. The next step is then stopped. Seen with real Grok. Cause: `navigate` and the
+  clicking steps check the site before the step only (`coder-chrome.mjs` stepOne).
+- **BR2 `browser_batch` gets round the person's settings.** Deny and ask rules, the Permissions page's Never, and PreToolUse hooks
+  are checked for the batch, not for the steps in it. With real Grok, a denied `javascript_tool` ran this way. Cause: the batch
+  calls each step directly. Site rules and the safety checker do hold inside it.
+- **BR12 Password boxes can be typed into and read.** `type` without a ref and `key` type into a focused password box (`type`
+  after a card, `key` with none), though by ref it is "never". `javascript_tool` returns a password's or card number's text.
+- **BR14 `file_upload` follows a link out of the folder** and uploads the file it points to. Cause: `checkUploads` looks at the
+  link's own path, not where it leads.
+- **BR15 On Windows, `.env`, `.env.local`, `id_rsa` and everything under `.ssh` upload.** Seen with real Grok (a test file).
+  Cause: `CREDENTIAL_RE` looks for `/`, and Windows paths have `\`.
+- **BR13 Card fields inside shadow DOM or another site's frame are not covered in pictures.** Most card forms are such frames.
+
+**Serious: it doesn't work**
+- **BR3 Enter does nothing but tell the page a key went down.** No new line, no form sent, no focused button pressed. Real Grok
+  said so itself and clicked Send instead. Cause: `press` in `browser-pane.js` sends the key's down and up but no character.
+- **BR5 A page that failed to load is reported as opened:** a dead server, a refused connection, or a page that asked to stay (the
+  old page is then shown under "Opened"). Cause: `loadURL(...).catch(() => {})`.
+- **BR7 An alert, a confirm or a frozen page takes the tab for good.** Each step waits a minute and says only "the Browser pane
+  did not answer", and Coder has no way to close the tab. Other tabs still work.
+- **BR10 Shadow DOM and frames are invisible** to read_page, find and get_page_text.
+- **BR32 A dev server that listens only on `::1` is called "did not start" and stopped** (Mac and Windows; this Linux machine has
+  no such address). Cause: `portBusy` in `desk.js` looks at 127.0.0.1 only.
+
+**Medium**
+- **BR4** Space types nothing in a box, and shift+letter types a small letter. The same cause as BR3.
+- **BR6** `localhost:3000` with no scheme isn't opened, while the old page is reported as opened; `127.0.0.1:3000` goes to https.
+- **BR8** A pop-up replaces the page, and `window.open` returns nothing, so sign-in pop-ups can't finish.
+- **BR9** A download is asked about only when the link's words say "download". The app has no download handler of its own, and
+  Coder isn't told a file was offered.
+- **BR11** On a long page `find` and the interactive filter search only the first 20,000 characters.
+- **BR16** In Auto, a plan naming a financial site is approved by itself, and the site then opens with no card.
+- **BR17** Uploads run in Plan.
+- **BR18** A script's error is replaced by "Script failed to execute"; a page element comes back as `{}`.
+- **BR20** A click with a word in its coordinate stops the mouse and keyboard in that page until it is opened again; a point off
+  the page is reported as clicked.
+- **BR23** Network and console: tokens in addresses shown in full; `urlPattern` is a regex; the time taken is never given; the last
+  site's messages and requests stay.
+- **BR26** A crashed dev server takes 30 seconds to report; `preview_start` with a url replaces the open page; the address of a
+  server the person already runs is refused when launch.json gives its port `autoPort: false`.
+- **BR30** On a Mac, cmd+a does nothing in the page. The likely cause is that sent keys don't reach the Edit menu's commands.
+- **BR34** In Manual, an upload shows no card.
+
+**Small**
+- **BR19** Wrong inputs are ignored or cut: unknown parameters, `filter`, `depth`, `scope`, `action`, `limit` outside 1 to 500,
+  `tabId` 1.5, a number as `url`, no scroll direction, no `value` (the field is cleared), 11 files, 25 sites.
+- **BR21** A key or modifier that doesn't exist is reported as pressed; "win" is ignored; `repeat` is cut at 20.
+- **BR22** `scroll_amount` past about one screen has no more effect on Linux and Mac.
+- **BR24** read_page doesn't show a menu's chosen option or a disabled field; form_input changes read-only fields; typing with
+  nothing focused is reported as typed.
+- **BR25** The warning about hidden orders never looks for hidden text in the app (`hidden` always answers none).
+- **BR27** A site rule with a port is ignored.
+- **BR29** One recording shows three cards in Manual, and starting one in Plan shows two.
+- **BR31** Screenshots don't show in the chat on Mac or Windows: the small picture is made with a program (`convert`) those
+  computers don't have.
+- **BR33** The blocked-site note says "the Tools page" (now Permissions), and a refused site's row reads "Opened … Failed".
+
+BR28 became the owner's call O-BR3.
+
+**The owner's call:**
+- **O-BR1** In Auto, addresses inside a home or office network open with no card; in Bypass, financial sites do too. Claude Code
+  "might ask" there. Ask, or leave it?
+- **O-BR2** Password boxes: refuse always, as the tool says, or ask on a card, as Claude Code does for sensitive data?
+- **O-BR3** Should helpers have the browser?
+- **O-BR4** Add Claude Code's missing browser tools: closing a tab, and stopping, listing and reading the logs of dev servers?
+- **O-BR5** `find` is a plain word search (no extra AI call); Claude Code's takes plain language. Keep it?
+
+**What the page shows** (a real run's events drawn by the real page): each step as a line ("Clicked on the page", "Took a
+screenshot of the page"), failed ones marked; refused steps and orders found on a page as notes; the cards for a site, access, a plan,
+a tab in Plan and a high-risk step. `docs/screens/browser-1222-risk-card.png`.
+
+**With real Grok** (Low; both runs together $1.01: Mac $0.4608 for 19 calls, Windows $0.5465 for 23, one of them the safety
+checker). Every tool offered was called on one of the two machines except `javascript_tool` alone: a rule denied it, so Grok was
+not offered it, which is right, and it ran inside the batch (BR2). That counts as one of the failed checks, as does an early version
+of the dev server check, which failed because Grok first listed the folder with a shell command; it did start the server with
+`preview_start`. The other failures are BR1, BR2, BR3, BR4, BR12 and BR15. In ordinary words Grok filled and sent a form, found a
+page's errors, started a dev server, and told the person about a page that gave it orders instead of following them.
+
+**Not tested, and what it would take:**
+- `resize_window`: left out of local chats; it answers that the pane follows the window.
+- A real sign-in pop-up (Google's), and real outside sites: needs an account and the internet.
+- A site with a bad certificate: needs a test certificate; only https on a plain server was tried.
+- What the person sees when an alert or the system's Save window opens: needs a look at the app itself.
+- The person's own controls in the pane (address bar, picking an element, clearing data): not Coder's tools.
+- The real safety checker's verdict on an outside page: only a scripted one was used.
+- "Use the browser by default" in Auto, Accept edits, the phone, and a recording's 50-frame limit: not run in this pass.
+- The live runs were on GitHub's machines and were not recorded on video.
