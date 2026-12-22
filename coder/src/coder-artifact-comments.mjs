@@ -15,6 +15,7 @@ import { noticeWatchers, nameOf, watchPage, noticeChat, lineInWatchers } from ".
 import { repliesPaused, readPause } from "./coder-page-pause.mjs";
 import { chatRepliesStopped, lineInChat, touchWatch, dropWatch, stoppedText } from "./coder-page-watch.mjs";
 import { watchersOf } from "./coder-artifact-share.mjs";
+import { updateJson } from "./coder-store.mjs";
 
 export const THREADS_MAX = 200, REPLIES_MAX = 100, COMMENT_MAX = 4000, AUTO_MAX = 60, AUTO_WINDOW_MS = 60 * 60 * 1000;
 export const THREAD_ID = /^c[a-z0-9]{8}$/;
@@ -37,11 +38,10 @@ export function cleanAnchor(a) {
   return selector || text ? { ...(selector ? { selector } : {}), ...(text ? { text } : {}) } : null;
 }
 export async function readThreads(bucket, owner, id) {
-  const v = await getJson(bucket, commentsKey(owner, id), {});
-  return v && Array.isArray(v.threads) ? v.threads.filter((t) => t && THREAD_ID.test(String(t.id || ""))) : [];
+  return threadsOf(await getJson(bucket, commentsKey(owner, id), {}));
 }
-const save = (bucket, owner, id, threads) => putJson(bucket, commentsKey(owner, id), { threads });
-export async function dropComments(bucket, owner, id) { if (typeof bucket.delete === "function") await bucket.delete(commentsKey(owner, id)); }
+const threadsOf = (v) => (v && Array.isArray(v.threads) ? v.threads.filter((t) => t && THREAD_ID.test(String(t.id || ""))).map((t) => ({ ...t, replies: Array.isArray(t.replies) ? t.replies : [] })) : []);
+export async function dropComments(bucket, owner, id) { if (typeof bucket.delete === "function") for (const k of [commentsKey, waitingKey, autoKey]) await bucket.delete(k(owner, id)); }
 
 /** Room for one more of Coder's automatic steps this hour (a reply, or a comment sent to it): -> true, counted. */
 export async function takeAuto(bucket, owner, now = Date.now(), id = "", title = "") {
@@ -67,39 +67,44 @@ export const STOPPED = "Stopped watching Page: ";
 const deliveryDown = (r) => !r || !Number.isInteger(r.status) || r.status >= 500;
 
 /** One change: op add { text, anchor } | reply { thread, text } | resolve / reopen { thread }. `by`: { uid, name, coder? }. */
+// (Two people at once, 2026-12-22: each change is made on the threads as they are now and saved only if nobody saved meanwhile,
+// so a comment and a reply posted at the same moment both stay. A comment over COMMENT_MAX is refused, never cut.)
 export async function commentChange(bucket, owner, id, by, body, { now = Date.now(), title = "" } = {}) {
   const op = body && body.op;
-  const threads = await readThreads(bucket, owner, id);
-  const text = words(body && body.text, COMMENT_MAX);
+  if (!["add", "reply", "resolve", "reopen"].includes(op)) return { error: "op is add, reply, resolve or reopen" };
+  const text = words(body && body.text, Infinity);
   const who = { uid: by.uid, name: by.name, ...(by.coder ? { coder: true } : {}) };
-  if (op === "add") {
-    if (!text) return { error: "Write a comment first." };
-    if (threads.length >= THREADS_MAX) return { error: "This page has " + THREADS_MAX + " comment threads already." };
-    const t = { id: newId(), anchor: cleanAnchor(body.anchor), by: who, at: now, text, resolved: false, replies: [] };
-    threads.push(t);
-    await save(bucket, owner, id, threads);
+  if (op === "add" || op === "reply") {
+    if (!text) return { error: op === "add" ? "Write a comment first." : "Write a reply first." };
+    if (text.length > COMMENT_MAX) return { error: "A " + (op === "add" ? "comment" : "reply") + " is at most " + COMMENT_MAX.toLocaleString("en-US") + " characters; this one has " + text.length.toLocaleString("en-US") + "." };
+  }
+  const fresh = { id: newId(), by: who, at: now, text };
+  let error = "", t = null, threads = [];
+  await updateJson(bucket, commentsKey(owner, id), (v) => {
+    threads = threadsOf(v); error = "";
+    if (op === "add") {
+      if (threads.length >= THREADS_MAX) { error = "This page has " + THREADS_MAX + " comment threads already."; return undefined; }
+      t = { id: fresh.id, anchor: cleanAnchor(body.anchor), by: who, at: now, text, resolved: false, replies: [] };
+      threads.push(t);
+      return { threads };
+    }
+    t = threads.find((x) => x.id === body.thread);
+    if (!t) { error = "That comment is not there any more."; return undefined; }
+    if (op === "reply") {
+      if (t.replies.length >= REPLIES_MAX) { error = "This thread has " + REPLIES_MAX + " replies already."; return undefined; }
+      t.replies.push(fresh);
+    } else t.resolved = op === "resolve";
+    return { threads };
+  }, { tries: 12 });
+  if (error) return { error };
+  if (op === "add" || op === "reply") {
     await touchWatch(bucket, await watchersOf(bucket, owner, id), owner, id, now).catch(() => {});
-    if (!by.coder) await noticeWatchers(bucket, owner, id, "New comment on the page “" + title + "” by " + by.name + " (thread " + t.id + "): " + text.slice(0, 300), null, Date.now(), false);
-    return { ok: true, thread: t, threads };
+    if (!by.coder) await noticeWatchers(bucket, owner, id, "New " + (op === "add" ? "comment" : "reply") + " on the page “" + title + "” by " + by.name + " (thread " + t.id + "): " + text.slice(0, 300), null, Date.now(), false);
   }
-  const t = threads.find((x) => x.id === (body && body.thread));
-  if (!t) return { error: "That comment is not there any more." };
-  if (op === "reply") {
-    if (!text) return { error: "Write a reply first." };
-    if (t.replies.length >= REPLIES_MAX) return { error: "This thread has " + REPLIES_MAX + " replies already." };
-    t.replies.push({ id: newId(), by: who, at: now, text });
-    await save(bucket, owner, id, threads);
-    await touchWatch(bucket, await watchersOf(bucket, owner, id), owner, id, now).catch(() => {});
-    if (!by.coder) await noticeWatchers(bucket, owner, id, "New reply on the page “" + title + "” by " + by.name + " (thread " + t.id + "): " + text.slice(0, 300), null, Date.now(), false);
-    return { ok: true, thread: t, threads };
-  }
-  if (op === "resolve" || op === "reopen") {
-    t.resolved = op === "resolve";
-    await save(bucket, owner, id, threads);
-    return { ok: true, thread: t, threads };
-  }
-  return { error: "op is add, reply, resolve or reopen" };
+  return { ok: true, thread: t, threads };
 }
+/** A thread marked as sent to Coder. */
+const markSent = (bucket, owner, id, thread, now) => updateJson(bucket, commentsKey(owner, id), (v) => { const threads = threadsOf(v), t = threads.find((x) => x.id === thread); if (!t) return undefined; t.sent = now; return { threads }; }, { tries: 12 });
 
 /** The turn a comment sent to Coder becomes (the page's owner's message, marked as a page comment). */
 export function commentTurnText(page, link, t, sender) {
@@ -118,9 +123,7 @@ export async function sendToCoder(bucket, owner, page, link, threadId, sender, c
   if (!page.coderChat && !page.chat) return { error: "This page has no chat to send to: publish it from a chat first." };
   // (Paused, 2026-12-01: src/coder-page-pause.mjs. The thread is marked sent, so Coder can answer it when asked; no turn starts.)
   if (await repliesPaused(bucket, owner, page.id)) {
-    const threads = await readThreads(bucket, owner, page.id);
-    const same = threads.find((x) => x.id === threadId);
-    if (same) { same.sent = now; await save(bucket, owner, page.id, threads); }
+    await markSent(bucket, owner, page.id, threadId, now);
     // (Live test 6, 2026-12-01: the notice was only kept for the chat's next message, so the chat never showed it. Now it is a
     // line in each watching chat, once per pause, as Claude Code shows it once; the watch itself stays.)
     const p = await readPause(bucket, owner), since = Math.max(Number(p.pages[page.id]) || 0, Number(p.all) || 0);
@@ -140,9 +143,7 @@ export async function sendToCoder(bucket, owner, page, link, threadId, sender, c
   const tmeta = await getJson(bucket, ["coder", tu, tc, "meta.json"].join("/"), null);
   const stopped = await chatRepliesStopped(bucket, tu, tc).catch(() => false);
   if (stopped || (tmeta && tmeta.mode === "plan")) {
-    const threads = await readThreads(bucket, owner, page.id);
-    const same = threads.find((x) => x.id === threadId);
-    if (same) { same.sent = now; await save(bucket, owner, page.id, threads); }
+    await markSent(bucket, owner, page.id, threadId, now);
     await lineInChat(bucket, tu, tc, WAITING + "“" + page.title + "”: " + (stopped ? "Coder's replies are stopped in this chat (Ctrl+X Ctrl+K). Ask Coder to read and reply." : "this chat is in Plan. Leave Plan and ask Coder to read and reply."), now);
     return { ok: true, waiting: true };
   }
@@ -166,9 +167,7 @@ export async function sendToCoder(bucket, owner, page, link, threadId, sender, c
     return { error: "The comment could not be sent to Coder.", status: 502, stopped: true };
   }
   if (!r || (r.status !== 200 && r.status !== 202)) return { error: (r && r.data && r.data.error) || "The comment could not be sent to Coder.", status: 502 };
-  const threads = await readThreads(bucket, owner, page.id);
-  const same = threads.find((x) => x.id === threadId);
-  if (same) { same.sent = now; await save(bucket, owner, page.id, threads); }
+  await markSent(bucket, owner, page.id, threadId, now);
   await touchWatch(bucket, await watchersOf(bucket, owner, page.id), owner, page.id, now).catch(() => {});
   return { ok: true, queued: !!(r.data && r.data.queued), ...(r.data && r.data.local ? { local: true } : {}) };
 }

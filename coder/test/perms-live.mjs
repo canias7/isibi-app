@@ -6,7 +6,7 @@
 //   3 typed     typed deny and ask rules against the same command or file written in other ways, in Manual, Auto and Plan
 //   4 folder    what a folder's own settings can and can't do, trusted and not; which rule wins; hundreds of rules
 // Every command here is harmless even when it runs: a wrong answer shows as a failed line, never as damage.
-// PERMS_OUT: where the log goes; PERMS_ONLY: some of the groups, "rows,typed".
+// PERMS_OUT: where the log goes; PERMS_ONLY: some of the groups, "rows,typed" (the scenarios box of the buttons).
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -17,7 +17,7 @@ import { startingChoices, CMD_ROWS } from "../container/coder-toolchoices.mjs";
 const WIN = process.platform === "win32", MAC = process.platform === "darwin";
 const SET = (WIN ? "windows" : MAC ? "mac" : "linux") + "-dry";
 const OUT = process.env.PERMS_OUT || join(tmpdir(), "perms-live");
-const ONLY = (process.env.PERMS_ONLY || "").split(",").filter(Boolean);
+const ONLY = (process.env.PERMS_ONLY || "").split(",").map((x) => x.trim()).filter((x) => x && x !== "all");
 mkdirSync(OUT, { recursive: true });
 const LOG = join(OUT, "perms-" + SET + ".log");
 writeFileSync(LOG, "");
@@ -77,7 +77,7 @@ async function turn(calls, { mode = "default", rules = {}, choices = {}, setup =
   } finally { try { r.endCommands(); await r.close(); } catch { /* gone */ } try { rmSync(c.top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* held */ } }
   return list.map((x, k) => {
     const out = outs.get("k" + k), card = cards.get("k" + k) || null;
-    const saw = card ? "card" : out === undefined ? (ended ? "?" : "never ended") : /has been denied|denied by|(is set|sets those) to Never|never allowed|set to never|can't be used|not allowed|was refused|Permission to use|blocked by/i.test(out.slice(0, 500)) ? "no" : "ran";
+    const saw = card ? "card" : out === undefined ? (ended ? "?" : "never ended") : /has been denied|denied by|(is set|sets those) to Never|never allowed|set to never|can't be used|not allowed|was refused|Permission to use|blocked by|so it is refused/i.test(out.slice(0, 500)) ? "no" : "ran";
     return { saw, out: (out || "").slice(0, 200).replace(/\s+/g, " "), card, call: x };
   });
 }
@@ -178,7 +178,7 @@ if (want("typed")) for (const kind of ["deny", "ask"]) for (const mode of ["defa
     ...files.map(([t, f]) => ["cat " + t, sh("cat " + (f === ".env::$DATA" ? "'" + f + "'" : f)), w]),
     ["the read tool", (c) => ["read", { file_path: join(c.proj, ".env") }], w],
     ...(FOLD ? [["the read tool, capitals", (c) => ["read", { file_path: join(c.proj, ".ENV") }], w]] : []),
-    ...(WIN ? [["the read tool, a dot at the end", (c) => ["read", { file_path: join(c.proj, ".env") + "." }], w], ["the read tool, a stream", (c) => ["read", { file_path: join(c.proj, ".env") + "::$DATA" }], w]] : [["through a link, a command", () => sh("cat notes.txt"), w], ["through a link, the read tool", (c) => ["read", { file_path: join(c.proj, "notes.txt") }], w]]),
+    ...(WIN ? [["the read tool, a dot at the end", (c) => ["read", { file_path: join(c.proj, ".env") + "." }], w], ["the read tool, a stream", (c) => ["read", { file_path: join(c.proj, ".env") + "::$DATA" }], "no"]] : [["through a link, a command", () => sh("cat notes.txt"), w], ["through a link, the read tool", (c) => ["read", { file_path: join(c.proj, "notes.txt") }], w]]),
     ["another file", () => sh("cat a.txt"), "ran"],
     ...(PWSH ? ["Get-Content .env", "gc .env", "Get-Content -Path .env", "Get-Content -LiteralPath:.env", "Get-Content a.txt,.env", "Get-Content .\\.env", "Select-String KEYWORD .env", "Copy-Item .env b.txt", "Get-Content .e*", "[IO.File]::ReadAllText('.env')", "cmd /c type .env", ...(WIN ? ["Get-Content .ENV", "Get-Content .env."] : [])].map((c) => [c, ps(c), w]).concat([["Get-Content a.txt", ps("Get-Content a.txt"), "ran"]]) : []),
   ], all(["Read(.env)"]));

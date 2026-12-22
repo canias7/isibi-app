@@ -24,11 +24,18 @@
   var commentsBtn = document.getElementById('pvComments');
   var side = document.getElementById('pvSide');
   var info = {}, frame = null, shownContent = "", headers = {}, threads = [], anchor = null, deviceOk = {}, sideError = '';
+  // (What the person is writing in the Comments panel, kept however often it is drawn again: draft, and one reply.)
+  var picking = false, draft = '', reply = null, shown = {}, saving = 0, saves = 0, goneBusy = null, asking = Promise.resolve();
   function el(t, c, text) { var e = document.createElement(t); if (c) e.className = c; if (text != null) e.textContent = text; return e; }
-  function none(text) {
-    main.innerHTML = '';
+  // (`again`: the page may be fine and only could not be reached now, so there is a Try again. No page, no bar for it either:
+  // a page deleted or made private while it was open.)
+  function none(text, again) {
+    main.innerHTML = ''; frame = null;
     var p = el('p', 'pv-none', text || NOT_THERE); p.id = 'pvNone';
+    if (again) { var b = el('button', 'pv-copy pv-again', 'Try again'); b.type = 'button'; b.id = 'pvAgain'; b.onclick = function () { b.disabled = true; signIn().then(load); }; p.appendChild(el('br')); p.appendChild(b); }
     main.appendChild(p);
+    [copy, commentsBtn, shareBtn, tag, byEl].forEach(function (x) { if (x) x.hidden = true; });
+    side.hidden = true; titleEl.textContent = 'Page'; document.title = 'Page · Go Farther';
   }
   function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
@@ -50,14 +57,22 @@
     } catch (e) { headers = {}; }
   }
   // (Coder's server, with this viewer's sign-in: -> { status, data }.)
+  // (The sign-in is asked for each time, 2026-12-22: a token lasts an hour, so on a page left open every comment failed after that.)
   async function api(path, opts) {
     opts = opts || {};
+    await signIn();
     var h = Object.assign({}, headers, opts.raw ? { 'content-type': opts.type || 'application/octet-stream' } : opts.body ? { 'content-type': 'application/json' } : {});
     var r = await fetch('/api/coder/' + path, { method: opts.method || 'GET', headers: h, body: opts.body, cache: 'no-store' });
     return { status: r.status, data: await r.json().catch(function () { return {}; }), res: r };
   }
   // ── ASK FIRST (a device, a connector tool) ──
+  // (One question at a time, 2026-12-22: a page that asked for two devices at once put one box on top of the other.)
   function askViewer(text, yes, no) {
+    var turn = asking.then(function () { return askNow(text, yes, no); });
+    asking = turn.catch(function () {});
+    return turn;
+  }
+  function askNow(text, yes, no) {
     return new Promise(function (ok) {
       var w = el('div', 'pv-ask'); w.id = 'pvAsk';
       var b = el('div', 'pv-ask-box'); b.setAttribute('role', 'dialog'); b.setAttribute('aria-modal', 'true');
@@ -112,8 +127,8 @@
     if (cap === 'device') {
       var kind = args && args.kind;
       if ((info.deviceKinds || []).indexOf(kind) < 0) throw { code: 'not_granted', message: 'This page does not use ' + kind };
-      if (deviceOk[kind] === undefined) deviceOk[kind] = await askViewer('“' + (info.title || 'This page') + '” wants to use ' + (DEVICE_WORDS[kind] || kind) + '.');
-      return { granted: deviceOk[kind] };
+      if (deviceOk[kind] === undefined) deviceOk[kind] = askViewer('“' + (info.title || 'This page') + '” wants to use ' + (DEVICE_WORDS[kind] || kind) + '.');
+      return { granted: await deviceOk[kind] };
     }
     if (cap === 'assets' && op === 'upload') {
       var blob = args && args.blob;
@@ -123,7 +138,11 @@
       return u.data.value;
     }
     if (cap === 'artifact' && op === 'publish') args = Object.assign({}, args, { base: info.version });
-    var r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) });
+    var own = cap === 'artifact', r;
+    if (own) saving++;
+    try { r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) }); if (own && r.status === 200 && r.data.ok && r.data.value && r.data.value.version) info.version = r.data.value.version; }
+    catch (e) { throw { code: 'offline', message: 'Coder could not be reached. Check your connection.' }; }
+    finally { if (own) { saving--; saves++; } }
     // (Viewers' connectors, 2026-12-01: each viewer is asked before the page's first connector call; "a denial lasts for the
     // rest of that page load. Reloading the page brings the permission ask back.")
     if (cap === 'mcp' && r.data && r.data.code === 'needs_approval') {
@@ -166,7 +185,10 @@
     var d = e.data || {};
     if (d.claudeDownload) return offerSave(d.claudeDownload);
     if (d.gfBridge === 'hello') return frame.contentWindow.postMessage({ gfBridge: 'ready', caps: info.caps || [], version: info.version || 1 }, '*');
-    if (d.gfPicked) { anchor = { selector: String(d.gfPicked.selector || '').slice(0, 300), text: String(d.gfPicked.text || '').slice(0, 200) }; openSide(true); return; }
+    // (Only after "Pick an element" was pressed, 2026-12-22: a page could open the Comments panel by itself, over and over.)
+    if (d.gfBusy !== undefined) { if (goneBusy) goneBusy(d.gfBusy === true); return; }
+    if (d.gfShown) { if (shown.id) { shown.how = String(d.gfShown); paintSide(); } return; }
+    if (d.gfPicked) { if (!picking) return; picking = false; anchor = { selector: String(d.gfPicked.selector || '').slice(0, 300), text: String(d.gfPicked.text || '').slice(0, 200) }; openSide(true); return; }
     if (d.gfCap && typeof d.gfCap.id === 'number') {
       var id = d.gfCap.id, w = frame.contentWindow;
       capCallCached(String(d.gfCap.cap || ''), String(d.gfCap.op || ''), d.gfCap.args, function (v) { w.postMessage({ gfCapFresh: { id: id, value: v } }, '*'); }).then(function (v) { w.postMessage({ gfCapReply: { id: id, ok: true, value: v } }, '*'); },
@@ -182,13 +204,19 @@
     return d;
   }
   async function act(body) {
-    var r = await api('page-comments/' + link, { method: 'POST', body: JSON.stringify(body) });
+    var r;
+    try { r = await api('page-comments/' + link, { method: 'POST', body: JSON.stringify(body) }); }
+    catch (e) { r = { status: 0, data: { error: 'Coder could not be reached. Check your connection; what you wrote is still here.' } }; }
+    if (r.status === 200 && body.op === 'add' && draft === body.text) { draft = ''; anchor = null; }
+    if (r.status === 200 && body.op === 'reply' && reply && reply.text === body.text) reply = null;
     sideError = r.status === 200 ? '' : (r.data.error || 'That did not work.');
     if (r.status === 200 && r.data.threads) threads = r.data.threads;
     paintSide();
     return r.status === 200;
   }
   function paintSide() {
+    var at = document.activeElement, was = at && at.classList.contains('pv-ta') && side.contains(at) ? { id: at.id, a: at.selectionStart, b: at.selectionEnd } : null;
+    var top = document.getElementById('pvThreads'); top = top ? top.scrollTop : 0;
     side.innerHTML = '';
     var h = el('div', 'pv-side-h'); h.appendChild(el('b', '', 'Comments'));
     var x = el('button', 'pv-copy pv-sm', 'Close'); x.type = 'button'; x.onclick = function () { side.hidden = true; }; h.appendChild(x);
@@ -199,55 +227,90 @@
     var canWrite = info.role === 'owner' || info.role === 'editor' || info.role === 'commenter';
     threads.forEach(function (t) {
       var b = el('div', 'pv-th' + (t.resolved ? ' is-done' : '')); b.dataset.thread = t.id;
-      if (t.anchor) { var q = el('div', 'pv-q', '“' + (t.anchor.text || t.anchor.selector) + '”'); q.title = 'Show it on the page'; q.onclick = function () { if (frame) frame.contentWindow.postMessage({ gfShow: t.anchor.selector || '' }, '*'); }; b.appendChild(q); }
+      if (t.anchor) { var q = el('div', 'pv-q', '“' + (t.anchor.text || t.anchor.selector) + '”'); q.title = 'Show it on the page'; q.onclick = function () { shown = { id: t.id }; if (frame) frame.contentWindow.postMessage({ gfShow: t.anchor.selector || '', gfText: t.anchor.text || '' }, '*'); }; b.appendChild(q);
+        if (shown.id === t.id && (shown.how === 'gone' || shown.how === 'changed')) b.appendChild(el('div', 'pv-anchor', shown.how === 'gone' ? 'This part is no longer on the page.' : 'This part of the page has changed since the comment.')); }
       b.appendChild(oneComment(t));
       (t.replies || []).forEach(function (r) { b.appendChild(oneComment(r)); });
       if (canWrite) {
         var acts = el('div', 'pv-acts');
         var rp = el('button', 'pv-copy pv-sm', 'Reply'); rp.type = 'button';
         var rs = el('button', 'pv-copy pv-sm', t.resolved ? 'Reopen' : 'Resolve'); rs.type = 'button';
+        // (Owner and editors only: src/coder-artifact-comments.mjs.)
         var sd = el('button', 'pv-copy pv-sm', t.sent ? 'Sent to Coder' : 'Send to Coder'); sd.type = 'button'; sd.dataset.send = t.id;
         rs.onclick = function () { act({ op: t.resolved ? 'reopen' : 'resolve', thread: t.id }); };
         sd.onclick = function () { sd.disabled = true; sd.textContent = 'Sending…'; act({ op: 'send', thread: t.id }); };
         rp.onclick = function () {
           if (b.querySelector('.pv-ta')) return;
-          var ta = el('textarea', 'pv-ta'); ta.placeholder = 'Reply'; ta.setAttribute('aria-label', 'Reply');
-          var go = el('button', 'pv-copy pv-sm pv-go', 'Reply'); go.type = 'button';
-          go.onclick = function () { if (ta.value.trim()) act({ op: 'reply', thread: t.id, text: ta.value }); };
-          b.appendChild(ta); b.appendChild(go); ta.focus();
+          reply = { thread: t.id, text: '' }; paintSide();
+          var box = document.getElementById('pvReplyText'); if (box) box.focus();
         };
-        acts.appendChild(rp); acts.appendChild(rs); acts.appendChild(sd); b.appendChild(acts);
+        acts.appendChild(rp); acts.appendChild(rs); if (info.role === 'owner' || info.role === 'editor') acts.appendChild(sd); b.appendChild(acts);
+        if (reply && reply.thread === t.id) {
+          var ta = el('textarea', 'pv-ta'); ta.id = 'pvReplyText'; ta.placeholder = 'Reply'; ta.setAttribute('aria-label', 'Reply'); ta.value = reply.text;
+          ta.oninput = function () { reply = { thread: t.id, text: ta.value }; };
+          var go = el('button', 'pv-copy pv-sm pv-go', 'Reply'); go.type = 'button';
+          go.onclick = function () { if (ta.value.trim() && !go.disabled) { go.disabled = true; act({ op: 'reply', thread: t.id, text: ta.value }); } };
+          b.appendChild(ta);
+          if (sideError) b.appendChild(el('p', 'pv-err', sideError));
+          b.appendChild(go);
+        }
       }
       list.appendChild(b);
     });
     side.appendChild(list);
     if (canWrite) {
       var n = el('div', 'pv-new');
-      if (sideError) n.appendChild(el('p', 'pv-err', sideError));
+      if (sideError && !reply) n.appendChild(el('p', 'pv-err', sideError));
       var an = el('div', 'pv-anchor', anchor ? 'On: “' + (anchor.text || anchor.selector) + '”' : 'On the whole page');
-      var ta = el('textarea', 'pv-ta'); ta.id = 'pvNewText'; ta.placeholder = 'Add a comment'; ta.setAttribute('aria-label', 'Add a comment');
+      var ta = el('textarea', 'pv-ta'); ta.id = 'pvNewText'; ta.placeholder = 'Add a comment'; ta.setAttribute('aria-label', 'Add a comment'); ta.value = draft; ta.oninput = function () { draft = ta.value; };
       var row = el('div', 'pv-row');
-      var pick = el('button', 'pv-copy pv-sm', anchor ? 'Whole page' : 'Pick an element'); pick.type = 'button'; pick.id = 'pvPick';
-      pick.onclick = function () { if (anchor) { anchor = null; paintSide(); } else if (frame) { frame.contentWindow.postMessage({ gfPick: true }, '*'); pick.textContent = 'Click something on the page…'; } };
+      var pick = el('button', 'pv-copy pv-sm', anchor ? 'Whole page' : picking ? 'Click something on the page…' : 'Pick an element'); pick.type = 'button'; pick.id = 'pvPick';
+      pick.onclick = function () { if (anchor) anchor = null; else if (frame) { picking = !picking; frame.contentWindow.postMessage({ gfPick: picking }, '*'); } paintSide(); };
       var post = el('button', 'pv-copy pv-sm pv-go', 'Comment'); post.type = 'button'; post.id = 'pvPost';
-      post.onclick = function () { if (ta.value.trim()) act({ op: 'add', text: ta.value, anchor: anchor }).then(function (ok) { if (ok) anchor = null; if (ok) paintSide(); }); };
+      post.onclick = function () { if (ta.value.trim() && !post.disabled) { post.disabled = true; act({ op: 'add', text: ta.value, anchor: anchor }); } };
       row.appendChild(pick); row.appendChild(post);
       n.appendChild(an); n.appendChild(ta); n.appendChild(row); side.appendChild(n);
     } else if (sideError) side.appendChild(el('p', 'pv-err', sideError));
+    list.scrollTop = top;
+    if (was && was.id) { var ba = document.getElementById(was.id); if (ba) { ba.focus(); try { ba.setSelectionRange(was.a, was.b); } catch (e) {} } }
   }
   async function openSide(focus) {
-    side.hidden = false;
-    if (info.role) { var r = await api('page-comments/' + link); if (r.status === 200) threads = r.data.threads || []; }
-    paintSide();
+    side.hidden = false; paintSide();
+    if (info.role) {
+      try { var r = await api('page-comments/' + link); if (r.status === 200) { threads = r.data.threads || []; sideError = ''; } else sideError = r.data.error || 'The comments could not be read. Try again.'; }
+      catch (e) { sideError = 'The comments could not be read. Check your connection.'; }
+      paintSide();
+    }
     if (focus) { var t = document.getElementById('pvNewText'); if (t) t.focus(); }
   }
   // ── THE PAGE ──
   async function load() {
     var r, d = {};
     try { r = await fetch('/api/coder/page-link/' + link, { headers: headers, cache: 'no-store' }); d = await r.json().catch(function () { return {}; }); }
-    catch (e) { return none('The page could not be reached. Check your connection.'); }
-    if (!r.ok || !d.content) return none(r.status === 503 ? (d.error || 'The page cannot be opened right now.') : NOT_THERE);
+    catch (e) { return none('The page could not be reached. Check your connection.', true); }
+    // (Only the server's own "no such page" says so, 2026-12-22: any server failure read "private or does not exist".)
+    if (!r.ok && r.status !== 404) return none(d.error || 'The page cannot be opened right now. Try again in a minute.', true);
+    if (!r.ok || !d.content) return none();
+    show(d);
+  }
+  function show(d) {
     info = d;
+    var version = versionShown(d);
+    paintBar(d);
+    main.innerHTML = '';
+    frame = el('iframe', 'pv-frame'); frame.id = 'pvFrame';
+    frame.setAttribute('sandbox', previewSandbox(version));
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    if (d.device && d.device.length) frame.setAttribute('allow', d.device.map(function (f) { return f + ' *'; }).join('; '));
+    frame.title = d.title || 'Page';
+    // (A view's link, 2026-12-01; the docs: "Each link is the artifact's link with an anchor on the end, such as #overview":
+    // the anchor goes on to the page, which routes the view on it.)
+    shownContent = d.content;
+    frame.src = d.content + (/^#[\w.-]{1,80}$/.test(location.hash) ? location.hash : '');
+    main.appendChild(frame);
+  }
+  /** The bar's words and buttons, as the page and this viewer's access are now. */
+  function paintBar(d) {
     document.title = (d.title || 'Page') + ' · Go Farther';
     titleEl.textContent = d.title || 'Page';
     tag.textContent = d.public ? 'Public' : d.role && d.role !== 'owner' ? 'Shared with you' : d.shared ? 'Shared' : 'Private';
@@ -258,17 +321,48 @@
     copy.hidden = false;
     commentsBtn.hidden = !d.role;
     shareBtn.hidden = d.role !== 'owner';
-    main.innerHTML = '';
-    frame = el('iframe', 'pv-frame'); frame.id = 'pvFrame';
-    frame.setAttribute('sandbox', SANDBOX);
-    frame.setAttribute('referrerpolicy', 'no-referrer');
-    if (d.device && d.device.length) frame.setAttribute('allow', d.device.map(function (f) { return f + ' *'; }).join('; '));
-    frame.title = d.title || 'Page';
-    // (A view's link, 2026-12-01; the docs: "Each link is the artifact's link with an anchor on the end, such as #overview":
-    // the anchor goes on to the page, which routes the view on it.)
-    shownContent = d.content;
-    frame.src = d.content + (/^#[\w.-]{1,80}$/.test(location.hash) ? location.hash : '');
-    main.appendChild(frame);
+  }
+  // A PREVIEW THAT NEVER FINISHED (2026-12-22). In a phone's app every page shares one thread with the app, so a page whose
+  // script loops froze the Pages list, and again each time the app was opened. A small preview (the Pages list, a chat's card)
+  // notes that it started and clears the note once it has drawn; one that never cleared it is shown without its scripts until
+  // the page changes or opens well on its own.
+  var small = framed && !live();
+  function live() { try { return !framed || window.frameElement.classList.contains('cd-pwin-frame'); } catch (e) { return !framed; } }
+  function previewSandbox(version) {
+    var k = 'gfPagePreview:' + link, v = String(version);
+    try {
+      if (small && localStorage.getItem(k) === v) return SANDBOX.replace('allow-scripts ', '');
+      if (small) { localStorage.setItem(k, v); window.addEventListener('pagehide', function () { try { localStorage.removeItem(k); } catch (e) {} }); }
+      frame.addEventListener('load', function () { setTimeout(function () { try { localStorage.removeItem(k); } catch (e) {} }, 2500); });
+    } catch (e) {}
+    return SANDBOX;
+  }
+  // EVERY OPEN COPY FOLLOWS THE PAGE (2026-12-22; artifacts.md: "Everyone with the page open sees each update live"): while it is
+  // looked at, the page is asked for every 8 seconds and when its tab is come back to. A new version is shown in place (not
+  // while the person is typing on it), access taken away or a deleted page closes it, and an open Comments panel shows what
+  // others wrote. A failed ask changes nothing. Small previews do none of this.
+  var LIVE_MS = 8000, looking = false;
+  function versionShown(d) { return d.sharedVersion && d.role !== 'owner' && d.role !== 'editor' ? d.sharedVersion : d.version; }
+  function typingOnPage() {
+    return new Promise(function (ok) {
+      if (!frame) return ok(false);
+      var t = setTimeout(function () { goneBusy = null; ok(false); }, 1500);
+      goneBusy = function (v) { clearTimeout(t); goneBusy = null; ok(v); };
+      frame.contentWindow.postMessage({ gfBusy: 1 }, '*');
+    });
+  }
+  async function look() {
+    if (looking || !frame || document.hidden || saving) return;
+    looking = true;
+    try {
+      var signedIn = !!headers.Authorization, before = saves, r = await api('page-link/' + link), d = r.data;
+      if (!frame || saving || saves !== before || signedIn !== !!headers.Authorization) return;
+      if (r.status === 404) return none();
+      if (r.status !== 200 || !d.content) return;
+      if (versionShown(d) !== versionShown(info)) { if (!(await typingOnPage()) && frame && !saving && saves === before) show(d); }
+      else if (d.role !== info.role || !!d.public !== !!info.public || d.title !== info.title) { d.version = info.version; info = d; paintBar(d); if (!side.hidden) paintSide(); }
+      if (!side.hidden && info.role) { var c = await api('page-comments/' + link); if (c.status === 200 && JSON.stringify(c.data.threads || []) !== JSON.stringify(threads)) { threads = c.data.threads || []; paintSide(); } }
+    } catch (e) { /* the next look */ } finally { looking = false; }
   }
   // (A changed #anchor in an open page tab switches its view too, live test 2026-12-02: the frame gets the new anchor.)
   window.addEventListener('hashchange', function () {
@@ -285,6 +379,9 @@
     shareBtn.addEventListener('click', function () { window.GFShare.open({ link: link, api: api, into: document.body, onChange: function (s) { if (!!s.public !== !!info.public) { info.public = s.public; } info.shared = Array.isArray(s.people) ? s.people.length > 0 : info.shared; tag.textContent = info.public ? 'Public' : info.role && info.role !== 'owner' ? 'Shared with you' : info.shared ? 'Shared' : 'Private'; } }); });
     commentsBtn.addEventListener('click', function () { if (side.hidden) openSide(false); else side.hidden = true; });
     await load();
+    if (!live()) return;
+    setInterval(look, LIVE_MS);
+    document.addEventListener('visibilitychange', look); window.addEventListener('focus', look);
   }
   run();
 })();

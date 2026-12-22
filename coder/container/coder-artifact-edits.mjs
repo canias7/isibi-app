@@ -60,9 +60,10 @@ export function cdnUrlProblem(raw) {
   if (host === "cdnjs.cloudflare.com") { if (parts[0] !== "ajax" || parts[1] !== "libs") return ""; const v = parts[3] || ""; return SEMVER.test(v) || /^\d+\.\d+(\.\d+)*$/.test(v) && v.split(".").length >= 3 ? "" : v ? "names the version \"" + v + "\", not an exact one" : "names no version"; }
   if (host === "cdn.tailwindcss.com") { const v = parts[0] || ""; return SEMVER.test(v) ? "" : v ? "names the version \"" + v + "\", not an exact one" : "names no version (write cdn.tailwindcss.com/3.4.17)"; }
   if (host === "code.jquery.com") { const f = parts[parts.length - 1] || ""; const m = /-(\d+\.\d+\.\d+)(?:\.slim)?(?:\.min)?\.js$/.exec(f) || /\/(\d+\.\d+\.\d+)\//.exec(u.pathname); return m ? "" : "names no exact version (write code.jquery.com/jquery-3.7.1.min.js)"; }
+  if (host === "cdn.plot.ly") return /^plotly-(?:[a-z0-9-]+-)?\d+\.\d+\.\d+(?:\.min)?\.js$/.test(parts[parts.length - 1] || "") ? "" : "names no exact version (write cdn.plot.ly/plotly-2.35.2.min.js)";
   return "";
 }
-const SCRIPT_HOSTS = /https:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|cdn\.tailwindcss\.com|code\.jquery\.com)(?:\/[^\s"'`<>)]*)?/g;
+const SCRIPT_HOSTS = /https:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|cdn\.tailwindcss\.com|code\.jquery\.com|cdn\.plot\.ly)(?:\/[^\s"'`<>)]*)?/g;
 /** A page's (or a script file's) scripts from the allowed CDNs, checked: → an error line, or "". */
 export function cdnVersionProblem(text, where = "the page") {
   const bad = [];
