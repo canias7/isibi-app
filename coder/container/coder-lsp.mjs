@@ -218,8 +218,9 @@ const plural = (n, w) => (n === 1 ? w : w + "s");
 export function formatUri(uri, root) {
   if (!uri) return "<unknown location>";
   let p = String(uri).startsWith("file://") ? String(uri).slice(7) : String(uri);
-  if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
+  // (Decoded first: a server on Windows may write the drive as `/d%3A/`. FC8, 2026-12-22.)
   try { p = decodeURIComponent(p); } catch { /* left as it is */ }
+  if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
   if (root) { const r = relative(root, p).replaceAll("\\", "/"); if (r.length < p.length && !r.startsWith("../../")) return r; }
   return p.replaceAll("\\", "/");
 }
@@ -343,7 +344,7 @@ export function formatResult(operation, r, root) {
 
 // ── RESULTS FROM IGNORED FILES, LEFT OUT (Claude Code 2.1.47: "Fixed LSP findReferences and other location-based operations
 // returning results from gitignored files (e.g., node_modules/, venv/)"): asked of git, 50 paths at a time, 5 seconds each.
-const uriPath = (u) => { let r = String(u).replace(/^file:\/\//, ""); if (/^\/[A-Za-z]:/.test(r)) r = r.slice(1); try { r = decodeURIComponent(r); } catch { /* as it is */ } return r; };
+const uriPath = (u) => { let r = String(u).replace(/^file:\/\//, ""); try { r = decodeURIComponent(r); } catch { /* as it is */ } return /^\/[A-Za-z]:/.test(r) ? r.slice(1) : r; };
 // (FC2, 2026-12-22: the paths go in and come back ended by a null byte, `--stdin -z`. Without it git quotes a name that isn't ASCII,
 // "skip-\303\251.fk", which matched no path, so its results stayed in.)
 function gitCheckIgnore(paths, cwd) {
