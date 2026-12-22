@@ -281,7 +281,7 @@ export function rowSize(row) {
   const tools = Object.entries(TOOL_SIZES).filter(([name]) => (row.rules || []).some((r) => name === r || name.endsWith("__" + r))).map(([name, z]) => ({ name: name.replace(/^mcp__[^_]+(?:-[^_]+)*__/, ""), instructions: z.instructions, input: z.input }));
   return tools.length ? { tools } : null;
 }
-import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, GITHUB_ROWS, CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS, withOutsideReadsPref, LISTS, cleanToolChoices, changeToolChoice, startingChoices, rowDefault, rowChoices } from "../container/coder-toolchoices.mjs";
+import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, SHOWN_GITHUB_ROWS, CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS, withOutsideReadsPref, LISTS, cleanToolChoices, changeToolChoice, startingChoices, rowDefault, rowChoices } from "../container/coder-toolchoices.mjs";
 import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
@@ -2124,7 +2124,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // permissions; the GitHub connector's rows are one value in every mode.)
     const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
     const tools = (SHOW_TOOL_SIZES ? SHOWN_TOOL_ROWS.map((r) => ({ ...r, size: rowSize(r) })) : SHOWN_TOOL_ROWS).map(forLists);
-    const out = (choices) => json({ ok: true, rows: tools, groups: SHOWN_TOOL_GROUPS, commands: CMD_ROWS.map(forLists), folders: FOLDER_ROWS.map(forLists), special: SPECIAL_ROWS.map(forLists), github: GITHUB_ROWS, lists: LISTS, choices });
+    const out = (choices) => json({ ok: true, rows: tools, groups: SHOWN_TOOL_GROUPS, commands: CMD_ROWS.map(forLists), folders: FOLDER_ROWS.map(forLists), special: SPECIAL_ROWS.map(forLists), github: SHOWN_GITHUB_ROWS, lists: LISTS, choices });
     if (request.method === "GET") return out(await toolChoicesOf(bucket, uid));
     if (request.method !== "POST") return json({ error: "Tools take GET or POST" }, 405);
     const body = await request.json().catch(() => null);
