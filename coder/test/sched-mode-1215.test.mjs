@@ -54,12 +54,12 @@ test("SM1 the card shows the mode Coder set, Manual when none; the owner's pick 
   assert.deepEqual(j.sent, []);
 });
 
-test("SM2 never Bypass: the call is refused before the desktop app and no card is shown for it as a mode", async () => {
+test("SM2 never Bypass: the call is refused before any card and before the desktop app", async () => {
   const j = await job({ ...TASK, mode: "bypassPermissions" }, { choice: "yes" });
-  assert.equal(j.card.schedMode, undefined, "no mode buttons for a mode that is not allowed");
+  assert.equal(j.card, undefined, "refused by its definition, before the card (TI1, 2026-12-22)");
   assert.deepEqual(j.sent, []);
   const res = j.events.find((e) => e.type === "result" && e.id === "c1");
-  assert.match(res.output, /mode is manual, plan or auto \(a scheduled task never runs in Bypass permissions\)/);
+  assert.match(res.output, /InputValidationError: [\s\S]*Invalid option: expected one of \\?"manual\\?"\|\\?"plan\\?"\|\\?"auto\\?"/);
   assert.equal(ST.schedTaskMode("constructor"), null); assert.equal(ST.schedTaskMode("acceptEdits"), null);
   assert.equal(ST.schedTaskMode(undefined), "default"); assert.equal(ST.schedTaskMode("MANUAL"), "default");
 });

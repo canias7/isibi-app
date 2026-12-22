@@ -382,6 +382,7 @@ const SCEN = [
       ["web_fetch", { url: U("/page.html"), prompt: "x", headers: { a: "b" } }, "an unknown field: refused", refused(/unexpected parameter|Unrecognized key|headers/i)],
       ["web_fetch", { url: U("/page.html", "c.webtest.example"), prompt: "x", html_extraction_method: "readability" }, "a stray field Claude Code ignores (2.1.292): ignored", ok],
       ["web_fetch", { url: U("/long150k"), prompt: "x", offset: "100000" }, "offset as a number in a string: taken", both(ok, () => [readerReqs.some((q) => /LONGEND-MARK/.test(q.page)), "the rest read"])],
+      ["web_fetch", { url: U("/page.html"), prompt: "x", offset: 0 }, "offset 0 (the least): from the start", ok],
       ["web_fetch", { url: U("/page.html"), prompt: "x", offset: -1 }, "offset -1: refused", refused(/InputValidationError/)],
       ["web_fetch", { url: U("/page.html"), prompt: "x", offset: 1.5 }, "offset 1.5: refused", refused(/InputValidationError/)],
     ],

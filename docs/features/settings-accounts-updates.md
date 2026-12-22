@@ -5,6 +5,8 @@ wrong on the old code. New tests: `coder/test/changes-terminal-1222.test.mjs` (C
 `coder/desktop/test/changes-limits-1222.test.mjs` (CL), `accounts-1222` (AC), `updates-1222` (UP), `terminal-1222` (TM), and the parts
 `terminal`, `changes`, `two` and `updates` of the real app's test (`coder/desktop/test/gap-app-live.mjs`, button suite `gapapp-dry`: APP).
 
+The real app's parts (APP): Windows 36 of 36 (run 51091069709); Linux the same parts, all passed; Mac 36 of 36 (run 51095433784).
+
 ## Settings
 
 | What | Expected | Result | Test |
@@ -21,6 +23,7 @@ wrong on the old code. New tests: `coder/test/changes-terminal-1222.test.mjs` (C
 | Keep chats for: a saved time this version doesn't know | Deletes nothing | Fixed. Before: counted as 30 days, on the server and in the app | SL4, AC6 |
 | Light and Dark, the languages (command center) | Kept by the app, told to Coder's page | Works | existing `look`, `voice-settings-1220` |
 | The Memory page: another folder picked before the first was read | Only the picked folder's files | Fixed. Before: the first one's files could show, and be saved, under the second | SL9 |
+| Settings opened with a typed command, then Esc | Closes | Fixed. Before: Esc went to the chat's box behind it | existing `typed-cmds-1206` TC5 |
 | Delete data on this computer | Takes everything of Coder's, the other accounts' put-aside files too | Fixed for the new folder | AC7 |
 
 ## Sign-in and accounts

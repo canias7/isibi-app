@@ -174,6 +174,9 @@ export function scenarios(H) {
       ["pull_request", { title: "T", body: "x", repo: "ana/other" }, "another repository: refused before any card", all(noCard, err(/only in its own/))],
       ["pull_request", { title: "T", body: "x", labels: ["bug"] }, "an unknown parameter (labels): refused", badInput(/labels/)],
       ["pull_request", { title: "Ready one", body: "x", draft: false }, "draft: false (not one of its parameters here): refused, or said that it stays a draft", (x) => [/InputValidationError|unknown parameter|draft/i.test(out(x)), out(x).slice(0, 200)]],
+      // (2026-12-22: the other two its cloud form has and a local chat's leaves out.)
+      ["pull_request", { title: "Draft said", body: "x", draft: true }, "draft: true (every one is a draft here): taken", (x) => [/^ok: Pull request #1 (updated|opened)/.test(out(x)), out(x).slice(0, 160)]],
+      ["pull_request", { title: "Other branch", body: "x", branch: "other" }, "branch (the chat's own is the only one): refused before any card", all(noCard, badInput(/branch/))],
     ],
     after: (w) => [["never merged, one pull request in all, main untouched", w.g.prs.size === 1 && !posted(w, /merge/).length && gitTry(w.bare, "rev-list", "--count", "main").out === "1", ""], ["the chat remembers it (Recents shows its number)", w.srv.meta().pr && w.srv.meta().pr.number === 1, JSON.stringify(w.srv.meta().pr)]] });
   add({ id: "pr-open-fail", what: "pull_request when GitHub says no: drafts not supported, no permission, a base missing, a merged one, sign-in ended, rate limited, offline, a long title and body",

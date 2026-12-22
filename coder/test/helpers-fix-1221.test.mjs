@@ -100,9 +100,9 @@ test("HL5 and HL7 a monitor's input is checked first: no description is an input
     send: async () => (n++ === 0 ? say("", [call("monitor", { command: "tail -f a.log" }, "m1"), call("monitor", { command: "tail -f a.log", description: "Log", timeout_ms: 2_400_000 }, "m2"), call("monitor", { ws: { url: "wss://example.com/x" }, timeout_ms: 1000 }, "m3")]) : say("ok")),
     exec: async (x) => { execs.push(x); return { code: 0, output: "" }; }, emit: () => {}, here: () => "/work/p", root: "/work/p",
   }, { text: "go", mode: "auto" });
-  assert.equal(told(out, "m1"), A.MONITOR_NO_DESCRIPTION);
+  assert.match(told(out, "m1"), /^error: InputValidationError: Monitor failed due to the following issue:\nThe required parameter `description` is missing/);
   assert.equal(told(out, "m2"), "timeout_ms must be \u2264 1800000");
-  assert.equal(told(out, "m3"), A.MONITOR_NO_DESCRIPTION);
+  assert.match(told(out, "m3"), /^error: InputValidationError: Monitor failed due to the following issue:\nThe required parameter `description` is missing/);
   assert.equal(execs.filter((x) => x.monitor).length, 0, "none started");
 });
 
@@ -138,7 +138,7 @@ test("HL7 an agent call with no description is refused as an input error, and no
     send: async (req) => { seen.push(req); return n++ === 0 ? say("", [call("agent", { prompt: "do it", run_in_background: false }, "a1")]) : say("ok"); },
     exec: async () => ({ code: 0, output: "" }), emit: () => {}, here: () => "/work/p", root: "/work/p",
   }, { text: "go", mode: "auto" });
-  assert.equal(told(out, "a1"), G.AGENT_NO_DESCRIPTION);
+  assert.match(told(out, "a1"), /^error: InputValidationError: Agent failed due to the following issue:\nThe required parameter `description` is missing/);
   assert.equal(seen.length, 2, "no helper's request");
 });
 
