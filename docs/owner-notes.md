@@ -39,8 +39,9 @@ What the first round had left untested, tried in the real desktop app on Linux, 
 - After a hook changes the mode, the switch shows it.
 
 **Tried with the real AI afterwards, all fine:** your own never, ask and always-allow rules for timers; a timer set for the hour that is skipped when the clocks
-go forward (it runs once, right at the change); saying Yes to a timer while planning; and plans approved by hooks. Not reached before the
-$1.50 for it ran out: four checks on pages, and one on planning (a copy of a chat trying to leave Plan). All of those pass without the real AI.
+go forward (it runs once, right at the change); saying Yes to a timer while planning; and plans approved by hooks. Then pages too: news about a watched
+page, public pages in Auto, replies to comments, and a page of every type. A copy of a chat can't leave Plan. One thing found: starting a private
+page from a type (slides, a document and so on) asks you first, where other private pages don't. Not fixed yet.
 
 The app needs its next code update, and the site a deploy, for these to reach you. Details: sections 10, 11 and 14 of `docs/tool-by-tool.md`.
 

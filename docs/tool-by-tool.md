@@ -1561,9 +1561,9 @@ offered, three were past the run's budget), 50981267360 (PM4 and PM7: every row 
 the one that failed was cut by the budget), `pm-hook-bare` and `pm-hook-empty` whole (run 50994897964; its 12 of 12 counts `pm-fork`, which the
 budget had cut and whose checks were too easy to pass: stricter since).
 
-**Still not covered:** a fork's refusal (PM6) with real Grok. In run 50995619950 (2 of 4, cut by the budget) the fork started, made two tool calls and
-showed no plan card, and the chat stayed in Plan; the run ended before the fork's report. A fork isn't offered exit_plan_mode, so one that looks
-for it is told there is none, and one that calls it anyway is refused; both pass scripted.
+**PM6 with real Grok** (Windows run 50999588310, 3 of 4, $0.190): the fork looked for exit_plan_mode with tool_search and was told there is none, no
+plan card came, and the chat stayed in Plan. The one that failed is the fork's report, cut by the budget. **Still not covered with real Grok:** the
+refusal's own words, for a fork that calls the tool without looking for it first (scripted only).
 
 **Difference, not changed:** a helper has no plan file here; its plan goes in the call, at most 32 KB.
 
@@ -2295,9 +2295,15 @@ PG7 and PG8 pass; Grok put seven deliberately wrong values right itself, and fif
 (assets: every row passes; types mostly past the budget), 50981308012 (PG9: with the deny rule the tool isn't offered, so there is no
 refusal to see), 50982116475 (inviting: every row passes), 50984699604 (a comment sent from a page, 9 of 9). In all **$3.31**.
 
-**Still not covered:** the page types past `quickstart` and the notice itself (PG12) with real Grok (the budget; both pass scripted); a deployed Worker under real load (nothing was deployed; the runtime is the same, its memory was sampled, not
-capped). PG10 and PG11 with real Grok (the budget; both pass scripted). None of the four was reached by the later paid runs of 2026-12-22 either; `watch-notice`,
-`pub-public-auto`, `comments-manual` and the new, shorter `types-short` are ready for it, about $0.50 together. There is no "connection lost" notice to test: a chat asks
+**The leftovers with real Grok** (Windows, later on 2026-12-22, $0.522 more): `watch-notice` (run 50999868148, 8 of 8): the new version and the comment
+come with the owner's next message, and Grok reads the page and answers from it (PG12). Run 51000062849, 26 of 26: `pub-public-auto` (the checker
+judges the public link and the next change, PG10), `comments-manual` (one card for a reply, on a private and on a public page, PG11) and
+`types-short` (a page from each of the nine types, a deck from its data file with a design system, the refusals).
+
+- **PG16, found by that run, not fixed yet: a new private page made from a type asks on a card in Manual and in Auto,** where a page from an HTML
+  file does not (nor in Claude Code, outside plan mode). The answer works; it is one question too many.
+
+**Still not covered:** a deployed Worker under real load (nothing was deployed; the runtime is the same, its memory was sampled, not capped). There is no "connection lost" notice to test: a chat asks
 for its notices with each message and keeps no connection open.
 
 **Findings** (PG1 to PG8, PG10 and PG11 fixed on 2026-12-21, each line below; PG9 is left to the fix of every tool's deny rules):
