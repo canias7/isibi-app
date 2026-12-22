@@ -1235,7 +1235,7 @@ those ran in a second, smaller Windows press. The scripted runs made no AI call.
 **Found by the deploy's tests, 2026-12-22 (WF4, fixed):** through Coder's network gate, web_fetch and http hooks failed at times with
 "socket hang up" on Node 22.24 (and 24.24 by its source; the desktop app's Electron has 24.22.2, without that check). Those versions end a request whose connection
 already has something to read; here it was the site's TLS answer. TLS now runs over a stream around the gate's connection (`gateStream`,
-`coder-gatestream.mjs`). Before: 5 of 20 single fetches failed; after: 660 of 660. Test: `gate-early-1222.test.mjs`.
+`coder-gatestream.mjs`). Before: 5 of 20 single fetches failed; after: Coder's web tests, which failed 4 of 4 on Node 22.24, pass 8 of 8 (four on each Node), and 50 of 50 large pages that close at once on each. Test: `gate-early-1222.test.mjs`.
 
 ## 9. Asking you: ask_user, request_secret, notify, send_user_file (Claude Code: AskUserQuestion, request_credential, PushNotification, SendUserFile)
 
@@ -3531,6 +3531,9 @@ xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no
 - **Review, 2026-12-22:** when GH28's check could not give the folder its name back, the chat was told only that it is in use; it is told where
   the folder is now (`review-1222.test.mjs` RV15). Suspected and not real: the delete window missing a worktree inside a chat's copy when Windows
   spells the path in other letters. It is found (`desktop/test/folders.test.mjs` L6, Windows run 50983985831). Runs: Windows 50984000636, Mac 50984004177, 522 of 522 each.
+  **On a Mac it was real** (GH29; desktop build run 51045753242: that test doesn't run in the github-dry suite): git there keeps the letters a folder was
+  opened with, so an inner worktree made through another spelling was not counted, and removing the copy could take its work along. **Fixed:** the folders
+  are compared, not their paths (`innerName` in `desktop/folders.js`; L6 on a Mac, L6b everywhere).
 - **Not changed:** the leftover `worktree-<name>` branch (O5, on hold).
 
 ### The gap pass, 2026-12-22

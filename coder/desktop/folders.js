@@ -198,7 +198,7 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
       // `unknown`: git could not say, so nothing is removed unasked.)
       let files = [], unpushed = 0, unknown = false;
       const inside = [];
-      try { for (const l of String(await git(["worktree", "list", "--porcelain"], p) || "").split(/\r?\n/)) if (l.startsWith("worktree ")) { const d = paths.normalize(l.slice(9)); for (const top of new Set([p, real(p)])) if (d.startsWith(top + paths.sep) && isDir(d)) { inside.push({ d, name: d.slice(top.length + 1).split(paths.sep).join("/") + "/" }); break; } } } catch { unknown = true; }
+      try { for (const l of String(await git(["worktree", "list", "--porcelain"], p) || "").split(/\r?\n/)) if (l.startsWith("worktree ")) { const d = paths.normalize(l.slice(9)); const name = isDir(d) ? innerName(d, p, paths) : ""; if (name) inside.push({ d, name: name + "/" }); } } catch { unknown = true; }
       for (const { d, name } of [{ d: p, name: "" }, ...inside]) {
         try { files.push(...String(await git(["status", "--porcelain"], d) || "").split("\n").filter(Boolean).map((l) => name + l.slice(3).trim())); } catch { unknown = true; }
         try { unpushed += Number(String(await git(["rev-list", "--count", "HEAD", "--not", "--remotes"], d) || "0").trim()) || 0; } catch { unknown = true; }
@@ -321,6 +321,18 @@ function runGit(args, cwd, extra = null, { choose = chooseGit, exec = (...a) => 
 }
 
 function real(p) { try { return fs.realpathSync.native(p); } catch { return p; } }
+// Where folder `d` is inside folder `p` ("a/b"), or "" when it isn't. By the folders themselves, not the letters of their paths:
+// a Mac's git keeps the letters a folder was opened with (.CODER for .coder), and a worktree with work in it was then missed.
+function innerName(d, p, paths = path) {
+  for (const top of new Set([p, real(p)])) if (d.startsWith(top + paths.sep)) return d.slice(top.length + 1).split(paths.sep).join("/");
+  const id = (x) => { try { const s = fs.statSync(x, { bigint: true }); return s.ino ? s.dev + ":" + s.ino : ""; } catch { return ""; } };
+  const want = id(p);
+  if (!want) return "";
+  for (const from of new Set([d, real(d)])) {
+    for (let at = from, up = paths.dirname(at); up !== at; at = up, up = paths.dirname(at)) if (id(up) === want) return paths.relative(up, from).split(paths.sep).join("/");
+  }
+  return "";
+}
 
 /** Why a Local chat can't work in `p` ("" when it can). */
 function folderProblem(p, { home = "", paths = path } = {}) {

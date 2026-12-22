@@ -9,19 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: on a Mac, a copy inside a chat's copy is seen whatever the letters of its path
+
+- A chat on a GitHub project works in its own copy, and can make another copy inside it. Before a chat's copy is deleted, Coder counts the unsaved work in both.
+- On a Mac, a folder can be opened in capital or small letters. If the inner copy was made through a path in other letters, Coder didn't see it was
+  inside, so unsaved work in it could be deleted with no warning. The Mac build's own tests caught it, before this check ever reached your app.
+- Fixed: Coder compares the folders themselves, not how their paths are written.
+
 ## 2026-12-22: reading web pages will keep working on newer versions of Node
 
 - A test stopped the release, and it was right to. On the newest Node 22 and 24 (the program Coder's tools run on), about one web page in four
   failed with "socket hang up" when Coder's network list was on. Those versions check connections more strictly, and Coder's tripped it.
 - **Today's desktop app has an older Node, so nobody met it;** a later app update would have brought it. Fixed for web pages and for hooks that call a web address.
-- Tried 660 times on both the old and the new Node with no failure; a new test forces the timing that broke it.
+- Coder's web tests failed every time on the new Node before; now they pass on the old and the new one. A new test forces the timing that broke it.
 - The other test that stopped the release only looked for its browser in the wrong place on GitHub's machines. Fixed.
 
-## 2026-12-22: released: everything from the tool tests, and desktop 0.1.88
+## 2026-12-22: released: everything from the tool tests, and desktop 0.1.89
 
-All the fixes from testing Coder's tools (the entries below) go to `main`, to gofarther.dev, and into desktop version 0.1.88 for Mac and
-Windows. The ones that matter most are the Windows safety fixes. What's new: `coder/desktop/release-notes/0.1.88.md`.
-The first try (0.1.87) didn't go out: two tests stopped the site's update, and GitHub never gave the build a Mac.
+All the fixes from testing Coder's tools (the entries below) go to `main`, to gofarther.dev, and into desktop version 0.1.89 for Mac and
+Windows. The ones that matter most are the Windows safety fixes. What's new: `coder/desktop/release-notes/0.1.89.md`.
+The first try (0.1.87) didn't go out: two tests stopped the site's update, and GitHub never gave the build a Mac. The second (0.1.88) was
+stopped by the test in the entry below.
 
 Not in it: the questions still waiting on you.
 

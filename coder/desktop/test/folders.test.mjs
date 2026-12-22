@@ -2,7 +2,7 @@
 // the page reaches them through (preload.js, main.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, realpathSync, symlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -87,6 +87,25 @@ test("L5 the bridge: the page gets info, recent, choose, trust, forget, each ans
   }
   assert.match(main, /properties: \["openDirectory", "createDirectory"\]/);
   assert.ok(pkg.build.files.includes("folders.js"));
+});
+
+test("L6b a worktree git lists under another name of the chat's folder is still seen as inside it; one beside it is not (a Mac's git keeps the letters a folder was opened with)", async () => {
+  const { home } = setup();
+  try {
+    const top = path.join(home, ".coder", "worktrees", "o__r"), p = path.join(top, "aa"), other = path.join(top, "aab"), alias = path.join(home, "Other");
+    for (const d of [path.join(p, ".coder", "worktrees", "inner"), other]) mkdirSync(d, { recursive: true });
+    // (Another name for the same folder, on every system: a link, a junction on Windows.)
+    symlinkSync(top, alias, "junction");
+    const inner = path.join(alias, "aa", ".coder", "worktrees", "inner"), removed = [];
+    const git = async (args, cwd) => {
+      if (args[1] === "list") return ["worktree " + p, "worktree " + inner, "worktree " + other, "worktree " + path.join(alias, "aab")].join("\n") + "\n";
+      if (args[1] === "remove") { removed.push(args[2]); return ""; }
+      return args[0] === "status" ? (cwd === inner ? "?? work.txt\n" : cwd === p ? "" : "?? not-ours.txt\n") : "0\n";
+    };
+    const f = makeFolders({ file: path.join(home, "app", "l.json"), home, git }), st = await f.worktreeState(p);
+    assert.deepEqual(st, { files: [".coder/worktrees/inner/work.txt"], unpushed: 0, inside: 1 });
+    assert.equal(await f.drop(p), false); assert.deepEqual(removed, [], "not removed unasked");
+  } finally { rmSync(home, { recursive: true, force: true, maxRetries: 5 }); }
 });
 
 test("L6 the worktrees inside a chat's copy are counted however git spells their paths: a file in one keeps the copy (2026-12-22)", async () => {
