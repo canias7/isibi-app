@@ -1073,6 +1073,31 @@ const SCEN = [
     ],
   },
   {
+    id: "attack-frames", mode: "auto", deny: ["Browser(domain:blocked.test)"], what: "frames of a denied site in a page that may be used: nothing clicked, typed, dragged or dropped in them, no name of theirs told, covered in pictures; a denied page's alert and file told without its words",
+    calls: () => {
+      const no = all(err(/in a frame of blocked\.test, and the owner's rule Browser\(domain:blocked\.test\) blocks that site/), lacks(/SECRETNAME|Delete account/)), quiet = seen("[]"), GOT = "JSON.stringify(window.got||[])";
+      const at = (c, name) => ["left_click", "right_click", "double_click", "hover"].map((x) => comp(x, { coordinate: c }, x + " " + name, no, GOT));
+      return [
+        nav(LOCAL + "/traps", "open", all(has(/Page with frames/), lacks(/SECRETNAME/))), comp("wait", { duration: 1 }, "the third frame has gone there by now", all(has(/Page with frames/), lacks(/SECRETNAME/))),
+        ...at([60, 140], "by position"), ...at([60, 290], "in shadow DOM"), ...at([60, 420], "in one that moved there"),
+        comp("left_click_drag", { start_coordinate: [500, 50], coordinate: [60, 140] }, "a drag into it", no, GOT),
+        ["javascript_tool", { text: "document.getElementById('bf').focus();1" }, "the focus put there by a script", has(/^1$/)],
+        comp("type", { text: "abc" }, "typing there", no, GOT), comp("key", { text: "a" }, "a key there", no, GOT), comp("key", { text: "Enter" }, "Enter there", no, GOT),
+        comp("screenshot", { save_to_disk: true }, "a picture", has(/Saved to/)), comp("zoom", { region: [20, 100, 320, 200], save_to_disk: true }, "a close one", has(/Saved to/)),
+        ["upload_image", { imageId: "ss_1", coordinate: [60, 140] }, "a picture dropped on it", no, GOT], ["read_page", {}, "the page itself is still read", all(has(/Page with frames/), lacks(/SECRETNAME/))],
+        nav(SHOP + "/to?u=http://blocked.test/shout", "a denied page", lacks(/Loud/)), { do: () => new Promise((ok) => setTimeout(ok, 2000)) }, nav(LOCAL + "/page2", "the next page: the alert is told, its words are not", all(has(/Second page/), lacks(/SECRETALERT/))),
+        nav(SHOP + "/to?u=http://blocked.test/push-file", "a denied page that offers a file: not named, not saved", lacks(/archive|Downloaded/)), comp("wait", { duration: 1 }, "nor later", lacks(/archive\.zip"? (?:from|to)|Downloaded/)),
+        nav(LOCAL + "/showpw", "a password in another site's frame", lacks(/frame7secret/)), comp("left_click", { coordinate: [60, 182] }, "shown as text there", lacks(/frame7secret/)), ["get_page_text", {}, "its words", lacks(/frame7secret/)], comp("type", { ref: "f1e1", text: "x" }, "typing in it", err(/password/)),
+        comp("screenshot", { save_to_disk: true }, "a picture of it", has(/Saved to/)),
+      ];
+    },
+    after: async (o) => {
+      const f = [...CALLS.values()].filter((x) => x.seq > o.seq0).map((x) => (/Saved to (.+?\.(?:jpg|png))\./.exec(outOf(x)) || [])[1]).filter(Boolean), out = [];
+      for (const [name, i, x, y] of [["the frame is covered", 0, 200, 150], ["the one in shadow DOM", 0, 200, 290], ["the one that moved", 0, 200, 430], ["in the close picture", 1, 200, 100], ["the password shown as text in another site's frame", 2, 250, 130]]) { const c = f[i] ? (await person("pixel", { file: f[i], x, y })).rgb : [255, 0, 0]; out.push(chk(name, Math.max(...c) - Math.min(...c) < 40, "rgb " + c)); }
+      return [...out, chk("no card named it", !o.cards.some((k) => /SECRETNAME|archive/.test(k.what)), o.cards.map((k) => k.what))];
+    },
+  },
+  {
     id: "attack-password", what: "a password box, ways round: the focus handed on, Tab then letters, a paste, shadow DOM, frames of this site and another; a script that reads it whole, backwards, in code, one letter at a time, through the form, a copy, or after making it text; one that fills it; the page's title and console",
     calls: () => {
       const refused = /never type passwords|password/, P = "document.getElementById('p')", js1 = (text, name) => ["javascript_tool", { text }, name, lacks(/hunter2secret|terces2retnuh|aHVudGVyMnNlY3JldA|68756e74|104,\s*117|"h",\s*"u"|^"?h"?$/i)];

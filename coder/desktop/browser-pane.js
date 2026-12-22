@@ -707,7 +707,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   }
   const NO_ANSWER = Symbol("no answer");
   const alive = async (t, ms) => { if (!t.wc.getURL()) return true; return (await within(run(t, "1").catch(() => 1), ms, NO_ANSWER)) !== NO_ANSWER; };
-  const note = (t, text) => { if (t.news.length < 20) t.news.push(text); };
+  // (`from`, `bare`: a page's own words, the address they came from, and what is said without them once the tab is on another site.)
+  const note = (t, text, from = "", bare = "") => { if (t.news.length < 20) t.news.push({ text, from, bare }); };
 
   // A PAGE'S ALERTS AND QUESTIONS (2026-12-22, BR7): while an alert or a confirm is up, nothing in the page answers, so the tab was
   // lost to Coder. The page's debugger tells of each (Page.javascriptDialogOpening). One that opens during Coder's own steps is
@@ -719,7 +720,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     d.on("message", (_e, method, p) => {
       if (method === "Page.javascriptDialogClosed") { t.dialog = null; return; }
       if (method !== "Page.javascriptDialogOpening" || !p || p.type === "beforeunload") return;
-      t.dialog = { type: String(p.type || "alert"), message: oneLine(p.message, 500), hand: t.hand };
+      t.dialog = { type: String(p.type || "alert"), message: oneLine(p.message, 500), hand: t.hand, from: hostOf(p.url) ? String(p.url) : t.wc.getURL() };
       if (t.busy) closeDialog(t);
     });
     d.on("detach", () => { t.watched = false; });
@@ -732,7 +733,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     if (!d) return;
     t.dialog = null;
     const ok = d.type === "alert";
-    note(t, ok ? "The page showed an alert: " + JSON.stringify(d.message) + ". It was closed." : "The page asked a question (" + d.type + "): " + JSON.stringify(d.message) + ". It was answered Cancel: Coder never says yes to a page's question. If the owner wants OK, ask them to do that step in the Browser pane.");
+    note(t, ok ? "The page showed an alert: " + JSON.stringify(d.message) + ". It was closed." : "The page asked a question (" + d.type + "): " + JSON.stringify(d.message) + ". It was answered Cancel: Coder never says yes to a page's question. If the owner wants OK, ask them to do that step in the Browser pane.", d.from, "A page on " + (hostOf(d.from) || "another site") + " showed " + (ok ? "an alert. It was closed." : "a question. It was answered Cancel.") + " Its words are not given: the tab is not on that site now.");
     cdp(t.wc, "Page.handleJavaScriptDialog", { accept: ok }).catch(() => {});
     // (Electron's own box for it, if it is already up, goes too: otherwise it stays over the app's window.)
     setTimeout(() => { try { t.wc.emit("-cancel-dialogs"); } catch { /* gone */ } }, 0);
@@ -796,6 +797,10 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   // site holds goes in with the page; what another site's frame holds is given apart, with its site, for the agent to put in or
   // leave out by the site rules (coder-chrome.mjs withFrames): an older agent only learns that the frame is there.
   const hostOf = (u) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.host.toLowerCase() : ""; } catch { return ""; } };
+  // (A blank frame is its origin's: the site that filled it, or else the page it is in.)
+  const hostOfFrame = (rec) => hostOf(rec.frame.url) || hostOf(rec.frame.origin) || rec.up;
+  /** Whether a frame is still on the site it was on when it was found: asked after it was read, as it may have moved on (BR1). */
+  const stayed = (rec) => { try { return hostOfFrame(rec) === rec.host; } catch { return false; } };
   async function framesOf(t) {
     let main = null; try { main = t.wc.mainFrame; } catch { main = null; }
     if (!main || !Array.isArray(main.frames)) return [];
@@ -807,10 +812,10 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         try {
           const id = f.frameTreeNodeId;
           if (!t.frameNos.has(id)) t.frameNos.set(id, t.frameNos.size + 1);
-          const rec = { frame: f, parent, n: t.frameNos.get(id), url: String(f.url || ""), host: hostOf(f.url) || host, no: -1 };
+          const rec = { frame: f, parent, n: t.frameNos.get(id), url: String(f.url || ""), host: "", no: -1, up: host };
           rec.no = await run(t, FRAME_NO_JS, rec).catch(() => -1);
           // (Read only after it answered: a frame that moved meanwhile is on the site it is on now.)
-          rec.url = String(f.url || ""); rec.host = hostOf(f.url) || host; rec.own = rec.host === pageHost;
+          rec.url = String(f.url || ""); rec.host = hostOfFrame(rec); rec.own = rec.host === pageHost;
           out.push(rec);
           await go(f, rec, rec.host, depth + 1);
         } catch { /* the frame went away */ }
@@ -841,19 +846,20 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     return { ...p, x: Math.round(x), y: Math.round(y) };
   }
   /** What is at a point of the page (js: atJs), or has the focus (js: focusJs), wherever it is: → { rec, value }. */
+  // (`sites`: the frames it may be in when which one can't be told, as inside shadow DOM.)
   async function reach(t, js) {
     let rec = null, recs = null, value = await run(t, js(0, 0, true));
     for (let i = 0; i < 5 && value && typeof value === "object" && Number.isInteger(value.frame); i++) {
       if (!recs) recs = await framesOf(t);
       const next = childAt(recs, rec, value.frame);
-      if (!next) return { rec, value: null, unknown: true };
+      if (!next) return { rec, value: null, unknown: true, sites: [...new Set(recs.filter((r) => r.parent === rec && r.no < 0).map((r) => r.host).filter(Boolean))] };
       rec = next;
       value = await run(t, js(value.x, value.y, false), rec).catch(() => null);
     }
     return { rec, value };
   }
 
-  async function look(v, did, { full = false, thumb = false } = {}) {
+  async function look(v, did, { full = false, thumb = false, cover = [] } = {}) {
     await settle(v.wc);
     const sites = sitesOf(v);
     if (!(await alive(v, ALIVE_MS))) throw new Error(FROZEN);
@@ -872,7 +878,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           const rec = childAt(recs, parent, Number(m[3]));
           if (!rec) { parts.push(m[1] + m[2]); continue; }
           const inner = depth < 5 ? await run(v, outlineJs({ prefix: "f" + rec.n, frames: true, max: full ? max : FRAME_OUTLINE_MAX }), rec).catch(() => "") : "";
-          const said = await fill(String(inner || "(the frame did not answer)"), rec, depth + 1);
+          const said = await fill(stayed(rec) ? String(inner || "(the frame did not answer)") : "(this frame went to another page while it was read: read the page again)", rec, depth + 1);
           if (rec.own) { parts.push(m[1] + m[2] + ":", ...said.split("\n").map((l) => m[1] + "  " + l)); continue; }
           parts.push(m[1] + m[2] + " [frame f" + rec.n + " of " + (rec.host || "another site") + "]");
           frames.push({ id: "f" + rec.n, host: rec.host, url: rec.url, text: redactCardText(said) });
@@ -882,18 +888,20 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
       outline = await fill(outline, null, 0);
     }
     outline = redactCardText(outline);
-    let shot = "", small = "";
+    let shot = "", small = "", pics = [];
     // (Password and card fields covered with grey boxes: a picture that can't be covered is not sent.)
-    if (!full) try { const c = await secretCapture(v); const img = masked(cssPicture(v, c.img), c); const got = img && !(typeof img.isEmpty === "function" && img.isEmpty()); shot = got ? img.toJPEG(70).toString("base64") : ""; if (got && thumb) small = thumbOf(img); } catch { shot = ""; }
+    if (!full) try { const c = await secretCapture(v, undefined, cover); pics = c.pics; const img = masked(cssPicture(v, c.img), c); const got = img && !(typeof img.isEmpty === "function" && img.isEmpty()); shot = got ? img.toJPEG(70).toString("base64") : ""; if (got && thumb) small = thumbOf(img); } catch { shot = ""; }
     // (No picture, said plainly, never a blank one: for example while the app's window is minimized. The outline still holds the page.)
     const none = shot || full ? "" : "\n\n(No screenshot this time: the Browser pane could not take a picture of the page, for example while the app's window is minimized. The outline above is current.)";
-    const x = extras(v);
-    return { text: "Did: " + did + "\nPage: " + (v.wc.getTitle() || "(no title)") + "\nAddress: " + v.wc.getURL() + (x.news ? "\n" + x.news.join("\n") : "") + "\n\n" + outline + none, shot, ...(small ? { thumb: small } : {}), ...(frames.length ? { frames } : {}), ...x, urls: sites() };
+    const x = extras(v, sites());
+    return { text: "Did: " + did + "\nPage: " + (v.wc.getTitle() || "(no title)") + "\nAddress: " + v.wc.getURL() + (x.news ? "\n" + x.news.join("\n") : "") + "\n\n" + outline + none, shot, ...(small ? { thumb: small } : {}), ...(frames.length ? { frames } : {}), ...(pics.length ? { pics } : {}), ...x, urls: sites() };
   }
   /** What else came of Coder's steps in a tab, told once: { news: [words], opened: [tab ids], downloads: [{ id, file, url, size }] }. */
-  function extras(t) {
+  // (`urls`: the pages this answer is of. An alert of a page before them is told without its words: the site rules never saw it. BR1.)
+  function extras(t, urls = t.step ? t.step() : [t.wc.getURL()]) {
+    const on = new Set(urls.map(hostOf));
     if (t.failed) { note(t, "The page it led to did not load: " + loadWords(t.failed.code) + "."); t.failed = null; }
-    const opened = t.opened.splice(0).filter((id) => t.set.tabs.has(id)), news = t.news.splice(0);
+    const opened = t.opened.splice(0).filter((id) => t.set.tabs.has(id)), news = t.news.splice(0).map((n) => (n.bare && !on.has(hostOf(n.from)) ? n.bare : n.text));
     const downloads = t.held.filter((h) => !h.told).map((h) => { h.told = true; return { id: h.id, file: h.file, url: h.url, size: h.size }; });
     return { ...(news.length ? { news } : {}), ...(opened.length ? { opened } : {}), ...(downloads.length ? { downloads } : {}) };
   }
@@ -986,22 +994,26 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   // where they are is asked just before the capture and again just after (a page that scrolls in between is covered at
   // both places), then grey boxes are painted on the captured pixels. The person's own view of the pane never changes.
   // (Frames of another site are asked themselves, each within 1.5 seconds; and what only the app knows: a password shown as text.)
-  async function secretBoxes(v) {
+  // (`cover`: frames of sites a rule blocks, by their sites (frameSites): covered whole, as a frame that doesn't answer is. BR1.)
+  const siteOfFrame = (f) => { for (let x = f; x; x = x.parent) { for (const u of [x.url, x.origin]) if (hostOf(u)) return new URL(String(u)).origin + "/"; } return ""; };
+  const frameSites = (v) => { try { return [...new Set(SEC.farFrames(v.wc).map(siteOfFrame).filter(Boolean))]; } catch { return []; } };
+  async function secretBoxes(v, cover = []) {
     const wc = v.wc;
     let r = null;
     // (Not told where they are: no picture at all, rather than one with a password on it.)
     try { r = await within(run(v, MASK_JS), 5000, new Error("no answer")); } catch { throw new Error("the Browser pane could not look for the page's password and card fields, so no picture was taken"); }
     if (!(r && typeof r === "object" && Array.isArray(r.boxes) && r.w > 0 && r.h > 0)) return null;
-    const inFar = Array.isArray(r.far) && r.far.length ? farBoxes(r.far, await Promise.all(SEC.farFrames(wc).map((f) => SEC.soon(f.executeJavaScript(FRAME_MASK_JS), 1500)))) : [];
+    const inFar = Array.isArray(r.far) && r.far.length ? farBoxes(r.far, await Promise.all(SEC.farFrames(wc).map((f) => (cover.includes(siteOfFrame(f)) ? null : SEC.soon(SEC.farMask(f, FRAME_MASK_JS), 1500))))) : [];
     return { ...r, boxes: [...r.boxes, ...inFar, ...(v.secrets && v.secrets.size ? await SEC.extraBoxes(v) : [])] };
   }
-  async function secretCapture(v, region) {
-    const before = await secretBoxes(v);
+  // (`pics`: the sites of the frames in the picture that are not covered.)
+  async function secretCapture(v, region, cover = []) {
+    const cov = Array.isArray(cover) ? cover.map(String) : [], shown = frameSites(v), before = await secretBoxes(v, cov);
     const img = region ? await v.wc.capturePage(region) : await v.wc.capturePage();
-    const after = await secretBoxes(v);
+    const after = await secretBoxes(v, cov);
     const at = after || before;
     const boxes = [...(before ? before.boxes : []), ...(after ? after.boxes : [])];
-    return { img, boxes, frame: region ? { x: region.x, y: region.y, w: region.width, h: region.height } : at ? { x: 0, y: 0, w: at.w, h: at.h } : null };
+    return { img, boxes, pics: [...new Set([...shown, ...frameSites(v)])].filter((x) => !cov.includes(x)), frame: region ? { x: region.x, y: region.y, w: region.width, h: region.height } : at ? { x: 0, y: 0, w: at.w, h: at.h } : null };
   }
   const masked = (img, c) => (img && c.boxes.length && !(typeof img.isEmpty === "function" && img.isEmpty()) ? maskPicture(img, c.boxes, c.frame, nativeImg()) : img);
   // A picture's pixels as a plain picture of the same pixel size (one representation, scale 1).
@@ -1232,7 +1244,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         return look(v, did);
       }
       if (kind === "back") return goHistory(v, "back");
-      if (kind === "screenshot") return look(v, "Took a screenshot", { thumb: true });
+      if (kind === "screenshot") return look(v, "Took a screenshot", { thumb: true, cover: a.cover });
       const ref = String(a.ref || "");
       if (kind === "click") { const p = await point(v, ref); spot(v, [p.x, p.y]); await mouse(wc, p.x, p.y); return look(v, "Clicked " + ref); }
       if (kind === "hover") { const p = await point(v, ref); await moveTo(wc, p.x, p.y); return look(v, "Hovered over " + ref); }
@@ -1263,10 +1275,11 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     };
     // (What an element is, for the high-risk check: by its ref, at a point, or what has the focus; in a frame too, `site` its site.)
     const elInfo = async (v, a) => {
-      if (a.ref) { const r = await inRef(v, a.ref, INFO_JS); return r && !r.missing ? clean(r) : null; }
+      if (a.ref) { const rec = await frameOfRef(v, a.ref), r = await run(v, elJs(a.ref, INFO_JS), rec); return r && !r.missing ? { ...clean(r), ...(rec ? { site: rec.host } : {}) } : null; }
       const c = Array.isArray(a.coordinate) ? spot(v, a.coordinate) : null;
       const r = await reach(v, (x, y, first) => (c ? atJs(first ? c.x : x, first ? c.y : y, INFO_JS) : focusJs(INFO_JS)));
-      return r.value ? { ...clean(r.value), ...(r.rec ? { site: r.rec.host } : {}) } : null;
+      if (!r.value && !r.rec && !r.unknown) return null;
+      return { ...(r.value ? clean(r.value) : { tag: "", type: "", role: "", name: "", href: "", form: "" }), ...(r.rec ? { site: r.rec.host } : {}), ...(r.unknown ? { sites: r.sites } : {}) };
     };
     const cc = async (v, op, a) => {
       const wc = v.wc;
@@ -1282,6 +1295,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
               const rec = childAt(recs, parent, no);
               if (!rec) continue;
               const x = await run(v, TEXT_JS, rec).catch(() => null);
+              if (!stayed(rec)) continue;
               const t = String((x && x.text) || "").trim();
               if (t && rec.own) text += "\n\n" + t;
               else if (t) frames.push({ id: "f" + rec.n, host: rec.host, url: rec.url, text: redactCardText(t) });
@@ -1295,7 +1309,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
       if (op === "forward") return goHistory(v, "forward");
       if (op === "hidden") {
         const own = await run(v, HIDDEN_JS).catch(() => []), out = Array.isArray(own) ? own.map(String) : [];
-        for (const rec of await framesOf(v).catch(() => [])) if (rec.own) { const h = await run(v, HIDDEN_JS, rec).catch(() => []); if (Array.isArray(h)) out.push(...h.map(String)); }
+        for (const rec of await framesOf(v).catch(() => [])) if (rec.own) { const h = await run(v, HIDDEN_JS, rec).catch(() => []); if (Array.isArray(h) && stayed(rec)) out.push(...h.map(String)); }
         return { hidden: out.map(redactCardText) };
       }
       if (op === "elInfo") return elInfo(v, a);
@@ -1346,7 +1360,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         const cx = Math.max(0, Math.min(x0, x1)), cy = Math.max(0, Math.min(y0, y1)), cw = Math.min(W, Math.max(x0, x1)) - cx, ch = Math.min(H, Math.max(y0, y1)) - cy;
         if (cw < 1 || ch < 1) throw new Error("that region is empty or outside the page");
         await settle(wc);
-        const cap = await secretCapture(v, { x: cx, y: cy, width: cw, height: ch });
+        const cap = await secretCapture(v, { x: cx, y: cy, width: cw, height: ch }, a.cover);
         let img = cap.img;
         if (!img || (typeof img.isEmpty === "function" && img.isEmpty())) throw new Error("the Browser pane could not take a picture of the page (for example while the app's window is minimized)");
         const k = Math.max(1, Math.min(ZOOM_MAX, W / cw, H / ch)), z = img.getSize();
@@ -1354,12 +1368,13 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         if (z.width < tw) { try { const big = plainPicture(img).resize({ width: tw, height: th, quality: "best" }); if (big && !big.isEmpty()) img = big; } catch { /* the region at its own size */ } }
         try { img = masked(img, cap); } catch { throw new Error("the Browser pane could not cover the page's password and card fields in that picture, so it was not taken"); }
         const small = thumbOf(img);
-        return { picture: { type: "png", data: img.toPNG().toString("base64") }, region: [cx, cy, cx + cw, cy + ch], ...(small ? { thumb: small } : {}) };
+        return { picture: { type: "png", data: img.toPNG().toString("base64") }, region: [cx, cy, cx + cw, cy + ch], pics: cap.pics, ...(small ? { thumb: small } : {}) };
       }
       if (op === "upload") return upload(v, String(a.ref || ""), Array.isArray(a.stagedAll) && a.stagedAll.length ? a.stagedAll.map(String) : [String(a.staged || "")], String(a.at || ""));
       if (op === "drop") return dropFile(v, a);
       // GIF RECORDING (the recording is kept by the agent: coder-local.mjs makePaneHub): a frame, and a click's point.
-      if (op === "gifShot") { const c = await secretCapture(v).catch(() => null); let img = null; if (!c) return { png: "" }; try { img = masked(cssPicture(v, c.img), c); } catch { img = null; } return { png: img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toPNG().toString("base64") : "" }; }
+      if (op === "gifShot") { const c = await secretCapture(v, undefined, a.cover).catch(() => null); let img = null; if (!c) return { png: "" }; try { img = masked(cssPicture(v, c.img), c); } catch { img = null; } return { png: img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toPNG().toString("base64") : "", pics: c.pics }; }
+      if (op === "frameSites") return { sites: frameSites(v) };
       if (op === "gifPoint") { const p = await point(v, String(a.ref || "")).catch(() => null); return p ? clean(p) : {}; }
       throw new Error(NOT_HERE);
     };
@@ -1420,6 +1435,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           }, { leaving: true });
         }
         // (The looks that go with another step are not steps of their own: a page that is stuck is told by the step.)
+        if (op === "frameSites") return { sites: frameSites(v) };
         if (op === "hidden" || op === "elInfo" || op === "gifShot" || op === "gifPoint") return v.dialog ? (op === "hidden" ? { hidden: [] } : op === "elInfo" ? null : {}) : within(cc(v, op, a), ALIVE_MS, new Error(FROZEN));
         return drive(v, () => cc(v, op, a), { leaving: op === "forward" });
       },
@@ -1439,6 +1455,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const h = hub(folder, chat), s = setOf(chat, folder);
     const tab = () => { const id = (Number(lane) || 0) + 1; return s.tabs.get(id) || (id === 1 ? selTab(s) : null); };
     const t0 = tab(), sites = t0 ? sitesOf(t0) : null;
+    if (t0) t0.step = sites;
     if (t0 && op !== "stage" && op !== "tabs" && op !== "newTab" && op !== "running") await SEC.learn(t0);
     const value = await stepOf(h, op, args, lane);
     if (!value || typeof value !== "object") return value;

@@ -424,7 +424,7 @@ export async function chromeTool(name, ctx) {
   if (deps && deps.chromeReady && typeof deps.chromeReady.then === "function") await deps.chromeReady;
   const st = chromeState(hub);
   // (A recording takes no frame of a page this chat may not use, between Coder's steps too: coder-local.mjs makePaneHub.)
-  if (typeof hub.holdFrames === "function") hub.holdFrames((urls, lane) => (Array.isArray(urls) ? urls : []).some((u) => !siteState(u, { st, ctx, lane, onPage: true }).ok));
+  if (typeof hub.holdFrames === "function") hub.holdFrames((urls, lane) => (Array.isArray(urls) ? urls : []).some((u) => !siteState(u, { st, ctx, lane, onPage: true }).ok), (sites) => blockedOf(sites, { st, ctx }));
   try {
     st.thumbs = null;
     const out = await step(name, args, { hub, st, ctx, planned });
@@ -562,13 +562,15 @@ export function uploadsFile(name, args) {
  * lets this tool run, or when a rule has just asked about this very call. → the site the page is on: the app puts the files there only
  * if the page is still on it (`at`), as a card can wait for minutes.
  */
-async function uploadGate(name, files, lane, { hub, ctx }) {
+async function uploadGate(name, files, lane, { hub, ctx, el = null }) {
   let host = "";
   try { const d = typeof hub.describe === "function" ? await hub.describe("", lane) : null; host = siteOfUrl(d && d.url); } catch { host = ""; }
-  if (isLocalHost(host) || ctx.auto || ctx.asked || (typeof ctx.uploadFree === "function" && ctx.uploadFree(name))) return host;
+  // (In a frame of another site, the files go to that one: it is the one named, and asked about.)
+  const to = siteOfUrl(el && el.site ? "http://" + el.site + "/" : "") || host;
+  if (isLocalHost(to) || ctx.auto || ctx.asked || (typeof ctx.uploadFree === "function" && ctx.uploadFree(name))) return host;
   const names = files.map((f) => f.name + (f.size ? " (" + sizeWords(f.size) + ")" : ""));
-  const what = "Upload " + names.join(", ").slice(0, 400) + (host ? " to " + host : "");
-  await askSite(ctx, { tool: "browser_risk", hookTool: name, id: ctx.id, risk: "upload", site: host, files: names.slice(0, 10), what, why: "Coder wants to put " + (files.length === 1 ? "a file" : files.length + " files") + " from this chat on the page.", told: "Permission for the upload was not given: nothing was uploaded." });
+  const what = "Upload " + names.join(", ").slice(0, 400) + (to ? " to " + to : "");
+  await askSite(ctx, { tool: "browser_risk", hookTool: name, id: ctx.id, risk: "upload", site: to, files: names.slice(0, 10), what, why: "Coder wants to put " + (files.length === 1 ? "a file" : files.length + " files") + " from this chat on the page.", told: "Permission for the upload was not given: nothing was uploaded." });
   return host;
 }
 const sizeWords = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + (n === 1 ? " byte" : " bytes"));
@@ -603,15 +605,17 @@ export function siteOpen(url, { st, ctx, lane = 0 }) {
  * Else the high-risk step's card, in every mode ("Downloading a file" always asks), unless this step's own card was for that download
  * (`asked`); after Yes the pane saves it. → what Coder is told, after the page.
  */
-async function takeDownloads(r, lane, { hub, st, ctx, asked = false }) {
+async function takeDownloads(r, lane, { hub, st, ctx, asked = false, held = false }) {
   const list = Array.isArray(r && r.downloads) ? r.downloads : [];
   let out = "";
   const drop = (d) => hub.cc("downloadNo", { id: d.id }, lane).catch(() => {});
+  // (Offered by a page this chat may not use: neither saved nor named, as its name is the page's words. BR1.)
+  if (held) { for (const d of list) await drop(d); return list.length ? "\n\nThat page also offered " + (list.length === 1 ? "a file. It was" : list.length + " files. They were") + " not downloaded." : ""; }
   for (const [i, d] of list.entries()) {
     const file = JSON.stringify(String(d.file || "a file").slice(0, 150)), host = siteOfUrl(d.url), from = host ? " from " + host : "", size = Number(d.size) > 0 ? " (" + (d.size >= 1048576 ? (d.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.size / 1024)) + " KB") + ")" : "";
     const rule = host && typeof ctx.siteRule === "function" ? ctx.siteRule(hostPort(d.url)) || {} : {}, cat = host ? siteCategory(host) : "";
     const blocked = rule.verdict === "deny" ? "the owner's rule " + rule.rule + " blocks " + host : (cat === "adult" || cat === "piracy") && !(rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || ""))) ? host + " is " + CATEGORY_WORDS[cat] + ", which is blocked" : "";
-    if (blocked) { await drop(d); out += "\n\nThe page offered a file, " + file + ". It was not downloaded: " + blocked + "."; continue; }
+    if (blocked) { await drop(d); out += "\n\nThe page offered a file. It was not downloaded: " + blocked + "."; continue; }
     if (!(asked && i === 0)) {
       try { await askSite(ctx, { tool: "browser_risk", id: ctx.id, risk: "download", what: "Download " + file + from + size, why: "A high-risk step: Coder's browser asks before it, even on an allowed site. The file goes to your Downloads folder.", told: "The step was done and the page offered a file, " + file + ", but permission to download it was not given, so it was dropped." }); }
       catch (e) { for (const x of list.slice(i)) await drop(x); if (e && (e.ownerStop || e.ownerNo)) throw e; out += "\n\nThe page offered a file, " + file + ". It was not downloaded: " + String((e && e.message) || e); break; }
@@ -636,7 +640,7 @@ async function openedTabs(r, { hub, st, ctx }) {
     const site = siteOfUrl(url), o = !url || /^about:blank$/i.test(url) ? { ok: true } : siteOpen(url, { st, ctx, lane });
     // (And each site it was on while it was read: a pop-up may still be moving on. BR1.)
     if (o.ok) { const held = await landed(seen, lane, { hub, st, ctx }); if (held) { o.ok = false; o.why = held.replace(/^Did: [^\n]*\n/, "").replace(/\.$/, ""); } }
-    out += "\n\nThe page opened a new tab, tab " + id + (site ? " (" + site + ")" : "") + ". Give tabId to say which tab you mean: the new one may be the selected one now." + (o.ok ? "\n" + await guardPage(String(seen.text || ""), { hub, lane, ctx, st }) : " What it shows is not given: " + o.why + ".") + await takeDownloads(seen, lane, { hub, st, ctx });
+    out += "\n\nThe page opened a new tab, tab " + id + (site ? " (" + site + ")" : "") + ". Give tabId to say which tab you mean: the new one may be the selected one now." + (o.ok ? "\n" + await guardPage(String(seen.text || ""), { hub, lane, ctx, st }) : " What it shows is not given: " + o.why + ".") + await takeDownloads(seen, lane, { hub, st, ctx, held: !o.ok });
   }
   return out;
 }
@@ -717,6 +721,28 @@ async function elOf(hub, lane, { ref = "", coordinate = null } = {}) {
   if (typeof hub.cc !== "function") return null;
   try { return await hub.cc("elInfo", ref ? { ref } : Array.isArray(coordinate) ? { coordinate } : {}, lane); } catch { return null; }
 }
+
+/**
+ * The same, and refused when it is in a frame of a site this chat may not use (2026-12-22, BR1): nothing is clicked, typed or put
+ * there, and no word of that frame, such as a button's name, is in the refusal. A frame that can't be told apart from others
+ * (`sites`) counts as each of them.
+ */
+async function elAt(at, lane, { hub, st, ctx }) {
+  const el = await elOf(hub, lane, at);
+  for (const h of el ? [el.site, ...(Array.isArray(el.sites) ? el.sites : [])].filter(Boolean) : []) {
+    const o = siteOpen("http://" + h + "/", { st, ctx, lane });
+    if (!o.ok) throw new Error("that is in a frame of " + String(h).replace(/:\d+$/, "") + ", and " + o.why + ". Nothing was done.");
+  }
+  return el;
+}
+/** The frames in the page of a site a rule or its kind blocks: covered in every picture (the app's frameSites; an older app has none). */
+const blockedOf = (sites, { st, ctx }) => (Array.isArray(sites) ? sites : []).filter((u) => { const s = siteState(u, { st, ctx }); return !!(s.deny || s.blocked); });
+async function coverFor(lane, { hub, st, ctx }) {
+  if (typeof hub.cc !== "function") return {};
+  try { const c = blockedOf((await hub.cc("frameSites", {}, lane) || {}).sites, { st, ctx }); return c.length ? { cover: c } : {}; } catch { return {}; }
+}
+/** (One that came in while the picture was taken: no picture.) */
+function picOk(r, env) { if (blockedOf(r && r.pics, env).length) throw new Error("a frame of a blocked site came into the page while the picture was taken, so it is not given to you. Take it again."); }
 
 /** A screenshot's or zoom's picture as the chat step's image (every one shows inline): a small JPEG of it. */
 export const SHOT_THUMB_MAX = 60_000;
@@ -824,7 +850,7 @@ async function gifStep(args, { hub, st, ctx }, lane) {
   }
   if (coord) {
     await pageGate(lane, { hub, st, ctx });
-    const at = await uploadGate("gif_creator", [{ name: fname, size: Number(r.bytes) || 0 }], lane, { hub, ctx });
+    const at = await uploadGate("gif_creator", [{ name: fname, size: Number(r.bytes) || 0 }], lane, { hub, ctx, el: await elAt({ coordinate: coord }, lane, { hub, st, ctx }) });
     const s = await hub.stage({ name: fname, data });
     const d = await cc("drop", { coordinate: coord, staged: s.staged, ...(at ? { at } : {}) });
     return "Dropped the GIF (" + fname + ", " + facts + ") on the page at [" + coord.join(", ") + "]. " + GIF_REVIEW_NOTE + "\n\n" + (await landed(d, lane, { hub, st, ctx }) || await guardPage(String(d.text || ""), { hub, lane, ctx, st }));
@@ -869,11 +895,12 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
   };
   let mayDownload = false;
   /** What else a step brought, after its page: files offered (takeDownloads) and tabs opened (openedTabs). */
-  const after = async (r, said) => said + await takeDownloads(r, lane, { hub, st, ctx, asked: mayDownload }) + await openedTabs(r, { hub, st, ctx });
+  const after = async (r, said, held = false) => said + await takeDownloads(r, lane, { hub, st, ctx, asked: mayDownload, held }) + await openedTabs(r, { hub, st, ctx });
   // (What a step gives of a page goes out only when the tab's site may be used: landed. `then`: the words made of it.)
   const heldOf = (r) => landed(r, lane, { hub, st, ctx });
-  const page = async (r, then = null) => after(r, (await heldOf(r)) || await guard(then ? then() : framed(r)));
+  const page = async (r, then = null) => { const held = await heldOf(r); return after(r, held || await guard(then ? then() : framed(r)), !!held); };
   const cc = (op, a = {}) => { if (typeof hub.cc !== "function") throw new Error("that is not available in this browser"); return hub.cc(op, a, lane); };
+  const seen = (at = {}) => elAt(at, lane, { hub, st, ctx });
   if (ON_PAGE_TOOLS.includes(name)) await pageGate(lane, { hub, st, ctx });
   if (typeof ctx.review === "function" && reviewedStep(name, args)) await reviewGate(name, args, lane, { hub, st, ctx });
   if (name === "tabs_context_mcp" && live) {
@@ -929,7 +956,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     if (beside) lane = Array.from({ length: max }, (_, i) => i).find((i) => !live.tabs.some((t) => t.id === i + 1));
     if (st.pageOk) st.pageOk.delete(lane);
     await siteGate(url, { st, ctx, lane });
-    if (beside) { const id = (await hub.newTab()).tabId; if (id - 1 !== lane) { okPage(st, id - 1, st.pageOk && st.pageOk.get(lane)); lane = id - 1; } }
+    if (beside) { const id = (await hub.newTab()).tabId; if (id - 1 !== lane) { const ok = st.pageOk && st.pageOk.get(lane); if (st.pageOk) st.pageOk.delete(lane); lane = id - 1; if (ok) okPage(st, lane, ok); } }
     return words + JSON.stringify({ tabId: lane + 1, url }) + "\n\n" + await page(await hub.act({ action: "open", url }, lane));
   };
   if (name === "request_access") return accessGate(args.url, args.scope, { st, ctx });
@@ -980,13 +1007,13 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     // (full: the whole page, however long, is searched before it is narrowed: 2026-12-22, BR11.)
     const r = await hub.act({ action: "look", ...(whole ? {} : { full: true }) }, lane);
     if (whole) return page(r);
-    { const held = await heldOf(r); if (held) return after(r, held); }
-    const seen = shapeOutline(framed(r), { filter, depth: Number(args.depth) || 0, ref_id: String(args.ref_id || "").trim() });
-    return after(r, await guard(seen.length > READ_MAX ? seen.slice(0, READ_MAX) + "\n[the outline goes on: read one part with ref_id, or use find]" : seen));
+    { const held = await heldOf(r); if (held) return after(r, held, true); }
+    const part = shapeOutline(framed(r), { filter, depth: Number(args.depth) || 0, ref_id: String(args.ref_id || "").trim() });
+    return after(r, await guard(part.length > READ_MAX ? part.slice(0, READ_MAX) + "\n[the outline goes on: read one part with ref_id, or use find]" : part));
   }
   if (name === "find") {
     const r = await hub.act({ action: "look", full: true }, lane);
-    { const held = await heldOf(r); if (held) return after(r, held); }
+    { const held = await heldOf(r); if (held) return after(r, held, true); }
     const found = findInOutline(framed(r), args.query), said = Array.isArray(r.news) && r.news.length ? r.news.join("\n") + "\n" : "";
     if (said) return after(r, await guard(said + (found.length ? found.length + (found.length === 1 ? " match" : " matches") + ":\n" + found.slice(0, FIND_MAX).map((f) => f.ref + ": " + f.line).join("\n") : "Nothing on the page matches " + JSON.stringify(String(args.query)) + ".")));
     if (!found.length) return "Nothing on the page matches " + JSON.stringify(String(args.query)) + ". Try other words, read_page, or scroll and look again.";
@@ -1033,11 +1060,13 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     if (a === "hover" && !ref && !coord) throw new Error("give ref or coordinate: what to hover over");
     if (a === "scroll" && !args.scroll_direction) throw new Error("give scroll_direction: up, down, left or right");
     let r;
-    if (["left_click", "double_click", "triple_click"].includes(a)) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane, { ref, coordinate: coord }) }), { ctx })) === "download";
-    if (a === "type") { const el = await elOf(hub, lane, { ref }); noPasswordBox(el); await riskGate(stepRisk({ kind: "type", el, text: String(args.text ?? "") }), { ctx }); }
+    if (["left_click", "double_click", "triple_click"].includes(a)) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await seen({ ref, coordinate: coord }) }), { ctx })) === "download";
+    if (a === "right_click" || a === "hover") await seen({ ref, coordinate: coord });
+    if (a === "left_click_drag") for (const p of [args.start_coordinate, coord]) if (Array.isArray(p)) await seen({ coordinate: p });
+    if (a === "type") { const el = await seen({ ref }); noPasswordBox(el); await riskGate(stepRisk({ kind: "type", el, text: String(args.text ?? "") }), { ctx }); }
     // (Keys that type are typing, whichever way: a password box and a card field are refused, another sensitive one asks. BR12.)
-    if (a === "key") { const typed = typedBy(keysOf(args.text || "")); if (typed) { const el = await elOf(hub, lane); noPasswordBox(el); await riskGate(stepRisk({ kind: "type", el, text: typed }), { ctx }); } }
-    if (a === "key" && /(?:^|\s|\+)(?:enter|return)(?:\s|$)/i.test(String(args.text || ""))) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane) }), { ctx })) === "download";
+    if (a === "key") { const typed = typedBy(keysOf(args.text || "")), el = await seen(); if (typed) { noPasswordBox(el); await riskGate(stepRisk({ kind: "type", el, text: typed }), { ctx }); } }
+    if (a === "key" && /(?:^|\s|\+)(?:enter|return)(?:\s|$)/i.test(String(args.text || ""))) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await seen() }), { ctx })) === "download";
     if (a === "left_click" && ref && !mods && !coord) r = await hub.act({ action: "click", ref }, lane);
     else if (["left_click", "right_click", "double_click", "triple_click"].includes(a)) {
       if (!ref && !coord) throw new Error("give ref or coordinate: what to click");
@@ -1050,7 +1079,11 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
       if (!Number.isInteger(n) || n < 1 || n > KEY_REPEAT_MAX) throw new Error("repeat is 1 to " + KEY_REPEAT_MAX + ". Nothing was pressed.");
       // (quiet: the page is looked at after the last press only.)
       const all = Array.from({ length: n }, () => keys).flat();
-      for (const [i, k] of all.entries()) r = await hub.act({ action: "press", key: k, ...(i < all.length - 1 ? { quiet: true } : {}) }, lane);
+      // (Tab may have gone on into a frame of another site.)
+      for (const [i, k] of all.entries()) {
+        if (i && /(?:^|\+)Tab$/.test(all[i - 1])) await seen().catch((e) => { throw new Error(String(e.message).replace(/ Nothing was done\.$/, "") + " Pressed before it: " + all.slice(0, i).join(" ") + "."); });
+        r = await hub.act({ action: "press", key: k, ...(i < all.length - 1 ? { quiet: true } : {}) }, lane);
+      }
       if (all.length > 1 && r && typeof r.text === "string") r = { ...r, text: r.text.replace(/^Did: Pressed [^\n]*/, "Did: Pressed " + keys.join(" ") + (n > 1 ? ", " + n + " times" : "")) };
     } else if (a === "scroll") r = await cc("scroll", { direction: args.scroll_direction, amount: Number(args.scroll_amount) || 3, ...(coord ? { coordinate: coord } : {}) });
     else if (a === "scroll_to") { if (!ref) throw new Error("give ref: the element to scroll to"); r = await cc("scrollTo", { ref }); }
@@ -1062,8 +1095,9 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
       r = await hub.act({ action: "look" }, lane);
       return "Waited " + s + (s === 1 ? " second" : " seconds") + ".\n" + await page(r);
     } else if (a === "zoom") {
-      const z = await cc("zoom", { region: args.region });
+      const z = await cc("zoom", { region: args.region, ...await coverFor(lane, { hub, st, ctx }) });
       { const held = await landed(z, lane, { hub, st, ctx }); if (held) return held; }
+      picOk(z, { st, ctx });
       if (!z.picture || typeof z.picture.data !== "string") throw new Error("the zoomed picture could not be taken");
       const sid = keepShot(st, z.picture);
       if (typeof ctx.pic === "function") ctx.pic(z.picture.data, z.picture.type || "png");
@@ -1071,9 +1105,10 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
       const saved = args.save_to_disk === true ? " " + saveShot(z.picture, sid, ctx) : "";
       return "Zoomed in on [" + (z.region || args.region).join(", ") + "] (image id: " + sid + "; upload_image takes it)." + saved;
     } else {
-      r = await hub.act({ action: "screenshot" }, lane);
+      r = await hub.act({ action: "screenshot", ...await coverFor(lane, { hub, st, ctx }) }, lane);
       // (The picture too: neither shown to Coder, kept for upload_image, nor saved.)
       { const held = await landed(r, lane, { hub, st, ctx }); if (held) return held; }
+      picOk(r, { st, ctx });
       if (r.shot && typeof ctx.pic === "function") ctx.pic(r.shot);
       const pic = r.picture && typeof r.picture.data === "string" ? r.picture : r.shot ? { type: "jpeg", data: r.shot } : null;
       if (pic) { const sid = keepShot(st, pic); st.thumbs = shotThumb(pic, r.thumb); const saved = args.save_to_disk === true ? " " + saveShot(pic, sid, ctx) : ""; return "Screenshot taken (image id: " + sid + "; upload_image takes it)." + saved + "\n" + await page(r); }
@@ -1090,8 +1125,8 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     // (A checkbox or radio button is ticked or not, never typed into: the live test of 2026-12-17 typed "true" into the
     // field that had the focus. Claude in Chrome's form_input sets the value: true or false for those, an option for a select.)
     const box = el.tag === "input" && (el.type === "checkbox" || el.type === "radio") || ["checkbox", "radio", "switch"].includes(String(el.role || ""));
-    if (box) await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane, { ref }) }), { ctx });
-    else if (el.tag !== "select") { const at = await elOf(hub, lane, { ref }); noPasswordBox(el); noPasswordBox(at); await riskGate(stepRisk({ kind: "type", el: at, text: v }), { ctx }); }
+    if (box) await riskGate(stepRisk({ kind: "click", el: await seen({ ref }) }), { ctx });
+    else if (el.tag !== "select") { const at = await seen({ ref }); noPasswordBox(el); noPasswordBox(at); await riskGate(stepRisk({ kind: "type", el: at, text: v }), { ctx }); }
     // (A browser that sets fields itself: the desktop app's Browser pane. The cloud's browser has no such step: select or type.)
     if (typeof hub.cc === "function") {
       try { return page(await hub.cc("formInput", { ref, value: args.value ?? "" }, lane)); }
@@ -1105,7 +1140,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     if (!code.trim()) throw new Error("give text: the JavaScript to run");
     if (typeof hub.evaluate !== "function") throw new Error("javascript is not available in this browser");
     const r = await hub.evaluate(code, lane);
-    { const held = await heldOf(r); if (held) return after(r, "The script ran. " + held); }
+    { const held = await heldOf(r); if (held) return after(r, "The script ran. " + held, true); }
     const res = String(r.result ?? ""), said = Array.isArray(r.news) && r.news.length ? r.news.join("\n") + "\n\n" : "";
     if (res.length <= JS_INLINE_MAX) return after(r, await guard(said + res, false));
     const dir = ctx.dir || join(tmpdir(), "coder-chrome");
@@ -1118,7 +1153,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     const c = checkUploads(args.paths, { root: ctx.root || "/", readDenied: ctx.readDenied || (() => false) });
     if (c.error) throw new Error(c.error);
     // (All the files go into the field in one step, as a person picks several at once: each staged, then one upload.)
-    const at = await uploadGate(name, c.files, lane, { hub, ctx });
+    const at = await uploadGate(name, c.files, lane, { hub, ctx, el: await seen({ ref: String(args.ref || "") }) });
     const ids = [];
     for (const f of c.files) ids.push((await hub.stage({ name: f.name, data: readVetted(f).toString("base64") })).staged);
     const up = { action: "upload", ref: String(args.ref || ""), staged: ids[ids.length - 1], ...(ids.length > 1 ? { stagedAll: ids } : {}), ...(at ? { at } : {}) };
@@ -1133,7 +1168,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     const ref = String(args.ref || "");
     const coord = Array.isArray(args.coordinate) ? args.coordinate : null;
     if (!ref && !coord) throw new Error("give ref (a file field, or where to drop it) or coordinate (where to drop it)");
-    const at = await uploadGate(name, [{ name: fname, size: Math.floor(pic.data.length * 3 / 4) }], lane, { hub, ctx }), here = at ? { at } : {};
+    const at = await uploadGate(name, [{ name: fname, size: Math.floor(pic.data.length * 3 / 4) }], lane, { hub, ctx, el: await seen(ref ? { ref } : { coordinate: coord }) }), here = at ? { at } : {};
     const s = await hub.stage({ name: fname, data: pic.data });
     let r;
     if (ref) {
