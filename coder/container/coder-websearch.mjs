@@ -158,6 +158,9 @@ export function checkInput(args, ctx = {}) {
   if (!a.query.length) return { error: "error: Missing query" };
   const allowed = Array.isArray(a.allowed_domains) ? a.allowed_domains : [], blocked = Array.isArray(a.blocked_domains) ? a.blocked_domains : [];
   if (allowed.length && blocked.length) return { error: "error: Cannot specify both allowed_domains and blocked_domains in the same request" };
+  // (No domain in the list at all, ["localhost"]: the search went out with no limit and every link of it was dropped. Refused, so
+  // the model names real ones. 2026-12-22.)
+  if (allowed.length && !searchDomains(allowed).length) return { error: "error: allowed_domains has no valid domain: " + allowed.slice(0, 5).map((x) => JSON.stringify(x.slice(0, 100))).join(", ") + ". Give domains such as \"example.com\", or leave it out." };
   // (Gloopy's chat keeps Grok's limit of 5; Coder's own chats take any number since 2026-11-23, searchRequest and hostFilter.)
   if (!modes) for (const [k, l] of [["allowed_domains", searchDomains(allowed)], ["blocked_domains", searchDomains(blocked)]]) {
     if (l.length > DOMAINS_MAX) return { error: "error: Grok's web search takes at most " + DOMAINS_MAX + " domains in " + k + " (" + l.length + " were given): name " + DOMAINS_MAX + " or fewer, or search more than once" };

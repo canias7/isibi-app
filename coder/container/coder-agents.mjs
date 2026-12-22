@@ -1615,7 +1615,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
     cwd: wt ? wt.path : "", agentId: entry.id, inbox: () => takeInbox(entry), selfRef: { id: entry.id, name: entry.name || "", deliver: (t, from, back) => deliverMidRun(entry, t, from, back) }, movers: entry.movers || (entry.movers = new Set()), started: entry.jobs || (entry.jobs = []), folder: wt ? wt.path : k.folder || "", stopReq: () => entry.stopReq === true || entry.stalled === true,
     // (A skill with context: fork, the chat's forkCall, "-fork" on its call: run in the foreground, its edits join the chat's
     // checkpoints, as Claude Code's; checkpointing docs, 2026-12-07.)
-    ...(/-fork$/.test(String(entry.callId || "")) ? { skillFork: true } : {}), ...(fm.own.length ? { hooks: fm.own } : {}),
+    ...(/-fork$/.test(String(entry.callId || "")) ? { skillFork: true } : {}), ...(Array.isArray(entry.forked) ? { forked: entry.forked } : {}), ...(fm.own.length ? { hooks: fm.own } : {}),
     ...(entry.def && entry.def.autoCompactWindow ? { compactWindow: entry.def.autoCompactWindow } : {}),
   }); }).then((r) => { lasting(r); return r; }).catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }))]).finally(() => sw.stop()); };
   // (THE ROSTER IN ITS FIRST TURN, as a system reminder ahead of its task, not in its system prompt (sub-agents docs, "Subagent
@@ -2029,6 +2029,7 @@ export async function startAgent(c, k) {
   entry.roster = siblingRoster(entry, k.agents, k.isSub && k.parent && k.parent.id !== "main" ? String(k.parent.name || k.parent.id || "") : "");
   entry.slot = slot;
   entry.callId = String((c && c.id) || "");
+  if (c && Array.isArray(c.forked)) entry.forked = c.forked; // the forked skills it runs (coder-agent.mjs forkCall)
   if (entry.isolation === "worktree") { const bad = await agentWorktreeMade(entry, k); if (bad) { entry.slot = null; slot(); return { error: bad }; } }
   k.agents.set(id, entry);
   entry.promise = runAgent(entry, prompt, [], k);
@@ -2109,6 +2110,7 @@ async function startFork(c, k, args, prompt, description) {
   entry.prompt = String(prompt || "").slice(0, 20_000);
   entry.slot = slot;
   entry.callId = String((c && c.id) || "");
+  if (c && Array.isArray(c.forked)) entry.forked = c.forked; // the forked skills it runs (coder-agent.mjs forkCall)
   // (Its worktree first, as startAgent makes it: a fork whose worktree can't be made is never on the list of helpers. HL9.)
   if (entry.isolation === "worktree") { const bad = await agentWorktreeMade(entry, k); if (bad) { entry.slot = null; slot(); return { error: bad }; } }
   k.agents.set(id, entry);

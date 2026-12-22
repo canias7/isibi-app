@@ -67,3 +67,62 @@ test("GP1 the page: each GitHub step by its name, a failed one marked, the findi
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test("GP2 auto-fix's 2-minute timer: the page looks by itself, and sends the fix into the open chat once", { skip: !chromium && "playwright not installed" }, async () => {
+  const ORIGIN = "https://gofarther.test", CID = "0123456789abcdef0123456789abcdef", FOLDER = "/work/app";
+  const project = { id: "local-af1", title: "Totals", name: "app", where: "local", kind: "github", computer: "vm", computerId: CID, folder: FOLDER, cwd: FOLDER, status: "idle", mode: "default", turn: 1, at, pr: 7 };
+  const FIX = "AUTO-FIX for pull request #7: the check test failed.";
+  const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
+  const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+  // (The desktop app's bridge stood in for: it only writes down the turns it is asked to run.)
+  const bridge = `(() => { window.__turns = []; let ev = [];
+    window.gofartherDesktop = { local: {
+      info: async () => ({ computer: 'vm', computerId: '${CID}', platform: 'linux', signedIn: true }), recent: async () => [{ path: '${FOLDER}', label: '${FOLDER}', name: 'app', trusted: true }],
+      choose: async () => null, trust: async () => true, forget: async () => true, inspect: async () => ({ problem: '' }), signin: async () => ({ ok: true, computerId: '${CID}' }), start: async () => ({ ok: true }), stop: async () => ({ ok: true }),
+      call: async (q) => { const p = q.path.split('?')[0];
+        if (p === '/turn') { window.__turns.push(q.body.text); ev = [{ type: 'user', text: q.body.text, at: Date.now() }, { type: 'done', text: 'Fixed.', at: Date.now() }]; return { status: 200, body: { ok: true } }; }
+        if (p === '/state') { const since = Number((/since=([0-9]+)/.exec(q.path) || [])[1]) || 0; return { status: 200, body: { running: false, events: ev.slice(since), next: ev.length } }; }
+        if (p === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
+        return { status: 200, body: { ok: true } }; } } }; })();`;
+  let polls = 0;
+  const api = (m, p) => {
+    if (p === "/api/coder/gh-auto") return { ok: true, chats: { "local-af1": { poll: true, autofix: true, pr: 7 } }, autofix: {}, review: {}, commands: [] };
+    if (m === "POST" && p === "/api/coder/gh-auto/poll") { polls++; return { ok: true, ...(polls === 1 ? { text: FIX } : {}) }; }
+    if (p === "/api/coder/github") return { connected: true, login: "ana" };
+    if (p === "/api/coder/projects") return { projects: [project] };
+    if (p === "/api/coder/projects/local-af1") return { ok: true, project, events: [], messages: [] };
+    if (p === "/api/coder/projects/local-af1/local-setup") return { ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" };
+    if (p === "/api/coder/projects/local-af1/local-save") return { ok: true, project };
+    if (p === "/api/coder/settings") return { prefs: {} };
+    return {};
+  };
+  const browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 }, serviceWorkers: "block" });
+    await ctx.addInitScript(bridge);
+    const page = await ctx.newPage();
+    await page.clock.install();
+    await page.route(/^(?!https:\/\/gofarther\.test).*/, (r) => r.abort());
+    await page.route(ORIGIN + "/**", (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
+      if (u.pathname.startsWith("/api/")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(api(route.request().method(), u.pathname)) });
+      const file = path.join(PUB, u.pathname === "/" ? "index.html" : u.pathname);
+      if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
+      return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
+    });
+    await page.goto(ORIGIN + "/#/coder/local-af1", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
+    await page.clock.runFor(2000);
+    await page.clock.runFor(100_000);
+    assert.equal(polls, 0, "nothing is looked at before the two minutes are up");
+    await page.clock.runFor(25_000);
+    await page.waitForFunction(() => window.__turns.length > 0, null, { timeout: 15000, polling: 200 }).catch(() => {});
+    assert.equal(polls, 1, "one look, by the timer alone");
+    assert.deepEqual(await page.evaluate(() => window.__turns), [FIX], "the fix was sent into the chat as a turn");
+    await page.clock.runFor(120_000);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(polls, 2, "it looks again two minutes later");
+    assert.deepEqual(await page.evaluate(() => window.__turns), [FIX], "with nothing new, nothing is sent");
+  } finally { await browser.close(); }
+});

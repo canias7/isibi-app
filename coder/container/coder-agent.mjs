@@ -86,7 +86,7 @@ import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, p
 import { posix as pathPosix, win32 as pathWin } from "node:path";
 // (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
 import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./coder-mcpskills.mjs";
-import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, scheduledSlash, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillMissText, mentionedSkillsNote, skillIssues, skillIssueText, skillFilesSig, changedSkillFile, withSkillImports, skillInContext, alreadyLoaded, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
+import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, scheduledSlash, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillMissText, mentionedSkillsNote, skillIssues, skillIssueText, skillFilesSig, changedSkillFile, withSkillImports, skillInContext, alreadyLoaded, alreadyRunning, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool, TABS_MAX as CHROME_TABS_MAX, PANE_TABS_MAX } from "./coder-chrome.mjs";
 import { checkAction as checkAction0, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
@@ -3188,7 +3188,7 @@ export function bgDoneLine(kind, name, how) {
   if (/^(?:workflow|helper|agent)$/i.test(nm)) nm = "";
   return (nm ? "Background " + what + " “" + nm + "”" : "A background " + what) + (how === "killed" ? " was stopped." : how === "ok" ? " finished." : " failed.");
 }
-export async function runCoder(deps, { notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
+export async function runCoder(deps, { ownWords = "", notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
   // A SCHEDULED TASK SET TO "SKIP THAT STEP AND KEEP GOING" (owner, 2026-12-19; Claude Code's dontAsk and
   // permissions.denyInsteadOfPrompting, `--permission-prompts none` for an unattended run): its runs refuse instead of asking,
   // in Claude Code's words (DENY_INSTEAD_TEXT), and go on. Each step skipped is kept (`skippedAsks`, shared with its helpers
@@ -4350,7 +4350,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // (Started inside a subagent, its result returns to that subagent, not the main conversation: the reference's changelog,
   // "forked skills invoked from ... subagents delivering their results to the main conversation instead of the invoking
   // agent". 2026-12-09.)
-  const forkCall = (sk, id, text) => ({ id: id + "-fork", name: "agent", args: { description: forkLabel(sk), prompt: text, subagent_type: sk.agent || "general-purpose", run_in_background: !subagent && sk.background !== false, ...(sk.background === false ? { keep_in_chat: true } : {}), ...(sk.modelName && sk.modelName !== "inherit" && CODER_MODELS.some((x) => x.id === sk.modelName) ? { model: sk.modelName } : {}), ...(skillEffort(sk) ? { effort: skillEffort(sk) } : {}) } });
+  // (`forked`: the forked skills this helper is already running, outermost first, itself last. The skill tool doesn't fork one of them
+  // again. 2026-12-22.)
+  const forkedIn = subagent && Array.isArray(deps.forkedSkills) ? deps.forkedSkills : [];
+  const forkCall = (sk, id, text) => ({ id: id + "-fork", name: "agent", forked: [...forkedIn, sk.name], args: { description: forkLabel(sk), prompt: text, subagent_type: sk.agent || "general-purpose", run_in_background: !subagent && sk.background !== false, ...(sk.background === false ? { keep_in_chat: true } : {}), ...(sk.modelName && sk.modelName !== "inherit" && CODER_MODELS.some((x) => x.id === sk.modelName) ? { model: sk.modelName } : {}), ...(skillEffort(sk) ? { effort: skillEffort(sk) } : {}) } });
   let pendingFork = null, pendingSubtask = null;
   /** A `once` skill hook that ran successfully: removed (Claude Code: "removes the hook after its first successful run"). */
   const onceRan = (h) => { skillHooks = withoutHook(skillHooks, h); hookList = withoutHook(hookList, h); keepSkillHooks(); };
@@ -5737,6 +5740,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // the message from Coder, and the chat says so in Claude Code's words ("UserPromptSubmit operation blocked by hook:" …
   // "Original prompt:"); what they add goes with the message.
   let promptBlocked = null;
+  // (The person's own words, without what Coder's app put before them: `ownWords`, coder-local.mjs. For what they mention, and names.)
+  const ownSaid = () => (typeof ownWords === "string" && ownWords.trim() ? ownWords : typeof shown === "string" && shown.trim() ? shown : text);
   if (typeof text === "string" && text.trim()) {
     const typed = (typeof shown === "string" && shown.trim() ? shown : text).trim();
     const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...titleOn() }) : null;
@@ -5954,7 +5959,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   {
     const hn = (Array.isArray(helperNotes) ? helperNotes : []).filter((x) => x && typeof x === "object" && typeof x.text === "string").slice(0, 20);
     if (hn.length) {
-      for (const n of hn) { for (const u of Array.isArray(n.usage) ? n.usage : []) usage.push(u); for (const st of Array.isArray(n.late) ? n.late.slice(0, 4) : []) if (st && typeof st === "object" && (st.type === "wfrun" || (st.type === "note" && st.wfView))) emit(st); emit({ type: "note", text: n.kind === "mcp" && typeof n.line === "string" ? n.line : bgDoneLine(n.kind, n.name, /<status>killed<\/status>/.test(String(n.text || "")) ? "killed" : n.ok ? "ok" : "failed") }); }
+      for (const n of hn) { for (const u of Array.isArray(n.usage) ? n.usage : []) usage.push(u); for (const st of Array.isArray(n.late) ? n.late.slice(0, 4) : []) if (st && typeof st === "object" && (st.type === "wfrun" || st.type === "agent" || (st.type === "note" && st.wfView))) emit(st); emit({ type: "note", text: n.kind === "mcp" && typeof n.line === "string" ? n.line : bgDoneLine(n.kind, n.name, /<status>killed<\/status>/.test(String(n.text || "")) ? "killed" : n.ok ? "ok" : "failed") }); }
       const alone = !((typeof text === "string" && text.trim()) || (typeof shell === "string" && shell.trim()));
       convo.push({ role: "user", appNote: true, content: (alone ? BG_EVENT_HEADER + "\n\n" : "") + "(Note from Coder's app, not the owner: " + (hn.every((n) => n.kind === "mcp") ? (hn.length === 1 ? "an MCP task ended while you were idle." : hn.length + " MCP tasks ended while you were idle.") : hn.length === 1 ? "a background agent finished." : hn.length + " background agents finished.") + "\n" + hn.map((n) => n.text).join("\n\n") + ")" });
     }
@@ -5984,7 +5989,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // (A MESSAGE THAT @-MENTIONS ANOTHER CHAT, 2026-12-14: Coder is told which chat, and its address. coder-chatmsg.mjs.)
     if (deps.chats && typeof deps.chats.mentionNote === "function" && typeof text === "string" && text.trim()) {
       let cn = "";
-      try { cn = await deps.chats.mentionNote(typeof shown === "string" && shown.trim() ? shown : text); } catch { cn = ""; }
+      try { cn = await deps.chats.mentionNote(ownSaid()); } catch { cn = ""; }
       if (cn) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + cn + ")" });
     }
   }
@@ -6016,7 +6021,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // restore them"); the job says so (`checkpointsOff`).
   const noteEdited = (p) => { if (!checkpoints) return; if (typeof p !== "string" || !p || p === "." || p.startsWith("/") || p.startsWith("../") || p.length > EDITED_PATH_MAX) return; if (edited.has(p)) return; if (edited.size >= EDITED_MAX) { editedCut = true; return; } edited.add(p); };
   // THE FILES THE OWNER @-MENTIONED, read into their message (mentionNote). Not in a job from GitHub, where strangers write.
-  const mentioned = !github && typeof text === "string" && text.trim() ? mentionedPaths(typeof shown === "string" && shown.trim() ? shown : text) : [];
+  const mentioned = !github && typeof text === "string" && text.trim() ? mentionedPaths(ownSaid()) : [];
   if (mentioned.length) {
     // (CLAUDE_CODE_DISABLE_FILE_MENTIONS=1, Coder's CODER_DISABLE_FILE_MENTIONS in the chat's environment: only the paths, with
     // a note to read them with the read tool, so PreToolUse hooks run; Claude Code: "Claude then gets the mentioned paths with a
@@ -6029,7 +6034,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // with a message that mentions one ("tells Claude to run the subagent for one task"). Not from GitHub; not in a subagent.
   if (!github && !subagent && chatTools.some((t) => t && t.function && t.function.name === "agent")) {
     // (The repository's agent files are read only for a message that mentions an agent: the page finds them in its file list.)
-    const said = typeof text === "string" && text.trim() ? agentMentionsOf(typeof shown === "string" && shown.trim() ? shown : text) : [];
+    const said = typeof text === "string" && text.trim() ? agentMentionsOf(ownSaid()) : [];
     // (A new chat's first message is its start: the helper descriptions' budget is checked then, agentDescWarning. 2026-12-03.)
     // (Only where the machine asks for it, deps.agentDescCheck, or the agent files come without a command: deps.customAgents.)
     const startup = !(Array.isArray(messages) && messages.length) && (deps.agentDescCheck === true || typeof deps.customAgents === "function");
@@ -6167,7 +6172,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // your prompt"). A run without one plans as Claude Code's sessions without a disk do: the plan goes to exit_plan_mode as
   // its `plan`. Not for Gloopy, nor a job from GitHub (always Auto).
   const planBox = !offered && !github && deps.plan && typeof deps.plan === "object" && typeof deps.plan.name === "function" && typeof deps.plan.read === "function" ? deps.plan : null;
-  const planSeed = typeof shown === "string" && shown.trim() ? shown : String(text || "");
+  const planSeed = String(ownSaid() || "");
   /** The plan file as plan mode names it, and its text (null while it is not there): Claude Code's planFilePath and plan. */
   const planNow = async () => {
     if (!planBox) return null;
@@ -6544,7 +6549,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   let agentAskN = 0;
   const agentKit = (reply, { later = false } = {}) => {
     const left = Math.max(30_000, maxMs - (now() - started) - 30_000);
-    const subTools = [...chatTools, ...STOCK_TOOLS.values()];
+    // (The skill tool, which the chat's own list has only in the chat: without it here, a helper's own helper had no skills, PS32.
+    // 2026-12-22.)
+    const subTools = [...chatTools, ...STOCK_TOOLS.values(), ...(subagent && skillList.length ? [SKILL_TOOL] : [])];
     // (A helper agent's result object, Claude Code's AgentOutput, is what the Agent call's PostToolUse hooks get as
     // tool_response, not its text: the "result" event's agentResult. 2026-11-24.)
     // (A workflow's launch object too, Claude Code's Workflow Output for PostToolUse: tools audit 2026-11-29.)
@@ -6643,7 +6650,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         if (o.decision === "block") return markUntrusted(o.blocks.join("\n") || o.reason || "", "hook output").text;
         return o.context.length ? markUntrusted("SubagentStop hook feedback:\n" + o.context.join("\n"), "hook output").text : "";
       },
-      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder, selfRef: subSelf, workflow: subWf }) => {
+      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder, selfRef: subSelf, workflow: subWf, forked: subForked }) => {
         // (ITS OWN mcpServers, Claude Code's: inline servers "connected when the subagent starts, subject to the trust rule",
         // "disconnected when the last agent using them finishes"; a plugin agent's ignored; coder-agentmcp.mjs. 2026-11-28.)
         const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}), ...(typeof deps.agentMcpConnect === "function" ? { connectFn: deps.agentMcpConnect } : {}) }).catch(() => null) : null;
@@ -6666,7 +6673,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
         // (A FOREGROUND HELPER OF A CHAT WITH THE TASK TOOLS IS NOT OFFERED todo_write, TL5 2026-12-21: Claude Code gives it the
         // session's four Task tools, and TodoWrite only where the session has it, CLAUDE_CODE_ENABLE_TASKS=0. A background one keeps it.)
-        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs)) || (t.function.name === "todo_write" && subBg === false && !todosOn)))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), planExit: modeNow() === "plan" ? planExit : modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, skipAsks, skipList: skippedAsks, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, ...helperCheckFor(), tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), ...(Array.isArray(subForked) ? { forkedSkills: subForked } : {}), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs)) || (t.function.name === "todo_write" && subBg === false && !todosOn)))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), planExit: modeNow() === "plan" ? planExit : modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, skipAsks, skipList: skippedAsks, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, ...helperCheckFor(), tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -7828,7 +7835,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // refusal, or "". (Not Gloopy's, nor a job's from GitHub, where the owner's rules do not apply.)
     const DENY_BEFORE_HOOKS = /^File is (?:in a directory that is denied by|covered by a Read deny rule in) your permission settings/;
     const denyFirst = (name, args) => {
-      if (github || offered || !(name === "read" || name === "write" || name === "edit" || name === "notebook_edit") || !args || typeof args !== "object" || Array.isArray(args)) return "";
+      if (github || gloopyRun || !(name === "read" || name === "write" || name === "edit" || name === "notebook_edit") || !args || typeof args !== "object" || Array.isArray(args)) return "";
       const a = { ...args };
       if (typeof a.path !== "string" && typeof a.file_path === "string") a.path = a.file_path;
       if (name === "notebook_edit" && typeof a.path !== "string" && typeof a.notebook_path === "string") a.path = a.notebook_path;
@@ -7845,7 +7852,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // (fileCheck): a folder, a file not read or changed since, edit's size, a missing file, its old text not found, and the
     // rest. → the refusal, as the tool's own failure reads ("error: …", or a deny rule's words), or "". (Not Gloopy's.)
     const fileFirstHere = (name, args) => {
-      if (offered || !(name === "read" || name === "write" || name === "edit" || name === "notebook_edit") || !args || typeof args !== "object" || Array.isArray(args)) return "";
+      if (gloopyRun || !(name === "read" || name === "write" || name === "edit" || name === "notebook_edit") || !args || typeof args !== "object" || Array.isArray(args)) return "";
       // (With Coder's memory file named, for its check of secrets written there: round 6's follow-up.)
       const before = fileInputProblem(name, args, "before", { memFile: typeof deps.memFile === "string" ? deps.memFile : "" });
       if (before) return "error: " + before;
@@ -7864,6 +7871,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       const d = fileToolDecision("read", targetFor("read", { path: p }), { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (q) => realPath(q), input: { path: p }, mode: modeNow(), roots: workdirs.slice(1) });
       return !!d && (d.verdict === "ask" || d.verdict === "deny");
     };
+    // (The cell a notebook_edit is about, as it is now: the last one checked, for its card. 2026-12-22.)
+    let nbOld = { key: "", text: "" };
+    const nbKey = (a) => [String(a.notebook_path || a.path || a.file_path || "").split(/[\\/]/).pop(), a.cell_id || "", a.edit_mode || ""].join("\n");
     const fileCheck = async (name, args) => {
       const a = { ...args };
       // (NotebookEdit's path is its notebook_path, and its check needs the cell and the edit: live test r11, 2026-11-23, every
@@ -7874,9 +7884,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       let r;
       try { r = await deps.exec({ ...toolsCall(req), timeoutS: 60, tool: true, here: true }); } catch { return ""; }
       const out = String((r && r.output) || "");
+      if (name === "notebook_edit" && r && r.code === 0) { const m = /^ok\r?\n([\s\S]*)$/.exec(out); nbOld = { key: nbKey(args), text: m ? m[1] : "" }; }
       return r && r.code === 1 && out.startsWith("error: ") ? out.replace(/\s+$/, "") : "";
     };
-    const fileFirst = async (name, args) => fileFirstHere(name, args) || (!offered && (name === "write" || name === "edit" || name === "notebook_edit") && args && typeof args === "object" && !Array.isArray(args) ? await fileCheck(name, args) : "");
+    const fileFirst = async (name, args) => fileFirstHere(name, args) || (!gloopyRun && (name === "write" || name === "edit" || name === "notebook_edit") && args && typeof args === "object" && !Array.isArray(args) ? await fileCheck(name, args) : "");
     // ONE CALL OF THE TOOLS SCRIPT FOR A FILE TOOL (its turn's below, and its group's start). THE CHAT'S LANGUAGE SERVERS' KEEPER,
     // started by Coder's machine the first time a lookup, a write or an edit needs a server (coder-lsp.mjs needsKeeper; Claude
     // Code starts a server the first time a file it handles is used), and kept for the chat. A lookup goes on without it (its
@@ -10187,7 +10198,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // so no part of one is left.
         const changeShown = () => {
           const rows = (x) => { const l = typeof x === "string" && x !== "" ? x.split(/\r?\n/) : []; if (l.length > 1 && l[l.length - 1] === "") l.pop(); return l; };
-          if (c.name === "notebook_edit") return changeLines("update", [], rows(args.edit_mode === "delete" ? "" : args.new_source));
+          if (c.name === "notebook_edit") return changeLines("update", args.edit_mode !== "insert" && nbOld.key === nbKey(args) ? rows(nbOld.text) : [], rows(args.edit_mode === "delete" ? "" : args.new_source));
           const gone = c.name === "edit" ? rows(args.old_string) : [], come = rows(c.name === "edit" ? args.new_string : args.content);
           return changeLines(c.name === "edit" ? "update" : "create", gone, come);
         };
@@ -10933,7 +10944,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         skillInvoked(sk);
         const loaded = await skillText(sk, String((c.args && c.args.args) || ""), subagent ? "other" : "claude");
         if (loaded.error) { emit({ type: "result", id: c.id, code: 1, output: scrub(loaded.error).slice(0, 2000) }); reply(loaded.error); continue; }
-        if (sk.fork) {
+        // A FORKED SKILL NEVER FORKS ITSELF AGAIN (2026-12-22, PS31; Claude Code's changelog: "Fixed an infinite loop where a skill using
+        // `context: fork` could repeatedly re-invoke itself instead of running". Seen with real Grok: a helper given a forked skill's
+        // text loaded that skill, which started a second helper with the same text). The same text: it is told that is its own task.
+        // With other arguments: the text is loaded here, in this helper.
+        const running = sk.fork && forkedIn.includes(sk.name);
+        if (running && convo.some((m) => m && m.role === "user" && typeof m.content === "string" && m.content.includes(loaded.text))) { emit({ type: "result", id: c.id, code: 0, output: "Already running " + sk.name }); reply(alreadyRunning(sk.name)); continue; }
+        if (sk.fork && !running) {
           // (CONTEXT: FORK, Claude Code's "Run skills in a subagent": the skill's text is the prompt of a new subagent of the
           // agent field's type, general-purpose when left out, in the background unless background: false. 2026-11-28.)
           emit({ type: "result", id: c.id, code: 0, output: "Forked " + sk.name });
@@ -11157,13 +11174,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           // unless Claude passes discard_changes: true"); its WorktreeRemove hooks remove it, else git as `git worktree remove
           // --force` would, and one git doesn't know stays on disk. 2026-11-27.)
           const wtMain0 = chatIso ? chatIso.mains[0] : "";
+          // (true: a program has it open. A text: what went wrong, said as it is: the folder may be under another name now.)
           const inUse = async (top) => { if (typeof deps.folderInUse !== "function") return false; try { return await deps.folderInUse(top); } catch (e) { return String((e && e.message) || e); } };
           const hw = chatIso && chatIso.hook ? { kind: "HOOKWT", rest: chatIso.wt + "|" + (chatIso.orig || wtMain0) } : hasHooksFor("WorktreeCreate") ? markOf((await run(hookWorktreeHereScript(), "Check the worktree")).output) : null;
           if (hw && hw.kind === "HOOKWT") {
             const [hp, ho] = hw.rest.split("|");
             keepIfNotOwn(hp);
             if (remove && !v.args.discard_changes) { no("Worktree at " + hp + " was made by a WorktreeCreate hook, so Coder can't check it for uncommitted files or commits. Removing may discard work permanently. Confirm with the user, then re-invoke with discard_changes: true — or use action: \"keep\" to preserve the worktree."); continue; }
-            if (remove && (await inUse(hp))) { no(EXIT_OPEN_WINDOWS); continue; }
+            { const u = remove ? await inUse(hp) : false; if (u) { no(typeof u === "string" ? "error: " + u : EXIT_OPEN_WINDOWS); continue; } }
             { const g = await rowOk(); if (g === "stop") return stopNow(reply); if (g !== "go") continue; }
             const left = markOf((await run(leaveHookWorktreeScript({ path: hp, origin: ho }), "Leave the worktree")).output);
             const back = left && left.kind === "LEFT" ? left.rest.split("|")[0] : ho;
@@ -11240,7 +11258,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           if (busyHere && !v.args.discard_changes) { no(busyHere < 0 ? EXIT_BUSY_UNKNOWN : exitBusyText(busyHere)); continue; }
           // (ON WINDOWS a folder a program has open can't be deleted, with discard_changes or not, and Git Bash sees only its own
           // programs: the computer itself is asked, before anything is touched (GH28, 2026-12-22; server.mjs winFolderInUse).)
-          if (remove && (await inUse(st.top))) { no(EXIT_OPEN_WINDOWS); continue; }
+          { const u = remove ? await inUse(st.top) : false; if (u) { no(typeof u === "string" ? "error: " + u : EXIT_OPEN_WINDOWS); continue; } }
           // (THE FIRST TRY ASKS (live test 2026-12-02: "exit the worktree and remove it" with an uncommitted file was refused
           // before any card, so the owner saw no Keep/Remove and Coder asked in words). The worktrees docs: "The worktree has work
           // in it: Claude prompts you to keep or remove the worktree"; the tools reference: permission "to remove a worktree when

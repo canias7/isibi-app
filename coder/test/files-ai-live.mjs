@@ -141,7 +141,7 @@ function steps(o) {
   for (const e of o.ev) {
     if (e.type === "bash") { let input = {}; try { input = JSON.parse(e.input || "{}"); } catch { input = {}; } const x = { id: e.id, tool: e.tool || "bash", input, cards: [], res: null }; out.push(x); by.set(e.id, x); }
     else if (e.type === "result" && by.has(e.id)) by.get(e.id).res = e;
-    else if (e.type === "permission") { const last = out[out.length - 1]; if (last) last.cards.push(String(e.why || e.title || e.what || "")); }
+    else if (e.type === "permission") { const last = out[out.length - 1]; if (last) { last.cards.push(String(e.why || e.title || e.what || "")); (last.shown || (last.shown = [])).push(e.change && Array.isArray(e.change.lines) ? e.change.lines : []); } }
   }
   return out;
 }
@@ -516,11 +516,14 @@ const SCEN = [
     deny: ["Edit(locked/**)"],
     setup: (c) => {
       const nb = JSON.stringify({ cells: [{ cell_type: "code", id: "c1", metadata: {}, execution_count: null, outputs: [], source: "a" }], metadata: {}, nbformat: 4, nbformat_minor: 5 }, null, 1) + "\n";
-      put(c.p("in.ipynb"), nb); put(join(c.top, "outside", "out.ipynb"), nb); put(c.p("locked", "l.ipynb"), nb); put(c.p(".vscode", "v.ipynb"), nb);
+      put(c.p("in.ipynb"), nb); put(c.p("two.ipynb"), nb); put(join(c.top, "outside", "out.ipynb"), nb); put(c.p("locked", "l.ipynb"), nb); put(c.p(".vscode", "v.ipynb"), nb);
     },
     calls: (c) => [
       ["read", { file_path: c.p("in.ipynb") }, "read", (x) => [ran(x), ""]],
       ["notebook_edit", { notebook_path: c.p("in.ipynb"), cell_id: "c1", new_source: "inside" }, "Manual: a card, Yes → edited", (x, cc) => [!!x && x.cards.length > 0 && ran(x) && /inside/.test(readFileSync(cc.p("in.ipynb"), "utf8")), (x && x.cards[0]) || outOf(x).slice(0, 120)]],
+      ["read", { file_path: c.p("two.ipynb") }, "read another", (x) => [ran(x), ""]],
+      ["notebook_edit", { notebook_path: c.p("two.ipynb"), cell_id: "c1", new_source: "again" }, "the card shows the old line taken out and the new one put in", (x) => [!!x && !!x.shown && JSON.stringify(x.shown[0]) === '["-a","+again"]', JSON.stringify(x && x.shown)]],
+      ["notebook_edit", { notebook_path: c.p("two.ipynb"), cell_id: "c1", new_source: "", edit_mode: "delete" }, "a cell to be deleted: the card shows what goes", (x) => [!!x && !!x.shown && JSON.stringify(x.shown[0]) === '["-again"]', JSON.stringify(x && x.shown)]],
       ["read", { file_path: join(c.top, "outside", "out.ipynb") }, "read outside (a card, Yes)", (x) => [!!x && !!x.res, (x && x.cards[0]) || ""]],
       ["notebook_edit", { notebook_path: join(c.top, "outside", "out.ipynb"), cell_id: "c1", new_source: "outside" }, "outside the folder: a card naming it, Yes → edited", (x) => [!!x && x.cards.length > 0, (x && x.cards[0]) || outOf(x).slice(0, 120)]],
       ["read", { file_path: c.p("locked", "l.ipynb") }, "read locked", (x) => [!!x && !!x.res, ""]],

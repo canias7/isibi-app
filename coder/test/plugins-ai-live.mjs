@@ -216,7 +216,7 @@ async function run(s, c, w) {
     mainQ = calls.slice(); subQ = (t.sub || []).slice();
     const rules = { allow: t.allow || [], deny: t.deny || [], ask: t.ask || [], toolsPage: { ...startingChoices(), ...(t.page || {}) }, ...(t.trust ? { trust: true } : {}) };
     const text = t.text || promptFor(calls, s.together);
-    const res = await r.call("POST", "/turn", { project: w.chat, text, messages, mode: t.mode || "auto", allowBypass: true, model: CODER_DEFAULT_MODEL, effort: "low", rules });
+    const res = await r.call("POST", "/turn", { project: w.chat, text, messages, mode: t.mode || "auto", allowBypass: true, model: CODER_DEFAULT_MODEL, effort: "low", rules, ...(t.compact ? { compact: { focus: "" } } : {}) });
     if (res.status !== 200) throw new Error("turn refused: " + JSON.stringify(res.body).slice(0, 300));
     let st = null; const seen = new Set(), at = Date.now();
     while (Date.now() - at < (DRY ? 90_000 : 180_000)) {
@@ -239,7 +239,10 @@ async function run(s, c, w) {
     const want = s.turns[turn].calls[i], made = REC.main.calls.filter((x) => x.turn === turn && x.name === want[0]);
     const same = made.filter((x) => JSON.stringify(x.args) === JSON.stringify(want[1]));
     const nth = s.turns[turn].calls.slice(0, i).filter((y) => y[0] === want[0] && JSON.stringify(y[1]) === JSON.stringify(want[1])).length;
-    return same[nth] || null;
+    if (same[nth] || DRY) return same[nth] || null;
+    // (Live, Grok may write the same file's path another way: a read of a file by that name is that call.)
+    const base = (p) => String(p || "").split(/[\\/]/).pop(), file = (x) => x.file_path || x.path || "";
+    return want[0] === "read" && file(want[1]) ? made.filter((x) => base(file(x.args)) === base(file(want[1]))).pop() || null : null;
   };
   o.out = (turn, i) => { const x = o.call(turn, i); return x && x.out !== null ? x.out : "(no such call)"; };
   o.ev = (turn, type) => (o.turns[turn] ? o.turns[turn].ev : []).filter((e) => e && e.type === type);

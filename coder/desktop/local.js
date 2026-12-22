@@ -324,7 +324,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     if (op === "deliver") {
       const to = String(args.to || "");
       if (!CHAT_ID.test(to) || to === from || !runners.has(to) || !reachable(to)) return { ok: false, status: "refused", why: "Not delivered: that chat is not open on this computer." };
-      const got = await peerCall(to, "POST", "/peerin", { project: to, from, text: typeof args.text === "string" ? args.text : "", notify: args.notify === true, kind: args.kind === "notice" ? "notice" : "message", fromName: String(args.fromName || "").slice(0, 120) });
+      const got = await peerCall(to, "POST", "/peerin", { project: to, from, text: typeof args.text === "string" ? args.text : "", notify: args.notify === true, kind: args.kind === "notice" ? "notice" : "message", fromName: String(args.fromName || "").slice(0, 240) });
       return got || { ok: false, status: "refused", why: "Not delivered: that chat did not answer." };
     }
     // (THE SCHEDULE PAGE'S TASKS, 2026-12-15: list, create or update one, from this chat; never another chat's business.)
@@ -338,7 +338,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       const to = String(args.to || "");
       if (!CHAT_ID.test(to) || to === from || !runners.has(to) || !reachable(to)) return { ok: false, status: "refused", why: "Not done: that chat is not open on this computer." };
       const got = op === "read" ? await peerCall(to, "GET", "/peerread?project=" + encodeURIComponent(to))
-        : await peerCall(to, "POST", op === "rename" ? "/peerrename" : "/peerstop", { project: to, from, title: String(args.title || "").slice(0, 200), fromName: String(args.fromName || "").slice(0, 120) });
+        : await peerCall(to, "POST", op === "rename" ? "/peerrename" : "/peerstop", { project: to, from, title: String(args.title || "").slice(0, 200), fromName: String(args.fromName || "").slice(0, 240) });
       return got || { ok: false, status: "refused", why: "Not done: that chat did not answer." };
     }
     return null;
