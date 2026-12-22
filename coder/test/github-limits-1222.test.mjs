@@ -30,13 +30,9 @@ export const KNOWN = Object.freeze({
   GH14: [["pr-open-fail", "pull_request: a 300-character title"], ["pr-update-limits", "pr_update: a 20,000-character"], ["pr-comments", "pr_comments: one good, three bad"], ["pr-comments-many", "pr_comments: 40 findings"], ["pr-comments-many", "pr_comments: a 5,000-character"]],
   GH15: [["autofix-watch", "the owner writes in the chat"], ["autofix-watch", "the owner's comment past the 100th"], ["autofix-watch", "a failed check past the 100th"]],
   GH16: [["pr-update", "pr_update: a reply to a reply"], ["pr-update-limits", "pr_update: the 130th thread"]],
-  GH17: [["wt-workspace", "enter_worktree: made"]],
-  GH18: [["wt-outside-exit", "exit_worktree: keep"], ["wt-exit-busy", "exit_worktree: the folder deleted"], ["wt-nogit", "exit_worktree: exit with none"], ["wt-nogit", "exit_worktree: remove with none"]],
-  GH19: [["wt-settings-home", "enter_worktree: from the local HEAD"]],
   GH20: [["pr-open", "pull_request: title empty"], ["pr-open", "pull_request: a base that is no branch"], ["pr-open", "pull_request: another repository"], ["autofix-rules", "[Manual, off]"], ["pr-comments-rules", "[reads in Plan] pr_read"], ["wt-card", "[one question, not two]"], ["push-rules", "[Auto, rows as they come]"], ["push-rules", "[Bypass]"], ["pr-rules", "[Bypass]"]],
   GH21: [["review", "review: a fork's, with hidden"]],
   GH22: [["helper", "and pull, like the others"]],
-  GH24: [["hooks-wt", "exit_worktree: remove without"], ["hooks-wt", "exit_worktree: keep"]],
   GH25: [["pr-update-rules", "[m1b]"], ["pr-comments-rules", "[m1b]"]],
 });
 const starts = (name, k) => name.startsWith(k);

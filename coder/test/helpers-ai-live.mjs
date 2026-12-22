@@ -389,7 +389,8 @@ const SCEN = [
         ["two launched, one refused with \"Concurrent subagent limit reached\"", () => [refused.length === 1 && launched.length === 2, outs.map((x) => outOf(x).slice(0, 60)).join(" | ")]],
         ["the refused one never ran", () => { const ran = [1, 2, 3].filter((k) => REC.convs["S" + k]).length; return [ran === 2, ran + " ran"]; }],
         ["the refusal says not to retry and that nothing queues it", () => [!!refused[0] && /Do not retry this call/.test(outOf(refused[0])) && /not queued/.test(outOf(refused[0])), outOf(refused[0]).slice(0, 200)]],
-        ["the default limit at once (Claude Code 2.1.349: 64, or 32 with 4 GB of memory or less)", () => { const n = G.subagentCaps({}).atOnce; return [n === 64 || n === 32, "Coder's default: " + n]; }],
+        // (HL1, the owner's call O2, 2026-12-22: Coder keeps 20, which bounds Grok's spend; Claude Code 2.1.349's is 64, or 32 with 4 GB.)
+        ["the default limit at once: 20, the owner's call (Claude Code 2.1.349: 64, or 32 with 4 GB of memory or less)", () => { const n = G.subagentCaps({}).atOnce; return [n === 20, "Coder's default: " + n]; }],
       ];
     },
   },

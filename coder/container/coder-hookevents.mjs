@@ -1,4 +1,5 @@
 import { IDENTITY_CHECK } from "./coder-worktree.mjs";
+import { driveMsys, winNetworkOrDevice, winShown } from "./coder-winpath.mjs";
 // CLAUDE CODE'S HOOK EVENTS OF 2026-11-27 IN CODER (the round "make Coder's hooks match Claude Code's"): WorktreeCreate,
 // WorktreeRemove, PreModelSwitch, PostModelSwitch, InstructionsLoaded, ConfigChange, DirectoryAdded and UserPromptExpansion,
 // and the fields Stop and SubagentStop hooks get about work still in flight. From Claude Code's hooks reference
@@ -15,6 +16,8 @@ const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)/g;
  * hook ran in, collapsing any . or .. segments"; "refuses an absolute path that contains . or .. segments"). `runs`: each
  * hook's raw run, in order (a command hook's { code, stdout, stderr, timedOut }, an HTTP hook's { http }, an mcp_tool hook's
  * { mcp, stdout }); the last hook's path is used. → { path } or { error }.
+ * On Windows (GH27, 2026-12-22) a hook prints D:\\x, D:/x or Git Bash's /d/x, and the folder it ran in is D:\\…: each is read as
+ * Git Bash spells it, /d/x, which the scripts take; a network path is refused.
  */
 export function worktreeHookPath(runs, cwd = "/") {
   let path = "", error = "";
@@ -46,6 +49,14 @@ export function worktreeHookPath(runs, cwd = "/") {
 }
 const lastLine = (t) => String(t || "").replace(ANSI, "").split("\n").map((l) => l.trim()).filter(Boolean).at(-1) || "";
 function resolvePath(p, cwd) {
+  if (driveMsys(cwd)) {
+    if (winNetworkOrDevice(p)) return { error: "the WorktreeCreate hook's path " + p.slice(0, 200) + " is a network path; have the hook make the worktree on this computer" };
+    if (driveMsys(p) || p.startsWith("/")) {
+      if (p.split(/[\\/]/).some((s) => s === "." || s === "..")) return { error: "the WorktreeCreate hook's path " + p.slice(0, 200) + " has a . or .. segment" };
+      p = driveMsys(p) || p;
+    } else p = p.replace(/\\/g, "/");
+    cwd = driveMsys(cwd);
+  }
   const segs = String(p).split("/");
   if (p.startsWith("/")) {
     if (segs.some((s) => s === "." || s === "..")) return { error: "the WorktreeCreate hook's path " + p.slice(0, 200) + " has a . or .. segment" };
@@ -68,10 +79,13 @@ export function worktreeRemoveFailed(runs, gone) {
   return bad.timedOut ? "timed out" : bad.http ? "its request failed" : bad.mcp ? "its tool failed" : "exited " + bad.code + (String(bad.stderr || "").trim() ? ": " + String(bad.stderr).trim().split("\n")[0].slice(0, 200) : "");
 }
 
+/** A hook-made worktree's path as the person's own hooks are given it: D:\\x on Windows, whose programs don't read /d/x. */
+export const hookWorktreePath = (p, cwd) => winShown(p, [String(cwd || "")]);
+
 /** The shell lines that keep a hook-made worktree's record in the chat's home (one "path|origin" a line). */
 export const HOOK_WT_FILE = "$HOME/.coder/hook-worktrees";
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
-/** Enter a hook-made worktree: remember it with the folder the chat came from, then cd there. Prints "@@CODER-WT OK <path>||<origin>". */
+/** Enter a hook-made worktree: remember it with the folder the chat came from, then cd there. Prints "@@CODER-WT OK <path>||<main>|0||<origin>|<repository>". */
 export function enterHookWorktreeScript(path) {
   // (Claude Code's identity check before it adopts the worktree, IDENTITY_CHECK in coder-worktree.mjs, 2026-12-01: the protected
   // checkout is the repository the chat is in, else the folder it came from.)
@@ -81,7 +95,9 @@ export function enterHookWorktreeScript(path) {
   return ["__o=$(pwd -P); __p=" + shq(path), "cd -- \"$__p\" 2>/dev/null || { echo \"@@CODER-WT ERR the WorktreeCreate hook's path $__p is not a directory Coder can enter\"; exit 3; }",
     "__given=$__p; __p=$(pwd -P); cd -- \"$__o\"; __pc=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P); __pc=$(cd -- \"$__pc\" && pwd -P); __mc=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)",
     "__acc=''; __rest=${__given#/}; while [ -n \"$__rest\" ]; do __seg=${__rest%%/*}; case \"$__rest\" in */*) __rest=${__rest#*/};; *) __rest='';; esac; [ -z \"$__seg\" ] && continue; __acc=\"$__acc/$__seg\"; if [ -L \"$__acc\" ]; then __ap=$(cd -- \"$(dirname -- \"$__acc\")\" 2>/dev/null && pwd -P)/$__seg; case \"$__ap/\" in \"$__pc/\"*) echo \"@@CODER-WT ERR the WorktreeCreate hook's path $__given goes through the symbolic link $__acc inside the project; have the hook print the real path\"; exit 3;; esac; fi; done",
-    IDENTITY_CHECK, "cd -- \"$__p\"","mkdir -p \"$HOME/.coder\" && printf '%s|%s\\n' \"$(pwd -P)\" \"$__o\" >> \"" + HOOK_WT_FILE + "\"", "echo \"@@CODER-WT OK $(pwd -P)||$__o\""].join("\n");
+    IDENTITY_CHECK, "cd -- \"$__p\"","mkdir -p \"$HOME/.coder\" && printf '%s|%s\\n' \"$(pwd -P)\" \"$__o\" >> \"" + HOOK_WT_FILE + "\"", // (The 3rd, 6th and 7th fields as enter_worktree's own scripts give them: the checkout the chat came from, the folder the commands
+    // were in, and the repository's main checkout: the chat is isolated from both, GH24, 2026-12-22.)
+    "case \"$__mc\" in */.git) __mr=$(dirname \"$__mc\");; *) __mr='';; esac", "echo \"@@CODER-WT OK $(pwd -P)||$__pc|0||$__o|$__mr\""].join("\n");
 }
 /** Where the chat's shell is, against the hook-made worktrees: "@@CODER-WT HOOKWT <path>|<origin>" or "@@CODER-WT NOHOOKWT". */
 export function hookWorktreeHereScript() {

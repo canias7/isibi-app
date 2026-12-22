@@ -91,6 +91,23 @@ test("CW4 branches: GitHub's branches, the default first", async () => {
   assert.ok((await f.branches("../x")).error);
 });
 
+test("CW5b a worktree a chat made inside its copy (enter_worktree, 2026-12-22): its work is counted, and drop keeps the copy", async () => {
+  const { f } = setup();
+  const a = await f.clone("ana/shop");
+  const side = path.join(a.path, ".coder", "worktrees", "side");
+  git(a.path, "worktree", "add", "-q", side, "-b", "worktree-side");
+  // (enter_worktree writes this line in the shared git folder, so the copy's own status shows nothing.)
+  writeFileSync(path.resolve(a.path, git(a.path, "rev-parse", "--git-common-dir"), "info", "exclude"), "/.coder/worktrees/\n");
+  assert.deepEqual(await f.worktreeState(a.path), { files: [], unpushed: 0, inside: 1 });
+  writeFileSync(path.join(side, "n.txt"), "n\n");
+  assert.deepEqual((await f.worktreeState(a.path)).files, [".coder/worktrees/side/n.txt"]);
+  assert.equal(await f.drop(a.path), false);
+  git(side, "add", "-A"); git(side, "commit", "-qm", "own");
+  assert.deepEqual(await f.worktreeState(a.path), { files: [], unpushed: 1, inside: 1 });
+  assert.equal(await f.drop(a.path), false);
+  assert.ok(existsSync(path.join(side, "n.txt")));
+});
+
 test("CW5 worktreeState, drop, claim and sweepLoose", async () => {
   const { f, home } = setup();
   const a = await f.clone("ana/shop"), b = await f.clone("ana/shop"), c = await f.clone("ana/shop");

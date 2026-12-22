@@ -2200,7 +2200,7 @@ run.
 
 The owner, 2026-12-21, picked the tool group "Helpers" next, to be tested at every parameter and limit.
 The first pass only tested; whatever differed from Claude Code is listed under "Findings". **The same day HL2 to HL10 and
-HLW1 were fixed** (see "Fixed, 2026-12-21" below); HL1 waits for the owner's call (O2).
+HLW1 were fixed** (see "Fixed, 2026-12-21" below); HL1 is decided: Coder keeps 20 (O2, 2026-12-22).
 
 **Claude Code's docs** (read 2026-12-21, in full: the tools reference's tools table and "Agent tool behavior" and "Monitor
 tool" (with its WebSocket source), the sub-agents page (built-in agents, frontmatter, tools, foreground and background, names,
@@ -2264,7 +2264,7 @@ each helper, each workflow agent), the tools each was offered, the chat's events
 | 14 | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` in the project's settings `env` | no nesting | the helper has no `agent` (scripted and live, Windows) | pass |
 | 15 | Concurrent limit 2 (`CODER_MAX_CONCURRENT_SUBAGENTS` in the app's environment), three in one message | two run, the third refused, not queued | `error: Concurrent subagent limit reached: 2 subagents are already running … Do not retry this call.`; the third never ran (scripted and live) | pass |
 | 16 | The same limit in the project's settings `env` (`CLAUDE_CODE_…` and `CODER_…`) | applies | ignored: all three ran; **since the fix** two run, the third refused | pass (HL2 fixed) |
-| 17 | The default limit | 64 (32 with 4 GB or less) since 2.1.349 | **20** | **HL1** |
+| 17 | The default limit | 64 (32 with 4 GB or less) since 2.1.349 | **20**, kept on purpose | pass (HL1, decided: O2) |
 | 18 | `Agent(Explore)` deny rule | refused | `Permission to use Agent with subagent_type Explore has been denied.`; general-purpose still runs (scripted and live) | pass |
 | 19 | send_message to a finished helper by name | resumes with its history | ran its new step after its first run's steps; `completed`; the new report delivered | pass |
 | 20 | send_message: unknown name; no message; to `main` from the chat; a 250-character summary | refused; refused; refused; cut at 200 | `no agent is called ghost`; `give to … and message`; `main is you`; the page shows 200 characters and `…` | pass |
@@ -2289,9 +2289,9 @@ each helper, each workflow agent), the tools each was offered, the chat's events
 | 39 | `resumeFromRunId` of a run whose second agent in `parallel()` failed | the completed first agent returns its saved result (2.1.353) | Linux and Mac: the completed first agent ran again; Windows: not again (it depended on which agent ended first); **since the fix** never again | pass (HL4 fixed) |
 | 40 | The page | the run's view | workflow events with its view (name, phase, agents) | pass |
 
-**Findings** (HL2 to HL10 and HLW1 fixed the same day: see "Fixed, 2026-12-21" below; HL1 is the owner's call, O2):
+**Findings** (HL2 to HL10 and HLW1 fixed the same day: see "Fixed, 2026-12-21" below; HL1 is decided, O2):
 
-- **HL1 The default number of helpers at once is 20**; Claude Code 2.1.349 changed it to 64 (32 on a machine with 4 GB of
+- **(Decided 2026-12-22: 20 stays) HL1 The default number of helpers at once is 20**; Claude Code 2.1.349 changed it to 64 (32 on a machine with 4 GB of
   memory or less). Coder's tool text, list_agents and the code (`SUBAGENTS_AT_ONCE`) say 20. Repro: `agent-limit`'s last
   check. (The cap was copied from the docs of the time, "at least 20".)
 - **(Fixed 2026-12-21) HL2 The limit set in a settings file's `env` is ignored**: `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` (or
@@ -2361,12 +2361,14 @@ run 50916062942, and a real Windows machine, run 50916066823; no AI call):
   slash and any letter case. Found in runs 50912753753 and 50913613487; Windows run 50916066823: kept with its change,
   removed without one, the chat's folder untouched.
 
-**The owner's call:**
-- **O1 Explore and Plan can still change files through bash.** They have no write or edit tool, as in Claude Code, but they
+**Decided (2026-12-22):**
+- **O1 decided: Explore and Plan keep their commands**, as Claude Code's do. **Explore and Plan can still change files through bash.** They have no write or edit tool, as in Claude Code, but they
   keep bash; live on the Mac, Grok, told to create a file from an Explore helper, used `printf 'x' > …/explore.txt` and auto
   mode's checker let it through. Claude Code's Explore also keeps Bash (its docs: "denied access to Write and Edit tools"), so
-  this matches it; Coder could hold their bash to read-only commands. Keep, or hold it?
-- **O2 Which default for helpers at once (HL1):** Claude Code's 64/32, or keep 20 to bound Grok spend?
+  this matches it; holding their bash to read-only commands was the other choice.
+- **O2 decided: 20 helpers at once stays the default (HL1)**, a deliberate difference from Claude Code's 64/32 that bounds
+  Grok's spend. `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` or `CODER_MAX_CONCURRENT_SUBAGENTS` still changes it. `helpers-ai-live.mjs`
+  now expects 20, so its known list (`helpers-limits-1221.test.mjs`) is empty and all 91 checks pass.
 
 **Not tested:** agent teams and remote agents (Coder has none; refused or ignored as said above); custom agents from
 `.coder/agents/` and plugin agents (their own earlier tests); usage-limit pauses of workflows (Grok has no such limit);

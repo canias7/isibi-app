@@ -45,6 +45,7 @@ test("WP1 every listed thing is deleted; the sign-in, the agent, your own ~/.cod
     const res = W.runPending({ userData: w.userData, home: w.home });
     assert.equal(res.failed.length, 0, JSON.stringify(res.failed));
     for (const [n] of W.USER_DATA) assert.equal(existsSync(join(w.userData, n)), false, "userData/" + n);
+    assert.ok(W.USER_DATA.some(([n]) => n === "session-crons.json"), "the chats' kept timed prompts too (2026-12-22)");
     for (const n of ["projects", "debug", "scheduled-tasks"]) assert.equal(existsSync(join(w.home, ".coder", n)), false, "~/.coder/" + n);
     assert.equal(existsSync(join(w.userData, W.PENDING)), false, "the note is gone");
     for (const k of ["account.bin", "desktop-install.json", "remote.json", "launcher.json", "whats-new.json", "agent/agent.mjs", "Local Storage/leveldb/000003.log", "Cookies"]) assert.equal(readFileSync(join(w.userData, k), "utf8"), "keep", "kept: " + k);
