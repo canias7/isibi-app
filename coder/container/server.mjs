@@ -8118,7 +8118,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const lm = LOCAL && !gloopy && localMcp && typeof localMcp.tools === "function" ? localMcp : null;
     const connectors = lm ? connectorTools(lm.tools()) : via ? connectorTools(body.connectors) : [];
     // (With the chat's working folders, a server's roots: Claude Code's roots/list. Round 5. Gloopy's calls as before.)
-    const mcpCall = !connectors.length ? null : lm ? (name, args, o) => lm.call(name, args, o) : connectorCaller(via, fetch, gloopy ? {} : { roots: workRoots });
+    // (With a server of this computer that has no tools yet too: one still connecting gives them later in the turn, lateConnectors. CN14.)
+    const mcpCall = !connectors.length && !(lm && typeof lm.serverNames === "function" && lm.serverNames().length) ? null : lm ? (name, args, o) => lm.call(name, args, o) : connectorCaller(via, fetch, gloopy ? {} : { roots: workRoots });
     // (A LOCAL CHAT'S OWN SERVERS' ROOTS, 2026-12-15: the chat's working folders, the project's first and the added ones after,
     // are what roots/list answers; when they change, each server is told, notifications/roots/list_changed.)
     const rootsToLm = () => { if (lm && typeof lm.setRoots === "function") { try { lm.setRoots([...workRoots]); } catch { /* as they were */ } } };
@@ -8332,6 +8333,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // before each request of the turn, so one that connected meanwhile is offered at once (coder-agent.mjs lateConnectors).
         ...(lm && typeof lm.connectInlineServer === "function" ? { agentMcpConnect: (n, c) => lm.connectInlineServer(n, c) } : {}),
         ...(lm ? { connectorsNow: () => lm.tools() } : {}),
+        // (CN20, 2026-12-22.)
+        mcpEnv: Object.fromEntries(["CODER_MCP_AUTO_BACKGROUND_MS", "CODER_MAX_MCP_OUTPUT_TOKENS"].map((k) => [k, rawVars[k] ?? (LOCAL && LOCAL_ENV ? LOCAL_ENV[k] : undefined)]).filter(([, v]) => v !== undefined)),
+        // (The servers still on their first connection, waited for by tool_search and wait_for_mcp_servers. CN14, 2026-12-22.)
+        ...(lm && typeof lm.connecting === "function" && typeof lm.settled === "function" ? { connectorsConnecting: () => lm.connecting(), connectorsSettled: (ms) => lm.settled(ms) } : {}),
         spawnStdio: ({ command: line, env: extra = {} }) => {
           if (t.boxDown || typeof line !== "string" || !line) return null;
           const pre = commandBase(home, dir);
