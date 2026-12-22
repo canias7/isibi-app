@@ -336,6 +336,8 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cd-st-bg i { background: #625d5a }
 .cd .cd-cmd.is-bg .cd-cmd-row, .cd .cd-cmd.is-bg .cd-cmd-verb { color: #ecebeb }
 .cd-envchange-pre { background: #252525; border: 1px solid #4d4b46 }
+.cd-ai blockquote { border-left: 3px solid #5a5751; color: #8a919d }
+.cd-ai hr { border-top: 1px solid #4e4b47 }
 .cd-ai .cd-cite { background: #33322f; color: #c4c3c0 }
 .cd-ai .cd-cite:hover { background: #3b3a37 }
 .cd-picks .cd-pick-branch { color: #8a919d }

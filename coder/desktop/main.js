@@ -182,6 +182,7 @@ function createWindow(at) {
   coderLayout(w);
   w.on("resize", () => { coderLayout(w); coderMoved(); });
   w.on("move", () => coderMoved());
+  if (ONE) for (const ev of ["enter-full-screen", "leave-full-screen"]) w.on(ev, () => oneTell());
   // (The voice view keeps its transcript clear of this window, so it hears of every show, hide, minimize and restore too, the
   //  system's own included: owner-approved fix, 2026-12-20.)
   for (const ev of ["show", "hide", "minimize", "restore"]) w.on(ev, () => coderMoved());
@@ -325,7 +326,17 @@ function coderOpen(at) {
 let place = OV.FIRST;
 /** Where the page has the three icons (its points), told by the page. */
 let oneRect = null;
-/** Where the window was when Screen control was picked, { content, zoom }: the icons go there. And whether it filled the screen. */
+/** A Mac's menu bar, which the voice view can't cover: in a window filling the screen, the page keeps this much free at its top, so
+ *  the icons are at the same place in the voice view (and the bar, sliding in there, doesn't cover them). 0 anywhere else. */
+let oneBar = 0;
+function oneTop() {
+  if (process.platform !== "darwin") return 0;
+  for (const d of screen.getAllDisplays()) oneBar = Math.max(oneBar, d.workArea.y - d.bounds.y); // (a full screen may say 0: the last one seen)
+  if (!win || win.isDestroyed() || !win.isFullScreen()) return 0;
+  const c = win.getContentBounds();
+  return Math.max(0, Math.round((oneBar - (c.y - screen.getDisplayMatching(c).bounds.y)) / coderZoomNow(win)));
+}
+/** Where the window was when Screen control was picked, { content, rect, zoom, bounds }: the icons go there. And whether it filled the screen. */
 let oneSpot = null, oneFull = false;
 function oneFill() { if (oneFull && place !== "screen" && win && !win.isDestroyed() && !win.isFullScreen()) { oneFull = false; win.setFullScreen(true); } }
 /** The window at the front, made again if it was closed. */
@@ -333,7 +344,12 @@ function oneWindow() {
   if (!win || win.isDestroyed()) { runHidden = false; createWindow(); return; }
   runHidden = false;
   if (win.isMinimized()) win.restore();
-  win.show(); win.focus();
+  win.show();
+  // (A Mac can bring a hidden window back at another place: it goes where it was, while that screen is still there.)
+  const b = oneSpot && oneSpot.bounds, n = win.getBounds();
+  if (b && (b.x !== n.x || b.y !== n.y) && screen.getAllDisplays().some((d) => b.x < d.bounds.x + d.bounds.width && b.x + b.width > d.bounds.x && b.y >= d.bounds.y && b.y < d.bounds.y + d.bounds.height)) win.setBounds(b);
+  if (place !== "screen") oneSpot = null;
+  win.focus();
   try { win.webContents.focus(); } catch { /* not yet */ }
 }
 /** The place the person is in, at the front: the Dock, the taskbar, the tray, opening the app again. */
@@ -341,7 +357,7 @@ function oneFront() {
   if (!account().signedIn() || place === "screen") { voiceShow(); return; }
   oneWindow(); trayUpdate();
 }
-function oneTell() { try { if (pageReady()) win.webContents.send("one:place", place); } catch { /* told when it asks */ } }
+function oneTell() { try { if (pageReady()) win.webContents.send("one:place", place, oneTop()); } catch { /* told when it asks */ } }
 function oneGo(to) {
   if (!ONE || !OV.isPlace(to)) return;
   if (!account().signedIn()) { voiceShow(); return; }
@@ -349,7 +365,7 @@ function oneGo(to) {
   place = to;
   if (to === "screen") {
     if (was !== "screen") voiceEnd();
-    oneSpot = win && !win.isDestroyed() ? { content: win.getContentBounds(), zoom: coderZoomNow(win) } : null; // (as the person sees it, before it leaves full screen)
+    if (was !== "screen") oneSpot = win && !win.isDestroyed() ? { content: win.getContentBounds(), rect: oneRect, zoom: coderZoomNow(win), bounds: win.isFullScreen() || win.isMaximized() ? null : win.getBounds() } : null; // (as the person sees it, before it leaves full screen)
     voiceShow();
     if (win && !win.isDestroyed()) {
       // (A window filling a Mac's whole screen leaves that first; hidden in it, an empty black screen would stay. Coming back
@@ -376,7 +392,7 @@ function oneClosed() {
 /** The voice view's screen: the window's. */
 function oneDisplay() { const d = oneSpot ? screen.getDisplayMatching(oneSpot.content) : win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay(); return d.bounds; }
 /** What the voice view needs of the new layout: which places, and where the icons go. */
-const oneView = () => ({ places: OV.PLACES, now: "screen", at: OV.squaresAt({ content: oneSpot ? oneSpot.content : win && !win.isDestroyed() ? win.getContentBounds() : null, rect: oneRect, zoom: oneSpot ? oneSpot.zoom : coderZoomNow(win), display: oneDisplay() }), perms: screenPermsMissing() });
+const oneView = () => ({ places: OV.PLACES, now: "screen", at: OV.squaresAt({ content: oneSpot ? oneSpot.content : win && !win.isDestroyed() ? win.getContentBounds() : null, rect: oneSpot ? oneSpot.rect : oneRect, zoom: oneSpot ? oneSpot.zoom : coderZoomNow(win), display: voiceWin && !voiceWin.isDestroyed() ? voiceWin.getBounds() : oneDisplay() }) /* (its real place: a Mac keeps it under the menu bar) */, perms: screenPermsMissing() });
 /** A Mac hasn't allowed Screen Recording or Accessibility yet, with App access on: the voice view opens on its Permissions. */
 const screenPermsMissing = () => process.platform === "darwin" && compSet().get().mode !== "none" && (!macAccess() || macScreen() !== "granted");
 const fromBar = (e) => !!win && !win.isDestroyed() && !!win.coderBar && e.sender === win.coderBar.webContents;
@@ -1502,7 +1518,7 @@ ipcMain.handle("voice:pageLook", allowed(() => look().saved()));
 // THE NEW LAYOUT'S PAGE (one-view.js): the icons, and the one Settings place in Coder's window: Appearance and Language (look.js),
 // the profile's two-factor and deletions, and updates. Refused while the layout is off. Only gofarther.dev's own pages (allowed).
 const oneOnly = (f) => allowed((o) => { if (!ONE) throw new Error("not allowed"); return f(o === undefined || o === null ? {} : o); });
-ipcMain.handle("one:place", oneOnly(() => ({ place })));
+ipcMain.handle("one:place", oneOnly(() => ({ place, top: oneTop() })));
 ipcMain.handle("one:go", oneOnly((to) => { oneGo(String(to || "")); return { place }; }));
 // (`dark`: the page's colours now, so the window's own title bar goes with them.)
 ipcMain.handle("one:squares", oneOnly((o) => { const x = Number(o.x), y = Number(o.y); if (Number.isFinite(x) && Number.isFinite(y)) oneRect = { x, y }; nativeTheme.themeSource = o.dark === true ? "dark" : "light"; return true; }));

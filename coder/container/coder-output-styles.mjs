@@ -27,14 +27,16 @@
 //     request still reads the system prompt and the earlier conversation from the cache". "Output styles apply to the main
 //     conversation and to a fork ... Other subagents run their own system prompt, so styles don't change how they respond."
 //   - Not in Coder: the managed-policy level (Coder has no organization layer) and the VS Code and terminal menus.
-import { readFileSync, readdirSync, statSync, existsSync, writeFileSync, renameSync, mkdirSync, unlinkSync } from "node:fs";
+import { readdirSync, statSync, existsSync, writeFileSync, renameSync, mkdirSync, unlinkSync } from "node:fs";
 import { join, dirname, resolve, basename, relative, isAbsolute } from "node:path";
 import { frontMatter, boolOf } from "./coder-skills.mjs";
 import { isSummary } from "./coder-compact.mjs";
 import { createHash } from "node:crypto";
+import { readOwnText } from "./coder-ownfiles.mjs";
 
 export const OUTPUT_STYLE_DIR = ".coder/output-styles";
-export const OUTPUT_STYLE_FILE_MAX = 64 * 1024, OUTPUT_STYLES_MAX = 100;
+// (Only guards: a style over 64 KB, or past the 100th, was missing from the list without a word. 2026-12-22.)
+export const OUTPUT_STYLE_FILE_MAX = 1024 * 1024, OUTPUT_STYLES_MAX = 1000;
 export const DEFAULT_STYLE = "default";
 
 const EXPLANATORY = `Do the task as you normally would, and help the owner understand the codebase and the choices you make as you go.
@@ -90,7 +92,8 @@ export function styleFrom(text, fallback, { source = "project", file = "", plugi
 }
 const isDir = (d) => { try { return statSync(d).isDirectory(); } catch { return false; } };
 const mdIn = (d) => { try { return readdirSync(d).filter((n) => /\.md$/i.test(n)).sort(); } catch { return []; } };
-const readSmall = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > OUTPUT_STYLE_FILE_MAX) return null; return readFileSync(f, "utf8"); } catch { return null; } };
+// (UTF-16 too, as Windows' editors save it: such a style had no name, description or instructions but odd characters. 2026-12-22.)
+const readSmall = (f) => readOwnText(f, OUTPUT_STYLE_FILE_MAX).text ?? null;
 function stylesInDir(d, opts) {
   const out = [];
   for (const n of mdIn(d)) { const t = readSmall(join(d, n)); const s = t === null ? null : styleFrom(t, n.replace(/\.md$/i, ""), { ...opts, file: join(d, n) }); if (s) out.push(s); }

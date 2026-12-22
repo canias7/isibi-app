@@ -30,7 +30,7 @@ test("TC1 the new commands are in the / list with one plain line each; /settings
 });
 
 test("TC2 a local chat handles each one on the page before anything goes to the runner; only /plan with a task sends", () => {
-  const body = PAGE.slice(PAGE.indexOf("  async function localSlash(text) {"), PAGE.indexOf("  const LOCAL_CLEARED_NOTE"));
+  const body = PAGE.slice(PAGE.indexOf("  async function localSlash(text, o) {"), PAGE.indexOf("  const LOCAL_CLEARED_NOTE"));
   const first = body.indexOf("if (LOCAL_HERE_CMDS.test(t))");
   assert.ok(first > 0);
   for (const s of ["if (pageCmd(t)) return;", "{ boxEmpty(); diffCmd(); return; }", "copyCmd(t.replace(", "t = t.replace(/^\\/fork/i, '/subtask');", "if (chatMode() !== 'plan') await setChatMode('plan');"]) {
