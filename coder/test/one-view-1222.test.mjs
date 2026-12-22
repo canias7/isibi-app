@@ -148,6 +148,16 @@ test("O7b the Assistant in a small window has the profile and Settings too; from
   await ctx.close();
 });
 
+test("O7c a Mac's window filling the screen: the icons and the sidebar leave room for the menu bar, and go back", { skip }, async () => {
+  const { p, ctx, errors } = await site({ open: "c1" });
+  const at = async () => [(await box(p, sq("assistant"))).t, (await box(p, "#gfSideWrap")).t];
+  assert.deepEqual(await at(), [12, 62]);
+  await p.evaluate(() => window.__one.place("coder", 25)); assert.deepEqual(await at(), [37, 87]); assert.equal(await p.evaluate(() => window.__one.at.y), 37); assert.deepEqual(await covered(p, "#gfPlaces, .gf-me"), []);
+  await p.evaluate(() => window.__one.place("coder", 0)); assert.deepEqual(await at(), [12, 62]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 /** What the app sends while Coder's voice is on. */
 const live = (p, v) => p.evaluate((v) => window.__one.live({ on: true, word: "Listening", muted: false, bars: new Array(64).fill(20), who: "", text: "", note: "", ...v }), v);
 const row = (p) => p.$$eval(".cd-compose.is-cvoice button", (b) => b.filter((x) => x.getClientRects().length && !x.closest(".gf-cv-pop")).map((x) => x.getAttribute("aria-label")));

@@ -126,3 +126,10 @@ test("V7 in Electron, with a real window manager: the icons stay put with the wi
   assert.ok(Math.abs(o.dragged[0] - 80) <= 4 && Math.abs(o.dragged[1] - 40) <= 4, "the title bar moves it: " + o.dragged + " " + o.dragSaid);
   assert.equal(o.states[4].full, true); assert.ok(o.states[3].voice.x >= 1440, "the voice view is on the window's screen: " + JSON.stringify(o.states[3].voice));
 });
+
+test("V8 the title bar follows the page's colours: the page's dark or light reaches the app; and only a Mac keeps room for a menu bar", () => {
+  const pre = readFileSync(new URL("../preload.js", import.meta.url), "utf8"), main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  assert.match(pre, /squares: \(o\) => ipcRenderer\.invoke\("one:squares", \{ x: [^\n]*dark: !!o && o\.dark === true \}\)/);
+  assert.match(main, /ipcMain\.handle\("one:squares", oneOnly\([^\n]*nativeTheme\.themeSource = o\.dark === true \? "dark" : "light"/);
+  assert.match(main, /function oneTop\(\) \{\n  if \(process\.platform !== "darwin"\) return 0;/);
+});
