@@ -704,7 +704,7 @@ test("WEB8 WebFetch(*) is a rule on the whole tool, as Claude Code reads any Too
   assert.equal(a.cards.length, 1, "asked, even for a pre-approved site, in Auto");
 });
 
-test("WEB12 a failed fetch's text in Claude Code's words is told whole (its words for a host that does not resolve, or one the network list blocks, name the host, and run past 600 characters for a long one: W6 of the recheck of 2026-11-14); any other failure as before (600 characters; a search's 4,000)", { timeout: 20000 }, async () => {
+test("WEB12 a failed fetch's text in Claude Code's words is told whole (its words for a host that does not resolve, or one the network list blocks, name the host, and run past 600 characters for a long one: W6 of the recheck of 2026-11-14); any other failure its first 1,200 (600 before 2026-12-22: a refused file's words lost their end; a search's 4,000)", { timeout: 20000 }, async () => {
   const label = (c, n) => c.repeat(n);
   // A host of 152 characters that does not resolve: Claude Code's cloud words, 684 characters.
   const host = ["a", "b", "c", "d", "e"].map((c) => label(c, 28)).join(".") + ".example";
@@ -714,7 +714,7 @@ test("WEB12 a failed fetch's text in Claude Code's words is told whole (its word
   assert.deepEqual([got.message.length, got.whole, got.code], [684, true, "ENOTFOUND"]);
   assert.equal(T.errorLine(got), "error: " + got.message);
   // Other failures: cut as before.
-  assert.equal(T.errorLine(new Error("x".repeat(700))), "error: " + "x".repeat(600));
+  assert.equal(T.errorLine(new Error("x".repeat(1300))), "error: " + "x".repeat(1200));
   assert.equal(T.errorLine(Object.assign(new Error("y".repeat(5000)), { long: true })), "error: " + "y".repeat(4000));
   assert.equal(T.errorLine("plain"), "error: plain");
   assert.match(readFileSync(TOOLS_SCRIPT, "utf8"), /catch \(e\) \{ return say\(errorLine\(e\), 1\); \}/);

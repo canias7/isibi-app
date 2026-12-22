@@ -262,24 +262,26 @@ test("WR12 a big file (over 256 KB) the chat never read is not replaced either",
   } finally { c.done(); }
 });
 
-test("WR13 a helper works on the chat's own record: what the chat read or made counts for it, and what nobody read is refused", async () => {
+test("WR13 a helper has its own record (2026-12-22; it shared the chat's): what only the chat read is refused to it, what it read or made itself is not, and what it made is not read for the chat", async () => {
   const c = computer();
   try {
     writeFileSync(join(c.proj, "read-by-main.txt"), "main read this\n");
     writeFileSync(join(c.proj, "read-by-nobody.txt"), "nobody read this\n");
-    const helper = { mark: "HELPER-TASK-1214", steps: [callTool("write", { path: "read-by-main.txt", content: "helper replaced it\n" }, "h-read"), callTool("write", { path: "read-by-nobody.txt", content: "clobbered\n" }, "h-nobody"), callTool("write", { path: "helper-made.txt", content: "v1\n" }, "h-made"), say("Helper finished.")] };
+    const helper = { mark: "HELPER-TASK-1214", steps: [callTool("write", { path: "read-by-main.txt", content: "helper replaced it\n" }, "h-read"), callTool("write", { path: "read-by-nobody.txt", content: "clobbered\n" }, "h-nobody"), callTool("write", { path: "helper-made.txt", content: "v1\n" }, "h-made"), callTool("write", { path: "helper-made.txt", content: "v1b\n" }, "h-again"), say("Helper finished.")] };
     const { by } = await run(c, [
       callTool("read", { path: "read-by-main.txt" }),
       callTool("agent", { description: "Rewrite files", prompt: "HELPER-TASK-1214: rewrite the files", subagent_type: "general-purpose", run_in_background: false }),
       callTool("write", { path: "helper-made.txt", content: "v2 by main\n" }, "m-after"),
       say("Done."),
     ], { helper });
-    assert.match(by("h-read"), /^The file read-by-main\.txt has been updated successfully\./);
+    assert.equal(by("h-read"), "error: " + NOT_READ);
+    assert.equal(readFileSync(join(c.proj, "read-by-main.txt"), "utf8"), "main read this\n");
     assert.equal(by("h-nobody"), "error: " + NOT_READ);
     assert.match(by("h-made"), /^File created successfully at: helper-made\.txt/);
-    assert.match(by("m-after"), /^The file helper-made\.txt has been updated successfully\./, "what the helper made counts as read for the chat");
+    assert.match(by("h-again"), /^The file helper-made\.txt has been updated successfully\./, "its own");
+    assert.equal(by("m-after"), "error: " + NOT_READ, "the chat reads what the helper made before it replaces it");
     assert.equal(readFileSync(join(c.proj, "read-by-nobody.txt"), "utf8"), "nobody read this\n");
-    assert.equal(readFileSync(join(c.proj, "helper-made.txt"), "utf8"), "v2 by main\n");
+    assert.equal(readFileSync(join(c.proj, "helper-made.txt"), "utf8"), "v1b\n");
   } finally { c.done(); }
 });
 
