@@ -37,6 +37,7 @@ import { enterNewScript, shq, MARK, freshBase, dropLinked, sparseUndoScript } fr
 import { frontmatterHooks, frontmatterOf } from "./coder-yaml.mjs";
 import { agentRuleDenied } from "./coder-perms.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
+import { skillNamed } from "./coder-skills.mjs";
 
 /** The caps' defaults, and the environment variables that change them. */
 export const SUBAGENTS_AT_ONCE = 20;
@@ -182,7 +183,8 @@ export const SUBAGENT_BACKGROUND = Object.freeze(["bash", "powershell", "read", 
 // ask_user, enter_plan_mode, exit_plan_mode unless its permissionMode is plan, propose_skills,
 // schedule_wakeup, workflow): ListAgents and these, each only when the chat that started it has it (subagentTools `inherited`).
 // (The browser tools are not among them: in Claude Code they are an MCP server's, and a subagent's browser only looks.)
-export const SUBAGENT_FOREGROUND_EXTRA = Object.freeze(["task_create", "task_get", "task_list", "task_update", "cron_create", "cron_delete", "cron_list", "remote_trigger", "send_user_file", "notify", "report_findings", "send_feedback", "suggest_plugin_install", "suggest_skills", "share_onboarding_guide", "show_onboarding_role_picker", "suggest_connectors", "rename_chat", "request_secret", "review", "pr_comments", "pr_read", "pr_update", "pull_request", "push_branch", "auto_fix", "reply_review", "undo_last_job"]);
+// (Not show_onboarding_role_picker, 2026-12-22, FO3: a helper's question never shows in the chat, so its picker was "dismissed" unseen.)
+export const SUBAGENT_FOREGROUND_EXTRA = Object.freeze(["task_create", "task_get", "task_list", "task_update", "cron_create", "cron_delete", "cron_list", "remote_trigger", "send_user_file", "notify", "report_findings", "send_feedback", "suggest_plugin_install", "suggest_skills", "share_onboarding_guide", "suggest_connectors", "rename_chat", "request_secret", "review", "pr_comments", "pr_read", "pr_update", "pull_request", "push_branch", "auto_fix", "reply_review", "undo_last_job"]);
 export const SUBAGENT_AVAILABLE = Object.freeze([...SUBAGENT_BACKGROUND, "list_agents", ...SUBAGENT_FOREGROUND_EXTRA]);
 /** The tools of a built-in type (general-purpose: every tool a subagent can have, Claude Code's "*"). */
 export const typeTools = (type) => { const t = AGENT_TYPES[type] || AGENT_TYPES["general-purpose"]; return [...(Array.isArray(t.tools) ? t.tools : SUBAGENT_AVAILABLE)]; };
@@ -1327,6 +1329,8 @@ export function taggedEmit(emit, tag, label, own = null) {
     // are passed through to you as they come up"; 2026-11-24): its call's id tagged, the agent named on it; and its answer.)
     else if (e.type === "permission") emit({ ...e, id: tag + e.id, ...par(e), agent: String(label).slice(0, 80), why: "Its agent “" + label + "”: " + String(e.why || "") });
     else if (e.type === "permanswer") emit(e);
+    // (A guide a helper shared: its link, and its Stop sharing, show in the chat. 2026-12-22.)
+    else if (e.type === "guide_shared") emit({ ...e, id: tag + e.id });
   };
 }
 const nowOf = (k) => (typeof k.now === "function" ? k.now() : Date.now());
@@ -1784,10 +1788,13 @@ async function startupOf(entry, k) {
   const skills = Array.isArray(k.skills) ? k.skills : [];
   for (const n of Array.isArray(def.skills) ? def.skills : []) {
     // (Claude Code: "You can't preload skills that set disable-model-invocation: true"; a missing one is skipped.)
-    const sk = skills.find((s) => s && s.model && s.name.toLowerCase() === String(n).toLowerCase());
+    // (Found by either of its names, as the skill tool finds it; one a Skill deny rule names is not loaded this way either:
+    // PS4, 2026-12-22.)
+    const hit = skillNamed(skills, n, (s) => !!s.model), denied = !!hit && typeof k.skillDenied === "function" && k.skillDenied(hit);
+    const sk = denied ? null : hit;
     // (The reference: "If a listed skill is missing or disabled ... Claude Code skips it and logs a warning": Coder has no debug
     // log, so the chat gets the warning as a note. 2026-12-09.)
-    if (!sk && typeof k.note === "function") { const off = skills.find((s) => s && s.name.toLowerCase() === String(n).toLowerCase()); try { k.note("Agent " + String(def.name || entry.type || "") + " did not preload the skill " + String(n).slice(0, 80) + ": " + (off ? "it can't be loaded by Coder (disable-model-invocation, or turned off)" : "there is no skill of that name") + "."); } catch { /* said nothing */ } }
+    if (!sk && typeof k.note === "function") { const off = skillNamed(skills, n); try { k.note("Agent " + String(def.name || entry.type || "") + " did not preload the skill " + String(n).slice(0, 80) + ": " + (denied ? "a permission rule denies it" : off ? "it can't be loaded by Coder (disable-model-invocation, or turned off)" : "there is no skill of that name") + "."); } catch { /* said nothing */ } }
     if (sk && typeof k.skillText === "function") { try { out += "\n\n<preloaded-skill name=\"" + sk.name + "\">\n" + k.skillText(sk) + "\n</preloaded-skill>"; } catch { /* skipped */ } }
   }
   if (def.memory && k.memoryOn !== false) {
@@ -2091,8 +2098,9 @@ async function startFork(c, k, args, prompt, description) {
   entry.prompt = String(prompt || "").slice(0, 20_000);
   entry.slot = slot;
   entry.callId = String((c && c.id) || "");
-  k.agents.set(id, entry);
+  // (Its worktree first, as startAgent makes it: a fork whose worktree can't be made is never on the list of helpers. HL9.)
   if (entry.isolation === "worktree") { const bad = await agentWorktreeMade(entry, k); if (bad) { entry.slot = null; slot(); return { error: bad }; } }
+  k.agents.set(id, entry);
   const given = forkMessages(snap.messages, c && c.id);
   // (HL8, 2026-12-21: the chat's own tool calls it was given are not its steps: its page row and its counts leave them out.)
   entry.inheritedCalls = inheritedCallIds(given);

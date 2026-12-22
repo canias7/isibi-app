@@ -1148,7 +1148,6 @@
   // (Page types, 2026-11-30: a filter by type, each typed page's type on its row, and "New from template", which starts a page
   // from a type with its sample content.)
   let pagesSortBy = 'updated';
-  /** A page's stored icon word as one of Coder's own icons (the owner's call O-PG2, 2026-12-21); any other word: the page icon. */
   /** A page's stored icon word as one of Coder's own icons (the owner's call O-PG2, 2026-12-21); any other word: the page icon.
    * (More line icons and their common synonyms, 2026-12-21: chart, list, bug, calendar, table, image, star, folder, mail, book,
    * game, map, clock, home, cart, music, heart. A plural or a two-word icon falls back to its singular or its first word.) */
@@ -2018,7 +2017,7 @@
       else if (e.type === 'bash') out.push('<div class="cd-shared-step">' + esc(String((e.verb || 'Ran') + ' ' + String(e.command || e.tool || '').split('\n')[0]).slice(0, 200)) + '</div>');
       else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView && !e.wfView && !e.loopUse) out.push('<div class="cd-localnote">' + esc(noColor(e.text)) + '</div>');
     }
-    return '<div class="cd-shared"><div class="cd-shared-head"><b>' + esc(c.title || 'Shared chat') + '</b><span>' + (c.repo ? ICON.gh + ' ' + esc(c.repo) + (c.branch ? ' · ' + esc(c.branch) : '') : '') + '</span><span class="cd-shared-by">Shared by ' + esc(c.owner || 'a Coder user') + ' · Read only</span><a class="cd-btn-2" href="/">Your chats</a></div>' +
+    return '<div class="cd-shared"><div class="cd-shared-head"><b>' + esc(c.title || 'Shared chat') + '</b><span>' + (!c.repo && c.project ? 'Project: ' + esc(c.project) : c.repo ? ICON.gh + ' ' + esc(c.repo) + (c.branch ? ' · ' + esc(c.branch) : '') : '') + '</span><span class="cd-shared-by">Shared by ' + esc(c.owner || 'a Coder user') + ' · Read only</span>' + (c.guide && c.mine ? '<button type="button" class="cd-btn-2" data-cpx="guide-stop" data-cpx-guide="' + esc(c.id) + '">Stop sharing</button>' : '') + '<a class="cd-btn-2" href="/">Your chats</a></div>' +
       '<div class="cd-shared-log">' + (out.length ? out.join('') : '<p class="cd-sub">This chat has no messages yet.</p>') + '</div></div>';
   }
   // ONE "ARE YOU SURE?" AT A TIME, AND NONE LEFT BEHIND (2026-12-11: "Disconnect …?" stayed over later screens): a second one
@@ -4169,7 +4168,7 @@
       if (notHere(r.data.project)) { S.sendAfterOpen = null; S.openFailed = ''; S.error = ''; S.projects = (S.projects || []).filter((x) => x.id !== id); S.mru = (S.mru || []).filter((x) => x !== id); return showPicker('new'); }
     }
     S.openFailed = '';
-    S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
+    S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards); if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
     if (S.project.where === 'local') { S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh();
       // (A MESSAGE SENT WHILE A LOCAL CHAT WAS STILL LOADING goes out too, 2026-12-05: this branch left before the line below
@@ -4642,7 +4641,7 @@
     // after 15 s the page gave up, and the chat kept its old title and its "working" dot in the sidebar until a reload: the
     // frontend audit of 2026-11-24.)
     if (ended && r.data.project.status === 'running') { if (tries < 20) setTimeout(() => reloadChat(id, { ended: true, tries: tries + 1 }), Math.min(3000 + tries * 1000, 10000)); return; }
-    S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; fbTake(r.data.fbCards);
+    S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; fbTake(r.data.fbCards); if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     if (GLOOPY) S.sched = null;
     S.running = S.project.status === 'running';
     // (The finished list is kept across the reload, and asked for again once the turn is over: live retest 1130c, where a
@@ -8308,12 +8307,22 @@
     return 'The feedback was not sent. ' + why + (kept === false ? '' : ' Your draft is still saved: send it again here or from /feedback.');
   }
   const FB_LIMIT = 30000;
-  async function fbPost(path, body) {
-    const t0 = Date.now();
+  // (KEYS NEVER LEAVE IN A REPORT, 2026-12-22: anything shaped like one is hidden in what you typed before it is sent, by the same
+  // code Coder's server runs again on it and on the conversation: coder-hidekeys.js.)
+  function fbHide(v, hid) {
+    if (!v || typeof v !== 'object' || !window.CoderKeys) return v;
+    const o = { ...v };
+    for (const k of ['title', 'area', 'details']) if (typeof o[k] === 'string') { const r = window.CoderKeys.hide(o[k]); o[k] = r.text; hid.n += r.count; }
+    return o;
+  }
+  async function fbPost(path, given) {
+    const t0 = Date.now(), hid = { n: 0 };
+    const body = fbHide(given, hid); if (body.edit) body.edit = fbHide(body.edit, hid);
     const r = await call(path, { method: 'POST', body: JSON.stringify(body), limit: FB_LIMIT });
+    if (hid.n && r.data && r.data.ok) r.data.keysHidden = true;
     return { r, ok: r.status === 200 && r.data && r.data.ok, timedOut: r.status === 0 && Date.now() - t0 >= FB_LIMIT - 500 };
   }
-  function fbSentText(r, what) { return what + ' sent' + (r.data.receipt ? ' · receipt ' + r.data.receipt : '') + '.' + (r.data.transcriptDropped ? ' The conversation was too big to send, so the report went without it.' : ''); }
+  function fbSentText(r, what) { return what + ' sent' + (r.data.receipt ? ' · receipt ' + r.data.receipt : '') + '.' + (r.data.transcriptDropped ? ' The conversation was too big to send, so the report went without it.' : r.data.transcriptEmpty ? ' No conversation went with it: this chat has none on Coder’s server' + (S.project && String(S.project.id).startsWith('priv-') ? ' (a private chat is never kept there).' : '.') : '') + (r.data.keysHidden ? ' A key in what you wrote was hidden.' : ''); }
   // (The keys act on the newest draft card still waiting, while the box is empty, as the reference app's card above the prompt.)
   if (!GLOOPY && typeof document !== 'undefined' && typeof window !== 'undefined' && !window.__cdFbKeys) {
     window.__cdFbKeys = true;
@@ -13313,7 +13322,7 @@
   // app's scheduled-tasks docs). Coder's cron_create, cron_delete, cron_list and schedule_wakeup are a local chat's tools again
   // (container/coder-schedule.mjs answers them on the runner; what a turn changed comes back with its result: cronAdds,
   // cronRemovals, wakeup). THIS PAGE IS THE SESSION: it keeps each chat's tasks for as long as the app is open ("Tasks are
-  // session-scoped"; closing the app ends them, nothing is caught up) and is where they fire. "The scheduler checks every
+  // session-scoped"; since 2026-12-21 they come back when it opens again, lcRestore; nothing is caught up) and is where they fire. "The scheduler checks every
   // second for due tasks"; "A scheduled prompt fires between your turns … If the agent is busy when a task comes due, the
   // prompt waits until the current turn ends"; "No catch-up for missed fires … it fires once when the agent becomes idle". All
   // times are local. A one-shot task deletes itself after it runs; a recurring one ends 30 days after it was made, after one
@@ -13321,7 +13330,10 @@
   // early), a one-shot on :00, :15, :30 or :45 up to 5 minutes early (SC7, 2026-12-21). Each chat's tasks go with every turn (lcSched), so cron_list sees them.
   // /loop goes through these tools as the reference's does; /loop off stops the loop's tasks; Esc on an empty box cancels a
   // pending wake-up ("Pending wakeup cancelled"). CODER_DISABLE_CRON (the runner says cronOff): nothing fires.
-  const LCRON = new Map();
+  const LCRON = (lcWindow() || {}).map || new Map();
+  // (ONE SET OF TIMERS PER APP WINDOW, 2026-12-22: split view's second pane is a page of its own (/pane) and uses the window's,
+  // so a chat has the same timers in either pane, they outlive the pane, and only the window's page fires and saves them.)
+  function lcWindow() { try { return typeof PANE !== 'undefined' && PANE && !GLOOPY ? window.parent.CoderView.split.timers : null; } catch (er) { return null; } }
   // (Each chat's loops: name -> { runs, tokens, last }, for /usage.)
   const LOOP_USE = new Map();
   function loopUse(id, x, result, label, fromLoop, now) {
@@ -13454,6 +13466,7 @@
   }
   const wakeFoldHTML = (n) => '<div class="cd-wakefold" role="note"><span class="cd-loopline-ic" aria-hidden="true">&#10227;</span><span>' + esc(WAKE_LABEL + ' · checked ' + n + ' times · no change') + '</span></div>';
   function lcTimer() {
+    const w = lcWindow(); if (w) { w.changed(); return; }
     if (LCRON.size && !S.lcT) S.lcT = setInterval(lcTick, 1000);
     if (!LCRON.size && S.lcT) { clearInterval(S.lcT); S.lcT = 0; }
     lcPersist();
@@ -13466,11 +13479,15 @@
   // (desktop/session-crons.js); when the page starts they come back (lcRestore). A /clear still ends the session-only ones
   // and keeps the durable ones, as before. An app too old to keep them: nothing is kept, as before.
   const LC_SAVED = new Map();
-  const lcDesk = () => (typeof DESKTOP_LOCAL !== 'undefined' && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.cronsSave === 'function' ? DESKTOP_LOCAL : null);
+  // (Coder's view of the window only: Gloopy's is the same code on the same page, and split view's pane has the window's
+  // timers. Each restored its own copy, so after a restart every kept job ran twice. 2026-12-22.)
+  const lcDesk = () => (!(typeof GLOOPY !== 'undefined' && GLOOPY) && !lcWindow() && typeof DESKTOP_LOCAL !== 'undefined' && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.cronsSave === 'function' ? DESKTOP_LOCAL : null);
   const lcKept = (c) => ({ id: c.id, cron: c.cron, prompt: c.prompt, recurring: c.recurring, durable: c.durable === true, at: c.at, next: c.next, ...(c.recurring ? { expires: c.expires } : {}), ...(c.loop ? { loop: c.loop } : {}), tz: c.tz });
   function lcPersist() {
     const d = lcDesk(); if (!d) return;
     for (const id of new Set([...LCRON.keys(), ...LC_SAVED.keys()])) {
+      // (A private chat leaves nothing on the disk; it is gone when the app closes, and its timers with it. 2026-12-22.)
+      if (typeof isPrivateId === 'function' && isPrivateId(id)) continue;
       const x = LCRON.get(id), jobs = x ? x.crons.map(lcKept) : [], sig = JSON.stringify(jobs);
       if ((LC_SAVED.get(id) || '[]') === sig) continue;
       if (jobs.length) LC_SAVED.set(id, sig); else LC_SAVED.delete(id);
@@ -13512,7 +13529,9 @@
   }
   { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') Promise.resolve().then(() => d.cronsLoad()).then((all) => lcRestore(all)).catch(() => {}); }
   // (Busy: a turn of that chat is running, starting or ending. The task waits.)
-  const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking));
+  const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking)) || lcPaneBusy(id);
+  // (Or it runs in split view's other pane, whose turns this page doesn't follow.)
+  function lcPaneBusy(id) { try { const p = typeof splitPeer === 'function' ? splitPeer() : null; return !!p && (p.holds(id) || (p.shows() === id && p.running())); } catch (er) { return false; } }
   function lcTick() {
     const now = Date.now();
     for (const [id, x] of [...LCRON.entries()]) {
@@ -13536,7 +13555,7 @@
       if (ltOn(id)) { localSend(text, { auto: true, shown: shown.slice(0, 300) }); continue; }
       // (Its chat is not on screen: the run goes there all the same. One that could not start is tried again in a minute.)
       x.firing = true;
-      ltBgTurn(id, { text, shown: shown.slice(0, 300) }).then((ok) => { if (!ok) undo(); }).catch(() => undo()).finally(() => { x.firing = false; });
+      ltBgTurn(id, { text, shown: shown.slice(0, 300), timer: true }).then((ok) => { if (!ok) undo(); }).catch(() => undo()).finally(() => { x.firing = false; });
     }
     for (const [id, x] of [...LCRON.entries()]) if (!x.crons.length && !x.wake && !x.off && !x.firing && !x.lastWake) LCRON.delete(id);
     if (S.project && LCRON.has(S.project.id) && !S.running) drawLoopLine();
@@ -13589,7 +13608,7 @@
   const ctSoFar = (at, now) => { const m = Math.floor(Math.max(0, now - Number(at || now)) / 60000), h = Math.floor(m / 60); return !at ? 'active' : h ? h + 'h ' + (m % 60) + 'm so far' : m ? m + 'm so far' : 'set just now'; };
   // (ONE TIME, IN THIS COMPUTER'S CLOCK (2026-12-15, owner: a card read "Dec 15 at 14:30, once · next 2:29 PM"): a one-time
   // timer shows only when it fires, "Once · Dec 15, 2:29 PM"; a recurring one what it repeats and its next run, the date added
-  // when that is not today. The time is when it really fires: a one-time timer set on :00 or :30 goes up to 90 seconds early.)
+  // when that is not today. The time is when it really fires: a one-time timer set on :00, :15, :30 or :45 goes up to 5 minutes early.)
   const lcWordsShown = (c) => lcWords(c).replace(/ at (\d{2}):(\d{2})$/, (m, h, mi) => ' at ' + lcClock(new Date(2000, 0, 1, Number(h), Number(mi)).getTime()));
   const ctAt = (t, now) => { const d = new Date(t), n = new Date(now), date = d.toLocaleDateString([], { month: 'short', day: 'numeric' }); return (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate() ? '' : date + ', ') + lcClock(t); };
   const ctWhen = (words, recurring, fire, now) => !recurring ? (fire ? 'Once · ' + new Date(fire).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + lcClock(fire) : '') : ctUpper(words) + (fire ? (words ? ' · ' : '') + 'next ' + ctAt(fire, now) : '');
@@ -18499,6 +18518,8 @@
     o = o || {};
     if (S.project && S.project.id === id && S.phase === 'chat') {
       if (o.wake) { await localWake(id); return true; }
+      // (A scheduled prompt or a loop's wake-up, shown as in the window's own chat: lcTick.)
+      if (o.timer === true) { if (S.running) return false; await localSend(o.text, { auto: true, shown: o.shown }); return true; }
       return o.text ? ghaSendIn(id, o.text) : false;
     }
     return ltBgTurn(id, o);
@@ -18825,11 +18846,12 @@
       focus: (side) => splitFocus(side),
       close: () => splitClose(),
       changed: () => { if (!PANE) drawSide(); },
+      timers: { map: LCRON, changed: () => lcTimer() },
     },
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
-  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage() });
+  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, privateChat: isPrivateId, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage(), sure: askSure, guideStopped: () => { if (S.phase === 'shared') { S.phase = 'error'; S.error = 'You stopped sharing this guide. Its link opens nothing now.'; } draw(); } });
   return view;
   }
   window.CoderView = makeView('coder');

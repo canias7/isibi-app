@@ -269,6 +269,8 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
       description: String(t.description || t.name), readOnly: !!(t.annotations && t.annotations.readOnlyHint === true),
       idempotent: !!(t.annotations && t.annotations.idempotentHint === true),
       ...(meta["anthropic/alwaysLoad"] === true ? { alwaysLoad: true } : {}),
+      // (Its own search hint, scored by tool search as the account's connectors' are. PS18, 2026-12-22.)
+      ...(typeof meta["anthropic/searchHint"] === "string" && meta["anthropic/searchHint"] ? { searchHint: meta["anthropic/searchHint"].slice(0, 4096) } : {}),
       // (THE SERVER'S OWN MARKS ON A LOCAL TOOL, 2026-12-15, as the Worker reads a connector's: "anthropic/requiresUserInteraction"
       // true asks every time, whatever the tool's setting or the chat's mode; "anthropic/maxResultSizeChars" raises the size
       // its answer may have inline, up to 500,000 characters.)

@@ -164,12 +164,15 @@ const KNOWN = {
   BR27: [
     "sites-rules|navigate: a deny with port 80 covers plain http on that host",
   ],
-  BR28: [
+  "O-BR3": [
     "helper|a helper can use the browser (Claude Code: a subagent inherits MCP tools; its changelog speaks of parallel subagents in Chrome)",
   ],
   BR29: [
     "gif-cards|one card for the recording, not one for each of start, stop and clear",
     "plan-gif|one card for it",
+  ],
+  BR34: [
+    "upload-manual|a card for the upload itself, naming the file",
   ],
 };
 const known = new Map(Object.entries(KNOWN).flatMap(([id, list]) => list.map((k) => [k, id])));

@@ -5,7 +5,7 @@
 //
 // What this deletes, all on this computer only (nothing on Coder's server, and not the account):
 //   - in the app's data folder (userData): the trusted folders and repositories, the worktrees chats took, the saved local
-//     environments, the scheduled tasks, Keep computer awake, the computer-control and screen-helper settings, the voice's
+//     environments, the scheduled tasks, the chats' timed prompts, Keep computer awake, the computer-control and screen-helper settings, the voice's
 //     settings, talk, past talks, picks and saved words (voice-terms.json), the files chats sent, Coder's window place, the
 //     activity log, and the app's logs;
 //   - in Coder's own home folder (~/.coder): projects/ (each project's memory, undo snapshots, plans, task lists and
@@ -36,6 +36,7 @@ const USER_DATA = [
   ["local-worktrees.json", "chats' worktree list"],
   ["local-envs.json", "saved local environments"],
   ["scheduled-tasks.json", "scheduled tasks"],
+  ["session-crons.json", "chats' timed prompts"],
   ["keep-awake.json", "Keep computer awake"],
   ["computer.json", "computer control settings"],
   ["screen-helper.json", "screen-control settings"],

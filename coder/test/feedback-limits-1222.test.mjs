@@ -2,7 +2,7 @@
 // limits and parameters"). Runs test/feedback-ai-live.mjs with its scripted model (FEEDBACKAI_DRY=1): Coder's real local runner and
 // Coder's Worker's real handlers on storage of its own, every check read from the tool's answer, the cards and that storage. Nothing
 // reaches the real feedback store. The page's side is feedback-page-1222.test.mjs.
-// The checks that fail today are the findings in docs/tool-by-tool.md, section 19 (FO…), not fixed yet: they are listed here so a
+// The checks that fail today are the findings in docs/tool-by-tool.md, section 19 (FO…), not fixed yet (all about drafted feedback, whose future is the owner's call O-FO1, and O-FO3): they are listed here so a
 // change to any of them (fixed, or a new failure) shows.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,22 +15,14 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 // (finding: [scenario | how the check's name starts], …)
 const KNOWN = {
-  FO1: ["share-chat|tool_search: ", "share-chat|share_onboarding_guide: ", "share-chat|/team-onboarding asks only"],
   FO2: ["fb-otherchats|send_feedback: "],
-  FO3: ["fb-helper|its card shows in the chat", "role-helper|the helper's picker shows"],
+  FO3: ["fb-helper|its card shows in the chat"],
   FO4: ["drafts|a card's Dismissed and Sent are read back"],
   FO8: ["fb-private|nothing of the private chat is stored"],
-  FO9: ["send-content|with the conversation: a key", "send-content|a key typed into the details"],
   FO10: ["fb-down|send_feedback: ", "fb-down|the card can be sent"],
-  FO11: ["role-scheduled|show_onb"],
   FO12: ["drafts|two sends of one draft", "drafts|two drafts made"],
-  FO13: ["fb-params|send_feedback: an unknown parameter", "fb-params|send_feedback: title over 200", "role-chips|show_onboarding_role_picker: an unknown", "share-guide|an unknown parameter"],
-  FO14: ["send-scope|a chat with nothing saved", "send-scope|a private chat"],
-  FO15: ["role-words|show_onboarding_role_picker: typed frontend"],
+  FO13: ["fb-params|send_feedback: an unknown parameter", "fb-params|send_feedback: title over 200"],
   FO16: ["send-scope|this project means"],
-  FO17: ["send-content|the version it names"],
-  FO18: ["share-guide|sharing again updates", "share-guide|the owner can take", "share-guide|the shared page says which project"],
-  FO19: ["share-guide|a key in the guide", "share-guide|ONBOARDING.md that is a link"],
   "O-FO3": ["role-plan|Plan: nothing is installed"],
 };
 const known = Object.values(KNOWN).flat();
@@ -50,7 +42,7 @@ test("FO1222: send_feedback, share_onboarding_guide and show_onboarding_role_pic
       if (!c.pass && !k) failing.push(s.id + "|" + c.name + " — " + c.detail.slice(0, 200));
       if (!c.pass && k) met.add(k);
     }
-    assert.ok(n >= 180, "only " + n + " checks ran");
+    assert.ok(n >= 200, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
     assert.deepEqual(known.filter((k) => !met.has(k)), [], "a finding now passes: take it off KNOWN and the docs' list");
   } finally { rmSync(out, { recursive: true, force: true }); }

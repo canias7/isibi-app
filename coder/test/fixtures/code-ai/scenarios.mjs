@@ -286,9 +286,9 @@ export function scenarios(H) {
       run: async (t, c) => {
         const r = await t.turn([
           st("lsp", lsp("goToDefinition", "src/app.ts", 2, 15), "recorded: TypeScript goToDefinition across files, the first lookup of the chat", (x) => [!!x && x.out !== null, outOf(x)]),
-          st("lsp", lsp("goToDefinition", "src/app.ts", 2, 16), "FC8 TypeScript goToDefinition across files, once it has started", has(/^Defined in src\/math\.ts:1:17/)),
           st("lsp", lsp("findReferences", "src/math.ts", 1, 17), "FC8 TypeScript findReferences", has(/^Found \d+ references across 2 files:/)),
           st("lsp", lsp("hover", "src/app.ts", 2, 7), "FC8 TypeScript hover", has(/const total: number/)),
+          st("lsp", lsp("goToDefinition", "src/app.ts", 2, 16), "FC8 TypeScript goToDefinition across files, once it has started", has(/^Defined in src\/math\.ts:1:17/)),
           st("lsp", lsp("hover", "tool.py", 5, 1), "FC8 Python hover", has(/greet/)),
           ...(DRY ? [
             st("lsp", lsp("documentSymbol", "src/math.ts", 1, 1), "FC8 TypeScript documentSymbol", has(/add \(Function\) - Line 1[\s\S]*Sq \(Class\) - Line 5/)),

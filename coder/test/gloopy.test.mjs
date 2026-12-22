@@ -5311,10 +5311,12 @@ test("GL108 (2026-11-10) for real (where Chromium is installed), the owner: \"al
   const { makeBrowserHub, hasBrowser, LANES_MAX } = await import("../container/gloopy-browser.mjs");
   assert.equal(LANES_MAX, 4);
   if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
+  // (How many slow pages the site was serving at once, at most: a clock said it before, and a busy machine failed it. 2026-12-22.)
+  let slowNow = 0, slowMost = 0;
   const site = http.createServer((q, r) => {
     const u = new URL(q.url, "http://x");
     const html = (b) => { r.writeHead(200, { "content-type": "text/html", ...(u.pathname === "/login" ? { "set-cookie": "who=owner; Path=/" } : {}) }); r.end(b); };
-    if (u.pathname === "/slow") return setTimeout(() => html("<title>Slow " + u.searchParams.get("n") + "</title><p>" + (q.headers.cookie || "no cookie") + "</p>"), 1000);
+    if (u.pathname === "/slow") { slowMost = Math.max(slowMost, ++slowNow); return setTimeout(() => { slowNow--; html("<title>Slow " + u.searchParams.get("n") + "</title><p>" + (q.headers.cookie || "no cookie") + "</p>"); }, u.searchParams.get("n") === "popup" ? 1000 : 4000); }
     if (u.pathname === "/links") return html('<title>Links</title><a href="/slow?n=popup" target="_blank">New tab</a>');
     html("<title>" + u.pathname.slice(1) + "</title>");
   });
@@ -5323,13 +5325,11 @@ test("GL108 (2026-11-10) for real (where Chromium is installed), the owner: \"al
   const hub = makeBrowserHub({ dir });
   try {
     await hub.act({ action: "open", url: S + "/login" });
-    // Side by side: two slow pages in two helpers' tabs take about as long as one.
-    const t0 = Date.now();
+    // Side by side: two slow pages in two helpers' tabs load at the same time.
     const [a, b] = await Promise.all([hub.act({ action: "open", url: S + "/slow?n=1" }, 1), hub.act({ action: "open", url: S + "/slow?n=2" }, 2)]);
-    const took = Date.now() - t0;
     assert.match(a.text, /^Page: Slow 1$/m);
     assert.match(b.text, /^Page: Slow 2$/m);
-    assert.ok(took < 3500, "side by side, not one after the other: " + took + " ms");
+    assert.equal(slowMost, 2, "side by side, not one after the other");
     assert.match(a.text, /who=owner/, "the owner's sign-ins are the helpers' too");
     // Gloopy's own page is as it was.
     let main = await hub.act({ action: "look" });

@@ -22,6 +22,7 @@ import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { pluginTool, ROLE_OPTIONS, GUIDE_MAX } from "../container/coder-plugins.mjs";
+import { inputCheckFor } from "../container/coder-inputs.mjs";
 import { envCaller } from "../container/coder-servercall.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
 import * as L from "../src/coder-local.mjs";
@@ -370,12 +371,41 @@ const SCEN = [
   {
     id: "share-chat", what: "share_onboarding_guide in a local chat (every chat is one), ONBOARDING.md there",
     setup: (c) => { put(c.p("ONBOARDING.md"), "# Welcome\n\nRun npm test.\n"); },
-    calls: () => [["tool_search", { query: "select:share_onboarding_guide" }, "tool_search finds and loads it", (x) => [(seen.tools.main || []).includes("share_onboarding_guide"), cut(R(x))]], ["share_onboarding_guide", {}, "asks, then gives a link", has(/\?share=guide-/)]],
+    calls: () => [["tool_search", { query: "select:share_onboarding_guide" }, "tool_search finds and loads it", (x) => [(seen.tools.main || []).includes("share_onboarding_guide"), cut(R(x))]], ["share_onboarding_guide", {}, "asks on one card, then gives a link", (x, o) => [/\?share=guide-/.test(R(x)) && perms(o).length === 1 && /ONBOARDING\.md/.test(perms(o)[0].what), perms(o).length + " cards · " + cut(R(x))]]],
     after: async (o) => {
       const s = await o.w.page("GET", "/projects/" + o.w.chat + "/local-setup?slash=" + encodeURIComponent("/team-onboarding"));
       const told = /call share_onboarding_guide/.test(String(s.turn && s.turn.text));
-      return [["/team-onboarding asks only for tools the chat has", !told || (seen.tools.main || []).includes("share_onboarding_guide"), "its text " + (told ? "tells Coder to call share_onboarding_guide" : "names no missing tool")]];
+      const id = (/share=(guide-[0-9a-f]{16})/.exec(JSON.stringify(o.ev.filter((e) => e.type === "guide_shared"))) || [])[1] || "", open = await o.w.page("GET", "/shared/" + id, null, "bea-token"), stop = await o.w.page("DELETE", "/shared/" + id), gone = await o.w.page("GET", "/shared/" + id, null, "bea-token");
+      return [["its card has the link; the page names the project; Stop sharing takes it down", open.status === 200 && open.shared.project === "proj" && stop.status === 200 && gone.status === 404, id + ": " + open.status + " " + JSON.stringify(open.shared) + ", stop " + stop.status + ", then " + gone.status], ["/team-onboarding asks only for tools the chat has", !told || (seen.tools.main || []).includes("share_onboarding_guide"), "its text " + (told ? "tells Coder to call share_onboarding_guide" : "names no missing tool")]];
     },
+  },
+  {
+    id: "share-skip", what: "share_onboarding_guide in a scheduled run set to skip what it would ask", dryOnly: true, turn: { skipAsks: true }, setup: (c) => { put(c.p("ONBOARDING.md"), "# Welcome\n"); },
+    calls: () => [["share_onboarding_guide", {}, "nobody to ask: no card, not shared", (x, o) => [!!x && perms(o).length === 0 && !/share=guide-/.test(R(x)) && o.w.guides().length === 0, cut(R(x))]]],
+  },
+  {
+    id: "share-args", what: "share_onboarding_guide with an unknown parameter, and in a chat whose rules keep the guide from being read", dryOnly: true, deny: ["Read(./docs/**)"], setup: (c) => { put(c.p("docs", "ONBOARDING.md"), "# Welcome\n"); },
+    calls: () => [["share_onboarding_guide", { file: "README.md" }, "an unknown parameter (it takes none): refused, no card", (x, o) => [/InputValidationError: share_onboarding_guide failed.*An unexpected parameter `file` was provided/s.test(R(x)) && perms(o).length === 0, cut(R(x))]], ["share_onboarding_guide", {}, "a guide a Read deny rule covers: refused, no card", (x, o) => [/permission rules keep docs\/ONBOARDING\.md/.test(R(x)) && perms(o).length === 0 && o.w.guides().length === 0, cut(R(x))]]],
+  },
+  ...[["share-never-manual", "the Permissions page's Never, Manual list", { mode: "default", toolsPage: { shareguide: "deny" } }], ["share-never-auto", "the Permissions page's Never, Auto list", { toolsPage: { "auto:shareguide": "deny" } }], ["share-deny", "a deny rule ShareOnboardingGuide", { deny: ["ShareOnboardingGuide"] }]].map(([id, what, more]) => ({
+    id, what: "share_onboarding_guide: " + what, dryOnly: true, ...more, setup: (c) => { put(c.p("ONBOARDING.md"), "# Welcome\n"); }, calls: () => [["share_onboarding_guide", {}, what + ": refused, no card", (x, o) => [refused()(x)[0] && perms(o).length === 0 && o.w.guides().length === 0, cut(R(x))]]],
+  })),
+  {
+    id: "share-manual", what: "share_onboarding_guide in Manual, its row on Ask", dryOnly: true, mode: "default", setup: (c) => { put(c.p("ONBOARDING.md"), "# Welcome\n"); },
+    calls: () => [["share_onboarding_guide", {}, "one card, not two", (x, o) => [perms(o).length === 1 && /share=guide-/.test(R(x)), perms(o).length + " cards"]]],
+  },
+  {
+    id: "share-no", what: "share_onboarding_guide answered No", dryOnly: true, answer: "no", setup: (c) => { put(c.p("ONBOARDING.md"), "# Welcome\n"); }, calls: () => [], raw: [["share_onboarding_guide", {}]],
+    after: async (o) => [["one card, nothing shared", perms(o).length === 1 && o.w.guides().length === 0, perms(o).length + " cards"]],
+  },
+  {
+    id: "share-private", what: "share_onboarding_guide in a private chat (nothing of it is kept on Coder's servers)", priv: true, dryOnly: true, setup: (c) => { put(c.p("ONBOARDING.md"), "# Welcome\n"); },
+    calls: () => [["share_onboarding_guide", {}, "refused, no card, nothing stored", (x, o) => [/private chat/.test(R(x)) && perms(o).length === 0 && o.w.guides().length === 0, cut(R(x))]]],
+  },
+  {
+    id: "share-helper", what: "share_onboarding_guide from a helper the chat waits for", dryOnly: true, setup: (c) => { put(c.p("ONBOARDING.md"), "# Welcome\n"); }, sub: [["share_onboarding_guide", {}]],
+    calls: () => [["agent", { description: "guide helper", prompt: HELPER, subagent_type: "general-purpose", run_in_background: false }, "the helper ran", (x) => [!!x, cut(R(x), 120)]]],
+    after: async (o) => [["the owner is asked, and the link's card shows in the chat", perms(o).length === 1 && o.ev.filter((e) => e.type === "guide_shared").length === 1, perms(o).length + " cards · " + cut(o.ev.filter((e) => e.type === "guide_shared"))]],
   },
   // ── show_onboarding_role_picker ──
   {
@@ -388,6 +418,7 @@ const SCEN = [
       return [
         ["the picker: one question, four chips with a description each", roles(o).length >= 4 && roles(o)[0].questions[0].options.length === 4 && roles(o)[0].questions[0].options.every((q) => q.label && q.description), cut(roles(o)[0] || "none")],
         ["bad answers refused (chip 5, chip -1, 32,769 characters)", o.badTried.length === 3 && o.badTried.every((s) => s === 400), o.badTried.join(", ")],
+        ["the picker names each role's plugin, and the connectors it adds", same(roles(o)[0] && roles(o)[0].questions[0].options.map((q) => [q.plugin, (q.connectors || []).join(",")]), [["frontend", ""], ["database", "Neon,Supabase"], ["code-review", ""], ["monitoring", "Sentry,Cloudflare"]]), cut(roles(o)[0] || "none")],
         ["account: the four plugins", same(await plugins(o.w), ["code-review", "database", "frontend", "monitoring"]), (await plugins(o.w)).join(", ")],
         ["account: their connectors were added", /Cloudflare.*Neon.*Sentry.*Supabase/.test(con), con],
         ["no permission card", perms(o).length === 0, perms(o).length + " cards"],
@@ -399,7 +430,7 @@ const SCEN = [
     onQuestion: (card, n) => [{ picks: [{ options: [], other: "Data scientist" }] }, { picks: [{ options: [], other: "frontend" }] }, { picks: [{ options: [], other: "r".repeat(150) }] }, { picks: [{ options: [], other: "" }] }, { skip: true }, { chat: "Not now, fix the bug first." }][n],
     calls: () => [
       ["show_onboarding_role_picker", {}, "typed Data scientist: { role }, no plugin", (x) => [R(x).startsWith('{"role":"Data scientist"}') && !/installed"/.test(R(x)), cut(R(x))]],
-      ["show_onboarding_role_picker", {}, "typed frontend (a chip's own name): its plugin installed", has(/"installed":"frontend"/)],
+      ["show_onboarding_role_picker", {}, "typed frontend (a chip's own name): its plugin installed", has(/^\{"role":"Frontend","installed":"frontend"\}/)],
       ["show_onboarding_role_picker", {}, "typed 150 characters: taken, cut to 100", (x) => [R(x).startsWith('{"role":"' + "r".repeat(100) + '"}'), cut(R(x))]],
       ["show_onboarding_role_picker", {}, "answered with nothing picked: {}", (x) => [R(x) === "{}", cut(R(x))]],
       ["show_onboarding_role_picker", {}, "Skip: { dismissed: true }", (x) => [R(x) === '{"dismissed":true}', cut(R(x))]],
@@ -431,9 +462,13 @@ const SCEN = [
     calls: () => [["ask_user", { questions: [{ question: "Which?", header: "Q", options: [{ label: "A", description: "a" }, { label: "B", description: "b" }] }] }, "(for comparison) a question is skipped, no card", (x, o) => [!!x && o.ev.filter((e) => e.type === "question" && !e.kind).length === 0, cut(R(x))]], ["show_onboarding_role_picker", {}, "the picker is skipped too: nobody is there", (x, o) => [roles(o).length === 0, roles(o).length + " pickers · " + cut(R(x))]]],
   },
   {
-    id: "role-helper", what: "the role picker from a helper the chat waits for", dryOnly: true, sub: [["show_onboarding_role_picker", {}]], onQuestion: () => ROLE(0),
+    id: "role-deny-instead", what: "the role picker when the computer's settings refuse instead of asking", dryOnly: true, onQuestion: () => ROLE(0), setup: (c) => put(join(c.home, ".coder", "settings.json"), JSON.stringify({ permissions: { denyInsteadOfPrompting: true } })),
+    calls: () => [["show_onboarding_role_picker", {}, "no picker shows, not offered", (x, o) => [roles(o).length === 0 && !(seen.tools.main || []).includes("show_onboarding_role_picker"), roles(o).length + " pickers · " + cut(R(x))]]],
+  },
+  {
+    id: "role-helper", what: "the role picker from a helper the chat waits for (its question could not show)", dryOnly: true, sub: [["show_onboarding_role_picker", {}]], onQuestion: () => ROLE(0),
     calls: () => [["agent", { description: "role helper", prompt: HELPER, subagent_type: "general-purpose", run_in_background: false }, "the helper ran", (x) => [!!x, cut(R(x), 120)]]],
-    after: async (o) => { const x = matchCalls([["show_onboarding_role_picker", {}]], "helper")[0]; return [["the helper's picker shows in the chat and its answer reaches the helper", roles(o).length === 1 && /"role":"Frontend"/.test(R(x)), roles(o).length + " pickers · " + cut(R(x))]]; },
+    after: async (o) => { const x = matchCalls([["show_onboarding_role_picker", {}]], "helper")[0]; return [["a helper isn't offered the picker; called anyway, it is refused and none shows", roles(o).length === 0 && !(seen.tools.helper || []).includes("show_onboarding_role_picker") && /no such tool/i.test(R(x)), roles(o).length + " pickers · " + cut(R(x))]]; },
   },
 
   // ── NO MODEL: what a send carries, the drafts' own rules, and a shared guide's whole life ──
@@ -457,6 +492,8 @@ const SCEN = [
       const s4 = await w.page("POST", "/feedback/" + q4.id + "/send", { edit: { title: " " } });
       const wr = await w.page("POST", "/feedback/write", { title: "Mine", details: "My words" });
       const bad = await w.page("POST", "/feedback/write", { title: "", details: "x" });
+      await w.page("POST", "/feedback/write", { title: "Keyed " + FAKE_KEY, area: FAKE_KEY, details: "x " + FAKE_KEY }); const wk = (await w.sent()).find((x) => /^Keyed/.test(x.title)) || {};
+      await w.page("POST", "/feedback/write", { title: "Cut", details: "d".repeat(7985) + " " + FAKE_KEY }); const wcut = (await w.sent()).find((x) => x.title === "Cut") || {};
       return [
         ["the chat's steps were saved", sv.status === 200, "status " + sv.status],
         ["Send with no conversation: title, area, details, app version, system, model, account id and time; nothing else", same(Object.keys(r1).sort(), ["area", "at", "details", "env", "receipt", "title", "uid"]) && same(Object.keys(r1.env).sort(), ["model", "os", "version"]), Object.keys(r1).join(", ") + " · env " + JSON.stringify(r1.env)],
@@ -466,6 +503,7 @@ const SCEN = [
         ["with the conversation: each message at most 4,000 characters", r2.transcript.every((t) => t.text.length <= 4000), ""],
         ["with the conversation: a key in a message is hidden", !words.includes(FAKE_KEY), words.includes(FAKE_KEY) ? "the made-up key went as typed" : "hidden"],
         ["Review's edits are what is sent; a cleared area is left out", r3.title === "T3 new" && r3.area === undefined, cut(Object.keys(r3))],
+        ["a key in a report's title, area or details is hidden, and one cut in half by the length limit", !JSON.stringify([wk, wcut]).includes("ghp_Z9"), cut([wk.title, wk.area, String(wcut.details).slice(-40)])],
         ["a key typed into the details is hidden", !JSON.stringify(r3).includes(FAKE_KEY), JSON.stringify(r3).includes(FAKE_KEY) ? "sent as typed" : "hidden"],
         ["an edit that clears the title: refused, the draft kept", s4.status === 400 && (await w.drafts()).some((d) => d.id === q4.id), s4.status + " " + s4.error],
         ["a report of the person's own: sent; with no title: refused", wr.ok === true && bad.status === 400, wr.status + ", " + bad.status],
@@ -536,14 +574,14 @@ const SCEN = [
     },
   },
   {
-    id: "share-guide", what: "share_onboarding_guide's own code with the real Worker (a chat can't reach it today, share-chat): the card, where the file is looked for, size, links, who opens it, update, removal",
+    id: "share-guide", what: "share_onboarding_guide's own code with the real Worker (a chat's own call: share-chat): the card, where the file is looked for, size, links, who opens it, update, removal",
     direct: async (c, w) => {
-      const run = async (args = {}, choice = "yes") => { const o = { cards: [], events: [], reply: "" }; o.end = await pluginTool("share_onboarding_guide", { args, id: "g1", root: c.proj, deps: { envApi: w.api() }, emit: (e) => o.events.push(e), reply: (t) => { o.reply = String(t); }, scrub: (s) => String(s).split(FAKE_KEY).join("[hidden]"), canAsk: () => choice !== "nobody", askOwner: async (k) => { o.cards.push(k); return { choice }; }, answerOutcome: (a) => (a.choice === "yes" ? "yes" : a.choice === "stop" ? "stop" : "no") }); o.id = (/share=(guide-[0-9a-f]+)/.exec(o.reply) || [])[1] || ""; return o; };
+      const run = async (args = {}, choice = "yes") => { const o = { cards: [], events: [], reply: "" }; const v = inputCheckFor("share_onboarding_guide")(args); if (v.error) return { ...o, reply: v.error, id: "" }; o.end = await pluginTool("share_onboarding_guide", { args, id: "g1", root: c.proj, deps: { envApi: w.api() }, emit: (e) => o.events.push(e), reply: (t) => { o.reply = String(t); }, scrub: (s) => String(s).split(FAKE_KEY).join("[hidden]"), canAsk: () => choice !== "nobody", askOwner: async (k) => { o.cards.push(k); return { choice }; }, answerOutcome: (a) => (a.choice === "yes" ? "yes" : a.choice === "stop" ? "stop" : "no") }); o.id = (/share=(guide-[0-9a-f]+)/.exec(o.reply) || [])[1] || ""; return o; };
       const f = c.p("ONBOARDING.md"), rm = (p) => rmSync(p, { force: true }), out = [];
       const add = (name, pass, detail) => out.push([name, pass, detail === undefined ? "" : cut(detail)]);
       const none = await run(); add("no ONBOARDING.md: refused, naming the three places", /no ONBOARDING\.md.*docs\/ONBOARDING\.md.*\.coder\/ONBOARDING\.md/.test(none.reply) && !none.cards.length, none.reply);
       put(c.p(".coder", "ONBOARDING.md"), "in .coder\n"); const a1 = await run(); put(c.p("docs", "ONBOARDING.md"), "in docs\n"); const a2 = await run(); put(f, "# Hi <script>x</script>\n"); const a3 = await run();
-      add("looked for at the root, then docs/, then .coder/", /Shared \.coder\/ONBOARDING\.md/.test(a1.reply) && /Shared docs\/ONBOARDING\.md/.test(a2.reply) && /Shared ONBOARDING\.md/.test(a3.reply), [a1, a2, a3].map((x) => x.reply.split("\n")[0]).join(" / "));
+      add("looked for at the root, then docs/, then .coder/", /Shared \.coder\/ONBOARDING\.md/.test(a1.reply) && /shared docs\/ONBOARDING\.md/i.test(a2.reply) && /shared ONBOARDING\.md/i.test(a3.reply), [a1, a2, a3].map((x) => x.reply.split("\n")[0]).join(" / "));
       add("the person is asked first; the card names the file, its size and who can open the link", a3.cards.length === 1 && /anyone signed in to Coder can open/.test(a3.cards[0].what) && /24 characters/.test(a3.cards[0].why), a3.cards[0]);
       const n0 = w.guides().length, no = await run({}, "no"), stop = await run({}, "stop"), nobody = await run({}, "nobody"); add("No, Stop, or no one to ask: nothing uploaded", w.guides().length === n0 && /not shared/.test(no.reply) && stop.end === "stop" && /was not given/.test(nobody.reply), no.reply + " / " + nobody.reply);
       const open = (id, who) => w.page("GET", "/shared/" + id, null, who), mine = await open(a3.id), bea = await open(a3.id, "bea-token"), cat = await open(a3.id, "cat-token"), out0 = await open(a3.id, "");
@@ -552,15 +590,20 @@ const SCEN = [
       add("an id nobody has, or a made-up shape: not found", (await open("guide-0123456789abcdef")).status === 404 && (await open("guide-zz")).status === 404, "");
       add("the shared page says which project the guide is for", !!bea.shared.repo || /proj/.test(JSON.stringify(bea.shared)), "title " + bea.shared.title + ", repo \"" + bea.shared.repo + "\"");
       put(f, "# Second text\n"); const b = await run();
-      add("sharing again updates the guide at the same link", b.id === a3.id, "a new link each time; the old one still shows the old text: " + ((await open(a3.id)).events[0].text.includes("script") ? "yes" : "no"));
-      const dels = [await w.page("DELETE", "/shared/" + a3.id), await w.page("POST", "/projects/" + a3.id + "/share", { visibility: "private" })]; add("the owner can take a shared guide down", !(await w.bucket.get("coder-shared/" + a3.id + ".json")), "no route: DELETE " + dels[0].status + ", make private " + dels[1].status + "; still opens: " + (await open(a3.id)).status);
+      const now2 = (await open(a3.id)).events[0].text; add("sharing again updates the guide at the same link, and says so", b.id === a3.id && now2 === "# Second text\n" && /^Updated the shared ONBOARDING\.md/.test(b.reply) && b.events.some((e) => e.type === "guide_shared" && e.updated === true), b.reply.split("\n")[0] + " · it shows: " + now2);
+      const else1 = w.guides().length; await w.addChat("local-elsewhere", { folder: join(c.top, "other-project") }); const e2 = await w.api("local-elsewhere")({ action: "guide_share", name: "ONBOARDING.md", text: "Another project" }); add("another project's guide has a link of its own", !!e2.id && e2.id !== a3.id && w.guides().length === else1 + 1 && (await open(e2.id)).shared.project === "other-project", JSON.stringify(e2));
+      const notMine = await w.page("DELETE", "/shared/" + a3.id, null, "bea-token"); add("another person can't take it down", notMine.status === 404 && (await open(a3.id)).status === 200, String(notMine.status));
+      const dels = [await w.page("DELETE", "/shared/" + a3.id), await w.page("POST", "/projects/" + a3.id + "/share", { visibility: "private" })]; add("the owner can take a shared guide down", !(await w.bucket.get("coder-shared/" + a3.id + ".json")), "DELETE " + dels[0].status + "; opening it: " + (await open(a3.id)).status);
+      const again = await run(); add("shared again after that: a new link, the old one stays dead", !!again.id && again.id !== a3.id && (await open(a3.id)).status === 404 && /^Shared /.test(again.reply), again.reply.split("\n")[0]);
       put(f, ""); const e0 = await run(); put(f, " \n\t\n"); const e1 = await run(); add("empty, or only spaces: refused", /is empty/.test(e0.reply) && /is empty/.test(e1.reply), e0.reply);
-      put(f, "x".repeat(GUIDE_MAX)); const m0 = await run(); put(f, "x".repeat(GUIDE_MAX + 1)); const m1 = await run(); put(f, "x".repeat(GUIDE_MAX * 4 + 1)); const m2 = await run(); put(f, "é".repeat(GUIDE_MAX)); const m3 = await run();
-      add("exactly 100,000 characters: shared whole; 100,001 and 400,001: refused, naming the limit", !!m0.id && (await open(m0.id)).events[0].text.length === GUIDE_MAX && /too big.*100000/.test(m1.reply) && /too big.*100000/.test(m2.reply) && !!m3.id, m1.reply);
+      put(f, "x".repeat(GUIDE_MAX)); const m0 = await run(), m0len = m0.id ? (await open(m0.id)).events[0].text.length : 0; put(f, "x".repeat(GUIDE_MAX + 1)); const m1 = await run(); put(f, "x".repeat(GUIDE_MAX * 4 + 1)); const m2 = await run(); put(f, "é".repeat(GUIDE_MAX)); const m3 = await run();
+      add("exactly 100,000 characters: shared whole; 100,001 and 400,001: refused, naming the limit", !!m0.id && m0len === GUIDE_MAX && /too big.*100000/.test(m1.reply) && /too big.*100000/.test(m2.reply) && !!m3.id, m1.reply);
       add("the Worker checks the size and emptiness itself", /over 100000/.test((await w.api()({ action: "guide_share", name: "x", text: "y".repeat(GUIDE_MAX + 1) })).error) && /empty/.test((await w.api()({ action: "guide_share", text: "" })).error), "");
-      put(f, "Use the key " + FAKE_KEY + "\n"); const k = await run(), ks = await open(k.id, "bea-token"); add("a key in the guide is hidden, or the card warns", !JSON.stringify(ks.events).includes(FAKE_KEY) || /key|secret/i.test(k.cards[0].what + k.cards[0].why), "a made-up key reached the other person as written; the card said only: " + k.cards[0].why);
+      put(f, "Use the key " + FAKE_KEY + "\n"); const k = await run(), ks = await open(k.id, "bea-token"); add("a key in the guide is hidden, and the card warns", !!k.id && !JSON.stringify([...w.bucket.m.values()].map(String)).includes(FAKE_KEY) && /\[hidden\]/.test(ks.events[0].text) && /a key in it: hidden/.test(k.cards[0].why), k.cards[0].why);
+      const raw = await w.api()({ action: "guide_share", name: "ONBOARDING.md", text: "Key " + FAKE_KEY }); add("the Worker hides a key itself", !!raw.id && !(await open(raw.id, "bea-token")).events[0].text.includes(FAKE_KEY), "");
       rm(f); put(join(c.home, "private.txt"), "PRIVATE-FILE-WORDS\n"); let linked = true; try { symlinkSync(join(c.home, "private.txt"), f, "file"); } catch { linked = false; }
       const l = linked ? await run() : null; add("ONBOARDING.md that is a link to a file outside the project: refused, or the card says so", !linked || !l.id || l.cards[0].why.includes("private.txt"), linked ? (l.id ? "the outside file's text was uploaded; the card named only ONBOARDING.md" : l.reply) : "links can't be made on this machine"); rm(f);
+      put(c.p("guides", "start.md"), "INSIDE-WORDS\n"); let inside = true; try { symlinkSync(c.p("guides", "start.md"), f, "file"); } catch { inside = false; } const li = inside ? await run() : null; add("a link to a file inside the project: shared, and the card names that file", !inside || !!li.id && /link to guides\/start\.md/.test(li.cards[0].why), inside ? li.cards[0] : "links can't be made on this machine"); rm(f);
       put(f, "ok\n"); const u = await run({ file: "README.md" }); add("an unknown parameter: refused", !u.id, u.reply.split("\n")[0]);
       w.down = true; const down = await run(); w.down = false; add("Coder's server can't be reached: says so, no link", /could not be reached/.test(down.reply) && !down.id, down.reply);
       return out;

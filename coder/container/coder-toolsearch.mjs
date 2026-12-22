@@ -598,7 +598,8 @@ export function announcement({ deferred = [], loaded = new Set(), announced = ne
 // ── ITS INPUT ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 /**
  * ITS INPUT, AS CLAUDE CODE TAKES IT (z.object({ query: string, max_results: number, default 5 })): refused before any hook
- * in its words ("InputValidationError: …"), quietly (Claude Code shows no line for the tool); other keys are dropped.
+ * in its words ("InputValidationError: …"), quietly (Claude Code shows no line for the tool). A key it doesn't have is refused
+ * too: its schema says additionalProperties: false (PS12, 2026-12-22; until then other keys were dropped).
  */
 export function checkToolSearchInput(args) {
   const a = args && typeof args === "object" && !Array.isArray(args) ? args : null;
@@ -606,6 +607,8 @@ export function checkToolSearchInput(args) {
   const issues = [];
   if (typeof a.query !== "string") issues.push(typeIssue("string", a.query, ["query"]));
   if (a.max_results !== undefined && (typeof a.max_results !== "number" || Number.isNaN(a.max_results))) issues.push(typeIssue("number", a.max_results, ["max_results"]));
+  const extra = Object.keys(a).filter((k) => k !== "query" && k !== "max_results");
+  if (extra.length) issues.push({ code: "unrecognized_keys", keys: extra, path: [], message: "Unrecognized key" + (extra.length > 1 ? "s" : "") + ": " + extra.map((k) => JSON.stringify(k)).join(", ") });
   if (issues.length) return { error: inputErrorText(TOOL_SEARCH, issues), quiet: true };
   return { args: { query: a.query, max_results: a.max_results === undefined ? 5 : a.max_results } };
 }
