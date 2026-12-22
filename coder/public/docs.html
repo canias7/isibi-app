@@ -78,6 +78,7 @@
       <a class="dc-sub" href="#oc-limit">The limit on messages</a>
       <a class="dc-sub" href="#oc-list">Listing them with /list-agents</a>
       <a class="dc-sub" href="#oc-split">Two chats side by side</a>
+      <a href="#while-working">Writing while Coder works</a>
       <a href="#own">Your own instructions and helpers</a>
       <a class="dc-sub" href="#own-files">Instruction files</a>
       <a class="dc-sub" href="#own-imports">Imports, links and long files</a>
@@ -542,6 +543,18 @@
         </ul>
       </section>
 
+      <section id="while-working">
+        <h2>Writing while Coder works</h2>
+        <p class="dc-lead">You don't have to wait for Coder to finish before you write the next message.</p>
+        <ul>
+          <li>Press Enter as always. The message shows in the chat as <b>Queued</b> until Coder reads it, right after the step it is on.</li>
+          <li>Commands, such as <code>/review</code>, and your own <code>!</code> commands show <b>Runs when Coder is done</b>. They run one at a time, in the order you sent them.</li>
+          <li>To take one back, click its <b>✕</b>. To take them all back, press the Up key in the message box. The words go back in the box, so you can change them and send them again.</li>
+          <li>To send now, press Ctrl+Enter (⌘+Enter on a Mac). A command that is running moves to the background; otherwise Coder stops what it is writing and reads your message.</li>
+          <li>Esc, or the Stop button, stops Coder. What is still queued then goes next.</li>
+        </ul>
+      </section>
+
       <section id="own">
         <h2>Your own instructions and helpers</h2>
         <p class="dc-lead">Files Coder reads at the start of a chat, so you don't have to repeat yourself. They stay on your computer.</p>
@@ -646,6 +659,9 @@
           <li>To keep it quick on a big folder, it skips <code>node_modules</code>, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named or counted in the report. To look at one part closely, add it after the command, for example <code>/security-scan the payments API</code>.</li>
           <li>It uses the chat's own model. Press Stop at any time; nothing has been changed. Typed while Coder is working, <code>/security-scan</code> waits and starts by itself when Coder is done; the ✕ on it takes it back.</li>
           <li>To check only your latest changes, use <code>/security-review</code> instead. It needs a git repository.</li>
+        </ul>
+      </section>
+
       <section id="keep-chats">
         <h2>Keeping chats</h2>
         <p class="dc-lead">Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, General, <b>Keep chats for</b>: 7 days, 30 days (the default), 90 days, 1 year or Forever.</p>

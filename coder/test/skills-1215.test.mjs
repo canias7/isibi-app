@@ -238,7 +238,7 @@ test("BF1 the page: the /btw box has Copy and Fork to a helper (f); Fork sends /
   assert.match(PAGE, /const task = btwForkTask\(b\), text = '\/subtask ' \+ task;/);
   assert.match(PAGE, /await localCall\('POST', '\/forknow', \{ text: task \}, p\.id\)/);
   assert.match(PAGE, /S\.running\) \{ S\.localQ = \[\.\.\.\(S\.localQ \|\| \[\]\), \{ id: p\.id, qid: '', text, solo: true \}\]/);
-  assert.match(PAGE, /const cut = left\.findIndex\(\(q\) => q\.shell \|\| q\.solo\);/);
+  assert.match(PAGE, /const cut = left\.findIndex\(\(q\) => q\.shell \|\| q\.solo \|\| q\.cmd \|\| q\.wait\);/);
   assert.match(PAGE, /if \(e\.key === 'f' \|\| e\.key === 'F'\) \{ if \(b\.err \|\| !b\.a \|\| b\.scope\) return;/);
   assert.match(CSS, /#gfApp \.cd-btw-acts/);
 });

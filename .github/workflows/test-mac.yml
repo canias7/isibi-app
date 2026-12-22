@@ -176,6 +176,7 @@ jobs:
         if: ${{ !cancelled() && inputs.suite == 'places' }}
         env:
           PLACES_OUT: ${{ runner.temp }}/maccc/places
+          PLACES_PRINT: "1"
         run: node test/one-view-live.mjs
       - name: The page's card and settings (screenshots)
         if: ${{ !cancelled() && (inputs.suite == 'limits' || inputs.suite == 'both') }}

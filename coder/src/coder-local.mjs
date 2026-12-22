@@ -371,7 +371,7 @@ export function localTurnMeta(meta, body, now = Date.now()) {
   // (`after: true`, a step added after the turn's end: the record stays as it is too. 2026-12-19.)
   if (body.after === true && body.replace !== true) return meta;
   if (body.partial === true && body.replace !== true) {
-    const t = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
+    const t = typeof body.title === "string" && body.title.trim() && !meta.title ? [...body.title.trim()].slice(0, 80).join("") : meta.title;
     // (A TURN WITH STEPS SAVED AND NO END YET, `turnOpen`, 2026-12-13: set by the steps saved as the turn goes, dropped by the
     // turn's last save. A chat opened with it still set, and no turn running on its computer, was cut off: the page says so.)
     return { ...meta, title: t, convoEnded: undefined, turnOpen: Number(meta.turnOpen) > 0 ? meta.turnOpen : now, at: now };
@@ -379,7 +379,7 @@ export function localTurnMeta(meta, body, now = Date.now()) {
   // (A save sent again whose first copy did reach the record, by its `saveId`: the record stays as it is.)
   const saveId = typeof body.saveId === "string" && /^[\w-]{6,64}$/.test(body.saveId) ? body.saveId : "";
   if (body.again === true && saveId && meta.lastSave === saveId) return meta;
-  const title = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
+  const title = typeof body.title === "string" && body.title.trim() && !meta.title ? [...body.title.trim()].slice(0, 80).join("") : meta.title;
   // THE NAME THE TURN GAVE THE CHAT (2026-12-03 e: a local chat's plan named it, the note said so, but the header kept the
   // first message): as a cloud turn's are taken (coder-routes.mjs, hookTitle and planTitle): a hook's or /rename's name is
   // the chat's own; a plan's, only while the chat has no name of its own.

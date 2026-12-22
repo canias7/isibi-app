@@ -111,7 +111,7 @@ test("F6 send_feedback's description: fewer drafts for slips that cost the owner
   assert.match(SEND_FEEDBACK_DESCRIPTION, /Draft less often for a small slip that cost the owner nothing/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const mine = page.slice(page.indexOf("REVIEW, THE OWNER'S WAY"), page.indexOf("// (The keys act on the newest draft card"));
-  const mine2 = page.slice(page.indexOf("  function fbDialog("), page.indexOf("  async function localSlash(text) {"));
+  const mine2 = page.slice(page.indexOf("  function fbDialog("), page.indexOf("  async function localSlash(text, o) {"));
   for (const t of [mine, mine2]) { assert.ok(t.length > 500); assert.ok(!/Claude|Anthropic|\.claude/.test(t)); }
 });
 

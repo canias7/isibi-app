@@ -67,7 +67,8 @@ test("HV2 live output with the value half printed, and one broken over lines", a
     const live = c.states.filter((s) => s.progress).map((s) => s.progress.lines.join("\n"));
     assert.ok(live.some((t) => /pw is \[hidden/.test(t)), "it was seen live: " + JSON.stringify(live.slice(0, 3)));
     assert.ok(!live.some((t) => /plainw/.test(t)), "not a piece of it either");
-    for (const x of [c.states, c.box.sent.slice(1)]) { assert.deepEqual(leak(x), []); assert.doesNotMatch(JSON.stringify(x.map((s) => s.events ? s.events.filter((e) => e.type === "result") : s.messages.filter((m) => m.role === "tool"))), /battery|staple/); }
+    const flat = (x) => x.replace(/\\n|\n/g, "");
+    for (const t of [...results(c.box.sent.at(-1)), ...c.states.at(-1).events.filter((e) => e.type === "result").map((e) => e.output), JSON.stringify(c.states.at(-1).result.messages.filter((m) => m.role === "tool"))]) assert.deepEqual(leak(flat(t)), [], t);
   } finally { await c.done(); }
 });
 

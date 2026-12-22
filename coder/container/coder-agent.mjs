@@ -4407,7 +4407,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       let f = typeof r.file === "string" ? r.file : "";
       if (!f && typeof deps.saveText === "function") { try { f = String(deps.saveText(out) || ""); } catch { f = ""; } }
       if (!f) return { output: out.slice(0, lim0.inlineMax) + "\n[output cut at " + lim0.inlineMax.toLocaleString("en-US") + " characters: it could not be saved to a file]" };
-      return { output: bashResultText({ output: out, size: Number(r.size) > 0 ? Number(r.size) : out.length, file: f, inlineMax: lim0.inlineMax, readBack: lim0.readBack, truncatedAt: Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ends: false, hide: (x) => hideValues(x) }) };
+      return { output: bashResultText({ output: out, size: Number(r.size) > 0 ? Number(r.size) : out.length, file: f, inlineMax: lim0.inlineMax, readBack: lim0.readBack, truncatedAt: Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ends: false, hide: (x) => hideValues(x, { wrapped: true }) }) };
     } });
   }
   // (A WORKFLOW'S CARD CARRIES ITS SCRIPT, the workflows docs' "View raw script: read the script before deciding": an inline
@@ -7007,7 +7007,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // hooks as "compact", their context with the summary. Coder does not answer it: the job ends here.
   if (compact && typeof compact === "object") {
     const focus = String(compact.focus || "").trim().slice(0, 20000);
-    emit({ type: "user", text: "/compact" + (focus ? " " + focus : ""), compact: true });
+    emit({ type: "user", text: typeof compact.label === "string" && compact.label ? compact.label : "/compact" + (focus ? " " + focus : ""), compact: true });
     const history = convo.slice();
     // (DISABLE_COMPACT turns the owner's /compact off too, as Claude Code's: "both automatic compaction and the manual /compact
     // command". Coder's chats. 2026-11-14.)
@@ -9215,7 +9215,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
               text = "The command printed a picture (" + String(r.pictureType || "image") + "): it is attached right after these results.";
             }
           }
-          if (!text) text = bashResultText({ output: withDiskNote(noCwdMarks(String((r && r.output) || "")), r), isError, code, size: r && Number.isFinite(r.size) ? r.size : null, file: r && typeof r.file === "string" ? r.file : "", inlineMax: lim.inlineMax, readBack: lim.readBack, truncatedAt: r && Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ...(r && typeof r.end === "string" ? { end: r.end, endAt: Number(r.endAt) || 0 } : {}), ...(c.ps ? { tool: "PowerShell" } : {}), ...(isLocal ? { ends: false } : {}), hide: (x) => hideValues(x) });
+          if (!text) text = bashResultText({ output: withDiskNote(noCwdMarks(String((r && r.output) || "")), r), isError, code, size: r && Number.isFinite(r.size) ? r.size : null, file: r && typeof r.file === "string" ? r.file : "", inlineMax: lim.inlineMax, readBack: lim.readBack, truncatedAt: r && Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ...(r && typeof r.end === "string" ? { end: r.end, endAt: Number(r.endAt) || 0 } : {}), ...(c.ps ? { tool: "PowerShell" } : {}), ...(isLocal ? { ends: false } : {}), hide: (x) => hideValues(x, { wrapped: true }) });
           // A MONITOR WHOSE COMMAND ENDED IN ITS FIRST SECOND: what it printed comes back here, at once, and no events follow.
           if (c.monitor) text = "Monitor \"" + (desc || "monitor") + "\" ended at once: its command exited with code " + code + " in its first second, so no events follow." + (String((r && r.output) || "").trim() ? " What it printed:\n" + text : " It printed nothing.");
         }
