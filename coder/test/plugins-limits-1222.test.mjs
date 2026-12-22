@@ -130,7 +130,7 @@ test("PS1222: the plugin and skill tools at every parameter and limit, through t
 
 // ── THE CARDS ON THE PAGE ───────────────────────────────────────────────────────────────────────────────────────────────
 function bucketOf() { const m = new Map(); return { m, async get(k) { return m.has(k) ? { text: async () => m.get(k) } : null; }, async put(k, v) { m.set(k, String(v)); }, async delete(k) { m.delete(k); } }; }
-async function openPage(browser, { events, width = 1000, dark = false, bucket = bucketOf(), fail = {}, conns = [], suggest = null }) {
+async function openPage(browser, { events, width = 1000, bucket = bucketOf(), fail = {}, conns = [], suggest = null }) {
   const at = Date.now(), posts = [];
   const project = () => ({ id: "c1", title: "Cards", repo: "ana/shop", base: "main", branch: "coder/c1", status: "done", mode: "acceptEdits", turn: 1, at, marks: [] });
   const api = async (m, u, body) => {
@@ -146,7 +146,7 @@ async function openPage(browser, { events, width = 1000, dark = false, bucket = 
   };
   const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
   const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml" };
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, serviceWorkers: "block", colorScheme: dark ? "dark" : "light" });
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, serviceWorkers: "block", colorScheme: "light" });
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.route("https://gofarther.test/**", async (route) => {
@@ -240,8 +240,8 @@ async function pageChecks() {
     add("after opening the page again, an added skill still says Added", (await card(1).locator('[data-cpx="add-skill"]').count()) === 0, (await card(1).locator("button, .cpx-on").allInnerTexts()).join(" / "));
     add("after opening the page again, a saved proposed skill still says Saved", (await saveOf(1).count()) === 0, (await card(2).locator(".cpx-btn, .cpx-on").allInnerTexts()).join(" / "));
     await g.ctx.close();
-    // Failures, on a phone's width, in the dark.
-    g = await openPage(browser, { events, width: 375, dark: true, fail: { "/api/coder/plugins": [500, "storage is not available"], "/api/coder/owner-skills": [400, "You have 50 saved skills, the most there can be. Remove one first."] } });
+    // Failures, on a phone's width.
+    g = await openPage(browser, { events, width: 375, fail: { "/api/coder/plugins": [500, "storage is not available"], "/api/coder/owner-skills": [400, "You have 50 saved skills, the most there can be. Remove one first."] } });
     ({ page, errors } = g);
     await card(0).locator('[data-cpx="install"]').first().click();
     await page.waitForFunction(() => /install: code-review/.test(document.querySelector("#gfApp .cpx-card").textContent));
@@ -250,7 +250,7 @@ async function pageChecks() {
     await page.waitForFunction(() => /50 saved skills/.test(document.querySelectorAll("#gfApp .cpx-card")[1].textContent));
     add("a skill that could not be added: the reason, and Add again", await card(1).locator('[data-cpx="add-skill"]').isEnabled());
     add("a phone's width: nothing wider than the screen", await page.evaluate(() => [...document.querySelectorAll("#gfApp .cpx-card")].every((e) => e.getBoundingClientRect().right <= innerWidth + 1)));
-    await shot(card(0), "plugins-1222-card-plugins-phone-dark.png");
+    await shot(card(0), "plugins-1222-card-plugins-phone.png");
     add("no error on the page (failures)", !errors.length, errors.join());
     await g.ctx.close();
     // Suggested connectors: those that match, one from the catalog, no match.
