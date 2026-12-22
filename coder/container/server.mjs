@@ -1183,12 +1183,20 @@ export function helpersAdd(project, list, now = Date.now, events = null) {
 }
 /**
  * A HELPER'S STEPS THAT CAME AFTER ITS TURN'S STEPS WERE KEPT: a workflow's newest view (its block in the chat) and its saved
- * run (the script, for Save as command), each the newest of its run. -> steps for the turn that tells Coder.
+ * run (the script, for Save as command), each the newest of its run; a helper's last card. -> steps for the turn that tells Coder.
  */
 export function helperLateSteps(row) {
   const src = row && Array.isArray(row.events) ? row.events.slice(Number(row.from) || 0) : [];
   const runId = String((row && row.b && row.b.entry && row.b.entry.record && row.b.entry.record.runId) || "");
-  if (!runId) return [];
+  // (A helper's own last card, how it ended, its time and its steps: its line in the chat kept what the card said as the turn
+  // ended, so a helper that worked on for a minute after Coder's answer was left at "0s". 2026-12-22.)
+  if (!runId) {
+    const id = String((row && row.kind === "agent" && row.id) || "");
+    const card = id ? src.findLast((x) => x && x.type === "agent" && String(x.agentId) === id && x.status !== "running") : null;
+    if (!card) return [];
+    const { at, ...rest } = card;
+    return [rest];
+  }
   let view = null, run = null;
   for (const x of src) {
     if (x && x.type === "note" && x.wfView && String(x.wfView.runId) === runId) view = x;

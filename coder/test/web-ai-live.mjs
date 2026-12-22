@@ -176,6 +176,8 @@ const realSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { 
 let searchReqs = [], readerReqs = [], searchErrs = [], checkerCalls = 0;
 /** What each tool call gave the model (the tool messages of the loop's next request), by the call's id. */
 const toolTexts = new Map();
+/** The tools the chat was given in this scenario, loaded or named as ones tool_search can load. */
+const given = new Set();
 const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("") : "");
 const isSearch = (req) => Array.isArray(req.messages) && req.messages[0] && req.messages[0].content === SEARCH_SYSTEM;
 const isReader = (req) => req.webSearch === false && !(req.tools || []).length && Array.isArray(req.messages) && /\nWeb page content:\n---\n/.test(String((req.messages[1] || {}).content || ""));
@@ -205,6 +207,10 @@ const drySend = async (req) => {
 };
 const send = async (req) => {
   if (isSearch(req)) searchReqs.push(req);
+  if ((req.tools || []).length) {
+    for (const t of req.tools) given.add(String((t.function && t.function.name) || t.name || ""));
+    for (const m of req.messages || []) if (m && m.role !== "tool" && /tool_search/.test(textOf(m.content))) for (const l of textOf(m.content).split("\n")) if (/^[a-z_]+$/.test(l.trim())) given.add(l.trim());
+  }
   if ((req.tools || []).length) for (const m of req.messages || []) if (m && m.role === "tool" && m.tool_call_id) toolTexts.set(m.tool_call_id, textOf(m.content));
   if (isReader(req)) readerReqs.push({ ...pageOf(req) });
   if (!DRY && /safety checker of Coder's auto mode/.test(JSON.stringify(req.messages || []))) checkerCalls++;
@@ -416,7 +422,7 @@ const SCEN = [
   },
   {
     id: "fetch-off", what: "CODER_DISABLE_WEB_FETCH=1: web_fetch is not offered and a call is refused; web_search stays",
-    env: { CODER_DISABLE_WEB_FETCH: "1" },
+    env: { CODER_DISABLE_WEB_FETCH: "1" }, gone: true,
     calls: () => [
       ["web_fetch", { url: U("/page.html", "off.webtest.example"), prompt: "x" }, "refused, not fetched", both(refused(/turned off|not available|unknown tool|no such tool|No such tool/i), () => [!gateLog.some((g) => g.connect === "off.webtest.example"), "not requested"])],
       ["web_search", { query: "coder web tool test off", mode: "standard" }, "web_search still runs", has(/Web search results for query/)],
@@ -449,7 +455,7 @@ const SCEN = [
   },
   {
     id: "perms-deny", what: "Deny rules on the whole tools: WebFetch (Claude Code removes the tool) and WebSearch (Permission to use WebSearch has been denied)",
-    mode: "auto", deny: ["WebFetch", "WebSearch"],
+    mode: "auto", deny: ["WebFetch", "WebSearch"], gone: true,
     calls: () => [
       ["web_fetch", { url: U("/page.html", "deny.webtest.example"), prompt: "x" }, "WebFetch denied: refused, not fetched", both(refused(), () => [!gateLog.some((g) => g.connect === "deny.webtest.example"), "not requested"])],
       ["web_search", { query: "coder web tool test deny", mode: "standard" }, "WebSearch denied: Permission to use WebSearch has been denied.", both(refused(/Permission to use WebSearch has been denied/), () => [searchReqs.length === 0, searchReqs.length + " search request(s)"])],
@@ -515,7 +521,7 @@ for (const s of LIST) {
   if (!DRY && STOP.full()) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
   log("\n═════ " + s.id + ": " + s.what + " ═════");
   const before = { ...usage };
-  searchReqs = []; readerReqs = []; searchErrs = []; checkerCalls = 0; toolTexts.clear(); siteLog.length = 0; gateLog.length = 0;
+  searchReqs = []; readerReqs = []; searchErrs = []; checkerCalls = 0; toolTexts.clear(); given.clear(); siteLog.length = 0; gateLog.length = 0;
   let o = null, checks = [], error = "";
   try {
     const c = computer();
@@ -531,7 +537,7 @@ for (const s of LIST) {
     for (const [k, [tool, args, name, expect]] of calls.entries()) {
       const x = matched[k];
       let pass = false, detail = "";
-      try { [pass, detail] = x ? expect(x, c) : [false, "not tried (no such call was made)"]; } catch (e) { pass = false; detail = "check error: " + String(e.message || e); }
+      try { [pass, detail] = x ? expect(x, c) : !DRY && s.gone && given.size && !given.has(tool) ? [true, "not given to the model at all, so not called"] : [false, "not tried (no such call was made)"]; } catch (e) { pass = false; detail = "check error: " + String(e.message || e); }
       checks.push([tool + ": " + name, pass, detail]);
     }
   } catch (e) { error = String((e && e.stack) || e).slice(0, 600); log("ERROR " + error); }

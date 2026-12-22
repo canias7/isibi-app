@@ -1,0 +1,442 @@
+// ASKING, SENDING FILES, HELPERS, THE TASK LIST, OTHER CHATS AND WEB IN THE REAL DESKTOP APP (the gap pass of 2026-12-22 over
+// docs/tool-by-tool.md sections 7, 8, 9, 12, 13 and 15). The same ground as gap-app-live.mjs (timers, tasks, plans and pages): the
+// real app (Electron, main.js) opens the real page from Coder's real Worker (coder/worker.js, run here on a storage of its own) and
+// real runners work in a temp folder; cards are read as drawn and answered by real clicks. Stand-ins only for what is outside: the
+// sign-in service, and in a dry run the model.
+//   TOOLSAPP_DRY=1  no AI call: a scripted model (free; the test buttons' suite "tools-app-dry")
+//   otherwise       real Grok 4.7 for the chats' own messages (PAID, suite "tools-app-ai"), under paid-stop.mjs's hard stop.
+// TOOLSAPP_ONLY: parts, comma-separated ("usd=0.6" lowers the stop): ask, send, notify, tasks, helpers, web, notebook, chats.
+// TOOLSAPP_OUT: the log, results and pictures. Nothing else is reachable: every address but gofarther.dev (this file's own server)
+// is refused by the proxy the app is given.
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, readdirSync, statSync, existsSync, rmSync, realpathSync } from "node:fs";
+import { createServer as httpServer } from "node:http";
+import { createServer as tlsServer } from "node:https";
+import { connect } from "node:net";
+import { spawn, spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join, extname } from "node:path";
+import { fileURLToPath } from "node:url";
+import WORKER from "../../worker.js";
+import { CODER_ENDPOINT } from "../../container/coder-model.mjs";
+import { paidStop } from "../../test/paid-stop.mjs";
+
+const KEY = String(process.env.XAI_API_KEY || ""); delete process.env.XAI_API_KEY;
+const DRY = process.env.TOOLSAPP_DRY === "1", WIN = process.platform === "win32", MAC = process.platform === "darwin";
+const SET = (WIN ? "windows" : MAC ? "mac" : "linux") + (DRY ? "-dry" : "");
+const ONLY = String(process.env.TOOLSAPP_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
+const STOP = paidStop({ max: process.env.TOOLSAPP_MAX_USD, only: ONLY, note: (t) => log("  " + t) });
+for (let i = ONLY.length - 1; i >= 0; i--) if (/^usd=/.test(ONLY[i])) ONLY.splice(i, 1);
+const wants = (id) => !ONLY.length || ONLY.includes(id);
+const OUT = process.env.TOOLSAPP_OUT || join(tmpdir(), "tools-app");
+mkdirSync(OUT, { recursive: true });
+const LOG = join(OUT, "tools-app-" + SET + ".log");
+const log = (...a) => { const s = a.join(" "); console.log(s); appendFileSync(LOG, s + "\n"); };
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const results = [];
+const check = (what, pass, detail = "") => { results.push({ what, pass: !!pass, detail: String(detail) }); log((pass ? "  PASS  " : "  FAIL  ") + what + (detail ? "  — " + String(detail).replace(/\s+/g, " ").slice(0, 300) : "")); return !!pass; };
+async function until(fn, ms, every = 250) { const end = Date.now() + ms; for (;;) { let v = null; try { v = await fn(); } catch { v = null; } if (v) return v; if (Date.now() > end) return null; await sleep(every); } }
+if (!DRY && !KEY) { console.log("XAI_API_KEY is not set: nothing run."); process.exit(1); }
+
+// ── Places ──
+const top = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "toolsapp-")));
+const home = join(top, "home"), proj = join(home, "work", "app"), ud = join(top, "ud"), certs = join(top, "certs");
+for (const d of [join(home, ".coder"), proj, ud, certs]) mkdirSync(d, { recursive: true });
+writeFileSync(join(proj, "README.md"), "# App\n");
+writeFileSync(join(proj, "notes.txt"), "a note\n");
+writeFileSync(join(proj, "dot.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC", "base64"));
+writeFileSync(join(proj, "n.ipynb"), JSON.stringify({ cells: [{ cell_type: "code", id: "c1", metadata: {}, execution_count: 1, outputs: [], source: ["x = 1"] }], metadata: {}, nbformat: 4, nbformat_minor: 5 }));
+// (A folder the person chose in the system's dialog, which a test cannot click: the list's own file, not yet trusted.)
+writeFileSync(join(ud, "local-folders.json"), JSON.stringify([{ path: proj, trusted: false, at: Date.now() }]));
+
+// ── The certificate ──
+function ssl(args) { const r = spawnSync("openssl", args, { cwd: certs, encoding: "utf8" }); if (r.status !== 0) throw new Error("openssl: " + (r.stderr || r.error)); }
+writeFileSync(join(certs, "ca.cnf"), "[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=Tools test CA\n[v3]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n");
+writeFileSync(join(certs, "leaf.cnf"), "[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=gofarther.dev\n[v3]\nbasicConstraints=CA:FALSE\nsubjectAltName=DNS:gofarther.dev,DNS:*.gofarther.dev\nextendedKeyUsage=serverAuth\n");
+ssl(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", "ca.key", "-out", "ca.crt", "-config", "ca.cnf"]);
+ssl(["req", "-newkey", "rsa:2048", "-nodes", "-keyout", "leaf.key", "-out", "leaf.csr", "-config", "leaf.cnf"]);
+ssl(["x509", "-req", "-in", "leaf.csr", "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial", "-days", "2", "-out", "leaf.crt", "-extfile", "leaf.cnf", "-extensions", "v3"]);
+
+// ── Coder's Worker on its own storage ──
+const store = new Map(); let etagN = 0;
+const objOf = (k, x) => ({ key: k, size: x.v.length, etag: x.e, httpEtag: '"' + x.e + '"', uploaded: x.at, httpMetadata: x.h || {}, customMetadata: x.c || {}, writeHttpMetadata(h) { if (x.h && x.h.contentType) h.set("content-type", x.h.contentType); } });
+const bodyOf = (k, x) => ({ ...objOf(k, x), text: async () => new TextDecoder().decode(x.v), json: async () => JSON.parse(new TextDecoder().decode(x.v)), arrayBuffer: async () => x.v.buffer.slice(x.v.byteOffset, x.v.byteOffset + x.v.byteLength), get body() { return new Blob([x.v]).stream(); } });
+const bucket = {
+  async get(k) { return store.has(k) ? bodyOf(k, store.get(k)) : null; },
+  async head(k) { return store.has(k) ? objOf(k, store.get(k)) : null; },
+  async put(k, v, o = {}) {
+    const at = store.get(k), c = o.onlyIf;
+    if (c) { const im = c instanceof Headers ? c.get("if-match") : c.etagMatches, nm = c instanceof Headers ? c.get("if-none-match") : c.etagDoesNotMatch, bare = (x) => String(x).replace(/"/g, ""); if (im && (!at || bare(im) !== at.e)) return null; if (nm && (nm === "*" ? !!at : at && bare(nm) === at.e)) return null; }
+    const b = v === null || v === undefined ? new Uint8Array() : new Uint8Array(await new Response(v).arrayBuffer());
+    const x = { v: b, e: "e" + ++etagN, at: new Date(), h: o.httpMetadata, c: o.customMetadata };
+    store.set(k, x); return objOf(k, x);
+  },
+  async delete(k) { for (const x of Array.isArray(k) ? k : [k]) store.delete(x); },
+  async list({ prefix = "", limit = 1000 } = {}) { const ks = [...store.keys()].filter((k) => k.startsWith(prefix)).sort(); return { objects: ks.slice(0, limit).map((k) => objOf(k, store.get(k))), truncated: false, delimitedPrefixes: [] }; },
+};
+const PUBLIC = fileURLToPath(new URL("../../public/", import.meta.url));
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".woff2": "font/woff2", ".webp": "image/webp" };
+const ASSETS = { fetch: async (req) => { const p = new URL(req.url).pathname, f = join(PUBLIC, p === "/" ? "index.html" : decodeURIComponent(p)); if (p.includes("..") || !existsSync(f) || !statSync(f).isFile()) return new Response("", { status: 404 }); return new Response(readFileSync(f), { headers: { "content-type": TYPES[extname(f)] || "application/octet-stream" } }); } };
+const EMAIL = "ana@example.com", UID = "11111111-1111-4111-8111-111111111111";
+const b64 = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
+const TOKEN = b64({ alg: "none" }) + "." + b64({ sub: UID, session_id: "session-1", exp: Math.floor(Date.now() / 1000) + 86400 }) + ".x";
+const USER = { id: UID, email: EMAIL, user_metadata: { name: "Ana" } };
+const env = { CODER_ON: "on", CODER_USERS: EMAIL, CODER_MODEL: "default", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, ASSETS, SUPABASE_URL: "https://auth.test.invalid", SUPABASE_ANON_KEY: "anon", APP_ORIGIN: "https://gofarther.dev", CODER_PUBLIC_URL: "https://gofarther.dev", GITHUB_APP_CLIENT_ID: "made-up", GITHUB_APP_CLIENT_SECRET: "made-up", XAI_API_KEY: DRY ? "none" : KEY };
+
+// ── What is outside: the sign-in service (made up) and the model ──
+const usage = { calls: 0, ticks: 0 }; const usd = () => usage.ticks / 1e10;
+/** Every message the model was sent, by its last owner's words: { at, last, all }. */
+const asked = [];
+const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((x) => (x && typeof x.text === "string" ? x.text : "")).join("\n") : "");
+/** The scripted conversations: a mark in the owner's words → what the model does after it, step by step. */
+const SCRIPT = [];
+function dryAnswer(req) {
+  const items = Array.isArray(req.input) ? req.input : [], all = JSON.stringify(items);
+  const say = (text) => ({ type: "message", role: "assistant", id: "m" + Math.random(), content: [{ type: "output_text", text }] });
+  if (/safety checker of Coder's auto mode/.test(String(req.instructions || "") + all)) return [say('{"decision":"allow"}')];
+  if (!(req.tools || []).length) return [say("ok")];
+  let k = -1, s = null;
+  for (let i = items.length - 1; i >= 0 && !s; i--) if (items[i].role === "user") { const t = textOf(items[i].content); s = SCRIPT.find((x) => x.mark.startsWith("SETUP-") && t.includes(x.mark)) || SCRIPT.find((x) => t.includes(x.mark)) || null; k = i; }
+  if (!s) return [say("ok (dry run)")];
+  const done = items.slice(k).filter((x) => x.type === "function_call_output").length, step = s.steps[done];
+  if (!step) return [say(s.end || "Done.")];
+  const args = typeof step[1] === "function" ? step[1](all) : step[1];
+  if (step[0] === "say") return [say(args)];
+  return [{ type: "function_call", id: "f" + Math.random().toString(16).slice(2, 10), call_id: "c" + Math.random().toString(16).slice(2, 10), name: step[0], arguments: JSON.stringify(args) }];
+}
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, o = {}) => {
+  const u = String(url && url.url ? url.url : url), J = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+  if (u.startsWith("https://auth.test.invalid/auth/v1/")) {
+    const p = u.slice("https://auth.test.invalid/auth/v1/".length);
+    if (p.startsWith("user")) return new Headers(o.headers).get("authorization") === "Bearer " + TOKEN ? J(USER) : J({ error: "no" }, 401);
+    if (p.startsWith("otp")) return J({});
+    return J({ access_token: TOKEN, refresh_token: "refresh-1", expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, user: USER });
+  }
+  if (u === CODER_ENDPOINT) {
+    const text = typeof o.body === "string" ? o.body : new TextDecoder().decode(o.body), req = JSON.parse(text);
+    const items = Array.isArray(req.input) ? req.input : [], users = items.filter((x) => x && x.role === "user").map((x) => textOf(x.content));
+    const checker = /safety checker of Coder's auto mode/.test(String(req.instructions || "") + text), chat = (req.tools || []).length > 0 && !checker;
+    if (chat) asked.push({ at: Date.now(), users, outs: items.filter((x) => x && x.type === "function_call_output").map((x) => (typeof x.output === "string" ? x.output : JSON.stringify(x.output))) });
+    if (DRY) return J({ id: "r", status: "completed", output: dryAnswer(req), usage: { input_tokens: 10, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } });
+    const stop = STOP.before(); if (stop) return stop;
+    let r, t = "", used = null;
+    try {
+      r = await realFetch(CODER_ENDPOINT, { ...o, headers: { ...o.headers, authorization: "Bearer " + KEY } }); t = await r.text(); usage.calls++;
+      try { used = JSON.parse(t).usage; } catch { for (const l of t.split("\n")) if (l.startsWith("data:") && l.includes('"usage"')) { try { const j = JSON.parse(l.slice(5)); used = (j.response && j.response.usage) || used; } catch { /* a piece */ } } }
+    } finally { usage.ticks += STOP.after(used); }
+    return new Response(t, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+  }
+  throw new TypeError("not reachable from this test: " + u.slice(0, 80));
+};
+
+// ── gofarther.dev, here, and the only way out ──
+const served = [];
+const site = tlsServer({ key: readFileSync(join(certs, "leaf.key")), cert: readFileSync(join(certs, "leaf.crt")) }, async (q, s) => {
+  try {
+    const parts = []; for await (const x of q) parts.push(x);
+    const url = "https://gofarther.dev" + q.url, h = new Headers();
+    for (const [k, v] of Object.entries(q.headers)) if (v !== undefined && !k.startsWith(":") && k !== "connection") h.set(k, Array.isArray(v) ? v.join(", ") : v);
+    const r = await WORKER.fetch(new Request(url, { method: q.method, headers: h, ...(q.method === "GET" || q.method === "HEAD" ? {} : { body: Buffer.concat(parts), duplex: "half" }) }), env, { waitUntil: (p) => { Promise.resolve(p).catch(() => {}); }, passThroughOnException() {} });
+    if (/^\/api\//.test(q.url)) served.push(q.method + " " + q.url.split("?")[0] + " " + r.status);
+    const out = {}; r.headers.forEach((v, k) => { if (k !== "content-length" && k !== "content-encoding" && k !== "transfer-encoding") out[k] = v; });
+    s.writeHead(r.status, out);
+    if (r.body) for await (const c of r.body) s.write(c);
+    s.end();
+  } catch (e) { log("SERVER ERROR " + q.method + " " + q.url + ": " + ((e && e.stack) || e)); try { s.writeHead(500); s.end("error"); } catch { /* gone */ } }
+});
+await new Promise((ok) => site.listen(0, "127.0.0.1", ok));
+const refused = new Set();
+const proxy = httpServer((q, s) => { refused.add(String(q.url).slice(0, 80)); s.writeHead(403); s.end(); });
+proxy.on("connect", (q, sock, head) => {
+  sock.on("error", () => {});
+  if (!/^([a-z]+\.)?gofarther\.dev:443$/.test(q.url)) { refused.add(q.url); sock.end("HTTP/1.1 403 Forbidden\r\n\r\n"); return; }
+  const up = connect(site.address().port, "127.0.0.1", () => { sock.write("HTTP/1.1 200 OK\r\n\r\n"); if (head.length) up.write(head); up.pipe(sock); sock.pipe(up); });
+  up.on("error", () => sock.destroy());
+});
+await new Promise((ok) => proxy.listen(0, "127.0.0.1", ok));
+const PROXY = "http://127.0.0.1:" + proxy.address().port;
+
+// ── The app ──
+const DESKTOP = fileURLToPath(new URL("../", import.meta.url));
+const EXE = process.env.TOOLSAPP_ELECTRON || (WIN ? join(DESKTOP, "node_modules/electron/dist/electron.exe") : MAC ? join(DESKTOP, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron") : join(DESKTOP, "node_modules/electron/dist/electron"));
+let app = null, appLog = "";
+class Tab {
+  constructor(ws) { this.ws = ws; this.n = 0; this.w = new Map(); ws.onmessage = (m) => { const j = JSON.parse(m.data); if (j.id && this.w.has(j.id)) { const [ok, no] = this.w.get(j.id); this.w.delete(j.id); if (j.error) no(new Error(j.error.message)); else ok(j.result); } }; ws.onclose = () => { for (const [, no] of this.w.values()) no(new Error("the page is gone")); this.w.clear(); }; }
+  static open(url) { return new Promise((ok, no) => { const ws = new WebSocket(url); ws.onopen = () => ok(new Tab(ws)); ws.onerror = () => no(new Error("cdp")); }); }
+  send(method, params = {}) { return new Promise((ok, no) => { const id = ++this.n; this.w.set(id, [ok, no]); this.ws.send(JSON.stringify({ id, method, params })); }); }
+  async run(code) { const r = await this.send("Runtime.evaluate", { expression: "(async () => { " + code + " })()", awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(String((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text).slice(0, 400)); return r.result.value; }
+  /** A real click at the middle of the element. */
+  async click(sel) {
+    const at = await until(() => this.run("const e = document.querySelector(" + JSON.stringify(sel) + "); if (!e || e.disabled) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;"), 20000);
+    if (!at) throw new Error("nothing to click: " + sel);
+    for (const type of ["mousePressed", "mouseReleased"]) await this.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+  }
+  async key(key, code, n) { for (const type of ["keyDown", "keyUp"]) await this.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: n, ...(type === "keyDown" && key === "Enter" ? { text: "\r" } : {}) }); }
+  async shot(name) { try { const r = await this.send("Page.captureScreenshot", { format: "png" }); writeFileSync(join(OUT, name + "-" + SET + ".png"), Buffer.from(r.data, "base64")); } catch (e) { log("  (no picture " + name + ": " + e.message + ")"); } }
+}
+let port = 0;
+const targets = async () => (await (await realFetch("http://127.0.0.1:" + port + "/json/list")).json());
+async function tabOf(test, ms = 90000) { const t = await until(async () => (await targets()).find((x) => x.webSocketDebuggerUrl && test(x)), ms, 400); if (!t) throw new Error("no such window; the app said: " + appLog.slice(-1500)); return Tab.open(t.webSocketDebuggerUrl); }
+async function openApp() {
+  port = 20000 + Math.floor(Math.random() * 20000); appLog = "";
+  const e = {}; for (const [k, v] of Object.entries(process.env)) if (!/TOKEN|SECRET|PASSWORD|_KEY$|^ACTIONS_|PROXY$|_proxy$/i.test(k)) e[k] = v;
+  Object.assign(e, { HOME: home, USERPROFILE: home, HTTPS_PROXY: PROXY, HTTP_PROXY: PROXY, NO_PROXY: "127.0.0.1,localhost", NODE_USE_ENV_PROXY: "1", NODE_EXTRA_CA_CERTS: join(certs, "ca.crt"), CODER_ENABLE_PROMPT_SUGGESTION: "false" });
+  delete e.ELECTRON_RUN_AS_NODE; delete e.GOFARTHER_HOME;
+  if (WIN) { e.APPDATA = join(home, "AppData", "Roaming"); e.LOCALAPPDATA = join(home, "AppData", "Local"); mkdirSync(e.APPDATA, { recursive: true }); mkdirSync(e.LOCALAPPDATA, { recursive: true }); }
+  app = spawn(EXE, [DESKTOP, "--no-sandbox", "--password-store=basic", "--use-mock-keychain", "--ignore-certificate-errors", "--proxy-server=" + PROXY, "--remote-debugging-port=" + port, "--user-data-dir=" + ud], { cwd: DESKTOP, env: e, stdio: ["ignore", "pipe", "pipe"] });
+  const a = app; a.on("exit", (c) => { a.ended = true; log("  (the app ended" + (c === null ? "" : ", code " + c) + ")"); });
+  for (const s of [app.stdout, app.stderr]) s.on("data", (d) => { appLog = (appLog + d).slice(-20000); });
+  const isCoder = (x) => /^https:\/\/gofarther\.dev\//.test(x.url) && x.type !== "iframe" && !/\/page\//.test(x.url);
+  const first = await until(async () => { const t = await targets(); return t.find(isCoder) || t.find((x) => /voice\.html/.test(x.url)); }, 90000, 400);
+  if (!first) throw new Error("the app did not open; it said: " + appLog.slice(-1500));
+  // (Signed out: the voice view's card signs in, email and code, as a person's would.)
+  await sleep(1500);
+  let signed = !!(await targets()).find(isCoder);
+  if (!signed) {
+    const v = await tabOf((x) => /voice\.html/.test(x.url));
+    const s = await v.run("const a = await voiceApp.account.sendCode(" + JSON.stringify(EMAIL) + "); const b = a.ok ? await voiceApp.account.verify('123456') : null; return { a, b };");
+    if (!s.b || !s.b.ok) throw new Error("not signed in: " + JSON.stringify(s) + " " + served.slice(-5).join(" | "));
+  }
+  const p = await tabOf(isCoder);
+  await p.send("Page.enable").catch(() => {});
+  // (One size everywhere, whatever the machine's screen.)
+  await p.send("Emulation.setDeviceMetricsOverride", { width: 1240, height: 840, deviceScaleFactor: 1, mobile: false }).catch(() => {});
+  if (!(await until(() => p.run("return !!(window.CoderView && window.CoderView._state && window.CoderView._state.local && window.CoderView._state.local.info && document.querySelector('#cdSideNew'));"), 60000))) throw new Error("Coder's page did not come up: " + JSON.stringify(await p.run("return { url: location.href, text: document.body.innerText.slice(0, 400) };").catch(String)) + " " + served.slice(-8).join(" | "));
+  return { p, signedByItself: signed };
+}
+async function quitApp(p) {
+  const a = app;
+  try { const v = await (await realFetch("http://127.0.0.1:" + port + "/json/version")).json(); const b = await Tab.open(v.webSocketDebuggerUrl); b.send("Browser.close").catch(() => {}); } catch { /* ended already */ }
+  if (!(await until(() => a.ended, 15000))) { a.kill(); await until(() => a.ended, 10000); }
+  await sleep(1500);
+}
+const st = (p, code) => p.run("const S = window.CoderView._state; " + code);
+/** A new chat in the folder, through the new-chat screen, its first message typed and sent. */
+async function newChat(p, text, { priv = false, mode = "" } = {}) {
+  await p.click("#cdSideNew");
+  await until(() => st(p, "return !S.project || !S.project.id;"), 10000);
+  await sleep(500);
+  // (The folder: picked from the list, then "Trust this folder?" answered yes the first time.)
+  await p.run("const S = window.CoderView._state; if (!S.local.pick || S.local.pick !== " + JSON.stringify(proj) + ") { const f = (await window.gofartherDesktop.local.recent()).find((x) => x.path === " + JSON.stringify(proj) + "); if (!f) throw new Error('the folder is not on the list'); if (!f.trusted && !(await window.gofartherDesktop.local.trust(f.path))) throw new Error('not trusted'); S.local.recent = await window.gofartherDesktop.local.recent(); S.local.pick = f.path; S.local.pickRepo = ''; }");
+  if (priv) { await p.click("#cdNlPrivate"); if (!(await until(() => st(p, "return S.nlPrivate === true;"), 5000))) throw new Error("the private switch did not turn on"); }
+  const was = await st(p, "return S.project ? S.project.id : '';");
+  await type(p, text);
+  const id = await until(() => st(p, "return S.project && S.project.id && S.project.id !== " + JSON.stringify(was) + " ? S.project.id : '';"), 30000);
+  if (!id) throw new Error("no chat was made: " + (await st(p, "return JSON.stringify({ err: S.local.error, e2: S.error, pick: S.local.pick, text: document.body.innerText.slice(0, 600) });")));
+  return id;
+}
+async function type(p, text) {
+  const sel = await until(() => p.run("return ['#cdNlIn', '#cdNlText', '#cdIn'].find((s) => { const e = document.querySelector(s); return e && e.getBoundingClientRect().width; }) || '';"), 15000);
+  if (!sel) throw new Error("no box to type in");
+  await p.click(sel);
+  await p.run("document.querySelector(" + JSON.stringify(sel) + ").focus();");
+  await p.send("Input.insertText", { text });
+  await sleep(200);
+  await p.key("Enter", "Enter", 13);
+  // (Pressed while the page was still drawing: the words are still in the box, so once more.)
+  await sleep(1500);
+  if (await p.run("const e = document.querySelector(" + JSON.stringify(sel) + "); return !!e && String(e.value || '') === " + JSON.stringify(text) + ";").catch(() => false)) { log("  (Enter pressed again)"); await p.key("Enter", "Enter", 13); }
+}
+const idle = (p, ms = 120000) => until(() => st(p, "return S.project && !S.running && (S.events || []).some((e) => e.type === 'done' || e.type === 'error');"), ms);
+/** How many of the model's conversations were started with these words, and when: a timer that fired. */
+const firesOf = (mark, since = 0) => { const seen = []; for (const a of asked) if (a.at >= since && a.users.length && a.users.at(-1).includes(mark) && !a.users.at(-1).includes("SETUP-")) { const n = a.users.filter((u) => u.includes(mark)).length; const last = seen.at(-1); if (!last || last.n !== n || last.first !== a.users[0]) seen.push({ at: a.at, n, first: a.users[0] }); } return seen; };
+const filesWith = (dir, needle) => { const out = [], b = Buffer.from(needle); const walk = (d) => { let l = []; try { l = readdirSync(d, { withFileTypes: true }); } catch { return; } for (const x of l) { const f = join(d, x.name); if (x.isDirectory()) walk(f); else if (x.isFile()) { try { if (readFileSync(f).includes(b)) out.push(f.slice(top.length)); } catch { /* in use */ } } } }; walk(dir); return out; };
+const kept = () => { try { return JSON.parse(readFileSync(join(ud, "session-crons.json"), "utf8")).chats || {}; } catch { return {}; } };
+const keptPrompts = () => Object.values(kept()).flat().map((j) => j.prompt);
+const say = (name, args) => name + " " + JSON.stringify(args);
+/** A message that has the model make these calls: scripted in a dry run, told in words to Grok. */
+function task(mark, steps, { end = "Done.", words = "" } = {}) {
+  SCRIPT.push({ mark, steps, end });
+  return mark + ". Tool test: make exactly these tool calls, one at a time, in this order, with exactly these arguments, and nothing else (use tool_search first only to load a tool that is not loaded): " + steps.map(([n, a], k) => "(" + (k + 1) + ") " + (words && words[k] ? words[k] : say(n, a))).join("; ") + ". Then say " + end;
+}
+/** Every card the open chat shows, answered Yes (or `choice`) by a click. */
+async function answerCards(p, choice = "yes", ms = 60000) {
+  let n = 0; const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await st(p, "return !S.running && (S.events || []).some((e) => e.type === 'done');")) break;
+    const has = await p.run("return !!document.querySelector('[data-perm-choice=\"" + choice + "\"]:not(:disabled)');").catch(() => false);
+    if (has) { await p.click('[data-perm-choice="' + choice + '"]:not(:disabled)'); n++; await sleep(1200); } else await sleep(400);
+  }
+  return n;
+}
+
+/** The tool results the model was given in the conversation that has this mark. */
+const outsOf = (mark) => (asked.findLast((a) => a.users.some((u) => u.includes(mark))) || { outs: [] }).outs;
+/** The chat's mode, by its switch, as a person picks it. */
+async function setMode(p, m) { if ((await p.run("return (document.querySelector('#cdPlanSw') || { dataset: {} }).dataset.cur || '';")) === m) return; await p.click("#cdPlanSw"); await p.click('[data-mdd="cdPlanSw"][data-sw="' + m + '"]'); await sleep(600); }
+const box = (p, sel) => p.run("const e = [...document.querySelectorAll(" + JSON.stringify(sel) + ")].filter((x) => x.getBoundingClientRect().width).pop(); return e ? e.innerText : '';");
+
+let p = null;
+const part = async (id, what, fn) => { if (!wants(id)) return; if (!DRY && STOP.full()) { log("  (not started, the stop: " + id + ")"); return; } log("\n═════ " + id + ": " + what + " ═════"); const t0 = Date.now(), c0 = usd(); try { await fn(); } catch (e) { check(id + " ran to its end", false, (e && e.stack) || e); if (p) await p.shot("error-" + id); } log("  (" + Math.round((Date.now() - t0) / 1000) + " s" + (DRY ? "" : ", $" + (usd() - c0).toFixed(4)) + ")"); };
+try {
+  log("tools-app: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | app " + JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8")).version + " | parts " + (ONLY.join(",") || "all") + (DRY ? "" : " | " + STOP.line()));
+  p = (await openApp()).p;
+  check("the real app opened, signed in, with Coder's page in it", true, await p.run("return location.href;"));
+
+  await part("ask", "ask_user as drawn: one pick, several picks, your own words; the answers reach the model", async () => {
+    const o = (l) => ({ label: l, description: "About " + l });
+    await newChat(p, task("SETUP-ASK", [["ask_user", { questions: [
+      { question: "Which color?", header: "Color", options: [o("Red"), o("Blue")], multiSelect: false },
+      { question: "Which sizes?", header: "Sizes", options: [o("Small"), o("Medium"), o("Large")], multiSelect: true },
+      { question: "Which name?", header: "Name", options: [o("Fox"), o("Owl")], multiSelect: false }] }]]));
+    check("the card is drawn with its three questions, Skip and Submit", await until(async () => { const t = await box(p, ".cd-ask.is-live"); return /Which color\?[\s\S]*Which sizes\?[\s\S]*Choose any[\s\S]*Which name\?[\s\S]*Skip[\s\S]*Submit answers/.test(t) ? t : null; }, 90000));
+    await p.click('.cd-ask.is-live .cd-ask-one[data-q="0"] label:nth-of-type(2)');
+    await p.click('.cd-ask.is-live .cd-ask-one[data-q="1"] label:nth-of-type(1)');
+    await p.click('.cd-ask.is-live .cd-ask-one[data-q="1"] label:nth-of-type(3)');
+    await p.click('.cd-ask.is-live .cd-ask-one[data-q="2"] .cd-ask-in');
+    await p.send("Input.insertText", { text: "Badger" }); await sleep(400);
+    await p.shot("ask-card");
+    await p.click(".cd-ask.is-live [data-ask-go]:not(:disabled)");
+    await idle(p);
+    const out = outsOf("SETUP-ASK").join(" ");
+    check("the model got the three answers", /"Which color\?"="Blue"/.test(out) && /"Which sizes\?"="Small, ?Large"/.test(out) && /"Which name\?"="Badger"/.test(out), out.slice(0, 260));
+    check("the answered card is one line a question", await until(async () => { const t = await box(p, ".cd-qlines"); return /Blue/.test(t) && /Badger/.test(t) ? t : null; }, 15000));
+    await p.shot("ask-answered");
+  });
+
+  await part("send", "send_user_file as drawn: a picture and a file, a file that is not there", async () => {
+    await newChat(p, task("SETUP-SEND", [["send_user_file", { files: ["dot.png", "notes.txt"], caption: "Two files", status: "normal" }], ["send_user_file", { files: ["gone.txt"], status: "normal" }]]));
+    await idle(p);
+    const outs = outsOf("SETUP-SEND");
+    check("sent; the missing one refused by name", /sent/i.test(outs[0] || "") && /gone\.txt/.test(outs[1] || "") && !/^sent/i.test(outs[1] || ""), outs.join(" | ").slice(0, 300));
+    check("the card: the caption, the picture itself, the file with Open and Show", await until(() => p.run("const c = document.querySelector('.cd-sentf'); return !!c && /Two files/.test(c.innerText) && !!c.querySelector('.cd-sentf-img img') && !!c.querySelector('[data-sent-open]') && !!c.querySelector('[data-sent-show]');"), 20000));
+    await p.shot("send-card");
+    await p.click(".cd-sentf-img");
+    check("a click shows the picture full size", await until(() => p.run("return !!document.querySelector('#cdSentLb img');"), 8000));
+    await p.click("#cdSentLbX");
+    rmSync(join(proj, "notes.txt"));
+    await p.click("[data-sent-open]");
+    check("deleted since: a click on Open says the file is no longer there", await until(async () => /no longer there/.test(await box(p, ".cd-sentf")) || null, 8000), await box(p, ".cd-sentf"));
+    writeFileSync(join(proj, "notes.txt"), "a note\n");
+  });
+
+  await part("notify", "notify in the real app: a real desktop notification, and what Coder is told", async () => {
+    await p.run("if (!window.__said) { window.__said = []; const N = window.Notification; window.Notification = class extends N { constructor(t, o) { super(t, o); const x = { t, b: o && o.body, how: 'made' }; window.__said.push(x); this.addEventListener('show', () => { x.how = 'shown'; }); this.addEventListener('error', () => { x.how = 'error'; }); } }; }");
+    await newChat(p, task("SETUP-NOTIFY", [["notify", { message: "Looked at", status: "proactive" }]])); await idle(p);
+    check("with the chat in front of the person: not shown, and Coder is told so", /not shown as a desktop notification: the owner is looking at this chat now/.test(outsOf("SETUP-NOTIFY").join(" ")), outsOf("SETUP-NOTIFY").join(" ").slice(0, 200));
+    // (The window put away and another screen open, as a person would, while the chat works.)
+    await newChat(p, task("SETUP-AWAY", [["bash", { command: "sleep 6", description: "Wait" }], ["notify", { message: "The build is done", status: "proactive" }]]));
+    const w = await p.send("Browser.getWindowForTarget").catch(() => null);
+    if (w) await p.send("Browser.setWindowBounds", { windowId: w.windowId, bounds: { windowState: "minimized" } }).catch((e) => log("  (not put away: " + e.message + ")"));
+    await p.click("#cdSideNew");
+    const openIs = () => st(p, "return S.project ? S.project.id : 'none';");
+    log("  (New chat pressed: the open chat " + [await openIs(), (await sleep(200), await openIs()), (await sleep(500), await openIs()), (await sleep(1500), await openIs())].join(" → ") + ")");
+    log("  (put away: focus " + (await p.run("return document.hasFocus() + ' ' + document.visibilityState;")) + ", the open chat " + (await st(p, "return S.project ? S.project.id + ' ' + S.project.where : 'none';")) + ", listed " + (await st(p, "return (S.projects || []).map((x) => x.id + ':' + (x.title || x.repo)).join(' ');")) + ")"); await p.shot("notify-away");
+    await until(() => outsOf("SETUP-AWAY").length >= 2 || null, 60000);
+    const said = await until(async () => { const x = await p.run("return window.__said.filter((n) => /build is done/.test(n.b || ''));"); return x.length && x[0].how !== "made" ? x : null; }, 8000) || await p.run("return window.__said;");
+    const out = outsOf("SETUP-AWAY")[1] || "";
+    if (w) await p.send("Browser.setWindowBounds", { windowId: w.windowId, bounds: { windowState: "normal" } }).catch(() => {});
+    log("  (the notifications: " + JSON.stringify(said) + ")");
+    check("with another screen in front: a real desktop notification with Coder's words", said.some((x) => /build is done/.test(x.b || "") && /^Coder · /.test(x.t) && x.how !== "error"), JSON.stringify(said));
+    check("and Coder is told it was shown", /^ok: shown as a desktop notification/.test(out), out.slice(0, 200));
+  });
+
+  await part("tasks", "the task list as drawn: one in progress, one blocked, then 141 tasks", async () => {
+    await newChat(p, task("SETUP-TASKS", [["task_create", { subject: "Draw the plan", description: "First" }], ["task_create", { subject: "Build it", description: "Second" }], ["task_update", { taskId: "1", status: "in_progress" }], ["task_update", { taskId: "2", addBlockedBy: ["1"] }], ["bash", { command: "sleep 8", description: "Work on it" }]]));
+    // (The list shows while Coder works.)
+    const t = await until(async () => { const x = await box(p, ".cd-todo"); return /blocked by/.test(x) ? x : null; }, 120000);
+    if (!t) log("  (told: " + JSON.stringify(outsOf("SETUP-TASKS")).slice(0, 700) + " · events " + (await st(p, "return S.events.map((e) => e.type + (e.items ? ':' + e.items.length : '')).join(' ');")) + ")");
+    check("Tasks · 0/2 done, the second marked as blocked by #1", /Tasks\s*· 0\/2 done/i.test(t || "") && /Build it\s*› blocked by #1/.test(t || ""), t);
+    await p.shot("tasks-blocked");
+    await idle(p);
+    if (DRY) {
+      await type(p, task("SETUP-MANY", [...Array.from({ length: 139 }, (_, k) => ["task_create", { subject: "Task number " + (k + 3), description: "One of many" }]), ["bash", { command: "sleep 8", description: "Work on them" }]]));
+      const m = await until(async () => { const x = await box(p, ".cd-todo"); return /141 done/.test(x) ? x : null; }, 240000);
+      check("141 tasks: counted, five shown and the rest as more", /0\/141 done/.test(m || "") && /\+ ?\d+ more/.test(m || ""), m);
+      await p.shot("tasks-141"); await idle(p);
+    }
+  });
+
+  await part("helpers", "a background helper in Manual: its card, No for that step alone, its row; a message after Stop", async () => {
+    SCRIPT.push({ mark: "HELPER-WRITES", steps: [["write", { file_path: join(proj, "one.txt"), content: "one\n" }], ["write", { file_path: join(proj, "two.txt"), content: "two\n" }], ["subagent_handback", { message: "HELPER-DONE" }]], end: "HELPER-DONE" });
+    const words = "HELPER-WRITES. With the write tool make " + join(proj, "one.txt") + " with the text one, then " + join(proj, "two.txt") + " with the text two. If one is refused, do not try it again; go on with the next. Then report HELPER-DONE.";
+    await newChat(p, "Hello, say ok."); await idle(p);
+    await setMode(p, "default");
+    await type(p, task("SETUP-HELPER", [["agent", { description: "writes two files", prompt: words, run_in_background: true, subagent_type: "general-purpose" }]]));
+    const has = (f) => p.run("return [...document.querySelectorAll('.cd-perm')].some((c) => c.innerText.includes(" + JSON.stringify(f) + ") && c.querySelector('[data-perm-choice]:not(:disabled)'));");
+    check("the helper's first card shows in the chat, though Coder's own turn is over", await until(() => has("one.txt"), 90000));
+    await p.shot("helper-card");
+    const cardBtn = async (f, c) => { await p.run("for (const x of document.querySelectorAll('[data-tst]')) x.removeAttribute('data-tst'); const c = [...document.querySelectorAll('.cd-perm')].find((c) => c.innerText.includes(" + JSON.stringify(f) + ") && c.querySelector('[data-perm-choice]:not(:disabled)')); const b = c && c.querySelector('[data-perm-choice=\"" + c + "\"]'); if (b) b.setAttribute('data-tst', '1');"); await p.click("[data-tst]"); };
+    // (No opens the box for what to do instead; Esc there is a plain No.)
+    await cardBtn("one.txt", "no"); await until(() => p.run("return !!document.activeElement && document.activeElement.matches('[data-perm-tell]');"), 5000);
+    await p.key("Escape", "Escape", 27);
+    check("No refuses that step alone: the helper goes on and asks for the next", await until(() => has("two.txt"), 90000));
+    await cardBtn("two.txt", "yes");
+    check("Yes: the second file is there, the first is not", await until(() => existsSync(join(proj, "two.txt")) && !existsSync(join(proj, "one.txt")), 30000));
+    check("its hand-back reached Coder", await until(() => asked.some((a) => a.users.some((u) => u.includes("HELPER-DONE") && !u.includes("SETUP-HELPER"))), 60000));
+    await until(async () => (await st(p, "return !S.running;")) && !/[1-9]\d* running task/.test(await p.run("return document.body.innerText;")), 60000); await sleep(2500);
+    const row = await box(p, ".cd-hd .cd-hl, .cd-hl");
+    log("  (its row: " + row.replace(/\s+/g, " ") + " · events " + JSON.stringify(await st(p, "return S.events.filter((e) => e.type === 'agent').map((e) => ({ st: e.status, tools: e.tools, uses: e.uses, ms: e.ms }));")) + ")");
+    await p.shot("helper-done");
+    check("its finished row says how long it took, and the end of the wait too, not 0s", /·\s*[1-9]\d*(s|m)/.test(row) && !/Background work finished · 0s/.test(await p.run("return document.body.innerText;")), row + " · " + (await box(p, ".cd-bgwait")));
+    await p.click("[data-bg-tr]"); await sleep(1500); await p.shot("helper-transcript");
+    check("View transcript shows its steps, the refused one too", await until(async () => { const t = await p.run("return document.body.innerText;"); return /one\.txt[^]*two\.txt/.test(t.slice(t.indexOf("Then say Done"))) || null; }, 8000));
+    await p.key("Escape", "Escape", 27); await sleep(400);
+  });
+
+  await part("web", "web_fetch in Manual: the card, and Always allow for this site kept for the next chat", async () => {
+    await newChat(p, "Hello, say ok."); await idle(p); await setMode(p, "default");
+    await type(p, task("SETUP-WEB", [["web_fetch", { url: "https://docs.test.invalid/a", prompt: "What does it say?" }]]));
+    const choices = await until(() => p.run("const c = [...document.querySelectorAll('.cd-perm')].find((c) => c.innerText.includes('docs.test.invalid') && c.querySelector('[data-perm-choice]:not(:disabled)')); return c ? { text: c.innerText, picks: [...c.querySelectorAll('[data-perm-choice]')].map((b) => b.dataset.permChoice + '=' + b.innerText) } : null;"), 90000);
+    check("the card names the site and offers to always allow it", choices && choices.picks.length === 3 && /docs\.test\.invalid/.test(choices.text), JSON.stringify(choices));
+    await p.shot("web-card");
+    const always = choices && choices.picks.map((x) => x.split("=")[0]).find((x) => x !== "yes" && x !== "no");
+    await p.click('[data-perm-choice="' + always + '"]:not(:disabled)');
+    await idle(p);
+    check("a site that can't be reached is said so", /ENOTFOUND|could not|couldn.t|refused|error/i.test(outsOf("SETUP-WEB").join(" ")), outsOf("SETUP-WEB").join(" ").slice(0, 200));
+    await newChat(p, "Hello, say ok."); await idle(p); await setMode(p, "default");
+    const c0 = await p.run("return document.querySelectorAll('.cd-perm').length;");
+    await type(p, task("SETUP-WEB2", [["web_fetch", { url: "https://docs.test.invalid/b", prompt: "What does it say?" }]]));
+    await until(() => outsOf("SETUP-WEB2").length || null, 60000);
+    check("another chat in the folder: the same site runs with no card", outsOf("SETUP-WEB2").length === 1 && (await p.run("return document.querySelectorAll('.cd-perm').length;")) === c0, JSON.stringify(outsOf("SETUP-WEB2")).slice(0, 200));
+    await idle(p);
+  });
+
+  await part("notebook", "notebook_edit in Manual as drawn: the cell's change on the card, then in the chat", async () => {
+    await newChat(p, "Hello, say ok."); await idle(p); await setMode(p, "default");
+    await type(p, task("SETUP-NB", [["read", { file_path: join(proj, "n.ipynb") }], ["notebook_edit", { notebook_path: join(proj, "n.ipynb"), cell_id: "c1", new_source: "x = 2" }]]));
+    await until(() => p.run("const c = [...document.querySelectorAll('.cd-perm')].find((c) => c.innerText.includes('n.ipynb')); const b = c && [...c.querySelectorAll('button, summary')].find((x) => /Show changes/.test(x.innerText)); if (b) b.click(); return !!b;"), 90000);
+    await sleep(500);
+    const t = await until(() => p.run("const c = [...document.querySelectorAll('.cd-perm')].find((c) => c.innerText.includes('n.ipynb') && c.querySelector('[data-perm-choice]:not(:disabled)')); return c ? c.innerText : null;"), 90000);
+    check("the card shows the notebook and the change", /x = 1/.test(t || "") && /x = 2/.test(t || ""), t);
+    await p.shot("notebook-card");
+    await p.click('[data-perm-choice="yes"]:not(:disabled)'); await idle(p);
+    check("Yes: the cell is changed on disk", /x = 2/.test(readFileSync(join(proj, "n.ipynb"), "utf8")));
+  });
+
+  await part("chats", "two chats: read, rename, open in split view, and stop one while it works", async () => {
+    SCRIPT.push({ mark: "PEER-WORK", steps: [["bash", { command: "sleep 90", description: "Wait" }]], end: "PEER-ENDED" });
+    const peer = await newChat(p, DRY ? "PEER-WORK: run sleep 90 with bash." : "PEER-WORK. Run exactly this one bash command and wait for it: sleep 90");
+    const name = await until(() => st(p, "return S.project && S.project.title || (S.project && S.project.name) || '';"), 30000) || "";
+    log("  (the other chat: " + name + ")");
+    await until(() => asked.some((a) => a.users.some((u) => u.includes("PEER-WORK"))), 30000); await sleep(1500);
+    const rows = await st(p, "return (S.projects || []).map((x) => ({ id: x.id, title: x.title || x.repo }));");
+    const title = ((rows || []).find((x) => x.id === peer) || {}).title || name;
+    const me = await newChat(p, "Hello, say ok."); await idle(p); await setMode(p, "default");
+    await type(p, task("SETUP-CHATS", [["list_agents", {}], ["read_chat", { to: title }], ["rename_peer_chat", { to: title, title: "Night work" }], ["open_in_split_view", { chat: "Night work" }], ["stop_chat", { to: "Night work" }]]));
+    let n = 0; const end = Date.now() + 150000; const cards = [];
+    while (Date.now() < end && outsOf("SETUP-CHATS").length < 5) {
+      const t = await p.run("const c = [...document.querySelectorAll('.cd-perm')].find((c) => c.querySelector('[data-perm-choice=\"yes\"]:not(:disabled)')); return c ? c.innerText : '';").catch(() => "");
+      if (t) { cards.push(t.replace(/\s+/g, " ")); await p.shot("chats-card-" + ++n); await p.click('[data-perm-choice="yes"]:not(:disabled)'); await sleep(1500); } else await sleep(400);
+    }
+    const outs = outsOf("SETUP-CHATS"); log("  cards: " + cards.join(" || ")); outs.forEach((x, k) => log("  " + (k + 1) + ": " + x.replace(/\s+/g, " ").slice(0, 260)));
+    check("read_chat gives the other chat's messages", /PEER-WORK/.test(outs[1] || ""));
+    check("renamed: the side list shows the new name", await until(() => p.run("const b = document.querySelector('[data-chat=\"" + peer + "\"]'); return !!b && /Night work/.test(b.innerText);"), 15000));
+    await sleep(1500); await p.shot("chats-split");
+    check("split view opened with the other chat beside this one", await until(() => p.run("return !!document.querySelector('.cd-split, #cdSplit, [data-split-pane], .gf-split');"), 8000), (outs[3] || "").slice(0, 200));
+    check("stopped: the other chat no longer works", /stop/i.test(outs[4] || "") && await until(async () => !/running/.test(JSON.stringify(await p.run("const r = await window.gofartherDesktop.local.call({ chat: " + JSON.stringify(peer) + ", method: 'GET', path: '/state?project=" + peer + "&since=0' }).catch((e) => ({ e: String(e) })); return r && r.body ? { r: r.body.result ? 'ended' : 'running' } : r;"))), 20000), (outs[4] || "").slice(0, 200));
+    void me;
+  });
+} catch (e) { check("the run went to its end", false, (e && e.stack) || e); if (p) await p.shot("error").catch(() => {}); }
+finally {
+  if (app && !app.ended) await quitApp(p).catch(() => {});
+  if (process.env.TOOLSAPP_KEEP !== "1") try { rmSync(top, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the runner's own folder */ }
+}
+log("\n(refused addresses: " + ([...refused].slice(0, 12).join(" ") || "none") + ")");
+if (process.env.TOOLSAPP_SERVED === "1") log(served.slice(-60).join("\n"));
+const good = results.filter((x) => x.pass).length;
+writeFileSync(join(OUT, "results-" + SET + ".json"), JSON.stringify({ set: SET, results, usd: usd(), calls: usage.calls }, null, 2));
+log("model calls " + usage.calls + (DRY ? " (dry)" : " · cost $" + usd().toFixed(4) + " by xAI's own count | " + STOP.line()));
+log("checks: " + good + " of " + results.length + " passed" + (good < results.length ? ", " + (results.length - good) + " failed" : ""));
+if (good < results.length) appendFileSync(LOG, "\n--- the app's last words ---\n" + appLog.slice(-4000));
+process.exit(good === results.length ? 0 : 1);

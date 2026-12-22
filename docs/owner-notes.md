@@ -21,10 +21,14 @@ A second look at helpers, web, asking you, the task list, other chats and file s
 - **A helper that wants to change a safety hook's script** in Auto is checked first, as the chat is.
 - **No on a background helper's card** refuses that one step. It used to end the whole helper.
 - **A message to a helper Coder had just stopped** was lost though Coder said it would be read. Now the helper picks it up.
+- **Notifications on New chat, Pages, Schedule and Settings:** with one of these open, a chat working behind it sent no notification, even when
+  it waited for your answer, and Coder was told you were looking at it. Now you get it.
+- **Changing a notebook:** the question now shows the lines taken out too, and a cell to be deleted shows what goes. It showed only the new lines.
+- **A helper that finished after Coder's answer** showed "0s" next to its name. Now it shows how long it took.
 - **Your own agents** (`.coder/agents`): their own hooks now run, and "always in the background" is kept.
 - A helper Coder stopped itself is no longer shown as stopped by you.
 - Checked by trying 15 tools in Manual, Auto and Plan, under every Permissions choice and written rule, from the chat and from a helper: 720
-  cases, with a scripted model, free.
+  cases, with a scripted model, free. And in the real desktop app, its cards read and clicked.
 
 ## 2026-12-22: a review of this week's fixes: seven more faults found and fixed
 

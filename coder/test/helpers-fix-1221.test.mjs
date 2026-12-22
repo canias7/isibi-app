@@ -160,3 +160,12 @@ test("HL9 a worktree that can't be made fails the agent call itself (a tool erro
   assert.equal(A.noMarkWhy({ code: 126, output: "" }), " (its shell ended with exit code 126)");
   assert.equal(A.noMarkWhy({ code: 0, output: "" }), "");
 });
+
+test("HG1 a background helper that finishes after Coder's answer: its last card (how it ended, its time, its steps) goes with the news, so its line in the chat is right (2026-12-22: it stayed at 0s)", async () => {
+  const S = await import("../container/server.mjs");
+  const card = (o) => ({ type: "agent", id: "c1", agentId: "a0123456789abcdef", description: "writes two files", at: 5, ...o });
+  const row = { kind: "agent", id: "a0123456789abcdef", from: 1, events: [card({ status: "running", ms: 6 }), { type: "bash", id: "x" }, card({ status: "running", ms: 900 }), card({ agentId: "another", status: "done", ms: 7 }), card({ status: "done", ms: 41065, toolUses: 2 })], b: { entry: {} } };
+  assert.deepEqual(S.helperLateSteps(row), [{ type: "agent", id: "c1", agentId: "a0123456789abcdef", description: "writes two files", status: "done", ms: 41065, toolUses: 2 }]);
+  assert.deepEqual(S.helperLateSteps({ ...row, from: 0, events: row.events.slice(0, 3) }), [], "not ended: nothing");
+  assert.match(read("container/coder-agent.mjs"), /st\.type === "wfrun" \|\| st\.type === "agent"/, "and the turn that hears of it shows it");
+});
