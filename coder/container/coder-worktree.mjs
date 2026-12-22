@@ -629,11 +629,13 @@ export const CONFIG_GUARD = [
  * $__mc (the main repository's git folder, may be empty). "Claude Code leaves the refused directory in place."
  */
 export const REFUSE_HEAD = "Refusing to use ";
+// (Each case pattern opens with its own "(": this also runs inside $( ), where the Mac's own bash, 3.2, can't read a lone ")", so
+// the check of a worktree a chat comes back to never answered there. HL10's cause, 2026-12-22.)
 export const IDENTITY_CHECK = [
   "__ref() { echo \"@@CODER-WT ERR " + REFUSE_HEAD + "$__p as an isolation worktree: $1\"; exit 3; }",
-  "case \"$__pc/\" in \"$__p/\"*) __ref \"it contains the protected checkout $__pc. Change the worktree path so the worktree doesn't contain the checkout.\";; esac",
+  "case \"$__pc/\" in (\"$__p/\"*) __ref \"it contains the protected checkout $__pc. Change the worktree path so the worktree doesn't contain the checkout.\";; esac",
   "if [ -e \"$__p/.git\" ] || [ -L \"$__p/.git\" ]; then [ -r \"$__p/.git\" ] || __ref \"it has a .git entry that could not be read. Fix its permissions or recreate the worktree.\"",
-  "  if [ -f \"$__p/.git\" ]; then __gd=$(sed -n 's/^gitdir: *//p' \"$__p/.git\" | head -n 1); case \"$__gd\" in /*|[A-Za-z]:*) ;; *) __gd=\"$__p/$__gd\";; esac; __gdp=$(cd -- \"$__gd\" 2>/dev/null && pwd -P); if [ -n \"$__gdp\" ] && [ -n \"$__mc\" ] && [ \"$__gdp\" = \"$(cd -- \"$__mc\" 2>/dev/null && pwd -P)\" ]; then __ref \"its .git file points at the main repository's own .git directory $__gdp, so git commands there would act on the main checkout. Recreate the worktree.\"; fi; fi",
+  "  if [ -f \"$__p/.git\" ]; then __gd=$(sed -n 's/^gitdir: *//p' \"$__p/.git\" | head -n 1); case \"$__gd\" in (/*|[A-Za-z]:*) ;; (*) __gd=\"$__p/$__gd\";; esac; __gdp=$(cd -- \"$__gd\" 2>/dev/null && pwd -P); if [ -n \"$__gdp\" ] && [ -n \"$__mc\" ] && [ \"$__gdp\" = \"$(cd -- \"$__mc\" 2>/dev/null && pwd -P)\" ]; then __ref \"its .git file points at the main repository's own .git directory $__gdp, so git commands there would act on the main checkout. Recreate the worktree.\"; fi; fi",
   "fi",
   "__tl=$(git -C \"$__p\" rev-parse --show-toplevel 2>/dev/null || true); if [ -n \"$__tl\" ]; then __tlp=$(cd -- \"$__tl\" 2>/dev/null && pwd -P); [ \"$__tlp\" = \"$__p\" ] || __ref \"git resolves its working tree to $__tlp, so git commands there would act on that checkout. Remove the core.worktree redirect, or create the directory outside any repository, or recreate the worktree.\"; fi",
 ].join("\n");

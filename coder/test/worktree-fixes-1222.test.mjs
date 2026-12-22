@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpa
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, delimiter } from "node:path";
-import { sessionIsolationCheck, worktreeCommandCheck, protectedCheckouts, worktreeRootOf, samePlace, placeIn, worktreeBindStore, exitScript, exitFactsScript, exitState, goneExitScript, markOf, jobInWorktree } from "../container/coder-worktree.mjs";
+import { IDENTITY_CHECK, boundHereScript, reenterCheckScript, sessionIsolationCheck, worktreeCommandCheck, protectedCheckouts, worktreeRootOf, samePlace, placeIn, worktreeBindStore, exitScript, exitFactsScript, exitState, goneExitScript, markOf, jobInWorktree } from "../container/coder-worktree.mjs";
 import { worktreeHookPath, hookWorktreePath } from "../container/coder-hookevents.mjs";
 import { agentWorktreeFinishScript } from "../container/coder-agents.mjs";
 import { winFolderInUse, worktreeSettingsWith } from "../container/server.mjs";
@@ -143,4 +143,15 @@ test("WFrisk commits on the worktree's own branch count when another branch is c
   const idx = git(h.wt, "rev-parse", "--path-format=absolute", "--git-path", "index"); writeFileSync(idx, "broken");
   assert.equal(sh(h.d, agentWorktreeFinishScript({ path: h.wt, branch: "worktree-w1" })).kind, "KEPT");
   assert.ok(existsSync(join(h.wt, "work.txt")));
+});
+
+test("WFmac the identity check's case patterns open with \"(\", as it runs inside $( ), which a Mac's bash 3.2 can't read otherwise", { skip: POSIX }, () => {
+  for (const m of IDENTITY_CHECK.matchAll(/(?:\bin|;;) ([^\s;]+)/g)) if (m[1] !== "esac") assert.ok(m[1].startsWith("("), m[1]);
+  const { d, wt } = repo();
+  assert.deepEqual(sh(d, boundHereScript({ wt, main: d })), { kind: "HERE", rest: wt + "|worktree-w1|" + d });
+  assert.equal(sh(d, boundHereScript({ wt: wt + "x", main: d })).kind, "GONE");
+  assert.equal(sh(wt, reenterCheckScript()).kind, "FINE");
+  writeFileSync(join(wt, ".git"), "gitdir: " + d + "/.git\n");
+  assert.equal(sh(wt, reenterCheckScript()).kind, "REFUSED");
+  assert.equal(sh(d, boundHereScript({ wt, main: d })).kind, "REFUSED");
 });

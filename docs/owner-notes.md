@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: worktrees fixed, on Windows and in GitHub chats
+
+- **What a worktree is:** a second copy of a project's files, on a branch of its own, so Coder can work without touching yours.
+- **Windows:** a chat in a worktree could still change and commit in the main folder. It is now refused there, as on a Mac.
+- **A chat started on a GitHub repository** can now make a worktree; before, it always said it was already in one.
+- **A worktree somewhere else on the computer:** Coder said it had moved there, but its commands still ran in the main folder. They now
+  run in the worktree, at the next message too, and Coder can leave it again.
+- **Nothing is deleted without asking:** Coder now also counts saved work (commits) it used to miss, on every system. When git can't say
+  what is in a helper's worktree, it is kept. On Windows, when a program is still open in the worktree, nothing is touched and Coder
+  says so.
+- **Deleting a GitHub chat** now also names unsaved work in worktrees made inside its copy, as they go with it.
+- **Your own settings file** (`~/.coder/settings.json`) now counts for worktrees; worktrees made by your own hooks can be removed and work on Windows.
+- **Tested** with a scripted model, free, on this machine, a real Mac and a real Windows machine. Not tried yet with real Grok or in the
+  installed app. Details: `docs/tool-by-tool.md`, section 18.
+
 ## 2026-12-22: the GitHub tools fixed (the worktree ones are a separate job)
 
 - **The right pull request, always.** `#10` is understood now. Anything that isn't a pull request is refused; Coder never picks
