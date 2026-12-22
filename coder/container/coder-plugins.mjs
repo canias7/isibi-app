@@ -8,7 +8,7 @@
  *   list_skills             ListSkills              the repository's skills, the owner's saved ones and their plugins' (held back)
  *   search_skills           SearchSkills            the same, and the skills that can be added, searched (held back)
  *   suggest_skills          SuggestSkills           a card of skills to add (Add, Not now)
- *   propose_skills          propose_skills          a card of skills Coder wrote, for the owner to review and save (held back)
+ *   propose_skills          propose_skills          a card of skills Coder wrote, changes to the owner's own and ones to delete, for them to save (held back)
  *   share_onboarding_guide  ShareOnboardingGuide    ONBOARDING.md as a share link, after the owner's Yes (held back)
  *   show_onboarding_role_picker ShowOnboardingRolePicker  the role chips; waits for the pick, and installs its plugin
  * The owner's plugins, saved skills and shared guides are kept by Coder's Worker (src/coder-plugins.mjs), asked through the
@@ -24,6 +24,7 @@ import { pluginPathOk } from "./coder-pluginpath.mjs";
 import { localPluginListNow } from "./local-plugins.mjs";
 import { hideKeys } from "./coder-hidekeys.mjs";
 import { isPrivateChat, PRIVATE_NOT_KEPT } from "./coder-private.mjs";
+import { SKILL_NAME, skillNameTaken, splitSkill } from "./coder-skill-names.mjs";
 import { frontMatter, nameOk, skillAsks, skillFrom, SKILLS_MAX, SKILL_TEXT_MAX, SYNCED_NS } from "./coder-skills.mjs";
 const frontMatterOf = (t) => frontMatter(String(t || "")).meta;
 export { PLUGIN_TOOL_NAMES, PLUGIN_DEFERRED, PLUGIN_CC_NAMES, PLUGIN_HINTS };
@@ -43,7 +44,7 @@ const roleKey = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/
 export const roleTyped = (s) => (roleKey(s) ? ROLE_OPTIONS.find((r) => roleKey(r.label) === roleKey(s) || r.id === roleKey(s)) || null : null);
 export const GUIDE_FILES = Object.freeze(["ONBOARDING.md", "docs/ONBOARDING.md", ".coder/ONBOARDING.md"]);
 export const GUIDE_MAX = 100_000;
-const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+const NAME_RE = SKILL_NAME;
 
 // (`strict`: an unknown parameter is refused, coder-inputs.mjs NO_ARGS.)
 const fn = (name, description, properties, required, strict = false) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required, ...(strict ? { additionalProperties: false } : {}) } } });
@@ -55,9 +56,9 @@ export const PLUGIN_TOOLS = Object.freeze([
   fn("suggest_skills", "Show the owner a card of skills they can add (Add, Not now). A skill is saved instructions you load with the skill tool when a task matches. Use it when one of the skills that can be added (search_skills lists them) fits the task. The owner does not have to answer: carry on either way.", { skills: { type: "array", minItems: 1, maxItems: 4, items: { type: "string" }, description: "Names of 1 to 4 skills that can be added" }, reason: { type: "string", description: "One sentence: why" } }, ["skills"]),
   fn("show_onboarding_role_picker", "Show a row of role chips so the owner can pick their role (or type one) and get a matching plugin installed. Use it when onboarding the owner to Coder, or when they ask to set Coder up for their kind of work. Takes no arguments; waits until the owner picks or closes it. Returns { role } or { dismissed: true }.", {}, [], true),
   fn("list_plugins", "List the owner's plugins, each marked (on) or (off): the ones on their Coder account (in every chat of theirs) and, in a chat on their computer, the ones installed on that computer too, with whether the account's load there (as name@synced). Call this when the owner asks what plugins they have, or to confirm what was installed after a suggest_plugin_install card. Pass keywords to filter to a topic; omit to list all. To suggest a plugin they do NOT have yet, use search_plugins, then suggest_plugin_install.", { keywords: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Optional filter; omit to list everything." } }, []),
-  fn("list_skills", "List the owner's enabled skills: the repository's (.coder/skills and .coder/commands), the owner's saved skills, and the skills of their installed plugins (named plugin:skill), each loadable with the skill tool. Call this when the owner asks what skills they have. Pass keywords to filter to a topic; omit to list all. To recommend skills they do NOT have yet, use suggest_skills; search_skills finds them.", { keywords: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Optional filter; omit to list everything." } }, []),
+  fn("list_skills", "List the owner's enabled skills: the repository's (.coder/skills and .coder/commands), the owner's saved skills, and the skills of their installed plugins (named plugin:skill), each loadable with the skill tool. Call this when the owner asks what skills they have. Pass keywords to filter to a topic; omit to list all. To recommend skills they do NOT have yet, use suggest_skills; search_skills finds them. Pass read with the name of one of the owner's saved skills to get its whole text as it is kept, before changing it with propose_skills.", { keywords: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Optional filter; omit to list everything." }, read: { type: "string", description: "The name of one saved skill: gives its whole text, not the list" } }, []),
   fn("search_skills", "Search the owner's skills by keyword. Call this when a skill (a reference document or instruction set the owner has saved or enabled, or one they can add) might help complete the task.\n\nExamples:\n- \"follow the team's PR guidelines\" → keywords [\"pr\", \"review\", \"guidelines\"]\n- \"export this as a slide deck\" → keywords [\"pptx\", \"slides\", \"presentation\"]\n\nReturns a ranked list with name, description, and whether the skill is enabled. When results fit, call suggest_skills to render the add card. If nothing relevant, proceed without mentioning that you searched.", { keywords: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Keyword phrases describing the owner's intent." } }, ["keywords"]),
-  fn("propose_skills", "Show the owner a card of new skills you wrote, for them to review and save to their skills (each with Save). Use it when you notice instructions worth keeping for later chats (a workflow the owner repeats, a checklist they gave you). Each skill: a short name (letters, digits, - and _), a one-line description of when to use it, and its full instructions.", { skills: { type: "array", minItems: 1, maxItems: 4, items: { type: "object", properties: { name: { type: "string" }, description: { type: "string" }, instructions: { type: "string" } }, required: ["name", "description", "instructions"] } } }, ["skills"]),
+  fn("propose_skills", "Show the owner a card to save a skill you wrote, change one of their saved skills, or delete one. This is how the owner's own skills, which work in all their chats, are made and changed: call it when they ask (\"save this as a skill\", \"make a skill that writes my weekly report\", \"change my weekly-report skill so it adds a chart\", \"delete that skill\"), and when you notice instructions worth keeping for later chats. The card shows the name, when it is used and the whole instructions; the owner can edit them there. Nothing is saved, changed or deleted until they press the button, so never say it is done.\n\n- New: a short name (letters, digits, - and _), a one-line description of when to use it, and its full instructions, written so that they stand alone in a later chat.\n- Change: the same name, with the whole new instructions, not only the changed part. Get the text as it is with list_skills and read first. To rename one, give the new name and put the old one in replaces.\n- Delete: its name in delete.\n\nDon't write a skill file instead, unless the owner wants the skill for this project alone: then write .coder/skills/<name>/SKILL.md in the project. A skill that is such a file is changed or deleted as a file.", { skills: { type: "array", maxItems: 4, items: { type: "object", properties: { name: { type: "string" }, description: { type: "string", description: "When Coder should use it, at most 250 characters" }, instructions: { type: "string", description: "The whole instructions, at most 20,000 characters" }, replaces: { type: "string", description: "Only to rename a saved skill: the name it has now" } }, required: ["name", "description", "instructions"] }, description: "1 to 4 skills to save or change" }, delete: { type: "array", maxItems: 4, items: { type: "string" }, description: "Names of 1 to 4 saved skills to delete" } }, []),
   fn("share_onboarding_guide", "Upload the repository's ONBOARDING.md (at its root, docs/ or .coder/) and return a share link teammates can open on gofarther.dev. Call it after the guide is written and saved. The owner is asked first. Sharing the same project's guide again updates it at the same link. Keys in the guide are hidden in the shared copy. Takes no arguments. The owner takes a guide down with Stop sharing, on its card in the chat or on the guide's page; you can't.", {}, [], true),
 ]);
 
@@ -164,6 +165,8 @@ const skillLine = (s, cap = 1536) => "- " + s.name + " [" + (s.source || "reposi
 /** The first `max` names, each once (in any case), and the ones past them. */
 const firstNames = (names, max) => { const all = names.filter((n, k) => n && names.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === k); return { want: all.slice(0, max), over: all.slice(max) }; };
 const overText = (over, max) => (over.length ? " At most " + max + " at a time, so left out: " + over.map((n) => n.slice(0, 80)).join(", ") + "." : "");
+/** A skill's text as the account keeps it, so what the card shows is what is saved: no control characters, no blank ends. */
+const keptText = (t) => String(t).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim();
 /** A proposed skill's instructions and description, at most (what the account keeps: src/coder-plugins.mjs SKILL_BODY_MAX). */
 export const PROPOSED_MAX = 20_000, PROPOSED_DESC_MAX = 250;
 
@@ -182,6 +185,24 @@ export async function pluginTool(name, ctx) {
   const done = (text, ok = true) => { emit({ type: "result", id, code: ok ? 0 : 1, output: String(text).slice(0, 2000) }); reply(text); return ""; };
   // (With its marks from the skill settings, 2026-12-09: model false, override "off", nameOnly.)
   const repoSkills = () => (Array.isArray(ctx.skills) ? ctx.skills : []).map((s) => ({ name: s.name, description: s.description, source: s.source || (s.builtin ? "bundled" : "repository"), ...(s.model === false ? { model: false } : {}), ...(s.override ? { override: s.override } : {}), ...(s.nameOnly ? { nameOnly: true } : {}) }));
+  // THE OWNER'S SAVED SKILLS ({ name, description, body }), as they came with the turn; as Coder's server
+  // has them now when `need` says so (one is read, changed or deleted), so a new skill costs no extra call.
+  const lowName = (n) => String(n || "").replace(/^\//, "").replace(/^anthropic-skills:/i, "").toLowerCase();
+  const ownSaved = async (need) => {
+    const came = (Array.isArray(ctx.skills) ? ctx.skills : []).filter((s) => s && s.owner).map((s) => ({ name: String(s.name).replace(/^anthropic-skills:/i, ""), description: String(s.description || ""), body: String(s.body || "") }));
+    if (typeof need === "function" && !need(came)) return came;
+    const r = await api({ action: "skills_owner" });
+    const now = (Array.isArray(r.skills) ? r.skills : []).filter((s) => s && s.source === "saved").map((s) => ({ name: String(s.name), description: String(s.description || ""), body: String(s.body || "") }));
+    return [...now, ...came.filter((s) => !now.some((x) => lowName(x.name) === lowName(s.name)))];
+  };
+  /** Why a name is not one of the owner's saved skills: a folder's, a plugin's or a built-in one is said as what it is. */
+  const notOwn = (n) => {
+    const s = (Array.isArray(ctx.skills) ? ctx.skills : []).find((x) => x && !x.owner && lowName(x.name) === lowName(n)), at = String((s && s.dir) || "");
+    if (!s) return "error: the owner has no saved skill called " + String(n).slice(0, 80) + ". list_skills lists their skills.";
+    if (s.builtin) return "error: " + s.name + " is one of Coder's built-in skills: it can't be changed or deleted. A new skill of another name can do it the owner's way.";
+    if (s.plugin || /^(plugin|connector)/.test(String(s.source || ""))) return "error: " + s.name + " comes from a plugin or a connector: it can't be changed or deleted here.";
+    return "error: " + s.name + " is a file" + (at && !at.startsWith("(") ? " in " + at : " in .coder/skills") + ", not a saved skill: change or delete that file instead.";
+  };
   const descCap = Number.isInteger(ctx.descChars) && ctx.descChars > 0 ? ctx.descChars : 1536;
 
   if (name === "list_plugins") {
@@ -229,6 +250,16 @@ export async function pluginTool(name, ctx) {
     return done("ok: the owner now sees a card suggesting " + found.map((p) => p.name).join(", ") + " (Add, Not now; a marketplace plugin shows its trust warning first)." + (missing.length ? " Not in the catalog, left out: " + missing.join(", ") + "." : "") + overText(over, 3) + " Carry on with the task; an installed plugin's skills are ready from the owner's next message.");
   }
   if (name === "list_skills") {
+    // (ONE SAVED SKILL AS IT IS KEPT, 2026-12-22: loading it with the skill tool fills in its $ARGUMENTS and runs its commands, so a
+    // change made from that would have lost them.)
+    if (typeof args.read === "string" && args.read.trim()) {
+      const n = args.read.trim().replace(/^\//, "");
+      step("Read", "the skill " + n);
+      const own = await ownSaved(), s = own.find((x) => lowName(x.name) === lowName(n));
+      if (!s) return done(notOwn(n), false);
+      const { text, keys } = splitSkill(s.body);
+      return done("The owner's saved skill " + s.name + ".\nWhen it is used: " + scrub(s.description) + (keys.length ? "\nIt also has settings (" + keys.join(", ") + "), which stay as they are when it is changed: leave them out of the instructions." : "") + "\nIts instructions, whole:\n\n" + scrub(text));
+    }
     const kw = checkKeywords(args, false);
     if (kw.error) return done(kw.error, false);
     step("List", "skills" + (kw.keywords.length ? " about " + kw.keywords.join(", ") : ""));
@@ -266,19 +297,38 @@ export async function pluginTool(name, ctx) {
   if (name === "propose_skills") {
     // (Said, never dropped or cut in silence: a fifth skill, a name given twice, instructions past the limit, a long
     // description. PS13 and PS14, 2026-12-22.)
-    const all = (Array.isArray(args.skills) ? args.skills : []).map((s) => ({ name: String((s && s.name) || "").trim(), description: String((s && s.description) || "").replace(/\s+/g, " ").trim(), body: String((s && (s.instructions ?? s.body)) || "") }));
+    const all = (Array.isArray(args.skills) ? args.skills : []).map((s) => ({ name: String((s && s.name) || "").trim(), description: String((s && s.description) || "").replace(/\s+/g, " ").trim(), body: keptText((s && (s.instructions ?? s.body)) || ""), replaces: String((s && s.replaces) || "").trim().replace(/^\//, "") }));
+    const gone = { want: [...new Map((Array.isArray(args.delete) ? args.delete : []).map((n) => String(n || "").trim().replace(/^\//, "")).filter(Boolean).map((n) => [lowName(n), n])).values()] };
+    // (More than it takes: not some of them deleted and the rest only said.)
+    if (Array.isArray(args.delete) && args.delete.length > 4) return done("error: `delete` takes 1 to 4 names; this has " + args.delete.length + ". Nothing was shown.", false);
+    if (!all.length && !gone.want.length) return done("error: give 1 to 4 skills to save or change, or the names to delete", false);
     const list = all.slice(0, 4), over = all.slice(4).map((s) => s.name.slice(0, 64) || "(no name)");
     const bad = list.filter((s) => !NAME_RE.test(s.name) || !s.body.trim() || !s.description);
-    if (!list.length || bad.length) return done("error: each skill needs a name (letters, digits, - and _, at most 64 characters), a description and its instructions" + (bad.length ? " (not right: " + bad.map((s) => JSON.stringify(s.name.slice(0, 64))).join(", ") + ")" : ""), false);
+    if (bad.length) return done("error: each skill needs a name (letters, digits, - and _, at most 64 characters), a description and its instructions" + (bad.length ? " (not right: " + bad.map((s) => JSON.stringify(s.name.slice(0, 64))).join(", ") + ")" : ""), false);
     const twice = list.find((s, k) => list.findIndex((x) => x.name.toLowerCase() === s.name.toLowerCase()) !== k);
     if (twice) return done("error: two of these skills have the same name, " + twice.name + ". Give each its own name, or make them one skill.", false);
     const long = list.filter((s) => s.body.length > PROPOSED_MAX);
     if (long.length) return done("error: a skill's instructions can be " + PROPOSED_MAX.toLocaleString("en-US") + " characters at most (" + long.map((s) => s.name + ": " + s.body.length.toLocaleString("en-US")).join(", ") + "). Nothing was shown: shorten them, or split the skill in two.", false);
     const cut = list.filter((s) => s.description.length > PROPOSED_DESC_MAX).map((s) => s.name);
-    const have = new Set((Array.isArray(ctx.skills) ? ctx.skills : []).filter((s) => s && s.owner).map((s) => String(s.name).replace(/^anthropic-skills:/i, "").toLowerCase()));
-    const taken = list.filter((s) => have.has(s.name.toLowerCase())).map((s) => s.name);
-    emit({ type: "skills_propose", id, skills: list.map((s) => ({ name: s.name, description: scrub(s.description).slice(0, PROPOSED_DESC_MAX), body: scrub(s.body) })) });
-    return done("ok: the owner now sees a card proposing " + list.map((s) => s.name).join(", ") + "; each one they save is a skill in their later chats." + overText(over, 4) + (cut.length ? " A description is " + PROPOSED_DESC_MAX + " characters at most, so it was cut for: " + cut.join(", ") + "." : "") + (taken.length ? " They already have a saved skill called " + taken.join(", ") + ": saving yours asks them first, as it would replace it." : "") + " Carry on.");
+    const own = await ownSaved((came) => gone.want.length > 0 || list.some((s) => s.replaces || came.some((x) => lowName(x.name) === lowName(s.name)))), mine = (n) => own.find((x) => lowName(x.name) === lowName(n));
+    for (const s of list) {
+      // (The old name given with the same name is a plain change.)
+      if (s.replaces && lowName(s.replaces) === lowName(s.name)) s.replaces = "";
+      if (s.replaces && !mine(s.replaces)) return done(notOwn(s.replaces), false);
+      if (s.replaces && mine(s.name)) return done("error: the owner already has a saved skill called " + mine(s.name).name + ", so " + s.replaces + " can't take that name.", false);
+      if (!mine(s.name) && skillNameTaken(s.name)) return done("error: " + skillNameTaken(s.name), false);
+      // (Its settings block is kept by the server and can't come with a change: src/coder-plugins.mjs saveSkill.)
+      const was = mine(s.replaces || s.name);
+      if (was && splitSkill(was.body).head && splitSkill(s.body).head) return done("error: " + was.name + " has settings of its own (" + splitSkill(was.body).keys.join(", ") + "), which stay as they are. Give only the instructions, without the part between --- lines.", false);
+    }
+    const missing = gone.want.find((n) => !mine(n));
+    if (missing) return done(notOwn(missing), false);
+    const both = gone.want.find((n) => list.some((s) => lowName(s.name) === lowName(n) || lowName(s.replaces) === lowName(n)));
+    if (both) return done("error: " + both + " is both changed and deleted. Do one of them.", false);
+    const taken = list.filter((s) => mine(s.name)).map((s) => s.name), made = list.filter((s) => !s.replaces && !mine(s.name)).map((s) => s.name), renamed = list.filter((s) => s.replaces);
+    emit({ type: "skills_propose", id, skills: list.map((s) => ({ name: s.name, description: scrub(s.description).slice(0, PROPOSED_DESC_MAX), body: scrub(s.body), ...(s.replaces ? { replaces: mine(s.replaces).name } : {}) })), ...(gone.want.length ? { remove: gone.want.map((n) => ({ name: mine(n).name, description: scrub(mine(n).description).slice(0, PROPOSED_DESC_MAX) })) } : {}) });
+    const says = [made.length || !(taken.length || renamed.length || gone.want.length) ? "proposing " + made.join(", ") : "", taken.length ? "to change " + taken.join(", ") : "", renamed.length ? "to rename " + renamed.map((s) => s.replaces + " to " + s.name).join(", ") : "", gone.want.length ? "to delete " + gone.want.join(", ") : ""].filter(Boolean).join(", and ");
+    return done("ok: the owner now sees a card " + says + ". Nothing is saved, changed or deleted until they press the button on it; a saved skill works from their next message." + overText(over, 4) + (cut.length ? " A description is " + PROPOSED_DESC_MAX + " characters at most, so it was cut for: " + cut.join(", ") + "." : "") + (taken.length ? " They already have a saved skill called " + taken.join(", ") + ": the card says yours replaces it, and shows what changes." : "") + " Carry on.");
   }
   if (name === "share_onboarding_guide") {
     // (A private chat keeps nothing on Coder's server, and a shared guide is kept there: no card, coder-private.mjs. The server says no too.)

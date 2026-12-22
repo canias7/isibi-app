@@ -12,6 +12,6 @@ export const PLUGIN_HINTS = Object.freeze({
   list_plugins: "list the plugins the owner has installed",
   list_skills: "list the skills available: the repository's, the owner's saved skills and their plugins'",
   search_skills: "search skills, including skills the owner can add",
-  propose_skills: "propose new skills for the owner to review and save",
+  propose_skills: "save this as a skill: make a new skill, change, rename or delete one of the owner's own saved skills, for them to review and save on a card",
   share_onboarding_guide: "share ONBOARDING.md as a link teammates can open",
 });

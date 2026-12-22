@@ -201,5 +201,42 @@ export function PLUGIN_FEATURES({ WIN, put, REC, P, UID, join, sleep }) {
     ],
     more: (o, c, w) => [["and still on for the account", async () => { const p = (await P.readPlugins(w.bucket, UID)).find((x) => x.name === "duo"); return [P.isEnabled(p), String(p && p.enabled)]; }]],
   }));
+
+  // ── A SKILL MADE, CHANGED, RENAMED AND DELETED BY ASKING IN THE CHAT (the New skill screen, 2026-12-22), in every mode ──
+  // The person's press on the card is made as the page makes it (public/coder-plugins.js saveForm): the event's own words, and for a
+  // change the skill it was compared with.
+  const mk = (name, instructions, more = {}) => ({ skills: [{ name, description: "When asked for the week's report", instructions, ...more }] });
+  const events = (w, o) => o.r.call("GET", "/state?project=" + w.chat + "&since=0").then((r) => ((r.body && r.body.events) || []).filter((e) => e.type === "skills_propose"));
+  const press = async (w, o, pick = (l) => l.pop()) => {
+    const e = pick((await events(w, o)));
+    for (const x of e.skills) {
+      const was = (await P.readSavedSkills(w.bucket, UID)).find((y) => y.name === (x.replaces || x.name));
+      const r = await P.saveSkill(w.bucket, UID, { name: x.name, description: x.description, body: x.body, ...(was ? { edit: { name: was.name, rev: P.skillForForm(was).rev } } : {}) });
+      if (r.error) throw new Error("the press on Save failed: " + r.error);
+    }
+    for (const x of e.remove || []) await P.removeSkill(w.bucket, UID, x.name);
+    await reload(o); // (As the page tells this computer's chats after a save: public/coder.js localAccountChanged.)
+    o.after.push((await P.readSavedSkills(w.bucket, UID)).map((y) => y.name + "=" + y.body).join(" | "));
+  };
+  const saved = async (w, o) => { (o.before ||= []).push((await P.readSavedSkills(w.bucket, UID)).map((y) => y.name + "=" + y.body).join(" | ")); };
+  list.push(S({
+    id: "fp-make", what: "propose_skills: a new skill, a change, a new name and a delete, in every permission mode; nothing without the press; the next message uses it",
+    setup: async (c) => { c.skill("of-folder", "description: F", "FOLDER-TEXT"); },
+    turns: [
+      { mode: "manual", calls: [["tool_search", { query: "save this as a skill" }, "looking for a way to save a skill finds propose_skills", /propose_skills/], ["propose_skills", mk("weekly-report", "Report v1 for $ARGUMENTS\nsecond line  "), "Manual: a new one", /^ok: the owner now sees a card proposing weekly-report\. Nothing is saved, changed or deleted until they press/], ["skill", { skill: "weekly-report" }, "not there before the press", /Unknown skill/]] },
+      { mode: "plan", before: async (c, w, o) => { o.after = []; await saved(w, o); await press(w, o); }, calls: [["skill", { skill: "weekly-report", args: "Ana" }, "saved: the next message has it", /Report v1 for Ana/], ["list_skills", { read: "weekly-report" }, "its text as it is kept, not filled in", /Report v1 for \$ARGUMENTS\nsecond line/], ["propose_skills", mk("weekly-report", "Report v2, with a chart"), "Plan: a change says it replaces theirs", /^ok: the owner now sees a card[\s\S]*to change weekly-report[\s\S]*shows what changes/]] },
+      { mode: "auto", before: async (c, w, o) => { await saved(w, o); await press(w, o); }, calls: [["skill", { skill: "weekly-report" }, "changed: the next message has the new text", /Report v2, with a chart/], ["propose_skills", mk("week", "Report v2, with a chart", { replaces: "weekly-report" }), "Auto: a new name", /to rename weekly-report to week/]] },
+      { mode: "acceptEdits", before: async (c, w, o) => { await saved(w, o); await press(w, o); }, calls: [["skill", { skill: "week" }, "renamed: the new name works", /Report v2, with a chart/], ["skill", { skill: "weekly-report", args: "x" }, "and the old one is gone", /Unknown skill/], ["propose_skills", { delete: ["week"] }, "Accept edits: a delete", /to delete week\. Nothing is saved, changed or deleted until/]] },
+      { mode: "bypassPermissions", before: async (c, w, o) => { await saved(w, o); }, calls: [["skill", { skill: "week", args: "again" }, "a delete they didn't press: still there", /Report v2|already/], ["propose_skills", { delete: ["week"] }, "Bypass: still only a card", /to delete week/],
+        ["propose_skills", { delete: ["of-folder"] }, "a folder's skill is a file: refused, and where it is said", /^error: of-folder is a file/], ["propose_skills", { delete: ["batch"] }, "a built-in one: refused", /^error[\s\S]*(built-in|no saved skill)/], ["propose_skills", mk("review", "x"), "a command's name: refused", /^error: \/review is one of Coder's own commands/], ["propose_skills", mk("Weekly report", "x"), "a name with a space: refused", /^error[\s\S]*Weekly report/],
+        ["write", { file_path: ".coder/skills/only-here/SKILL.md", content: "---\ndescription: Only this project\n---\nONLY-HERE" }, "one only for this project is a file in its folder", { not: /error/i }], ["skill", { skill: "only-here" }, "and works at once", /ONLY-HERE/]] },
+      { mode: "manual", before: async (c, w, o) => { await saved(w, o); await press(w, o, (l) => l.filter((e) => (e.remove || []).length).pop()); }, calls: [["skill", { skill: "week", args: "gone" }, "deleted with the press: gone from the next message", /Unknown skill/]] },
+    ],
+    more: (o) => [
+      ["nothing was saved, changed or deleted before a press, in any mode", () => [JSON.stringify(o.before) === JSON.stringify(["", "weekly-report=Report v1 for $ARGUMENTS\nsecond line", "weekly-report=Report v2, with a chart", "week=Report v2, with a chart", "week=Report v2, with a chart"]), JSON.stringify(o.before)]],
+      ["what was pressed is exactly what is saved, and no copy is left", () => [JSON.stringify(o.after) === JSON.stringify(["weekly-report=Report v1 for $ARGUMENTS\nsecond line", "weekly-report=Report v2, with a chart", "week=Report v2, with a chart", ""]), JSON.stringify(o.after)]],
+      ["no permission card for any of it", () => { const n = o.turns.map((t, k) => o.cards(k).filter((e) => /skill/i.test(JSON.stringify(e.tool || e.name || ""))).length); return [n.every((x) => !x), n.join()]; }],
+    ],
+  }));
   return list;
 }

@@ -91,13 +91,13 @@ const strictParams = (properties, required) => ({ type: "object", properties, re
 const SKILL_TOOL_PARAMS = Object.freeze({
   skill: { type: "object", properties: { skill: TEXT, args: TEXT }, required: ["skill"] },
   list_plugins: strictParams({ keywords: LIST }, []),
-  list_skills: strictParams({ keywords: LIST }, []),
+  list_skills: strictParams({ keywords: LIST, read: TEXT }, []),
   search_plugins: strictParams({ keywords: LIST }, ["keywords"]),
   search_skills: strictParams({ keywords: LIST }, ["keywords"]),
   suggest_plugin_install: strictParams({ plugins: LIST, reason: TEXT }, ["plugins"]),
   suggest_skills: strictParams({ skills: LIST, reason: TEXT }, ["skills"]),
   suggest_connectors: strictParams({ query: TEXT }, []),
-  propose_skills: strictParams({ skills: { type: "array", items: strictParams({ name: TEXT, description: TEXT, instructions: TEXT }, ["name", "description", "instructions"]) } }, ["skills"]),
+  propose_skills: strictParams({ skills: { type: "array", items: strictParams({ name: TEXT, description: TEXT, instructions: TEXT, replaces: TEXT }, ["name", "description", "instructions"]) }, delete: LIST }, []),
 });
 const skillToolCheck = (name) => {
   const schema = fromJsonSchema(SKILL_TOOL_PARAMS[name], false);
