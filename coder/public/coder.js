@@ -4014,11 +4014,14 @@
     // (A LOCAL CHAT, 2026-12-03: it has no branch or pull request; its folder is the person's own and stays as it is.)
     const isLocal = x && x.where === 'local';
     // (A CHAT IN A WORKTREE, 2026-12-05: the window says its copy stays on disk, where and on which branch. Nothing is deleted.)
-    const wt = isLocal ? await chatWorktree(x) : null;
+    // (A GITHUB CHAT NOW IN A WORKTREE OF ITS OWN COPY, 2026-12-22: the copy is what is removed, so it is asked for first; the
+    // worktrees inside it go with it, and worktreeState names what they hold.)
+    const kept = isLocal && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.chatWorktree === 'function' ? await Promise.resolve().then(() => DESKTOP_LOCAL.chatWorktree(x.id)).catch(() => null) : null;
+    const wt = kept && kept.path && /^coder\//.test(kept.branch || '') ? { path: String(kept.path), branch: String(kept.branch) } : isLocal ? await chatWorktree(x) : null;
     // (A GITHUB CHAT'S OWN COPY, 2026-12-11: removed with the chat; the window names what would be lost, only when there is any.)
     const ghOwn = !!(isLocal && wt && /^coder\//.test(wt.branch || '') && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.removeWorktree === 'function');
     const st = ghOwn && typeof DESKTOP_LOCAL.worktreeState === 'function' ? await Promise.resolve().then(() => DESKTOP_LOCAL.worktreeState(x.id)).catch(() => null) : null;
-    const lose = st ? (st.files && st.files.length ? ' Changes not committed will be lost: ' + st.files.slice(0, 5).join(', ') + (st.files.length > 5 ? ', …' : '') + '.' : '') + (st.unpushed ? ' ' + st.unpushed + ' commit' + (st.unpushed === 1 ? '' : 's') + ' not on GitHub stay on the branch ' + wt.branch + ' in the copy on this computer.' : '') : '';
+    const lose = st ? (st.files && st.files.length ? ' Changes not committed will be lost: ' + st.files.slice(0, 5).join(', ') + (st.files.length > 5 ? ', …' : '') + '.' : '') + (st.unpushed ? ' ' + st.unpushed + ' commit' + (st.unpushed === 1 ? '' : 's') + ' not on GitHub stay on ' + (st.inside ? 'their branches' : 'the branch ' + wt.branch) + ' in the copy on this computer.' : '') : '';
     const wtText = ghOwn ? ' Its copy of the repository on this computer is removed too.' + lose : wt ? ' This chat worked in a worktree: its copy at ' + wt.path + (wt.branch ? ' on branch ' + wt.branch : '') + ' stays on disk.' : '';
     // (DELETE FROM THE ROW'S MENU, owner 2026-12-11: "Delete this chat? This can't be undone.", Cancel or Delete; what stays on disk
     // or on GitHub follows.)
