@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: Scheduling fixed (SC1-SC8, O1, O2), and typed rules now work for every tool
+
+- **Typed permission rules, every tool:** a rule you write naming a tool, by Claude Code's name or Coder's own
+  (`CronCreate` or `cron_create`, `ArtifactData`, `read_chat` …), now works for every tool Coder has. Before, a rule naming
+  a tool Coder's rule reader didn't know was thrown away, yet it still switched off that tool's Permissions page setting,
+  so the tool ran without asking. A deny rule now refuses the tool and takes it out of the chat, as in Claude Code. This
+  also fixes the same problem found for the other-chats tools (OC5) and page data and page comments (PG9).
+- **Scheduling, matching Claude Code:** schedules like `*/90 * * * *` are described by when they really run ("every hour at
+  :00"); a new one-time reminder's answer lists the other reminders still to come; a local chat's answers no longer mention
+  the paused cloud version's limits; a self-paced loop keeps going when Coder leaves out a minor field; a scheduled prompt
+  over 4,000 characters is refused with a clear message instead of being cut short; one-time reminders on :00, :15, :30
+  or :45 can run up to 5 minutes early, as Claude Code's docs say; and a daily time that doesn't exist on the day the
+  clocks go forward runs once, just after the change, the same in the chat, the page and the Schedule page.
+- **Your two calls, done as Claude Code does them:** (1) a chat's timers now come back when you open the app again, the
+  way Claude Code brings them back when you resume a session: reminders whose time passed and repeating ones past their 30
+  days are dropped, missed runs are not caught up, and a self-paced /loop has to be started again (needs the new desktop
+  app). (2) In Auto, a timer Coder sets for itself (cron_create, schedule_wakeup) is checked by the safety checker first,
+  and creating or changing a Schedule page task asks you on a card, as it does in Manual.
+- **Tested:** new tests for each fix (one loops over every tool for the rules), the scheduling, other-chats and pages
+  test suites with no known failures left for these, the full test run, and the free scripted suites on a real Mac and
+  Windows (details and run numbers in `docs/tool-by-tool.md`, section 11). Not deployed.
+
 ## 2026-12-21: the helper tools: ten of the eleven findings fixed (worktree helpers now work on the Mac and Windows)
 
 - **Fixed** (from the test below; details in `docs/tool-by-tool.md`, section 15, "Fixed, 2026-12-21"), each now as Claude

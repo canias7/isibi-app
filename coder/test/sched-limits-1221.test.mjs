@@ -1,6 +1,6 @@
 // THE SCHEDULING TOOLS AT THEIR FULL PARAMETERS AND LIMITS, NO AI CALL (2026-12-21; the tool-by-tool program, group 6:
-// every parameter and limit). Testing only: the checks that fail today are the findings in docs/tool-by-tool.md (the
-// scheduling section, IDs SC…), left for the owner to decide; they are listed in KNOWN so a change to any of them shows.
+// every parameter and limit). The findings in docs/tool-by-tool.md (the scheduling section, SC1-SC8) were fixed on
+// 2026-12-21; KNOWN lists any check that still fails on purpose (none now), so a change to any of them shows.
 //   SL1 test/sched-ai-live.mjs with its scripted model (SCHEDAI_DRY=1): Coder's real local runner answering cron_create,
 //       cron_list, cron_delete, schedule_wakeup, remote_trigger and list/create/update_scheduled_task, every call as written.
 //   SL2 a local chat's timers as the open app keeps and fires them (public/coder.js LOCAL CRONS, on a fake clock): between
@@ -27,14 +27,7 @@ const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
 // (scenario | check name) of today's findings; SCn = the finding's number in docs/tool-by-tool.md.
 const KNOWN = new Set([
-  "cron-params|cron_create: a second one-shot: otherOneShots lists the first (SDK CronCreateOutput)", // SC3
-  "cron-params|cron_create: */90 (runs hourly at :00) not called \"every 90 minutes\" (Claude Code fix)", // SC2
-  "cron-params|cron_create: a local chat's answer names no cloud caps (no \"effort low\", no \"100 scheduled runs an hour\")", // SC4
-  "cron-params|cron_create: a 4,500-character prompt: kept whole or refused, not cut silently", // SC6
-  "wakeup|schedule_wakeup: noop left out: scheduled anyway (Claude Code fix: a left-out field no longer stops the wake-up)", // SC5
-  "wakeup|schedule_wakeup: reason left out: scheduled anyway (same fix)", // SC5
-  "sched-deny|cron_create: cron_create denied by the rule CronCreate (not run, no card)", // SC1
-  "sched-deny|schedule_wakeup: schedule_wakeup denied by the rule ScheduleWakeup (not run, no card)", // SC1
+  // (Empty since 2026-12-21: SC1-SC8 fixed. A check that fails now is a new failure.)
 ]);
 
 test("SL1: the scheduling tools at every parameter and limit, through the real runner (scripted model)", { timeout: 600_000, skip: process.platform === "win32" ? "the Windows button runs it (suite sched-dry)" : false }, () => {
@@ -60,13 +53,13 @@ test("SL1: the scheduling tools at every parameter and limit, through the real r
 });
 
 // ── SL2: the page's timers (public/coder.js LOCAL CRONS), its own code on a fake clock ──
-function pageCron({ now = Date.now() } = {}) {
+function pageCron({ now = Date.now(), desk = null } = {}) {
   const from = PAGE.indexOf("  const LCRON = new Map();"), to = PAGE.indexOf("  // /resume (previous session) AFTER /clear");
   assert.ok(from > 0 && to > from);
   const clock = { t: now };
-  const env = { S: { project: null, running: false }, LT: new Map(), LT_ENDING: new Map(), LT_SENDING: new Map(), sent: [], bg: [], notes: [], bgOk: true };
+  const env = { S: { project: null, running: false }, LT: new Map(), LT_ENDING: new Map(), LT_SENDING: new Map(), sent: [], bg: [], notes: [], bgOk: true, desk };
   const fn = new Function("env", "Date0", `
-    const S = env.S, LT = env.LT, LT_ENDING = env.LT_ENDING, LT_SENDING = env.LT_SENDING, GLOOPY = false;
+    const S = env.S, LT = env.LT, LT_ENDING = env.LT_ENDING, LT_SENDING = env.LT_SENDING, GLOOPY = false, DESKTOP_LOCAL = env.desk;
     const Date = class extends globalThis.Date { constructor(...a) { if (a.length) super(...a); else super(Date0.t); } static now() { return Date0.t; } };
     const ltOn = (id) => !!(S.project && S.project.id === id);
     const localSend = (text, o) => env.sent.push({ text, ...o });
@@ -75,7 +68,7 @@ function pageCron({ now = Date.now() } = {}) {
     const esc = (s) => String(s); const draw = () => {};
     const setInterval = () => 1, clearInterval = () => {};
     ${PAGE.slice(from, to)}
-    return { LCRON, lcNext, lcJitter, lcParse, lcSched, lcApply, lcTick, lcRows, lcStop, lcLoopOff, lcEscWake };`);
+    return { LCRON, lcNext, lcJitter, lcParse, lcSched, lcApply, lcTick, lcRows, lcStop, lcLoopOff, lcEscWake, lcWords, lcRestore };`);
   return { ...fn(env, clock), env, clock };
 }
 
@@ -111,10 +104,57 @@ test("SL2 the page's timers: every minute, waits while busy, no catch-up, one-sh
   assert.equal(P.LCRON.get("c2").crons.length, 50);
 });
 
-test("SL2 closing the app: a chat's timers live only in the open page (nothing written to disk or storage)", () => {
-  const block = PAGE.slice(PAGE.indexOf("  const LCRON = new Map();"), PAGE.indexOf("  // /resume (previous session) AFTER /clear"));
-  // (Claude Code restores unexpired session tasks on --resume; Coder ends them when the app closes: owner's call SC-O1.)
-  assert.doesNotMatch(block, /localStorage|sessionStorage|indexedDB|scheduled_tasks\.json/);
+test("SL2 closing and reopening the app: a chat's cron_create jobs come back as Claude Code restores them on --resume (owner's call O1, 2026-12-21)", async () => {
+  // (The desktop app's own file, desktop/session-crons.js, in a temp folder: the real store, as the app wires it.)
+  const { makeSessionCrons } = createRequire(import.meta.url)("../desktop/session-crons.js");
+  const top = mkdtempSync(join(tmpdir(), "sl2-keep-"));
+  try {
+    const store = makeSessionCrons({ file: join(top, "session-crons.json") });
+    const desk = { cronsSave: async (o) => store.save(o.chat, o.jobs), cronsLoad: async () => store.load() };
+    const tick = () => new Promise((ok) => setImmediate(ok));
+    const t0 = new Date(2026, 11, 21, 10, 0, 5).getTime();
+    const P = pageCron({ now: t0, desk });
+    const later = new Date(t0 + 2 * HOUR), soon = new Date(t0 + 6 * MIN);
+    P.lcApply("c1", { cronAdds: [
+      { id: "aaaaaaa1", cron: "7 * * * *", prompt: "hourly", recurring: true, expires: t0 + 30 * DAY },
+      { id: "aaaaaaa2", cron: later.getMinutes() + " " + later.getHours() + " " + later.getDate() + " " + (later.getMonth() + 1) + " *", prompt: "in two hours", recurring: false },
+      { id: "aaaaaaa3", cron: soon.getMinutes() + " " + soon.getHours() + " " + soon.getDate() + " " + (soon.getMonth() + 1) + " *", prompt: "in six minutes", recurring: false },
+      { id: "aaaaaaa4", cron: "9 * * * *", prompt: "durable", recurring: true, durable: true, expires: t0 + 30 * DAY },
+      { id: "aaaaaaa5", cron: "11 * * * *", prompt: "nearly done", recurring: true, expires: t0 + HOUR },
+    ], wakeup: { at: t0 + 10 * MIN, prompt: "/loop x", reason: "r", started: t0 } }, "");
+    await tick();
+    assert.deepEqual(Object.keys(store.load()), ["c1"]);
+    assert.equal(store.load().c1.length, 5, "every cron_create job is kept on disk; the wake-up is not");
+    // The app closes; it opens again three hours later.
+    const t1 = t0 + 3 * HOUR;
+    const Q = pageCron({ now: t1, desk });
+    await tick(); await tick();
+    const x = Q.LCRON.get("c1");
+    assert.ok(x, "the chat's jobs are back");
+    assert.deepEqual(x.crons.map((c) => c.id).sort(), ["aaaaaaa1", "aaaaaaa4"], "one-shots whose time passed and a recurring job past its end are dropped");
+    assert.equal(x.wake, null, "a self-paced /loop's wake-up is not restored (Claude Code: rerun /loop)");
+    for (const c of x.crons) { assert.ok(c.next > t1, "its next run is after the restart"); assert.equal(c.next, Q.lcNext(c.cron, t1)); }
+    // No catch-up: nothing runs at once for the three hours missed.
+    Q.env.S.project = { id: "c1", where: "local" };
+    Q.lcTick(); assert.equal(Q.env.sent.length + Q.env.bg.length, 0);
+    Q.clock.t = Math.min(...x.crons.map((c) => c.fire)); Q.lcTick();
+    assert.equal(Q.env.sent.length, 1, "then on time");
+    await tick();
+    assert.deepEqual(store.load().c1.map((c) => c.id).sort(), ["aaaaaaa1", "aaaaaaa4"], "the file says what is left");
+    // A one-shot still to come survives a restart too; once it runs, it is gone from the file.
+    Q.lcApply("c2", { cronAdds: [{ id: "bbbbbbb1", cron: later.getMinutes() + " " + later.getHours() + " " + later.getDate() + " " + (later.getMonth() + 1) + " *", prompt: "once", recurring: false }] }, "");
+    await tick();
+    const R = pageCron({ now: Q.clock.t + MIN, desk });
+    await tick(); await tick();
+    assert.ok(R.LCRON.get("c2") && R.LCRON.get("c2").crons[0].id === "bbbbbbb1");
+    R.clock.t = R.LCRON.get("c2").crons[0].fire; R.lcTick();
+    await tick();
+    assert.equal(store.load().c2, undefined, "a one-shot that ran is forgotten");
+    // An app without the store (an older one): nothing is written or read, as before.
+    const O = pageCron({ now: t1 });
+    O.lcApply("c9", { cronAdds: [{ id: "ccccccc1", cron: "* * * * *", prompt: "p", recurring: true }] }, "");
+    assert.equal(store.load().c9, undefined);
+  } finally { rmSync(top, { recursive: true, force: true }); }
 });
 
 test("SL2 jitter against Claude Code's docs: recurring late by up to half the gap (30 min at most), */5 15 s early; one-shots (SC7)", () => {
@@ -127,18 +167,28 @@ test("SL2 jitter against Claude Code's docs: recurring late by up to half the ga
   const [ah, bh] = span("0 * * * *", true); assert.ok(ah >= 0 && bh <= 30 * MIN && bh > 28 * MIN, "hourly: 0 to 30 late");
   const [ad, bd] = span("0 9 * * *", true); assert.ok(ad >= 0 && bd <= 30 * MIN, "daily: 0 to 30 late");
   assert.deepEqual(span("*/5 * * * *", true), [-15_000, -15_000], "*/5: 15 s early");
-  // One-shots. Claude Code's docs: "scheduled on the hour or at 15, 30, or 45 minutes past can run up to 5 minutes early".
-  // Coder today: :00 and :30 up to 90 s early; :15 and :45 never early (finding SC7, recorded as it is).
-  const [o0] = span("0 9 * * *", false); assert.ok(o0 >= -90_000 && o0 < -60_000, ":00 one-shot: up to 90 s early (docs: 5 min) " + o0);
-  assert.deepEqual(span("15 9 * * *", false), [0, 0], ":15 one-shot: not early (docs: up to 5 min)");
-  assert.deepEqual(span("45 9 * * *", false), [0, 0], ":45 one-shot: not early (docs: up to 5 min)");
+  // One-shots. Claude Code's docs: "scheduled on the hour or at 15, 30, or 45 minutes past can run up to 5 minutes early"
+  // (SC7, fixed 2026-12-21: before, :00 and :30 up to 90 s and :15 and :45 never).
+  for (const m of ["0", "15", "30", "45"]) {
+    const [a, b] = span(m + " 9 * * *", false);
+    assert.ok(a >= -5 * MIN && a < -4.5 * MIN && b <= 0, ":" + m.padStart(2, "0") + " one-shot: up to 5 minutes early " + a + " " + b);
+    const next = nextCron(m + " 9 * * *", from), j = ids.map((id) => jitterMs(id, m + " 9 * * *", next, false));
+    assert.ok(Math.min(...j) >= -5 * MIN && Math.min(...j) < -4.5 * MIN, "the runner's the same at :" + m);
+  }
   assert.deepEqual(span("3 9 * * *", false), [0, 0], "any other minute: on time (docs agree)");
 });
 
-test("SL2 a cron step over 59 minutes or 23 hours is named by what it runs at (SC2, recorded as it is)", () => {
+test("SL2 a cron step over 59 minutes or 23 hours is named by what it runs at (SC2, fixed 2026-12-21)", () => {
   // */90 runs at :00 every hour; 0 */30 * * * runs at midnight every day. Claude Code fixed naming these "every 90 minutes".
-  assert.equal(cronWords("*/90 * * * *"), "every 90 minutes");
-  assert.equal(cronWords("0 */30 * * *"), "every 30 hours at :00");
+  assert.equal(cronWords("*/90 * * * *"), "every hour at :00");
+  assert.equal(cronWords("0 */30 * * *"), "every day at 00:00 UTC");
+  assert.equal(cronWords("*/45 * * * *"), "cron “*/45 * * * *” (UTC)", "runs at :00 and :45, not every 45 minutes");
+  assert.equal(cronWords("*/15 * * * *"), "every 15 minutes");
+  assert.equal(cronWords("0 */6 * * *"), "every 6 hours at :00");
+  assert.equal(cronWords("0 */5 * * *"), "cron “0 */5 * * *” (UTC)", "runs at 0, 5, 10, 15, 20, then 0: not every 5 hours");
+  const PW = pageCron();
+  assert.equal(PW.lcWords({ cron: "*/90 * * * *" }), "every hour at :00");
+  assert.equal(PW.lcWords({ cron: "*/45 * * * *" }), "cron “*/45 * * * *”");
   const t = Date.UTC(2026, 11, 21, 10, 7);
   assert.equal(nextCron("*/90 * * * *", t) - t, 53 * MIN, "it really runs at the next :00");
   const P = pageCron({ now: t });
@@ -264,7 +314,7 @@ test("SL3 delete keeps the task's SKILL.md folder; the prompt is read from SKILL
 });
 
 // ── SL4: time zones and daylight saving, in a child process at TZ=America/New_York ──
-test("SL4 daylight saving: the runner, the page and the Schedule page on the spring-forward and fall-back days (SC8, recorded as it is)", { skip: process.platform === "win32" ? "TZ is not honoured the same way on Windows" : false }, () => {
+test("SL4 daylight saving: the runner, the page and the Schedule page on the spring-forward and fall-back days (SC8, fixed 2026-12-21)", { skip: process.platform === "win32" ? "TZ is not honoured the same way on Windows" : false }, () => {
   const code = `
     import { createRequire } from "node:module";
     import { readFileSync } from "node:fs";
@@ -279,6 +329,10 @@ test("SL4 daylight saving: the runner, the page and the Schedule page on the spr
     out.runner = iso(S.nextCron("30 2 * * *", spring, "America/New_York"));
     out.page = iso(P.lcNext("30 2 * * *", spring));
     out.desktop = iso(D.nextCron("30 2 * * *", spring));
+    // (After that run: the next is the following day's 02:30, once; every time in the gap gives the one minute after it.)
+    out.after = [S.nextCron("30 2 * * *", Date.parse(out.runner), "America/New_York"), P.lcNext("30 2 * * *", Date.parse(out.page)), D.nextCron("30 2 * * *", Date.parse(out.desktop))].map(iso);
+    out.gapAll = [iso(S.nextCron("*/15 2 * * *", spring, "America/New_York")), iso(S.nextCron("*/15 2 * * *", Date.UTC(2026, 2, 8, 7), "America/New_York")), iso(D.nextCron("*/15 2 * * *", Date.UTC(2026, 2, 8, 7))), iso(P.lcNext("*/15 2 * * *", Date.UTC(2026, 2, 8, 7)))];
+    out.told = S.iso(S.nextCron("30 2 * * *", spring, "America/New_York"), "America/New_York");
     const fall = Date.UTC(2026, 10, 1, 4, 50); const seq = (f) => { let t = fall; const a = []; for (let i = 0; i < 3; i++) { t = f(t); a.push(iso(t)); } return a; };
     out.fallRunner = seq((t) => S.nextCron("30 * * * *", t, "America/New_York"));
     out.fallPage = seq((t) => P.lcNext("30 * * * *", t));
@@ -287,11 +341,12 @@ test("SL4 daylight saving: the runner, the page and the Schedule page on the spr
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, TZ: "America/New_York" }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const o = JSON.parse(r.stdout.trim().split("\n").pop());
-  // 2:30 does not exist on 2026-03-08 in New York. Three answers today: the runner's announced time is 01:30 EST (an hour
-  // early), the page fires at 03:30 EDT, and the Schedule page skips the day.
-  assert.equal(o.runner, "2026-03-08T06:30:00.000Z");
-  assert.equal(o.page, "2026-03-08T07:30:00.000Z");
-  assert.equal(o.desktop, "2026-03-09T06:30:00.000Z");
+  // 2:30 does not exist on 2026-03-08 in New York. One answer since 2026-12-21 (SC8): once, at 03:00 EDT, the first minute
+  // after the jump (before: the chat was told 01:30, the page fired at 03:30 and the Schedule page skipped the day).
+  for (const k of ["runner", "page", "desktop"]) assert.equal(o[k], "2026-03-08T07:00:00.000Z", k);
+  assert.equal(o.told, "2026-03-08 03:00 America/New_York");
+  assert.deepEqual(o.after, Array(3).fill("2026-03-09T06:30:00.000Z"), "then the next day's 02:30, once");
+  assert.deepEqual(o.gapAll, ["2026-03-08T07:00:00.000Z", "2026-03-09T06:00:00.000Z", "2026-03-09T06:00:00.000Z", "2026-03-09T06:00:00.000Z"], "four times in the gap: one run at 03:00, then the next day's 02:00");
   // Fall back (01:00-01:59 twice): every one runs :30 once in the repeated hour, never twice (Claude Code fixed double runs).
   for (const k of ["fallRunner", "fallPage", "fallDesktop"]) assert.deepEqual(o[k], ["2026-11-01T05:30:00.000Z", "2026-11-01T07:30:00.000Z", "2026-11-01T08:30:00.000Z"], k);
 });

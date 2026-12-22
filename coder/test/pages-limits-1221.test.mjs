@@ -4,7 +4,7 @@
 // exactly as written, every check read from the tool's answer, the cards and the Worker's storage.
 // The checks that fail today are the findings in docs/tool-by-tool.md (section 14, the Pages section, PG…) not fixed yet: they are
 // listed here so a change to any of them (fixed, or a new failure) shows. PG1 to PG8, PG10 and PG11 were fixed on 2026-12-21 and
-// left this list; PG9 (deny rules on ArtifactData and ArtifactComments) is left to the fix of the deny rules of every tool.
+// left this list; PG9 (deny rules on ArtifactData and ArtifactComments) left it with the fix of typed rules for every tool (SC1).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -16,9 +16,6 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 // (scenario | check name) of today's findings; PG = the finding's number in docs/tool-by-tool.md, section 14.
 const KNOWN = new Set([
-  "data-deny|page_data: deny ArtifactData: a read refused", // PG9
-  "data-deny|page_data: deny ArtifactData: a write refused, nothing written", // PG9
-  "comments-deny|page_comments: deny ArtifactComments: refused", // PG9
 ]);
 
 test("PG1221: artifact, page_comments and page_data at every parameter and limit, through the real runner and Worker (scripted model)", { timeout: 900_000, skip: process.platform === "win32" ? "the Windows button runs it (suite pages-dry)" : false }, () => {

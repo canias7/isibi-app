@@ -1085,12 +1085,44 @@ export function agentRuleFor(rules, kind, input) {
  */
 export const wholeAgentText = (r) => /^(Agent|Task)(\(\s*\*?\s*\))?$/.test(String(r ?? "").trim());
 const PLAIN_TOOLS = { Agent: wholeAgentText, SendMessage: (r) => /^SendMessage(\(\s*\*?\s*\))?$/.test(String(r ?? "").trim()), ListAgents: (r) => /^ListAgents(\(\s*\*?\s*\))?$/.test(String(r ?? "").trim()) };
-/** Such a whole-tool rule's text (Agent, Task, SendMessage, ListAgents; bare or `(*)`): kept with the parsed rules. */
-export const plainRuleText = (r) => typeof r === "string" && Object.values(PLAIN_TOOLS).some((f) => f(r));
-/** A rule of `kind` on all of Agent, SendMessage or ListAgents (Claude Code's name `cc`), written `Name` or `Name(*)`, or "". 2026-12-07. */
+/**
+ * EVERY OTHER TOOL BY ITS NAME, CLAUDE CODE'S OR CODER'S (2026-12-21, findings SC1, OC5 and PG9 of the tool-by-tool tests): a
+ * typed rule `CronCreate`, `ScheduleWakeup`, `ArtifactData`, `ArtifactComments`, `read_chat`, `cron_create` ... named a tool
+ * parseRule has no rule for, so the rule was dropped when the turn's rules were read, while it still set the Permissions page's
+ * row aside: the row's Ask went and nothing refused the call (in Manual it even ran with no card). Claude Code: "Deny rules
+ * always take precedence", by the tool's name. Now any tool Coder has, by Claude Code's name (CC_TOOL in coder-hooks.mjs, which
+ * hands it here: ruleNameSource) or by Coder's own (the same map's keys, and the Permissions page's rows' names:
+ * registerRuleNames), written bare or `Name(*)`, is a rule on the whole tool, for deny, ask and allow alike.
+ */
+const RULE_NAMES = new Map();
+let RULE_SOURCE = null;
+/** The live map of Coder's tool names to Claude Code's (coder-hooks.mjs CC_TOOL; later additions to it are seen too). */
+export function ruleNameSource(map) { if (map && typeof map === "object") RULE_SOURCE = map; }
+/** More of Coder's tool names, each a tool of its own unless the map above gives it Claude Code's name. */
+export function registerRuleNames(list) { for (const n of Array.isArray(list) ? list : []) if (typeof n === "string" && /^[A-Za-z][\w-]*$/.test(n) && !RULE_NAMES.has(n)) RULE_NAMES.set(n, n); }
+/** A tool name's one name for matching (Claude Code's when it has one), or "" when Coder has no such tool. */
+export function toolRuleName(name) {
+  const n = String(name ?? "");
+  if (!n) return "";
+  const src = RULE_SOURCE;
+  if (src && Object.hasOwn(src, n) && typeof src[n] === "string" && src[n]) return src[n];
+  if (src && Object.values(src).includes(n)) return n;
+  return RULE_NAMES.get(n) || "";
+}
+// (A rule's text naming a whole tool this way: `Name`, `Name()` or `Name(*)`. Connector rules, mcp__…, stay parseRule's.)
+// (A rule parseRule reads itself, Bash, stays its own: wholeRule applies it. `Tool(*)` is the whole tool, as Claude Code reads
+// it: "`Bash(*)` is equivalent to `Bash`".)
+export const ruleToolName = (r) => { const t = String(r ?? "").trim(), m = /^([A-Za-z][\w-]*)(?:\(\s*\*?\s*\))?$/.exec(t); if (!m || /^mcp__/i.test(m[1])) return ""; const x = parseRule(t); return x && x.spec !== "*" ? "" : toolRuleName(m[1]); };
+/** Such a whole-tool rule's text (Agent, Task, SendMessage, ListAgents, and any other tool Coder has by either name; bare or `(*)`): kept with the parsed rules. */
+export const plainRuleText = (r) => typeof r === "string" && (Object.values(PLAIN_TOOLS).some((f) => f(r)) || !!ruleToolName(r));
+/** A rule of `kind` on all of a tool (Claude Code's name `cc`, or Coder's own when it has none), written `Name` or `Name(*)` by either name, or "". 2026-12-07; every tool 2026-12-21. */
 export function plainToolRule(rules, kind, cc) {
+  const list = Array.isArray(rules && rules[kind]) ? rules[kind] : [];
   const want = Object.hasOwn(PLAIN_TOOLS, cc) ? PLAIN_TOOLS[cc] : null;
-  return want ? (Array.isArray(rules && rules[kind]) ? rules[kind] : []).find((r) => want(r)) || "" : "";
+  const hit = want ? list.find((r) => want(r)) : "";
+  if (hit) return hit;
+  const canon = toolRuleName(cc);
+  return canon ? list.find((r) => ruleToolName(r) === canon) || "" : "";
 }
 /** Claude Code's refusal under an agent rule. */
 export const agentRuleDenied = (rule) => { if (wholeAgentText(rule)) return "Permission to use Agent has been denied."; const x = parseRule(rule) || {}; return x.param ? "Permission to use Agent with " + x.param.name + ":" + x.param.value + " has been denied." : "Permission to use Agent with subagent_type " + String(x.agentType || "").slice(0, 80) + " has been denied."; };

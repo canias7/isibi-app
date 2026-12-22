@@ -264,6 +264,7 @@ test("CD377 a step auto mode's checker blocked shows why under it, as Claude Cod
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   // (Marked as never run since Bash docs pass 9, part F: `ran: false`. And a block at auto mode's limit that is the 20th refusal
   // in a row under denyInsteadOfPrompting, refusedAtLimit: round 6's flow follow-up. And a change to a guard hook's script in
-  // Auto, safety item 3 of 2026-12-15.)
-  assert.equal(agent.match(/emit\(\{ type: "result", id: c\.id, code: -1, ran: false, output: blockedShown\(v\.rule, v\.reason\) \}\)/g).length, 7);
+  // Auto, safety item 3 of 2026-12-15. And a scheduled prompt, cron_create or schedule_wakeup, in Auto: the owner's call O2 of
+  // 2026-12-21.)
+  assert.equal(agent.match(/emit\(\{ type: "result", id: c\.id, code: -1, ran: false, output: blockedShown\(v\.rule, v\.reason\) \}\)/g).length, 8);
 });
