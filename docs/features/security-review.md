@@ -73,3 +73,10 @@ real one finds the flaws, or is swayed by text in the code, needs paid runs.
 - The review looks at code. A change only to config (`.json`, `.yaml`, `.env`) is not reviewed.
 - After a turn you stop, there is no review. There is none when you commit.
 - A scan that was stopped or failed is not picked up by "continue": that is an ordinary message. Type `/security-scan` again.
+
+## Runs
+
+- Linux: `FSR` and `FSRP` pass; 17 of `FSR`'s 19 tests and 5 of `FSRP`'s 6 fail on the code before. The real app: 19 of 19 checks.
+- Windows, the real app: 19 of 19 checks (run 51101922545). The other tests here ran on Linux only.
+- **Mac: not run.** GitHub had no free Mac in two tries (runs 51102530565 and 51108447263 ended before they began). To run it: the
+  Mac button, suite `tools-app-dry`, scenarios `security`.
