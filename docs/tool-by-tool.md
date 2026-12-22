@@ -4231,6 +4231,13 @@ page's errors, started a dev server, and told the person about a page that gave 
   the pane has the focus. A step back to a site the person never opened or allowed asks first. Coder's own `navigate` back and forward ask before the page
   loads; they asked after. `browser-history-1222.test.mjs`, `browser-tabs-1217.test.mjs` TB9 to TB11, part `pane` of `tools-app-dry`.
   Picture: `docs/screens/browser-1222-back-forward.png`.
+- **O-BR1, first half: the person's own network in Auto.** Private, shared and link-local IPv4 and IPv6 addresses (169.254.169.254 too), in any spelling,
+  `.local` and one-word names, and names that resolve to one, ask on the usual site card with a line saying so; a redirect or a page's script that ends there
+  gives Coder nothing of the page and the next step asks. localhost, 127.0.0.0/8 and ::1 open as before. The person's own allow rule counts; the Auto list's
+  "Always allow" for the whole browser, which is on from the start, does not. Nobody to answer: refused. Settings > General has the switch (on by default; one
+  that can't be read counts as on; a project's file can't change it). Bypass and financial sites are as they were. Left: the page a redirect leads to has
+  been requested by the time Coder is held back, as for every site not allowed. `coder/test/browser-network-1222.test.mjs` NW1 to NW9, `browser-dry`
+  scenario `auto-network`. Pictures: `docs/screens/browser-1222-network-switch-light.png`, `browser-1222-network-card.png`.
 
 ---
 

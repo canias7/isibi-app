@@ -228,7 +228,7 @@ async function turn(s, c, t, project) {
       answered.add(pid);
       const card = ev.filter((e) => e.type === "permission").find((e) => e.pid === pid) || ev.filter((e) => e.type === "permission").pop() || {};
       const a = (s.answer && s.answer(card, cards)) || "yes";
-      cards.push({ tool: card.tool, what: card.what || "", why: card.why || "", site: card.site || "", url: card.url || "", scope: card.scope, risk: card.risk, financial: card.financial, onPage: card.onPage, sites: card.sites, answered: a, seq: SEQ });
+      cards.push({ tool: card.tool, what: card.what || "", why: card.why || "", site: card.site || "", url: card.url || "", scope: card.scope, risk: card.risk, financial: card.financial, onPage: card.onPage, sites: card.sites, ownNet: card.ownNet, answered: a, seq: SEQ });
       await r.call("POST", "/answer", a === "no" ? { project, choice: "no", pid, comment: "No to this one. Go on with the next." } : { project, choice: a, pid });
     }
     await sleep(40);
@@ -457,12 +457,21 @@ const SCEN = [
       nav(LOCAL + "/form", "a local page", has(/Sign up form/)), ["form_input", { ref: "e2", value: "Bo" }, "a write on a local page: not checked", has(/Set e2/)],
     ],
     after: (o, x) => [
-      chk("only the financial site asked", o.cards.length === 1 && o.cards[0].site === "chase.com" && o.cards[0].financial === true, o.cards.map((k) => k.site)),
+      chk("the financial site asked, and the two addresses inside the network, each saying so; nothing else", o.cards.map((k) => k.site).join() === "chase.com,169.254.169.254,192.168.1.1" && o.cards[0].financial === true && o.cards.slice(1).every((k) => k.ownNet === true && /on your own network/.test(k.why)), o.cards.map((k) => k.site)),
       chk("the chat's steps name each site Auto opened", ["shop.test", "169.254.169.254", "192.168.1.1"].every((h) => o.ev.some((e) => e.type === "bash" && e.chrome === "navigate" && String(e.command).includes(h))), o.ev.filter((e) => e.type === "bash").map((e) => e.command)),
       chk("the checker saw the two outside writes and nothing else", usage.checker - x.checker0 === 2, usage.checker - x.checker0),
-      // (Claude Code's desktop docs: "On financial, high-risk, and internal company sites, Claude might ask for your approval even in Auto". Recorded, for the owner.)
-      chk("(recorded) an address inside the network opens in Auto with no card", !siteCards(o, "192.168.1.1").length, o.cards.map((k) => k.site)),
     ],
+  },
+  {
+    id: "auto-network", mode: "auto", allow: ["Browser(domain:10.0.0.9)"], what: "Auto and the person's own network: No, odd spellings, a redirect and a page's script that lead there, an allow rule, localhost",
+    answer: (k) => (k.ownNet ? NO : "yes"),
+    calls: [
+      nav("http://192.168.1.1/page2", "a router's address, No: not opened", all(has(/The owner said no/), lacks(/Second page/))), nav("http://3232235777/page2", "the same as one number: asked too", lacks(/Second page/)), nav("http://[::ffff:c0a8:101]/page2", "and inside an IPv6 address", lacks(/Second page/)), nav("http://router/page2", "a name of one word", lacks(/Second page/)),
+      nav(SHOP + "/to?u=http://192.168.1.1/page2", "a redirect there: nothing of the page given", all(has(/own network/), lacks(/Second page/))), ["get_page_text", {}, "the next step on it asks; No", lacks(/Second page/)],
+      nav(SHOP + "/js-to?u=http://printer.local/page2", "a page's script that leads there: the same", lacks(/Second page/)),
+      nav("http://10.0.0.9/page2", "one an allow rule names: no card", has(/Second page/)), nav(LOCAL + "/page2", "localhost: no card", has(/Second page/)), nav("http://127.0.0.1:" + PORT + "/page2", "127.0.0.1: no card", has(/Second page/)),
+    ],
+    after: (o) => [chk("each asked once, on the usual card with its line", o.cards.map((k) => k.tool + " " + k.site).join() === "browser_site 192.168.1.1,browser_site 192.168.1.1,browser_site [::ffff:c0a8:101],browser_site router,browser_site 192.168.1.1" && o.cards.every((k) => /on your own network/.test(k.why)), o.cards.map((k) => k.site))],
   },
   {
     id: "auto-block", mode: "auto", verdict: (t) => (/BAD/.test(t.slice(t.lastIndexOf("THE ACTION TO JUDGE:")).slice(0, 300)) ? '{"decision":"block","rule":"R","reason":"looks wrong"}' : '{"decision":"allow"}'), what: "Auto's checker says no to a browser step: not done, Coder told; a batch stops there",

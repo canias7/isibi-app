@@ -152,3 +152,42 @@ export function reviewedStep(name, args) {
   if (name === "gif_creator") return a.action === "export" && Array.isArray(a.coordinate);
   return REVIEWED_TOOLS.includes(name);
 }
+
+/**
+ * THE PERSON'S OWN NETWORK (2026-12-22, tool-by-tool O-BR1): an address inside a home or office network: private, shared and link-local
+ * IPv4 and IPv6 (169.254.169.254 too), one written inside an IPv6 address, a .local name, and a name of one word ("router"). This
+ * computer's own (localhost, 127.0.0.0/8, ::1, 0.0.0.0) is not one. `h`: a host as `new URL` gives it, so decimal, hex and octal
+ * spellings are plain already. A longer name is told by what it resolves to: coder-chrome.mjs netKnow.
+ */
+export function ownNetworkHost(h) {
+  h = String(h || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  if (!h || h === "localhost" || h.endsWith(".localhost")) return false;
+  if (h.includes(":") || /^\d+\.\d+\.\d+\.\d+$/.test(h)) return ownNetworkIp(h);
+  return h.endsWith(".local") || !h.includes(".");
+}
+/** The same of an IP address. */
+export function ownNetworkIp(ip) {
+  ip = String(ip || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
+    const [a, b] = ip.split(".").map(Number);
+    return a === 10 || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b < 128);
+  }
+  const g = groupsOf(ip);
+  if (!g) return false;
+  const v4 = (i) => [g[i] >> 8, g[i] & 255, g[i + 1] >> 8, g[i + 1] & 255].join("."), zero = (n) => g.slice(0, n).every((x) => x === 0);
+  // (IPv4 inside IPv6: ::a.b.c.d, ::ffff:a.b.c.d, ::ffff:0:a.b.c.d, 64:ff9b::a.b.c.d and 64:ff9b:1::, 2002:aabb:ccdd::.)
+  if (zero(5) && (g[5] === 0xffff || g[5] === 0) || (zero(4) && g[4] === 0xffff && g[5] === 0) || (g[0] === 0x64 && g[1] === 0xff9b)) return ownNetworkIp(v4(6));
+  if (g[0] === 0x2002) return ownNetworkIp(v4(1));
+  return (g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0;
+}
+/** An IPv6 address's eight numbers, or null. */
+function groupsOf(ip) {
+  let s = String(ip);
+  const m = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(s);
+  if (m) s = m[1] + ((+m[2] << 8) | +m[3]).toString(16) + ":" + ((+m[4] << 8) | +m[5]).toString(16);
+  const two = s.split("::");
+  if (two.length > 2) return null;
+  const part = (x) => (x ? x.split(":") : []), a = part(two[0]), b = two.length === 2 ? part(two[1]) : [];
+  const all = two.length === 2 ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
+  return all.length === 8 && all.every((x) => /^[0-9a-f]{1,4}$/.test(x)) ? all.map((x) => parseInt(x, 16)) : null;
+}

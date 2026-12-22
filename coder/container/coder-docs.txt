@@ -455,6 +455,14 @@ In the desktop app, Coder can open websites in the Browser pane, read them and a
 
 - This comes on top of the questions you already get: the card for a site you haven't allowed yet, and the card before a high-risk step (a download, a password, a deletion).
 
+### Addresses on your own network
+
+- In Auto, Coder asks before its browser opens an address inside your home or office network, like your router, a printer or a camera: 192.168.1.1, a name ending in .local, a one-word name, or a site's name that leads to such an address. The same when another page sends it there. With nobody there to answer, it doesn't open.
+
+- Your own site on localhost always opens. An address you always allow, Browser(domain:192.168.1.1) on the Permission rules page, opens without asking.
+
+- To turn the question off: Settings, General, Ask before opening addresses on your own network. It counts from the next page Coder opens, in chats that are running too. In Manual, Coder asks for every new site anyway.
+
 ### Pop-ups, files, alerts and frames
 
 - A link that opens a new window, and a sign-in pop-up, get a tab of their own. The page that opened it stays, and a pop-up that closes itself takes its tab with it.

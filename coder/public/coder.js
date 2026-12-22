@@ -2280,7 +2280,7 @@
         waits.splice(waits.indexOf(w), 1);
         const ok = x.status === 200 && x.data && x.data.prefs;
         Object.assign(prefs, kept, ok ? x.data.prefs : {}, Object.fromEntries(waits.map((q) => [q.field, q.value])));
-        if (x.status === 200 && x.data && x.data.prefs) { kept = { ...kept, ...x.data.prefs }; note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
+        if (x.status === 200 && x.data && x.data.prefs) { kept = { ...kept, ...x.data.prefs }; note = field === 'ownNetAsk' ? 'Saved. Coder uses it from the next page it opens.' : 'Saved. New messages use it.'; err = ''; if (field === 'ownNetAsk') ownNetNow(value); warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
         else { err = (x.data && x.data.error) || 'Not saved. Try again.'; note = ''; oneFailed = err; }
         if (ok && oneFailed) { err = oneFailed; note = ''; } // (of several, one that failed stays said)
         if (!waits.length) oneFailed = '';
@@ -2415,6 +2415,8 @@
         // answer, nothing is changed. container/coder-secreview.mjs.)
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSecReview"' + (prefs.secReview ? ' checked' : '') + '><span><b>Security review after each turn</b><br>One extra Grok call after a turn that changed code.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them. A new site asks first in Manual and Accept edits; Auto opens it without asking. Uses more of the chat\u2019s context.</span></label>' +
+        // (THE PERSON'S OWN NETWORK, 2026-12-22, tool-by-tool O-BR1: Auto's browser asks before a private address. On by default.)
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetOwnNet"' + (prefs.ownNetAsk === false ? '' : ' checked') + '><span><b>Ask before opening addresses on your own network</b><br>Like your router, printers and cameras. Your own site on localhost always opens.</span></label>' +
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
           '<select id="cdSetPagesWrite" aria-label="Pages can change things in your connected apps">' + [['marked', 'Only marked pages (default)'], ['any', 'Any page']].map(([v, l]) => opt(v, l, (prefs.pagesWriteApps || 'marked') === v)).join('') + '</select></label>' +
@@ -2482,6 +2484,7 @@
       $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
+      $('cdSetOwnNet').onchange = (e) => save('ownNetAsk', e.currentTarget.checked);
       $('cdSetKeep').onchange = async (e) => { const el = e.currentTarget, v = el.value, was = String(prefs.keepChats || 30);
         // (A SHORTER TIME ASKS FIRST, 2026-12-22: it deleted the older chats the moment it was picked, and on Windows the arrow
         // keys pick each choice on the way to the next.)
@@ -10956,8 +10959,8 @@
     // (the reference app's exit prompt, "keep or remove the worktree": what removing would lose, by name. 2026-11-30.)
     if (e.tool === 'exit_worktree' && e.keepRemove) return { icon: PL_ICON.tool, verb: 'Keep or remove the worktree', obj: e.path || '', mono: true, detail: [e.branch ? 'Branch ' + e.branch : '', why].filter(Boolean), list: wtLostHTML(e) };
     // (The browser ask's three lines, mockup 44h: "Browser" and the site, grey "in Coder's own browser"; "Let Coder open <url>?".)
-    if (e.tool === 'browser_site') return { icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: (e.onPage ? 'Let Coder use ' : 'Let Coder open ') + (e.url || ('https://' + (e.site || '') + '/')) + '?', detail: [] };
-    if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
+    if (e.tool === 'browser_site') return { icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: (e.onPage ? 'Let Coder use ' : 'Let Coder open ') + (e.url || ('https://' + (e.site || '') + '/')) + '?', detail: e.ownNet && why ? [why] : [] };
+    if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [...(e.ownNet && e.site ? [e.site + ' is on your own network, like a router, a printer or a camera'] : []), e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
     // (A FILE FROM THIS COMPUTER TO A CONNECTOR, 2026-12-19: the connector and the file, grey "from your computer"; then the
     // question, "Send `report.pdf` to Linear?".)
     if (e.tool === 'connector_file') { const fs0 = Array.isArray(e.files) ? e.files.filter((x) => typeof x === 'string') : []; return { icon: PL_ICON.plug, verb: e.app || 'Connector', obj: fs0.length === 1 ? fs0[0] : fs0.length + ' files', file: true, wf: true, br: true, count: 'from your computer', ask: e.what || '', detail: [] }; }
@@ -12134,6 +12137,11 @@
         await ltCall(id, 'POST', '/rules', { rules: { ...(now.rules || {}), toolsPage: r.data.toolsPage || null } }).catch(() => null);
       } catch (er) { /* the next turn has them anyway */ }
     }
+  }
+  /** "Ask before opening addresses on your own network", as it is now, told to each chat running on this computer. */
+  function ownNetNow(on) {
+    if (GLOOPY || !DESKTOP_LOCAL || typeof LT === 'undefined') return;
+    for (const [id] of [...LT]) ltCall(id, 'POST', '/rules', { ownNetAsk: on === true }).catch(() => null); // (one not running has it with its next message)
   }
   /** A row of the Permissions page was set to `value` in `list` (manual or auto): what happens to the cards waiting now. */
   async function permChoiceChanged(row, value, list, cmds) {

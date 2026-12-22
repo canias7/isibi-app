@@ -390,8 +390,9 @@ export function withUserRules(rules, settings) {
 // (outsideReadsOff, 2026-12-14: Settings, General, "Ask before reading files outside this chat's folders" turned off; on
 // unless the account's page sends that, so a missing or older answer still asks.)
 // (secReview, 2026-12-19: Settings, General, "Security review after each turn", off unless the page sends it on.)
+// (ownNetAskOff, 2026-12-22: Settings, General, "Ask before opening addresses on your own network" turned off; on unless the page sends that.)
 // (chatSendMax, 2026-12-14: Settings, General, "Messages a chat can send to other chats before waiting for you", 1 to 100,000.)
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff", "secReview"]);
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff", "secReview", "ownNetAskOff"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
@@ -705,7 +706,7 @@ export function makePaneHub(ask, { gifTick } = {}) {
   const shotOf = async (lane) => {
     const at = blocked ? await ask("cc", { op: "frameSites" }, lane).catch(() => null) : null, cover = at ? blocked(at.sites) : [];
     const r = await ask("cc", { op: "gifShot", ...(cover.length ? { cover } : {}) }, lane);
-    return r && r.png && !(holds && holds(r.urls, lane)) && !(blocked && blocked(r.pics).length) ? r.png : null;
+    return r && r.png && !(holds && await holds(r.urls, lane)) && !(blocked && blocked(r.pics).length) ? r.png : null;
   };
   const gif = gifRecorder((lane) => shotOf(lane), gifTick === undefined ? {} : { tick: gifTick });
   return {

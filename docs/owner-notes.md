@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: Coder asks before opening your router or printer
+
+- In Auto, Coder's browser now asks before it opens an address on your own network (a router, a printer, a camera). The card says why.
+- It knows them in every spelling, by name too, and when another page leads there. localhost still opens without asking.
+- New switch: Settings, General, "Ask before opening addresses on your own network". On from the start. It works at once, in running chats too.
+- Manual, Bypass and rules you typed are as before. If nobody is there to answer, it doesn't open.
+- Pictures: `docs/screens/browser-1222-network-switch-light.png`, `-dark.png`, `browser-1222-network-card.png`. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: Back and Forward in the Browser pane
 
 - Two arrows left of the address box. Grey when there is nowhere to go. Each tab has its own history.

@@ -500,6 +500,13 @@
           <li>This comes on top of the questions you already get: the card for a site you haven't allowed yet, and the card before a high-risk step (a download, a password, a deletion).</li>
         </ul>
 
+        <h3 id="br-network">Addresses on your own network</h3>
+        <ul>
+          <li>In Auto, Coder asks before its browser opens an address inside your home or office network, like your router, a printer or a camera: <code>192.168.1.1</code>, a name ending in <code>.local</code>, a one-word name, or a site's name that leads to such an address. The same when another page sends it there. With nobody there to answer, it doesn't open.</li>
+          <li>Your own site on <code>localhost</code> always opens. An address you always allow, <code>Browser(domain:192.168.1.1)</code> on the Permission rules page, opens without asking.</li>
+          <li>To turn the question off: <b>Settings</b>, <b>General</b>, <b>Ask before opening addresses on your own network</b>. It counts from the next page Coder opens, in chats that are running too. In Manual, Coder asks for every new site anyway.</li>
+        </ul>
+
         <h3 id="br-pages">Pop-ups, files, alerts and frames</h3>
         <ul>
           <li>A link that opens a new window, and a sign-in pop-up, get a tab of their own. The page that opened it stays, and a pop-up that closes itself takes its tab with it.</li>

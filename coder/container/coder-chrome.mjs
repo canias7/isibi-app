@@ -54,12 +54,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, relative, isAbsolute, basename } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
+import { lookup } from "node:dns";
 import { GIF_FRAMES_MAX, GIF_MAX_W, GIF_MAX_H, GIF_BYTES_MAX } from "./coder-gif.mjs";
 import { CC_TOOL } from "./coder-hooks.mjs";
 import { vetFile, readVetted, isKeyPath } from "./coder-keyfiles.mjs";
 import { fromJsonSchema, zodIssues } from "./coder-zod.mjs";
 import { CHROME_TOOL_NAMES, EXTRA_CC_NAMES } from "./coder-extra-names.mjs";
-import { wrapUntrusted, siteCategory, blockedNote, stepRisk, refusedText, CATEGORY_WORDS, reviewedStep } from "./coder-browser-safety.mjs";
+import { wrapUntrusted, siteCategory, blockedNote, stepRisk, refusedText, CATEGORY_WORDS, reviewedStep, ownNetworkHost, ownNetworkIp } from "./coder-browser-safety.mjs";
 
 for (const n of CHROME_TOOL_NAMES) CC_TOOL[n] = EXTRA_CC_NAMES[n];
 export { CHROME_TOOL_NAMES };
@@ -97,7 +98,7 @@ export const HANDED_BACK_NOTE = "(The user took over the browser and has handed 
  */
 async function guardPage(text, { hub, lane = 0, ctx, st, scan = true }) {
   let hidden = [];
-  if (scan && hub && typeof hub.cc === "function") { try { const h = await hub.cc("hidden", {}, lane); hidden = Array.isArray(h && h.hidden) && !(Array.isArray(h.urls) && ctx && st && h.urls.some((u) => !siteState(u, { st, ctx, lane, onPage: true }).ok)) ? h.hidden : []; } catch { hidden = []; } }
+  if (scan && hub && typeof hub.cc === "function") { try { const h = await hub.cc("hidden", {}, lane); await netKnow(h && h.urls, { st, ctx }); hidden = Array.isArray(h && h.hidden) && !(Array.isArray(h.urls) && ctx && st && h.urls.some((u) => !siteState(u, { st, ctx, lane, onPage: true }).ok)) ? h.hidden : []; } catch { hidden = []; } }
   const w = wrapUntrusted(text, { hidden });
   if (w.flagged && ctx && typeof ctx.emit === "function") {
     let where = "";
@@ -431,7 +432,7 @@ export async function chromeTool(name, ctx) {
   if (deps && deps.chromeReady && typeof deps.chromeReady.then === "function") await deps.chromeReady;
   const st = chromeState(hub);
   // (A recording takes no frame of a page this chat may not use, between Coder's steps too: coder-local.mjs makePaneHub.)
-  if (typeof hub.holdFrames === "function") hub.holdFrames((urls, lane) => (Array.isArray(urls) ? urls : []).some((u) => !siteState(u, { st, ctx, lane, onPage: true }).ok), (sites) => blockedOf(sites, { st, ctx }));
+  if (typeof hub.holdFrames === "function") hub.holdFrames(async (urls, lane) => (await netKnow(urls, { st, ctx }), Array.isArray(urls) ? urls : []).some((u) => !siteState(u, { st, ctx, lane, onPage: true }).ok), (sites) => blockedOf(sites, { st, ctx }));
   try {
     st.thumbs = null;
     const out = await step(name, args, { hub, st, ctx, planned });
@@ -472,6 +473,7 @@ async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
   // Claude Code's changelog: "Fixed Claude in Chrome asking to allow the host "https" when a navigation URL had a scheme
   // but a host that could not be parsed". A web address with no readable site is refused here, never opened unasked.
   if (!host) { if (/^https?:/i.test(String(url))) throw new Error("that address has no site Coder can read: " + String(url).slice(0, 200) + ". Give a full address such as https://example.com/page."); return; }
+  await netKnow([url], { st, ctx });
   const s = siteState(url, { st, ctx, lane, onPage });
   if (s.deny) throw new Error(denyTold(s));
   if (s.local) return;
@@ -482,12 +484,12 @@ async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
     throw new Error(blockedNote(host, s.blocked));
   }
   const financial = s.financial;
-  const card = { tool: "browser_site", id: ctx.id, site: host, url: String(url).slice(0, 500), what: "Coder wants to use " + host, why: financial ? host + " looks like a financial site, so Coder's browser always asks first." : onPage ? "The page in Coder's browser is now on " + host + ", which you haven't allowed in this chat." : "Coder's browser would open " + host + " for the first time in this chat.", told: "Permission to use " + host + " in the browser was not given.", ...(onPage ? { onPage: true } : {}), ...(financial ? { financial: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
+  const card = { tool: "browser_site", id: ctx.id, site: host, url: String(url).slice(0, 500), what: "Coder wants to use " + host, why: financial ? host + " looks like a financial site, so Coder's browser always asks first." : s.ownNet ? ownNetTold(host) : onPage ? "The page in Coder's browser is now on " + host + ", which you haven't allowed in this chat." : "Coder's browser would open " + host + " for the first time in this chat.", told: "Permission to use " + host + " in the browser was not given.", ...(onPage ? { onPage: true } : {}), ...(financial ? { financial: true } : {}), ...(s.ownNet ? { ownNet: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
   const got = await askSite(ctx, card);
   // (Yes is that page only: no per-chat allow from this card, the owner, 2026-12-17. An Always allow saved as a rule
   // (Browser(domain:…), a card that offers it) stands for the site from then on.)
   okPage(st, lane, host);
-  if (got === "forever") st.sites.set(host, "chat");
+  if (got === "forever") siteYes(st, host);
   if (got === "forever" && typeof ctx.addRule === "function") ctx.addRule("Browser(domain:" + host + ")");
 }
 /**
@@ -508,6 +510,9 @@ function siteState(url, { st, ctx, lane = 0, onPage = false }) {
   if ((cat === "adult" || cat === "piracy") && !named) return { host, ok: false, blocked: cat };
   if (rule.verdict === "allow" && (!financial || named)) return { host, ok: true };
   if (rule.verdict !== "ask") {
+    // (AUTO ASKS BEFORE THE PERSON'S OWN NETWORK, 2026-12-22, O-BR1; Settings > General turns it off. Before `allowAll`, which Auto's
+    // list has on from the start; not when the person has said yes to this site for the chat.)
+    if (ctx.auto && !financial && ctx.bypass !== true && asksOwnNet(ctx) && ownNetOf(st, host) && !(st.sites.get(host) === "chat" && !(st.byAuto && st.byAuto.has(host)))) return { host, ok: false, ownNet: true };
     if (!financial && (ctx.allowAll === true || ctx.bypass === true)) return { host, ok: true };
     if (st.sites.get(host) === "chat") return { host, ok: true };
     if (ctx.auto && !financial) return { host, ok: true, auto: true };
@@ -515,11 +520,33 @@ function siteState(url, { st, ctx, lane = 0, onPage = false }) {
   }
   return { host, ok: false, financial };
 }
+/** Whether Auto asks before the person's own network: on unless the setting is known to be off. */
+const asksOwnNet = (ctx) => { try { return !(typeof ctx.ownNetAsk === "function" && ctx.ownNetAsk() === false); } catch { return true; } };
+const ownNetTold = (host) => host + " is on your own network, like a router, a printer or a camera, so Coder asks first.";
+const ownNetOf = (st, host) => ownNetworkHost(host) || !!(st.net && st.net.get(host) && st.net.get(host).own);
+/** The person's own yes to a site for this chat (not Auto's). */
+function siteYes(st, host) { st.sites.set(host, "chat"); if (st.byAuto) st.byAuto.delete(host); }
+/** How long what a name resolved to counts, and the longest it is waited for (a name that doesn't resolve can't be opened either). */
+const NET_KEEP_MS = 5000, NET_WAIT_MS = 4000;
+/**
+ * WHICH OF THESE ADDRESSES' NAMES LEAD INTO THE PERSON'S OWN NETWORK, looked up before siteState is asked (it can't wait): only in Auto
+ * with the setting on. Every address a name has counts: one inside is enough. `ctx.lookup`: a test's stand-in for the computer's own.
+ */
+async function netKnow(urls, { st, ctx }) {
+  if (!st || !ctx || !ctx.auto || ctx.bypass === true || !asksOwnNet(ctx)) return;
+  const net = st.net || (st.net = new Map()), now = Date.now(), find = typeof ctx.lookup === "function" ? ctx.lookup : lookup;
+  const hosts = [...new Set((Array.isArray(urls) ? urls : []).map(siteOfUrl))].filter((h) => h && h.includes(".") && !h.startsWith("[") && !/^[\d.]+$/.test(h) && !isLocalHost(h) && !ownNetworkHost(h) && !(net.get(h) && now - net.get(h).at < NET_KEEP_MS));
+  await Promise.all(hosts.map((h) => new Promise((ok) => {
+    const t = setTimeout(ok, NET_WAIT_MS);
+    const done = (list) => { clearTimeout(t); if (list) net.set(h, { own: list.some((x) => ownNetworkIp(x && x.address)), at: Date.now() }); ok(); };
+    try { find(h, { all: true }, (err, list) => done(err || !Array.isArray(list) ? null : list)); } catch { done(null); }
+  })));
+}
 const denyTold = (s) => "the owner's rule " + s.deny + " blocks " + s.host + ": don't use that site, and don't reach it another way.";
 /** Auto mode's own yes to a site: kept for the chat, and said in it once. */
 function siteTaken(s, { st, ctx }) {
   if (!s.auto) return;
-  st.sites.set(s.host, "chat");
+  st.sites.set(s.host, "chat"); (st.byAuto || (st.byAuto = new Set())).add(s.host);
   ctx.emit({ type: "note", text: "Auto mode: Coder's browser went to " + s.host + " without asking." });
 }
 /**
@@ -537,6 +564,7 @@ async function landed(r, lane, { hub, st, ctx }) {
     const m = /^Address: (\S+)$/m.exec(String((r && r.text) || "").split("\n\n")[0]);
     if (m) urls.push(m[1]);
   }
+  await netKnow(urls, { st, ctx });
   const states = urls.map((u) => siteState(u, { st, ctx, lane, onPage: true }));
   const bad = states.find((s) => s.deny) || states.find((s) => s.blocked) || states.find((s) => !s.ok);
   if (!bad) { for (const s of states) if (s.auto && st.sites.get(s.host) !== "chat") siteTaken(s, { st, ctx }); return ""; }
@@ -546,7 +574,7 @@ async function landed(r, lane, { hub, st, ctx }) {
     ctx.emit({ type: "note", warn: true, browserWarn: "held", text: "A page led Coder's browser to " + bad.host + ", which " + (bad.deny ? "your rule " + bad.deny + " blocks" : "is " + CATEGORY_WORDS[bad.blocked] + " and is blocked") + ". Nothing of it was given to Coder." });
     return lead + (bad.deny ? "which the owner's rule " + bad.deny + " blocks" : "which is blocked in Coder's browser (" + CATEGORY_WORDS[bad.blocked] + ")") + ", so nothing of that page is given to you. Don't use that site, and don't reach it another way: navigate somewhere else.";
   }
-  return lead + (bad.financial ? "a financial site the owner has not allowed" : "which the owner has not allowed in this chat") + " yet, so nothing of that page is given to you. If you need it, call read_page: the owner is asked first. Otherwise navigate somewhere else.";
+  return lead + (bad.ownNet ? "an address on the owner's own network, which they have not allowed" : bad.financial ? "a financial site the owner has not allowed" : "which the owner has not allowed in this chat") + " yet, so nothing of that page is given to you. If you need it, call read_page: the owner is asked first. Otherwise navigate somewhere else.";
 }
 
 /** The page Coder opens in a tab after a Yes on the site's card (or over an ask rule): its steps there don't ask again (the reference
@@ -643,6 +671,7 @@ async function openedTabs(r, { hub, st, ctx }) {
     let url = "", seen = null;
     try { seen = await hub.act({ action: "look" }, lane); url = String((await hub.describe("", lane)).url || ""); } catch { /* it closed again */ }
     if (!seen) { out += "\n\nThe page opened tab " + id + ", which is closed again."; continue; }
+    await netKnow([url], { st, ctx });
     const site = siteOfUrl(url), o = !url || /^about:blank$/i.test(url) ? { ok: true } : siteOpen(url, { st, ctx, lane });
     // (And each site it was on while it was read: a pop-up may still be moving on. BR1.)
     if (o.ok) { const held = await landed(seen, lane, { hub, st, ctx }); if (held) { o.ok = false; o.why = held.replace(/^Did: [^\n]*\n/, "").replace(/\.$/, ""); } }
@@ -666,17 +695,19 @@ async function accessGate(rawUrl, scope, { st, ctx }) {
   const named = rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || ""));
   if ((cat === "adult" || cat === "piracy") && !named) throw new Error(blockedNote(host, cat));
   const financial = cat === "financial";
-  if ((rule.verdict === "allow" && (!financial || named)) || (rule.verdict !== "ask" && !financial && st.sites.get(host) === "chat")) return host + " is already allowed. Retry the browser step.";
-  if (rule.verdict !== "ask" && ctx.auto && !financial) {
-    st.sites.set(host, "chat");
+  await netKnow([url], { st, ctx });
+  const own = rule.verdict !== "allow" && siteState(url, { st, ctx }).ownNet === true;
+  if ((rule.verdict === "allow" && (!financial || named)) || (rule.verdict !== "ask" && !financial && !own && st.sites.get(host) === "chat")) return host + " is already allowed. Retry the browser step.";
+  if (rule.verdict !== "ask" && ctx.auto && !financial && !own) {
+    st.sites.set(host, "chat"); (st.byAuto || (st.byAuto = new Set())).add(host);
     ctx.emit({ type: "note", text: "Auto mode: Coder's browser may use " + host + " without asking." });
     return host + " is allowed (Auto mode). Retry the browser step.";
   }
   const once = scope === "once";
-  const card = { tool: "browser_access", id: ctx.id, site: host, url: String(url).slice(0, 500), scope: once ? "once" : "site", what: "Allow the browser to use " + host + "?", why: once ? "Allows the next opening of " + host + " only." : "Allow is remembered: the browser won't ask again for " + host + ".", told: "The owner did not allow " + host + " in the browser.", ...(financial ? { financial: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
+  const card = { tool: "browser_access", id: ctx.id, site: host, url: String(url).slice(0, 500), scope: once ? "once" : "site", what: "Allow the browser to use " + host + "?", why: (own ? ownNetTold(host) + " " : "") + (once ? "Allows the next opening of " + host + " only." : "Allow is remembered: the browser won't ask again for " + host + "."), told: "The owner did not allow " + host + " in the browser.", ...(financial ? { financial: true } : {}), ...(own ? { ownNet: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
   const got = await askSite(ctx, card);
   if (once || got === "once") { (st.once || (st.once = new Set())).add(host); return "The owner allowed " + host + " once. Retry the browser step now."; }
-  st.sites.set(host, "chat");
+  siteYes(st, host);
   if (got === "forever" && typeof ctx.addRule === "function") { ctx.addRule("Browser(domain:" + host + ")"); return "The owner allowed " + host + "; it is remembered, so the browser won't ask again. Retry the browser step."; }
   return "The owner allowed " + host + " for this chat. Retry the browser step.";
 }
@@ -916,6 +947,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
       L = await hub.newTab();
     }
     // (A tab on a site this chat may not use yet: its site alone, never its title or whole address. BR1.)
+    await netKnow(L.tabs.map((t) => t.url), { st, ctx });
     const shut = (t) => !siteState(t.url, { st, ctx, lane: t.id - 1, onPage: true }).ok;
     return JSON.stringify({ tabs: L.tabs.map((t) => ({ tabId: t.id, ...(shut(t) ? { url: "http://" + siteOfUrl(t.url) + "/", title: "(not shown: the owner has not allowed this site)" } : { url: t.url, title: t.title }), ...(t.id === L.sel ? { selected: true } : {}) })), selectedTabId: L.sel || null });
   }
@@ -992,6 +1024,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     if (!sites.length) throw new Error("give domains: the sites you will use (example.com)");
     if (!steps.length) throw new Error("give approach: the steps you plan");
     // (Each site as it stands now, before anyone is asked: a denied or a blocked one refuses the plan, as opening it would be. BR16.)
+    await netKnow(sites.map((h) => "https://" + h + "/"), { st, ctx });
     const now = sites.map((h) => siteState("https://" + h + "/", { st, ctx }));
     const denied = now.filter((x) => x.deny);
     if (denied.length) throw new Error("the owner's rules block " + denied.map((x) => x.host + " (" + x.deny + ")").join(", ") + ": plan without those sites.");
@@ -1003,14 +1036,14 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     // (Auto approves a plan as it approves each site: not a financial one, one a rule asks about, or any with "Use the browser by
     // default" on. Those are on the card, as opening them would be; until 2026-12-22 the plan let them in with no card.)
     if (ctx.auto && !asks.length) {
-      for (const x of need) st.sites.set(x.host, "chat");
+      for (const x of need) { st.sites.set(x.host, "chat"); (st.byAuto || (st.byAuto = new Set())).add(x.host); }
       ctx.emit({ type: "note", text: "Auto mode: Coder's browser plan was approved without asking (" + sites.join(", ") + ")." });
       return "The plan is approved (Auto mode). Allowed in this chat: " + sites.join(", ") + ".";
     }
     const money = asks.filter((x) => x.financial).map((x) => x.host);
-    const card = { tool: "browser_plan", id: ctx.id, sites, steps, what: "Coder's browser plan: " + sites.join(", "), why: (money.length ? money.join(", ") + (money.length === 1 ? " looks like a financial site" : " look like financial sites") + ", so Coder's browser always asks. " : "") + "Approving lets Coder's browser use these sites in this chat without asking again.", ...(money.length ? { financial: true } : {}), told: "The browser plan was not approved." };
+    const card = { tool: "browser_plan", id: ctx.id, sites, steps, what: "Coder's browser plan: " + sites.join(", "), why: (money.length ? money.join(", ") + (money.length === 1 ? " looks like a financial site" : " look like financial sites") + ", so Coder's browser always asks. " : "") + asks.filter((x) => x.ownNet).map((x) => ownNetTold(x.host) + " ").join("") + "Approving lets Coder's browser use these sites in this chat without asking again.", ...(money.length ? { financial: true } : {}), told: "The browser plan was not approved." };
     await askSite(ctx, card);
-    for (const h of sites) st.sites.set(h, "chat");
+    for (const h of sites) siteYes(st, h);
     return "The owner approved the plan. Allowed in this chat: " + sites.join(", ") + ". Follow the steps you gave; ask again before using any other site.";
   }
   if (name === "read_page") {
