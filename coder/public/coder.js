@@ -864,11 +864,8 @@
     if (ghStale()) { await ghEnsure(); draw(); }
     // (GITHUB IS ONLY ASKED WHEN IT IS CONNECTED, 2026-12-04: disconnected, the request could only answer 409, a red line
     // in the console at every New chat. The picker opens all the same, for a folder on this computer.)
-    const r = S.github && S.github.connected ? await call('/github/repos') : { status: 0, data: null };
     // (GitHub not connected: the picker still opens, for a folder on this computer; no Connect GitHub wall. 2026-12-04.)
-    S.repos = (r.data && r.data.repos) || [];
-    S.reposPartial = !!(r.data && r.data.partial); S.reposSso = !!(r.data && r.data.ssoHidden);
-    if (r.data && r.data.install && S.github) S.github.install = r.data.install;
+    if (S.github && S.github.connected) reposTake(await call('/github/repos')); else { S.repos = []; S.reposErr = ''; S.reposPartial = S.reposSso = false; }
     draw();
   }
   // (THE REPOSITORIES PAGE IS GONE, owner 2026-12-11: the new-chat screen's repository card does its work.)
@@ -4280,11 +4277,11 @@
     // (THE LAST CHAT'S BACKGROUND WORK GOES WITH IT, 2026-12-22: a chat on this computer whose own program was not running kept
     // showing the last chat's commands and helpers, their count and their Stop, whose ids ("job1") are the same in every chat.)
     if (!(S.project && S.project.id === id)) { S.background = undefined; S.bgFinished = undefined; S.bgErr = ''; if (S.bgPanel) { stopBgTr(); S.bgPanel = null; S.bgTr = null; S.bgMenu = false; } }
-    S.phase = 'chat'; S.project = null; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
+    S.phase = 'chat'; S.project = null; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
     const seq = S.openSeq = (S.openSeq || 0) + 1;
     // (Split view: the other pane lets go of this chat's running turn first, so one page follows it: splitTake.)
     // (Only when split view is on: a single chat opens exactly as before.)
-    if (!GLOOPY && splitPeer()) { await splitTake(id); if (seq !== S.openSeq) return; }
+    if (!GLOOPY && splitPeer()) { await splitTake(id); if (seq !== S.openSeq) return; splitBoxTake(id); }
     const r = await call('/projects/' + encodeURIComponent(id));
     // (Another chat was clicked meanwhile: this late answer is dropped, so a quick switch never shows the chat clicked before.
     // The frontend audit of 2026-11-24.)
@@ -12715,8 +12712,18 @@
   function nlLoadRepos() {
     if (S.repos != null || S.nlReposLoading || !(S.github && S.github.connected)) return;
     S.nlReposLoading = true;
-    call('/github/repos').then((r) => { S.repos = (r.status === 200 && r.data && r.data.repos) || []; }, () => { S.repos = []; }).then(() => { S.nlReposLoading = false; draw(); });
+    call('/github/repos').then(reposTake, () => reposTake(null)).then(() => { S.nlReposLoading = false; draw(); });
   }
+  // (A LIST THAT COULD NOT BE READ SAID "No repositories yet.", 2026-12-22, and stayed so: now the reason, with Try again; and a list
+  // GitHub gave only part of says so.)
+  function reposTake(r) {
+    const ok = !!(r && r.status === 200 && r.data && Array.isArray(r.data.repos));
+    S.repos = ok ? r.data.repos : [];
+    S.reposErr = ok ? '' : (r && r.data && typeof r.data.error === 'string' && r.data.error) || (!r || !r.status ? 'Coder could not be reached. Check your connection.' : 'Your repositories could not be loaded.');
+    S.reposPartial = !!(ok && r.data.partial); S.reposSso = !!(ok && r.data.ssoHidden);
+    if (ok && r.data.install && S.github) S.github.install = r.data.install;
+  }
+  const nlReposNote = () => [S.reposPartial ? 'This list isn’t complete: GitHub didn’t give all of it.' : '', S.reposSso ? 'Some repositories are hidden: your organization asks you to sign in to it on GitHub first.' : ''].filter(Boolean).map((t) => '<p class="cd-nl-note cd-nl-short">' + t + '</p>').join('');
   function nlPickHTML() {
     const L = S.local || {};
     const clone = nlCanClone(), gh = S.github && S.github.connected;
@@ -12731,9 +12738,10 @@
       // (CONNECT GITHUB CARD, owner 2026-12-13: a clear card in place of the greyed row; the card or its button starts the sign-in.)
       : !gh ? '<div class="cd-nl-ghcard" id="cdNlGhCard" data-nl-ghoff>' + ICON.gh + '<div class="cd-nl-ghcard-txt"><b>Connect your GitHub account</b><span>Then pick any of your repositories to work on.</span></div><button type="button" class="cd-nl-ghcard-btn" id="cdNlGhOff" data-nl-ghoff>Connect GitHub</button></div>'
       : S.repos == null ? '<p class="cd-nl-note">Loading your repositories…</p>'
-      : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
+      : S.reposErr ? '<p class="cd-nl-note" id="cdNlRepoErr" role="alert">' + esc(S.reposErr) + ' <button type="button" class="cd-btn-2" data-nl-reporetry>Try again</button></p>'
+      : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>' + nlReposNote()
       : '<input type="search" class="cd-nl-psearch" id="cdNlRepoQ" placeholder="Search your repositories" aria-label="Search your repositories" autocomplete="off" value="' + esc(S.nlRepoQ || '') + '">' +
-        '<div class="cd-nl-plist" id="cdNlRepoList">' + (xs.length ? xs.map((x) => row(!!(L.pickGh && L.pickGh.repo === x.repo), 'data-clone="' + esc(x.repo) + '"', x.repo, '')).join('') : '<p class="cd-nl-note">No repository matches.</p>') + '</div>' +
+        '<div class="cd-nl-plist" id="cdNlRepoList">' + (xs.length ? xs.map((x) => row(!!(L.pickGh && L.pickGh.repo === x.repo), 'data-clone="' + esc(x.repo) + '"', x.repo, '')).join('') : '<p class="cd-nl-note">No repository matches.</p>') + '</div>' + nlReposNote() +
         // (ANY PUBLIC REPOSITORY, owner 2026-12-11: its own band under the list, never mixed into the search.)
         '<form class="cd-nl-ppub" id="cdNlPubForm"><label for="cdNlPubIn">Or open any public repository</label><div class="cd-nl-ppub-row"><input id="cdNlPubIn" placeholder="owner/name or GitHub link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" value="' + esc(S.nlPubQ || '') + '"><button type="submit" class="cd-btn-2" id="cdNlPubOpen"' + (L.cloning ? ' disabled' : '') + '>Open</button></div>' +
           (S.nlPubErr ? '<p class="cd-errline" id="cdNlPubErr">' + esc(S.nlPubErr) + '</p>' : '') + '</form>' +
@@ -12770,21 +12778,24 @@
     S.nlBr = { repo, list: null, def: '', q: '', sel: 0 }; draw();
     let r = null; try { r = await DESKTOP_LOCAL.branches(repo, await authPair()); } catch (er) { r = null; }
     if (!S.nlBr || S.nlBr.repo !== repo) return;
-    if (r && Array.isArray(r.branches) && r.branches.length) { S.nlBr.list = r.branches; S.nlBr.def = r.defaultBranch || r.branches[0]; }
+    if (r && r.empty) S.nlBr.list = { error: r.error, empty: true };
+    else if (r && Array.isArray(r.branches) && r.branches.length) { S.nlBr.list = r.branches; S.nlBr.def = r.defaultBranch || r.branches[0]; }
     else S.nlBr.list = { error: (r && r.error) || 'Couldn’t reach GitHub to list the branches.' };
     draw();
     const q = S.root && S.root.querySelector('#cdNlBrQ'); if (q) q.focus();
   }
-  const nlBrShown = () => { const b = S.nlBr; if (!b || !Array.isArray(b.list)) return []; const q = String(b.q || '').trim().toLowerCase(); return b.list.filter((x) => !q || x.toLowerCase().includes(q)).slice(0, 200); };
+  const nlBrShown = () => { const b = S.nlBr; if (!b || !Array.isArray(b.list)) return []; const q = String(b.q || '').trim().toLowerCase(); return b.list.filter((x) => !q || x.toLowerCase().includes(q)); };
+  const NL_BR_MAX = 200;
   function nlBranchStepHTML() {
     const b = S.nlBr, L = S.local || {};
-    const xs = nlBrShown(), sel = Math.min(b.sel || 0, Math.max(0, xs.length - 1));
+    const all = nlBrShown(), xs = all.slice(0, NL_BR_MAX), sel = Math.min(b.sel || 0, Math.max(0, xs.length - 1));
     const head = '<div class="cd-nl-br-head"><button type="button" class="cd-nl-br-back" id="cdNlBrBack" aria-label="Back to the repositories">‹</button><b class="cd-ell">' + esc(b.repo) + '</b><span class="cd-nl-br-sub">· pick a branch</span></div>';
     const body = b.list == null ? '<p class="cd-nl-note">Loading branches…</p>'
-      : b.list.error ? '<p class="cd-nl-note">' + esc(b.list.error) + '</p><button type="button" class="cd-nl-br-start" data-nl-br="">Start on the default branch</button>'
+      : b.list.error ? '<p class="cd-nl-note">' + esc(b.list.error) + '</p>' + (b.list.empty ? '' : '<button type="button" class="cd-nl-br-start" data-nl-br="">Start on the default branch</button>')
       // (NO "Start on …" BUTTON, live test 2026-12-12: the default branch's own row, first and highlighted, is enough.)
       : '<input type="search" class="cd-nl-br-q" id="cdNlBrQ" placeholder="Search branches" aria-label="Search branches" autocomplete="off" value="' + esc(b.q || '') + '">' +
-        '<div class="cd-nl-br-list" role="listbox" aria-label="Branches">' + (xs.length ? xs.map((x, i) => '<button type="button" role="option" aria-selected="' + (i === sel) + '" class="cd-nl-br-row' + (i === sel ? ' is-on' : '') + '" data-nl-br="' + esc(x) + '"' + (L.cloning ? ' disabled' : '') + '>' + ICON.branch + '<span class="cd-ell">' + esc(x) + '</span>' + (x === b.def ? '<small>default</small>' : L.cloning === b.repo && L.cloningBranch === x ? '<small>Starting…</small>' : '') + '</button>').join('') : '<p class="cd-nl-note">No branch matches.</p>') + '</div>';
+        '<div class="cd-nl-br-list" role="listbox" aria-label="Branches">' + (xs.length ? xs.map((x, i) => '<button type="button" role="option" aria-selected="' + (i === sel) + '" class="cd-nl-br-row' + (i === sel ? ' is-on' : '') + '" data-nl-br="' + esc(x) + '"' + (L.cloning ? ' disabled' : '') + '>' + ICON.branch + '<span class="cd-ell">' + esc(x) + '</span>' + (x === b.def ? '<small>default</small>' : L.cloning === b.repo && L.cloningBranch === x ? '<small>Starting…</small>' : '') + '</button>').join('') : '<p class="cd-nl-note">No branch matches.</p>') + '</div>' +
+        (all.length > xs.length ? '<p class="cd-nl-note cd-nl-short" id="cdNlBrMore">' + xs.length + ' of ' + all.length.toLocaleString('en-US') + ' branches shown: search for the others.</p>' : '');
     return '<div class="cd-nl-br" id="cdNlBr">' + head + body + '</div>';
   }
   function nlBrPick(br) {
@@ -12865,7 +12876,7 @@
     S.local = S.local || {};
     if ((S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
     if (!text && ((S.attach || []).length || (S.pics || []).length)) text = (S.attach || []).length ? '(see the attached file' + (S.attach.length > 1 ? 's' : '') + ')' : '(see the picture' + (S.pics.length > 1 ? 's' : '') + ')';
-    if (!text || S.localStarting) return;
+    if (!text || S.localStarting || S.nlFolderNow) return;
     // (BEFORE A CHAT EXISTS, 2026-12-06: /config, /settings, /skills, /hooks and /artifacts open their page, and /plan turns the
     // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
     const nlEmpty = () => { S.draft = ''; S.slashSel = 0; if (box) box.value = ''; draw(); };
@@ -12877,7 +12888,7 @@
       if (box) box.value = text;
     }
     S.draft = text;
-    const env = nlEnvNow();
+    const env = nlEnvNow(), pickWas = S.local.pick || '';
     if (env) {
       const f = env.folders[0];
       if (!f || !f.trusted) { S.local.error = 'This environment’s folder can’t be used. Edit the environment and choose its folders again.'; S.nlMenu = ''; return draw(); }
@@ -12886,6 +12897,7 @@
     // (THE CLONE STARTS ON SEND, owner 2026-12-12: the picked repository's branch is cloned now, "Cloning owner/repo…" showing
     //  as the chat's first step; the chat is made once it is there, its work branch cut from that branch.)
     const gh = !env && S.local.pickGh;
+    let oldCopy = '';
     if (gh) {
       const pend = S.nlPending = { text, at: Date.now(), cloning: gh.repo, pastes: (S.pastes || []).slice() }; draw();
       let f = null; try { f = await DESKTOP_LOCAL.clone(gh.repo, gh.branch && gh.branch !== gh.def ? gh.branch : '', await authPair()); } catch (er) { f = { error: 'The repository could not be cloned.' }; }
@@ -12902,11 +12914,15 @@
         if (!yes) { nlStop(); S.local.error = 'Nothing was started: ' + gh.repo + ' was not trusted.'; return draw(); }
       }
       S.local.pick = f.path; S.local.pickRepo = gh.repo; S.local.pickBranch = f.branch || gh.branch; S.local.pickGh = null;
+      if (typeof f.note === 'string' && f.note) S.local.pickNote = { path: f.path, text: f.note };
     }
     // (NO FOLDER, 2026-12-10, as the reference app: "Choose folder" left empty still starts the chat, in a fresh empty folder
     // of its own the desktop app makes under ~/.coder/chats/. An app from before that has no scratch: then it says so.)
-    if (!S.local.pick) { const sf = await scratchFolder(); if (sf) S.local.pick = sf.path; }
+    // (ENTER TWICE FAST, 2026-12-22: the second one ran again while this folder was still being made, and said "The chat could not be
+    // started" over the chat the first was starting.)
+    if (!S.local.pick) { S.nlFolderNow = true; let sf = null; try { sf = await scratchFolder(); } finally { S.nlFolderNow = false; } if (S.phase !== 'pick') return; if (sf) S.local.pick = sf.path; }
     if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
+    if (S.local.pickNote) { if (S.local.pickNote.path === S.local.pick) oldCopy = S.local.pickNote.text; else S.local.pickNote = null; }
     const plan = !!S.nlPlan, picked = !!S.nlPicked, nlMode = nlModeNow();
     const own = [S.local.pickRepo ? S.local.pick : ''].filter(Boolean);
     // (THE MESSAGE SHOWS AT ONCE, owner 2026-12-12 from a live test: the chat stayed blank for about two seconds while it was
@@ -12916,10 +12932,20 @@
     // (The box's pictures and files go with this first message: opening the new chat would file them as another box's.)
     const carry = { pics: S.pics || [], attach: S.attach || [] };
     const pick0 = { pick: S.local.pick, pickRepo: S.local.pickRepo, pickBranch: S.local.pickBranch }, draftOf0 = S.draftOf || null;
-    await startLocalChat({ env: env ? env.id : '', private: !!S.nlPrivate });
+    // (THE CHAT JUST MADE AND NO OTHER, 2026-12-22: when it could not be made, the chat that was open before was still the page's, and
+    // the new chat's first message went there, to another folder's Coder.)
+    const madeP = await startLocalChat({ env: env ? env.id : '', private: !!S.nlPrivate }), made = (madeP && madeP.id) || '';
+    const opened = () => !!(made && S.project && S.project.id === made && S.project.where === 'local');
+    // (Another chat clicked while this one was being made: it stays open, and the message waits in the new chat's box.)
+    if (made && !opened() && S.phase === 'chat' && (S.opening || (S.project && S.project.id)) && S.openFailed !== made && S.opening !== made) {
+      const pnd = S.nlPending; S.nlPending = null; S.nlPrivate = false;
+      if (!pend2.stopped) { S.drafts = S.drafts || {}; S.drafts[made] = { draft: userPastes(text).text, pics: carry.pics, comments: [], attach: carry.attach, pastes: ((pnd && pnd.pastes) || pend2.pastes || []).slice() };
+        joinRecents(madeP, text); }
+      return draw();
+    }
     // (The Private switch is off again for the next new chat: it is chosen for each chat.)
-    if (S.project && S.project.where === 'local') S.nlPrivate = false;
-    if (S.project && S.project.where === 'local') { S.pics = carry.pics; S.attach = carry.attach; }
+    if (opened()) S.nlPrivate = false;
+    if (opened()) { S.pics = carry.pics; S.attach = carry.attach; }
     // (The message was typed on the new-chat screen: opening the new chat filed it as the draft of the chat that was open
     // before, where it then waited in the box. It is this new chat's first message, and nobody's draft.)
     if (draftOf0 && S.draftOf !== draftOf0 && S.drafts && S.drafts[draftOf0]) delete S.drafts[draftOf0];
@@ -12927,12 +12953,14 @@
     // message vanished, the box was empty, and the old cloud welcome showed under "Coder could not be reached"). The new-chat
     // screen comes back as it was: your message in the box with its pasted texts, pictures and files, the folder still
     // picked, and the reason in a line under it. Nothing is shown as sent.
-    if (!S.project || S.project.where !== 'local') {
+    if (!opened()) {
       const pnd = S.nlPending; S.nlPending = null;
       if (pend2.stopped) return draw();
       const why = S.local.error || S.error || 'The chat could not be started.';
       S.draft = userPastes(text).text; S.pastes = ((pnd && pnd.pastes) || pend2.pastes || []).slice(); S.pics = carry.pics; S.attach = carry.attach; S.draftOf = draftOf0;
       if (!S.local.pick) { S.local.pick = pick0.pick; if (pick0.pickRepo) { S.local.pickRepo = pick0.pickRepo; S.local.pickBranch = pick0.pickBranch; } }
+      // (An environment's folder is not a pick of yours: it stayed as one once "This computer" was chosen again. 2026-12-22.)
+      if (env) S.local.pick = pickWas === pick0.pick ? '' : pickWas;
       S.error = ''; S.opening = ''; S.openFailed = ''; stopPoll(); S.pickMode = 'new'; S.phase = 'pick';
       S.local.error = String(why).replace(/\s+$/, '') + ' Your message is back in the box.';
       return draw();
@@ -12952,6 +12980,13 @@
     // (A pick on this screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
     if (picked && S.project && S.project.where === 'local') S.project = { ...S.project, localModeSet: true };
     S.draft = ''; S.pastes = [];
+    // (AN OLD COPY IS SAID, 2026-12-22: GitHub could not be reached or refused, and the chat started from the copy already here without
+    // a word: the work could be days behind.)
+    if (oldCopy && S.project && S.project.where === 'local') {
+      S.local.pickNote = null;
+      const ev = { at: Date.now(), type: 'note', text: oldCopy }; S.events = S.events.concat([ev]);
+      await call('/projects/' + encodeURIComponent(S.project.id) + '/local-save', { method: 'POST', body: JSON.stringify({ after: true, events: [ev] }) }).catch(() => null);
+    }
     try { return await send(text); } finally { S.nlPending = null; }
   }
   /** Stop pressed while the first message's chat is still being made: nothing more is done, and the message goes back in the box. */
@@ -13122,7 +13157,8 @@
       // it showed only after a reload, refreshProjects being for GitHub-connected pages.)
       S.projects = [entryOf(r.data.project), ...(S.projects || []).filter((x) => x.id !== r.data.project.id)];
       if (!priv) refreshProjects().catch(() => {});
-      return openProject(r.data.project.id);
+      await openProject(r.data.project.id);
+      return r.data.project;
     } finally { S.localStarting = false; draw(); }
   }
   // The runner for this chat, started once (in its folder) before its first message here.
@@ -14124,16 +14160,29 @@
     // own": listed by their place in the chat; the conversation can go back to them, the code only from the turn's own message.)
     const rows = cps.map((c) => ({ ...c, key: String(c.id) }));
     const msgs = S.localMsgs || [];
-    let u = 0;
-    for (const e of S.events) {
-      if (!e || e.type !== 'user') continue;
-      if (e.queued) {
-        const said = String(e.text || '');
-        let at = -1;
-        for (let i = msgs.length - 1; i >= 0; i--) { const m = msgs[i]; const c = m && m.role === 'user' ? (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((x) => (x && x.text) || '').join('') : '') : ''; if (c && c.includes(said)) { at = i; break; } }
-        rows.push({ key: 'q' + u, text: said, users: u, msg: at >= 0 ? at : null, noCode: true, code: false, changed: 0, dropId: (cps.find((x) => Number(x.users) > u) || {}).id });
-      }
-      u++;
+    const saidIn = (m) => (m && m.role === 'user' ? (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((x) => (x && x.text) || '').join('') : '') : '');
+    const lastSaid = (text, before) => { if (text) for (let i = Math.min(before, msgs.length) - 1; i >= 0; i--) if (saidIn(msgs[i]).includes(text)) return i; return -1; };
+    // (WHERE EACH MESSAGE IS NOW, 2026-12-22: a checkpoint keeps its message's place as it was when sent, but a very long chat keeps
+    // its last 4,000 steps and 2,000 messages, so the places move; Restore conversation then took the messages from what Coder
+    // reads and left them on screen, or cut at the wrong one. Found by its words and its time; one no longer kept is the start.)
+    const sent = []; S.events.forEach((e, i) => { if (e && e.type === 'user') sent.push({ e, i }); });
+    const near = (e, c) => { const t = String(e.text || ''); return !c.text || t.startsWith(String(c.text).slice(0, 280)); };
+    for (const c of rows) {
+      let k = Number.isInteger(c.users) && sent[c.users] && near(sent[c.users].e, c) ? c.users : -1;
+      if (k < 0) sent.forEach((x, j) => { if (near(x.e, c) && Number(x.e.at) && c.at && Math.abs(x.e.at - c.at) < 120000 && (k < 0 || Math.abs(x.e.at - c.at) < Math.abs(sent[k].e.at - c.at))) k = j; });
+      const gone = k < 0 && sent.length && c.at && Number(sent[0].e.at) > c.at;
+      if (k >= 0) { c.ev = sent[k].i; c.users = k; c.full = String(sent[k].e.text || ''); c.pastes = sent[k].e.pastes; } else if (gone) { c.ev = 0; c.users = -1; } else c.ev = null;
+      if (Number.isInteger(c.msg) && !(msgs[c.msg] && msgs[c.msg].role === 'user') && c.msg > 0) { const m = lastSaid(c.full || c.text, c.msg); c.msg = m >= 0 ? m : gone ? 0 : c.msg; }
+    }
+    // (Each one's own place, from the last: two that say the same are two messages, and one sent again later is not it. 2026-12-22.)
+    let before = msgs.length;
+    for (let u = sent.length - 1; u >= 0; u--) {
+      const own = rows.find((c) => !c.noCode && c.users === u);
+      if (own) { if (Number.isInteger(own.msg)) before = Math.min(before, own.msg); continue; }
+      const e = sent[u].e; if (!e.queued) continue;
+      const said = String(e.text || ''), at = lastSaid(said, before);
+      if (at >= 0) before = at;
+      rows.push({ key: 'q' + u, text: said, full: said, pastes: e.pastes, ev: sent[u].i, users: u, msg: at >= 0 ? at : null, noCode: true, code: false, changed: 0, dropId: (cps.find((x) => Number(x.users) > u) || {}).id });
     }
     rows.sort((a, b) => (Number(a.users) || 0) - (Number(b.users) || 0));
     const prev = S.localPrev && S.localPrev.id === p.id ? S.localPrev : null;
@@ -14160,36 +14209,53 @@
   };
   async function localRewind(c, first) {
     const p = S.project;
-    const chatOk = Number.isInteger(c.msg);
+    const chatOk = Number.isInteger(c.msg) && Number.isInteger(c.ev);
     const choices = [...(c.code && chatOk ? [['both', 'Restore code and conversation']] : []), ...(chatOk ? [['chat', 'Restore conversation']] : []), ...(c.code ? [['code', 'Restore code']] : []),
       ...(chatOk ? [['sumfrom', 'Summarize from here'], ...(first ? [] : [['sumupto', 'Summarize up to here']])] : [])];
     if (!choices.length) return note('Nothing to restore for this message: its files are as they were, and the conversation was summarized after it.');
     const pick = await askPick('Rewind to this message?', (c.code ? 'Restoring the code puts back the files Coder\'s file tools changed, as they were before you sent it; files only commands changed stay as they are. Nothing is committed. ' : '') + (c.noCode ? 'You sent this message while Coder was working, so it has no code checkpoint of its own (No code restore): only the conversation can go back. To restore the code from that turn, rewind to the message that started it. ' : '') + (chatOk ? '' : 'The conversation was summarized after this message, so only the code can go back.'), choices);
     if (!pick || !S.project || S.project.id !== p.id) return;
+    // (A background command's end, or a waiting message, may have started a turn while the window was open. 2026-12-22.)
+    if (S.running) return note('Coder is still working: /rewind once it is done.');
     const msgs = S.localMsgs || [];
+    // (THE WHOLE MESSAGE COMES BACK TO THE BOX, 2026-12-22: a long one came back as its first 300 characters, all a checkpoint keeps
+    // of it; and its long pastes come back as chips.)
+    const toBox = () => { if (S.draft) return; const up = userPastes(c.full || c.text || '', c.pastes); if (!up.text && !up.pastes.length) return; S.draft = up.text; if (up.pastes.length) S.pastes = [...(S.pastes || []), ...up.pastes.map((t) => ({ text: t, lines: t.replace(/\n$/, '').split('\n').length }))]; };
     if (pick === 'sumfrom' || pick === 'sumupto') {
       const focus = await askText('Summarize ' + (pick === 'sumfrom' ? 'from here' : 'up to here'), 'Anything the summary should keep? (Optional: leave it empty for a general summary.)', 'Summarize', '', { optional: true, max: 20000 });
       if (focus === null || !S.project || S.project.id !== p.id) return;
-      if (pick === 'sumfrom' && c.text && !S.draft) S.draft = c.text;
+      if (S.running) return note('Coder is still working: /rewind once it is done.');
+      if (pick === 'sumfrom') toBox();
       const label = '/compact' + (focus ? ' ' + focus : '');
       return pick === 'sumfrom'
         ? localSend(label, { compact: focus, part: msgs.slice(c.msg), before: msgs.slice(0, c.msg), after: [] })
         : localSend(label, { compact: focus, part: msgs.slice(0, c.msg), before: [], after: msgs.slice(c.msg) });
     }
+    // (THE SAVED CHAT GOES BACK FIRST, 2026-12-22: a save that failed said nothing, and the messages taken away were back after a
+    // reload. Now nothing is changed when it can't be saved. AND IT IS THIS CHAT'S ALL THE WAY: another chat opened while it went on got
+    // this one's messages, on screen and saved.)
     S.rewinding = 'rewind'; S.error = ''; draw();
     const code = pick === 'both' || pick === 'code', chat = pick === 'both' || pick === 'chat';
-    const r = c.noCode ? (chat && c.dropId ? await localCall('POST', '/rewind', { id: c.dropId, chat: true }).catch(() => null) : { status: 200, body: { ok: true, restored: [], skipped: [] } }) : await localCall('POST', '/rewind', { id: c.id, code, chat }).catch(() => null);
+    const here = () => !!(S.project && S.project.id === p.id);
+    const fail = (why) => { if (here()) { S.rewinding = false; S.error = why; draw(); } else S.sendFailed = { ...(S.sendFailed || {}), [p.id]: why }; };
+    const evs0 = S.events, evs = evs0.slice(0, c.ev || 0), kept = msgs.slice(0, c.msg || 0);
+    const save = (e, m, x) => call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ replace: true, events: localEvsKept(e.filter((y) => y && !y.local)), messages: localMsgsKept(m), ...x }) }).catch(() => null);
+    let s = null;
+    if (chat) {
+      if (lsMap().has(p.id)) await lsRetry(p.id);
+      if (!lsMap().has(p.id)) s = await save(evs, kept, { context: null });
+      if (!s || s.status !== 200) return fail('Could not rewind, so nothing was changed: ' + ((s && s.data && s.data.error) || 'the chat could not be saved. Check your connection.') + ' Try again.');
+    }
+    const r = c.noCode ? (chat && c.dropId ? await localCall('POST', '/rewind', { id: c.dropId, chat: true }, p.id).catch(() => null) : { status: 200, body: { ok: true, restored: [], skipped: [] } }) : await localCall('POST', '/rewind', { id: c.id, code, chat }, p.id).catch(() => null);
+    if (!r || r.status !== 200 || !r.body || !r.body.ok) { if (chat) await save(evs0, msgs, {}); return fail((r && r.body && r.body.why) || 'Could not rewind.'); }
+    // (Another chat is open now: this one is saved as it went back, and shows it when opened.)
+    if (!here()) return;
     S.rewinding = false;
-    if (!r || r.status !== 200 || !r.body || !r.body.ok) { S.error = (r && r.body && r.body.why) || 'Could not rewind.'; return draw(); }
     if (chat) {
       // (Back to before that message: what Coder reads, and the chat's steps from that message on. The message comes back to the box.)
-      S.localMsgs = msgs.slice(0, c.msg);
-      let n = -1, at = S.events.length;
-      for (let i = 0; i < S.events.length; i++) if (S.events[i] && S.events[i].type === 'user' && ++n === c.users) { at = i; break; }
-      S.events = S.events.slice(0, at);
-      if (c.text && !S.draft) S.draft = c.text;
-      const s = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ replace: true, events: localEvsKept(S.events.filter((e) => e && !e.local)), messages: localMsgsKept(S.localMsgs), context: null }) }).catch(() => null);
-      if (s && s.status === 200 && s.data && s.data.project && S.project && S.project.id === p.id) { S.project = s.data.project; syncEntry(); }
+      S.localMsgs = kept; S.events = evs;
+      toBox();
+      if (s.data && s.data.project) { S.project = s.data.project; syncEntry(); }
     }
     if (code) note(restoredText(r.body));
     draw(true);
@@ -15973,27 +16039,28 @@
     const isOn = (m, r) => Object.keys(m).some((k) => k.toLowerCase() === r.toLowerCase() && m[k] && m[k].on);
     const shown = [...new Set([...Object.keys(rv).filter((k) => rv[k] && rv[k].on), ...Object.keys(af).filter((k) => af[k] && af[k].on), ...(GHA.rvExtra || [])])];
     const repos = (S.repos || []).map((r) => r.full_name || r.repo || r.name).filter((n) => n && !shown.some((x) => x.toLowerCase() === n.toLowerCase()));
-    const sel = (kind, r, on, label) => '<select data-' + kind + '-repo="' + esc(r) + '" aria-label="' + label + ' for ' + esc(r) + '"><option value="on"' + (on ? ' selected' : '') + '>On</option><option value="off"' + (on ? '' : ' selected') + '>Off</option></select>';
+    const sel = (kind, r, on, label) => '<input type="checkbox" class="cd-switch" role="switch" data-' + kind + '-repo="' + esc(r) + '" aria-label="' + label + ' for ' + esc(r) + '"' + (on ? ' checked=""' : '') + '>'; // (Switches, not On/Off lists, as every other on/off setting. 2026-12-22.)
     return '<div class="cd-set-row cd-set-rv" id="cdSetRv"><span><b>Code review and Auto-fix, per repository</b><br>Code review: pull requests are reviewed on this computer while the desktop app is open, with findings posted as comments, never an approval or a block. Auto-fix: failing checks and your review comments on a pull request are fixed on this computer.</span></div>' +
       (shown.length ? '<div class="cd-set-row cd-set-rvrow cd-set-rvhead"><span></span><span class="cd-set-rvcols"><span>Code review</span><span>Auto-fix</span></span></div>' : '') +
       shown.map((r) => '<div class="cd-set-row cd-set-rvrow" data-gh-repo-row="' + esc(r) + '"><span><code>' + esc(r) + '</code></span><span class="cd-set-rvcols">' + sel('rv', r, isOn(rv, r), 'Code review') + sel('af', r, isOn(af, r), 'Auto-fix') + '</span></div>').join('') +
-      '<div class="cd-set-row cd-set-rvrow"><select id="cdSetRvPick" aria-label="Add a repository"><option value="">' + (S.repos == null ? 'Loading your repositories…' : 'Add a repository…') + '</option>' + repos.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select></div>' +
+      '<div class="cd-set-row cd-set-rvrow"><select id="cdSetRvPick" aria-label="Add a repository"><option value="">' + (S.repos == null ? 'Loading your repositories…' : 'Add a repository…') + '</option>' + repos.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select>' + (S.reposErr ? ' <span class="cd-set-err" role="alert">' + esc(S.reposErr) + '</span> <button type="button" class="cd-btn-2" data-rv-reporetry="">Try again</button>' : '') + '</div>' +
       (GHA.rvErr ? '<p class="cd-set-err" role="alert">' + esc(GHA.rvErr) + '</p>' : '');
   }
   function rvSetWire(box) {
     if (!(S.github && S.github.connected)) return;
     // (Only its own block is drawn again, and only when it changed: the rest of Settings is left as it is.)
-    const paint = () => { const el = box.querySelector('#cdSetRvBox'); if (!el || !box.isConnected) return; const h = rvSetHTML(); if (el.innerHTML !== h) { el.innerHTML = h; rvSetWire(box); } };
+    const paint = (now) => { const el = box.querySelector('#cdSetRvBox'); if (!el || !box.isConnected) return; const h = rvSetHTML(); if (now === true || el.innerHTML !== h) { el.innerHTML = h; rvSetWire(box); } };
     if (!GHA.state && !GHA.rvAsked) { GHA.rvAsked = true; ghaLoad().then(paint); }
-    if (S.repos == null && !GHA.reposAsked) { GHA.reposAsked = true; call('/github/repos').then((r) => { S.repos = (r.status === 200 && r.data && r.data.repos) || []; paint(); }).catch(() => {}); }
+    if (S.repos == null && !GHA.reposAsked) { GHA.reposAsked = true; call('/github/repos').then(reposTake, () => reposTake(null)).then(() => paint()); }
+    const again = box.querySelector('[data-rv-reporetry]'); if (again) again.onclick = () => { S.repos = null; S.reposErr = ''; GHA.reposAsked = false; paint(true); };
     const set = async (path, repo, on) => {
       const r = await call('/gh-auto/' + path, { method: 'POST', body: JSON.stringify({ repo, on }) }).catch(() => null);
       GHA.rvErr = r && r.status === 200 ? '' : (r && r.data && r.data.error) || 'It could not be changed.';
       await ghaLoad();
-      if (box.isConnected) paint();
+      if (box.isConnected) paint(true);
     };
-    box.querySelectorAll('[data-rv-repo]').forEach((el) => { el.onchange = () => set('review', el.getAttribute('data-rv-repo'), el.value === 'on'); });
-    box.querySelectorAll('[data-af-repo]').forEach((el) => { el.onchange = () => set('autofix-repo', el.getAttribute('data-af-repo'), el.value === 'on'); });
+    box.querySelectorAll('[data-rv-repo]').forEach((el) => { el.onchange = () => set('review', el.getAttribute('data-rv-repo'), el.checked); });
+    box.querySelectorAll('[data-af-repo]').forEach((el) => { el.onchange = () => set('autofix-repo', el.getAttribute('data-af-repo'), el.checked); });
     const pick = box.querySelector('#cdSetRvPick');
     if (pick) pick.onchange = () => { if (pick.value) { GHA.rvExtra = [...new Set([...(GHA.rvExtra || []), pick.value])]; paint(); } };
   }
@@ -18071,6 +18138,7 @@
     on('#cdRcvOpenHere', 'click', (e) => { rcpOpen(e.currentTarget.dataset.rcOpen); });
     // (Owner, 2026-12-11: the picker's greyed option starts GitHub's sign-in itself; back here, the picker lists the repositories.)
     on('[data-nl-ghoff]', 'click', (e) => { e.stopPropagation(); S.nlMenu = ''; connectGithub(); });
+    on('[data-nl-reporetry]', 'click', (e) => { e.stopPropagation(); S.repos = null; S.reposErr = ''; draw(); });
     on('[data-nl-ghretry]', 'click', (e) => { e.stopPropagation(); S.ghFail = false; draw(); ghEnsure(true).then(() => draw()); });
     on('#cdNlBrBack', 'click', (e) => { e.stopPropagation(); S.nlBr = null; draw(); });
     on('#cdNlBr', 'click', (e) => e.stopPropagation());
@@ -19127,6 +19195,24 @@
     for (let i = 0; i < 300; i++) { let busy = false; try { busy = peer.settling(id); } catch (e) { /* gone */ } if (!busy) break; await splitWait(100); }
     try { await peer.release(id); } catch (e) { /* gone */ }
   }
+  // WHAT WAS TYPED GOES WITH THE CHAT (2026-12-22): each pane is a page of its own with its own message boxes, so what was typed in one
+  // was lost when split view closed (or the window was made narrower), and wasn't there when the chat was opened in the other.
+  const splitBoxCopy = (d) => ({ draft: String((d && d.draft) || ''), pics: [...((d && d.pics) || [])], comments: [...((d && d.comments) || [])], attach: [...((d && d.attach) || [])], pastes: [...((d && d.pastes) || [])] });
+  const splitBoxFull = (d) => !!d && !!(String(d.draft || '').trim() || (d.pics || []).length || (d.comments || []).length || (d.attach || []).length || (d.pastes || []).length);
+  /** Chat `id`'s box here, given up to the other pane (null: nothing in it). */
+  function splitBoxGive(id) { const d = S.drafts && S.drafts[id]; if (S.draftOf === id || !splitBoxFull(d)) return null; delete S.drafts[id]; return splitBoxCopy(d); }
+  /** Every box of this page with something in it, the open chat's too: { chat: box }. */
+  function splitBoxAll() {
+    const out = {};
+    for (const [id, d] of Object.entries(S.drafts || {})) if (splitBoxFull(d)) out[id] = splitBoxCopy(d);
+    if (S.draftOf && splitBoxFull(S)) out[S.draftOf] = splitBoxCopy(S);
+    return out;
+  }
+  function splitBoxTake(id) {
+    if (S.draftOf !== id || splitBoxFull(S)) return;
+    let d = null; try { d = splitPeer().box(id); } catch (e) { d = null; }
+    if (d) Object.assign(S, splitBoxCopy(d));
+  }
   /** This page lets go of chat `id`'s running turn: the page taking it over follows it from the runner, as after a reload. */
   async function splitRelease(id) {
     const run = LT.get(id); if (!run) return;
@@ -19200,6 +19286,7 @@
     for (let i = 0; i < 100 && peer; i++) { let b = false; try { b = held.some((x) => peer.settling(x)) || peer.settlingAny(); } catch (e) { /* gone */ } if (!b) break; await splitWait(100); }
     try { held = peer ? peer.held() : []; for (const x of held) await peer.release(x); } catch (e) { /* gone */ }
     if (S.split !== sp) return;
+    try { for (const [k, d] of Object.entries(peer ? peer.boxes() : {})) if (S.draftOf !== k) S.drafts[k] = splitBoxCopy(d); } catch (e) { /* gone */ }
     S.split = null;
     sp.wrap.remove();
     splitPaint(); drawSide();
@@ -19481,6 +19568,8 @@
       bgTurn: (id, o) => splitBgTurn(id, o),
       focus: (side) => splitFocus(side),
       close: () => splitClose(),
+      box: (id) => splitBoxGive(id),
+      boxes: () => splitBoxAll(),
       changed: () => { if (!PANE) drawSide(); },
       timers: { map: LCRON, changed: () => lcTimer() },
     },

@@ -414,6 +414,14 @@ const results = [];
 for (const s of LIST) {
   if (!DRY && (capped || usd() + Math.max(0.05, dearest) > MAX_USD)) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
   log("\n═════ " + s.id + ": " + s.what + " ═════");
+  // (A scenario that is test files: each test in them is a check. They run on this machine as they are, no AI call.)
+  if (s.tests) {
+    const t0 = Date.now(), r = spawnSync(process.execPath, ["--test", "--test-concurrency=1", "--test-reporter=tap", "--test-timeout=180000", ...s.tests], { encoding: "utf8", maxBuffer: 64e6, timeout: 25 * 60000 }), tap = String(r.stdout || "");
+    const checks = tap.split(/\r?\n(?=(?:not )?ok \d+ - )/).map((x) => /^(not )?ok \d+ - (.*?)( # SKIP.*)?(?:\r?\n([^]*))?$/.exec(x)).filter(Boolean).map((m) => [m[2] + (m[3] ? " (left out here)" : ""), !m[1], m[1] ? String(m[4] || "").slice(0, 900) : ""]);
+    for (const [name, pass, detail] of checks) log("  " + (pass ? "PASS" : "FAIL") + "  " + name + (pass ? "" : "\n" + detail));
+    results.push({ id: s.id, what: s.what, error: checks.length ? "" : "no test ran: " + String(r.stderr || tap).slice(0, 500), ms: Date.now() - t0, spent: {}, checks: checks.map(([name, pass, detail]) => ({ name, pass, detail: detail.slice(0, 500) })) });
+    continue;
+  }
   const before = { ...usage }, checks = []; let error = "", ms = 0;
   try {
     W = await world(s);
