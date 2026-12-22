@@ -11501,7 +11501,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           auto: modeNow() === "auto", siteRule: (host) => browserSiteDecision(host, ownRules), browserDefault: browserDefault === true, addRule,
           // (The Permissions page's Browser row on Always allow: no site card, 2026-12-17; financial sites, blocked kinds and
           // the owner's Browser(domain:…) deny and ask rules still apply.)
-          allowAll: pickedFor(picked.allow, "navigate"),
+          allowAll: pickedFor(picked.allow, "navigate"), bypass: modeNow() === "bypassPermissions",
           pic: (shot, type = "jpeg") => roundPics.push({ path: "the browser", urls: ["data:image/" + (type === "png" ? "png" : "jpeg") + ";base64," + shot] }) });
         if (browserStop) return stopNoVerdict(i);
         if (o === "stop") return stopNow(reply);
