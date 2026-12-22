@@ -68,6 +68,8 @@ export function checkStopJobInput(args) {
 const CHAT_TOOL_PARAMS = Object.freeze({
   read_chat: [{ to: { type: "string" } }, ["to"]],
   stop_chat: [{ to: { type: "string" } }, ["to"]],
+  // (rename_chat too, 2026-12-22, CN17: a title that was no text was made into one, "[object Object]", and a misspelt parameter passed.)
+  rename_chat: [{ title: { type: "string" } }, ["title"]],
   rename_peer_chat: [{ to: { type: "string" }, title: { type: "string" } }, ["to", "title"]],
   open_in_split_view: [{ chat: { type: "string" } }, ["chat"]],
 });
@@ -105,6 +107,22 @@ const skillToolCheck = (name) => {
     return issues.length ? { error: inputErrorText(name, issues) } : { args: a };
   };
 };
+/**
+ * THE CONNECTOR TOOLS' INPUT (2026-12-22, CN13), refused in the same words before any hook, card or run: list_mcp_resources with
+ * `server: 5` listed every server, a misspelt parameter was ignored, and a missing one had words of its own.
+ */
+const CONNECTOR_TOOL_PARAMS = Object.freeze({
+  list_mcp_resources: strictParams({ server: TEXT }, []),
+  read_mcp_resource: strictParams({ server: TEXT, uri: TEXT }, ["server", "uri"]),
+  read_mcp_resource_dir: strictParams({ server: TEXT, uri: TEXT }, ["server", "uri"]),
+  refresh_mcp_tools: strictParams({ server: TEXT }, []),
+  wait_for_mcp_servers: strictParams({ servers: LIST, timeout_seconds: { type: "number" } }, []),
+});
+const connectorToolCheck = (name) => {
+  const schema = fromJsonSchema(CONNECTOR_TOOL_PARAMS[name]);
+  return (args) => { const issues = zodIssues(schema, args); return issues.length ? { error: "error: InputValidationError: " + failedText(name, issues) } : { args }; };
+};
+const CONNECTOR_TOOL_CHECKS = Object.fromEntries(Object.keys(CONNECTOR_TOOL_PARAMS).map((n) => [n, connectorToolCheck(n)]));
 const SKILL_TOOL_CHECKS = Object.fromEntries(Object.keys(SKILL_TOOL_PARAMS).map((n) => [n, skillToolCheck(n)]));
 
 /**
@@ -223,7 +241,7 @@ const noArgsCheck = (name) => (args) => {
   return issues.length ? { error: "error: InputValidationError: " + failedText(name, issues) } : { args: a };
 };
 
-export const INPUT_CHECKS = { ...SKILL_TOOL_CHECKS, ...Object.fromEntries(Object.keys(GH_TOOL_PARAMS).map((n) => [n, ghCheck(n)])), report_findings: checkFindingsKeys, share_onboarding_guide: noArgsCheck("share_onboarding_guide"), show_onboarding_role_picker: noArgsCheck("show_onboarding_role_picker"), read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput, notebook_edit: (args) => checkNotebookInput(args) };
+export const INPUT_CHECKS = { ...SKILL_TOOL_CHECKS, ...CONNECTOR_TOOL_CHECKS, ...Object.fromEntries(Object.keys(GH_TOOL_PARAMS).map((n) => [n, ghCheck(n)])), report_findings: checkFindingsKeys, share_onboarding_guide: noArgsCheck("share_onboarding_guide"), show_onboarding_role_picker: noArgsCheck("show_onboarding_role_picker"), read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_chat: chatToolCheck("rename_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput, notebook_edit: (args) => checkNotebookInput(args) };
 
 /** A tool's input check, when it has one (these tools). */
 export const inputCheckFor = (name) => (Object.prototype.hasOwnProperty.call(INPUT_CHECKS, name) && typeof INPUT_CHECKS[name] === "function" ? INPUT_CHECKS[name] : null);

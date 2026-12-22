@@ -175,7 +175,7 @@ test("PG7 and PG8: the Permissions page's Ask for Pages is the tool's own one ca
   // (The chat's loop gives the Pages tools the row's Ask instead of its own "Use …" card.)
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   assert.match(agent, /const PAGES_OWN_CARDS = new Set\(\["artifact", ARTIFACT_COMMENTS, ARTIFACT_DATA\]\)/);
-  assert.match(agent, /if \(pagesRowAsk\) c\.rowAsk = true;\n\s+const askRule = pagesRowAsk \|\| wtRowAsk \|\| gifRowQuiet\(c\.name, c\.args, askRule0, cc\) \? "" : askRule0;/);
+  assert.match(agent, /if \(pagesRowAsk\) c\.rowAsk = true;\n\s+const askRule = hookAsksConn \|\| pagesRowAsk \|\| wtRowAsk \|\| gifRowQuiet\(c\.name, c\.args, askRule0, cc\) \? "" : askRule0;/);
 });
 
 test("PG10 Auto: each change to a public page goes to the checker; Manual still asks once per conversation", async () => {

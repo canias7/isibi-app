@@ -92,7 +92,7 @@ export async function handleDesktopRegister(request, env, deps) {
   if (!bucket) return err("storage is not available", 503);
   const who = await signedIn(request, env, deps);
   if (who.res) return who.res;
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const install = String(body.install || "");
   if (!INSTALL_ID.test(install)) return err("bad install", 400);
   const credential = await desktopCredential(env, who.user.id, install);
@@ -126,7 +126,7 @@ export async function handleDesktopInstalls(request, env, deps) {
     try { return json({ ok: true, installs: shown(await getJson(bucket, key, [])) }); } catch (e) { return storageDown(e); }
   }
   if (request.method !== "POST") return err("method", 405);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const id = String((body && body.remove) || "");
   if (!INSTALL_ID.test(id)) return err("bad install", 400);
   try {

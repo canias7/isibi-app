@@ -231,7 +231,7 @@ test("SP-E2E the real runner: idle before the suggestion; it comes after; a new 
 test("SP4 the source: a turn reads the kept copy, waits only for a reload the page asked for, and the after-turn refresh is never before a turn", () => {
   const s = src("container/coder-local.mjs");
   assert.match(s, /readPlugins\(\);\n(?:        \/\/ [^\n]*\n        if \(!ro\) \{\n  )?        await accountForTurn\(\);\n\s+await readSynced\(false\);/); // (a read-only chat skips them, 2026-12-19)
-  assert.match(s, /await mcp\.sync\(\{ account: false \}\)\.catch\(\(\) => null\);/);
+  assert.match(s, /await withinMs\(mcp\.sync\(\{ account: false \}\)\.catch\(\(\) => null\), /);
   assert.match(s, /const ownSkills = await ownerSkillsNow\(false\);/);
   assert.match(s, /onTurnEnd: \(\) => \{ if \(acctLoaded\) loadAccount\(\)\.catch\(\(\) => null\); \}/);
   assert.match(s, /if \(acctChange\) await withinMs\(acctChange, RELOAD_WAIT_MS\);/);

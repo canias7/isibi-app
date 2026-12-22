@@ -4215,6 +4215,94 @@ All on commit `e37c76bce`; each Mac and Windows log shows it was the one checked
 
 ---
 
+## 22. Connectors (2026-12-22)
+
+`list_mcp_resources`, `read_mcp_resource`, `read_mcp_resource_dir`, `refresh_mcp_tools`, `wait_for_mcp_servers` (Claude Code:
+ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools, WaitForMcpServers), a connector's own tools
+(`mcp__server__tool`), and `rename_chat`, which section 13 did not cover.
+
+**How:** Coder's real local runner with a scripted model and stand-in connectors on the same machine: stdio programs, HTTP, HTTP + SSE and
+WebSocket servers (`coder/test/connectors-standin.mjs`, `connectors-dry-live.mjs`; the suite `connectors-dry`). No AI call, no account, no
+real service. `connectors-1222.test.mjs` runs it in `npm test` and adds the transports' own limits and the account side.
+
+**Results:** every check passes on Linux; Mac and Windows: see below once run.
+
+**Compared with** Claude Code's docs, fetched the same day: the MCP page (its parts on using servers, resources, tool search, output limits,
+timeouts, reconnecting and tool annotations; not its parts on setup, sign-in and organization policy), the environment variables, tools
+reference and permissions pages' MCP rows, the permission modes and sub-agents pages' MCP parts, and the changelog's MCP lines, found by search.
+
+| Parameter or limit | Expected | Result |
+|---|---|---|
+| list: no `server`, one, another case, one with no resources | every server's, that one's, the same, "No resources found" | OK (another case and none: CN13) |
+| list: unknown server | refused, naming those there are | OK now (CN13) |
+| list: 1,500 in pages of 50; 6,000; a list that repeats its page | all; the first 5,000 and a note; each once | OK now (CN6) |
+| list: a page for an app (`ui://`), templates | left out; not listed, as in Claude Code | OK |
+| read: text, picture, PDF, two contents, none, a template's address | text inline; bytes saved to a file with the right ending | OK now (PDF sent as plain bytes: CN11) |
+| read: over 50,000 characters | saved to a file, the path told | OK now: the file keeps its lines (CN6) |
+| read: a 3,000-character address | read | OK now (CN10) |
+| read, folder: missing, empty, wrong type, unknown parameter | refused by name | OK now (CN13) |
+| folder: with and without the last slash, folder in a folder, nothing there | direct children; deeper ones as their folder | OK |
+| refresh: every server, one, not connected, unknown | what was added and removed, or why not | OK now (CN1); offered only with its setting on, as in Claude Code |
+| wait: names, none, `timeout_seconds` 1, failed, waiting for approval, unknown | waits only for what is still connecting | OK now (CN14); 1 to 120 seconds |
+| a tool's arguments: other scripts, quotes, line breaks, nested | as written | OK |
+| a tool's text: 50,000; 50,001; 5 MB; 17 MB | inline; file; file; refused at 16 MiB | OK now (CN3, CN11) |
+| an error: 10,000; 30,000 | whole; its first and last 5,000 | OK |
+| no answer, structured, words and structured, link, text resource | each shown | OK |
+| 7 pictures, SVG, sound, PDF | five shown, the rest saved | OK now (CN11) |
+| no answer and no progress (`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`); progress; the server's `timeout` | ends; keeps going; ends whatever | OK now (CN2) |
+| Stop in a call, a read, a wait | ends at once, and the server is told | OK now (CN7, CN14) |
+| a server that dies in a call | "The tool may have run: check whether it did"; shown as failed at once | OK now (CN8) |
+| a restarted server, a lost session, a dropped connection | connected again, the call or read made | OK now for reads (CN8, CN16) |
+| tools added, removed, 200 notices at once, a change between messages | seen in the same turn; a few reads | OK now (CN9) |
+| sign-in needed | its tools not offered | OK |
+| 250 tools; 2,000 with tool search | all; found and called | OK now (CN4) |
+| names: spaces, signs, other scripts, 80 characters, `Foo` and `foo`, `constructor`, the same tool twice | each works, each name once | OK now (CN5) |
+| schemas: a name that can't be sent, one of two sets, no `type`, none | left out and said; both sets, explained; kept | OK now (CN12) |
+| Manual, Accept edits, Auto, Bypass, Plan | card, card, none, none; Plan asks unless an allowed tool only reads | OK |
+| allow `mcp__a`, `mcp__a__*`, `mcp__a__e*`, `mcp__a__b__*`, `mcp__*`, with parentheses | only what Claude Code lets each cover | OK |
+| ask and deny, in Auto and Bypass | ask asks, deny takes the tool away, everywhere | OK now (CN18) |
+| a hook that asks | asks in Bypass too | OK now (CN18) |
+| helpers | connector tools, list and read; a deny rule holds | OK now (CN19) |
+| a key in a server's settings, its error or what it prints | never in the chat or on the page | OK |
+| a server the folder brings | not started before the person's yes | OK |
+| `rename_chat`: 1, 80, 81 characters, empty, spaces, line breaks, markup, emoji, wrong type, unknown parameter | 1 to 80 characters of plain text on one line | OK now (CN17) |
+| `rename_chat`: Manual, Plan, a deny rule | no card; allowed; not renamed | OK |
+
+**Found, and fixed the same day** (each has a test that fails on the code before):
+
+- **CN1.** `refresh_mcp_tools` asked only Coder's server, so this computer's connectors were "not found". It reads them too, and new tools can be used at once.
+- **CN2.** A long call that reported progress was ended as if it were silent. Progress now starts the wait again.
+- **CN3.** A program's answer over 4 MB on one line was thrown away and the call hung for up to half an hour. Answers go up to 16 MiB; past that they fail at once and say why.
+- **CN4.** Only a server's first 100 tools were kept, and nothing said so. All are, up to 10,000.
+- **CN5.** Two connectors whose names differ only in capitals or signs: one lost its tools. The second now gets `_2`, and a folder's connector can't take the name, and so the allow rules, of the person's own.
+- **CN6.** Lists stopped at 500 with no word. They go to 5,000 and say when there are more; a long list goes to a file. A long read's file was one endless line; it keeps its lines.
+- **CN7.** Stop, and a time limit, never told the connector, which went on working. It is told now.
+- **CN8.** A connector that stopped still said "connected"; reading its files after a restart failed. It is marked at once, and connected again when it is a web one.
+- **CN9.** A change announced between calls was missed over HTTP; 200 notices made 200 requests. Both fixed.
+- **CN10.** Addresses over 2,000 characters were cut, so they could not be read.
+- **CN11.** On a person's computer, **everything past the first 50,000 characters of a connector's answer was lost**: the file was written to a folder only the paused cloud machine has. Sounds, PDFs, SVGs and pictures past the fifth were named and lost too. All are saved now, also for a call that moved to the background.
+- **CN12.** A tool with an unusual input lost its parameters, or could make the whole request fail.
+- **CN13.** Wrong or misspelt parameters were ignored (`server: 5` listed everything), and a connector without files said Coder's server could not be reached.
+- **CN14.** A connector slow to start held the first message for up to half a minute. It waits five seconds at most (`MCP_CONNECT_TIMEOUT_MS`); the rest arrive in the same turn. `tool_search` waits for one still connecting; without tool search, `wait_for_mcp_servers` is there for it.
+- **CN15.** A connector or tool named like a word of the programming language could pick up a setting that isn't its own.
+- **CN16.** A forgotten session answered with 400 instead of 404 was not connected again.
+- **CN17.** `rename_chat` with something that is not text named the chat "[object Object]".
+- **CN18.** **In Bypass, an ask rule on a whole tool, and a hook's ask on a connector's tool, were answered Yes without showing.** They ask now, as rules on commands and files did.
+- **CN19.** A helper that is waited for could not list or read a connector's files.
+- **CN20.** `CODER_MCP_AUTO_BACKGROUND_MS` and `CODER_MAX_MCP_OUTPUT_TOKENS` did nothing in the person's own settings.
+
+**Waiting for a choice:**
+- A connector's progress messages are not shown in the chat (they only keep the call alive). Claude Code's docs don't say what its chat shows.
+- The Connectors page's "Needs approval" is answered Yes in Bypass. It can't be told from the starting choice, so asking would show a card for most connector tools there.
+
+**Different, and left:** Claude Code gives a web connector 60 seconds to start answering; Coder waits for the idle limit. The newest protocol's
+own stream of changes (`subscriptions/listen`) is not read. With tool search turned off by hand, a request holds 350 tools (xAI's limit) and the rest are left out.
+
+**Not tested, and what it would take:** real connectors and real sign-in, also one that expires (an account; the page and sign-in are tested apart); real Grok choosing these
+tools (a paid run); answers near the 1 GB file limit.
+
+---
+
 ## 23. Every parameter of every tool (2026-12-22)
 
 **What counts as tested.** A name found in a test's text proves nothing. The tool calls of the free suites were recorded as they went into Coder's agent

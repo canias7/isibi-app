@@ -1728,6 +1728,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sp-base { color: #85837f }
 #gfApp .cd-sp-mh { color: #85837f }
 #gfApp .cd-sp-empty { color: #85837f }
+#gfApp .cd-chg-note { color: #85837f }
 #gfApp .cd-chg-h:hover { background: #2e2c2a }
 #gfApp .cd-chg-ch { color: #85837f }
 #gfApp .cd-chg-n.is-new { color: #79dda4 }
