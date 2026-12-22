@@ -623,7 +623,7 @@
     if (S.history.length > L.TRANSCRIPT_MAX) S.history = S.history.slice(-L.TRANSCRIPT_MAX);
     if (who !== "tool") drawTranscript();
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { if (app) app.saveHistory(S.history).catch(() => {}); }, 800);
+    saveTimer = setTimeout(() => { if (app) app.saveHistory(S.history, S.place).catch(() => {}); }, 800);
   }
   // NO CARDS ON SCREEN (owner, 2026-12-17: "in voice mode is voice, no need to show cards"): a chat's approval is asked out
   // loud, in the voice's own short words, and answered by voice: yes (once), no, or no with what to do instead. The chat's
@@ -639,6 +639,18 @@
     lastHeights = h;
   }
   function frame(t) { if (S.open && !S.still) { S.aiLevel = outLevel(); drawWave(t); } requestAnimationFrame(frame); }
+
+  // CODER'S VOICE (the new layout): this window never shows, so what would be drawn goes to the message box, 12 times a second.
+  let liveWas = "";
+  setInterval(() => {
+    if (!S.open || S.place !== "coder" || !app || !app.live) { liveWas = ""; return; }
+    S.aiLevel = outLevel();
+    const lv = S.muted ? S.aiLevel : Math.max(S.level, S.aiLevel);
+    const word = playing() ? "Speaking" : S.aiBusy || S.calls > 0 ? "Thinking" : S.muted ? "Muted" : "Listening";
+    const last = [...S.history].reverse().find((h) => (h.who === "ai" || h.who === "person") && h.at >= S.openedAt);
+    const v = { word, muted: !!S.muted, bars: L.waveBars({ t: Date.now() % 1e7, level: lv, flat: S.muted && S.aiLevel < 0.01 }).map(Math.round), who: last ? last.who : "", text: last ? String(last.text).slice(0, 600) : "", note: S.note || "" };
+    const k = JSON.stringify(v); if (k !== liveWas) { liveWas = k; app.live(v); }
+  }, 80);
 
   // ── THE MICROPHONE AND THE SPEAKER ──
   const A = { ctx: null, stream: null, node: null, gain: null, an: null, nextAt: 0, sources: new Set(), vad: L.makeVad(), pre: L.makePreroll(), head: L.makePlayhead() };
@@ -712,6 +724,8 @@
     let s = 0; for (let i = 0; i < outData.length; i++) { const v = (outData[i] - 128) / 128; s += v * v; }
     return Math.sqrt(s / outData.length);
   }
+  /** ▶: a voice's sample, at the volume set. */
+  async function playSample(voice) { const r = app ? await app.sample(voice).catch(() => null) : null; if (!(await playClip(r))) say((r && r.error) || "The sample couldn't be played."); }
   async function playClip(r) {
     if (!r || !r.audio) return false;
     try { const a = new Audio("data:" + (r.type || "audio/mpeg") + ";base64," + r.audio); a.volume = L.clampVolume(S.settings.volume) / 100; await a.play(); return true; } catch (e) { return false; }
@@ -942,7 +956,7 @@
     if (s) S.history[i].text = s; else S.history.splice(i, 1);
     drawTranscript();
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { if (app) app.saveHistory(S.history).catch(() => {}); }, 800);
+    saveTimer = setTimeout(() => { if (app) app.saveHistory(S.history, S.place).catch(() => {}); }, 800);
   }
   /** The line went dead: dropped, and the person told; talking connects again (and carries on the same talk). */
   function lineLost() {
@@ -1135,7 +1149,7 @@
     const el = e.target && e.target.closest ? e.target : null;
     if (!el) return;
     const play1 = el.closest("[data-play]");
-    if (play1) { e.stopPropagation(); const r = app ? await app.sample(play1.dataset.play).catch(() => null) : null; if (!(await playClip(r))) say((r && r.error) || "The sample couldn't be played."); return; }
+    if (play1) { e.stopPropagation(); await playSample(play1.dataset.play); return; }
     const sw = el.closest("[data-switch]");
     if (sw) { e.stopPropagation(); switchTo(sw.getAttribute("data-switch") || ""); return; }
     // (The voice view's ✕: quits Go Farther at once, owner 2026-12-19.)
@@ -1243,7 +1257,8 @@
       if (st.target) S.target = { chat: String(st.target.chat || ""), title: String(st.target.title || "") };
       S.chats = Array.isArray(st.chats) ? st.chats : []; S.terms = Array.isArray(st.terms) ? st.terms : []; S.mac = st.mac !== false;
       if (st.coder) S.coder = st.coder;
-      S.place = typeof st.place === "string" ? st.place : ""; S.one = st.one || null;
+      const was = S.place; S.place = typeof st.place === "string" ? st.place : ""; S.one = st.one || null;
+      if (was !== S.place) { S.conv = null; W.seeded = ""; S.heardCard = null; } // (the other place's talk is never carried on)
       if (S.place) S.coder = { state: "open", glow: "", logo: null, rect: null };
       if (st.update) S.update = st.update;
       S.news = st.news && typeof st.news === "object" ? st.news : null;
@@ -1254,15 +1269,16 @@
     S.history = L.cleanHistory(h);
     S.opening = false;
     S.open = true; S.menu = ""; S.pin = ""; S.hov = ""; S.sub = ""; S.sub2 = ""; S.picker = false; S.transcript = false; S.screen = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
+    if (S.place === "coder") S.muted = false; // (started by its own button)
     S.pendingTurn = null; S.lostTurn = null;
     S.coderBusy = false; S.progN = 0; P.stop(); S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.idleHit = false; S.unasked = new Set(); clearTimeout(S.cancelTimer);
     S.resp = ""; S.forced = new Set(); S.forcedResp = new Set(); S.forceNext = 0; S.cut = new Map(); S.dropResp = new Set(); S.dropAnon = false; S.tx = new Map();
     document.body.classList.add("on");
     drawControls(); drawTranscript(); drawAccount();
-    Panels.opened(); // (the Profile icon's picture, Screen control's settings)
+    if (S.place !== "coder") Panels.opened(); // (the Profile icon's picture, Screen control's settings)
     // (Signed out: the card, and no microphone or line until signed in. accountChanged starts them.)
     if (!signedIn()) return;
-    autoNews();
+    if (S.place !== "coder") autoNews();
     // (A Mac hasn't allowed what the screen needs: its Permissions, with "Open System Settings", are open from the start.)
     if (S.place && S.one && S.one.perms && !S.pin) { S.pin = "screen"; S.sub = "perms"; drawControls(); }
     await startAudio();
@@ -1274,11 +1290,11 @@
   }
   function closing() {
     openSeq++; S.opening = false;
-    S.open = false; S.menu = ""; if (S.place) { S.pin = ""; S.hov = ""; S.sub = ""; S.hide = false; Panels.closed(); drawControls(); } hit = false; P.stop();
+    S.open = false; S.menu = ""; clearTimeout(saveTimer); if (S.place) { S.pin = ""; S.hov = ""; S.sub = ""; S.hide = false; Panels.closed(); drawControls(); } hit = false; P.stop();
     W.down = false; W.tries = 0; W.retryAt = 0; W.retrying = false; S.pendingTurn = null; S.lostTurn = null;
     document.body.classList.remove("on");
     hangUp(); stopAudio();
-    if (app) app.saveHistory(S.history).catch(() => {});
+    if (app) app.saveHistory(S.history, S.place).catch(() => {});
   }
   // ── SIGNED IN OR OUT (stage 2, 2026-12-19; voice-card.js, account.js) ──
   function drawAccount() {
@@ -1325,7 +1341,12 @@
     if (app.onAccount) app.onAccount((v) => { accountChanged(v); });
     if (app.onUpdate) app.onUpdate((u) => { if (u) { S.update = u; if (!showUpd() && (S.pin === "update" || S.hov === "update")) { S.pin = ""; S.hov = ""; } drawRail(); } });
     if (app.onScreenChanged) app.onScreenChanged(() => screenChanged());
-    app.onSettings((s) => { if (s) { S.settings = { ...S.settings, ...s }; W.line.setAlways(!!S.settings.alwaysConnected); drawControls(); } });
+    if (app.onMute) app.onMute((m) => { if (S.open && S.place === "coder") setMuted(!!(m && m.on)); });
+    if (app.onPlaySample) app.onPlaySample((o) => { if (S.open && S.place === "coder" && o && o.voice) playSample(o.voice); });
+    app.onSettings((s) => { if (s) {
+      // (Voice, speed and volume changed in Coder's Settings while it talks: at once, as from this view's own panel. The new layout.)
+      if (S.place) { if (A.gain) A.gain.gain.value = L.clampVolume(s.volume) / 100; if (W.ready && (s.voice !== S.settings.voice || s.speed !== S.settings.speed)) W.send({ type: "session.update", session: { voice: s.voice, audio: { output: { speed: L.clampSpeed(s.speed) } } } }); }
+      S.settings = { ...S.settings, ...s }; W.line.setAlways(!!S.settings.alwaysConnected); drawControls(); } });
   }
   // (For pictures of the overlay with no app behind it, and its test: a state set and a still frame drawn; audio heard.)
   window.VoiceOverlay = { S, drawCoder, autoNews, placePop, panels: Panels, accountChanged, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawAccount(); drawWave(t); Panels.opened(); } };

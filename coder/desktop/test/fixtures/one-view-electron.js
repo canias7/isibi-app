@@ -18,6 +18,8 @@ const USER = { id: "u1", email: "sam@example.com", name: "Sam" };
 const account = new Proxy({
   signedIn: () => true, view: () => ({ signedIn: true, email: USER.email, name: USER.name }), oauthWaiting: () => false,
   pageSession: () => ({ access_token: "t", expires_at: 4e9, user: USER, proof: "p" }), accessToken: async () => "t", loadName: async () => null,
+  // (A made-up voice token: the line itself is the stand-in FAKE_LINE below. No real voice call.)
+  call: async (p) => (String(p).endsWith("/voice/session") ? { token: "made-up", url: "wss://api.x.ai/v1/realtime?model=none", model: "none" } : { ok: false }),
 }, { get: (o, k) => (k in o ? o[k] : k === "then" ? undefined : async () => ({ ok: false })) });
 const real = require(path.join(D, "account.js"));
 require.cache[require.resolve(path.join(D, "account.js"))].exports = { ...real, makeAccount: () => account };
@@ -25,6 +27,8 @@ require.cache[require.resolve(path.join(D, "account.js"))].exports = { ...real, 
 const AUTH = "window.Auth = { inApp: true, ready: Promise.resolve(), isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'sam@example.com', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {} };";
 const T = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const chats = [{ id: "c1", title: "Fix login page", repo: "sam/my-shop", at: Date.now(), status: "idle" }, { id: "c2", title: "Update the packages", repo: "sam/my-shop", at: Date.now() - 6e4, status: "idle" }];
+const LOCAL = ["Booking app", "Weekly report"].map((title, i) => ({ id: "local-" + "ab"[i], title, repo: "", where: "local", kind: "folder", folder: "/tmp/one-" + "ab"[i], computer: "Studio", computerId: "0123456789abcdef0123456789abcdef", at: Date.now() - 1e6 * (i + 1), status: "idle" }));
+chats.push(...LOCAL);
 const answer = (req) => {
   const u = new URL(req.url), json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
   if (u.hostname !== "gofarther.dev") return json({}, 503);
@@ -32,6 +36,8 @@ const answer = (req) => {
   if (u.pathname.startsWith("/api/")) {
     if (u.pathname === "/api/coder/projects") return json({ projects: chats });
     if (u.pathname === "/api/coder/projects/c1") return json({ project: { ...chats[0], branch: "coder/fix", mode: "default" }, events: [{ type: "user", text: "Fix the login page" }, { type: "text", text: "Fixed." }, { type: "done", text: "Done." }], messages: [], queue: [], running: false });
+    const l = LOCAL.find((x) => u.pathname === "/api/coder/projects/" + x.id);
+    if (l) return json({ project: { ...l, branch: "", mode: "default" }, events: [{ type: "user", text: "Hello " + l.title }, { type: "done", text: "Hi." }], messages: [], queue: [], running: false });
     return json({ "/api/coder/github": { connected: true, login: "sam" }, "/api/coder/github/repos": { repos: [{ repo: "sam/my-shop" }] }, "/api/coder/settings": { prefs: {} } }[u.pathname] || {});
   }
   const f = path.join(PUB, path.extname(u.pathname) ? u.pathname : "index.html");
@@ -50,10 +56,53 @@ const shot = async (n, wc) => { if (SHOTS) { await wait(500); fs.writeFileSync(p
 const TITLE = "Go Farther", win = () => BaseWindow.getAllWindows().find((x) => x.getTitle() === TITLE && !x.isDestroyed() && !(x instanceof BrowserWindow));
 const rect = (wc, s) => js(wc, "(() => { const b = document.querySelector(" + JSON.stringify(s) + ").getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })()");
 
+/** The voice server's stand-in, in the voice view's page before it opens a line: it keeps what is sent and says what the test scripts. */
+const FAKE_LINE = `(() => {
+  if (window.__lines) return; const G = window.__lines = { all: [], mics: 0 };
+  window.WebSocket = class { constructor(url) { this.url = url; this.sent = []; this.readyState = 0; G.all.push(this); setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); } send(s) { const m = JSON.parse(s); if (m.type !== "input_audio_buffer.append") this.sent.push(m); } close() { this.readyState = 3; } };
+  const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (o) => { const s = await real(o); G.mics++; s.getTracks().forEach((t) => { const stop = t.stop.bind(t); t.stop = () => { G.mics--; stop(); }; }); return s; };
+  G.say = (m) => { const w = G.all[G.all.length - 1]; w.onmessage && w.onmessage({ data: JSON.stringify(m) }); };
+  G.talk = () => { let n = 0; const t = setInterval(() => { window.VoiceOverlay.hear(new Float32Array(2400).map((_, i) => Math.sin(i / 8) * 0.4)); if (++n > 12) clearInterval(t); }, 40); };
+  G.now = () => { const w = G.all[G.all.length - 1] || { sent: [], readyState: 0 }; const u = w.sent.filter((m) => m.type === "session.update" && m.session.instructions), first = u.find((m) => m.session.tools); return { lines: G.all.length, open: G.all.filter((x) => x.readyState === 1).length, mics: G.mics, tools: first ? first.session.tools.map((t) => t.name || t.type) : [], instructions: u.length ? u[u.length - 1].session.instructions : "", asked: w.sent.filter((m) => m.type === "response.create" || m.type === "force_message").length, out: w.sent.filter((m) => m.type === "conversation.item.create" && m.item && m.item.type === "function_call_output").map((m) => m.item.output) }; };
+})()`;
+if (process.env.ONE_VIEW_VOICE) app.on("browser-window-created", (_e, w) => w.webContents.on("dom-ready", () => { if (w.webContents.getURL().endsWith("voice.html")) js(w.webContents, FAKE_LINE).catch(() => {}); }));
+/** Coder's voice and Screen control's, one after the other, with the stand-in line. */
+async function voices(o) {
+  const p = await until(page, "the page"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=local-a]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
+  const now = () => js(over().webContents, "window.__lines.now()"), text = (s) => js(p, "(document.querySelector(" + JSON.stringify(s) + ") || {}).innerText || ''");
+  await click(p, ".gf-item[data-chat=local-a]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the voice button"); await wait(2500);
+  await click(p, "#cdVoiceMode"); await until(() => js(p, "!!document.querySelector('.is-cvoice')"), "the voice in the box");
+  const v = await until(over, "the engine"); await until(async () => (await now()).mics === 1, "the microphone"); await wait(700);
+  o.quiet = { ...(await now()), shown: v.isVisible(), window: win().isVisible() };
+  await js(v.webContents, "window.__lines.talk()"); await until(async () => (await now()).tools.length > 0, "Coder's line");
+  o.coder = await now();
+  await js(v.webContents, "window.__lines.say({ type: 'conversation.item.input_audio_transcription.completed', transcript: 'What is it doing?' })"); await until(async () => /What is it doing/.test(await text("#gfCvLine")), "the words"); o.words = await text("#gfCvLine");
+  await shot("voice-on", p);
+  // The person opens another chat: the voice follows. Then the voice switches back: the page follows.
+  await click(p, ".gf-item[data-chat=local-b]"); await until(async () => /Weekly report/.test((await now()).instructions), "the voice following"); o.followed = true;
+  await js(v.webContents, "window.__lines.say({ type: 'response.created', response: { id: 'r1' } }); window.__lines.say({ type: 'response.function_call_arguments.done', call_id: 'k1', name: 'switch_chat', arguments: JSON.stringify({ chat: 'Booking app' }) })");
+  await until(() => js(p, "/Booking app/.test((document.querySelector('.cd-title-bar, .cd-head') || {}).innerText || '')"), "the page following the voice"); o.switched = await text(".cd-head"); o.stillOn = await js(p, "!!document.querySelector('.is-cvoice')");
+  await js(v.webContents, "window.__lines.say({ type: 'response.function_call_arguments.done', call_id: 'k2', name: 'do_on_screen', arguments: JSON.stringify({ task: 'open Notes' }) })"); await until(async () => (await now()).out.length >= 2, "the refusal"); o.refused = (await now()).out[1];
+  // The options, live.
+  await click(p, "#gfCvOpt"); await until(() => js(p, "!!document.querySelector('[data-cv-sub=voice]')"), "the options"); await click(p, "[data-cv-sub=voice]"); await js(p, "document.querySelector('[data-cv-set=voice][data-v=rex]').click()");
+  await until(() => js(v.webContents, "window.__lines.all.at(-1).sent.some((m) => m.type === 'session.update' && m.session.voice === 'rex' && !m.session.tools)"), "the voice changing"); o.live = true;
+  await shot("voice-options", p); await js(p, "document.querySelector('#cdIn').click()");
+  // Screen control: Coder's voice ends, its own starts.
+  await click(p, "#gfPlaces [data-place=screen]"); await until(async () => v.isVisible() && (await now()).mics === 1, "Screen control's voice"); await wait(500);
+  o.between = await now(); o.pageOff = await js(p, "!document.querySelector('.is-cvoice')");
+  await js(v.webContents, "window.__lines.talk()"); await until(async () => (await now()).lines > o.between.lines && (await now()).tools.length > 0, "Screen control's line");
+  o.screen = await now(); o.screenVoice = await js(v.webContents, "window.VoiceOverlay.S.settings.voice"); o.screenHistory = await js(v.webContents, "window.VoiceOverlay.S.history.length");
+  await click(v.webContents, "[data-quit]"); await until(() => win().isVisible() && !v.isVisible(), "Coder again"); await until(async () => (await now()).mics === 0, "the microphone off"); o.after = await now();
+  // Closing the page's voice with its own button.
+  await click(p, "#cdVoiceMode"); await until(async () => (await now()).mics === 1, "the voice again"); await click(p, "#gfCvEnd"); await until(async () => (await now()).mics === 0, "it ending"); o.ended = await js(p, "!!document.querySelector('#cdVoiceMode')");
+}
+
 (async () => {
   try {
     await app.whenReady();
     const o = {};
+    if (process.env.ONE_VIEW_VOICE) { await voices(o); return done(o); }
     if (process.env.GOFARTHER_ONE_VIEW !== "1") {
       const v = await until(over, "the voice view"); await until(() => js(v.webContents, "!!window.VoiceOverlay"), "its page"); await wait(1500);
       const c = BaseWindow.getAllWindows().find((x) => x.getTitle() === "Coder");

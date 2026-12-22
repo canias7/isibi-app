@@ -55,6 +55,9 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
       place: () => ipcRenderer.invoke("one:place"),
       go: (to) => ipcRenderer.invoke("one:go", String(to || "")),
       onPlace: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:place", (_e, p) => fn(String(p || ""))); },
+      // (Coder's voice: start, stop, mute, sample (a voice's id); and its state, { on, word, muted, bars, who, text, note }, as it changes.)
+      voice: (op, on) => ipcRenderer.invoke("one:voice", { op: String(op || ""), on: typeof on === "string" ? on : on === true }),
+      onVoice: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:voice", (_e, v) => fn(v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : { on: false })); },
       squares: (o) => ipcRenderer.invoke("one:squares", { x: Number(o && o.x), y: Number(o && o.y) }),
       setLook: (o) => ipcRenderer.invoke("one:setLook", { ...(o && o.theme !== undefined ? { theme: String(o.theme) } : {}), ...(o && o.language !== undefined ? { language: String(o.language) } : {}) }),
       twoFactor: () => ipcRenderer.invoke("one:twoFactor"),

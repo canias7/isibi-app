@@ -66,9 +66,9 @@ const electron = (() => { for (const d of [join(here, ".."), join(here, "..", ".
 const xvfb = process.platform === "linux" && !process.env.DISPLAY;
 const runnable = electron && process.platform !== "win32" && (!xvfb || spawnSync("sh", ["-c", "command -v xvfb-run"]).status === 0);
 const SCALE = Number(process.env.ONE_VIEW_SCALE) || 1; // (2, with ONE_VIEW_SHOTS=<folder>, for the pictures)
-function run(on, w = 1440, h = 900) {
-  const args = ["--no-sandbox", "--force-device-scale-factor=" + SCALE, "--user-data-dir=" + mkdtempSync(join(tmpdir(), "one-ud-")), join(here, "fixtures", "one-view-electron.js")];
-  const env = { ...process.env, GOFARTHER_ONE_VIEW: on ? "1" : "0" };
+function run(on, { w = 1440, h = 900, voice = false } = {}) {
+  const args = ["--no-sandbox", ...(voice ? ["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] : []), "--force-device-scale-factor=" + SCALE, "--user-data-dir=" + mkdtempSync(join(tmpdir(), "one-ud-")), join(here, "fixtures", "one-view-electron.js")];
+  const env = { ...process.env, GOFARTHER_ONE_VIEW: on ? "1" : "0", ...(voice ? { ONE_VIEW_VOICE: "1" } : {}) };
   const r = xvfb ? spawnSync("xvfb-run", ["-a", "-s", `-screen 0 ${w * SCALE}x${h * SCALE}x24`, electron, ...args], { encoding: "utf8", timeout: 100000, env }) : spawnSync(electron, args, { encoding: "utf8", timeout: 100000, env });
   const line = String(r.stdout || "").split("\n").find((l) => l.startsWith("ONE-RESULT "));
   assert.ok(line, "the run said what it saw: " + String(r.stderr || "").slice(-1500));
@@ -98,4 +98,18 @@ test("V5 in Electron, off: the voice view as today, and Coder in its small windo
   assert.equal(o.voice, true); assert.equal(o.places, true); assert.equal(o.pageOne, false);
   assert.ok(o.rail.includes("model") || o.rail.length > 2, String(o.rail));
   assert.ok(o.width > 0 && o.width < o.area - 100, "the small window: " + JSON.stringify(o));
+});
+test("V6 in Electron, the two voices: each its own tools and rules; it never speaks first; it follows the chat on screen; switching place ends one and starts the other; one microphone at a time", { skip: !runnable && "no Electron to run (or no display)", timeout: 120000 }, () => {
+  const o = run(true, { voice: true });
+  assert.deepEqual([o.quiet.lines, o.quiet.shown, o.quiet.window], [0, false, true], "on, but no line and nothing said until the person talks; its own window never shows");
+  assert.deepEqual(o.coder.tools.slice().sort(), ["answer_approval", "approve_plan", "change_settings", "list_chats", "read_chat2", "send_to_chat", "start_chat", "stop_chat2", "stop_updates", "switch_chat", "web_search", "x_search"]);
+  assert.match(o.coder.instructions, /Booking app/); assert.doesNotMatch(o.coder.instructions, /do_on_screen|screen Model/); assert.equal(o.coder.asked, 0, "it doesn't speak first");
+  assert.match(o.words, /^You\s+What is it doing\?$/);
+  assert.equal(o.followed, true); assert.match(o.switched, /Booking app/); assert.equal(o.stillOn, true); assert.equal(o.live, true);
+  assert.match(o.refused, /error/i, "a screen tool is refused here: " + o.refused);
+  assert.deepEqual([o.between.open, o.between.mics, o.pageOff], [0, 1, true], "Coder's voice ended before Screen control's line");
+  assert.deepEqual(o.screen.tools.slice().sort(), ["answer_screen_task", "do_on_screen", "stop_screen_task", "web_search", "x_search"]);
+  assert.doesNotMatch(o.screen.instructions, /\bCoder\b|Booking app|send_to_chat/); assert.equal(o.screen.asked, 0); assert.equal(o.screenHistory, 0, "nothing of Coder's talk");
+  assert.equal(o.screenVoice, "rex", "one shared voice setting");
+  assert.deepEqual([o.after.open, o.after.mics], [0, 0]); assert.equal(o.ended, true);
 });

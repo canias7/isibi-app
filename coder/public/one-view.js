@@ -25,10 +25,10 @@
   let now = 'coder';
 
   const wrap = document.getElementById('gfSideWrap'), app = document.getElementById('gfApp');
-  const bar = document.createElement('nav');
-  bar.className = 'gf-places'; bar.id = 'gfPlaces'; bar.setAttribute('aria-label', 'Go Farther');
-  bar.innerHTML = PLACES.map((p) => '<button type="button" class="gf-place" data-place="' + p.id + '" aria-label="' + p.name + '" data-tip="' + p.name + '">' + p.icon + '</button>').join('');
-  wrap.before(bar); // (above the sidebar, not in it)
+  const nav = document.createElement('nav');
+  nav.className = 'gf-places'; nav.id = 'gfPlaces'; nav.setAttribute('aria-label', 'Go Farther');
+  nav.innerHTML = PLACES.map((p) => '<button type="button" class="gf-place" data-place="' + p.id + '" aria-label="' + p.name + '" data-tip="' + p.name + '">' + p.icon + '</button>').join('');
+  wrap.before(nav); // (above the sidebar, not in it)
   const soon = document.createElement('section');
   soon.className = 'gf-soon'; soon.id = 'gfSoon'; soon.hidden = true;
   app.after(soon);
@@ -36,7 +36,7 @@
   function draw() {
     const p = known(now);
     root.dataset.place = now;
-    bar.querySelectorAll('[data-place]').forEach((b) => { if (b.dataset.place === now) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    nav.querySelectorAll('[data-place]').forEach((b) => { if (b.dataset.place === now) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     // (Coder's page is only hidden, never closed: its chats keep running and its place is kept.)
     root.classList.toggle('gf-one-away', !p.side);
     soon.hidden = !!p.side;
@@ -53,20 +53,115 @@
   }
   function to(id) {
     if (!known(id)) return;
+    if (id !== 'coder') quietDictation();
     if (id === now) { if (document.body.classList.contains('cd-set-open')) shutPage(); return; }
     show(id);
     Promise.resolve(one.go(id)).catch(() => {});
   }
-  bar.addEventListener('click', (e) => { const b = e.target.closest('[data-place]'); if (b) to(b.dataset.place); });
-  one.onPlace(show);
+  nav.addEventListener('click', (e) => { const b = e.target.closest('[data-place]'); if (b) to(b.dataset.place); });
+  one.onPlace((id) => { if (id !== 'coder') quietDictation(); show(id); });
   Promise.resolve(one.place()).then((r) => { if (r) show(r.place); }, () => {});
   // (Coder's keys, Esc that stops a job say, do nothing while another side shows.)
-  window.addEventListener('keydown', (e) => { if (!known(now).side && !bar.contains(e.target)) e.stopImmediatePropagation(); }, true);
+  window.addEventListener('keydown', (e) => { if (!known(now).side && !nav.contains(e.target)) e.stopImmediatePropagation(); }, true);
+
+  // ── CODER'S VOICE, IN THE MESSAGE BOX ── the app runs it (desktop/main.js coderVoiceStart: the voice view's own engine, its window
+  // never shown) and sends what to draw; coder.js puts these pieces in its box and draws again when it starts or ends.
+  const V = { on: false, busy: false, word: 'Listening', muted: false, bars: new Array(64).fill(3), who: '', text: '', note: '', pop: false, sub: '', set: null };
+  const changed = [];
+  const MIC = (off) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>' + (off ? '<path d="M4 4l16 16"/>' : '') + '</svg>';
+  const bar = (h) => Math.round(12 + Math.min(1, h / 70) * 88) + '%';
+  const lineIn = () => (V.note ? '<span class="is-note">' + esc(V.note) + '</span>' : V.text ? '<b>' + (V.who === 'person' ? 'You' : 'Coder') + '</b> ' + esc(V.text) : '');
+  // THE OPTIONS, small floating pills over the box's right end: the command center's Voice panel's own
+  // values (the app sends them: every voice, each with its sample, the voice models, the sliders' limits), one shared set.
+  const OPT_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8h9M18 8h3M3 16h3M12 16h9"/><circle cx="15" cy="8" r="2.6"/><circle cx="9" cy="16" r="2.6"/></svg>';
+  const val = (k) => { const s = V.set || {}; return k === 'voice' ? ((s.voices || []).find((v) => v.id === s.voice) || { name: '' }).name : k === 'speed' ? Number(s.speed).toFixed(1) + '×' : s.volume + '%'; };
+  const pick = (k, v, name, on, more) => '<div class="gf-cv-tab' + (on ? ' is-on' : '') + '"><button type="button" role="menuitemradio" aria-checked="' + on + '" data-cv-set="' + k + '" data-v="' + esc(v) + '"><span>' + esc(name) + '</span>' + (on ? '<i aria-hidden="true">✓</i>' : '') + '</button>' + (more || '') + '</div>';
+  function popHTML() {
+    if (!V.pop || !V.set) return '';
+    const s = V.set;
+    const slider = (k, name, min, max, step, ends) => '<div class="gf-cv-box"><label for="gfCvR">' + name + ': <span id="gfCvRv">' + val(k) + '</span></label><input type="range" id="gfCvR" data-cv-range="' + k + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + s[k] + '"><div><span>' + ends[0] + '</span><span>' + ends[1] + '</span></div></div>';
+    const sub = V.sub === 'voice' ? '<div class="gf-cv-list" id="gfCvList" role="menu" aria-label="Voice">' + ((s.voiceModels || []).length ? '<small>Voice model</small>' + s.voiceModels.map((m) => pick('voiceModel', m.id, m.name, m.id === s.voiceModel)).join('') + '<small>Voice</small>' : '') +
+        s.voices.map((v) => pick('voice', v.id, v.name, v.id === s.voice, '<button type="button" class="gf-cv-play" data-cv-play="' + esc(v.id) + '" aria-label="Play a sample of ' + esc(v.name) + '">▶</button>')).join('') + '</div>'
+      : V.sub === 'speed' ? slider('speed', 'Speaking speed', s.speeds[0], s.speeds[1], 0.1, [s.speeds[0] + '×', s.speeds[1] + '×']) : V.sub === 'volume' ? slider('volume', 'Volume', 0, 100, 1, ['0', '100%']) : '';
+    return '<div class="gf-cv-pop" id="gfCvPop">' + sub + '<div class="gf-cv-tabs" role="menu" aria-label="Voice options">' + [['voice', 'Voice'], ['speed', 'Speed'], ['volume', 'Volume']].map(([k, n]) => '<div class="gf-cv-tab' + (V.sub === k ? ' is-on' : '') + '"><button type="button" role="menuitem" aria-haspopup="true" aria-expanded="' + (V.sub === k) + '" data-cv-sub="' + k + '"><span>' + n + '</span><em>' + esc(val(k)) + '</em><i aria-hidden="true">‹</i></button></div>').join('') + '</div></div>';
+  }
+  function drawPop() {
+    const host = document.getElementById('gfCvPops'); if (!host) return;
+    const at = (document.getElementById('gfCvList') || {}).scrollTop || 0;
+    host.innerHTML = popHTML();
+    const l = document.getElementById('gfCvList'); if (l) { if (at) l.scrollTop = at; else { const on = l.querySelector('.is-on [data-cv-set="voice"]'); if (on) l.scrollTop = Math.max(0, on.parentElement.offsetTop - 90); } }
+    const b = document.getElementById('gfCvOpt'); if (b) b.setAttribute('aria-expanded', String(V.pop));
+    const line = document.getElementById('gfCvLine'); if (line) line.style.visibility = V.pop ? 'hidden' : ''; // (the pills are over it)
+  }
+  function pop() { V.pop = !V.pop; V.sub = ''; drawPop(); if (V.pop) Promise.resolve(D.voice.settings()).then((s) => { V.set = s; drawPop(); }, () => {}); }
+  const shutPop = () => { if (!V.pop) return false; V.pop = false; V.sub = ''; drawPop(); return true; };
+  async function save(patch) { V.set = { ...V.set, ...patch }; const s = await Promise.resolve(D.voice.save(patch)).catch(() => null); if (s && Array.isArray(s.voices)) V.set = s; }
+  const voice = {
+    on: () => V.on,
+    onChange: (f) => changed.push(f),
+    row: () => '<div class="gf-cv-wave" id="gfCvWave" aria-hidden="true">' + V.bars.map((h) => '<i style="height:' + bar(h) + '"></i>').join('') + '</div><span class="gf-cv-word" id="gfCvWord" role="status">' + V.word + '</span><div id="gfCvPops">' + popHTML() + '</div>' +
+      '<button type="button" class="cd-vbtn gf-cv-b" id="gfCvOpt" data-cv="opt" aria-haspopup="true" aria-expanded="' + V.pop + '" aria-label="Voice options" data-tip="Voice options">' + OPT_IC + '</button>' +
+      '<button type="button" class="cd-vbtn gf-cv-mute" id="gfCvMute" data-cv="mute" aria-pressed="' + V.muted + '" aria-label="' + (V.muted ? 'Unmute' : 'Mute') + '" data-tip="' + (V.muted ? 'Unmute' : 'Mute') + '">' + MIC(V.muted) + '</button>',
+    end: () => '<button type="button" class="cd-vbtn gf-cv-end" id="gfCvEnd" data-cv="stop" aria-label="End voice mode" data-tip="End voice mode"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>',
+    line: () => '<div class="gf-cv-line" id="gfCvLine">' + lineIn() + '</div>',
+    async start() {
+      if (V.on || V.busy) return;
+      V.busy = true;
+      try {
+        await quietDictation(); // (one user of the microphone at a time)
+        const r = await Promise.resolve(one.voice('start')).catch(() => null);
+        if (r && r.on) turned(true); else if (r && r.error) tip(r.error);
+      } finally { V.busy = false; }
+    },
+    stop: () => { Promise.resolve(one.voice('stop')).catch(() => {}); turned(false); },
+  };
+  function tip(text) { const f = document.querySelector('#gfApp .cd-compose'); if (!f) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = text; f.appendChild(t); setTimeout(() => t.remove(), 3500); }
+  /** A dictation going on (here, or in split view's other pane) stops, its words kept in its box. */
+  async function quietDictation() {
+    const ws = [window]; for (const f of document.querySelectorAll('iframe')) { try { if (f.contentWindow.gfDictation) ws.push(f.contentWindow); } catch (e) { /* not ours */ } }
+    for (const w of ws) { try { if (w.gfDictation && w.gfDictation.active()) await Promise.race([w.gfDictation.stop(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) { /* gone */ } }
+  }
+  function turned(on) {
+    if (V.on === on) return;
+    Object.assign(V, { on, word: 'Listening', muted: false, who: '', text: '', note: '', bars: new Array(64).fill(3), pop: false, sub: '' });
+    changed.forEach((f) => f());
+  }
+  function paintVoice() {
+    const $ = (id) => document.getElementById(id), w = $('gfCvWave'); if (!w) return;
+    for (let i = 0; i < w.children.length; i++) w.children[i].style.height = bar(V.bars[i] || 3);
+    if ($('gfCvWord').textContent !== V.word) $('gfCvWord').textContent = V.word;
+    const m = $('gfCvMute'), on = String(V.muted);
+    if (m.getAttribute('aria-pressed') !== on) { m.setAttribute('aria-pressed', on); m.setAttribute('aria-label', V.muted ? 'Unmute' : 'Mute'); m.dataset.tip = V.muted ? 'Unmute' : 'Mute'; m.innerHTML = MIC(V.muted); }
+    const l = $('gfCvLine'), h = lineIn(); if (l && l.dataset.h !== h) { l.innerHTML = h; l.dataset.h = h; l.scrollTop = l.scrollHeight; }
+  }
+  if (one.onVoice) one.onVoice((v) => {
+    if (!v || !v.on) { turned(false); return; }
+    turned(true);
+    for (const k of ['word', 'who', 'text', 'note']) if (typeof v[k] === 'string') V[k] = v[k];
+    V.muted = v.muted === true; if (Array.isArray(v.bars)) V.bars = v.bars.map(Number);
+    paintVoice();
+  });
+  document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('[data-cv], .gf-cv-pop button')) e.preventDefault(); }); // (the box keeps its cursor)
+  document.addEventListener('click', (e) => {
+    if (!V.on || !e.target.closest) return;
+    const c = (s) => e.target.closest(s), sub = c('[data-cv-sub]'), set = c('[data-cv-set]'), play = c('[data-cv-play]');
+    if (sub) { V.sub = V.sub === sub.dataset.cvSub ? '' : sub.dataset.cvSub; drawPop(); return; }
+    if (set) { save({ [set.dataset.cvSet]: set.dataset.v }); drawPop(); return; }
+    if (play) { Promise.resolve(one.voice('sample', play.dataset.cvPlay)).catch(() => {}); return; }
+    if (c('.gf-cv-pop')) return;
+    const b = c('[data-cv]'); if (!b) { shutPop(); return; }
+    if (b.dataset.cv === 'opt') pop();
+    else if (b.dataset.cv === 'stop') voice.stop(); else { V.muted = !V.muted; paintVoice(); Promise.resolve(one.voice('mute', V.muted)).catch(() => {}); }
+  });
+
+  document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.cvRange; if (!k || !V.set) return; const v = Number(e.target.value); save({ [k]: v }); const t = document.getElementById('gfCvRv'), em = document.querySelector('[data-cv-sub="' + k + '"] em'); if (t) t.textContent = val(k); if (em) em.textContent = val(k); });
+  // (Esc closes the open list only: it doesn't also stop Coder's job.)
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && V.on && shutPop()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 
   // Where the squares are, so the voice view has them at the same place on the screen.
   let told = '';
   function tellSquares() {
-    const f = bar.firstElementChild && bar.firstElementChild.getBoundingClientRect();
+    const f = nav.firstElementChild && nav.firstElementChild.getBoundingClientRect();
     if (!f || !f.width) return;
     const k = f.left + ',' + f.top; if (k === told) return;
     told = k; Promise.resolve(one.squares({ x: f.left, y: f.top })).catch(() => {});
@@ -132,7 +227,7 @@
   box.addEventListener('input', (e) => { if (e.target.id === 'gfOneDel') { const b = box.querySelector('[data-go]'); if (b) b.disabled = !!T.busy || e.target.value.trim() !== 'DELETE'; } });
 
   window.gfOne = {
-    places: PLACES, place: () => now, to,
+    places: PLACES, place: () => now, to, voice,
     /** Something of Coder's was asked for by name (a chat's notification): its side shows. */
     coder: () => { show('coder'); Promise.resolve(one.go('coder')).catch(() => {}); },
     setLook: (v) => { Promise.resolve(one.setLook(v)).catch(() => {}); },

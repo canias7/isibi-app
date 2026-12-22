@@ -17,7 +17,7 @@ contextBridge.exposeInMainWorld("voiceApp", {
   chats: () => ipcRenderer.invoke("voice:chats"),
   switchTo: (chat) => ipcRenderer.invoke("voice:switch", { chat: String(chat || "") }),
   history: () => ipcRenderer.invoke("voice:history"),
-  saveHistory: (h) => ipcRenderer.invoke("voice:saveHistory", Array.isArray(h) ? h.slice(-200) : []),
+  saveHistory: (h, place) => ipcRenderer.invoke("voice:saveHistory", Array.isArray(h) ? h.slice(-200) : [], String(place || "")),
   reports: () => ipcRenderer.invoke("voice:reports"),
   // (SCREEN CONTROL'S PANEL, 2026-12-19: App access (None, Limited, Full: exactly one), the apps and the blocked apps, a change
   //  being a patch; the computer's apps (`running` marks those open now) and an app's real icon as a data: URL, "" if none.)
@@ -53,7 +53,11 @@ contextBridge.exposeInMainWorld("voiceApp", {
   interactive: (yes) => ipcRenderer.send("voice:interactive", !!yes),
   // (The voice view's ✕ quits Go Farther; Coder's logo opens Coder or is moved; updates, 2026-12-19.)
   quit: () => ipcRenderer.send("voice:quit"),
-  // (The new layout, one-view.js: another place picked.)
+  // (Coder's voice, whose window never shows: its state for the message box, and mute from there. The new layout, one-view.js.)
+  live: (v) => ipcRenderer.send("voice:live", JSON.parse(JSON.stringify(v || {}))),
+  onMute: on("voice:mute"),
+  onPlaySample: on("voice:playSample"),
+  // (Another place picked.)
   go: (to) => ipcRenderer.send("voice:go", String(to || "")),
   // (The voice's line closed: the app lets go of the computer, so the "using your computer" tag and edge go. 2026-12-20.)
   lineClosed: () => ipcRenderer.send("voice:lineClosed"),

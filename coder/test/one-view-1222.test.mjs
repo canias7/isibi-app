@@ -94,8 +94,7 @@ test("O5 one Settings place: Appearance and Language are kept with the app; the 
   await p.click("#gfGear"); await p.waitForSelector("#cdSetTheme");
   assert.equal(await p.$$eval("#cdSetTheme", (x) => x.length), 1);
   await p.selectOption("#cdSetTheme", "dark");
-  const lang = await p.$$eval('.cd-set-page select', (s) => s.map((x) => x.id || x.dataset.vs || x.name));
-  assert.ok((await p.innerText(".cd-set-body")).includes("Language"), "Language: " + lang);
+  assert.equal(await p.$$eval('[data-voice-set="language"]', (x) => x.length), 1);
   assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] === "look"), [["look", { theme: "dark" }]]);
   await p.click('.cd-set-nav [data-set="profile"]'); await p.waitForSelector(".gf-one-prof");
   const text = await p.innerText(".cd-set-body");
@@ -132,11 +131,91 @@ test("O7 a small window: the squares stay, the sidebar slides in under them", { 
   await ctx.close();
 });
 
+/** What the app sends while Coder's voice is on. */
+const live = (p, v) => p.evaluate((v) => window.__one.live({ on: true, word: "Listening", muted: false, bars: new Array(64).fill(20), who: "", text: "", note: "", ...v }), v);
+const row = (p) => p.$$eval(".cd-compose.is-cvoice button", (b) => b.filter((x) => x.getClientRects().length && !x.closest(".gf-cv-pop")).map((x) => x.getAttribute("aria-label")));
+
+test("O9 Coder's voice in the message box: +, wave, word, options, mute, ✕; the words being said above it; typing still works; Stop stays while Coder works", { skip }, async () => {
+  for (const [width, open] of [[1440, "local-w"], [1024, "local-w"], [640, "local-w"], [1440, "c1"], [1440, "new"]]) {
+    const { p, ctx, errors } = await site({ width, height: 800, open }), tag = width + " " + open, form = open === "new" ? "#cdNlForm" : "#cdForm", input = open === "new" ? "#cdNlIn" : "#cdIn";
+    const before = await box(p, form);
+    await p.click("#cdVoiceMode"); await p.waitForSelector(".is-cvoice");
+    assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] === "voice"), [["voice", "start", null]], tag);
+    const stop = open === "c1" ? ["Stop"] : [];
+    assert.deepEqual(await row(p), ["Attach files", "Voice options", "Mute", ...stop, "End voice mode"], tag);
+    assert.equal(await p.$("#cdMic"), null, tag + ": no dictation while it is on");
+    assert.equal(await p.getAttribute(input, "placeholder"), open === "new" ? "Describe a task or ask a question" : "Talk, or type here");
+    assert.ok(Math.abs((await box(p, form)).h - before.h) <= 10, tag + ": the box keeps its size: " + before.h + " → " + (await box(p, form)).h);
+    await live(p, { word: "Speaking", who: "ai", text: "Okay, I'm on it." });
+    assert.equal(await p.innerText("#gfCvWord"), "Speaking"); assert.match(await p.innerText("#gfCvLine"), /^Coder\s+Okay, I'm on it\.$/);
+    await live(p, { who: "person", text: "<b>make it bigger</b>" }); assert.match(await p.innerText("#gfCvLine"), /^You\s+<b>make it bigger<\/b>$/);
+    // Every control can be reached, on one line, none on another.
+    await p.fill(input, "typed too"); assert.deepEqual(await row(p), ["Attach files", "Voice options", "Mute", ...stop, "Send", "End voice mode"], tag);
+    const bs = await p.$$eval(form + " button", (b) => b.filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, y: (r.top + r.bottom) / 2 }; }));
+    bs.forEach((a, i) => bs.slice(i + 1).forEach((b) => assert.ok(!meets(a, b), tag))); assert.ok(Math.max(...bs.map((b) => b.y)) - Math.min(...bs.map((b) => b.y)) < 5, tag + ": one line " + JSON.stringify(bs.map((b) => b.y)));
+    assert.deepEqual(await covered(p, form), [], tag);
+    await p.click("#gfCvMute"); assert.equal(await p.getAttribute("#gfCvMute", "aria-label"), "Unmute");
+    await p.click("#gfCvEnd"); await p.waitForSelector("#cdVoiceMode"); assert.equal(await p.inputValue(input), "typed too");
+    assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] === "voice").slice(1), [["voice", "mute", true], ["voice", "stop", null]], tag);
+    assert.deepEqual(errors, [], tag);
+    await ctx.close();
+  }
+});
+
+test("O10 the voice's options: small pills over the box; every voice with its sample; the command center's limits; changes at once; Escape or a click outside closes only them", { skip }, async () => {
+  for (const [width, dark] of [[1440, false], [760, true]]) {
+    const { p, ctx, errors } = await site({ width, height: 800, open: "local-w", dark });
+    await p.click("#cdVoiceMode"); await live(p, {});
+    await p.click("#gfCvOpt"); await p.waitForSelector(".gf-cv-tabs");
+    assert.deepEqual(await p.$$eval("[data-cv-sub]", (b) => b.map((x) => x.innerText.replace(/\s+/g, " ").trim())), ["Voice Ara ‹", "Speed 1.5× ‹", "Volume 80% ‹"]);
+    const form = await box(p, "#cdForm"), pop = await box(p, "#gfCvPop");
+    assert.ok(pop.b <= form.t && Math.abs(pop.r - form.r) <= 2 && pop.l >= form.l, "above the box, at its right");
+    await p.click('[data-cv-sub="voice"]');
+    const { VOICES } = require("../desktop/voice-logic.js");
+    assert.deepEqual(await p.$$eval('[data-cv-set="voice"] span', (b) => b.map((x) => x.textContent)), VOICES);
+    assert.equal(await p.$$eval("[data-cv-play]", (b) => b.length), VOICES.length);
+    const list = await box(p, "#gfCvList"), tabs = await box(p, ".gf-cv-tabs"); assert.ok(!meets(list, tabs) && list.t >= 0 && list.l >= 0);
+    await p.click('[data-cv-play="eve"]'); await p.click('[data-cv-set="voice"][data-v="eve"]');
+    await live(p, { word: "Speaking" }); // (an update from the app doesn't close it)
+    assert.match(await p.innerText('[data-cv-sub="voice"]'), /Eve/);
+    await p.click('[data-cv-sub="speed"]'); assert.deepEqual(await p.$eval("#gfCvR", (r) => [r.min, r.max, r.step]), ["0.7", "1.5", "0.1"]);
+    await p.fill("#gfCvR", "0.9"); assert.match(await p.innerText('[data-cv-sub="speed"]'), /0\.9×/);
+    await p.click('[data-cv-sub="volume"]'); await p.fill("#gfCvR", "35"); assert.match(await p.innerText('[data-cv-sub="volume"]'), /35%/);
+    const calls = await p.evaluate(() => window.__one.calls);
+    assert.deepEqual(calls.filter((c) => c[0] === "save").map((c) => c[1]), [{ voice: "eve" }, { speed: 0.9 }, { volume: 35 }]);
+    assert.deepEqual(calls.filter((c) => c[1] === "sample"), [["voice", "sample", "eve"]]);
+    await p.keyboard.press("Escape"); assert.equal(await p.$("#gfCvPop"), null); assert.ok(await p.$("#gfCvEnd"), "the voice stays on");
+    await p.click("#gfCvOpt"); await p.waitForSelector("#gfCvPop"); await p.click("#cdIn"); assert.equal(await p.$("#gfCvPop"), null);
+    // The same set in Coder's Settings.
+    await p.evaluate(() => { Object.assign(window.__one.set, { voice: "leo", speed: 1.2 }); });
+    if (width > 760) { await p.click("#gfGear"); await p.waitForFunction(() => { const s = document.querySelector("#cdSetVmVoice"); return s && s.value === "leo"; }); assert.equal(await p.inputValue("#cdSetVmSpeed"), "1.2"); assert.equal(await p.inputValue("#cdSetVmVolume"), "35"); await p.selectOption("#cdSetVmVoice", "rex"); assert.deepEqual((await p.evaluate(() => window.__one.calls)).pop(), ["save", { voice: "rex" }]); }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test("O11 one user of the microphone at a time: the voice stops a dictation first and keeps its words; no dictation while it is on; leaving Coder ends a dictation", { skip }, async () => {
+  const { p, ctx, errors } = await site({ open: "local-w" });
+  await p.evaluate(() => { const real = window.gfDictation; window.__log = []; let on = true; window.gfDictation = { active: () => on, stop: async () => { await new Promise((ok) => setTimeout(ok, 200)); on = false; window.__log.push("dictation off"); } }; window.__again = () => { on = true; }; window.__real = real; const was = window.gofartherDesktop.one.voice; window.gofartherDesktop.one.voice = async (...a) => { window.__log.push("voice " + a[0]); return was(...a); }; });
+  await p.click("#cdVoiceMode"); await p.waitForSelector(".is-cvoice");
+  assert.deepEqual(await p.evaluate(() => window.__log), ["dictation off", "voice start"]);
+  assert.equal(await p.evaluate(() => window.__real.active()), false);
+  await p.focus("#cdIn"); await p.keyboard.down("Space"); await p.waitForTimeout(700); await p.keyboard.up("Space");
+  assert.equal(await p.evaluate(() => window.__real.active()), false, "holding Space doesn't dictate");
+  // The app ended it (another place, say).
+  await p.evaluate(() => { window.__one.live({ on: false }); window.__again(); }); await p.waitForSelector("#cdVoiceMode");
+  await p.click(sq("screen")); await p.waitForTimeout(300); assert.equal((await p.evaluate(() => window.__log)).pop(), "dictation off");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("O8 the switch off (today's app), and a browser: nothing of it", { skip }, async () => {
   const { p, ctx } = await site({ on: false, open: "c1" });
   assert.deepEqual(await p.evaluate(() => [document.documentElement.classList.contains("gf-one"), typeof window.gfOne, !!document.querySelector(".gf-places, .gf-soon")]), [false, "undefined", false]);
   assert.equal(await p.isVisible("#cdSideMore"), true); assert.equal((await box(p, "#gfSideWrap")).t, 0);
-  await p.click("#gfGear"); await p.waitForSelector(".cd-set-page");
+  assert.equal(await p.$("#cdVoiceMode"), null, "a running chat has no voice button today");
+  await p.click(".gf-item[data-chat='local-w']"); await p.waitForSelector("#cdVoiceMode"); await p.click("#cdVoiceMode"); assert.equal(await p.innerText(".cd-vmode-tip"), "Voice mode is coming soon");
+  await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); assert.equal(await p.$("#cdSetVmVoice"), null);
   assert.deepEqual(await p.$$eval(".cd-set-item", (b) => b.map((x) => x.textContent.trim())), ["General", "Activity"]);
   await ctx.close();
 });

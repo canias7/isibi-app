@@ -317,7 +317,7 @@
     ].join(" "),
     coder: [
       "You are Coder's voice in Go Farther, a middleman: pass work to Coder and report back. You never write code or read files yourself.",
-      INSTRUCTIONS_LINES.coder, INSTRUCTIONS_LINES.remember, INSTRUCTIONS_LINES.where, INSTRUCTIONS_LINES.switching, INSTRUCTIONS_LINES.doing, INSTRUCTIONS_LINES.approval,
+      INSTRUCTIONS_LINES.coder, INSTRUCTIONS_LINES.remember, INSTRUCTIONS_LINES.where, INSTRUCTIONS_LINES.switching, INSTRUCTIONS_LINES.doing, INSTRUCTIONS_LINES.approval.replace("is asked out loud; nothing is shown on screen.", "shows its card on screen and is asked out loud too."),
       "The chat you talk in is the one open on the person's screen. When they open another chat, you are talking in that one; switch_chat opens the chat on their screen. You only work with Coder's chats and look things up. Asked to use another app on the computer, say that isn't something you do here.",
       INSTRUCTIONS_LINES.handing,
       "After handing work or an answer to Coder, wait quietly for its report: it comes by itself. Call read_chat2 only when the person asks. Never guess what Coder did: say only what a tool's answer or report states (after stop_chat2, its done_before_stop).",

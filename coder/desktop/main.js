@@ -193,6 +193,8 @@ function createWindow(at) {
     // (Shown once the page is there, or its "no internet" page; never over Screen control or when started hidden.)
     let shown = false;
     const first = () => { if (shown || w.isDestroyed()) return; shown = true; if (st.maximized) w.maximize(); if (!runHidden && place !== "screen") { w.show(); try { page.webContents.focus(); } catch { /* gone */ } } };
+    // (The page loaded again: its message box is new, so Coder's voice ends.)
+    page.webContents.on("did-navigate", () => coderVoiceStop());
     page.webContents.once("dom-ready", first); page.webContents.once("did-fail-load", first); setTimeout(first, 4000);
   } else bar.webContents.once("did-finish-load", () => {
     if (st.maximized && !at) w.maximize();
@@ -346,7 +348,7 @@ function oneGo(to) {
     }
   } else {
     oneWindow();
-    voiceClose(); // (Screen control's, or the sign-in card)
+    if (to !== "coder" || voicePlace() !== "coder") voiceClose(); // (Screen control's, or the sign-in card)
   }
   oneTell(); trayUpdate();
 }
@@ -354,6 +356,7 @@ function oneGo(to) {
  *  it goes to the tray or menu bar; otherwise Windows quits, and a Mac keeps the app in the Dock, its chats still working. */
 function oneClosed() {
   const w = win; if (!w || w.isDestroyed()) return;
+  coderVoiceStop(); // (no microphone left on with nothing showing)
   const keep = hideOnClose({ keepRunning: rc().settings().keepRunning, connected: rc().connectedCount(), quitting });
   if (!keep && process.platform !== "darwin") { quitting = true; app.quit(); return; }
   if (keep) runHidden = true;
@@ -805,10 +808,10 @@ let voiceStore = null, voiceTxStore = null, voiceWin = null, voiceOpen = false, 
 let voiceTarget = { chat: "", title: "", folder: "", status: "" }, voiceChats = [], voiceReady = Promise.resolve(), voiceAlertNow = "";
 const voiceSet = () => voiceStore || (voiceStore = V.makeSettings(path.join(app.getPath("userData"), "voice.json")));
 // (THE NEW LAYOUT's two voices keep their own talk, so neither reads the other's: voice-transcript-screen.json and -coder.json.)
-const voiceFile = (n) => path.join(app.getPath("userData"), n + (voicePlace() ? "-" + voicePlace() : "") + ".json");
-const voiceTx = () => { const p = voicePlace(); voiceTxStore = voiceTxStore || {}; return voiceTxStore[p] || (voiceTxStore[p] = V.makeTranscriptStore(voiceFile("voice-transcript"))); };
+const voiceFile = (n, p) => path.join(app.getPath("userData"), n + (p ? "-" + p : "") + ".json");
+const voiceTx = (p = voicePlace()) => { voiceTxStore = voiceTxStore || {}; return voiceTxStore[p] || (voiceTxStore[p] = V.makeTranscriptStore(voiceFile("voice-transcript", p))); };
 let voicePastStore = null, voicePicksStore = null;
-const voicePast = () => { const p = voicePlace(); voicePastStore = voicePastStore || {}; return voicePastStore[p] || (voicePastStore[p] = V.makePastTalks(voiceFile("voice-past"))); };
+const voicePast = (p = voicePlace()) => { voicePastStore = voicePastStore || {}; return voicePastStore[p] || (voicePastStore[p] = V.makePastTalks(voiceFile("voice-past", p))); };
 const voicePicks = () => voicePicksStore || (voicePicksStore = V.makePicks(path.join(app.getPath("userData"), "voice-picks.json")));
 const voiceReports = V.makeReports();
 /** The voice's messages to each chat (send_to_chat, start_chat), oldest first, each until its turn's answer is reported.
@@ -816,9 +819,10 @@ const voiceReports = V.makeReports();
 const voiceSent = new Map();
 const VOICE_SENT_MAX = 5;
 /** The open voice is one that works with Coder's chats: today's one voice; in the new layout never Screen control's. */
-const voiceWithChats = () => voiceOpen && !ONE;
-/** Which tools and instructions the voice has: "" today's; in the new layout Screen control's own ("screen"). */
-const voicePlace = () => (ONE ? "screen" : "");
+const voiceWithChats = () => voiceOpen && voicePlace() !== "screen";
+/** Which tools and instructions the voice has: "" today's; in the new layout Screen control's own ("screen") or Coder's ("coder"). */
+let voiceFor = "screen";
+const voicePlace = () => (ONE ? voiceFor : "");
 const voiceSentAdd = (chat, text) => { const l = (voiceSent.get(chat) || []).concat(String(text || "")).slice(-VOICE_SENT_MAX); voiceSent.set(chat, l); };
 const voicePage = V.makePageBridge({ post: (m) => { if (!pageReady()) return false; win.webContents.send("voice:cmd", m); return true; } });
 /** Coder's page is up (its window open or minimized, on the app's own page). */
@@ -871,7 +875,8 @@ function voiceAlertPush() { const a = voiceAlert(), k = a ? a.chat : ""; if (k =
  * TALK IN A CHAT (or New chat, ""): the sidebar marks it, its own settings come up on the right, and the voice gets new
  * instructions (session.update) and the chat's recent messages (conversation.item.create) when `seed`.
  */
-async function voiceSetTarget(chat, { seed = true, started = false } = {}) {
+// (`fromPage`: the person opened that chat themself, so the page isn't asked to; `quiet`: nothing waiting is told. The new layout.)
+async function voiceSetTarget(chat, { seed = true, started = false, fromPage = false, quiet = false } = {}) {
   const id = String(chat || "");
   if (!voiceChats.some((c) => c.chat === id)) await voiceRecent();
   const row = voiceChats.find((c) => c.chat === id) || null;
@@ -881,14 +886,15 @@ async function voiceSetTarget(chat, { seed = true, started = false } = {}) {
   voiceReports.setTarget(voiceTarget.chat);
   if (was !== voiceTarget.chat || started) voicePage.ask("target", { chat: voiceOpen ? voiceTarget.chat : "" }).catch(() => null);
   // (Coder's window goes to the chat the voice now works in: started, or switched to. voiceFollow.)
-  if (voiceTarget.chat && (was !== voiceTarget.chat || started)) voiceFollow.follow(voiceTarget.chat).catch(() => null);
+  if (!fromPage && voiceTarget.chat && (was !== voiceTarget.chat || started)) voiceFollow.follow(voiceTarget.chat).catch(() => null);
   const pick = voicePickView(await voicePickFor(voiceTarget.chat));
   const msgs = seed && voiceTarget.chat ? await voicePage.ask("history", { chat: voiceTarget.chat }) : null;
   const items = VL.historyItems(msgs && Array.isArray(msgs.messages) ? msgs.messages : []);
-  const out = { target: voiceTarget, pick, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), started, update: VL.switchUpdate({ target: voiceTarget, pick, context: voiceContext(null, { resume: true }), terms: voiceTerms() }), items };
+  const out = { target: voiceTarget, pick, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), started, update: VL.switchUpdate({ target: voiceTarget, pick, context: voiceContext(null, { resume: true }), terms: voiceTerms(), place: voicePlace() }), items };
   voiceAlertNow = out.alert ? out.alert.chat : "";
   toVoice("voice:target", out);
   // (A chat that waits for the person, switched to: its approval is asked out loud. voiceReports.setTarget queued it.)
+  if (quiet) { voiceReports.take(); return out; }
   if (voiceWithChats() && voiceReports.size()) voiceTake().then((xs) => xs.forEach((r) => toVoice("voice:report", r))).catch(() => {});
   return out;
 }
@@ -898,6 +904,12 @@ async function voicePageTool(op, a) {
   //  change_settings on New chat would, so the chat starts with them and the pills show them.)
   if (op === "start" && V.asksPick(a)) { const set = await voiceChangePick("", a); if (set.error) return set; }
   if (op === "start" || op === "send" || op === "answer" || op === "plan") a = { ...a, pick: await voicePickFor(op === "start" ? "" : voiceTarget.chat) };
+  if (op === "start") voiceStarting++;
+  try { return await voicePageDo(op, a); } finally { if (op === "start") voiceStarting--; }
+}
+/** The voice is making a chat: what the page has open meanwhile isn't the person's pick. */
+let voiceStarting = 0;
+async function voicePageDo(op, a) {
   const r = await voicePage.ask(op, a);
   // (A TURN THE VOICE STOPPED, live test 2026-12-20: its report said "STATUS: done". Remembered until that turn's report, VL.withStop.)
   if (op === "stop" && r && r.ok && a && a.chat && r.wasRunning !== false) voiceStopped.set(String(a.chat), { did: r.did || null });
@@ -1006,6 +1018,7 @@ function voiceWindow() {
 }
 function voiceShow() {
   const w = voiceWindow();
+  if (ONE && voiceFor !== "screen") { voiceClose(); voiceFor = "screen"; } // (Coder's voice ends)
   if (voiceOpen) { if (!w.isVisible()) w.showInactive(); if (ONE) w.focus(); return; }
   voiceOpen = true; voiceOpenedAt = Date.now();
   // (WHICH CHAT: the one open in the window, or New chat. Ready before the overlay asks for its state.)
@@ -1017,15 +1030,37 @@ function voiceShow() {
 }
 /** THE VOICE CLOSES (the new layout, leaving Screen control): it hangs up and stops the microphone, its screen task stops, and the
  *  computer is let go, as when App access is set to None. The talk is kept as on quitting, once the voice view has saved it. */
-let voiceKeepSince = 0;
+let voiceKeep = null;
 function voiceClose() {
   if (!voiceOpen) return;
-  voiceOpen = false; voiceKeepSince = voiceOpenedAt;
+  voiceOpen = false; voiceKeep = { since: voiceOpenedAt, place: voicePlace() };
+  if (voicePlace() === "coder") { voiceToPage({ on: false }); voicePage.ask("target", { chat: "" }).catch(() => null); }
   toVoice("voice:closing", {});
   if (screenAgentCtl) screenAgentCtl.stop();
   try { if (compCtl) { compCtl.letGo("voice"); const h = compCtl.holder(); if (h) compCtl.letGo(h.who); } } catch { /* let go */ }
   if (voiceWin && !voiceWin.isDestroyed()) { voiceWin.setIgnoreMouseEvents(true, { forward: true }); voiceWin.hide(); }
 }
+// ── CODER'S VOICE (the new layout; the message box's Voice mode button) ── the same engine (voice.html, voice-overlay.js), its window
+// never shown: what it hears and says, its wave and its state go to the page, which draws them in the message box. It talks in the
+// chat open on screen and follows the person to another. One voice at a time: Screen control's ends when Coder shows, this one when
+// Coder doesn't. It never speaks first: what was waiting before it started isn't told.
+const voiceToPage = (v) => { if (pageReady()) win.webContents.send("one:voice", v); };
+function coderVoiceStart() {
+  if (!account().signedIn()) return { error: VOICE_SIGNED_OUT };
+  if (place !== "coder") return { error: "Open Coder first." };
+  if (voiceOpen && voicePlace() === "coder") return { on: true };
+  voiceClose();
+  voiceFor = "coder";
+  const w = voiceWindow();
+  voiceOpen = true; voiceOpenedAt = Date.now();
+  voiceReady = voiceRecent().then(() => coderVoiceTarget({ quiet: true })).catch(() => null);
+  const go = () => { if (voiceOpen && voicePlace() === "coder") w.webContents.send("voice:opened", {}); };
+  if (w.webContents.isLoading()) w.webContents.once("did-finish-load", go); else go();
+  return { on: true };
+}
+/** The chat on screen is the one it talks in; a private chat (or one it can't work in) is New chat to it. */
+async function coderVoiceTarget(o = {}) { const r = await voiceSetTarget(voiceOpenChat, { fromPage: true, ...o }); return r && r.error ? voiceSetTarget("", { fromPage: true, ...o }) : r; }
+const coderVoiceStop = () => { if (ONE && voicePlace() === "coder") voiceClose(); };
 // (QUITTING: the talk's short summary is kept at once; there is no wait for the bubble to close.)
 app.on("before-quit", () => { if (!voiceOpen) return; voiceOpen = false; try { const since = voiceOpenedAt; voicePast().add(VB.pastSummary(voiceTx().get().filter((x) => !(x.at < since)))); } catch { /* not kept */ } });
 const fromVoice = (e) => !!voiceWin && !voiceWin.isDestroyed() && e.sender === voiceWin.webContents;
@@ -1140,6 +1175,8 @@ async function voiceTake() { const out = []; for (const l of voiceReports.take()
 // (The overlay's asks.)
 ipcMain.handle("voice:state", voiceOnly(async () => {
   await voiceReady;
+  // (Coder's voice: today's, with its own tools; what already waited when it started isn't told.)
+  if (voicePlace() === "coder") { const a = voiceAlert(); voiceAlertNow = a ? a.chat : ""; return { settings: voiceSet().get(), place: "coder", tools: VT.placeToolDefs("coder", ""), pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), terms: voiceTerms(), mac: process.platform === "darwin", account: account().view() }; }
   if (ONE) return { settings: voiceSet().get(), place: voicePlace(), one: oneView(), tools: VT.placeToolDefs(voicePlace(), screenWhy()), chats: [], terms: voiceTerms(), note: voiceNote, mac: process.platform === "darwin", update: updateStatus(), news: whatsNew().pending(), account: account().view() };
   return { settings: voiceSet().get(), tools: VT.voiceToolDefs(screenWhy()), pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: voiceNote, mac: process.platform === "darwin", coder: coderView(), update: updateStatus(), news: whatsNew().pending(), account: account().view() };
 }));
@@ -1170,7 +1207,8 @@ ipcMain.handle("voice:chats", voiceOnly(async () => ({ chats: (await voiceRecent
 ipcMain.handle("voice:switch", voiceOnly((o) => voiceSetTarget(String(o.chat || ""))));
 ipcMain.handle("voice:reports", voiceOnly(() => voiceTake()));
 ipcMain.handle("voice:history", voiceOnly(() => voiceTx().get()));
-ipcMain.handle("voice:saveHistory", (e, h) => { if (!fromVoice(e)) throw new Error("not allowed"); const r = voiceTx().save(h); if (voiceKeepSince && !voiceOpen) { const since = voiceKeepSince; voiceKeepSince = 0; try { voicePast().add(VB.pastSummary(voiceTx().get().filter((x) => !(x.at < since)))); } catch { /* not kept */ } } return r; });
+// (`p`: whose talk it is, in the new layout; the place may have changed since.)
+ipcMain.handle("voice:saveHistory", (e, h, p) => { if (!fromVoice(e)) throw new Error("not allowed"); const at = ONE && (p === "coder" || p === "screen") ? p : voicePlace(); const r = voiceTx(at).save(h); if (voiceKeep && voiceKeep.place === at) { const { since } = voiceKeep; voiceKeep = null; try { voicePast(at).add(VB.pastSummary(voiceTx(at).get().filter((x) => !(x.at < since)))); } catch { /* not kept */ } } return r; });
 ipcMain.on("voice:interactive", (e, yes) => { if (fromVoice(e)) voiceWin.setIgnoreMouseEvents(!yes, { forward: true }); });
 // (THE VOICE VIEW'S ✕, owner 2026-12-19: quits Go Farther at once, the voice and Coder, with no question. The usual clean-up runs
 //  in before-quit; `quitting` first, so nothing hides itself instead of closing.)
@@ -1192,7 +1230,7 @@ ipcMain.handle("voice:newsOpened", voiceOnly(() => whatsNew().opened()));
 ipcMain.handle("voice:newsSeen", voiceOnly(() => whatsNew().shown()));
 ipcMain.handle("voice:newsAll", voiceOnly(() => whatsNew().all()));
 // (The page's side: its Settings, its answers, and the chats' states.)
-const voiceView = () => ({ ...voiceSet().get(), platform: process.platform });
+const voiceView = () => ({ ...voiceSet().get(), platform: process.platform, ...(ONE ? { voices: VL.VOICES.map((v) => ({ id: VL.voiceId(v), name: v })), speeds: [VL.SPEED_MIN, VL.SPEED_MAX], voiceModels: VL.VOICE_MODELS.map((m) => ({ id: m.id, name: m.name })) } : {}) });
 ipcMain.handle("voice:settings", allowed(() => voiceView()));
 ipcMain.handle("voice:setSettings", allowed((o) => { const r = voiceSet().set(o || {}); if (r.error) return { ...voiceView(), error: r.error }; toVoice("voice:settings", voiceSet().get()); return voiceView(); }));
 ipcMain.handle("voice:showWin", allowed(() => { showWin(); return true; }));
@@ -1204,7 +1242,12 @@ ipcMain.handle("voice:event", allowed((o) => {
   if (o.kind === "pick" && o.pick) { voicePick = o.pick; return true; }
   // (The folders' memory switches, FC31: turned off or on during a talk, the voice's instructions are sent again at once.)
   if (o.kind === "memory") { const was = memSwitch().on(voiceFolder()), ok = memSwitch().set(o); if (ok && voiceWithChats() && was !== memSwitch().on(voiceFolder())) voiceSetTarget(voiceTarget.chat, { seed: false }).catch(() => null); return ok; }
-  if (o.kind === "open") { voiceOpenChat = String(o.chat || ""); return true; }
+  if (o.kind === "open") {
+    voiceOpenChat = String(o.chat || "");
+    // (Coder's voice follows the person to the chat they open.)
+    if (ONE && voiceOpen && voicePlace() === "coder" && !voiceStarting && voiceOpenChat !== voiceTarget.chat) coderVoiceTarget().catch(() => null);
+    return true;
+  }
   if (o.kind === "chat") {
     const line = voiceReports.note(o);
     const i = voiceChats.findIndex((c) => c.chat === o.chat);
@@ -1426,6 +1469,14 @@ ipcMain.handle("one:place", oneOnly(() => ({ place })));
 ipcMain.handle("one:go", oneOnly((to) => { oneGo(String(to || "")); return { place }; }));
 ipcMain.handle("one:squares", oneOnly((o) => { const x = Number(o.x), y = Number(o.y); if (Number.isFinite(x) && Number.isFinite(y)) oneRect = { x, y }; return true; }));
 ipcMain.handle("one:setLook", oneOnly((o) => look().set({ theme: o.theme, language: o.language })));
+ipcMain.handle("one:voice", oneOnly((o) => {
+  if (o.op === "start") return coderVoiceStart();
+  if (o.op === "stop") coderVoiceStop();
+  else if (o.op === "mute" && voiceOpen && voicePlace() === "coder") toVoice("voice:mute", { on: o.on === true });
+  else if (o.op === "sample" && voiceOpen && voicePlace() === "coder") toVoice("voice:playSample", { voice: String(o.on || "").slice(0, 40) });
+  return { on: voiceOpen && voicePlace() === "coder" };
+}));
+ipcMain.on("voice:live", (e, v) => { if (fromVoice(e) && voiceOpen && voicePlace() === "coder") voiceToPage({ ...(v && typeof v === "object" ? v : {}), on: true }); });
 ipcMain.handle("one:update", oneOnly(() => updateStatus()));
 ipcMain.handle("one:updateInstall", oneOnly(() => (upd() ? upd().install() : updateStatus())));
 ipcMain.handle("one:twoFactor", oneOnly(() => account().twoFactor.status()));

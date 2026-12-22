@@ -2,23 +2,25 @@
 // account, made-up chats and a stand-in for the app's bridge. No network and no model. `on: false` is today's app.
 import { readFileSync, existsSync, statSync } from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { isAppPath } from "../../src/coder-page.mjs";
 const PUB = fileURLToPath(new URL("../../public/", import.meta.url));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const CID = "0123456789abcdef0123456789abcdef";
 const AUTH = "window.Auth = { inApp: true, ready: Promise.resolve(), isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'sam@example.com', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {} };";
+const VOICES = createRequire(import.meta.url)("../../desktop/voice-logic.js").VOICES.map((v) => ({ id: v.toLowerCase(), name: v }));
 const bridge = (o) => `(() => {
   const F = [{ path: '/Users/sam/my-shop', label: '~/my-shop', name: 'my-shop', trusted: true }];
-  window.__one = { calls: [], place: null, at: null };
+  window.__one = { calls: [], place: null, at: null, live: null, set: { alwaysConnected: false, voice: 'ara', speed: 1.5, volume: 80, voiceModel: 'm1'${o.on ? ", voices: " + JSON.stringify(VOICES) + ", speeds: [0.7, 1.5], voiceModels: [{ id: 'm1', name: 'Grok Voice' }]" : ""} } };
   const W = window.__one, no = async () => ({});
   window.gofartherDesktop = {
     platform: '${o.platform}',
     local: { info: async () => ({ computer: 'Studio', home: '/Users/sam', computerId: '${CID}', platform: 'darwin', signedIn: true }), recent: async () => F, choose: async () => null, trust: async () => true, forget: async () => true, clone: no, branches: no, worktree: no,
       inspect: async () => ({ problem: '', grants: { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } }), signin: async () => ({ ok: true, computerId: '${CID}' }), start: async () => ({ ok: true }), stop: async () => ({ ok: true }), activity: async () => ({ items: [], days: 30 }),
       call: async (o) => (o.path.startsWith('/state') ? { status: 200, body: { running: false, events: [], next: 0 } } : { status: 200, body: { ok: true } }) },
-    voice: { settings: async () => ({ alwaysConnected: false }), save: async (v) => v, show: no, reply: no, event: async () => true, onCmd: (f) => { W.cmd = f; }, look: async () => ({}), onLook: () => {} },
-    ${o.on ? `one: { place: async () => ({ place: '${o.place || "coder"}' }), go: async (to) => { W.calls.push(['go', to]); return { place: to }; }, onPlace: (f) => { W.place = f; }, squares: async (v) => { W.at = v; }, setLook: async (v) => { W.calls.push(['look', v]); },
+    voice: { settings: async () => ({ ...W.set }), save: async (v) => { W.calls.push(['save', v]); Object.assign(W.set, v); return { ...W.set }; }, show: no, reply: no, event: async () => true, onCmd: (f) => { W.cmd = f; }, look: async () => ({}), onLook: () => {} },
+    ${o.on ? `one: { voice: async (op, on) => { W.calls.push(['voice', op, on]); return { on: op !== 'stop' }; }, onVoice: (f) => { W.live = f; }, place: async () => ({ place: '${o.place || "coder"}' }), go: async (to) => { W.calls.push(['go', to]); return { place: to }; }, onPlace: (f) => { W.place = f; }, squares: async (v) => { W.at = v; }, setLook: async (v) => { W.calls.push(['look', v]); },
       twoFactor: async () => ({ on: false }), twoFactorEnroll: async () => ({ factorId: 'f1', qr: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="black"/></svg>', secret: 'JBSWY3DPEHPK3PXP' }), twoFactorEnable: async (f, c) => { W.calls.push(['tf', f, c]); return { ok: true, on: true }; }, twoFactorDisable: async () => ({ ok: true, on: false }),
       deleteAccount: async (c) => { W.calls.push(['del', c]); return { error: 'Not now.' }; }, wipe: async (c) => { W.calls.push(['wipe', c]); return { ok: true }; } },
     update: { status: async () => (${o.update ? "{ state: 'ready', version: '9.9.9' }" : "null"}), install: async () => { W.calls.push(['update']); }, onStatus: () => {} },` : ""}
@@ -62,7 +64,7 @@ export async function oneSite(browser, { on = true, dark = true, width = 1440, h
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await p.waitForSelector(".gf-item[data-chat='c1']", { state: "attached", timeout: 20000 });
   if (open === "new") { await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm"); }
-  else if (open) { await p.click(".gf-item[data-chat='" + open + "']"); await p.waitForSelector("#cdForm"); }
+  else if (open) { await p.$eval(".gf-item[data-chat='" + open + "']", (e) => e.click()); await p.waitForSelector("#cdForm"); }
   await p.waitForTimeout(300);
   return { ctx, p, errors };
 }

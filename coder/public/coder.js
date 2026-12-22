@@ -11938,6 +11938,7 @@
   const voiceActive = () => S.voice.phase !== 'idle';
   function voiceLine() {
     const v = S.voice, st = voiceSet();
+    if (cvOn()) return '';
     if (v.err) return '<div class="cd-voiceline is-err" role="alert">' + esc(v.err) + '</div>';
     if (v.line) return '<div class="cd-voiceline' + (v.phase === 'rec' ? ' is-rec' : '') + '" role="status" aria-live="polite">' + esc(v.line) + '</div>';
     // ("For the first three sessions with voice dictation enabled, the input footer shows a `hold space to speak` hint when the
@@ -11956,6 +11957,16 @@
     const busy = S.voice.phase === 'busy';
     const tip = busy ? 'Transcribing…' : voiceSet().enabled ? 'Dictate (or ' + (voiceSet().mode === 'tap' ? 'tap' : 'hold') + ' Space)' : 'Dictate';
     return '<button type="button" class="cd-mic cd-vbtn' + (busy ? ' is-busy' : '') + '" id="cdMic" aria-label="' + (busy ? 'Transcribing' : 'Dictate') + '" aria-pressed="false" data-tip="' + tip + '"' + (busy ? ' disabled' : '') + '>' + MIC_SVG + '</button>';
+  }
+  // CODER'S VOICE IN THE MESSAGE BOX (2026-12-22; the desktop app's new layout, off by default: one-view.js draws and runs it).
+  // While it is on, the box's row is +, the wave, the word, mute, Stop while Coder works, Send once there is text, and ✕. The
+  // dictation button isn't there then, and neither starts while the other records.
+  const cvOn = () => !GLOOPY && !PANE && !!window.gfOne && window.gfOne.voice.on();
+  const cvAny = () => { try { const o = window.gfOne || (PANE && window.parent.gfOne); return !!o && o.voice.on(); } catch (e) { return false; } };
+  const cvRowHTML = (send, stop) => window.gfOne.voice.row() + (stop ? '<button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop" data-tip="Stop Coder">' + ICON.stop + '</button>' : '') + send + window.gfOne.voice.end();
+  if (typeof window !== 'undefined' && !GLOOPY) {
+    window.gfDictation = { active: () => voiceActive(), stop: () => voiceStop({}) };
+    if (window.gfOne) { window.gfOne.voice.onChange(() => { vmWatch(); draw(); }); }
   }
   function vmodeHTML() {
     if (!VOICE) return '';
@@ -12001,7 +12012,7 @@
   }
   /** Starts a recording: `via` is hold, tap or button. */
   async function voiceStart(via) {
-    if (!VOICE || voiceActive()) return;
+    if (!VOICE || voiceActive() || cvAny()) return;
     if (VF.paused(Date.now())) { S.voice.err = 'Voice input is failing repeatedly and has been paused'; return voicePaint(); }
     const i = voiceBox();
     const at = i ? [i.selectionStart, i.selectionEnd] : [String(S.draft || '').length, String(S.draft || '').length];
@@ -12176,13 +12187,14 @@
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + styleViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
-      turnLineHTML() + permInlineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
-        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
+      turnLineHTML() + permInlineHTML() + (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose' + (cvOn() ? ' is-cvoice' : '') + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
+        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" data-tip="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
         // (The + opens the file picker straight away, in Coder's box as in Gloopy's: Connectors left this menu (owner, 2026-12-13,
         // "remove connectors from here"); they are on the Plugins page's Connectors tab.)
         '<input type="file" id="cdFile" accept="' + (GLOOPY ? 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.ics,.vcf,.eml,.ipynb,.log,.zip,.mp3,.m4a,.wav,.mp4,.mov,.webm,.heic,.svg' : '') + '" multiple hidden>' +
+        (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + (locked || S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>', busy || (S.project && S.project.parked)) :
         micHTML() +
         // (And while a card Coder's paused job left open waits, as while its job ran: Stop closes the card. coder-park.mjs.)
         (locked
@@ -12192,8 +12204,8 @@
           : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (!GLOOPY && S.sending && S.project && S.sendingFor === S.project.id)
           ? // (ONE BUTTON, as the reference app's: Stop while the box is empty, Send ↑ once there is text, which queues it. The form's
           // has-text class picks which shows, as you type.)
-          '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
-          : vmodeHTML() + '<button type="submit" class="cd-send' + (VOICE ? ' cd-main-send' : '') + '" aria-label="Send"' + (S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>'))) +
+          (window.gfOne && !GLOOPY ? vmodeHTML() : '') + '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
+          : vmodeHTML() + '<button type="submit" class="cd-send' + (VOICE ? ' cd-main-send' : '') + '" aria-label="Send"' + (S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>')))) +
       '</form>' + voiceLine() +
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
@@ -12557,14 +12569,16 @@
       (env ? '' : nlPickHTML()) +
       // (THE / LIST HERE TOO, 2026-12-06: typing "/" on this screen showed nothing.)
       slashHTML() +
-      '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' + boxAttHTML() +
+      (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose cd-nl-form' + (cvOn() ? ' is-cvoice' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' + boxAttHTML() +
         // (ATTACHMENTS HERE TOO, the owner's approved flow video, 2026-12-12, as in a chat: the + for files and pictures, their
         // chips inside the box, a long paste as a "Pasted text" chip. They go with the first message.)
         '<div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
         '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" data-tip="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
         '<input type="file" id="cdFile" multiple hidden>' +
-        '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>' +
+        // (Voice mode here too in the new layout: its start_chat begins a chat from this screen.)
+        (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>', false)
+        : (window.gfOne ? vmodeHTML() : '') + '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>') +
       '</form>' +
       '<div class="cd-nl-row">' +
         '<div class="cd-nl-left">' +
@@ -15262,16 +15276,26 @@
   function vmodeSetHTML() {
     if (GLOOPY || !DESKTOP_VOICE) return '';
     const s = VM.st || {};
-    return '<div class="cd-set-head" id="cdSetVm">Voice mode</div>' +
+    // (THE NEW LAYOUT: its voice, speed and volume here too, the same ones as in Screen control's Voice panel.)
+    const one = window.gfOne && Array.isArray(s.voices) ? '<label class="cd-set-row"><span><b>Voice</b><br>For Coder’s voice and Screen control’s.</span><select id="cdSetVmVoice" aria-label="Voice">' + s.voices.map((v) => '<option value="' + esc(v.id) + '"' + (v.id === s.voice ? ' selected' : '') + '>' + esc(v.name) + '</option>').join('') + '</select></label>' +
+      '<label class="cd-set-row"><span><b>Speaking speed</b><br><span id="cdSetVmSpeedV">' + Number(s.speed).toFixed(1) + '</span></span><input type="range" class="cd-set-range" id="cdSetVmSpeed" aria-label="Speaking speed" min="' + s.speeds[0] + '" max="' + s.speeds[1] + '" step="0.1" value="' + s.speed + '"></label>' +
+      '<label class="cd-set-row"><span><b>Volume</b><br><span id="cdSetVmVolumeV">' + s.volume + '%</span></span><input type="range" class="cd-set-range" id="cdSetVmVolume" aria-label="Volume" min="0" max="100" step="1" value="' + s.volume + '"></label>' : '';
+    return '<div class="cd-set-head" id="cdSetVm">Voice mode</div>' + one +
       '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmAlways"' + (s.alwaysConnected ? ' checked' : '') + '><span><b>Always connected</b><br>Off: the voice connects only while someone is talking and hangs up after 10 seconds of quiet, so you pay only for talk. On: it stays connected while the wave is up, which costs more.</span></label>' +
       (VM.err ? '<p class="cd-set-err" role="alert">' + esc(VM.err) + '</p>' : '');
   }
   function vmodeSetWire(box, paint) {
     if (GLOOPY || !DESKTOP_VOICE) return;
+    if (window.gfOne && !box.vmFresh) { box.vmFresh = true; VM.loaded = false; } // (changed in Screen control meanwhile)
     if (!VM.loaded) DESKTOP_VOICE.settings().then((v) => { VM.loaded = true; VM.st = v; if (box.isConnected) paint(); }, () => { VM.loaded = true; });
     const save = async (patch) => { try { const v = await DESKTOP_VOICE.save(patch); VM.st = v; VM.err = (v && v.error) || ''; } catch (er) { VM.err = 'It could not be changed. Try again.'; } if (box.isConnected) paint(); };
     const $ = (id) => box.querySelector('#' + id);
     if ($('cdSetVmAlways')) $('cdSetVmAlways').onchange = (e) => save({ alwaysConnected: !!e.currentTarget.checked });
+    if ($('cdSetVmVoice')) $('cdSetVmVoice').onchange = (e) => save({ voice: e.currentTarget.value });
+    for (const [id, k] of [['cdSetVmSpeed', 'speed'], ['cdSetVmVolume', 'volume']]) if ($(id)) {
+      $(id).oninput = (e) => { $(id + 'V').textContent = k === 'speed' ? Number(e.currentTarget.value).toFixed(1) : e.currentTarget.value + '%'; };
+      $(id).onchange = (e) => save({ [k]: Number(e.currentTarget.value) });
+    }
   }
   // ── COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js): the voice can use the screen, mouse and keyboard in the
   // person's apps, as the account's setting allows: None, Limited (a list of apps) or Full, and the blocked apps. Kept with the
@@ -18279,7 +18303,8 @@
     on('#cdVoiceSend', 'mousedown', (e) => e.preventDefault());
     on('#cdVoiceSend', 'click', () => voiceStop({ send: true }));
     // (Voice mode, talking back and forth, comes later: for now its button only says so. No model call.)
-    on('#cdVoiceMode', 'click', (e) => { const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
+    on('#cdVoiceMode', 'mousedown', (e) => { if (window.gfOne) e.preventDefault(); });
+    on('#cdVoiceMode', 'click', (e) => { if (window.gfOne && !GLOOPY) { window.gfOne.voice.start(); return; } const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = PANE && document.documentElement.classList.contains('gf-pane') && window.parent.gfOne ? 'Voice mode works in the chat on the left' : 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
     on('#cdFile', 'change', (e) => { addPics(e.target.files); e.target.value = ''; });
     on('[data-unpic]', 'click', (e) => { e.stopPropagation(); S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
     on('[data-unpaste]', 'click', (e) => { e.stopPropagation(); S.pastes.splice(Number(e.currentTarget.dataset.unpaste), 1); draw(); });
