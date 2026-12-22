@@ -22,6 +22,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - /compact showed twice; a mistyped command emptied the box; /cost and /stats went to the AI. Fixed.
 - The guide has a new part, "Writing while Coder works". The full list is in `docs/features/chat.md`.
 - Pictures: `docs/screens/chat-queue-1222-before.png` and `-after.png`, `chat-answer-1222-before.png` and `-after.png`.
+
 ## 2026-12-22: your own instructions and your own helpers, tested at their limits
 
 - Tried every kind of CODER.md, rule, import, helper and output style file, with a scripted model (no paid call). The biggest things that didn't work, now fixed:
