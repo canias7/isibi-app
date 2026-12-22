@@ -7,6 +7,8 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { homedir } from "node:os";
+import { GIT_NAME_SRC, GIT_OPTS_SRC } from "./coder-gitforms.mjs";
 
 /** The paths the desktop app may call for this (also in LOCAL_PATHS and desktop/local.js PATHS; that list still names the
  * three removed ones until the app's next build, and the runner refuses them). */
@@ -279,13 +281,32 @@ export async function localGit(path, body, { cwd, env = process.env, run = null,
   return b ? { status: 200, body: b } : { status: 404, body: { error: "not found" } };
 }
 
+const drive = (p) => (process.platform === "win32" ? String(p).replace(/^\/(?:cygdrive\/|mnt\/)?([a-z])(?=\/|$)/i, "$1:") : String(p));
+/**
+ * AN ALIAS IN GIT'S OWN SETTINGS, as git itself reads them from `cwd` (the repository's, the person's, the computer's, each with
+ * what it includes): its values, [] for none. Only `git config` runs, with nothing of the command's that could name a program.
+ */
+export function gitAliasAt(name, at = {}, { cwd = "", home = "", env = process.env } = {}) {
+  if (!/^[\w.-]{1,100}$/.test(String(name || ""))) return [];
+  const tilde = (p) => drive(home && /^~(?=\/|\\|$)/.test(p) ? home + p.slice(1) : p), set = {};
+  for (const k of ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"]) if (at.env && at.env[k]) set[k] = tilde(at.env[k]);
+  const args = [...(cwd ? ["-C", drive(cwd)] : []), ...(at.dirs || []).flatMap((d) => ["-C", tilde(d)]), ...(at.gitDir ? ["--git-dir=" + tilde(at.gitDir)] : []), ...(at.files || []).flatMap((f) => ["-c", "include.path=" + tilde(f)]),
+    "config", "-z", "--get-regexp", "^alias\\." + String(name).toLowerCase().replace(/[.]/g, "\\.") + "(\\.command)?$"];
+  try {
+    const out = execFileSync("git", args, { cwd: homedir(), env: { ...env, ...(home ? { HOME: drive(home) } : {}), ...set, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" }, timeout: 4000, stdio: ["ignore", "pipe", "ignore"], windowsHide: true, maxBuffer: 1 << 20 }).toString();
+    return out.split("\0").map((x) => x.slice(x.indexOf("\n") + 1)).filter(Boolean);
+  } catch { return []; }
+}
+
 /** A LOCAL CHAT'S PUSH ASKS FIRST (2026-12-10, the owner's plan D; since 2026-12-21, the owner's "B", only while the
  * Permissions page's git push row is on Ask, its default): in a local chat, a command of Coder's that pushes to a remote
  * (git push, with any options before "push") or opens a pull request (gh pr create) is asked about first in every mode, Auto
  * too, and no other rule or earlier word skips it. The row's Always allow lets a plain push go (coder-agent.mjs pushRowOf);
  * a force push and a pull request still ask. The card's reason, or "". Any part of the command counts. `host`: where the push
  * goes (pushHostOf), named on the card; "" says only "Pushing". */
-const GIT_PUSH_RE = /(^|[^\w.\/-])git(\s+(-C\s+\S+|-c\s+\S+|--?[\w-]+(=\S+)?))*\s+push\b/;
+// (git named any way and with any of its own options in front, a quoted folder too: coder-gitforms.mjs. 2026-12-22.)
+const GIT_PUSH_SRC = GIT_NAME_SRC + GIT_OPTS_SRC + "\\s+[\"']?push\\b[\"']?";
+const GIT_PUSH_RE = new RegExp(GIT_PUSH_SRC), GIT_PUSH_REST = new RegExp(GIT_PUSH_SRC + "([^\\n;&|]*)");
 export function aiPushWhy(command, host = "") {
   const s = String(command || "");
   if (/(^|[^\w.-])gh\s+pr\s+create\b/.test(s)) return "Opening a pull request on GitHub always asks first.";
@@ -299,9 +320,9 @@ export function plainGitPush(command) {
   const s = String(command || "");
   if (/(^|[^\w.-])gh\s+pr\s+create\b/.test(s) || !GIT_PUSH_RE.test(s)) return false;
   for (const part of s.split(/&&|\|\||;|\||\n/)) {
-    const m = /(^|[^\w.\/-])git(\s+(-C\s+\S+|-c\s+\S+|--?[\w-]+(=\S+)?))*\s+push\b(.*)$/.exec(part);
+    const m = GIT_PUSH_REST.exec(part);
     if (!m) continue;
-    const words = (m[5] || "").trim().split(/\s+/).filter(Boolean);
+    const words = (m[2] || "").trim().split(/\s+/).filter(Boolean);
     if (words.some((w) => /^(--force|--force-with-lease(=.*)?|--force-if-includes|--mirror)$/.test(w) || (/^-[a-zA-Z]+$/.test(w) && w.includes("f")) || /^\+/.test(w))) return false;
   }
   return true;
@@ -309,9 +330,9 @@ export function plainGitPush(command) {
 /** The host a command's git push goes to: its remote's URL (written in the command, or the named remote's, else origin's or
  * the only remote's) read in `cwd`; "" when unknown. "github.com", "gitlab.com", "git.example.com". */
 export function pushHostOf(command, cwd, env = process.env) {
-  const m = /(^|[^\w.\/-])git(\s+(-C\s+\S+|-c\s+\S+|--?[\w-]+(=\S+)?))*\s+push\b([^\n;&|]*)/.exec(String(command || ""));
+  const m = GIT_PUSH_REST.exec(String(command || ""));
   if (!m) return "";
-  const target = (m[5] || "").trim().split(/\s+/).filter((w) => w && !w.startsWith("-"))[0] || "";
+  const target = (m[2] || "").trim().split(/\s+/).filter((w) => w && !w.startsWith("-"))[0] || "";
   const git = (args) => { try { return execFileSync("git", args, { cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0" }, timeout: 5000, stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).toString().trim(); } catch { return ""; } };
   let url = target && /[:/]/.test(target) ? target : "";
   if (!url && cwd) {
@@ -487,9 +508,9 @@ export async function localPullNow(run, { branch = "", auth = null } = {}) {
 export function aiPushRefusedWhy(command) {
   const s = String(command || "");
   for (const part of s.split(/&&|\|\||;|\||\n/)) {
-    const m = /(^|[^\w.\/-])git(\s+(-C\s+\S+|-c\s+\S+|--?[\w-]+(=\S+)?))*\s+push\b(.*)$/.exec(part);
+    const m = GIT_PUSH_REST.exec(part);
     if (!m) continue;
-    const rest = m[5] || "";
+    const rest = m[2] || "";
     const words = rest.trim().split(/\s+/).filter(Boolean);
     if (words.some((w) => /^(-f|--force|--force-with-lease(=.*)?|--force-if-includes|--mirror|--prune)$/.test(w) || (/^-[a-zA-Z]+$/.test(w) && w.includes("f")))) return "Coder never force-pushes.";
     if (words.some((w) => w === "--delete" || w === "-d" || (/^-[a-zA-Z]+$/.test(w) && w.includes("d")) || /^:/.test(w))) return "Coder never deletes a branch or tag on GitHub.";

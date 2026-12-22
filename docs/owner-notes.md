@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: git rules can't be got around with git's own options
+
+- If git push is on Never or Ask, `git -C folder push`, `git -c … push`, `git --no-pager push` and `git.exe push` now follow it too. Before, they counted
+  as "Any other command". The same for commit and add, force push, and throw away changes, in Manual and Auto, and for rules you type.
+- A git shortcut (alias) that means push follows it as well, when Coder can see it. So does a force push written in any order.
+- Always allow didn't get wider: allowing `git status` still doesn't allow git options that can start another program.
+- No default changed. The list: `docs/features/permissions.md`. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: "Installed" on the Plugins page
 
 - **Plugins now has a third choice, Installed**, next to Skills and Connectors, with how many you have.
@@ -24,6 +32,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - **Typing `localhost:3000` in the Browser's address box works.** It was refused.
 - A page that doesn't open or crashes now says why. It was a blank white page marked "Live".
+- On Windows, a dev server whose command has spaces in it now starts.
 - "Clear browsing data" now always clears. With no tab open it did nothing and said it had.
 - If Coder or the app is killed in the middle of a turn, Coder remembers your message and the steps it had done.
 - Changes made at the same moment are all kept. Before, six skills, connectors or workflows saved together kept only one.

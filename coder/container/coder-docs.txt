@@ -267,7 +267,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - The Always button on a web page's or a web search's card adds an Allow rule for you. Rules are kept per folder on your computer, up to 1,000 of each kind; a full list says so and never drops one.
 
-- A rule for a command is also checked inside commands that run another one, such as bash -c, eval or cmd /c. One whose program name is worked out while it runs can't be read beforehand and counts as Any other command: set that to Ask to see each one.
+- A rule for a command is also checked inside commands that run another one, such as bash -c, eval or cmd /c. A rule for git counts whatever stands before git's command (git -C folder push, git --no-pager push) and for a git alias Coder can see. One whose program name is worked out while it runs can't be read beforehand and counts as Any other command: set that to Ask to see each one.
 
 - Rules for Read and Edit count for the files a command names, in bash and in PowerShell. On a Mac and Windows, big and small letters are the same.
 

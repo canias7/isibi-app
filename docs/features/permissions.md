@@ -42,6 +42,21 @@ one of the 240 row checks passed; the 21 others are fixed below) and run 5115898
 | File names on Windows: `SECRET~1`, a dot or space at the end, `file:stream`; accents written two ways | The same file | **Fixed** | PM1222 |
 | A name worked out while the command runs (`$(echo curl)`, `/usr/bin/cur?`, a copy of the program) | Can't be known beforehand: "Any other command" decides, and in Auto the safety checker looks | A known limit, now in the guide | perms-live |
 
+### The git rows and typed git rules (2026-12-22)
+
+| What | Expected | Result | Test |
+|---|---|---|---|
+| git's own options before the command: `-C`, `-c`, `--no-pager`, `-p`, `--git-dir`, `--work-tree`, `--exec-path`, `--namespace`; `GIT_DIR=` in front; `git.exe`, a full path, `git-push` | Every git row (commit and add, push, force push, throw away changes) and typed rules such as `git push:*` still count, on Never and Ask, in Manual and Auto, Bash and PowerShell | **Fixed**: counted as "Any other command" | GO1, GO2, perms-live (git) |
+| A forced push in any place: `--force` last or in the middle, `-uf`, `+main`, `--mirror` | The force push row | **Fixed**: only some places | GO5, perms-live (git) |
+| `git reset -q --hard` | Throw away changes | **Fixed** | GO5 |
+| An alias: `-c alias.x=push`, `GIT_CONFIG_KEY_0`, `git config alias.x push` earlier in the command, or in the repository's or your own git settings, an alias of an alias, a `!` alias | The rule for what it stands for | **Fixed** | GO4, perms-live (git) |
+| What git runs for others: `rebase -x`, `submodule foreach`, `bisect run`; `cmd /c git push` and `bash -c` from PowerShell | The rule counts | **Fixed** | GO2 |
+| An allow rule for `git status` or `git tag *` | Never allows `-c`, `--exec-path`, `--git-dir` or an alias | As before | GO3 |
+| The push card, a GitHub chat's "never to main", and the secret scan before a push | See the same ways of writing it | **Fixed** for `git.exe`, a full path, a folder with a space | GO6 |
+| An alias only known while the command runs (`-c alias.x=$(…)`), or made by a script or another program | Can't be seen: "Any other command" decides | A known limit | - |
+
+`GO…` = `coder/test/git-rows-1222.test.mjs`. `perms-live` group `git`: Linux 70 of 70; Windows WINGIT.
+
 ## Approval cards
 
 | What | Expected | Result | Test |
@@ -81,13 +96,12 @@ Pictures: `docs/screens/permissions-1222-card-before.png`, `-card-after.png`, `-
 
 ## Compared with Claude Code's documentation
 
-- Stricter here: its command rules don't look at a full path, `bash -c` or `git -C`, and its documentation says they are not a security border.
+- Stricter here: its command rules don't look at a full path, `bash -c`, `git -C` or an alias, and its documentation says they are not a security border.
 - Its cards can save up to five rules at once from a joined command. Coder's have Yes and No only; what always runs is set on the page.
 - It has Bypass, started with a warning. Coder has none.
 - It lets the home folder be trusted for one session. Coder never does.
 
 ## Choices (nothing changed)
 
-1. `git -C <folder> push`, `git -c <setting> push -f` and `git --no-pager push` count as "Any other command", not as the git push rows.
-2. In Manual with "Any other command" on Always allow, a command whose program is worked out while it runs is not stopped by a Never rule. It could ask instead.
-3. Copying a file in from outside asks even with reading outside on Always allow.
+1. In Manual with "Any other command" on Always allow, a command whose program is worked out while it runs is not stopped by a Never rule. It could ask instead.
+2. Copying a file in from outside asks even with reading outside on Always allow.

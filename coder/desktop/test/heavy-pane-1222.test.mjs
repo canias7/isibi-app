@@ -69,3 +69,24 @@ test("HP4 UTF-16 text is shown and never saved over; a file cut at 4 MB does not
     const r = F.fileRead({ folder: dir, file: "wide.csv" }); assert.deepEqual([r.cut, r.part], [true, true]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("HP5: a dev server's words reach it whole on Windows: spaces, marks, and a program in a folder with a space", async () => {
+  const { makeDesk } = require("../desk.js");
+  const start = async (conf, there) => {
+    let got = null; const { EventEmitter } = await import("node:events");
+    const child = Object.assign(new EventEmitter(), { pid: 0, stdout: new EventEmitter(), stderr: new EventEmitter() });
+    const desk = makeDesk({ folders: { isTrusted: () => true }, platform: "win32", env: { PATH: "C:\\node;C:\\npm" }, exists: (f) => there.includes(f), busy: async () => false,
+      spawn: (c, a, o) => { got = { c, a, shell: !!o.shell }; setTimeout(() => child.emit("exit", 1, null), 5); return child; }, read: () => JSON.stringify({ configurations: [{ name: "web", port: 4100, ...conf }] }) });
+    await desk.previewStart({ folder: tmpdir(), name: "web", open: false }).catch(() => {});
+    return got;
+  };
+  assert.deepEqual(await start({ runtimeExecutable: "node", runtimeArgs: ["-e", "say('a b') & c"] }, ["C:\\node\\node.exe"]), { c: "C:\\node\\node.exe", a: ["-e", "say('a b') & c"], shell: false }, "a program: no shell in between");
+  const npm = await start({ runtimeExecutable: "npm", runtimeArgs: ["run", "dev", "--", "--port=4100", "a & b"] }, ["C:\\npm\\npm.cmd"]);
+  assert.equal(npm.shell, true); assert.equal(npm.c, "npm");
+  assert.deepEqual(npm.a.slice(0, 4), ["run", "dev", "--", "--port=4100"], "plain words as they were");
+  // (What cmd.exe makes of it: one reading of the carets for the line, one more for the script's %*.)
+  const read1 = (x) => x.replace(/\^(.)/g, "$1");
+  assert.equal(read1(read1(npm.a[4])), '"a & b"');
+  assert.equal((await start({ runtimeExecutable: "C:\\My Tools\\go.cmd" }, ["C:\\My Tools\\go.cmd"])).c, "C:\\My^ Tools\\go.cmd");
+  assert.deepEqual((await start({ runtimeExecutable: "node", runtimeArgs: ["%APP%"] }, ["C:\\node\\node.exe"])).a, ["%APP%"], "a variable is still filled in by cmd.exe");
+});

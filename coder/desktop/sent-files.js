@@ -11,6 +11,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { writeWhole } = require("./keep-file.js");
 
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 /** The most a picture read for the page can be. */
@@ -32,7 +33,7 @@ function makeSentFiles({ file, fsx = fs, openPath = async () => "", showItem = (
     try { const v = JSON.parse(fsx.readFileSync(file, "utf8")); data = v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { data = {}; }
     return data;
   };
-  const save = () => { if (!file) return; try { fsx.mkdirSync(path.dirname(file), { recursive: true }); fsx.writeFileSync(file, JSON.stringify(data)); } catch { /* this run only */ } };
+  const save = () => { if (!file) return; try { writeWhole(file, JSON.stringify(data), { fsx }); } catch { /* this run only */ } };
   const norm = (p) => (typeof p === "string" && p && p.length <= 4096 && !p.includes("\0") && path.isAbsolute(p) ? path.resolve(p) : "");
 
   /** The runner's word: these paths were sent in `chat`. */

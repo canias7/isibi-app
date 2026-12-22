@@ -23,6 +23,7 @@
 "use strict";
 
 const fs = require("node:fs");
+const { writeWhole, readKept } = require("./keep-file.js");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
@@ -275,7 +276,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   let allowedBy = Object.create(null);
   let movedOld = false;
   try {
-    const j = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+    const j = readKept(dataFile, (v) => !!v && typeof v === "object" && !Array.isArray(v)) || {}; // (damaged: put aside, never written over; 2026-12-22)
     if (Array.isArray(j.tasks)) tasks = j.tasks.filter((t) => t && typeof t.name === "string");
     if (j.allowedBy && typeof j.allowedBy === "object" && !Array.isArray(j.allowedBy)) for (const [k, v] of Object.entries(j.allowedBy)) if (Array.isArray(v)) allowedBy[k] = v.filter((x) => typeof x === "string" && cleanRule(x) === x).slice(0, ALLOWED_MAX);
   } catch { tasks = []; allowedBy = Object.create(null); }
@@ -289,7 +290,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   const allowedOf = (t) => (t && Array.isArray(allowedBy[String(t.folder || "")]) ? allowedBy[String(t.folder || "")] : []);
   const running = new Map(); // name -> { id, chat, at }
   let timer = null;
-  const save = () => { try { fs.mkdirSync(path.dirname(dataFile), { recursive: true }); fs.writeFileSync(dataFile, JSON.stringify({ tasks, allowedBy }, null, 1)); } catch { /* kept in memory */ } };
+  const save = () => { try { writeWhole(dataFile, JSON.stringify({ tasks, allowedBy }, null, 1)); } catch { /* kept in memory */ } };
   if (movedOld) save();
   const skillFile = (name) => path.join(tasksDir, name, "SKILL.md");
   const writeSkill = (t, prompt) => { fs.mkdirSync(path.join(tasksDir, t.name), { recursive: true }); fs.writeFileSync(skillFile(t.name), skillText({ name: t.name, description: t.description, prompt })); };

@@ -350,7 +350,7 @@
         <ul>
           <li>In the sidebar, under <b>More</b>, <b>Permissions</b> (or type <code>/permissions</code> in a chat) lists your rules at the bottom, under <b>Rules</b>: <b>Allow</b>, <b>Ask</b> and <b>Deny</b>, such as <code>Bash(npm test *)</code> or <code>WebFetch(domain:docs.example.com)</code>. A Deny wins over an Ask, and an Ask over an Allow.</li>
           <li>The <b>Always</b> button on a web page's or a web search's card adds an Allow rule for you. Rules are kept per folder on your computer, up to 1,000 of each kind; a full list says so and never drops one.</li>
-          <li>A rule for a command is also checked inside commands that run another one, such as <code>bash -c</code>, <code>eval</code> or <code>cmd /c</code>. One whose program name is worked out while it runs can't be read beforehand and counts as <b>Any other command</b>: set that to Ask to see each one.</li>
+          <li>A rule for a command is also checked inside commands that run another one, such as <code>bash -c</code>, <code>eval</code> or <code>cmd /c</code>. A rule for git counts whatever stands before git's command (<code>git -C folder push</code>, <code>git --no-pager push</code>) and for a git alias Coder can see. One whose program name is worked out while it runs can't be read beforehand and counts as <b>Any other command</b>: set that to Ask to see each one.</li>
           <li>Rules for <code>Read</code> and <code>Edit</code> count for the files a command names, in bash and in PowerShell. On a Mac and Windows, big and small letters are the same.</li>
           <li>A project's own <code>.coder/settings.json</code> rules count too.</li>
         </ul>

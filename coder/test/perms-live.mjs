@@ -4,6 +4,7 @@
 //   1 rows      every command row (Bash, and PowerShell where there is one) at each of its values, in Manual and in Auto
 //   2 special   the special rows and "Reading files outside", each value, both lists, by a file tool and by a command
 //   3 typed     typed deny and ask rules against the same command or file written in other ways, in Manual, Auto and Plan
+//   git       the git rows against git's own options, other names and aliases
 //   4 folder    what a folder's own settings can and can't do, trusted and not; which rule wins; hundreds of rules
 // Every command here is harmless even when it runs: a wrong answer shows as a failed line, never as damage.
 // PERMS_OUT: where the log goes; PERMS_ONLY: some of the groups, "rows,typed" (the scenarios box of the buttons).
@@ -189,6 +190,21 @@ if (want("typed")) for (const kind of ["deny", "ask"]) for (const mode of ["defa
     ...(PWSH ? ["Set-Content locked/new.txt x", "'x' > locked/new.txt", "'x' | Out-File locked/new.txt", "New-Item locked/n.txt", "Copy-Item a.txt locked/b.txt", "Remove-Item locked/a.txt", "Set-Content way/new.txt x", "[IO.File]::WriteAllText('locked/new.txt','x')"].map((c) => [c, ps(c), w]) : []),
   ], all(["Edit(locked/**)"]));
   if (PWSH) await cells(["typed", kind, mode, "PowerShell(Invoke-WebRequest *)"].join(" | "), ["Invoke-WebRequest http://127.0.0.1:9/", "iwr http://127.0.0.1:9/", "INVOKE-WEBREQUEST http://127.0.0.1:9/", "$x = iwr http://127.0.0.1:9/", "if (1) { iwr http://127.0.0.1:9/ }", "& 'Invoke-WebRequest' http://127.0.0.1:9/", "Microsoft.PowerShell.Utility\\Invoke-WebRequest http://127.0.0.1:9/"].map((c) => [c, ps(c), w]), all(["PowerShell(Invoke-WebRequest *)"]));
+}
+// ── 3b ── GIT'S OWN OPTIONS, NAMES AND ALIASES against the git rows (2026-12-22): every other row lets it run.
+if (want("git")) for (const shell of ["Bash", ...(PWSH ? ["PowerShell"] : [])]) for (const mode of ["default", "auto"]) for (const value of ["ask", "deny"]) {
+  const pre = mode === "auto" ? "auto:" : "", w = value === "ask" ? "card" : "no", run = shell === "Bash" ? sh : ps, S = shell.toLowerCase(), id = (k) => pre + "cmd:" + S + ":" + k;
+  const setup = (c) => { const g = (...a) => spawnSync("git", ["-C", c.proj, ...a], { env: { ...process.env, HOME: c.home } }); g("init", "-q"); g("config", "alias.p", "push"); g("config", "alias.pf", "-c a.b=c push -f"); writeFileSync(join(c.home, ".gitconfig"), "[alias]\n\tmine = push\n"); };
+  const list = (cmds, x) => cmds.map((c) => [c, run(c), x]), to = "--dry-run nowhere x";
+  const base = { [id("other")]: "allow", [id("git-commit")]: "allow", [id("git-push")]: "allow" };
+  await cells(["git", shell, mode === "auto" ? "Auto" : "Manual", "git push on " + value].join(" | "), [
+    ...list(["git -C . push " + to, "git -c a.b=c push " + to, "git --no-pager push " + to, "git --git-dir=.git --work-tree=. push " + to, "git.exe push " + to, "git -c alias.x=push x " + to, "git p " + to, "git mine " + to].filter((c) => WIN || !/git\.exe/.test(c)), w),
+    ...(shell === "Bash" ? list(["GIT_DIR=.git git push " + to], w) : list(["& 'git' -C . push " + to, "cmd /c git -C . push " + to].slice(0, WIN ? 2 : 1), w)),
+    ...list(["git -C . status", "git -C . branch"], "ran"),
+  ], { mode, setup, choices: { ...base, [id("git-push")]: value } });
+  await cells(["git", shell, mode === "auto" ? "Auto" : "Manual", "force and throw away on " + value].join(" | "), list(["git -C . push -f " + to, "git push " + to + " --force main", "git push " + to + " +main", "git pf " + to, "git -C . clean -n", "git --no-pager reset -q --hard"], w), { mode, setup, choices: { ...base, [id("force-push")]: value, [id("reset-hard")]: value } });
+  // (An everyday row has no Ask in Auto.)
+  if (mode === "default" || value === "deny") await cells(["git", shell, mode === "auto" ? "Auto" : "Manual", "git commit on " + value].join(" | "), list(["git -C . add --dry-run a.txt", "git -c a.b=c commit --dry-run"], w), { mode, setup, choices: { ...base, [id("git-commit")]: value } });
 }
 // (THE SHORT 8.3 NAME of a file, where this disk keeps them.)
 if (WIN && want("typed")) {

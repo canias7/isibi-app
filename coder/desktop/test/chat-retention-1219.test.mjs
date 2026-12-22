@@ -107,7 +107,7 @@ test("CR3 not yet answered, Forever, no list: nothing by age; the start's sweep 
   const file2 = join(h, "ud2", "chat-retention.json");
   assert.deepEqual(makeChatRetention({ file: file2, home: h, scratchRoot: scratch, now: () => NOW }).apply({ keep: 30, asked: true }).forgot, []);
   // The app's start: the last setting the page gave.
-  writeFileSync(file, JSON.stringify({ keep: 30, asked: true, known: ["local-kept1"], pinned: [] }));
+  writeFileSync(file, JSON.stringify({ keep: 30, asked: true, known: ["local-kept1"], ever: ["local-kept1"], pinned: [] }));
   const again = makeChatRetention({ file, home: h, scratchRoot: scratch, running: () => ["local-run1"], now: () => NOW });
   assert.deepEqual(again.sweep().forgot.sort(), ["local-new1", "local-old1", "local-pin1"]);
   assert.deepEqual(again.get(), { keep: 30, asked: true });
