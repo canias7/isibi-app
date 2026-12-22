@@ -183,7 +183,8 @@ export const SUBAGENT_BACKGROUND = Object.freeze(["bash", "powershell", "read", 
 // ask_user, enter_plan_mode, exit_plan_mode unless its permissionMode is plan, propose_skills,
 // schedule_wakeup, workflow): ListAgents and these, each only when the chat that started it has it (subagentTools `inherited`).
 // (The browser tools are not among them: in Claude Code they are an MCP server's, and a subagent's browser only looks.)
-export const SUBAGENT_FOREGROUND_EXTRA = Object.freeze(["task_create", "task_get", "task_list", "task_update", "cron_create", "cron_delete", "cron_list", "remote_trigger", "send_user_file", "notify", "report_findings", "send_feedback", "suggest_plugin_install", "suggest_skills", "share_onboarding_guide", "show_onboarding_role_picker", "suggest_connectors", "rename_chat", "request_secret", "review", "pr_comments", "pr_read", "pr_update", "pull_request", "push_branch", "auto_fix", "reply_review", "undo_last_job"]);
+// (Not show_onboarding_role_picker, 2026-12-22, FO3: a helper's question never shows in the chat, so its picker was "dismissed" unseen.)
+export const SUBAGENT_FOREGROUND_EXTRA = Object.freeze(["task_create", "task_get", "task_list", "task_update", "cron_create", "cron_delete", "cron_list", "remote_trigger", "send_user_file", "notify", "report_findings", "send_feedback", "suggest_plugin_install", "suggest_skills", "share_onboarding_guide", "suggest_connectors", "rename_chat", "request_secret", "review", "pr_comments", "pr_read", "pr_update", "pull_request", "push_branch", "auto_fix", "reply_review", "undo_last_job"]);
 export const SUBAGENT_AVAILABLE = Object.freeze([...SUBAGENT_BACKGROUND, "list_agents", ...SUBAGENT_FOREGROUND_EXTRA]);
 /** The tools of a built-in type (general-purpose: every tool a subagent can have, Claude Code's "*"). */
 export const typeTools = (type) => { const t = AGENT_TYPES[type] || AGENT_TYPES["general-purpose"]; return [...(Array.isArray(t.tools) ? t.tools : SUBAGENT_AVAILABLE)]; };
@@ -1328,6 +1329,8 @@ export function taggedEmit(emit, tag, label, own = null) {
     // are passed through to you as they come up"; 2026-11-24): its call's id tagged, the agent named on it; and its answer.)
     else if (e.type === "permission") emit({ ...e, id: tag + e.id, ...par(e), agent: String(label).slice(0, 80), why: "Its agent “" + label + "”: " + String(e.why || "") });
     else if (e.type === "permanswer") emit(e);
+    // (A guide a helper shared: its link, and its Stop sharing, show in the chat. 2026-12-22.)
+    else if (e.type === "guide_shared") emit({ ...e, id: tag + e.id });
   };
 }
 const nowOf = (k) => (typeof k.now === "function" ? k.now() : Date.now());

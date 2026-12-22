@@ -2091,7 +2091,8 @@ export const HOSTS_UNCHECKED = "(Its allowed_domains were not opened: no one app
 const PAGES_OWN_CARDS = new Set(["artifact", ARTIFACT_COMMENTS, ARTIFACT_DATA]);
 const RULED_TOOLS = new Set(["bash", "monitor", "read", "write", "edit", "notebook_edit", "grep", "glob", "lsp", "web_fetch", "web_search"]);
 /** Claude Code's tools that it leaves out under permissions.denyInsteadOfPrompting (2.1.325's isEnabled; 2026-11-14). */
-export const PROMPT_TOOLS = Object.freeze(["ask_user", "enter_plan_mode", "exit_plan_mode"]);
+// (And Coder's role picker, which waits for an answer as ask_user does: 2026-12-22, FO11.)
+export const PROMPT_TOOLS = Object.freeze(["ask_user", "enter_plan_mode", "exit_plan_mode", "show_onboarding_role_picker"]);
 /** A fork's exit_plan_mode, refused (Claude Code 2.1.285: a fork "cannot exit plan mode"). */
 export const FORK_NO_PLAN_EXIT = "error: a fork runs under its parent's permission mode and cannot exit plan mode: only the main chat leaves Plan, with the owner's approval. Put your plan in your final report instead.";
 /**
@@ -2408,7 +2409,9 @@ export const NO_REPO_NOTE = "\n\nNO REPOSITORY: this chat was started by a sched
 // cloud scheduled tasks.)
 // (And wait_for_mcp_servers, 2026-12-09: Coder's server refuses its wait from a local chat (src/coder-envapi.mjs
 // LOCAL_ENV_REFUSED), so every call failed; a local chat's connectors are connected before its turn starts.)
-export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree"), "request_secret", "remote_trigger", WAIT_SERVERS]);
+export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree" && n !== "share_onboarding_guide"), "request_secret", "remote_trigger", WAIT_SERVERS]);
+// (share_onboarding_guide is a local chat's since 2026-12-22, FO1: it was taken over from the no-repository list by mistake, and
+// /team-onboarding ended by asking for a tool no chat had. It shares the ONBOARDING.md in the chat's folder.)
 // (A LOCAL GITHUB CHAT'S OWN TOOLS, 2026-12-10: a folder cloned from github.com gets push_branch and pull_request back, the
 // cloud's, through the runner's push (local-git.mjs localPushNow) and Coder's server (src/coder-envapi.mjs localPrOpen).)
 // (A GITHUB WORKSPACE'S CONNECTOR TOOLS, owner 2026-12-11, "the workspace decides how GitHub works": a local chat started on a
@@ -11295,7 +11298,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         reply(r.text + c.keepTail, { toolsLoaded: r.loaded, ...(r.defs.length ? { toolDefs: r.defs } : {}) });
       } else if (PLUGIN_TOOL_NAMES.includes(c.name) && !github && (!offered || isSubHere())) {
         // (Claude Code's plugin, skill and onboarding tools: coder-plugins.mjs, 2026-11-23.)
-        const o = await pluginTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, skills: skillList, descChars: skillSet && skillSet.descChars, root: deps.root, canAsk, askOwner, answerOutcome, askQuestions: (ev) => askQuestions(ev, c.args || {}, c.id) });
+        const o = await pluginTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, skills: skillList, descChars: skillSet && skillSet.descChars, root: deps.root, canAsk, noPrompts: denyInstead === true, askOwner, answerOutcome, askQuestions: (ev) => askQuestions(ev, c.args || {}, c.id),
+          readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }) });
         if (o === "stop") return stopNow(reply);
         if (o === "no") return noEnd(i, "stopped: the owner said no");
       } else if (CHROME_TOOL_NAMES.includes(c.name) && !github && !offered) {

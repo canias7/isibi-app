@@ -31,7 +31,10 @@ const DRY = process.env.CODEAI_DRY === "1";
 const WIN = process.platform === "win32", MAC = process.platform === "darwin";
 const SET = (WIN ? "windows" : MAC ? "mac" : "linux") + (DRY ? "-dry" : "");
 const ONLY = String(process.env.CODEAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
-const MAX_USD = Number(process.env.CODEAI_MAX_USD || 1.2), RESERVE = 0.08;
+// (A smaller budget for one press: "max=0.6" among the scenarios. It only lowers CODEAI_MAX_USD.)
+const LOWER = ONLY.filter((x) => /^max=\d/.test(x)).map((x) => Number(x.slice(4)));
+for (let i = ONLY.length - 1; i >= 0; i--) if (/^max=/.test(ONLY[i])) ONLY.splice(i, 1);
+const MAX_USD = Math.min(Number(process.env.CODEAI_MAX_USD || 1.2), ...LOWER), RESERVE = 0.08;
 const OUT = process.env.CODEAI_OUT || join(tmpdir(), "code-ai");
 const QUIET = process.env.CODEAI_QUIET === "1";
 const SERVERS = process.env.CODEAI_SERVERS || "";
@@ -162,6 +165,8 @@ const has = (re) => (x) => [!!x && re.test(outOf(x)), outOf(x).slice(0, 260)];
 const lacks = (re) => (x) => [!!x && x.out !== null && !re.test(outOf(x)), outOf(x).slice(0, 260)];
 const every = (...fs) => (x) => { const r = fs.map((f) => f(x)); return [r.every((y) => y[0]), (r.find((y) => !y[0]) || r[0])[1]]; };
 const refused = (re) => (x) => [!!x && /InputValidationError/.test(outOf(x)) && (!re || re.test(outOf(x))), outOf(x).slice(0, 260)];
+/** Are two calls' inputs the same? (Coder's own name for a file's path is `path`; a description Grok adds changes nothing.) */
+const sameArgs = (a, b) => { const f = (x) => { const y = { ...x }; if (y.file_path !== undefined) { y.path = y.file_path; delete y.file_path; } delete y.description; return JSON.stringify(Object.entries(y).sort(([p], [q]) => (p < q ? -1 : 1))); }; return f(a || {}) === f(b || {}); };
 /** A step: the call, the check's name, what must come back, and how the live prompt says an argument known only then. */
 const st = (tool, args, name, want, words) => ({ tool, args, name, want, words });
 async function hands(s, c) {
@@ -210,20 +215,22 @@ async function hands(s, c) {
     const used = new Set();
     const calls = flat.map((x, k) => {
       if (DRY) return made[k] || null;
-      let i = made.findIndex((y, j) => !used.has(j) && y.name === x.tool && JSON.stringify(y.args) === JSON.stringify(mine[k] ?? x.args));
+      let i = made.findIndex((y, j) => !used.has(j) && y.name === x.tool && typeof x.args !== "function" && sameArgs(y.args, x.args));
       if (i < 0) i = made.findIndex((y, j) => !used.has(j) && y.name === x.tool);
       if (i < 0) return null; used.add(i); return made[i];
     });
     for (const x of made) { log("  > " + x.name + " " + JSON.stringify(x.args).slice(0, 260)); log("    -> " + String(x.out ?? "(no answer)").slice(0, 700).replace(/\n/g, "\n       ")); }
+    const said = t.messages.filter((m) => m.role === "assistant" && textOf(m.content).trim()).map((m) => textOf(m.content)).pop() || "";
+    if (!DRY) log("  ANSWER: " + said.slice(0, 500));
     for (const k of cards) log("  [CARD] " + k.slice(0, 260));
     flat.forEach((x, k) => {
       if (!x.want || (BUDGET && !calls[k])) return;
       // (Live, a call Grok changed is not the call asked for: its check is left out, and the log shows what it sent.)
-      if (!DRY && (!calls[k] || (typeof x.args !== "function" && JSON.stringify(calls[k].args) !== JSON.stringify(x.args)))) { log("  (left out, Grok did not make this call as written: " + x.name + ")"); return; }
+      if (!DRY && (!calls[k] || (typeof x.args !== "function" && !sameArgs(calls[k].args, x.args)))) { log("  (left out, Grok did not make this call as written: " + x.name + ")"); return; }
       let r; try { r = x.want(calls[k]); } catch (e) { r = [false, "check error: " + e.message]; }
       t.check(x.name, r[0], r[1]);
     });
-    return { calls, made, ev, cards, notes: NOTES.slice(notes0), ms: Date.now() - t0, timedOut, state, status: state && state.result && state.result.status, helper: [...CALLS.values()].filter((x) => x.seq > seq0 && x.conv === "helper") };
+    return { calls, made, said, ev, cards, notes: NOTES.slice(notes0), ms: Date.now() - t0, timedOut, state, status: state && state.result && state.result.status, helper: [...CALLS.values()].filter((x) => x.seq > seq0 && x.conv === "helper") };
   };
   t.rewind = async (id, o = { code: true }) => (await t.api("POST", "/rewind", { id, ...o })).body;
   t.points = async () => ((await t.api("GET", "/checkpoints")).body || {}).checkpoints || [];

@@ -13,7 +13,7 @@
   let X = null; // { call, accountChanged(), esc, project(), draw(), running(), events(), showConnectors() }
   // (The desktop app's bridge, for this computer's switch per account plugin; none in a browser.)
   const HERE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.local && typeof window.gofartherDesktop.local.pluginSync === 'function' ? window.gofartherDesktop.local : null;
-  const st = { installed: null, done: {}, said: {}, ask: {}, saved: null, savedAsked: false, skills: {}, roleSent: {}, roleOther: {}, loading: false };
+  const st = { installed: null, done: {}, said: {}, ask: {}, saved: null, savedAsked: false, skills: {}, roleSent: {}, roleOther: {}, guides: {}, loading: false };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ICON = {
     plug: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>',
@@ -106,11 +106,40 @@
       }).join('');
       return '<div class="cpx-card" data-cpx-card="' + esc(key) + '"><div class="cpx-head"><b>Proposed skills</b><span class="cpx-sub">Review them, and save the ones you want in all your chats.</span></div>' + rows + said + foot + '</div>';
     }
+    // (THE GUIDE'S LINK, 2026-12-22: which project it is for, and Stop sharing, which takes it down. A guide taken down since,
+    // here or on its page, is asked about once as the card is drawn, so the card never says a dead link opens.)
     if (e.type === 'guide_shared') {
-      return '<div class="cpx-card"><div class="cpx-head"><b>Onboarding guide shared</b></div>' + rowHTML(ICON.link, String(e.name || 'ONBOARDING.md'), 'Anyone signed in to Coder can open this link.', '', '<button type="button" class="cpx-btn" data-cpx="copy" data-cpx-url="' + esc(e.url) + '">Copy link</button>') +
-        '<div class="cpx-url"><a href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer">' + esc(e.url) + '</a></div>' + said + '</div>';
+      const id = guideId(e.url), gone = guideState(id) === 'gone';
+      const what = String(e.name || 'ONBOARDING.md') + (e.project ? ' · ' + e.project : '');
+      if (gone) return '<div class="cpx-card"><div class="cpx-head"><b>Onboarding guide no longer shared</b></div>' + rowHTML(ICON.link, what, 'Its link opens nothing now.', '', '') + '</div>';
+      const stop = id ? '<button type="button" class="cpx-later" data-cpx="guide-stop" data-cpx-guide="' + esc(id) + '">Stop sharing</button>' : '';
+      const hid = e.keysHidden ? '<div class="cpx-note">A key in the guide was hidden in the shared copy.</div>' : '';
+      return '<div class="cpx-card"><div class="cpx-head"><b>' + (e.updated ? 'Onboarding guide updated' : 'Onboarding guide shared') + '</b></div>' + rowHTML(ICON.link, what, 'Anyone signed in to Coder can open this link.' + (e.updated ? ' It is the same link as before.' : ''), '', '<button type="button" class="cpx-btn" data-cpx="copy" data-cpx-url="' + esc(e.url) + '">Copy link</button>' + stop) +
+        '<div class="cpx-url"><a href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer">' + esc(e.url) + '</a></div>' + hid + (st.said['guide:' + id] ? '<div class="cpx-note" role="status">' + esc(st.said['guide:' + id]) + '</div>' : '') + said + '</div>';
     }
     return '';
+  }
+  const guideId = (url) => (/[?&]share=(guide-[0-9a-f]{16})(?:&|$)/.exec(String(url || '')) || [])[1] || '';
+  function guideState(id) {
+    if (!id || !X || !X.call) return '';
+    if (st.guides[id] === undefined) { st.guides[id] = ''; Promise.resolve(X.call('/shared/' + id)).then((r) => { if (r && r.status === 404 && st.guides[id] === '') { st.guides[id] = 'gone'; redraw(); } }, () => {}); }
+    return st.guides[id];
+  }
+  async function guideStop(id, b) {
+    if (X.sure && !(await X.sure('Stop sharing this guide?', 'Its link will open nothing, for everyone. Your ONBOARDING.md file stays as it is. Sharing it again makes a new link.', 'Stop sharing'))) return;
+    b.disabled = true;
+    const r = await X.call('/shared/' + encodeURIComponent(id), { method: 'DELETE' });
+    if (r && (r.status === 200 || r.status === 404)) { st.guides[id] = 'gone'; delete st.said['guide:' + id]; if (X.guideStopped) X.guideStopped(); else redraw(); return; }
+    b.disabled = false;
+    // (On the guide's own page there is no card to say it on: the button says it.)
+    if (b.closest('.cd-shared')) { b.textContent = 'Still shared. Try again'; return; }
+    st.said['guide:' + id] = 'The guide is still shared: ' + ((r && r.data && r.data.error) || 'Coder\u2019s server could not be reached. Try again.');
+    redraw();
+  }
+  /** What each role installs, said before it is picked: "Backend: the database plugin, and adds Neon and Supabase to Connectors". */
+  function roleGives(options) {
+    const l = (options || []).filter((o) => o && o.plugin);
+    return l.length ? '<ul class="cpx-gives">' + l.map((o) => '<li><b>' + esc(o.label) + ':</b> the ' + esc(o.plugin) + ' plugin' + (Array.isArray(o.connectors) && o.connectors.length ? ', and adds ' + esc(o.connectors.join(' and ')) + ' to Connectors' : '') + '</li>').join('') + '</ul>' : '';
   }
   /** THE ROLE PICKER (the reference app's ShowOnboardingRolePicker): chips, a box for another role, Skip. Coder waits for it. */
   function roleHTML(e, live, ans) {
@@ -125,7 +154,7 @@
     }
     const on = live && !sent;
     return '<div class="cpx-card cpx-roles" data-cpx-card="' + esc(pid) + '"><div class="cpx-head"><b>' + esc(q.question) + '</b><span class="cpx-sub">Pick one and Coder installs a plugin for it.</span></div>' +
-      '<div class="cpx-chips" role="group" aria-label="Roles">' + (q.options || []).map((o, k) => '<button type="button" class="cpx-chip" data-cpx="role" data-cpx-pid="' + esc(pid) + '" data-cpx-k="' + k + '"' + (on ? '' : ' disabled') + ' data-tip="' + esc(o.description || '') + '">' + esc(o.label) + '</button>').join('') + '</div>' +
+      '<div class="cpx-chips" role="group" aria-label="Roles">' + (q.options || []).map((o, k) => '<button type="button" class="cpx-chip" data-cpx="role" data-cpx-pid="' + esc(pid) + '" data-cpx-k="' + k + '"' + (on ? '' : ' disabled') + ' data-tip="' + esc(o.description || '') + '">' + esc(o.label) + '</button>').join('') + '</div>' + (on ? roleGives(q.options) : '') +
       (on ? '<div class="cpx-other"><input type="text" class="cpx-in" data-cpx-other="' + esc(pid) + '" placeholder="Or type your role" aria-label="Your role" value="' + esc(st.roleOther[pid] || '') + '"><button type="button" class="cpx-btn" data-cpx="role-other" data-cpx-pid="' + esc(pid) + '">Pick</button><button type="button" class="cpx-later" data-cpx="role-skip" data-cpx-pid="' + esc(pid) + '">Skip</button></div>' : '') +
       (st.said[pid] ? '<div class="cpx-note" role="status">' + esc(st.said[pid]) + '</div>' : '') + done + '</div>' + (on ? '<div class="cd-ask-wait">Needs your input</div>' : '');
   }
@@ -148,6 +177,7 @@
     if (act === 'keep-skill') { delete st.ask[id + '#' + b.dataset.cpxK]; st.said[id] = 'Your own skill is kept as it was.'; return redraw(); }
     if (act === 'show') { const k = id + ':' + b.dataset.cpxK; st.skills[k] = !st.skills[k]; return redraw(); }
     if (act === 'copy') { try { await navigator.clipboard.writeText(b.dataset.cpxUrl); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Copy failed'; } return; }
+    if (act === 'guide-stop') return guideStop(b.dataset.cpxGuide, b);
     if (act === 'manage') return pluginsPanel({ tab: 'installed', q: b.dataset.cpxName.split('@')[0] });
     if (act === 'details') return pluginsPanel(b.dataset.cpxName.includes('@') ? { confirm: b.dataset.cpxName } : { tab: 'catalog', q: b.dataset.cpxName });
     if (act === 'install') {

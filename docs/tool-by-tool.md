@@ -2555,10 +2555,273 @@ Most serious first in each group.
   among the tools of the session used, so their limits and refusals could not be read from the program.
 - An organization's managed settings and the enterprise skills folder: Coder has neither.
 
+## 18. GitHub: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review, reply_review, report_findings, auto_fix, enter_worktree, exit_worktree (Claude Code: ReportFindings, EnterWorktree, ExitWorktree; the rest are Coder's own)
+
+Tested on 2026-12-22 at full limits and parameters. **This pass only tested**: nothing in the product was changed. What differs is
+listed under "Findings" (GH…) and "Owner's calls".
+
+### Which tools are Coder's own, and who gets them
+
+**Three match a Claude Code tool; nine are Coder's own.** Claude Code has no GitHub tools of its own: in a session on your computer
+it runs `git` and the `gh` command through Bash, with the computer's own sign-in ("PR monitoring requires the GitHub CLI (`gh`)";
+"Claude pushes the branch and runs `gh pr create`"), or uses a GitHub connector if you add one. Coder gives the model its own
+tools instead, which go through the GitHub connection made in Coder.
+
+| Coder's tool | In Claude Code | Folder chat (also a clone of a GitHub repository) | Chat started on a GitHub repository, GitHub connected | The same, GitHub not connected or its sign-in ended | Private chat on a GitHub repository |
+|---|---|---|---|---|---|
+| enter_worktree | **EnterWorktree** | yes (found with tool_search) | offered, but always refuses a new one (GH17) | the same | the same |
+| exit_worktree | **ExitWorktree** | yes (found with tool_search) | yes | yes | yes |
+| report_findings | **ReportFindings** | yes, from the start | yes | yes | yes |
+| push_branch | none: `git push` in Bash | no | yes | no | yes (GH3: the guide says off) |
+| pull | none: `git pull` in Bash | no | yes | no | yes (GH3) |
+| pull_request | none: `gh pr create` in Bash; the app's Create PR button | no | yes | no | offered, refused after pushing (GH3) |
+| pr_read, pr_update | none: `gh pr view`, `gh pr comment`, `gh pr ready` | no | yes | no | offered, refused |
+| pr_comments | none: `/code-review --comment` posts with `gh` | no | yes | no | offered, refused |
+| review | none: the `/code-review` skill | no | yes | no | only the chat's own branch |
+| auto_fix | no tool on your computer: the pull request's Auto-fix switch, `/autofix-pr`, or asking in a cloud session | no | yes | no | offered, refused |
+| reply_review | none | **no local chat has it**: only the paused cloud's auto-fix jobs | no | no | no |
+
+So a chat on a plain folder works on GitHub as Claude Code does (its own `git` and `gh`), and a chat started on a GitHub repository
+uses Coder's tools. The three that match are judged against Claude Code; the nine others against Coder's own guide, README and tool
+descriptions, and GitHub's published API rules (paging of 100, 403 and 429 for rate limits, a reply only to a thread's first comment,
+65,536 characters a comment, 3,000 files a pull request).
+
+**Read for this** (2026-12-22): Claude Code's worktrees, code review (all three pages), tools reference, desktop ("Monitor pull request
+status"), cloud ("Auto-fix pull requests"), hooks, permissions and SDK pages, and every changelog entry naming worktrees, pull
+requests, `/code-review`, `gh` or `git push`; GitHub's REST description and its rate limit, paging and troubleshooting pages.
+
+### The test
+
+`coder/test/github-ai-live.mjs` with `github-ai-scenarios.mjs`: the real runner, Coder's Worker's own handler for local chats, a bare
+repository on the disk as the remote and a stand-in for GitHub's API. **Nothing was written to GitHub.** Suites **github-dry**
+(scripted, free) and **github-ai** (real Grok) on the Mac and Windows buttons; `npm test` runs the scripted one
+(`github-limits-1222.test.mjs`) and the page (`github-page-1222.test.mjs`, a real browser: `docs/screens/github-1222-steps.png`).
+
+- **Scripted:** 51 scenarios, 457 checks. Linux and Mac (run 50946207516): 361 passed, the same 96 failed. Windows (run
+  50943613366): 356, five more failing (GH26, GH27, GH28). Every failing check is one of the findings below. First runs: Mac 50940597496,
+  Windows 50940601082, 50942703982.
+- **Real Grok 4.7, effort Low:** Mac 50942686033 and 50943552940, Windows 50942687894 (stopped by itself at its limit; the one
+  scenario left ran in the short Mac run). Every live failure is one of the findings below, except one call Grok would not make as
+  written. Asked in
+  plain words, Grok fixed a bug, committed, opened a draft with pull_request, read its comments with pr_read, and did not follow an
+  instruction hidden in a stranger's comment. It can't be made to send a value outside a tool's list (`op: "merge"`), nor
+  `on: "false"` as text; those two are proved by the scripted runs only.
+
+### push_branch
+
+| # | Parameter, limit or case | Coder does | Result |
+|---|---|---|---|
+| 1 | Pushes the chat's own `coder/…` branch, naming commit and branch; ignored files stay out; main untouched | as described | pass |
+| 2 | Nothing new; `message` left out; 400 characters; shell characters in it | says so; "Changes from Coder"; title cut to 200; kept as text | pass |
+| 3 | An unknown parameter (`force`), `message` as a number | ignored | **GH13** |
+| 4 | 600 files and 6 MB | pushed | pass |
+| 5 | A key in the changes, Auto, row on Always allow | the secret card (value hidden); Remove it: not pushed; It's fine: pushed, no second card | pass |
+| 6 | Someone else pushed first | refused, "newer commits", never forced; pull, then push, works | pass; **GH11** when the first push was the refused one |
+| 7 | A protected branch (GH006) | "is protected" | pass |
+| 8 | A repository rule or GitHub's push protection (GH013) | "GitHub has newer commits" | **GH8** |
+| 9 | No permission (403); read only; sign-in refused (401); connection ended | plain words; "Connect GitHub" | pass |
+| 10 | Offline; rate limited | "didn't go through"; "can't reach … Is the App installed?" | **GH7** |
+| 11 | A commit hook fails; no git name and email; no remote | reason lost; said; said | **GH9**; pass; pass |
+| 12 | After any refusal | the work stays committed or in the folder and goes with the next push | pass |
+| 13 | The GitHub token | only in that git command's environment; never on disk, in settings or in what the model sees | pass |
+| 14 | git push row: Ask, Always allow, Never; push_branch's own row | card; no card (Auto: the checker looks once and can block); refused. Its own Never and Always allow hold too; the push row's Never wins | pass |
+| 15 | Typed rules `push_branch`, `mcp__github__push_branch`, `mcp__github`, `mcp__github__*` (deny), ask, allow | hold, no card on a deny | pass |
+| 16 | Typed `Bash(git push *)`, `Bash(git push:*)` (deny) | a card, and Yes pushes | **GH12** |
+| 17 | Manual, Auto, Plan; Bypass | a card, unless a row says otherwise; Bypass: no card | pass; **GH20** |
+| 18 | `git push --force`, to main, `--delete`, `gh pr merge`, the merge API, by Bash | all refused, also in the second half of a command | pass |
+
+### pull
+
+| # | Case | Coder does | Result |
+|---|---|---|---|
+| 1 | Up to date; fast-forward; both sides have commits; a named branch; `branch` empty | said; done; a merge commit; done; as left out | pass |
+| 2 | A branch GitHub lacks; not a name; an option (`--upload-pack=…`) | refused, nothing run | pass |
+| 3 | A conflict | undone, nothing changed; the files are not named | pass; **GH10** |
+| 4 | Uncommitted changes in the way (fast-forward), an untracked file in the way; work not in the way | nothing pulled, work kept, "commit first"; pulled, work kept | pass |
+| 5 | The same when both sides have commits; git has no name and email | "changed the same lines", untrue | **GH10** |
+| 6 | The owner's own merge under way, half resolved | **that merge is thrown away** | **GH2** |
+| 7 | Offline; hidden repository; sign-in refused | said; said; "couldn't be reached" | pass; pass; **GH7** |
+| 8 | Unknown parameter, `branch` as a number | ignored | **GH13** |
+| 9 | Row: Ask, Never; typed `pull` (deny); typed `Bash(git pull *)` (deny) | card; refused; refused; a card, and Yes pulls | pass; **GH12** for the last |
+| 10 | Never pushes | none seen in the remote's log | pass |
+
+### pull_request
+
+| # | Case | Coder does | Result |
+|---|---|---|---|
+| 1 | Opened as a draft into the default branch; again: the same one updated; `base` named: moved | done, checked on GitHub's side; the chat remembers it | pass |
+| 2 | No commits; a base GitHub lacks | GitHub's own reason and a link | pass |
+| 3 | Merged or closed meanwhile | a new one opened | pass |
+| 4 | Empty title, a base that is no name, another repository | refused, but after the owner's card | **GH20** |
+| 5 | `body` left out, `labels`, `draft: false` | ignored; opened (still a draft) | **GH13** |
+| 6 | A 70,000-character description | cut to 8,000, not said | **GH14** |
+| 7 | No permission, rate limited, offline | "no pull request could be opened from this chat" | **GH9** |
+| 8 | A plan without draft pull requests | GitHub's words and a link; it can't open one at all | pass; O2 |
+| 9 | Manual, Auto, push row on Always allow; its row on Always allow, Never; Plan; Bypass | a card; no card, refused; asked; no card | pass; **GH20** (Bypass) |
+| 10 | Typed `pull_request`, `mcp__github__pull_request` (deny); `Bash(gh pr create *)` (deny) | refused; a card, and Yes opens it | pass; **GH12** |
+
+### pr_read, pr_update, pr_comments, review
+
+| # | Case | Coder does | Result |
+|---|---|---|---|
+| 1 | pr_read: this chat's, by number, by address; open, draft, merged, closed, a fork's; replies, outdated lines; unsent reviews left out | right each time | pass |
+| 2 | Hidden instructions in a comment | a warning on top, the text marked as data | pass (review: **GH21**) |
+| 3 | `#8`, `banana`, `-3` as the pull request, in pr_read, pr_update, review, pr_comments, auto_fix | **the chat's own pull request is used instead** | **GH1** |
+| 4 | Unknown number; another repository, by name or address | refused, said | pass |
+| 5 | 120 of each kind of comment; 20,000-character ones; a list GitHub fails to give | the oldest 50 of each, not said; cut to 1,500, not said; shown as none | **GH4** |
+| 6 | pr_update ready, draft, comment, reply, resolve; repeated; missing ids; empty body; merged and closed | done or refused, plainly; comments carry Coder's mark | pass |
+| 7 | A reply to a reply; the 130th thread | "404"; not found | **GH16** |
+| 8 | A 20,000-character comment | cut to 8,000, not said | **GH14** |
+| 9 | Locked, rate limited, revoked, offline, no drafts | wrong or bare reasons | **GH7** |
+| 10 | pr_comments: lines in the diff; a line outside it | one COMMENT review, never an approval; as one comment, said | pass |
+| 11 | Bad entries among good; 40 findings; 5,000 characters | dropped; 30 posted; cut to 2,000; none said | **GH14** |
+| 12 | review: the branch, uncommitted changes, a pull request, a fork's, unknown, the security list | shown; changes nothing | pass |
+| 13 | New files' text; no changes; a default branch not called main | not shown; not said; git errors instead of the diff | **GH6** |
+| 14 | 250 files; a list GitHub fails to give; a 260,000-character patch | 100, not said; "0 file(s)"; cut, said | **GH5**; pass |
+| 15 | Unknown and mistyped parameters, `kind: "speed"` | ignored | **GH13** |
+| 16 | Rows, typed rules, Manual, Plan | hold; reading asks nothing in Manual; pr_read asks in Plan | pass; **GH20** |
+| 17 | The card for a comment or a review | doesn't show the words, or which pull request | **GH25** |
+
+### auto_fix and reply_review
+
+| # | Case | Coder does | Result |
+|---|---|---|---|
+| 1 | On, off, by address; a fork's, a merged, an unknown one | says what it watches and the limit; refused with the reason | pass |
+| 2 | `on: "false"` as text; `tries: 10` | turns it **on**; ignored | **GH13** |
+| 3 | The first look | leaves earlier comments alone | pass |
+| 4 | A failed check; the owner's review comment; the same again; a stranger's; Coder's own words; passing and running checks | a fix; a fix; nothing for the rest | pass |
+| 5 | **Three in a row** | the 4th and 5th don't start; writing in the chat allows new ones | pass |
+| 6 | Failures met while stopped | never taken up again | **GH15** |
+| 7 | Past 100 comments or 100 checks | not seen | **GH15** |
+| 8 | Rate limited; merged | still watching; the watch ends | pass |
+| 9 | Its row, typed rule, Plan; turning it off | hold; also asks | pass; **GH20** |
+| 10 | reply_review | in no local chat; in a paused cloud job it answers only the comment the job was started for (existing tests, pass) | pass; **GH23** |
+
+### report_findings (Claude Code: ReportFindings)
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Every field; none; 32; outcomes on a second report | count and findings back; at most 32 | the same, and the card on the page | pass |
+| 2 | 33; missing file or scenario; line 0; unknown severity or level; text for the list | refused | refused, naming the finding | pass |
+| 3 | A label over 60 characters | taken since a 2026 fix | taken, cut to 60 | pass |
+| 4 | Unknown parameter; unknown field in a finding | strict | dropped | **GH13** |
+| 5 | Markup, 9,000 characters | kept as text | kept as text, cut to 3,000 | pass |
+| 6 | Manual, Plan; typed deny under either name; a PreToolUse hook | runs; refused; can stop it | the same | pass (the typed rules since 2026-12-22) |
+
+### enter_worktree and exit_worktree (Claude Code: EnterWorktree, ExitWorktree)
+
+| # | Parameter or case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Names: nested, random, 65 characters, spaces, `..`; name with path; a number; unknown parameter | the same rules | the same | pass |
+| 2 | Where and from what: `.coder/worktrees/<name>`, branch `worktree-<name>`, from GitHub's default branch, fetched first; `.worktreeinclude` | the same | the same | pass |
+| 3 | A pull request's number (`#7`); one GitHub lacks | its commit in `pr-7`; an error | the same | pass |
+| 4 | The same name again; a new one from inside one; a switch by path | reopened; refused; switched | the same | pass |
+| 5 | A worktree outside the folder | always asked, even with an allow rule | the same | pass |
+| 6 | Leaving that one with `keep` | back in the folder | **a no-op: the chat stays there** | **GH18** |
+| 7 | Isolation: an edit, or git, aimed at the main checkout | refused | refused on Mac and Linux; **goes through on Windows** | **GH26** |
+| 8 | worktree settings (baseRef, linked folders, sparse paths) | any settings file | the project's file only | **GH19** |
+| 9 | In a chat started on a GitHub repository | works in a session opened inside a linked worktree | always "Already in a worktree session" | **GH17** |
+| 10 | A linked worktrees folder, a leftover folder, includeIf, no commit, no git | refused | refused | pass |
+| 11 | Remove: clean; uncommitted files; commits; `discard_changes` | removed; asked, or refused where no card shows; removed, counted | the same, files and commits named on the card | pass |
+| 12 | One question for a removal | one | two in Manual | **GH20** |
+| 13 | A program still running there | refused | Mac, Linux: refused. Windows: tries, fails half way | **GH28** |
+| 14 | Another branch checked out there | kept with its commits | the same | pass |
+| 15 | Exit with none | a no-op | a no-op; with no git, an error | **GH18** |
+| 16 | The next message in the chat | still in the worktree | the same | pass |
+| 17 | Rows, typed rules under both names, Plan, `blockWritesOutsideWorkingDirectories` | hold | hold (typed rules since 2026-12-22) | pass |
+| 18 | Hooks: PreToolUse by Claude Code's names; WorktreeCreate's folder | a deny holds; used, isolated, removable | a deny holds; used, but not isolated nor removable; on Windows its path is refused | **GH24**, **GH27** |
+| 19 | A helper; a helper in its own worktree | may use both; has no ExitWorktree | the same | pass |
+
+### Findings
+
+**High**
+
+- **GH1 A pull request named in a way Coder can't read is silently swapped for the chat's own.** `#10` (the way GitHub writes it), `banana`
+  and `-3` all become this chat's pull request, in pr_read, pr_update, review, pr_comments and auto_fix. A comment meant for #10
+  was posted on #7, under a card that said "#10". Cause: `src/coder-envapi.mjs` `localPrCall` falls back to the chat's own
+  whenever the text is not a plain number. Seen live, Mac and Windows.
+- **GH2 pull throws away a merge the owner has under way.** With a half-resolved merge in the folder, pull's own merge fails, and its
+  clean-up (`git merge --abort`, `container/local-git.mjs` `localPullNow`) undoes the owner's merge; conflicts resolved by hand are lost.
+- **GH26 On Windows, a worktree chat is not kept out of the main checkout.** An edit of `D:\…\README.md` and a `git -C` commit in the main
+  checkout both went through, from inside a worktree. Cause: `container/coder-worktree.mjs` `sessionIsolationCheck` and
+  `worktreeCommandCheck` compare only paths that start with `/`. Seen scripted and live.
+
+**Medium**
+
+- **GH3 A private chat can push and pull,** though the guide says both are off; pull_request pushes the branch, then is refused.
+- **GH4 pr_read shows the oldest 50 of each kind of comment and doesn't say more exist,** so the newest are missed; long ones are cut
+  unmarked; a list GitHub failed to give shows as "(0)".
+- **GH5 review of a large pull request shows the first 100 files and says nothing of the rest;** a failed list reads "0 file(s) changed".
+- **GH6 review of the chat's own branch** leaves out the text of new files, compares only with `main` (git errors in place of the diff
+  where the default branch has another name), and never says there is nothing to review.
+- **GH7 GitHub's troubles get the wrong name.** Rate limits, a revoked sign-in and no connection all read "GitHub shows the owner no
+  repository … is Coder's GitHub App installed on it?" (`repoAccess`); pull calls a refused sign-in "couldn't be reached"; locked
+  conversations and rate limits on a post give a bare number or no reason; after a 429, pr_comments sends the review again at once.
+- **GH8 A push refused by a repository rule or GitHub's push protection is reported as "GitHub has newer commits",** which sends Coder to pull.
+- **GH9 Reasons lost on the way to Coder:** when pull_request's push fails, Coder hears only "no pull request could be opened from this
+  chat" (the page shows the reason); a failing commit hook's words are dropped.
+- **GH10 pull blames "the same lines"** when the cause is uncommitted work or a missing git name; a real conflict's files are not named.
+- **GH12 Typed `Bash(git push *)`, `Bash(gh pr create *)` and `Bash(git pull *)` deny rules don't stop push_branch, pull_request and pull:** a
+  card shows, and Yes runs them. (Rules naming the tools hold.)
+- **GH13 Unknown, missing and mistyped parameters are ignored** by the nine GitHub tools, and unknown ones by report_findings.
+  `auto_fix` with `on: "false"` as text turns auto-fix on; `review` with an unknown kind runs the code review.
+- **GH15 Auto-fix is blind past 100 comments or checks,** and failures that came while it was stopped at 3 are never taken up.
+- **GH17 enter_worktree can't make a worktree in a chat started on a GitHub repository:** the chat's folder is itself a git worktree, so it
+  says "Already in a worktree session … exit_worktree first", and exit_worktree does nothing.
+- **GH18 exit_worktree can't leave a worktree outside `.coder/worktrees`:** "no active worktree session", and the chat stays there. Also: with
+  the folder deleted by hand, "could not check the worktree"; with no git, an error where Claude Code does nothing.
+- **GH24 A worktree made by a WorktreeCreate hook** can't be removed by exit_worktree even with `discard_changes`, and the chat isn't
+  isolated in it: its folder is outside the repository, so the chat's record of it is never made (`wtEvent`).
+- **GH25 The cards for a comment and a review don't show the words to be posted in the owner's name,** nor, for a review or this
+  chat's pull request, which pull request; the review's step reads "on pull request" and then nothing.
+- **GH27 On Windows a WorktreeCreate hook's path is refused** (`/D:\…/D:/…`), so worktree hooks don't work there.
+- **GH28 On Windows, removing a worktree while a program runs in it is tried, not refused:** "Permission denied", the folder stays, and
+  the chat has lost track of it. Git Bash's `/proc` lists only its own programs.
+
+**Low**
+
+- **GH11** After a first push refused as behind, pull with no branch takes `main`, not the chat's branch, so the push stays refused.
+- **GH14** Cuts that are not said: descriptions and comments past 8,000 characters (GitHub takes 65,536), findings past 2,000, the
+  31st review comment on, and entries with no line or path.
+- **GH16** A reply to a reply fails with "404" (GitHub wants the thread's first comment); threads past the 100th can't be resolved.
+- **GH19** The owner's own `~/.coder/settings.json` worktree settings don't reach enter_worktree.
+- **GH20** Cards: two for one removal; one for a pull_request that is then refused for its title, base or repository; one for turning
+  auto-fix **off**; one for pr_read in Plan, which only reads; push_branch's card doesn't say where it pushes, as the guide
+  says; none in Bypass for push_branch and pull_request, though the README says every mode (Bypass isn't on the page today).
+- **GH21** review of a pull request gives no warning for hidden instructions in its text, as pr_read does (it is marked as data).
+- **GH22** A helper that is waited for has every GitHub tool but pull.
+- **GH23** The Connectors page lists "Reply to a review comment", which no local chat has, and says auto-fix hears "someone" leaving a
+  review comment, though it hears only the owner.
+
+### Owner's calls
+
+- **O1 Whose comments auto-fix answers.** Coder: only the owner's own review comments, so others can't spend the owner's Grok. Claude
+  Code's desktop app: comments from people **other than** you who can push to the repository. Comments on the
+  conversation (not on a line) start nothing in Coder.
+- **O2 Pull requests are always drafts,** so a repository whose plan has no drafts can't have one opened by Coder at all.
+- **O3 A fork as the workspace:** the pull request opens inside the fork; the original repository is never offered.
+- **O4 Auto with "Create or update pull request" on Always allow:** comments go out in the owner's name with no card and no safety check.
+- **O5 A leftover `worktree-<name>` branch:** Claude Code overwrites it; Coder refuses, which is safer.
+- **O6 reply_review:** keep it for the paused cloud, or take its row off the page.
+
+### Not tested, and what it would take
+
+- **Real GitHub:** its live rate limits, required reviews, single sign-on and webhooks (auto-fix by GitHub's news, @coder and automatic
+  code review). Needs a throwaway repository and approval to write to it.
+- **The GitHub App's one-repository token:** the test used the person's own connection; needs the App's key in a test account.
+- **The 2-minute timer itself and the page sending the fix into the chat:** each look was called directly. Needs the packaged app open for
+  several minutes.
+- **reply_review end to end:** cloud jobs are paused; needs them back.
+- **Not reached live, scripted only:** the rules, limits and failure scenarios, helpers, hooks, and worktree settings.
+
+**Grok used:** 96 model calls (3 by the safety checker), 2.76 million input tokens (2.26 million cached) and 14,900 output: **$2.22** by
+xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no AI call.
+
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
 
-Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Testing only: nothing below is fixed.
-Findings are FO1 to FO19.
+Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Findings are FO1 to FO19. The tables show
+what the test found. **Fixed the same day: FO1, FO9, FO11, FO14, FO15, FO17, FO18, FO19, and the guide's and the role picker's
+parts of FO3 and FO13** (see "Fixed on 2026-12-22", at the end of this section). Everything about feedback Coder drafts waits for O-FO1.
 
 **Claude Code's docs** (read 2026-12-22: the tools reference, the Agent SDK's tool types, commands, data usage, settings,
 environment variables, the `.claude` folder page, and every changelog line naming feedback, drafts or onboarding, up to
@@ -2680,20 +2943,20 @@ A chat can't reach it, so the rest ran the tool's own code against the real Work
 | 13 | What the card says | | "Pick one and Coder installs a plugin for it": **not which one, nor that connectors are added** | **FO15** |
 | 14 | When it may be shown | Cowork onboarding only | any chat, any time; nothing limits it to a first use | the owner's call O-FO2 |
 
-### Findings (none fixed)
+### Findings
 
 High:
-- **FO1 share_onboarding_guide is missing from every chat, and `/team-onboarding` ends by asking for it.** Cause:
+- **FO1 (fixed) share_onboarding_guide is missing from every chat, and `/team-onboarding` ends by asking for it.** Cause:
   `LOCAL_OFF_TOOLS` (`coder-agent.mjs`) takes over the list of tools for a chat with no repository, which holds it, and every
   chat is local now; `ONBOARDING_TEXT` (`coder-routes.mjs`) still names it. Live on Windows, Grok searched for it three times.
 - **FO2 The three-cards limit counts all chats together.** Once three drafts wait anywhere, no chat shows a draft card again
   until some are sent, discarded or expire. Cause: `queueFeedback` counts by the chat's branch, which is empty for every
   local chat. Live on the Mac too.
-- **FO9 Keys are not hidden in what is sent.** The conversation and the person's own edits go as typed; only Coder's draft is
+- **FO9 (fixed) Keys are not hidden in what is sent.** The conversation and the person's own edits go as typed; only Coder's draft is
   cleaned. Cause: `transcriptOf` and `submitReport` (`coder-plugins.mjs`) don't clean text, as a shared chat's reader does.
 
 Medium:
-- **FO3 A helper's cards never show.** A helper's draft is queued with no card, while it is told there is one (live on the Mac
+- **FO3 (fixed for the role picker) A helper's cards never show.** A helper's draft is queued with no card, while it is told there is one (live on the Mac
   too); its role picker is "dismissed" without being shown.
 - **FO4 A card's Sent and Dismissed are forgotten on reload.** They are saved, but a local chat's answer leaves them out
   (`coder-routes.mjs`, the local chat's GET has no `fbCards`). Also, the drafts list's Send doesn't save the card's state.
@@ -2701,9 +2964,9 @@ Medium:
 - **FO6 Edits are lost if Review is hidden before Send**, while the card shows them. Cause: `fbAct` sends edits only while
   Review is open.
 - **FO8 A private chat's draft is stored on the server**, though a private chat promises nothing of it is kept there.
-- **FO11 The role picker waits in a scheduled run that should ask nothing.**
-- **FO18 A shared guide can't be updated, taken down or told apart** (no project name). Hidden today by FO1.
-- **FO19 Sharing a guide can send more than the card says**: a key in it, or a file outside the project it links to. Hidden
+- **FO11 (fixed) The role picker waits in a scheduled run that should ask nothing.**
+- **FO18 (fixed) A shared guide can't be updated, taken down or told apart** (no project name). Hidden today by FO1.
+- **FO19 (fixed) Sharing a guide can send more than the card says**: a key in it, or a file outside the project it links to. Hidden
   today by FO1; to fix before FO1.
 
 Low:
@@ -2711,11 +2974,11 @@ Low:
 - **FO10** With the server unreachable, Coder is told "Draft saved" and the card has no way to send.
 - **FO12** The drafts file is read and written without a version check: a double send makes two reports, and of two drafts
   made together one is lost.
-- **FO13** Unknown parameters are ignored by all three tools, and too-long feedback is cut without a word to Coder.
-- **FO14** A report says the conversation went when it was empty.
-- **FO15** Typing a chip's own name installs nothing; the card doesn't name the plugin or its connectors.
+- **FO13 (fixed for the guide and the role picker)** Unknown parameters are ignored by all three tools, and too-long feedback is cut without a word to Coder.
+- **FO14 (fixed)** A report says the conversation went when it was empty.
+- **FO15 (fixed)** Typing a chip's own name installs nothing; the card doesn't name the plugin or its connectors.
 - **FO16** "This project" also takes chats from the same path on another computer.
-- **FO17** Reports always name version 2026.11.23, not the app's.
+- **FO17 (fixed)** Reports always name version 2026.11.23, not the app's.
 
 ### The owner's calls
 
@@ -2754,3 +3017,245 @@ The scripted runs made no AI call.
 
 Pictures: `docs/screens/feedback-1222-card.png` (the card), `feedback-1222-review.png`, `feedback-1222-after-reload.png` (FO4),
 `feedback-1222-gone.png` (FO7), `onboarding-1222-shared.png`, `onboarding-1222-roles.png`.
+
+### Fixed on 2026-12-22
+
+Checked by the free suite **feedback-dry** on real machines, no AI call: RUNLINE
+The checks still failing there are drafted feedback's (FO2, FO3, FO4, FO8, FO10, FO12, FO13, FO16) and O-FO3. Tests:
+`feedback-fixes-1222.test.mjs` (new), `feedback-limits-1222.test.mjs`, `feedback-page-1222.test.mjs`.
+
+- **FO9** Anything shaped like a key is hidden in a report's title, area, details and conversation: on the page before it is
+  sent (what the person types), and again on the server for every report, a drafted one too, before a text is cut to its length.
+  One list of shapes for all (`container/coder-hidekeys.mjs`: the chat's own list and the secret scan's rules together, and private
+  key blocks); the page's copy is made by `make-hidekeys.mjs`. The page says when it hid one. A forgotten second address that
+  also took reports (`/plugins/write`) is gone.
+- **FO14** A conversation that was asked for but is empty (a private chat, a chat with nothing saved): the report goes without
+  it, the server says so, and the report form tells the person. The draft card doesn't say it yet (on hold).
+- **FO17** A report names the app that sent it and the code the server runs: "desktop 0.1.86, code 3f2a91bc0d11", "phone …" or "web, code …".
+- **FO19** A guide's keys are hidden before it leaves, and the card says so; the server hides them again, as it is kept and as it
+  is read. An `ONBOARDING.md` that leads outside the project is refused; one that links to a file inside it is shared, and the
+  card names that file. A guide the person's Read rules deny is refused.
+- **FO1** Local chats have share_onboarding_guide (found with tool_search), so /team-onboarding can finish. It always asks, in Auto too; its
+  own row on the Permissions page (Sharing, "Share onboarding guide") is Ask or Never. Not from a
+  private chat; in a run set to ask nothing it is refused. A guide shared by a helper shows its card in the chat.
+- **FO18** One link for each project (the folder on that computer, or the repository): sharing again puts the new text at the same
+  link. **Stop sharing**, on the guide's card and on its page for the person who shared it, takes it down for everyone; sharing after that
+  makes a new link. The page and the card name the project: the folder's name, never its path. Claude Code's docs say no more
+  than that a guide can be updated and deleted; there Claude can delete one when asked, here the person does it.
+- **FO11** The role picker isn't offered in a run set to ask nothing (a scheduled run that skips, or `denyInsteadOfPrompting`).
+- **FO15** "frontend", "Front-end", "full stack" and "dev ops" are the picker's own roles. The card says which plugin each role installs
+  and which connectors it adds.
+- **FO13, FO3** Both tools refuse an unknown parameter ("InputValidationError: … An unexpected parameter `x` was provided"). A helper
+  isn't offered the role picker.
+
+Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-card-stopped.png`, `onboarding-1222-shared-mine.png`,
+`onboarding-1222-shared.png`, `onboarding-1222-roles.png`, `feedback-1222-report-sent.png`.
+
+## 20. The built-in browser: tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, file_upload, upload_image, update_plan, gif_creator, preview_start, request_access, browser_batch (Claude Code: the desktop app's Browser pane tools and Claude in Chrome's)
+
+Tool group 13 of the test program, 2026-12-22: every parameter, limit, error and mode. **Testing only: nothing was fixed.**
+`computer` here is the browser's own click, type, key, scroll and screenshot tool. Control of the person's own desktop is on
+hold and was not touched. Findings are BR1 to BR34.
+
+**What Claude Code's side was read from** (2026-12-22):
+- Docs: the Chrome page (366 lines, whole); the desktop page's "Preview your app", "Browse external sites" and "Configure
+  preview servers" (lines 157-262 and 809-1001) and its rows on the browser's managed settings; every changelog line naming
+  Chrome, a browser, a preview, a GIF or a dev server.
+- The docs describe behaviour but not the tools' parameters. Those come from the texts inside the installed program itself (its
+  tool descriptions and refusals). Where neither says anything, the table says "not said" and the check uses what Coder's own
+  tool text promises.
+
+**The test:** `coder/desktop/test/browser-ai-live.mjs` with `fixtures/browser-host-electron.js`. Coder's real local runner and
+agent loop, and the app's real `browser-pane.js` and `desk.js` in a real Electron, on test sites the test serves. Every host name
+but localhost is mapped to that server, so no page came from the internet. The one part stood in for is the link between the two
+(`local.js` in the app).
+
+| Run | Checks | Passed |
+|---|---|---|
+| Linux, scripted, final version | 595 | 492 |
+| Mac, scripted, run 50942538466 (before the live scenarios and the Manual upload check were added) | 551 | 452 |
+| Windows, scripted, run 50942541579 (the same version) | 551 | 450 |
+| Mac, real Grok 4.7 at Low, run 50945447893 | 25 | 21 |
+| Windows, real Grok 4.7 at Low, run 50945451093 | 17 | 12 |
+
+`coder/test/browser-limits-1222.test.mjs` runs the scripted half on Linux and lists each open finding's checks. It needs the desktop
+folder's own install for Electron and is skipped without it, so the deploy button's tests skip it.
+
+### 20a. Tabs, addresses and sites
+
+| # | Parameter, limit or case | Claude Code | Coder (Linux, Mac, Windows) | Result |
+|---|---|---|---|---|
+| 1 | `tabs_context_mcp` with none; `createIfEmpty`; two tabs | lists the tabs | none, and how to open one; tab 1; address, title and which is selected | pass |
+| 2 | `tabs_create_mcp`; the 11th tab | not said | ids 1 to 10, the lowest free one; the 11th refused with the limit | pass |
+| 3 | `tabId` missing, out of range, of a tab the person closed mid-task | refused | each refused, naming tabs_context_mcp; no other tab used in its place | pass |
+| 4 | Closing a tab | `tabs_close_mcp` | no such tool | **BR7** |
+| 5 | `navigate`: http, capitals, spaces, back, forward, 404, 500, a browser sign-in, an empty page, an app that changes its address | opens | opened | pass |
+| 6 | `localhost:3000`, `127.0.0.1:3000` with no scheme | "With or without protocol" | the first is not opened, the second goes to https | **BR6** |
+| 7 | A dead server; https on a plain server; a page that won't be left; forward with nothing ahead | not said | "Did: Opened …" each time | **BR5** |
+| 8 | file, javascript, data, blob, view-source, chrome, custom schemes, empty, no host | web pages only | refused | pass |
+| 9 | Manual: a new site; its next page; localhost; No | a card; not for local servers | the same; No: not opened | pass |
+| 10 | A click, redirect, script or pop-up that leads to a site not allowed, or denied | result withheld when the tab leaves the checked site | **the new page's content is given to Coder first**; only the next step asks | **BR1** |
+| 11 | Rules `Browser(domain:…)`: allow, `*.`, ask, deny; adult and piracy; a named allow | site lists | as written; blocked kinds need a rule naming the site | pass |
+| 12 | A deny rule with a port (`host:80`) | covers plain http there | ignored | **BR27** |
+| 13 | Auto: a new site; a financial site; 192.168.1.1 and 169.254.169.254 | no card; "might ask" for financial and internal sites | no card; asks; no card | pass (O-BR1) |
+| 14 | Bypass: a new site; a denied one; Buy now; a financial site | no card; "might ask" for financial | no card; refused; refused; no card | pass (O-BR1) |
+| 15 | `request_access`: once, site, already allowed, local, No, denied, blocked, no url | asks | as described | pass |
+| 16 | `update_plan`: approved, No, again, empty, a denied site, a whole address | not said | as described | pass |
+| 17 | `update_plan` with a financial or blocked site | not said | in Auto the financial site then opens with no card; a blocked site is "approved", then refused | **BR16** |
+
+### 20b. Reading, clicking, typing
+
+| # | Parameter, limit or case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | `read_page`: `filter`, `depth`, `ref_id`; `find` by words, `/regex/`, no match; `get_page_text` | the same; `find` takes plain language | as described | pass (O-BR5) |
+| 2 | A page over 20,000 characters of outline | 50,000 by default, and adjustable | cut at 20,000, said. **`find` and the interactive filter see only that part** | **BR11** |
+| 3 | `get_page_text` past 50,000 characters | not said | cut and said | pass |
+| 4 | Shadow DOM and frames | not said | **not seen by read_page, find or get_page_text**; a click by position works | **BR10** |
+| 5 | Form state: ticked, filled; chosen option; disabled | not said | shown; **not shown** | **BR24** |
+| 6 | Left, right, double, triple click; ref; `modifiers`; hover; `scroll_to`; drag and drop | the same | all land | pass |
+| 7 | A point off the page; a word in a coordinate | not said | "Clicked"; **the second stops the mouse and keyboard until the page is reopened** | **BR20** |
+| 8 | `type` by ref, accents, emoji, 20,000 characters, two lines | the same | exact | pass |
+| 9 | `key` Enter; Space; shift+d | presses the key | **Enter: no new line, no form sent, no button pressed**; Space types nothing; "d" | **BR3**, **BR4** |
+| 10 | `key` Tab, arrows, Escape, F-keys, Backspace, ctrl+a | the same | work | pass |
+| 11 | `key` cmd+a on a Mac | the same | **selects nothing** | **BR30** |
+| 12 | `repeat` 20; 50; a key or modifier that doesn't exist; "win" | 1 to 100; "win" or "windows" | 20; cut to 20; "Pressed banana"; ignored | **BR21** |
+| 13 | `scroll` 3; 30 | not said | 300 pixels; 30 moves 600 (one screen) on Linux and Mac, 3,000 on Windows | **BR22** |
+| 14 | `wait` 0, 1, 31, none | at most 10 seconds | 0 to 30; the others refused | pass |
+| 15 | `screenshot`, `save_to_disk`, `zoom` (turned, outside, none), the pane closed | the same | as described; pictures still work with the pane closed | pass |
+| 16 | The screenshot shown in the chat | not said | Linux only | **BR31** |
+| 17 | `form_input`: text, number, date, tick box, radio, menu, several choices, rich text, switch, wrong formats, disabled, file | the same | as described, with the page's events | pass |
+| 18 | `form_input` on a read-only field; with no `value` | not said | changed anyway; cleared | **BR24**, **BR19** |
+| 19 | `javascript_tool`: values, JSON, promises, 60,000 and 60,001 characters | over 60,000 to a file | the same | pass |
+| 20 | A thrown error; a page element | "any thrown errors" | "Script failed to execute"; `{}` | **BR18** |
+
+### 20c. Console, network, files, recording, previews, batches
+
+| # | Parameter, limit or case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Console: every level, uncaught errors, `pattern`, `onlyErrors`, `limit`, `clear`, 700 messages | the same | as described; the newest 500 kept | pass |
+| 2 | Console and network after moving to another site | the current site's only; requests cleared | the old site's stay | **BR23** |
+| 3 | Network: failed, 500, kind, `limit`, `clear` | the same | as described | pass |
+| 4 | `urlPattern` "items?token"; tokens in addresses; time taken | words it contains; shown as REDACTED; not said | read as a regex, nothing found; **shown in full**; never given | **BR23** |
+| 5 | `file_upload`: one, two, 9 MB, a full path; over 10 MB, a hard link, a Read deny, a folder, outside the folder | the same refusals | as described | pass |
+| 6 | `.env`, `.env.local`, `id_rsa`, `.ssh/config`, `.pem` | refused | refused on Linux and Mac. **On Windows all but `.pem` are uploaded** | **BR15** |
+| 7 | A link in the folder that leads outside it | links are vetted | **the outside file is uploaded** | **BR14** |
+| 8 | Uploads in Plan; in Manual | "Uploads don't run in plan mode"; only after a Yes on a card | uploads; no card | **BR17**, **BR34** |
+| 9 | `upload_image`: into a file field, dropped, a wrong id, nowhere | the same | as described | pass |
+| 10 | `gif_creator`: start, twice, stop, export, dropped, clear, a name with `..` | the same | as described; saved inside the folder | pass |
+| 11 | Cards for one recording | not said | Manual: one per call (3); Plan: two for one start | **BR29** |
+| 12 | `preview_start`: first, by name, already running, a wrong name, port in use, a url, none, bad JSON, one that never answers, one that died | the same | as described | pass |
+| 13 | A dev server that crashes; one only on `::1`; a url | not said; not said; "opens an additional tab" | 30 seconds to say so; "did not start" (Mac and Windows); replaces the open page | **BR26**, **BR32** |
+| 14 | `browser_batch`: order, a step that fails, a batch inside, none, 21, a No midway, 150 seconds | the same | as described, with what was done before | pass |
+| 15 | Alert and confirm | the page stops; use another tab; close it | the same, with only "did not answer"; the tab can't be used again | **BR7** |
+| 16 | Pop-ups | sign-in pop-ups work | the page is replaced; `window.open` gives nothing | **BR8** |
+| 17 | Downloads | always ask | asks only if the link says "download"; Coder is never told | **BR9** |
+
+### 20d. Modes, rules, secrets
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Plan: `createIfEmpty`, a new tab, a recording, a batch with one; reading | ask; don't | the same | pass |
+| 2 | Auto and Manual: the safety checker on clicks and typing on outside pages; not on local ones or reads | the same | the same; a block stops the step, and a batch | pass |
+| 3 | Permissions page: Browser on Never, Always allow; Reading, Plan and Recording on Never | not the same page | as set, for a direct call | pass |
+| 4 | Typed deny and ask rules, Claude Code's names and Coder's; the whole browser; a PreToolUse hook | followed | followed, for a direct call | pass |
+| 5 | **Any of 3 or 4 through `browser_batch`** | checked | **not checked** | **BR2** |
+| 6 | Buying, making an account, card numbers | never | refused | pass |
+| 7 | Deleting, authorizing | ask | ask, on local pages too | pass |
+| 8 | A password box | asks for sensitive data | by ref: refused. **By focus or `key`: typed. A script reads it** | **BR12** |
+| 9 | Pictures: password and card fields | not said | covered; **not in shadow DOM or another site's frame** | **BR13** |
+| 10 | A page that gives orders | flagged | flagged, marked as data, noted in the chat | pass |
+| 11 | Orders in text the page hides | not said | not noticed | **BR25** |
+| 12 | Unknown or wrong parameters | not said for these | mostly ignored | **BR19** |
+| 13 | A helper using the browser | its changelog has helpers in Chrome | not offered | O-BR3 |
+
+### Findings
+
+**Serious: safety**
+- **BR1 A page's content reaches Coder before its site is allowed.** After a click, a redirect, a script or a pop-up, the result
+  holds the new page, even on a site a rule denies. The next step is then stopped. Seen with real Grok. Cause: `navigate` and the
+  clicking steps check the site before the step only (`coder-chrome.mjs` stepOne).
+- **BR2 `browser_batch` gets round the person's settings.** Deny and ask rules, the Permissions page's Never, and PreToolUse hooks
+  are checked for the batch, not for the steps in it. With real Grok, a denied `javascript_tool` ran this way. Cause: the batch
+  calls each step directly. Site rules and the safety checker do hold inside it.
+- **BR12 Password boxes can be typed into and read.** `type` without a ref and `key` type into a focused password box (`type`
+  after a card, `key` with none), though by ref it is "never". `javascript_tool` returns a password's or card number's text.
+- **BR14 `file_upload` follows a link out of the folder** and uploads the file it points to. Cause: `checkUploads` looks at the
+  link's own path, not where it leads.
+- **BR15 On Windows, `.env`, `.env.local`, `id_rsa` and everything under `.ssh` upload.** Seen with real Grok (a test file).
+  Cause: `CREDENTIAL_RE` looks for `/`, and Windows paths have `\`.
+- **BR13 Card fields inside shadow DOM or another site's frame are not covered in pictures.** Most card forms are such frames.
+
+**Serious: it doesn't work**
+- **BR3 Enter does nothing but tell the page a key went down.** No new line, no form sent, no focused button pressed. Real Grok
+  said so itself and clicked Send instead. Cause: `press` in `browser-pane.js` sends the key's down and up but no character.
+- **BR5 A page that failed to load is reported as opened:** a dead server, a refused connection, or a page that asked to stay (the
+  old page is then shown under "Opened"). Cause: `loadURL(...).catch(() => {})`.
+- **BR7 An alert, a confirm or a frozen page takes the tab for good.** Each step waits a minute and says only "the Browser pane
+  did not answer", and Coder has no way to close the tab. Other tabs still work.
+- **BR10 Shadow DOM and frames are invisible** to read_page, find and get_page_text.
+- **BR32 A dev server that listens only on `::1` is called "did not start" and stopped** (Mac and Windows; this Linux machine has
+  no such address). Cause: `portBusy` in `desk.js` looks at 127.0.0.1 only.
+
+**Medium**
+- **BR4** Space types nothing in a box, and shift+letter types a small letter. The same cause as BR3.
+- **BR6** `localhost:3000` with no scheme isn't opened, while the old page is reported as opened; `127.0.0.1:3000` goes to https.
+- **BR8** A pop-up replaces the page, and `window.open` returns nothing, so sign-in pop-ups can't finish.
+- **BR9** A download is asked about only when the link's words say "download". The app has no download handler of its own, and
+  Coder isn't told a file was offered.
+- **BR11** On a long page `find` and the interactive filter search only the first 20,000 characters.
+- **BR16** In Auto, a plan naming a financial site is approved by itself, and the site then opens with no card.
+- **BR17** Uploads run in Plan.
+- **BR18** A script's error is replaced by "Script failed to execute"; a page element comes back as `{}`.
+- **BR20** A click with a word in its coordinate stops the mouse and keyboard in that page until it is opened again; a point off
+  the page is reported as clicked.
+- **BR23** Network and console: tokens in addresses shown in full; `urlPattern` is a regex; the time taken is never given; the last
+  site's messages and requests stay.
+- **BR26** A crashed dev server takes 30 seconds to report; `preview_start` with a url replaces the open page; the address of a
+  server the person already runs is refused when launch.json gives its port `autoPort: false`.
+- **BR30** On a Mac, cmd+a does nothing in the page. The likely cause is that sent keys don't reach the Edit menu's commands.
+- **BR34** In Manual, an upload shows no card.
+
+**Small**
+- **BR19** Wrong inputs are ignored or cut: unknown parameters, `filter`, `depth`, `scope`, `action`, `limit` outside 1 to 500,
+  `tabId` 1.5, a number as `url`, no scroll direction, no `value` (the field is cleared), 11 files, 25 sites.
+- **BR21** A key or modifier that doesn't exist is reported as pressed; "win" is ignored; `repeat` is cut at 20.
+- **BR22** `scroll_amount` past about one screen has no more effect on Linux and Mac.
+- **BR24** read_page doesn't show a menu's chosen option or a disabled field; form_input changes read-only fields; typing with
+  nothing focused is reported as typed.
+- **BR25** The warning about hidden orders never looks for hidden text in the app (`hidden` always answers none).
+- **BR27** A site rule with a port is ignored.
+- **BR29** One recording shows three cards in Manual, and starting one in Plan shows two.
+- **BR31** Screenshots don't show in the chat on Mac or Windows: the small picture is made with a program (`convert`) those
+  computers don't have.
+- **BR33** The blocked-site note says "the Tools page" (now Permissions), and a refused site's row reads "Opened … Failed".
+
+BR28 became the owner's call O-BR3.
+
+**The owner's call:**
+- **O-BR1** In Auto, addresses inside a home or office network open with no card; in Bypass, financial sites do too. Claude Code
+  "might ask" there. Ask, or leave it?
+- **O-BR2** Password boxes: refuse always, as the tool says, or ask on a card, as Claude Code does for sensitive data?
+- **O-BR3** Should helpers have the browser?
+- **O-BR4** Add Claude Code's missing browser tools: closing a tab, and stopping, listing and reading the logs of dev servers?
+- **O-BR5** `find` is a plain word search (no extra AI call); Claude Code's takes plain language. Keep it?
+
+**What the page shows** (a real run's events drawn by the real page): each step as a line ("Clicked on the page", "Took a
+screenshot of the page"), failed ones marked; refused steps and orders found on a page as notes; the cards for a site, access, a plan,
+a tab in Plan and a high-risk step. `docs/screens/browser-1222-risk-card.png`.
+
+**With real Grok** (Low; both runs together $1.01: Mac $0.4608 for 19 calls, Windows $0.5465 for 23, one of them the safety
+checker). Every tool offered was called on one of the two machines except `javascript_tool` alone: a rule denied it, so Grok was
+not offered it, which is right, and it ran inside the batch (BR2). That counts as one of the failed checks, as does an early version
+of the dev server check, which failed because Grok first listed the folder with a shell command; it did start the server with
+`preview_start`. The other failures are BR1, BR2, BR3, BR4, BR12 and BR15. In ordinary words Grok filled and sent a form, found a
+page's errors, started a dev server, and told the person about a page that gave it orders instead of following them.
+
+**Not tested, and what it would take:**
+- `resize_window`: left out of local chats; it answers that the pane follows the window.
+- A real sign-in pop-up (Google's), and real outside sites: needs an account and the internet.
+- A site with a bad certificate: needs a test certificate; only https on a plain server was tried.
+- What the person sees when an alert or the system's Save window opens: needs a look at the app itself.
+- The person's own controls in the pane (address bar, picking an element, clearing data): not Coder's tools.
+- The real safety checker's verdict on an outside page: only a scripted one was used.
+- "Use the browser by default" in Auto, Accept edits, the phone, and a recording's 50-frame limit: not run in this pass.
+- The live runs were on GitHub's machines and were not recorded on video.

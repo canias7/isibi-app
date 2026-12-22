@@ -130,6 +130,8 @@ test("PS15: a suggestion card's answers are kept with its chat, added up, and on
   const c = (await W.readSuggestCards(b, "u1", "local-abc"))["call-1-0"];
   assert.deepEqual([c.closed, c.added, c.saved], [true, ["x"], [1]]);
   for (const bad of [{ project: "../x", card: "a" }, { card: "a" }, { project: "local-abc", card: "a/b" }, { project: "local-abc", card: "__proto__" }]) assert.equal((await route(b, ["suggest-cards"], bad))[0], 400, JSON.stringify(bad));
+  await route(b, ["suggest-cards"], { project: "priv-abcdefgh12345678", card: "c", closed: true });
+  assert.ok(![...b.m.keys()].some((k) => k.includes("priv-")), "nothing of a private chat is kept");
   for (let k = 0; k < 120; k++) await W.saveSuggestCard(b, "u1", "local-abc", "c" + k, { closed: true }, 1000 + k);
   assert.equal(Object.keys(await W.readSuggestCards(b, "u1", "local-abc")).length, 100);
 });

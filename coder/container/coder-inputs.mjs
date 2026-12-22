@@ -127,7 +127,17 @@ export function checkSendUserFileInput(args) {
   return issues.length ? { error: inputErrorText("SendUserFile", issues) } : { args };
 }
 
-export const INPUT_CHECKS = { ...SKILL_TOOL_CHECKS, read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput };
+/**
+ * THE TOOLS THAT TAKE NOTHING (2026-12-22, FO13): share_onboarding_guide and show_onboarding_role_picker refuse any parameter, in
+ * the same words as every strict tool, before any hook or card. Until then one was ignored.
+ */
+const noArgsCheck = (name) => (args) => {
+  const a = args && typeof args === "object" && !Array.isArray(args) ? args : {};
+  const issues = zodIssues(fromJsonSchema({ type: "object", properties: {}, required: [], additionalProperties: false }), a);
+  return issues.length ? { error: "error: InputValidationError: " + failedText(name, issues) } : { args: a };
+};
+
+export const INPUT_CHECKS = { ...SKILL_TOOL_CHECKS, share_onboarding_guide: noArgsCheck("share_onboarding_guide"), show_onboarding_role_picker: noArgsCheck("show_onboarding_role_picker"), read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput };
 
 /** A tool's input check, when it has one (these tools). */
 export const inputCheckFor = (name) => (Object.prototype.hasOwnProperty.call(INPUT_CHECKS, name) && typeof INPUT_CHECKS[name] === "function" ? INPUT_CHECKS[name] : null);

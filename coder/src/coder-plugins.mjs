@@ -10,7 +10,7 @@
  *     still works for whoever installed it);
  *   - coder/<uid>/skills.json: [{ name, description, body, at }] the owner's saved skills (Claude Code's skills on a claude.ai
  *     account), at most SAVED_SKILLS_MAX;
- *   - coder-shared/guide-<hex>.json: { uid, id, guide: { name, text, at } } an ONBOARDING.md shared by share_onboarding_guide,
+ *   - coder-shared/guide-<hex>.json: { uid, id, guide: { name, text, project, at } } an ONBOARDING.md shared by share_onboarding_guide,
  *     opened through the same read-only link as a shared chat (/?share=<id>).
  * What an installed plugin does: its skills and commands are skills in every Coder chat of the owner (as Claude Code namespaces
  * them, "plugin-name:skill"); its connectors are added to the owner's Connectors (signed in there, with Connect); its agents
@@ -21,8 +21,11 @@
  */
 import { readConnectors, writeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector } from "./coder-mcp.mjs";
 import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, autoUpdateDefault, sourceText, tierOf, pluginRootOf, pluginDataOf } from "./coder-marketplace.mjs";
+import { isPrivateChat } from "../container/coder-private.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
+import { hideKeys } from "../container/coder-hidekeys.mjs";
+import { updateJson, STORE_TROUBLE } from "./coder-store.mjs";
 
 export const SAVED_SKILLS_MAX = 50;
 export const PLUGINS_MAX = 30;
@@ -672,9 +675,22 @@ export async function removeFeedback(bucket, uid, id) {
  * inbox, coder-feedback/<receipt>.json, which Coder's makers read (Coder has no Anthropic feedback service).
  * opts: { transcript: boolean, events: the chat's events (read only when transcript is yes), model, version, ua }.
  */
-export const CODER_VERSION = "2026.11.23";
-/** The version Claude-drafted feedback needs (Claude Code: "needs Claude Code v2.1.238 or later"); Coder's first with it. */
-export const FEEDBACK_SINCE = "2026.11.23";
+/**
+ * THE VERSION A REPORT NAMES (2026-12-22, FO17: it was a fixed date): the app that sent it, from its own user agent
+ * ("GoFartherDesktop/0.1.86", desktop/main.js; "GoFartherApp/…", the phone's), else "web"; and the code this Worker was deployed
+ * with, the version in public/agent/manifest.json (the deploy button writes it: the commit), when there is one.
+ */
+export async function reportVersion(env, ua = "") {
+  const m = /\b(GoFartherDesktop|GoFartherApp)\/([0-9A-Za-z.+-]{1,40})/.exec(String(ua || ""));
+  const app = m ? (m[1] === "GoFartherApp" ? "phone " : "desktop ") + m[2] : "web";
+  let code = "";
+  try {
+    const r = env && env.ASSETS ? await env.ASSETS.fetch(new Request("https://assets.local/agent/manifest.json")) : null;
+    const v = r && r.ok ? (await r.json()).version : "";
+    if (typeof v === "string" && /^[A-Za-z0-9.-]{1,64}$/.test(v)) code = v;
+  } catch { /* the app's own version is still named */ }
+  return app + (code ? ", code " + code : "");
+}
 // FEEDBACK HISTORY (the owner, 2026-12-09): the conversation goes with a report only when the owner adds it on the Review
 // screen or the report form, and then from this chat only (the default), or from this project's chats of the last 24 hours or
 // 7 days. Taken from the chats' shown events (events.json), which keep what came before a compaction (compaction shortens
@@ -684,23 +700,35 @@ export const FEEDBACK_SCOPE_MS = Object.freeze({ day: 24 * 60 * 60 * 1000, week:
 /** The largest report kept with its conversation; a bigger one is sent without it, not refused. */
 export const FEEDBACK_MAX_BYTES = 900_000;
 const SAID = new Set(["user", "done", "text", "answer"]);
+// (KEYS ARE HIDDEN IN EVERYTHING A REPORT CARRIES, 2026-12-22, FO9: before a text is cut to its length, as half a key left by the
+// cut would no longer look like one.)
+const PRE_CUT = 20_000;
+const cleanText = (s, n) => clip(hideKeys(clip(s, PRE_CUT)).text, n);
+const saidIn = (events) => (Array.isArray(events) ? events : []).filter((e) => e && SAID.has(e.type) && typeof e.text === "string" && e.text.trim());
 export function transcriptOf(events, chat = "") {
-  return (Array.isArray(events) ? events : []).filter((e) => e && SAID.has(e.type) && typeof e.text === "string" && e.text).map((e) => ({ ...(chat ? { chat } : {}), type: e.type, text: clip(e.text, 4000) }));
+  return saidIn(events).map((e) => ({ ...(chat ? { chat } : {}), type: e.type, text: cleanText(e.text, 4000) }));
 }
-/** One report, sent: { title, area, details } and, when asked, the conversation. opts: { transcript, events, chats: [{ id, events }], scope, model, ua, maxBytes }. */
+/** One report, sent: { title, area, details } and, when asked, the conversation. opts: { transcript, events, chats: [{ id, events }], scope, model, ua, version, maxBytes }. */
 export async function submitReport(bucket, uid, d, opts = {}, now = Date.now()) {
-  const title = clip(d && d.title, 200).trim(), details = clip(d && d.details, 8000).trim(), area = clip(d && d.area, 80).trim();
+  const title = cleanText(d && d.title, 200).trim(), details = cleanText(d && d.details, 8000).trim(), area = cleanText(d && d.area, 80).trim();
   if (!title || !details) return { error: "Give a title and the details.", status: 400 };
   const receipt = "fbr_" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-  let transcript = null;
-  if (opts.transcript === true) transcript = Array.isArray(opts.chats) && opts.chats.length ? opts.chats.flatMap((c) => transcriptOf(c.events, c.id)) : transcriptOf(opts.events);
-  // (The chat the draft came from, its "working folder", is never sent.)
-  const rec = { receipt, uid, title, ...(area ? { area } : {}), details, env: { version: CODER_VERSION, os: clip(opts.ua, 200), model: clip(opts.model, 80) }, ...(transcript ? { transcript, scope: FEEDBACK_SCOPES.includes(opts.scope) ? opts.scope : "chat" } : {}), at: now };
-  let dropped = false;
   const max = Number(opts.maxBytes) > 0 ? Number(opts.maxBytes) : FEEDBACK_MAX_BYTES;
-  if (transcript && new TextEncoder().encode(JSON.stringify(rec)).length > max) { delete rec.transcript; delete rec.scope; rec.transcriptDropped = true; dropped = true; transcript = null; }
+  let transcript = null, dropped = false, empty = false;
+  if (opts.transcript === true) {
+    const chats = Array.isArray(opts.chats) && opts.chats.length ? opts.chats : [{ id: "", events: opts.events }];
+    // (Far too big even before its keys are looked for: not looked through.)
+    if (chats.reduce((n, c) => n + saidIn(c.events).reduce((k, e) => k + Math.min(e.text.length, 4000), 0), 0) > max * 2) dropped = true;
+    else transcript = chats.flatMap((c) => transcriptOf(c.events, c.id));
+    // (ASKED FOR, AND THERE IS NONE, 2026-12-22, FO14: a private chat, or one with nothing saved. The report goes without it and says so.)
+    if (transcript && !transcript.length) { transcript = null; empty = true; }
+  }
+  // (The chat the draft came from, its "working folder", is never sent.)
+  const rec = { receipt, uid, title, ...(area ? { area } : {}), details, env: { version: clip(opts.version, 120) || (await reportVersion(null, opts.ua)), os: cleanText(opts.ua, 200), model: cleanText(opts.model, 80) }, ...(transcript ? { transcript, scope: FEEDBACK_SCOPES.includes(opts.scope) ? opts.scope : "chat" } : {}), at: now };
+  if (transcript && new TextEncoder().encode(JSON.stringify(rec)).length > max) { delete rec.transcript; delete rec.scope; dropped = true; transcript = null; }
+  if (dropped) rec.transcriptDropped = true;
   await putJson(bucket, "coder-feedback/" + receipt + ".json", rec);
-  return { ok: true, receipt, sent: true, transcript: !!transcript, ...(dropped ? { transcriptDropped: true } : {}) };
+  return { ok: true, receipt, sent: true, transcript: !!transcript, ...(dropped ? { transcriptDropped: true } : {}), ...(empty ? { transcriptEmpty: true } : {}) };
 }
 export async function sendFeedback(bucket, uid, id, opts = {}, now = Date.now()) {
   const list = await readFeedback(bucket, uid, now);
@@ -755,24 +783,57 @@ export function searchRows(rows, query, text) {
 }
 const pluginText = (p) => [p.description, p.category, contentsOf(p), ...(p.skills || []).map((s) => s.name + " " + s.description), ...(p.connectors || [])].join(" ");
 
-/** The shared guide: kept under a new share id. → { ok, id, url } or { error }. */
-export async function shareGuide(env, bucket, uid, body, now = Date.now()) {
+/**
+ * THE SHARED GUIDE (Claude Code's ShareOnboardingGuide: a guide can be updated and deleted). One link for each project
+ * (2026-12-22, FO18: each share made a new link, and the old one kept the old text): coder/<uid>/guides.json names each project's
+ * guide, { <project>: <guide id> }, so sharing again writes the new text at the same link. Its keys are hidden here too (FO19).
+ * → { ok, id, url, project, updated? } or { error }.
+ */
+const guidesKey = (uid) => "coder/" + uid + "/guides.json";
+const GUIDE_ID = /^guide-[0-9a-f]{16}$/;
+/** Which project a chat's guide is for: { key, name }: its repository, or its folder on that computer (only the folder's name is shown). */
+export function guideProject(meta, chat = "") {
+  const m = meta && typeof meta === "object" ? meta : {};
+  if (m.repo) return { key: "repo:" + String(m.repo).toLowerCase(), name: clip(m.repo, 200) };
+  const folder = String(m.folder || "").replace(/[\\/]+$/, "");
+  if (folder) return { key: "folder:" + String(m.computerId || "") + ":" + folder, name: clip(folder.split(/[\\/]/).pop(), 200) };
+  return { key: "chat:" + String(m.id || chat || ""), name: "" };
+}
+export async function shareGuide(env, bucket, uid, body, meta = null, now = Date.now()) {
   const text = clip(body && body.text, GUIDE_MAX + 1);
   if (!text.trim()) return { error: "error: ONBOARDING.md is empty" };
   if (text.length > GUIDE_MAX) return { error: "error: ONBOARDING.md is over " + GUIDE_MAX + " characters" };
   const name = clip(body && body.name, 120).trim() || "ONBOARDING.md";
-  const id = "guide-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-  await putJson(bucket, sharedKey(id), { uid, id, guide: { name, text, repo: clip(body && body.repo, 200), at: now } });
-  return { ok: true, id, url: String((env && env.CODER_PUBLIC_URL) || "https://gofarther.dev").replace(/\/+$/, "") + "/?share=" + id };
+  const project = guideProject(meta);
+  const fresh = "guide-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+  // (Storage that failed says so: nothing is shared, and the guide shared before stays as it was.)
+  let kept; try { kept = await updateJson(bucket, guidesKey(uid), (v) => { const all = v && typeof v === "object" && !Array.isArray(v) ? v : {}; return Object.hasOwn(all, project.key) && GUIDE_ID.test(all[project.key]) ? undefined : { ...all, [project.key]: fresh }; }, { fallback: {} }); } catch { return { error: "error: " + STORE_TROUBLE }; }
+  const id = kept.value[project.key];
+  await putJson(bucket, sharedKey(id), { uid, id, guide: { name, text: hideKeys(text).text, repo: clip(meta && meta.repo, 200), project: hideKeys(project.name).text, key: project.key, at: now } });
+  return { ok: true, id, project: project.name, ...(id !== fresh ? { updated: true } : {}), url: String((env && env.CODER_PUBLIC_URL) || "https://gofarther.dev").replace(/\/+$/, "") + "/?share=" + id };
 }
+/** TAKEN DOWN by the person who shared it: the link opens nothing, and the project's next share gets a new one. → { ok } or { error }. */
+export async function removeGuide(bucket, uid, id) {
+  const rec = GUIDE_ID.test(String(id || "")) ? await getJson(bucket, sharedKey(id), null) : null;
+  if (!rec || !rec.guide || rec.uid !== uid) return { error: GUIDE_GONE };
+  // (The project's link is forgotten first: were only the guide deleted, its next share would open the old link again.)
+  try {
+    await updateJson(bucket, guidesKey(uid), (v) => { const all = v && typeof v === "object" && !Array.isArray(v) ? v : {}; const left = Object.fromEntries(Object.entries(all).filter(([, x]) => x !== id)); return Object.keys(left).length === Object.keys(all).length ? undefined : left; }, { fallback: {} });
+    await bucket.delete(sharedKey(id));
+  } catch { return { error: STORE_TROUBLE, status: 503 }; }
+  return { ok: true, id };
+}
+export const GUIDE_GONE = "This onboarding guide isn't shared: it was taken down, or it no longer exists.";
+export const isGuideId = (id) => /^guide-/.test(String(id || ""));
 /** A shared guide as the shared-chat view reads it (one answer holding the guide), or null when `id` is not a guide's. */
 export async function sharedGuide(bucket, id, viewer) {
-  if (!/^guide-[0-9a-f]{16}$/.test(String(id || ""))) return null;
+  if (!GUIDE_ID.test(String(id || ""))) return null;
   const rec = await getJson(bucket, sharedKey(id), null);
   if (!rec || !rec.guide || rec.id !== id) return null;
   const gh = await getJson(bucket, "coder/" + rec.uid + "/github.json", null);
   const owner = gh && typeof gh.login === "string" && gh.login ? gh.login : "A Coder user";
-  return { ok: true, shared: { id, title: rec.guide.name || "ONBOARDING.md", repo: rec.guide.repo || "", branch: "", base: "", at: Number(rec.guide.at) || 0, owner, mine: rec.uid === viewer, guide: true }, events: [{ type: "done", text: String(rec.guide.text || "") }] };
+  // (Keys hidden as it is read as well: a guide shared before 2026-12-22 was kept as written.)
+  return { ok: true, shared: { id, title: rec.guide.name || "ONBOARDING.md", repo: rec.guide.repo || "", project: rec.guide.project || "", branch: "", base: "", at: Number(rec.guide.at) || 0, owner, mine: rec.uid === viewer, guide: true }, events: [{ type: "done", text: hideKeys(rec.guide.text).text }] };
 }
 
 /**
@@ -806,7 +867,7 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
     return { ok: true, skills: SKILL_CATALOG.map((s) => ({ name: s.name, description: s.description, saved: have.has(s.name) })) };
   }
   if (a === "feedback_queue") return queueFeedback(bucket, uid, body, String((meta && meta.branch) || ""));
-  if (a === "guide_share") return shareGuide(env, bucket, uid, { ...body, repo: meta && meta.repo });
+  if (a === "guide_share") return shareGuide(env, bucket, uid, body, meta);
   return null;
 }
 
@@ -823,6 +884,7 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
   const m = request.method;
   // (Claude Code's /feedback queue: GET lists the drafts, newest first; DELETE /feedback/<id> discards one.)
   if (parts[0] === "feedback") {
+    const from = async () => { const ua = request.headers.get("user-agent") || ""; return { ua, version: await reportVersion(env, ua) }; };
     if (parts.length === 1 && m === "GET") return json({ ok: true, drafts: (await readFeedback(bucket, uid)).reverse(), off: await feedbackOff(bucket, uid) });
     // (Turning Claude-drafted feedback off, or back on: Claude Code asks after a dismissal.)
     if (parts.length === 2 && parts[1] === "settings" && m === "POST") { let b = {}; try { b = await request.json(); } catch { b = {}; } await putJson(bucket, feedbackSettingsKey(uid), { off: b.off === true }); return json({ ok: true, off: b.off === true }); }
@@ -832,7 +894,7 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
       const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
       const scope = FEEDBACK_SCOPES.includes(b.scope) ? b.scope : "chat";
       const chats = b.transcript === true && pid ? await chatsForScope(bucket, uid, pid, scope) : null;
-      const r = await submitReport(bucket, uid, b, { transcript: b.transcript === true && !!chats, chats, scope, model: b.model, ua: request.headers.get("user-agent") || "" });
+      const r = await submitReport(bucket, uid, b, { transcript: b.transcript === true, chats, scope, model: b.model, ...(await from()) });
       return json(r, r.ok ? 200 : r.status || 400);
     }
     if (parts.length === 2 && m === "DELETE") { const r = await removeFeedback(bucket, uid, decodeURIComponent(parts[1])); return json(r, r.ok ? 200 : 404); }
@@ -842,7 +904,7 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
       const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
       const scope = FEEDBACK_SCOPES.includes(b.scope) ? b.scope : "chat";
       const chats = b.transcript === true && pid ? await chatsForScope(bucket, uid, pid, scope) : null;
-      const r = await sendFeedback(bucket, uid, decodeURIComponent(parts[1]), { transcript: b.transcript === true && !!chats, chats, scope, edit: b.edit, model: b.model, ua: request.headers.get("user-agent") || "" });
+      const r = await sendFeedback(bucket, uid, decodeURIComponent(parts[1]), { transcript: b.transcript === true, chats, scope, edit: b.edit, model: b.model, ...(await from()) });
       if (r.ok && pid) await saveCardState(bucket, uid, pid, decodeURIComponent(parts[1]), { sent: true, receipt: r.receipt });
       return json(r, r.ok ? 200 : r.status || 404);
     }
@@ -866,6 +928,8 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
     if (parts.length !== 1 || m !== "POST") return json({ error: "method" }, 405);
     const b = (await body()) || {}, pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{1,40}$/.test(b.project) ? b.project : "";
     if (!pid) return json({ error: "give the chat" }, 400);
+    // (Nothing of a private chat is kept: coder-private.mjs. The page doesn't send it either.)
+    if (isPrivateChat(pid)) return json({ ok: true, state: null });
     const r = await saveSuggestCard(bucket, uid, pid, b.card, b);
     return json(r, r.ok ? 200 : 400);
   }
@@ -894,15 +958,6 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
       if (parts[2] === "favorite") { const r = await setPluginFavorite(bucket, uid, id, (await body()).on === true); return json(r, r.ok ? 200 : 404); }
       if (parts[2] === "enabled") { const r = await setPluginEnabled(bucket, uid, id, (await body()).enabled === true); return json(r, r.ok ? 200 : 404); }
       if (parts[2] === "config") { if (!env) return json({ error: "settings are not available" }, 503); const r = await setPluginConfig(env, bucket, uid, id, (await body()).values); return json(r, r.ok ? 200 : 400); }
-    }
-    // (A report the owner writes: POST /feedback/write { title, area, details, transcript, scope, project, model }; /feedback <text>, /bug.)
-    if (parts.length === 2 && parts[1] === "write" && m === "POST") {
-      let b = {}; try { b = await request.json(); } catch { b = {}; }
-      const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
-      const scope = FEEDBACK_SCOPES.includes(b.scope) ? b.scope : "chat";
-      const chats = b.transcript === true && pid ? await chatsForScope(bucket, uid, pid, scope) : null;
-      const r = await submitReport(bucket, uid, b, { transcript: b.transcript === true && !!chats, chats, scope, model: b.model, ua: request.headers.get("user-agent") || "" });
-      return json(r, r.ok ? 200 : r.status || 400);
     }
     if (parts.length === 2 && m === "DELETE") { const keepData = new URL(request.url).searchParams.get("data") === "keep"; const r = await removePlugin(bucket, uid, decodeURIComponent(parts[1]), env, { keepData }); return json(r.ok ? { ...r, keptData: keepData } : r, r.ok ? 200 : 404); }
     return json({ error: "method" }, 405);

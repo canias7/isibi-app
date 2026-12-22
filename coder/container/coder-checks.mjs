@@ -220,7 +220,7 @@ export function readTimeout(v) {
   return Math.min(Math.round(n), MAX_TIMEOUT_S);
 }
 
-const KEYISH = [
+export const KEYISH = [
   /\b(?:sk|pk|rk|whsec)_(?:live|test)_[A-Za-z0-9]{6,}\b/g,
   /\b(?:xai|sk-ant|sk-proj|sk)-[A-Za-z0-9_-]{16,}\b/g,
   /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,

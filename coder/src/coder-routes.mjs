@@ -290,7 +290,7 @@ import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder
 import { KEEP_CHATS, keepChatsOf, keepChatsAskedOf, sweepOldChats, chatPins, pinIds } from "./coder-retention.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
-import { handlePluginRoutes, sharedGuide, ownerSkills, ownerPluginParts, readCardStates, readSuggestCards, autoUpdatePlugins, feedbackOff } from "./coder-plugins.mjs";
+import { handlePluginRoutes, sharedGuide, removeGuide, isGuideId, GUIDE_GONE, ownerSkills, ownerPluginParts, readCardStates, readSuggestCards, autoUpdatePlugins, feedbackOff } from "./coder-plugins.mjs";
 import { repoSkillsMenu } from "./coder-repo-skills.mjs";
 // (The check for a secret-looking variable is shared with Coder's machine, which tells Grok of them: coder-checks.mjs.)
 export { secretVar };
@@ -2202,7 +2202,9 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // (Plugins and the owner's saved skills, and a shared onboarding guide: coder-plugins.mjs, 2026-11-23.)
   { const p = await handlePluginRoutes(request, bucket, uid, parts, { env }); if (p) return p; }
-  if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") { const g = await sharedGuide(bucket, parts[1], uid); if (g) return json(g); }
+  if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") { const g = await sharedGuide(bucket, parts[1], uid); if (g) return json(g); if (isGuideId(parts[1])) return json({ error: GUIDE_GONE }, 404); }
+  // (A shared guide taken down by the person who shared it: "Stop sharing" on its card and on its page. 2026-12-22, FO18.)
+  if (parts[0] === "shared" && isGuideId(parts[1]) && parts.length === 2 && request.method === "DELETE") { const r = await removeGuide(bucket, uid, parts[1]); return json(r, r.ok ? 200 : r.status || 404); }
   if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") return sharedChat(bucket, parts[1], uid);
   if (parts[0] !== "projects") return json({ error: "not found" }, 404);
   if (parts.length === 1) {
