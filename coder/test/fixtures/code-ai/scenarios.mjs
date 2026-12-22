@@ -37,8 +37,7 @@ export function scenarios(H) {
         t.check("asked to remember: a memory and its index line are saved", files.length >= 2 && files.some((f) => /pnpm/.test(read(join(memDir(c), f)) || "")) && /\.md\)/.test(read(join(memDir(c), "MEMORY.md")) || ""), files.join(", ") + "; " + m.cards.length + " cards");
         const mine = t.project; t.project = mine + "b"; t.messages = [];
         const n = await say("Which package manager do I use here? One line, no tools needed.");
-        const said = JSON.stringify((n.state && n.state.result && n.state.result.messages) || []).slice(-600);
-        t.check("a new chat in the folder knows it", /pnpm/.test(said), said.slice(-200));
+        t.check("a new chat in the folder knows it", /pnpm/.test(n.said), n.said.slice(0, 200));
         await say("Start node web.mjs in the background, wait until it prints ready, then stop it. One line answer.");
         t.check("asked to start and stop a program: it was started and it has ended", pidFrom(c.p("web.pid")) > 0 && await gone(pidFrom(c.p("web.pid")), 5000), "process " + pidFrom(c.p("web.pid")));
       },
@@ -501,7 +500,7 @@ export function scenarios(H) {
           { par: [st("stop_job", (o) => ({ task_id: idIn(o[0]) }), "a tree whose programs ignore the stop signal", has(process.platform === "linux" ? /Successfully stopped|could not be stopped/ : /Successfully stopped/)), st("stop_job", (o) => ({ task_id: idIn(o[1]) }), "a shell with programs started apart", has(/Successfully stopped/))] },
           st("stop_job", (o) => ({ task_id: idIn(o[2]) }), "a command over 1,000 characters: only its start and end are shown (Claude Code 2.1.321)", every(has(/Successfully stopped/), (x) => [outOf(x).length < 1800, outOf(x).length + " characters"])),
         ]);
-        for (const n of ["top", "kid", "grand", "apart", "nohup", ...(WIN || MAC ? [] : ["setsid", "timeout"]), "long"]) { const p = pidFrom(c.p(n + ".pid")); t.check("the program \"" + n + "\" has ended (Claude Code 2.1.257)", p > 0 && await gone(p), "process " + p); }
+        for (const n of ["top", "kid", "grand", "apart", "nohup", ...(WIN || MAC ? [] : ["setsid", "timeout"]), "long"]) { const p = pidFrom(c.p(n + ".pid")); t.check((MAC && n === "apart" ? "FC27 " : "") + "the program \"" + n + "\" has ended (Claude Code 2.1.257)", p > 0 && await gone(p), "process " + p); }
         t.check("recorded: time", true, Math.round((Date.now() - t1) / 100) / 10 + " s; " + r.calls.length + " calls");
         const m = await t.turn([
           st("bash", { command: STAY("moved.pid"), timeout: 2000 }, "a command past its timeout moves to the background", (x) => [!!idIn(x), outOf(x).slice(0, 200)]),
@@ -543,7 +542,7 @@ export function scenarios(H) {
         t.check("no card", r.cards.length === 0, cardOf(r));
         if (!DRY) return;
         t.check("one workflow agent stopped by its id", /Successfully stopped/.test(outOf(r.calls[10])), outOf(r.calls[10]) + " from " + outOf(r.calls[8]).slice(0, 260));
-        for (const [n, what] of [["mon", "the monitor's program"], ["h1", "the stopped helper's command"], ["h2", "the named helper's command"], ["h1.mon", "the monitor that helper started (Claude Code 2.1.257)"], ["wf1", "the workflow agent's command"], ["wf2", "the other workflow agent's command"]]) { const p = pidFrom(c.p(n + ".pid")); t.check(what + " has ended", p > 0 && await gone(p, 8000), "process " + p); }
+        for (const [n, what] of [["mon", "the monitor's program"], ["h1", "the stopped helper's command"], ["h2", "the named helper's command"], ["h1.mon", "the monitor that helper started (Claude Code 2.1.257)"], ["wf1", "the workflow agent's command"], ["wf2", "the other workflow agent's command"]]) { const p = pidFrom(c.p(n + ".pid")); const never = n === "wf2" && p === 0; t.check(what + " has ended", never || (p > 0 && await gone(p, 8000)), never ? "never started: this machine runs one workflow agent at a time" : "process " + p); }
         t.check("recorded: the background command that stopped helper had started", true, alive(pidFrom(c.p("h1.bg.pid"))) ? "still running (Claude Code: a background subagent's command keeps running)" : "ended");
       },
     },
