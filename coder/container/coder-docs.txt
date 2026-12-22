@@ -719,6 +719,18 @@ Type /security-scan in a chat to check the whole folder for security risks. It o
 
 - To check only your latest changes, use /security-review instead. It needs a git repository.
 
+## Pages
+
+The Pages screen, in the sidebar, lists the pages Coder published for you from your chats, and under Shared with you the ones other people shared. Click a page to open it.
+
+### Finding a page
+
+- Type in Search pages, at the top. The list narrows as you type to the pages with every word you typed in their title or description, in any order. Capitals and accents don't matter: resume finds “Résumé”.
+
+- It looks through all your pages, however many there are, and the ones shared with you. If you picked a type, such as Docs, your own pages are searched within that type.
+
+- The ✕, or Escape, clears the words. They stay when you open a page and come back.
+
 ## Keeping chats
 
 Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, General, Keep chats for: 7 days, 30 days (the default), 90 days, 1 year or Forever.
