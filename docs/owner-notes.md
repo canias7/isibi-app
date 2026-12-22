@@ -16,7 +16,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - It counts turns, background commands, helpers, workflows and scheduled tasks. A chat that only waits for your answer doesn't count, and with nothing working the app quits at once, as before.
 - If the work ends while the question is open, the question goes and the app quits.
 - It never holds up shutting down the computer.
-- Picture: `docs/screens/quit-ask-1222-after.png`. Tried in the real app with made-up chats. Not run on a Mac yet. No paid call.
+- Pictures, on Windows: `docs/screens/quit-ask-1222-after.png` (the new layout) and `quit-ask-1222-after-today.png`. Tried in the real app on Windows and Linux with made-up chats. Not run on a Mac yet. No paid call.
 
 ## 2026-12-22: permissions, the approval cards and trusting a folder, tested to their limits
 
