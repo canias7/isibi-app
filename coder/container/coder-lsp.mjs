@@ -11,11 +11,11 @@
 // machine stops. The tool script talks to it over a socket in a folder only that user can open. What the servers report
 // waits in the keeper, and Coder's loop takes it once per step, after whatever tool ran, and with the owner's next message
 // (Claude Code's diagnostics attachment, 2026-11-14). Where no keeper runs, each lookup starts its server, asks, and stops it.
-import { spawn } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
 import { shArg } from "./coder-own.mjs";
 import { programToStart } from "./coder-winprog.mjs";
 import { open, stat, lstat, mkdir, readFile, writeFile, unlink } from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -360,17 +360,37 @@ function gitCheckIgnore(paths, cwd) {
     p.on("close", (code) => { clearTimeout(t); done({ code, stdout: out }); });
   });
 }
-export async function withoutIgnored(locations, cwd, check = gitCheckIgnore) {
+/** The repository's top folder as git says it, or "" (none, or no git). */
+function gitTop(cwd) {
+  return new Promise((done) => { execFile("git", ["rev-parse", "--show-toplevel"], { cwd, windowsHide: true, timeout: 5000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }, (e, out) => done(e ? "" : String(out).replace(/\r?\n$/, ""))); });
+}
+const inFolder = (p, top) => { const f = (x) => { const y = String(x).replace(/\\/g, "/").replace(/\/+$/, ""); return process.platform === "linux" ? y : y.toLowerCase(); }; return f(p) === f(top) || f(p).startsWith(f(top) + "/"); };
+const realOr = (p) => { try { return realpathSync.native(p); } catch { return ""; } };
+/**
+ * WHICH OF THESE GIT IGNORES (2026-12-22): git gives up on the whole list at the first path that isn't in the repository ("fatal: … is
+ * outside repository", code 128), so one result in a system library kept every ignored one in. Those outside are left out of the
+ * question first; if git still gives up (a path in a submodule), each half is asked on its own until only what it can't answer is left (`more`: 200 questions more at most).
+ */
+async function ignoredAmong(paths, cwd, check, more) {
+  if (!paths.length) return [];
+  const v = await check(paths, cwd);
+  if (v.code === 0 && v.stdout) return v.stdout.split("\0").filter(Boolean);
+  if (v.code !== 128 || paths.length < 2 || (more.left -= 2) < 0) return [];
+  const half = paths.length >> 1;
+  return [...await ignoredAmong(paths.slice(0, half), cwd, check, more), ...await ignoredAmong(paths.slice(half), cwd, check, more)];
+}
+export async function withoutIgnored(locations, cwd, check = gitCheckIgnore, topOf = gitTop) {
   if (!locations.length) return locations;
   const paths = new Map();
   for (const k of locations) if (k.uri && !paths.has(k.uri)) paths.set(k.uri, uriPath(k.uri));
-  const all = [...new Set(paths.values())];
+  let all = [...new Set(paths.values())];
   if (!all.length) return locations;
+  const top = await topOf(cwd), real = realOr(top) || top, more = { left: 200 };
+  if (!top) return locations;
+  // (One that can't be looked at, a file gone since, stays in the question.)
+  all = all.filter((p) => { if (inFolder(p, top)) return true; const r = realOr(p); return !r || inFolder(r, real); });
   const ignored = new Set();
-  for (let i = 0; i < all.length; i += 50) {
-    const v = await check(all.slice(i, i + 50), cwd);
-    if (v.code === 0 && v.stdout) for (const x of v.stdout.split("\0")) if (x) ignored.add(x);
-  }
+  for (let i = 0; i < all.length; i += 50) for (const x of await ignoredAmong(all.slice(i, i + 50), cwd, check, more)) ignored.add(x);
   if (!ignored.size) return locations;
   return locations.filter((k) => { const p = paths.get(k.uri); return !p || !ignored.has(p); });
 }

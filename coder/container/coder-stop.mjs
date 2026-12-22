@@ -35,21 +35,27 @@ export function macMarked(mark, run = ps) {
 }
 
 // ── WINDOWS ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Git Bash's list: "<pid> <parent> <Windows pid>" a line, then "M", then the environ files that hold one of the marks. */
-export const MSYS_LIST = "for d in /proc/[0-9]*; do w=; q=; { read -r w < \"$d/winpid\"; read -r q < \"$d/ppid\"; } 2>/dev/null; [ -n \"$w\" ] && echo \"${d#/proc/} ${q:-0} $w\"; done; echo M; ";
+/** Git Bash's list: "<pid> <parent> <Windows pid> <session>" a line, then "M", then the environ files that hold one of the marks. */
+export const MSYS_LIST = "for d in /proc/[0-9]*; do w=; q=; s=; { read -r w < \"$d/winpid\"; read -r q < \"$d/ppid\"; read -r s < \"$d/sid\"; } 2>/dev/null; [ -n \"$w\" ] && echo \"${d#/proc/} ${q:-0} $w ${s:-0}\"; done; echo M; ";
 const marksGrep = (marks) => "/usr/bin/grep -lzsFx" + marks.map((m) => " -e " + TASK_MARK + "=" + m).join("") + " -- /proc/[0-9]*/environ";
-/** That list read: { edges: [[parent's Windows pid, its own]], seeds: [Windows pids that carry a mark] }. */
-export function readMsys(text) {
-  const [list, marked = ""] = String(text || "").replace(/\r/g, "").split(/^M$/m), win = new Map(), up = [];
-  for (const l of list.split("\n")) { const m = /^(\d+) (\d+) (\d+)$/.exec(l.trim()); if (m) { win.set(m[1], Number(m[3])); up.push([m[2], Number(m[3])]); } }
+/**
+ * That list read: { edges: [[parent's Windows pid, its own]], seeds: [Windows pids that carry a mark] }. `spare`: not those started
+ * in a session of their own (setsid), for a command whose shell has ended: their session's first process still runs then, while
+ * the session of what the shell left behind (`&`, nohup) was the shell's.
+ */
+export function readMsys(text, { spare = false } = {}) {
+  const [list, marked = ""] = String(text || "").replace(/\r/g, "").split(/^M$/m), win = new Map(), sid = new Map(), up = [];
+  for (const l of list.split("\n")) { const m = /^(\d+) (\d+) (\d+)(?: (\d+))?$/.exec(l.trim()); if (m) { win.set(m[1], Number(m[3])); sid.set(m[1], m[4] || "0"); up.push([m[2], Number(m[3])]); } }
   const edges = up.filter(([q, w]) => win.has(q) && win.get(q) !== w).map(([q, w]) => [win.get(q), w]);
-  const seeds = [...new Set([...marked.matchAll(/\/proc\/(\d+)\/environ/g)].map((m) => win.get(m[1])).filter((w) => w > 1))];
+  const seeds = [...new Set([...marked.matchAll(/\/proc\/(\d+)\/environ/g)].filter((m) => !(spare && win.has(sid.get(m[1])))).map((m) => win.get(m[1])).filter((w) => w > 1))];
   return { edges, seeds };
 }
 /**
  * THE TREE, FOLLOWED AND ENDED, in Windows' own PowerShell (every Windows has it). It is told on its input: `root` (the command's own
- * process, 0 for none), `since` (when it started), `seeds` and `edges` (readMsys), `now` (when those were read) and `self` (Coder's
- * own process, never touched). It lists the processes, adds each child of one it knows that started while that one ran, ends what
+ * process, 0 for none), `since` and `by` (it started between the two), `until` (when it ended, or now), `seeds` and `edges`
+ * (readMsys), `now` (when those were read) and `self` (Coder's own process, never touched). Windows gives a number to a new process
+ * soon after its owner ended, so a process that has the root's number but started at another time is not the root, and what was
+ * started after the root's end is not its child. It lists the processes, adds each child of one it knows that started while that one ran, ends what
  * runs, parents first, and looks again until nothing is left (8 seconds at most). It answers { gone, left, ended }.
  */
 export const WIN_STOP_SCRIPT = `
@@ -77,8 +83,12 @@ while ($true) {
   if ($first) {
     $r = [int]$o.root
     if ($r -gt 4) {
-      if ($all.ContainsKey($r) -and $all[$r][1] -le $o.now) { $known[$r] = @($all[$r][1], $big) }
-      elseif (-not $all.ContainsKey($r)) { $known[$r] = @([double]$o.since, [double]$o.now) }
+      if ($all.ContainsKey($r) -and $all[$r][1] -ge $o.since -and $all[$r][1] -le $o.by) { $known[$r] = @($all[$r][1], $big) }
+      else {
+        $u = [double]$o.until
+        if ($all.ContainsKey($r) -and $all[$r][1] -le $u) { $u = $all[$r][1] - 0.001 }
+        $known[$r] = @([double]$o.since, $u)
+      }
     }
     foreach ($s in @($o.seeds)) { $s = [int]$s; if ($s -gt 4 -and $all.ContainsKey($s) -and $all[$s][1] -le $o.now) { $known[$s] = @($all[$s][1], $big) } }
   }
@@ -134,23 +144,37 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { 
 
 /**
  * A COMMAND AND EVERYTHING IT STARTED, ENDED ON WINDOWS: whether all of it is really gone. `pid` its own process (0: only what
- * carries the mark), `since` when it was started, `bash` Git Bash's path ("" without one). When PowerShell cannot be asked, Windows'
+ * carries the mark), `since` just before it was started and `by` just after, `until` when it ended (0: it runs, or nobody knows),
+ * `bash` Git Bash's path ("" without one), `spare`: not what runs in a session of its own (readMsys). When PowerShell cannot be asked, Windows'
  * own `taskkill` ends the tree, and its word is taken only when it ended it whole.
  */
-export async function winStop({ pid = 0, mark = "", since = 0, bash = "", run = ask, isAlive = alive } = {}) {
+export async function winStop({ pid = 0, mark = "", since = 0, by = 0, until = 0, spare = false, bash = "", run = ask, isAlive = alive } = {}) {
   let edges = [], seeds = [];
-  if (bash && isMark(mark)) ({ edges, seeds } = readMsys((await run(bash, ["--noprofile", "--norc", "-c", MSYS_LIST + marksGrep([mark])], { ms: 8000 })).out));
+  if (bash && isMark(mark)) ({ edges, seeds } = readMsys((await run(bash, ["--noprofile", "--norc", "-c", MSYS_LIST + marksGrep([mark])], { ms: 8000 })).out, { spare }));
   if (!(pid > 4) && !seeds.length) return true;
-  const said = await run(powershell(), ["-NoProfile", "-NonInteractive", "-NoLogo", "-EncodedCommand", Buffer.from(WIN_STOP_SCRIPT, "utf16le").toString("base64")], { ms: 20_000, input: JSON.stringify({ root: pid, since: Math.max(0, Number(since) || 0) - 1000, now: Date.now(), self: process.pid, seeds, edges }) });
+  const now = Date.now();
+  const said = await run(powershell(), ["-NoProfile", "-NonInteractive", "-NoLogo", "-EncodedCommand", Buffer.from(WIN_STOP_SCRIPT, "utf16le").toString("base64")], { ms: 20_000, input: JSON.stringify({ root: pid, since: Math.max(0, Number(since) || 0) - 1000, by: by > 0 ? by + 1000 : now, until: until > 0 ? until : now, now, self: process.pid, seeds, edges }) });
   try { const j = JSON.parse(said.out); if (j && typeof j.gone === "boolean" && (j.gone || (Array.isArray(j.left) && j.left.length))) return j.gone; } catch { /* below */ }
+  // (The shell's number is only used while the shell runs: it may be another program's by now.)
+  if (until > 0) pid = 0;
   let whole = true;
   for (const p of [pid, ...seeds]) if (p > 4 && isAlive(p)) { const k = await run("taskkill", ["/pid", String(p), "/T", "/F"]); if (k.code !== 0 && isAlive(p)) whole = false; }
   return whole && ![pid, ...seeds].some((p) => p > 4 && isAlive(p));
 }
-/** What carries one of these marks, ended by Git Bash on its own, for when Coder itself is closing and waits for nothing. */
-export function winEndMarkedNow(marks, bash) {
-  const list = (Array.isArray(marks) ? marks : []).filter(isMark);
-  if (!bash || !list.length) return false;
-  const line = marksGrep(list) + " | while read -r f; do read -r w < \"${f%/environ}/winpid\" && taskkill /F /T /PID \"$w\"; done";
+/**
+ * What carries one of these marks, ended by Git Bash on its own, for when Coder itself is closing and waits for nothing. `prefix`:
+ * how every mark of this runner starts, so what a finished command left running with `&` ends too, as on a Mac, where its process
+ * group is ended; not what was started in a session of its own (setsid), which goes on there as well.
+ */
+export function winEndLine(marks, prefix = "") {
+  // (Git Bash keeps about 8,000 characters of an argument: the first 60, the others by the prefix.)
+  const list = (Array.isArray(marks) ? marks : []).filter(isMark).slice(0, 60);
+  const kill = "read -r w < \"$d/winpid\" && taskkill /F /T /PID \"$w\"; done; ";
+  return (list.length ? marksGrep(list) + " | while read -r f; do d=${f%/environ}; " + kill : "")
+    + (/^[0-9a-f]{8}$/.test(prefix) ? "/usr/bin/grep -lzsE '^" + TASK_MARK + "=" + prefix + "[0-9a-f]{8}$' -- /proc/[0-9]*/environ | while read -r f; do d=${f%/environ}; read -r s < \"$d/sid\"; [ -d \"/proc/$s\" ] && continue; " + kill : "");
+}
+export function winEndMarkedNow(marks, bash, prefix = "") {
+  const line = winEndLine(marks, prefix);
+  if (!bash || !line) return false;
   try { const p = spawn(bash, ["--noprofile", "--norc", "-c", line], { detached: true, windowsHide: true, stdio: "ignore", env: { ...process.env, MSYS_NO_PATHCONV: "1" } }); p.on("error", () => { /* none */ }); p.unref(); return true; } catch { return false; }
 }

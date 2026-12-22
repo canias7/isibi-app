@@ -62,14 +62,25 @@ function installId(file) {
  * running, a dev server going on after the app quit. The runner is now ASKED to end first (SIGTERM): it ends every command
  * it started, then itself (coder-local.mjs). Its group is killed `graceMs` later all the same, in case it could not answer.
  * It also ends them when the app goes away without a word: its IPC channel closing tells it.)
+ * (WINDOWS, 2026-12-22: it has no SIGTERM, and `taskkill /T` at once ended the runner before it could look for the programs that had
+ * left its tree, a server started with nohup or `&` in Git Bash, which then ran on. The runner is asked by closing its channel, the
+ * same as when the app goes away, and its tree is ended `graceMs` later only if it is still there.)
  */
 const KILL_GRACE_MS = 1500;
 function killTree(child, platform = process.platform, run = spawnSync, graceMs = KILL_GRACE_MS) {
   if (!child || !(Number(child.pid) > 1)) return false; // (never kill(-1): it ends every process the user owns)
+  const runs = () => child.exitCode == null && child.signalCode == null;
   const hard = () => { try { process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* gone */ } } };
   try {
-    if (platform === "win32") run("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
-    else {
+    if (platform === "win32") {
+      const tree = () => { if (runs()) run("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }); };
+      if (child.connected !== true || typeof child.disconnect !== "function") tree();
+      else {
+        const t = setTimeout(tree, graceMs);
+        if (typeof t.unref === "function") t.unref();
+        try { child.disconnect(); } catch { clearTimeout(t); tree(); }
+      }
+    } else {
       process.kill(child.pid, "SIGTERM");
       const t = setTimeout(hard, graceMs);
       if (typeof t.unref === "function") t.unref();
@@ -340,11 +351,22 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     if (isPrivate(chat)) { gone.delete(String(chat)); drop(); const t = setTimeout(drop, KILL_GRACE_MS + 500); if (typeof t.unref === "function") t.unref(); }
     return { ok: true, stopped: true };
   }
-  const stopAll = () => { for (const chat of [...runners.keys()]) stop({ chat }); };
+  /** When these have ended, or after their time to end (never more than `KILL_GRACE_MS` and a second). */
+  const endedAll = (list) => {
+    const left = list.filter((c) => c && c.exitCode == null && c.signalCode == null && typeof c.once === "function");
+    if (!left.length) return Promise.resolve();
+    let t; const late = new Promise((ok) => { t = setTimeout(ok, KILL_GRACE_MS + 1000); });
+    return Promise.race([Promise.all(left.map((c) => new Promise((ok) => c.once("exit", ok)))), late]).then(() => { clearTimeout(t); });
+  };
+  // (For the page, which removes the chat's worktree next: on Windows a folder can't go while the runner still runs in it.)
+  const stopAndWait = async ({ chat }) => { const r = runners.get(String(chat || "")), said = stop({ chat }); if (r && platform === "win32") await endedAll([r.child]); return said; };
+  // (→ when every runner is gone: main.js waits for it on Windows before the app quits, as the timer that ends a stuck one goes with
+  // the app.)
+  const stopAll = () => { const list = [...runners.values()].map((r) => r.child); for (const chat of [...runners.keys()]) stop({ chat }); return endedAll(list); };
   /** Every private chat ended and its folders deleted (the page was loaded again, so the chats it held in memory are gone). */
   const dropAllPrivate = () => { for (const chat of [...runners.keys()]) if (isPrivate(chat)) stop({ chat }); return sweepPrivate({ keep: [...runners.keys()], platform }); };
   // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
-  return { signin, gitToken, start, call, stop, stopAll, dropAllPrivate, peer, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
+  return { signin, gitToken, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
 module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS, PRIVATE_CHAT, isPrivate, privateDirs, dropPrivate, sweepPrivate };

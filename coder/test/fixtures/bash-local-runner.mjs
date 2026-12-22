@@ -18,7 +18,7 @@ process.on("message", async (m) => {
       sent.push(JSON.stringify(req));
       return steps[Math.min(i++, steps.length - 1)];
     };
-    runner = await makeLocalRunner({ folder: m.folder, send, home: m.home, login: {}, env: { PATH: process.env.PATH, HOME: m.home, SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false", ...(process.env.CODER_SCRATCH ? { CODER_SCRATCH: process.env.CODER_SCRATCH } : {}) }, platform: process.platform });
+    runner = await makeLocalRunner({ folder: m.folder, send, home: m.home, login: {}, env: { ...(process.platform === "win32" ? { ...process.env, USERPROFILE: m.home, CODER_LOCAL_RUNNER: "" } : {}), PATH: process.env.PATH, HOME: m.home, SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false", ...(process.env.CODER_SCRATCH ? { CODER_SCRATCH: process.env.CODER_SCRATCH } : {}) }, platform: process.platform });
     process.send({ type: "ready", scratch: SCRATCH });
     return;
   }
