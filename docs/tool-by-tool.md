@@ -891,6 +891,8 @@ disk, not from Grok's words. The scenario `scenarios` box re-runs only some (`wi
 million cached) and 82,000 output; **$7.09** by xAI's own counts (run 1 $3.94 for all three sets, run 2 $2.24, run 3 $0.92).
 More than planned: each set's first press ran every scenario, and the cap stops only before a scenario starts.
 
+**Every parameter, 2026-12-22:** a wrong type, a missing `command` and an unknown parameter are refused before the card (they were passed over); `dangerouslyDisableSandbox` true, false and as text pass. See section 23.
+
 ---
 
 ## 5. grep (Claude Code: Grep)
@@ -1114,6 +1116,8 @@ output: **$3.35** by xAI's own counts (Windows $1.65, Mac $1.70). The scripted r
   refuses), which then changed the cell the next check read.
 - **Not tested with real Grok:** FG1, FG2, FL1, FW1 to FW3. Each is a matter of what the tool does with the same call, which
   the scripted runs on all three machines prove; a live run would take about $1.
+
+**Every parameter, 2026-12-22:** a `cell_id` or another parameter of the wrong type, and an unknown one, are refused by name (a number as `cell_id` was read as none). See section 23.
 
 ---
 
@@ -1502,6 +1506,8 @@ output: **$2.45** by xAI's own counts (Mac $0.85, Windows $1.60). The scripted r
 - **Not testable here:** whether macOS itself shows the notification: GitHub's Mac gives no sign of it. Coder is told "shown" once the app has made
   the notification. It would take a look at a real Mac.
 - **Worth knowing:** the Permissions page has no row for sending a file; a typed rule for it works.
+
+**Every parameter, 2026-12-22:** `annotations` and `metadata` tested in Manual and Auto: pass. See section 23.
 
 ---
 
@@ -1895,6 +1901,7 @@ and Windows with the free suites, all checks passing: **sched-dry** 97 of 97 (Ma
   update_scheduled_task ask on a card in Auto as in Manual (their Auto list now offers Ask and starts there; Always allow
   stays the owner's to pick). Tests: `sched-auto-1221.test.mjs`, the sched-dry suite's `sched-auto`.
 
+**Every parameter, 2026-12-22:** every value of the scheduling tools and the Schedule page's tasks; wrong ones are refused before the card. `remote_trigger` stays off in a local chat; its actions, `trigger_id` and `include_completed` pass at unit level. See section 23.
 
 ## 12. The task list: task_create, task_get, task_list, task_update and todo_write (Claude Code: TaskCreate, TaskGet, TaskList, TaskUpdate and TodoWrite)
 
@@ -2478,6 +2485,8 @@ pages-limits-1221) 206 passed; the test buttons' suite pages-dry: Mac 5091258570
 then Mac 50917675077 and Windows 50917678904 (with O-PG2): 206 of 209 each. The 3 left on every machine are PG9's. No paid
 run.
 
+**Every parameter, 2026-12-22:** `page_data`'s `replace_all` and `as_level`, and the most and fewest of every list (`every-value`): pass. Wrong types that were passed over (`title`, `force`, page_data's and page_comments' parameters) are refused. See section 23.
+
 ## 15. Helpers: agent, workflow, monitor, send_message, list_agents, subagent_handback (Claude Code: Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback)
 
 The owner, 2026-12-21, picked the tool group "Helpers" next, to be tested at every parameter and limit.
@@ -2703,6 +2712,8 @@ input doesn't let Grok make (no prompt, an unknown model: scripted only now), th
 **Not tested with real Grok:** in `agent-params`, the name "main", effort max with ignored inputs, and a background agent by default there (background agents ran live in `cards`
 and `helper-outside`). Checks put right and not run live again: `handback`, `agents-added`. All pass scripted.
 **Worth knowing:** a helper's edit card asks the same thing twice in different words. "0 running tasks" stays under the chat (by design).
+
+**Every parameter, 2026-12-22:** `send_message`'s `notify_when_idle` true and false in a run between two chats: pass. Each effort and mode of `agent`; wrong and unknown parameters are refused before a helper starts. See section 23.
 
 ## 16. Plugins and skills: skill, search_plugins, suggest_plugin_install, list_plugins, list_skills, search_skills, suggest_skills, propose_skills, suggest_connectors, tool_search (Claude Code: Skill, SearchPlugins, SuggestPluginInstall, ListPlugins, ListSkills, SearchSkills, SuggestSkills, propose_skills, SuggestConnectors, ToolSearch)
 
@@ -3280,6 +3291,8 @@ Pictures: `docs/screens/code-1222-problems.png` (before the fix), `code-1222-rew
 - **Scripted, `code-dry`:** Windows run 50981782238, 587 of 589 checks (FC15 and FC32, the owner's calls), Mac run 50981821032, 507 of 508 (FC15).
 - **Undo:** `/undo` itself makes no AI call, so the scripted runs on the real Mac and Windows machines prove it. A live run would only have Grok make the edits
   first (`undo-basic`, about $0.22). Also not run again live: every kind of job stopped (`stop-kinds`, about $0.36) and the language servers (`lsp-servers`, about $0.16).
+
+**Every parameter, 2026-12-22:** `lsp`'s `filePath` and `stop_job`'s `shell_id` were fully called already; a `shell_id` of another type is now refused. `undo_last_job` stays off in a local chat; `confirmed` passes at unit level. See section 23.
 
 ---
 
@@ -4172,6 +4185,8 @@ page's errors, started a dev server, and told the person about a page that gave 
   Grok on Windows (run 51046431482, $0.142): no extra step, no card, the right price, and the denied site left alone and told. Its budget ended the run before its
   checks were counted; this is read from its record.
 
+**Every parameter, 2026-12-22:** every value of its tools, the most and the fewest (`every-value`); `find` with nothing to find, a step's input that is no object and a list as a field's value are refused. See section 23.
+
 ---
 
 ## 21. The release check: every free test on one version (2026-12-22)
@@ -4197,3 +4212,155 @@ All on commit `e37c76bce`; each Mac and Windows log shows it was the one checked
 - **After the fixes** the four parts ran again. One check failed once and passed on its second run: CD200, that what a stopped command had started
   is gone. It was gone: the process had ended, and the test counted it as running until the machine's first process collected it (up to 0.3
   seconds, seen twice in 30 tries under load). The test now asks whether it still runs; 42 of 42 tries under load pass.
+
+---
+
+## 23. Every parameter of every tool (2026-12-22)
+
+**What counts as tested.** A name found in a test's text proves nothing. The tool calls of the free suites were recorded as they went into Coder's agent
+loop (`coder/test/record-calls.mjs`), and each tool's own definition was turned into the things it needs a call for: every parameter given, every value of
+every list, true and false, the smallest and the largest, and each wrong input (left out, another type, another value, past a limit, unknown). 95 tools
+in the code, 335 parameters, 1,478 such things.
+
+- **Before:** 757 of 1,478 had a call: 526 of the 718 values and limits, 231 of the 760 wrong inputs.
+- **Now:** 1,390. The 88 left are the tools a local chat doesn't have (remote_trigger, request_secret, undo_last_job, reply_review; their values are called in
+  unit tests) and those of the connectors' own suite.
+
+**The parameters only unit tests knew:**
+
+| Parameter | What was run | Result |
+|---|---|---|
+| `ask_user` `annotations`, `metadata` | given with an answer, wrong types, unknown keys; Manual and Auto (askyou suite, `ask-extras-manual`, `ask-extras-auto`) | pass |
+| `bash` `dangerouslyDisableSandbox` | true, false, as text, wrong types, with every other parameter; its card in Manual; with the sandbox on, `sandbox-flows-1205` | pass |
+| `lsp` `filePath`, `stop_job` `shell_id` | already fully called by the code suite; wrong types now too | `shell_id` of another type was passed over: **fixed** |
+| `page_data` `replace_all`, `as_level` | true, false, left out with one and several places; wrong types (pages suite, `data`) | pass; "maybe" is refused |
+| `send_message` `notify_when_idle` | true: one notice when the other chat is idle, none while messages wait for it, no second one; false: none (chats suite, `notify-idle`) | pass |
+| `remote_trigger` (all), `undo_last_job` `confirmed` | switched off in a local chat on purpose: not offered, and a call gets "No such tool available". Each action, `trigger_id`, `include_completed` and `confirmed` called at unit level (TI4, TI5) | pass |
+
+**The sweep** (`coder/test/params-live.mjs`): the wrong calls are made from the definitions, so a new parameter is tried without a line written for it. Each is
+one call in the real local runner, and must be refused by name with no card, no request and nothing changed; then the values no other suite gives, with their
+effect. On the code before, about 700 of its 2,500 checks failed; now 2,651 of 2,651 pass.
+
+**Found and fixed:**
+
+- **TI1: wrong, missing and unknown parameters were passed over by the older tools** (bash, powershell, monitor, agent, send_message, list_agents, workflow,
+  subagent_handback, the scheduling tools, the Schedule page's tasks, repl, page_data, page_comments). A `run_in_background: "no"` ran in front, a
+  misspelt name was dropped without a word, and some asked you on a card first. They are now refused before the card, in Claude Code's words. A number or
+  true/false written as text is still taken, and null counts as left out.
+- **TI2:** `notebook_edit` took a cell number as no cell; `stop_job` passed over a wrong `shell_id`; `artifact` published without a title that was no text and
+  took `force: "maybe"`.
+- **TI3:** the browser's `find` with nothing to find searched for "undefined"; `browser_batch` ran a step whose input was text as if it had none; a field
+  value that is a list was typed; a wrong nested option was named without its place.
+- `suggest_skills` with no name given showed an empty card.
+- A refused call's row in the chat now keeps the tool's plain name.
+
+**Kept as they are, because Claude Code or an earlier decision says so:** an empty list of `edits` is no edits; `task_create` repairs a call; `skill` ignores
+an unknown parameter; bash's `timeout_ms` and `command_description` are read as `timeout` and `description`; `send_feedback`'s unknown parameters (on hold,
+O-FO1).
+
+**It stays whole:** `coder/test/tool-coverage-1222.test.mjs` runs with every `npm test`. It fails when a tool, a parameter, a listed value or a limit is in a
+definition and not in `coder/test/tool-coverage.json`, the list made from the recorded calls (`coder/test/tool-coverage.mjs` says how to make it again).
+
+**Runs, all free and scripted:**
+
+@@RUNS@@
+
+| Tool | Values and limits: before, now, of | Wrong inputs: before, now, of | Values no suite gave before |
+|---|---|---|---|
+| `agent` | 16, 26, of 26 | 4, 17, of 17 | model=grok-4.7; effort=low; effort=medium; effort=high; effort=xhigh; mode=acceptEdits; mode=auto; mode=bypassPermissions; mode=default; mode=dontAsk |
+| `artifact` | 71, 90, of 90 | 11, 69, of 69 | description (most); icon (most); favicon (fewest); favicon (most); force=false; limit (minimum); scope=mine; page=false; page_token (most); query (most); edits (most); asset=false; file_paths (most); asset_ids (most); paths (most); pin=false; design_systems=true; type_query (most); auto_open=at_create |
+| `ask_user` | 15, 18, of 18 | 8, 25, of 25 | annotations; metadata; metadata.source |
+| `auto_fix` | 4, 4, of 4 | 3, 4, of 4 | none |
+| `bash` | 5, 9, of 9 | 0, 7, of 7 | run_in_background=false; dangerouslyDisableSandbox; dangerouslyDisableSandbox=true; dangerouslyDisableSandbox=false |
+| `browser_batch` | 4, 5, of 5 | 5, 9, of 9 | actions (most) |
+| `computer` | 37, 46, of 46 | 8, 34, of 34 | scroll_direction=up; scroll_direction=left; scroll_amount (minimum); duration (minimum); duration (maximum); repeat (minimum); repeat (maximum); save_to_disk=false; tabId (maximum) |
+| `create_scheduled_task` | 10, 13, of 13 | 2, 12, of 12 | worktree=false; mode=manual; mode=plan |
+| `cron_create` | 7, 8, of 8 | 1, 7, of 7 | durable=false |
+| `cron_delete` | 1, 1, of 1 | 0, 3, of 3 | none |
+| `cron_list` | 1, 1, of 1 | 0, 1, of 1 | none |
+| `edit` | 3, 6, of 6 | 2, 8, of 8 | replace_all; replace_all=true; replace_all=false |
+| `enter_plan_mode` | 1, 1, of 1 | 1, 1, of 1 | none |
+| `enter_worktree` | 2, 2, of 2 | 2, 3, of 3 | none |
+| `exit_plan_mode` | 5, 5, of 5 | 4, 10, of 10 | none |
+| `exit_worktree` | 5, 6, of 6 | 4, 5, of 5 | discard_changes=false |
+| `file_upload` | 3, 7, of 7 | 4, 11, of 11 | paths (most); tabId; tabId (minimum); tabId (maximum) |
+| `find` | 1, 4, of 4 | 1, 6, of 6 | tabId; tabId (minimum); tabId (maximum) |
+| `form_input` | 2, 5, of 5 | 2, 8, of 8 | tabId; tabId (minimum); tabId (maximum) |
+| `get_page_text` | 2, 3, of 3 | 1, 4, of 4 | tabId (maximum) |
+| `gif_creator` | 16, 31, of 31 | 1, 21, of 21 | download=false; options.showClickIndicators; options.showClickIndicators=true; options.showClickIndicators=false; options.showDragPaths; options.showDragPaths=true; options.showDragPaths=false; options.showActionLabels; options.showActionLabels=true; options.showActionLabels=false; options.showProgressBar=true; options.quality (minimum); tabId; tabId (minimum); tabId (maximum) |
+| `glob` | 2, 2, of 2 | 1, 4, of 4 | none |
+| `grep` | 21, 26, of 26 | 2, 18, of 18 | output_mode=files_with_matches; -n=true; -i=false; -o=false; multiline=false |
+| `javascript_tool` | 5, 6, of 6 | 2, 8, of 8 | tabId (maximum) |
+| `list_agents` | 2, 2, of 2 | 0, 3, of 3 | none |
+| `list_mcp_resources` | 0, 0, of 1 | 0, 0, of 2 | server |
+| `list_plugins` | 1, 2, of 2 | 4, 4, of 4 | keywords (most) |
+| `list_scheduled_tasks` | 1, 1, of 1 | 0, 1, of 1 | none |
+| `list_skills` | 1, 2, of 2 | 4, 4, of 4 | keywords (most) |
+| `lsp` | 14, 14, of 14 | 9, 11, of 11 | none |
+| `monitor` | 6, 6, of 6 | 1, 10, of 10 | none |
+| `navigate` | 3, 4, of 4 | 3, 6, of 6 | tabId (maximum) |
+| `notebook_edit` | 9, 10, of 10 | 2, 10, of 10 | edit_mode=replace |
+| `notify` | 3, 3, of 3 | 3, 5, of 5 | none |
+| `open_in_split_view` | 1, 1, of 1 | 1, 3, of 3 | none |
+| `page_comments` | 15, 18, of 18 | 2, 10, of 10 | text (most); resolved=false; acknowledge_duplicate=false |
+| `page_data` | 27, 31, of 31 | 3, 24, of 24 | as_level=admin; replace_all; replace_all=true; replace_all=false |
+| `pr_comments` | 6, 7, of 7 | 5, 14, of 14 | repo |
+| `pr_read` | 2, 2, of 2 | 2, 3, of 3 | none |
+| `pr_update` | 9, 10, of 10 | 3, 8, of 8 | repo |
+| `preview_start` | 2, 2, of 2 | 0, 3, of 3 | none |
+| `propose_skills` | 5, 6, of 6 | 4, 12, of 12 | skills (most) |
+| `pull` | 1, 1, of 1 | 2, 2, of 2 | none |
+| `pull_request` | 6, 8, of 8 | 2, 9, of 9 | draft=true; branch |
+| `push_branch` | 1, 1, of 1 | 2, 2, of 2 | none |
+| `read` | 3, 7, of 7 | 2, 7, of 7 | pages; allow_large; allow_large=true; allow_large=false |
+| `read_chat` | 1, 1, of 1 | 3, 3, of 3 | none |
+| `read_console_messages` | 8, 13, of 13 | 2, 10, of 10 | onlyErrors=false; clear=false; tabId; tabId (minimum); tabId (maximum) |
+| `read_mcp_resource` | 0, 0, of 2 | 0, 0, of 5 | server; uri |
+| `read_mcp_resource_dir` | 0, 0, of 2 | 0, 0, of 5 | server; uri |
+| `read_network_requests` | 5, 10, of 10 | 0, 9, of 9 | clear=false; limit (maximum); tabId; tabId (minimum); tabId (maximum) |
+| `read_page` | 7, 10, of 10 | 4, 10, of 10 | depth (maximum); tabId (minimum); tabId (maximum) |
+| `refresh_mcp_tools` | 0, 0, of 1 | 0, 0, of 2 | server |
+| `remote_trigger` | 2, 2, of 23 | 0, 0, of 11 | action=get; action=create; action=update; action=delete; action=run; action=create_webhook_trigger; action=list_runs; action=get_run_log; trigger_id; session_id; cursor; body; enabled; enabled=true; enabled=false; recurring; recurring=true; recurring=false; include_completed; include_completed=true; include_completed=false |
+| `rename_chat` | 0, 0, of 1 | 0, 0, of 3 | title |
+| `rename_peer_chat` | 2, 2, of 2 | 1, 5, of 5 | none |
+| `repl` | 0, 2, of 2 | 0, 4, of 4 | code; description |
+| `reply_review` | 2, 2, of 2 | 0, 0, of 5 | none |
+| `report_findings` | 21, 27, of 27 | 9, 24, of 24 | level=low; level=medium; level=xhigh; level=max; findings[].short_summary (most); findings[].outcome=skipped |
+| `request_access` | 4, 4, of 4 | 2, 5, of 5 | none |
+| `request_secret` | 2, 2, of 8 | 0, 0, of 10 | display_name; header_name; prefix; suggested_type; suggested_type=bearer; suggested_type=basic |
+| `resize_window` | 2, 3, of 5 | 0, 8, of 8 | tabId; tabId (minimum); tabId (maximum) |
+| `review` | 4, 4, of 4 | 3, 5, of 5 | none |
+| `schedule_wakeup` | 8, 9, of 9 | 0, 6, of 6 | stop=false |
+| `search_plugins` | 2, 3, of 3 | 6, 6, of 6 | keywords (most) |
+| `search_skills` | 2, 3, of 3 | 6, 6, of 6 | keywords (most) |
+| `send_feedback` | 3, 3, of 3 | 5, 6, of 6 | none |
+| `send_message` | 3, 6, of 6 | 0, 6, of 6 | notify_when_idle; notify_when_idle=true; notify_when_idle=false |
+| `send_user_file` | 8, 9, of 9 | 5, 11, of 11 | display=attach |
+| `share_onboarding_guide` | 1, 1, of 1 | 1, 1, of 1 | none |
+| `show_onboarding_role_picker` | 1, 1, of 1 | 1, 1, of 1 | none |
+| `skill` | 2, 2, of 2 | 4, 4, of 4 | none |
+| `stop_chat` | 1, 1, of 1 | 1, 3, of 3 | none |
+| `stop_job` | 3, 3, of 3 | 2, 4, of 4 | none |
+| `subagent_handback` | 1, 1, of 1 | 1, 3, of 3 | none |
+| `suggest_connectors` | 1, 1, of 1 | 2, 2, of 2 | none |
+| `suggest_plugin_install` | 3, 4, of 4 | 5, 7, of 7 | plugins (most) |
+| `suggest_skills` | 3, 4, of 4 | 3, 7, of 7 | skills (most) |
+| `tabs_context_mcp` | 2, 3, of 3 | 0, 2, of 2 | createIfEmpty=false |
+| `tabs_create_mcp` | 1, 1, of 1 | 1, 1, of 1 | none |
+| `task_create` | 4, 4, of 4 | 4, 7, of 7 | none |
+| `task_get` | 1, 1, of 1 | 1, 3, of 3 | none |
+| `task_list` | 1, 1, of 1 | 1, 1, of 1 | none |
+| `task_update` | 13, 13, of 13 | 6, 14, of 14 | none |
+| `todo_write` | 9, 9, of 9 | 6, 13, of 13 | none |
+| `tool_search` | 2, 2, of 2 | 5, 5, of 5 | none |
+| `undo_last_job` | 2, 2, of 3 | 0, 0, of 2 | confirmed=false |
+| `update_plan` | 4, 6, of 6 | 4, 11, of 11 | domains (most); approach (most) |
+| `update_scheduled_task` | 6, 12, of 12 | 0, 10, of 10 | description; fireAt; folder; worktree; worktree=true; worktree=false |
+| `upload_image` | 6, 9, of 9 | 0, 12, of 12 | tabId; tabId (minimum); tabId (maximum) |
+| `wait_for_mcp_servers` | 0, 0, of 2 | 0, 0, of 4 | servers; timeout_seconds |
+| `web_fetch` | 3, 4, of 4 | 6, 7, of 7 | offset (minimum) |
+| `web_search` | 6, 7, of 7 | 6, 11, of 11 | mode=extended |
+| `workflow` | 5, 7, of 7 | 0, 7, of 7 | title; description |
+| `write` | 2, 2, of 2 | 2, 5, of 5 | none |
+
+**Not tested:** real Grok (no paid run): whether it reads these refusals and calls again correctly. The wording is the one its other tools already answer with.

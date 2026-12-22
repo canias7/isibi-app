@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: every setting of every tool now has a real test
+
+- Coder has 95 tools with 335 settings between them. I recorded what the tests really ask each tool to do. About half of what can be asked
+  (757 of 1,478 things: each choice, each limit, each wrong input) had never been tried. Now all are, apart from the tools that are switched off.
+- **What it found:** many older tools ignored a mistake instead of saying so. If Coder misspelled a setting or gave the wrong kind of value, the tool ran without
+  it, or asked you on a card first. Now the mistake is refused at once, nothing runs, and Coder is told what to correct.
+- Smaller fixes: the browser's search with nothing to look for, a page published without its title, and an empty "skills" card.
+- A new check fails if anyone adds a tool setting without a test for it.
+- No paid run. The full table: section 23 of `docs/tool-by-tool.md`.
+@@NOTERUNS@@
+
 ## 2026-12-22: reading, writing and editing files, tested at every limit
 
 - Coder's three file tools were tried at every setting and limit on Linux, a real Mac and real Windows, with no AI call. Every check passes now:
