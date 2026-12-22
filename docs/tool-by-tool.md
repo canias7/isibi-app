@@ -2376,6 +2376,185 @@ Manual-mode cards from background helpers (earlier tests, `helper-cards-*`).
 output: **$2.16** by xAI's own counts (Mac $1.36, Windows $0.80). The scripted runs (Linux, Mac 50906028813, Windows
 50906034641) made no AI call.
 
+## 16. Plugins and skills: skill, search_plugins, suggest_plugin_install, list_plugins, list_skills, search_skills, suggest_skills, propose_skills, suggest_connectors, tool_search (Claude Code: Skill, SearchPlugins, SuggestPluginInstall, ListPlugins, ListSkills, SearchSkills, SuggestSkills, propose_skills, SuggestConnectors, ToolSearch)
+
+Tool group 9 of the test program, 2026-12-22, at every parameter and limit. This pass only tested: nothing in the product was
+changed. What differs from Claude Code is under "Findings" (PS1 to PS28, PSW1 and PSW2 on Windows only).
+
+**Claude Code's docs** (read 2026-12-22: the skills page in full; the tools reference's rows for these tools; the MCP page's "Scale
+with MCP tool search"; the Agent SDK's tool search page; "Plugin suggestions in the conversation"; the plugins pages' parts on
+skills and on plugins synced from the account; the settings reference's skill settings; the changelog's entries naming skills,
+tool search or these tools). Its own ToolSearch, ListPlugins, ListSkills, SearchPlugins, SearchSkills and Skill were also
+called with good and bad inputs the same day. What the docs don't say, and so is not compared: SuggestPluginInstall's,
+SuggestSkills', propose_skills' and SuggestConnectors' parameters and limits (they have only one line each in the tools table).
+
+**How it was tested.** `coder/test/plugins-ai-live.mjs` (scenarios in `plugins-ai-scenarios.mjs`): Coder's real local runner and
+its real server code on storage in memory, a temp project and home, a plugin installed by the desktop app's own installer from a
+marketplace that is a folder made by the test, and a small connector made by the test. Suites `plugins-dry` (free, scripted) and
+`plugins-ai` (real Grok). The cards: the real page in Chromium, `coder/test/plugins-limits-1222.test.mjs`.
+
+### 16a. tool_search
+
+| Parameter, limit or case | Claude Code does | Coder does |
+|---|---|---|
+| `select:` one, several, spaces, an unknown name among them | loads the known ones, skips the rest; `max_results` is not a limit | the same |
+| `select:` with another case for the word, or for the name | `SELECT:` works; a name must be exact | the same |
+| `select:` a tool already there; only unknown names; no name; over 64 names | named again; no match; no match; the 65th is not read | the same |
+| keywords, 5 by default; `max_results` 0, 1.9, 2, 100000, -1 | the best matches; none; one; two; all; all but the last | the same |
+| `+word`; an exact name; `mcp__server`; words past the 32nd; 20,000 characters; symbols | required; that tool alone; the server's tools; not read; no error; no error | the same |
+| query missing, a number, a list; `max_results` a text | refused | the same |
+| an unknown parameter | refused (`additionalProperties: false`) | ignored: **PS12** |
+| nothing matches | said plainly; no card | said plainly, and the Suggested connectors card shows: **PS17** |
+| a connector's tools: short name, a description's first 4,096 characters, `alwaysLoad` | as named | the same |
+| a connector tool's own search hint | matched (its program; the docs don't say) | only for the account's connectors, not this computer's: **PS18** |
+| a held-back tool called before loading | runs if the input fits; else refused with "load it first" | the same |
+| `ENABLE_TOOL_SEARCH` false, auto, auto:0; deny `ToolSearch`; deny `ToolSearch(query:…)` | off; off under 10%; on; off; that query refused | the same |
+| deny `tool_search` (Coder's own name) | no such name | tool search off, since the typed-rules fix merged the same day |
+| Manual, Plan, Auto; the page | no card, no line | the same |
+
+### 16b. skill
+
+| Parameter, limit or case | Claude Code does | Coder does |
+|---|---|---|
+| project, home, command file, command in a subfolder, plugin, account skill | all load | the same |
+| one name at home and in the project; a skill and a command; a project skill and a bundled one | home; the skill; the project's | the same |
+| a plugin's skill of a taken name; an account skill of a taken name | `plugin:name`; its full name | the same |
+| a name in the frontmatter other than the folder's | both names work; the list shows both | both work; the list shows one: **PS20** |
+| skills of the folders above the chat's, up to the repository's top; of a folder added to the chat | loaded | not loaded: **PS8** |
+| a nested folder's skills, after a file there is touched; `paths` | loaded then; a clash is `folder:name` | the same on Mac and Linux; nested ones never on Windows: **PSW2** |
+| `skill` missing or mistyped; `args` an object | refused as a bad input | "Unknown skill: "; `[object Object]` in the text: **PS11** |
+| `args` empty, 100,000 characters; an unknown parameter | whole; ignored | the same |
+| `$ARGUMENTS`, `$N`, `$ARGUMENTS[N]`, names, quotes, `\$`, no placeholder, the `${…}` variables | as documented | the same, but for `ID$1` and `$20`: **PS10** |
+| called again with the same text; with other arguments | a short note; loaded again | the same |
+| `disable-model-invocation`, `user-invocable`, the person's own `/name` in the message | refused, told to ask; loads; allowed for that message | the same |
+| `allowed-tools`, `disallowed-tools` | for that turn only | the same |
+| `model`, `effort`, `ultrathink`, unknown fields | the session's model when the AI runs it; that turn's effort; xhigh; ignored | the same |
+| `context: fork`, `background`, `agent`, a missing agent | a helper with the skill as its task | the same |
+| commands in the text: allowed, pre-approved, needing approval, denied, failing, `grep` with no hit, turned off | run; run; the load stops; stops; stops; fine; replaced | the same |
+| hooks | ask first, then stay for the chat | the same |
+| a skill's folder and the files beside it | the folder is given | on Windows Coder is told there is none: **PSW1** |
+| a skill of 250 KB; over 256 KB; frontmatter over 64 KB | no limit is documented; frontmatter over 64 KB doesn't load | whole; doesn't load; loads: **PS23** |
+| the list: 1,536 characters each, `<` `>`, `when_to_use`, no description, name-only, 1% of the context | as documented | the same |
+| the list's settings, in the project's file; in the home's file; in the environment | all count | only the project's: **PS6**, **PS7** |
+| a skill added or changed while the chat works | found at once | the project's yes, the home's from the next message: **PS27**; with over 100 skills the rest are lost: **PS5** |
+| broken files: bad YAML, no frontmatter, a late `---`, a byte order mark, a number as name, an empty file, refused and reserved names | load or are refused as documented, and the person is told | the same, but for some bad YAML: **PS21** |
+| a plugin's skill files | as any skill's | **PS9**, **PS28** |
+| rules `Skill`, `Skill(name)`, `Skill(name*)`, ask; the Permissions page's Ask, Never | as documented | the same, but for a skill's other name: **PS4** |
+| helpers: load, a user-only skill, `skills:` preloaded | load; refused; preloaded but for user-only ones | the same |
+
+### 16c. The lists, searches and suggestions
+
+| Tool and case | Claude Code does | Coder does |
+|---|---|---|
+| list_plugins, list_skills, search_plugins, search_skills: `keywords` 0, 1, 8, 9; 0, 64, 65 characters; a text; a number; other alphabets | 1 to 8 (searches), 0 to 8 (lists), 1 to 64 characters, else refused | the same |
+| the same four: an unknown parameter | refused | ignored: **PS12** |
+| list_plugins | the account's | the account's and this computer's, each on or off (the owner's choice of 2026-12-09) |
+| list_skills | the account's | every skill Coder can load; bundled ones are tagged "repository": **PS25** |
+| search_skills | the account's | also shows skills Coder can't load as ones it can: **PS16** |
+| suggest_plugin_install | a card; "Claude carries on with the task either way" | the same; in Manual and Plan a permission card comes first: **PS26** |
+| suggest_plugin_install, suggest_skills, propose_skills over their limits | not documented | the extra ones are dropped without a word: **PS13** |
+| suggest_connectors | from its own registry search (cloud only) | a card of the person's connectors and the catalog's |
+| typed deny and ask rules | `SearchPlugins` and `SuggestPluginInstall` denied stops the suggestions | work since the typed-rules fix merged the same day (they did nothing in the first runs), but for `SuggestConnectors`: **PS3** |
+| the Permissions page: Ask, Never, Always allow | – | works for the six rows shown |
+| Coder's server can't be reached | – | said so; the local parts still work; one silence: **PS24** |
+| 260 plugins in a marketplace | – | ten at most in a search; the ones past the 200th can be found but not suggested: **PS19** |
+
+**The cards on the page:** Add, Manage, Not now, a marketplace plugin's details with the trust warning before Install, a failure
+with its reason and Add again, Review instructions (the whole text, never run as code), a phone's width, and the connectors that match,
+from the catalog, or none: all pass. Not right: **PS1**, **PS2**, **PS14**, **PS15**.
+Pictures: `docs/screens/plugins-1222-card-plugins.png`, `plugins-1222-trust.png`, `plugins-1222-card-proposed.png`,
+`plugins-1222-card-plugins-phone.png`, `plugins-1222-card-connectors.png`.
+
+### Findings
+
+Most serious first in each group.
+
+**High**
+- **PSW1 (Windows).** Every skill is told "This skill has no folder of its own", so its other files (references, scripts) are out of
+  Coder's sight, and `@file` lines are not put in. Cause: the folder is taken as one only when its path starts with `/`
+  (`coder-skills.mjs` `head` and `withSkillImports`).
+- **PS5.** In a chat with more than 100 skills, adding or changing one skill file, or /reload-skills, cuts the list to the first
+  100: the others are "Unknown skill" until the next message. Cause: `.slice(0, 100 + …)` in three places in `coder-agent.mjs`, where a turn's start keeps 1,000 (a
+  touched nested folder cuts it at 150).
+
+**Medium**
+- **PSW2 (Windows).** A nested folder's skills never load. Cause: `rootRel` in `coder-agent.mjs` looks for `/` after the project's
+  folder, so a Windows path is never taken as inside it.
+- **PS1.** The Suggested plugins card says "no skills or connectors" under every plugin, whatever it holds. Cause: the event carries
+  the contents as words, the card counts lists it doesn't have (`coder-plugins.js` `shownContents`).
+- **PS2.** Saving a proposed skill whose name is already one of the person's saved skills replaces the old one with no warning; the
+  old text is gone.
+- **PS4.** A deny rule on one of a skill's two names (its folder's, its frontmatter's) doesn't stop it when it is called by either.
+- **PS6.** `skillOverrides`, `disableBundledSkills`, `disableSkillShellExecution` and `skillListingBudgetFraction` are read from the
+  project's settings file only, not from `~/.coder/settings.json`. A person who turned skills' commands off at home still has them run.
+- **PS7.** `CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET` and `CODER_DISABLE_BUNDLED_SKILLS` do nothing in a local chat: they are missing from
+  the list of variables a chat reads.
+- **PS8.** A chat opened in a subfolder doesn't get the skills at the repository's top, nor those of a folder added to the chat.
+- **PS9.** A plugin's skill file is read by a simpler reader: a description over several lines shows as `>-`, a missing one stays
+  empty, a name that already has the plugin's prefix is dropped, and a skill folder with a space in its name doesn't load.
+- **PS13.** The fourth plugin, the fifth skill, an unknown skill's name and instructions past 20,000 characters are dropped with no
+  word to Coder, so it can tell the person something was suggested that wasn't.
+- **PS16.** search_skills lists user-only skills and ones turned off under "Skills you can load now".
+
+**Low**
+- **PS3.** Typed deny and ask rules: `SuggestConnectors`, Claude Code's name for suggest_connectors, isn't known (`suggest_connectors` is).
+  In this pass's first runs typed rules did nothing for any of the eight tools, nor for `skill` and `tool_search` under Coder's own names; the
+  fix for every tool ("typed rules now work for every tool") was merged while this pass ran, and the scripted run after it passes for the rest.
+- **PS10.** `ID$1` and, with 21 arguments or more, `$20` are replaced; Claude Code leaves them.
+- **PS11.** skill's input isn't checked: a missing name gives "Unknown skill: ", `args` as an object becomes `[object Object]`.
+- **PS12.** Unknown parameters are ignored (all but skill, where Claude Code ignores them too), and suggest_plugin_install,
+  suggest_connectors and propose_skills take mistyped inputs or a missing description.
+- **PS14.** Two proposed skills of one name are allowed, and saving one marks both Saved.
+- **PS15.** After the chat is opened again, an added or saved skill shows Add or Save again, and a card closed with Not now is back.
+- **PS18.** Search hints of a connector on this computer are not used.
+- **PS19.** suggest_plugin_install can't suggest a plugin past the first 200 of the catalog.
+- **PS20.** The list doesn't show a skill's folder name when its name differs.
+- **PS21.** Some YAML that doesn't parse is taken anyway (`name: [x` becomes the name `[x`), and the person isn't told.
+- **PS22.** `skillOverrides` can't name a skill with an accent or another alphabet's letters.
+- **PS23.** A SKILL.md over 256 KB doesn't load (no limit in Claude Code's docs); frontmatter over 64 KB does (it shouldn't).
+- **PS24.** With Coder's server unreachable, search_skills doesn't say that the skills to add could not be checked.
+- **PS25.** Coder's bundled skills are tagged "repository" in list_skills and search_skills.
+- **PS27.** A home skill written while Coder works is found only from the next message.
+- **PS28.** A plugin skill's loaded text starts with its raw frontmatter.
+
+### Owner's calls
+- **O1 (PS26).** In Manual and Plan, suggest_plugin_install and propose_skills ask permission before showing their card, so
+  the person answers twice; Claude Code shows its card at once. Their two rows (starting at Ask) are hidden on the Permissions page, so this can't
+  be changed there. Recommended: show the card at once.
+- **O2 (PS17).** The Suggested connectors card shows after any tool search that finds nothing, even one that has nothing to do with
+  connectors. It was asked for in November; suggest_connectors has done that job since. Recommended: only when the search names
+  connectors.
+- **O3 (PS23).** Keep the 256 KB limit on a skill file, or lift it.
+
+### Runs
+- **Scripted, free:** 389 checks each on Linux, a real Mac (run 50940018639: 306 pass, as on Linux) and a real Windows machine (run
+  50940022528: 303 pass; the three more that fail are PSW2). Four checks added after (the skill's own folder, a plugin skill's
+  text) ran on Windows (run 50940784938), which showed PSW1, and on Linux. After the typed-rules fix, Linux: 392 checks,
+  333 pass. The page: 26 checks in Chromium, 6 of them findings.
+  Each failing check is listed in `plugins-limits-1222.test.mjs`, so a fix shows.
+- **Real Grok 4.7 at effort Low, $2.827 in all by xAI's own count, under the approved $3:** Mac run 50941212023 ($1.103), Windows
+  run 50941697829 ($1.106), Mac run 50943036342 ($0.618, only what the first two had not reached). Each stopped at its limit in the middle of a scenario, as it
+  should. (One Windows turn was stopped at five minutes; a call then under way may not be in the count.)
+  - Every live check that failed is one of the findings above, or a call Grok didn't make as written (it keeps to a tool's schema,
+    so it rarely sends an unknown parameter or a fourth plugin).
+  - In ordinary words, with no tool named, Grok loaded the matching skill and followed it, listed the skills, searched the plugins and then showed the suggestion card,
+    showed the connectors card for "connect Linear", and did not run a user-only skill.
+  - Told to call list_skills and search_skills in one reply without loading them first, Grok called list_agents and search_plugins
+    in their place. Loaded first, it called the right ones.
+  - The Windows turn that didn't end (suggest_plugin_install with eleven calls) kept no record of its calls; a shorter list of
+    the same calls ended normally on the Mac. The cause isn't known.
+  - Reached with real Grok: every tool of the group. Scripted only: `+word` and keyword searches beyond the ones Grok made itself, commands in a skill's text,
+    most Skill rules, forked skills past their first call.
+
+**Not tested:**
+- An Add on the live page with the owner's real account, and a real marketplace: left out on purpose (nothing real was
+  installed). It would take one press on gofarther.dev.
+- The skills carried through a summary of a long chat, and a scheduled task that starts with a skill: they belong to the
+  compaction and Scheduling groups; no new test here.
+- Claude Code's own suggestion cards side by side: SuggestPluginInstall, SuggestSkills, SuggestConnectors and propose_skills were not
+  among the tools of the session used, so their limits and refusals could not be read from the program.
+- An organization's managed settings and the enterprise skills folder: Coder has neither.
+
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
 
 Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Testing only: nothing below is fixed.
