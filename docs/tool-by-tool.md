@@ -4210,7 +4210,8 @@ ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpToo
 WebSocket servers (`coder/test/connectors-standin.mjs`, `connectors-dry-live.mjs`; the suite `connectors-dry`). No AI call, no account, no
 real service. `connectors-1222.test.mjs` runs it in `npm test` and adds the transports' own limits and the account side.
 
-**Results:** every check passes on Linux; Mac and Windows: see below once run.
+**Results**, all on commit `a8915a99c`: 179 of 179 checks on Linux, on Windows (run 51088565062) and on a Mac (run 51092051104; the first try, 51088560109, never got a Mac).
+On the code before the fixes, 91 of 150 passed on Linux, and two scenarios hung.
 
 **Compared with** Claude Code's docs, fetched the same day: the MCP page (its parts on using servers, resources, tool search, output limits,
 timeouts, reconnecting and tool annotations; not its parts on setup, sign-in and organization policy), the environment variables, tools
