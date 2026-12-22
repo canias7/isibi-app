@@ -5993,7 +5993,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // WHAT THE SECURITY REVIEW AFTER THE LAST TURN FOUND (Settings, "Security review after each turn", 2026-12-19;
   // coder-secreview.mjs): the owner saw it as a note under that answer, asked "Want me to fix it?"; Coder is told it once,
   // with this message, so it knows what the owner is answering. Never for a helper or a /compact.
-  if (typeof secNote === "string" && secNote.trim() && !(subagent && typeof subagent === "object") && !(compact && typeof compact === "object")) convo.push({ role: "user", appNote: true, content: secNote.slice(0, 8000) });
+  if (typeof secNote === "string" && secNote.trim() && !(subagent && typeof subagent === "object") && !(compact && typeof compact === "object")) convo.push({ role: "user", appNote: true, content: secNote.slice(0, 26_000) });
   // ANOTHER CHAT STOPPED THIS CHAT'S LAST TURN (stop_chat, 2026-12-14): Coder is told so, once, and that it was not the owner's
   // doing, as Claude Code tells a session that "Claude in another session" stopped it. The owner's own Stop adds nothing.
   if (!(subagent && typeof subagent === "object") && !(compact && typeof compact === "object") && deps.chats && typeof deps.chats.stopNote === "function") {
@@ -7230,6 +7230,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     if (rounds >= maxRounds) { emit({ type: "error", text: who + " reached its limit of " + maxRounds + " steps." }); return end("rounds"); }
     if (now() - started > maxMs) { emit({ type: "error", text: who + " ran out of time." }); return end("time"); }
     rounds++;
+    if (scanGate) scanGate.at(rounds);
     // A REMINDER TO CHECK ON RUNNING HELPERS (coder-agents.mjs helperCheckin, 2026-12-07): the chat's own loop only, when one is
     // due and helpers still run (this turn's in the background, and those earlier turns left running: deps.helperCheckin).
     if (!isSubHere() && deps.helperCheckin && typeof deps.helperCheckin === "object") {
