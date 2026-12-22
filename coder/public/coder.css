@@ -994,8 +994,6 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-pl-denied b { font-weight: 600; }
 .cd-pl-dt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cd-pl-dt.is-open { display: block; -webkit-line-clamp: unset; line-clamp: none; }
-.cd-pl-more { border: 0; background: none; padding: 0; font: inherit; font-size: 13.5px; color: #0a6c74; text-decoration: underline; cursor: pointer; }
-.cd-pl-more[hidden] { display: none; }
 .cd-pl-tell { resize: none; overflow-y: auto; line-height: 21px; min-height: 39px; max-height: 144px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cd-pl-tellwrap { position: relative; }
 .cd-pl-tellwrap .cd-pl-tell { padding-right: 76px; }
@@ -3670,6 +3668,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* The plan keeps its card above the box (owner 2026-12-16), as it was before. */
 #gfApp .cd-permin:has(> .cd-plan) { border-radius: 18px; }
 #gfApp .cd-permin > .cd-perm.cd-plan { border: 1px solid #e2ded7 !important; border-radius: 18px !important; padding: 20px 22px !important; background: #fff !important; box-shadow: 0 6px 24px rgba(0, 0, 0, .09) !important; }
+/* An opened command or change is shorter where there is less room, so the card's buttons stay in view under it. 2026-12-22. */
+@media (max-width: 640px), (max-height: 700px) { #gfApp .cd-permin .cd-perm-pre { max-height: 22vh; max-height: 22dvh; } }
 @media (max-width: 640px) { #gfApp .cd-permin { max-height: 55vh; max-height: 55dvh; } #gfApp .cd-permin > .cd-perm { padding-left: 32px !important; } #gfApp .cd-permin > .cd-perm.cd-plan { padding: 16px 16px !important; } }
 @media (--gf-dark) {
   #gfApp .cd-permin > .cd-perm.cd-plan { background: #30302e !important; border-color: #4a4945 !important; box-shadow: 0 6px 24px rgba(0, 0, 0, .45) !important; }

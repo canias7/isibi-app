@@ -593,6 +593,30 @@ export function psWriteTargets(c) {
   return list;
 }
 
+// ── THE FILES A COMMAND NAMES, FOR READ AND EDIT RULES (2026-12-22) ─────────────────────────────────────────────────
+/** The cmdlets that read what is in the files they are given. */
+const PS_READS = new Set(["get-content", "select-string", "import-csv", "import-clixml", "import-powershelldatafile", "get-filehash", "format-hex", "get-childitem", "get-item", "get-itemproperty", "copy-item", "move-item", "rename-item", "compress-archive", "expand-archive", "invoke-item", "import-module"]);
+/** A .NET call that reads a file: [IO.File]::ReadAllText('x'). */
+const PS_DOTNET_READ = /\[(?:System\.)?IO\.File\]::(?:Read\w*|Open(?:Read|Text)?|Copy|Move)\s*\(([^)]*)\)/gi;
+/**
+ * What a PowerShell command reads and changes by name: `{ tool: "Read" | "Edit", word }`, a list split at its commas, quotes off;
+ * words worked out when it runs ($x) are left out, as in a Bash command. `native`: its parts that are programs, not cmdlets.
+ */
+export function psRuleFiles(p) {
+  const files = [], native = [];
+  const add = (tool, w) => { for (const x of String(w ?? "").split(",")) { const t = x.trim().replace(/^['"]|['"]$/g, ""); if (t && !/[$`]/.test(t)) files.push({ tool, word: t }); } };
+  for (const c of psCommands(p)) {
+    if (c.elementType !== "CommandAst") continue;
+    const canon = psCmdlet(c.name);
+    if (!PS_READS.has(canon) && !PS_WRITES.has(canon)) { native.push(c); continue; }
+    if (PS_READS.has(canon)) for (const w of ["copy-item", "move-item", "rename-item", "expand-archive"].includes(canon) ? psPathArgs(c).slice(0, 1) : psPathArgs(c)) add("Read", w);
+    for (const w of psWriteTargets(c)) add("Edit", w);
+  }
+  for (const r of psFileRedirections(p)) add("Edit", r.target);
+  for (const m of String((p && p.text) || "").matchAll(PS_DOTNET_READ)) for (const q of m[1].matchAll(/(['"])([^'"]+)\1/g)) add("Read", q[2]);
+  return { files, native };
+}
+
 // ── REMOVE-ITEM (Claude Code's "Remove-Item in PowerShell") ─────────────────────────────────────────────────────────
 /** Claude Code's refusal of a removal it never allows. */
 export const psRemovalDenied = (p) => `Remove-Item on system path '${p}' is blocked. This path is protected from removal.`;

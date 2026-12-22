@@ -12073,6 +12073,7 @@
     const b = esc0 ? pick('no') : e.ctrlKey || e.metaKey ? pick('always') : pick('yes');
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
+    if (e.repeat) return; // (a key still held from before the card: "One answer a card" in bind)
     b.click();
   }
   /**
@@ -12937,6 +12938,12 @@
   // folders off until the box on the Permission rules page.
   // (Read only is offered where the desktop app can keep it, and never for an environment's folder.)
   const roOffered = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.readOnly === 'function' && !(S.local && S.local.trustFor === 'env'));
+  /** Esc on "Trust this folder?" is its Cancel, as in every other window here (2026-12-22). */
+  function trustKey(e) {
+    if (e.key !== 'Escape' || e.isComposing || !(S.local && S.local.trustAsk) || !(S.root && S.root.isConnected && S.root.querySelector('#cdTrustWrap'))) return;
+    e.preventDefault(); e.stopPropagation();
+    trustFolder(false);
+  }
   function trustHTML() {
     const f = S.local && S.local.trustAsk;
     if (!f) return '';
@@ -12974,7 +12981,7 @@
       S.local.info = info || null; S.local.folders = Array.isArray(folders) ? folders : [];
       S.local.envs = Array.isArray(envs) ? envs : [];
       if (S.nlEnvId && !S.local.envs.some((x) => x.id === S.nlEnvId)) S.nlEnvId = '';
-      if (!S.nlEnvKeys) { S.nlEnvKeys = true; document.addEventListener('keydown', nlEnvKey); }
+      if (!S.nlEnvKeys) { S.nlEnvKeys = true; document.addEventListener('keydown', nlEnvKey); document.addEventListener('keydown', trustKey, true); }
     } catch (er) { S.local.folders = S.local.folders || []; S.local.error = 'The desktop app did not answer. Try again.'; }
     draw();
     // (A local chat opened before this computer was known: its skills are asked for now. refreshChatSkills.)
@@ -18888,7 +18895,9 @@
     on('[data-mdd="cdPlanSw"]', 'click', (e) => { e.stopPropagation(); S.mddOpen = ''; const m = e.currentTarget.dataset.sw; if (m === chatMode()) return draw(); setChatMode(m); });
     on('#cdSbxChip', 'click', () => sandboxCmd(''));
     on('[data-rules-open]', 'click', () => showRules());
-    on('[data-perm-choice]', 'click', (e) => permPick(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice));
+    // (ONE ANSWER A CARD, 2026-12-22: the second click of a double-click, or a key still held down, had answered the card that
+    // came next in the same place before it could be read.)
+    on('[data-perm-choice]', 'click', (e) => { if (e.detail < 2) permPick(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice); });
     on('[data-sched-mode]', 'click', (e) => { e.stopPropagation(); const pid = e.currentTarget.dataset.schedModePid; if (S.permSent && S.permSent[pid]) return; S.schedModePick = { ...(S.schedModePick || {}), [pid]: e.currentTarget.dataset.schedMode }; draw(); });
     // (The hint on an Interrupted row: the answer goes in the normal message box.)
     on('[data-intr-focus]', 'click', () => { const box = S.root && S.root.querySelector('#cdIn'); if (box) box.focus(); });
@@ -18927,6 +18936,7 @@
       if (e.target.matches && e.target.matches('input, textarea')) return;
       // (A card left focused when a page opened over the chat, by Ctrl+, or a click: its keys wait until the chat is back.)
       if (pageOverChat()) return;
+      if (e.repeat && (e.key === 'Enter' || e.key === 'Escape' || /^[1-9]$/.test(e.key)) && !(e.target.matches && e.target.matches('textarea, input'))) { e.preventDefault(); e.stopPropagation(); return; }
       const opts = e.currentTarget.querySelectorAll('[data-perm-choice]');
       const k = Number(e.key);
       if (k >= 1 && k <= opts.length && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); opts[k - 1].click(); return; }

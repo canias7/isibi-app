@@ -88,6 +88,9 @@ test("RW4 another chat opened while a rewind goes on keeps its own messages; the
   await withChat(() => say("Noted."), async ({ p, SHOP, BLOG, state, chats }) => {
     await openChat(p, SHOP, "Fixed the cart total."); await turn(p, "Second thing");
     const g = gate(), was = state.onApi; state.onApi = async (m, u, b) => { if (/local-save$/.test(u.pathname) && b && b.replace) { g.waiting++; await g.wait; } return was ? was(m, u, b) : null; };
+    // (The runner's own part is held too: that wait is where the chat opened meanwhile was given this one's messages.)
+    await p.exposeFunction("__held", async () => { g.waiting++; await g.wait; });
+    await p.evaluate(() => { const L = window.gofartherDesktop.local, real = L.call; L.call = async (o) => { if (o.path === "/rewind") await window.__held(); return real(o); }; });
     await rewindList(p); await pick(p, "Second thing"); await choices(p); await pick(p, "Restore conversation"); await waitFor(() => g.waiting, 6000);
     await p.click('.gf-item[data-chat="' + BLOG + '"]'); await seesText(p, "Wrote it.");
     g.open(); await sleep(600);

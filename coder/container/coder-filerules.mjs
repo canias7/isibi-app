@@ -22,11 +22,15 @@ function normalize(p) {
   }
   return (abs ? "/" : "") + out.join("/") || (abs ? "/" : ".");
 }
-/** The way from one full path to another (`..` to go up). */
-function relative(from, to) {
+/**
+ * The way from one full path to another (`..` to go up). `loose`, for deny and ask rules: the folders on the way in any letter
+ * case, as a Mac's and Windows' disks read them (`/USERS/ana/app/.env` is the project's .env; the rule's own pattern already
+ * matched in any case). 2026-12-22.
+ */
+function relative(from, to, loose = false) {
   const a = normalize(from).split("/").filter(Boolean), b = normalize(to).split("/").filter(Boolean);
   let i = 0;
-  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  while (i < a.length && i < b.length && (a[i] === b[i] || (loose && a[i].toLowerCase() === b[i].toLowerCase()))) i++;
   return [...Array(a.length - i).fill(".."), ...b.slice(i)].join("/");
 }
 const join = (...parts) => normalize(parts.join("/"));
@@ -302,7 +306,10 @@ export function withPosixPaths(path, ctx = {}) {
     if (!r) { const f = real; r = (q) => { const out = f(winOf(q)); return typeof out === "string" && out ? px(out) : out; }; REAL_WRAPS.set(real, r); }
     real = r;
   }
-  return { path: px(path), ctx: { ...c, root: px(c.root), ...(typeof c.cwd === "string" ? { cwd: px(c.cwd) } : {}), ...(typeof c.home === "string" ? { home: px(c.home) } : {}), ...(Array.isArray(c.roots) ? { roots: c.roots.map(px) } : {}), ...(typeof real === "function" ? { real } : {}) } };
+  // (The dots and spaces Windows drops from a name's end, and a file's own stream: `.env.` and `.env::$DATA` are .env itself,
+  // and a deny rule on .env knew neither. 2026-12-22.)
+  const own = (x) => String(x).split("/").map((y) => (y === "." || y === ".." ? y : y.replace(/(.):.*$/s, "$1").replace(/(.)[. ]+$/s, "$1"))).join("/");
+  return { path: own(px(path)), ctx: { ...c, root: px(c.root), ...(typeof c.cwd === "string" ? { cwd: px(c.cwd) } : {}), ...(typeof c.home === "string" ? { home: px(c.home) } : {}), ...(Array.isArray(c.roots) ? { roots: c.roots.map(px) } : {}), ...(typeof real === "function" ? { real } : {}) } };
 }
 function fileRuleHitOf(list, tool, path, kind, ctx = {}) {
   // WHICH SETTINGS EACH RULE CAME FROM (Claude Code: "The carve-out reaches only rules from the same source"; Bash docs pass
@@ -322,7 +329,7 @@ function fileRuleHitOf(list, tool, path, kind, ctx = {}) {
     if (!m || m[1] !== tool) return null;
     // (An allow rule `Read(*)` or `Read()`: the working folders, not the whole tool: STAR_PATH_TOOLS, and below.)
     if (kind === "allow" && starAllowTool(t)) return { text: t, spec: "*", srcs: srcsOf(t), star: true };
-    return { text: t, spec: m[2] === undefined ? null : m[2].trim(), srcs: srcsOf(t) };
+    return { text: t, spec: m[2] === undefined ? null : m[2].trim().normalize("NFC"), srcs: srcsOf(t) };
   }).filter((r) => r && !(kind !== "allow" && r.spec && toolParamSpec(tool, r.spec)) && !(ctx.pathOnly === true && !r.star && (r.spec === null || r.spec === "*" || r.spec === "")));
   if (!rules.length) return "";
   const whole = rules.find((r) => !r.star && (r.spec === null || r.spec === "*"));
@@ -414,7 +421,8 @@ function hitOne(rules, p, kind, ctx) {
   }
   for (const g of groups.values()) {
     for (const b of g.base === null ? relativeBases(kind, ctx) : [g.base]) {
-      const rel = relative(b, p);
+      // (An accented name in either of its two spellings, one letter or a letter and its mark: a Mac takes both for one file.)
+      const rel = relative(b.normalize("NFC"), p.normalize("NFC"), !allow);
       if (!igPathValid(rel)) continue;
       const tested = ctx.isDir && igPathValid(rel + "/") ? rel + "/" : rel;
       for (let q = g.matchers.length - 1; q >= 0; q--) {
