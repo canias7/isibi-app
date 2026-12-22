@@ -34,9 +34,9 @@ on:
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, plan-ai, plan-dry, sched-ai, sched-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry]
+        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, plan-ai, plan-dry, sched-ai, sched-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry]
       scenarios:
-        description: "bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, tasks-ai, tasks-dry, plugins-ai, plugins-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry, feedback-ai and feedback-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
+        description: "github-ai, github-dry, bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, tasks-ai, tasks-dry, plugins-ai, plugins-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry, feedback-ai and feedback-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
         default: "all"
 
@@ -46,7 +46,7 @@ permissions:
 jobs:
   shells:
     name: "Commands on Windows (${{ matrix.setup }})"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -100,7 +100,7 @@ jobs:
 
   desktop:
     name: "The desktop app's unit tests on Windows"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -130,7 +130,7 @@ jobs:
   # frames and the log are kept as the run's artifact "computer-control-windows".
   computer:
     name: "Computer control on a real Windows screen"
-    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
+    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' }}
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
@@ -576,6 +576,50 @@ jobs:
         with:
           name: sched-ai-windows-${{ inputs.suite }}
           path: ${{ runner.temp }}/sched-ai
+          if-no-files-found: warn
+
+  # CODER'S GITHUB TOOLS AND WORKTREES AT THEIR FULL PARAMETERS AND LIMITS (2026-12-22; the tool-by-tool group "GitHub": pull,
+  # push_branch, pull_request, pr_comments, pr_read, pr_update, review, reply_review, report_findings, auto_fix, enter_worktree and
+  # exit_worktree): coder/test/github-ai-live.mjs. NOTHING REACHES GITHUB: the remote is a bare repository on the machine and
+  # GitHub's API a stand-in in the test. github-ai: real Grok at effort Low (PAID; a hard stop at GITHUBAI_MAX_USD, also in the
+  # middle of a scenario); github-dry: a scripted model, no AI call. The key goes to the paid step only; nothing prints it.
+  githubai:
+    name: "The GitHub tools and worktrees at their limits on Windows (${{ inputs.suite }})"
+    if: ${{ inputs.suite == 'github-ai' || inputs.suite == 'github-dry' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The tools at their limits (scripted model, no AI call)
+        if: ${{ inputs.suite == 'github-dry' }}
+        env:
+          GITHUBAI_DRY: "1"
+          GITHUBAI_ONLY: ${{ inputs.scenarios }}
+          GITHUBAI_OUT: ${{ runner.temp }}/github-ai
+        run: node test/github-ai-live.mjs
+      - name: The tools at their limits (real Grok calls)
+        if: ${{ inputs.suite == 'github-ai' }}
+        env:
+          GITHUBAI_ONLY: ${{ inputs.scenarios }}
+          GITHUBAI_MAX_USD: "1.2"
+          GITHUBAI_OUT: ${{ runner.temp }}/github-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/github-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: github-ai-windows-${{ inputs.suite }}
+          path: ${{ runner.temp }}/github-ai
           if-no-files-found: warn
 
   # THE OTHER-CHAT TOOLS AT THEIR FULL PARAMETERS AND LIMITS ON WINDOWS (2026-12-21; the tool-by-tool group "Other chats":
