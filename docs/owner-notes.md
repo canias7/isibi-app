@@ -16,6 +16,13 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - The ✕ or Escape clears it. The words stay when you open a page and come back.
 - When the list couldn't be read, the screen also said "No pages yet". It doesn't any more.
 - Pictures: `docs/screens/pages-search-1222-before.png`, `-after.png`, `-dark.png` and `-phone.png`. No paid call.
+## 2026-12-22: Back and Forward in the Browser pane
+
+- Two arrows left of the address box. Grey when there is nowhere to go. Each tab has its own history.
+- They stay right after a reload, a new tab, a redirect, a page that changes its own address, and a page that crashed.
+- Keys (Cmd [ and ] on a Mac, Alt and the arrows on Windows) and the mouse's side buttons work too, only while you are in the pane.
+- Going back to a site you never opened or allowed asks first, as opening it does. When Coder goes back, its site card now comes before the page loads, not after.
+- Pictures: `docs/screens/browser-1222-back-forward.png`, `-dark.png`. No paid call. Not run on a Mac yet.
 
 ## 2026-12-22: suggestion cards: asked once, and connectors only when they fit
 
