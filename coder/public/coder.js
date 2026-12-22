@@ -5551,6 +5551,7 @@
   const brUrl = (e) => { const c = String(e.command || '').trim(); return /^(Open|Opened)$/.test(String(e.verb || '')) || e.chrome === 'navigate' ? (/^https?:\/\/\S+$|^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(c) ? c : '') : ''; };
   function brWords(e) {
     const c = String(e.command || '').trim(), v = String(e.verb || ''), name = e.chrome || (BR_NAMES[c] || c === 'computer' ? c : '');
+    if (e.chrome === 'navigate' && /^(?:back|forward)$/.test(c)) return 'Went ' + c;
     if (e.chrome === 'navigate' || v === 'Open' || v === 'Opened') return c && c !== 'navigate' ? 'Opened ' + c : 'Opened a page';
     // (A CLICK ON A NAMED THING says what was clicked, as the owner's approved flow video shows, 2026-12-12: "Clicked “Dark
     // mode”", not "Used the browser".)
@@ -5588,7 +5589,8 @@
     return (/^(Run|Set|Put|Get|Begin|Stop|Ping|Zip|Unzip)$/.test(w) ? w + w.slice(-1) : /[^e]e$/.test(w) ? w.slice(0, -1) : w) + 'ing' + m[2];
   }
   function stepFoldLabel(e, r) {
-    if (e.tool === 'browser') return brWords(e);
+    // (A page that was refused or did not load was not opened: "Didn’t open …", beside its Failed. 2026-12-22.)
+    if (e.tool === 'browser') { const w = brWords(e); return r && (Number(r.code) || r.ran === false) && /^Opened /.test(w) ? 'Didn\u2019t open ' + w.slice(7) : w; }
     const cmd = String(e.command || '').replace(/^“[^”]*” · /, '');
     const first = cmd.split('\n')[0];
     if (r && typeof r.label === 'string' && r.label) return r.label;
