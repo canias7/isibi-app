@@ -3901,10 +3901,13 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
     // (Where a writing cmdlet puts things counts too, however it is named: Copy-Item's and Move-Item's -Destination, Out-File's
     // and Tee-Object's -FilePath, Invoke-WebRequest's -OutFile, Rename-Item's new name. The owner, 2026-12-14: with PowerShell on
     // Always allow, `Copy-Item a.txt -Destination C:\outside\x` ran with no card.)
-    const outside = [...psPathArgs(c), ...psWriteTargets(c)].find((x) => !inside(x));
+    // (A path outside that it only reads, with an allow rule for reading there, is no reason to ask, as in a Bash command: the row
+    // "Reading files outside this chat's folders" on Always allow. 2026-12-22.)
+    const only = PS_ONLY_READS.has(psCmdlet(c.name)), open = (x) => { if (!only || !pathNamed) return false; const at = pathNamed(String(x).replace(/^['"]|['"]$/g, "")); return !!at && !/[*?[$`]/.test(String(x)) && !!fileRuleHit(rules.allow, "Read", at, "allow", { root: dirs[0] || cwd || "/", cwd: cwd || dirs[0] || "/", home, roots: dirs.slice(1), sources: rules.sources || null, real: typeof real === "function" ? (q) => { try { return real(q) || ""; } catch { return ""; } } : null }); };
+    const outside = [...psPathArgs(c), ...psWriteTargets(c)].find((x) => !inside(x) && !open(x));
     let byRule = !psDynamicArgs(c) && (c.nameType !== "application" ? !!hit(allow, [c.text, [c.name, ...c.args].join(" ")]) : psProgramRule(c, allow));
     if (byRule && outside !== undefined) { byRule = false; outsideWhy ||= (psCmdlet(c.name) || String(c.name)) + " targeting '" + winShown(pathAbs(String(outside).replace(/^['"]|['"]$/g, "")) || outside, dirs) + "' was blocked. For security, Coder may only access files in the allowed working directories for this session" + (dirs && dirs.length ? ": " + dirsText(dirs) : "") + "."; }
-    const reads = psCommandReadOnly(c, { nativeReadOnly }) && psPathArgs(c).every((x) => inside(x) && !psQuoted(x));
+    const reads = psCommandReadOnly(c, { nativeReadOnly }) && psPathArgs(c).every((x) => (inside(x) || open(x)) && !psQuoted(x));
     if (!byRule) covered = false;
     if (!reads) readOnly = false;
     if (!byRule && !reads) { needs = true; need.push(c.text); }
@@ -3918,6 +3921,8 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
   if (m === "acceptEdits" && byCommand !== false && psEditsOnly(p, all, { nativeReadOnly, inside })) return { verdict: "allow", why: "", suggest: null, readOnly: false, covered: false };
   return auto ? { verdict: "allow", why: "", suggest: null, readOnly: false, covered: false } : asks(outsideWhy || (all.some((c) => psPathArgs(c).some(psQuoted)) ? PS_QUOTED_WHY : ""), [...new Set(need.flatMap(psExactRule))]);
 }
+/** Cmdlets that read or list what they are given and change nothing. */
+const PS_ONLY_READS = new Set(["get-content", "get-childitem", "get-item", "select-string", "get-filehash", "test-path", "resolve-path", "import-csv", "import-clixml", "format-hex", "get-itemproperty", "get-acl"]);
 /**
  * THE PERSON'S READ AND EDIT RULES ON THE FILES A POWERSHELL COMMAND NAMES (2026-12-22), as bashDecision holds a Bash command's
  * to them: `Get-Content .env` ran in every mode past a deny rule Read(.env) that `cat .env` met. A deny rule refuses it, an ask
