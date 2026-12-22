@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: undo and memory fixed
+
+- **Memory off means off.** Turning memory off on the computer, or in your own settings file, did nothing in chats although the Memory page
+  said it was off. Chats now obey it, and so does the voice view.
+- **Undo on Windows** now covers files in sub folders. It used to skip them without a word.
+- **Undo also covers files outside the project folder** that you allowed Coder to change.
+- **Undo is careful:** if any file can't be put back, nothing is deleted, and the chat names each one and says why.
+- **Memory on Windows** no longer asks each time, and nothing is written while memory is off.
+- **One memory for each project:** a chat opened in a sub folder of a Git project now shares the project's memory. Memories already saved in
+  the sub folder's old place are brought over; when two have the same name, both are kept.
+- **Two chats no longer write over each other's memories:** Coder must read a memory before it replaces it.
+- **The Memory page** lists every memory (it stopped at 100), and says when one is too long to show.
+- **The message when Coder refuses to save a password or key** now says memory is on this computer; it used to say it was synced to your account.
+- **Tested** with a scripted model, free, on this machine, a real Mac and a real Windows machine. Not tried yet with real Grok or in the
+  installed app. The Memory page's part needs the next desktop build; the rest reaches installed apps with the next deploy.
+  Details: `docs/tool-by-tool.md`, section 17.
+
 ## 2026-12-22: the built-in browser does what it says (typing, failed pages, pop-ups, downloads, frames)
 
 - **Keys work like a real keyboard's:** Enter sends forms, makes new lines and presses buttons; Space and capitals type; on a Mac,

@@ -350,10 +350,13 @@ test("WR16 kept as they were: a notebook's own words, the start-only words, the 
     assert.equal(b.tool("seen", { path: "CODER.md", start: true }), "shown in part");
     assert.equal(b.tool("write", { path: "CODER.md", content: "x\n" }), "error: CODER.md: " + WRITE_START);
     assert.equal(readFileSync(join(b.dir, "CODER.md"), "utf8"), "rules\n");
-    // Coder's memory file is never followed, so it is not held to the rule (as in edit).
+    // Coder's memory file is held to the rule too (FC9, 2026-12-22: a write over memories nobody had read lost them); read, it is written.
     const mem = join(b.top, "memory", "MEMORY.md");
     mkdirSync(join(b.top, "memory"));
     writeFileSync(mem, "- old note\n");
+    assert.match(b.tool("write", { path: mem, content: "- new note\n" }, { CODER_MEMORY_FILE: mem }), /has not been read yet/);
+    assert.equal(readFileSync(mem, "utf8"), "- old note\n", "nothing lost");
+    b.tool("read", { path: mem }, { CODER_MEMORY_FILE: mem });
     assert.match(b.tool("write", { path: mem, content: "- new note\n" }, { CODER_MEMORY_FILE: mem }), /has been updated successfully/);
     // No record at all (CODER_SEEN_DIR unset): nothing can count as read, so nothing is refused for it (as in edit).
     writeFileSync(join(b.dir, "plain.txt"), "old\n");
