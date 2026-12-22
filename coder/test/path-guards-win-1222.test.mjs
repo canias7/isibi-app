@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { hookScriptPaths, hookPath, givenPathKept } from "../container/coder-hooks.mjs";
-import { ifRuleMatches, outsideWriteOf, psRemovals, psPlanFile } from "../container/coder-perms.mjs";
+import { bashDecision, ifRuleMatches, outsideWriteOf, psRemovals, psPlanFile } from "../container/coder-perms.mjs";
 import { commandAsk, psPaths, outsideWork } from "../container/coder-agent.mjs";
 import { keyFolderInCommand } from "../container/coder-toolchoices.mjs";
 import { projectRel, mdExcluded, importTarget } from "../container/server.mjs";
@@ -48,6 +48,9 @@ test("FC35 ~ and $HOME in a command are the Windows home folder: outside writes 
   assert.equal(ask && ask.kind, "protected");
   assert.match(ask.why, /C:\\Users\\me\\\.zshrc/);
   assert.ok(psPlanFile("~/.coder/plans/p.md", { planFile: "C:\\Users\\me\\.coder\\plans\\p.md", cwd: W.root, home: W.home }));
+  // (The chat's own memory folder is read without asking there, as on a Mac; another folder beside it asks, and no write is let in.)
+  const manual = (cmd) => bashDecision(cmd, { mode: "default", rules: {}, cwd: W.root, workdirs: [W.root], home: W.home, real: (p) => p, memoryDir: "C:\\Users\\me\\.coder\\projects\\p\\memory" }).verdict;
+  assert.deepEqual(["cat ~/.coder/projects/p/memory/MEMORY.md", "cat ~/.coder/projects/q/memory/MEMORY.md", "echo x > ~/.coder/projects/p/memory/a.md"].map(manual), ["allow", "ask", "ask"]);
   assert.ok(!psPlanFile("~/.coder/plans/q.md", { planFile: "C:\\Users\\me\\.coder\\plans\\p.md", cwd: W.root, home: W.home }));
 });
 test("FC36 a command that names a key folder by the home folder's own path", () => {

@@ -2546,12 +2546,13 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // writing", and for reading): read and written without asking, after the deny rules; through a link, no.
   const scr = (Array.isArray(scratch) ? scratch : []).filter((x) => typeof x === "string" && x.startsWith("/"));
   const inScratch = (p) => !!p && scr.some((d) => (p === d || p.startsWith(d.replace(/\/+$/, "") + "/")) && (typeof real !== "function" || (() => { try { const to = real(p); return !to || to === p || to.startsWith(d.replace(/\/+$/, "") + "/"); } catch { return true; } })()));
-  const own = [...(Array.isArray(ownDirs) ? ownDirs : []), ...scr].filter((x) => typeof x === "string" && x);
+  const own = [...(Array.isArray(ownDirs) ? ownDirs : []), ...scr].filter((x) => typeof x === "string" && x).map((x) => posixFull(x) || x);
   const isOwn = (p) => own.some((d) => p === d || p.startsWith(d.replace(/\/+$/, "") + "/"));
   // THE CHAT'S OWN MEMORY FOLDER (live test, 2026-11-21: `ls -la` on it asked, though its files are written without asking;
   // Claude Code's memory folder is read by its tools without asking): read and listed without asking, never written here,
   // and never through a link out of it. Only that one folder.
-  const memD = typeof memoryDir === "string" && memoryDir.startsWith("/") && normalPath(memoryDir) !== "/" ? normalPath(memoryDir).replace(/\/+$/, "") : "";
+  // (A Windows one, D:\…, too, and Coder's own folders above: read as /d/…, as the command's paths are. 2026-12-22.)
+  const memD = posixFull(memoryDir) && normalPath(memoryDir) !== "/" ? normalPath(memoryDir).replace(/\/+$/, "") : "";
   const isMem = (p) => !!memD && !!p && (p === memD || p.startsWith(memD + "/")) && (typeof real !== "function" || (() => { try { const to = real(p); return !to || to === p || to === memD || to.startsWith(memD + "/"); } catch { return false; } })());
   // THE CHAT'S OWN PLAN FILE (round 5, 2026-11-14; Claude Code 2.1.325's "Plan files for current session are allowed for
   // writing", and "… for reading", in its check of each path a file command (mkdir, touch, rm, rmdir, mv, cp, sed, tee) or
