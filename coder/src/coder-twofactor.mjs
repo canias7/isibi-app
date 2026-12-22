@@ -47,7 +47,7 @@ export async function handleMfa(request, env, { fetchFn = fetch, now = Date.now(
   const action = new URL(request.url).pathname.replace(/^\/api\/auth\/mfa\/?/, "");
   if (!MFA_ACTIONS.includes(action)) return json({ error: "not found" }, 404);
   let body = {};
-  try { body = await request.json(); } catch { body = {}; }
+  try { body = (await request.json()) || {}; } catch { body = {}; }
   const h = request.headers.get("authorization") || "";
   const token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
   const proof = request.headers.get(PROOF_HEADER) || "";

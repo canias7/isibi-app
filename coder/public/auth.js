@@ -260,12 +260,13 @@ const Auth = (() => {
     try { const v = sessionStorage.getItem(AGAIN_KEY); sessionStorage.removeItem(AGAIN_KEY); return v === '1'; } catch (e) { return false; }
   }
 
-  // Another tab signed in or out: follow it.
+  // Another tab signed in or out, or as someone else (2026-12-22: the page went on showing the first account's chats): follow it.
+  const who = () => (session ? String((session.user && session.user.id) || 'yes') : '');
   window.addEventListener('storage', (e) => {
     if (DESK || e.key !== SESSION_KEY) return;
-    const had = !!session;
+    const had = who();
     try { session = usable(e.newValue ? JSON.parse(e.newValue) : null); } catch (err) { session = null; }
-    if (had !== !!session) location.reload();
+    if (had !== who()) location.reload();
   });
 
   load();
@@ -274,7 +275,7 @@ const Auth = (() => {
   const ready = DESK ? Promise.resolve().then(() => DESK.get()).then((s) => { session = usable(s); }, () => { session = null; }) : Promise.resolve();
   if (DESK) {
     try { localStorage.removeItem(SESSION_KEY); } catch (e) {} // (the page's own sign-in from before: the app's is used now)
-    DESK.onChange((s) => { const had = !!session; session = usable(s); if (had !== !!session) location.reload(); });
+    DESK.onChange((s) => { const had = who(); session = usable(s); if (had !== who()) location.reload(); });
   }
   const startedIn = !!session; // (signed in when this page opened: see end())
   // A STORED SESSION THIS PAGE CANNOT USE (no proof: from before 2026-11-06) is

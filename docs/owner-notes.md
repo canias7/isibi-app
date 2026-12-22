@@ -23,6 +23,46 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Not tested: how good a real model's review is. That needs paid runs.
 - Pictures: `docs/screens/secscan-queued-1222-before.png` and `-after.png`. All of it: `docs/features/security-review.md`.
 
+## 2026-12-22: settings, accounts, Changes, the terminal and updates, tested to their limits
+
+Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; stand-in accounts only; nothing published. What was wrong, now fixed:
+
+- **Two people on one computer.** The second one to sign in could see the first one's scheduled tasks and past voice talk, those tasks could run
+  for them, and Keep chats for could delete the first one's old chats. Now each person's things are put aside when the other signs in, and come back.
+- **Settings.** Two devices changing settings at once could undo each other. If Coder doesn't know a saved "Keep chats for" time, it now deletes nothing.
+- **Sign-in.** A code copied with a space or a dash works.
+- **Changes.** A renamed file, a deleted one, a picture, an empty one or a very long one now says what it is instead of "No lines to show".
+  Big changes open fast. Saving a file keeps its Windows line endings, and a file in an old text format is never saved over.
+- **The terminal.** Each chat's folder keeps its own terminals. A long paste goes whole (it was cut without a word). It is dark in Dark. No shell is
+  left running where you can't see it.
+- **Updates.** Offline, Check for Updates says it couldn't check (it said "up to date"). A failed download says why, and you can try again.
+- Pictures: `docs/screens/changes-terminal-1222-before-changes.png` and `-after-changes.png`; the same two for `terminal-dark`.
+
+## 2026-12-22: the connector tools, tested at every limit
+
+- Tested with pretend connectors, free: every tool a connector gives Coder, its files, refresh, waiting, and renaming a chat.
+  About twenty problems were found and fixed. The ones you could have met:
+- **A long answer from a connector was cut at 50,000 characters and the rest was lost.** It now goes to a file Coder can read. PDFs, sounds and extra pictures are saved too.
+- **In Bypass, a rule of yours that says "ask" on a whole tool didn't ask.** It does now.
+- A connector with more than 100 tools lost the rest. Two connectors with nearly the same name lost one's tools.
+- A slow connector held your first message for up to half a minute. Now five seconds at most, and it joins when it is ready.
+- Stop now really stops the connector's work too. One that crashed no longer says "connected".
+- Two choices wait for you, at the end of section 22 of `docs/tool-by-tool.md`.
+
+## 2026-12-22: reading, writing and editing files, tested at every limit
+
+- Coder's three file tools were tried at every setting and limit on Linux, a real Mac and real Windows, with no AI call. Every check passes now:
+  464 on Linux, 470 on the Mac, 478 on Windows (grep, glob and notebooks included).
+- **Fixed, the ones that could lose or change work:**
+  - An edit in a file that mixes Windows and Mac line endings changed every line of the file. Now only the edited line changes.
+  - The chat and its helpers shared one list of "files I have read", so one could write over what the other had just changed. Each has its own now.
+  - An edit of a damaged UTF-16 file dropped its last byte. It is refused now, with the reason.
+  - On Windows, hidden names of a file (`file.txt::$DATA`) got around the protected files' list, and names like `con.txt` made files
+    that are hard to open or delete. Both are refused.
+- **Fixed, the smaller ones:** big notebooks can be read a few cells at a time; files over 20 MB have the right line numbers; a wrong input gets a clear
+  error in place of a guess; a missing file suggests the one you probably meant; a rule that allows edits in a folder covers new files there too.
+- The full list, row by row, is in `docs/tool-by-tool.md`, sections 1 to 3.
+
 ## 2026-12-22: connectors, hooks, the sandbox and plugins, tested the way you use them
 
 - The Connectors page, your hooks, /sandbox and installing plugins were tried on the real page and with Coder's real desktop code. Most of it worked. What didn't is fixed:
@@ -32,6 +72,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **A folder with many shared connectors asked about them in a box taller than the window,** so its buttons couldn't be reached. The list now scrolls.
 - A mistyped line of keys in Add local connector was dropped without a word. Now it says which line, without showing the key.
 - Hooks: the ones for "when a chat ends" never ran on your computer; your list of web addresses hooks may call wasn't followed; the same hook in two plugins ran only once; and some hooks weren't told the model, attached files or connector.
+- Hooks on Windows, found by its test run: a hook that ran past its time limit was given up on but its program went on running, and a variable a hook kept for later commands was lost. Both fixed.
 - What was checked, and what is still open: `docs/features/connectors-hooks-sandbox.md`.
 
 ## 2026-12-22: the phone, notifications and Keep computer awake, tested through and fixed

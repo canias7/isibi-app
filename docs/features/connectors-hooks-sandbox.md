@@ -45,6 +45,8 @@ test that was already there. The connector tools themselves are tested elsewhere
 | JSON: deny, ask, allow with a new input, context, message, the old `decision`; cut short; for another event | As documented | Works | fx-hooks-answers |
 | 12,000 characters; odd letters | Saved to a file, its start told; unchanged | Works | fx-hooks-answers |
 | A hook that never ends, or is late | Stopped, its program gone; the chat says which and after how long | **Fixed** for the message's hook (it didn't say) | fx-hooks-time, CHS |
+| What a late or stopped hook had started | Gone too | **Fixed**: on Windows it went on running; on Linux too when it had left the hook's group | fx-hooks-time |
+| `CLAUDE_ENV_FILE` (a SessionStart hook keeps a variable for later commands) | There in every later command | **Fixed** on Windows: nothing was kept | fx-hooks-say, CHS |
 | Matchers: none, `""`, `*`, exact, `a\|b`, `a, b`, a pattern, a connector's; not valid | As documented; not valid blocks and says so | Works | fx-hooks-match, fx-hooks-badmatch |
 | `if`: behind a variable, after `&&`, inside `$( )` | As documented | Works | fx-hooks-match |
 | async, asyncRewake | The tool doesn't wait; the words come later | Works | fx-hooks-async |

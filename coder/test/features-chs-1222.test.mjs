@@ -132,3 +132,11 @@ test("CHS11 as a chat's runner ends, its SessionEnd hooks run first, within thei
   await new Promise((ok) => setTimeout(ok, 120));
   assert.deepEqual(calls.filter((x, i) => !(x === "end" && i === 1)), ["end", "hooks other", "close", "end", "exit 0"]);
 });
+
+test("CHS12 the file a SessionStart hook keeps variables in is named with / on Windows: the shell line that makes its folder makes only the folder", async () => {
+  const { hookEnvPath, hookEnvLine } = await import("../container/server.mjs");
+  const p = hookEnvPath("C:\\Users\\Ana", "local-1", "session", true);
+  assert.ok(!p.includes("\\") && p.endsWith("/.coder-hook-env/local-1.sh"), p);
+  assert.equal(p.replace(/\/[^/]*$/, "").endsWith("/.coder-hook-env"), true, "what the shell line cuts it to");
+  assert.ok(hookEnvPath("/home/a", "local-1", "cwd", false) === "/home/a/.coder-hook-env/local-1.cwd.sh" && hookEnvLine("local-1").includes("local-1.cwd.sh"));
+});

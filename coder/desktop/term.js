@@ -23,13 +23,19 @@
     ev.preventDefault(); act(a); if (a === "copy" && !mod) term.clearSelection(); return false;
   });
   document.getElementById("t").addEventListener("contextmenu", (e) => { e.preventDefault(); act(term.hasSelection() ? "copy" : "paste"); });
+  // (What the shell says while its text so far is being read is in that text already; from then on it is written here. Before,
+  //  what came between the two was lost. 2026-12-22.)
+  let ready = false;
+  const over = () => term.write("\r\n[The shell ended.]\r\n");
+  T.onData((m) => { if (!ready) return; if (m.data) term.write(m.data); if (m.exit !== null) over(); });
   const b = await T.buffer();
+  ready = true;
   if (b && b.buffer) term.write(b.buffer);
+  if (b && b.ended) over();
   const size = () => { try { fit.fit(); T.resize(term.cols, term.rows); } catch { /* not drawn yet */ } };
   size();
   window.addEventListener("resize", size);
   term.onData((d) => T.input(d));
-  T.onData((m) => { if (m.data) term.write(m.data); if (m.exit !== null) term.write("\r\n[The shell ended.]\r\n"); });
   document.getElementById("dock").onclick = () => window.close();
   term.focus();
 })();

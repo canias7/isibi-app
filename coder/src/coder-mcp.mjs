@@ -1607,7 +1607,7 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
   if (op === "dir") {
     // CLAUDE CODE'S ReadMcpResourceDirTool: a folder resource's direct children (not recursive), from the server's
     // resources/list; a deeper resource shows as its subfolder (mimeType inode/directory).
-    const uri = typeof body.uri === "string" ? body.uri.trim().slice(0, 2000) : "";
+    const uri = typeof body.uri === "string" ? body.uri.trim() : "";
     if (!named || !uri) return { error: "error: give server (the connector's name) and uri" };
     const c = pick[0], prefix = uri.endsWith("/") ? uri : uri + "/", kids = new Map();
     try {
@@ -1619,7 +1619,7 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
           const rest = x.uri.slice(prefix.length), cut = rest.indexOf("/");
           if (cut >= 0 && cut < rest.length - 1) { const sub = prefix + rest.slice(0, cut + 1); if (!kids.has(sub)) kids.set(sub, { uri: sub, name: rest.slice(0, cut), mimeType: "inode/directory" }); continue; }
           const mt = cut >= 0 ? "inode/directory" : String(x.mimeType || "").slice(0, 100);
-          kids.set(x.uri, { uri: x.uri.slice(0, 2000), name: String(x.name || rest.replace(/\/$/, "")).slice(0, 200), ...(mt ? { mimeType: mt } : {}), ...(x.description ? { description: String(x.description).slice(0, 1000) } : {}) });
+          kids.set(x.uri, { uri: x.uri, name: String(x.name || rest.replace(/\/$/, "")).slice(0, 200), ...(mt ? { mimeType: mt } : {}), ...(x.description ? { description: String(x.description).slice(0, 1000) } : {}) });
         }
         cursor = r && typeof r.nextCursor === "string" && r.nextCursor ? r.nextCursor : null;
         if (!cursor) break;
@@ -1632,7 +1632,7 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
   }
   if (op === "skill") return skillCall(pick[0], named, body, session);
   if (op === "read") {
-    const uri = typeof body.uri === "string" ? body.uri.trim().slice(0, 2000) : "";
+    const uri = typeof body.uri === "string" ? body.uri.trim() : "";
     if (!named || !uri) return { error: "error: give server (the connector's name) and uri" };
     const c = pick[0];
     // (A SKILL'S SUPPORTING FILE, Skills over MCP: checked against the manifest the skill was listed with, its size and
@@ -1649,7 +1649,7 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
       const size = all.reduce((n, x) => n + (x && typeof x.text === "string" ? x.text.length : 0) + (x && typeof x.blob === "string" ? x.blob.length : 0), 0);
       if (size > RESPONSE_MAX) return { error: tooBig(size) };
       const contents = all.slice(0, 50).map((x) => {
-        const one = { uri: String((x && x.uri) || uri).slice(0, 2000), ...(x && typeof x.mimeType === "string" ? { mimeType: x.mimeType.slice(0, 100) } : {}) };
+        const one = { uri: String((x && x.uri) || uri), ...(x && typeof x.mimeType === "string" ? { mimeType: x.mimeType.slice(0, 100) } : {}) };
         if (x && typeof x.text === "string") return { ...one, text: x.text };
         // (Binary content goes back whole for the machine to save to a file: Claude Code's blobSavedTo.)
         if (x && typeof x.blob === "string") { const bytes = Math.floor((x.blob.replace(/=+$/, "").length * 3) / 4); return { ...one, blobBytes: bytes, ...(/^[A-Za-z0-9+/]*=*$/.test(x.blob) ? { blob: x.blob } : {}) }; }
@@ -1658,27 +1658,30 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
       return { ok: true, server: c.name, contents };
     } catch (e) { return { error: "error: " + String((e && e.message) || e).slice(0, 300) }; }
   }
+  // (An address is given whole, and a list cut at its limit says so, `more`: 2026-12-22, docs/tool-by-tool.md CN6 and CN10.)
   const resources = [], failed = [];
+  let more = false;
   for (const c of pick.slice(0, CONNECTORS_MAX)) {
-    if (resources.length >= RESOURCES_LIST_MAX) break;
+    if (resources.length >= RESOURCES_LIST_MAX) { more = true; break; }
     try {
       let cursor = null;
       for (let page = 0; page < RESOURCE_PAGES_MAX; page++) {
         const [r] = await session(c, [["resources/list", cursor ? { cursor } : {}]]);
         for (const x of (r && Array.isArray(r.resources) ? r.resources : [])) {
           if (!x || typeof x.uri !== "string" || isUiResource(x)) continue;
-          if (resources.length >= RESOURCES_LIST_MAX) break;
-          resources.push({ uri: x.uri.slice(0, 2000), name: String(x.name || "").slice(0, 200), ...(x.mimeType ? { mimeType: String(x.mimeType).slice(0, 100) } : {}), ...(x.description ? { description: String(x.description).slice(0, 1000) } : {}), server: c.name });
+          if (resources.length >= RESOURCES_LIST_MAX) { more = true; break; }
+          resources.push({ uri: x.uri, name: String(x.name || "").slice(0, 200), ...(x.mimeType ? { mimeType: String(x.mimeType).slice(0, 100) } : {}), ...(x.description ? { description: String(x.description).slice(0, 1000) } : {}), server: c.name });
         }
         cursor = r && typeof r.nextCursor === "string" && r.nextCursor ? r.nextCursor : null;
-        if (!cursor) break;
+        if (!cursor || more) break;
+        if (page + 1 === RESOURCE_PAGES_MAX) more = true;
       }
     } catch (e) {
       // (A server without resources answers "Method not found": it has none, as Claude Code lists none for it.)
       if (!(e && e.rpcCode === -32601)) failed.push({ server: c.name, error: String((e && e.message) || e).slice(0, 200) });
     }
   }
-  return { ok: true, resources, ...(failed.length ? { failed } : {}) };
+  return { ok: true, resources, ...(more ? { more: true } : {}), ...(failed.length ? { failed } : {}) };
 }
 
 /**

@@ -517,6 +517,7 @@ export function pythonEnvLine(value, project) {
  */
 // (Two files, Bash docs pass 8: SessionStart's, kept for the chat; CwdChanged's and FileChanged's, emptied at each CwdChanged
 // as Claude Code clears theirs. The first is read first.)
+export const hookEnvPath = (home, project, kind, win = WIN) => { const p = join(home, ".coder-hook-env", String(project) + (kind === "cwd" ? ".cwd.sh" : ".sh")); return win ? p.replace(/\\/g, "/") : p; };
 export const hookEnvLine = (project) => [".sh", ".cwd.sh"].map((x) => { const f = '"$HOME"/.coder-hook-env/' + shellWord(String(project) + x); return "if \\builtin [ -r " + f + " ]; then \\builtin . " + f + "; fi\n"; }).join("");
 /**
  * THE ENV FILES FOR A POWERSHELL COMMAND (Bash docs pass 7; Claude Code: "PowerShell commands receive the variables from
@@ -8148,7 +8149,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const lm = LOCAL && !gloopy && localMcp && typeof localMcp.tools === "function" ? localMcp : null;
     const connectors = lm ? connectorTools(lm.tools()) : via ? connectorTools(body.connectors) : [];
     // (With the chat's working folders, a server's roots: Claude Code's roots/list. Round 5. Gloopy's calls as before.)
-    const mcpCall = !connectors.length ? null : lm ? (name, args, o) => lm.call(name, args, o) : connectorCaller(via, fetch, gloopy ? {} : { roots: workRoots });
+    // (With a server of this computer that has no tools yet too: one still connecting gives them later in the turn, lateConnectors. CN14.)
+    const mcpCall = !connectors.length && !(lm && typeof lm.serverNames === "function" && lm.serverNames().length) ? null : lm ? (name, args, o) => lm.call(name, args, o) : connectorCaller(via, fetch, gloopy ? {} : { roots: workRoots });
     // (A LOCAL CHAT'S OWN SERVERS' ROOTS, 2026-12-15: the chat's working folders, the project's first and the added ones after,
     // are what roots/list answers; when they change, each server is told, notifications/roots/list_changed.)
     const rootsToLm = () => { if (lm && typeof lm.setRoots === "function") { try { lm.setRoots([...workRoots]); } catch { /* as they were */ } } };
@@ -8363,6 +8365,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // before each request of the turn, so one that connected meanwhile is offered at once (coder-agent.mjs lateConnectors).
         ...(lm && typeof lm.connectInlineServer === "function" ? { agentMcpConnect: (n, c) => lm.connectInlineServer(n, c) } : {}),
         ...(lm ? { connectorsNow: () => lm.tools() } : {}),
+        // (CN20, 2026-12-22.)
+        mcpEnv: Object.fromEntries(["CODER_MCP_AUTO_BACKGROUND_MS", "CODER_MAX_MCP_OUTPUT_TOKENS"].map((k) => [k, rawVars[k] ?? (LOCAL && LOCAL_ENV ? LOCAL_ENV[k] : undefined)]).filter(([, v]) => v !== undefined)),
+        // (The servers still on their first connection, waited for by tool_search and wait_for_mcp_servers. CN14, 2026-12-22.)
+        ...(lm && typeof lm.connecting === "function" && typeof lm.settled === "function" ? { connectorsConnecting: () => lm.connecting(), connectorsSettled: (ms) => lm.settled(ms) } : {}),
         spawnStdio: ({ command: line, env: extra = {} }) => {
           if (t.boxDown || typeof line !== "string" || !line) return null;
           const pre = commandBase(home, dir);
@@ -8482,6 +8488,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // at every CUT_POLL_MS while the command runs here, and once it is on, the command and what it started are ended.)
           cutW = tool || hook ? null : cutWatch(cut, () => leader, mark);
           if (mark) t.fgMarks.add(mark);
+          // (A HOOK'S OWN MARK, 2026-12-22: on Windows Git Bash leaves a hook's program outside its tree, so one past its time limit, or
+          // stopped with the turn, went on running. Without the runner's own first letters: what a hook leaves on purpose stays at the end.)
+          const hookOwn = hook && !hookAsync && !afterStop ? randomUUID().replace(/-/g, "").slice(0, 16) : "";
+          if (hookOwn) t.fgMarks.add(hookOwn);
           // A COMMAND'S OWN HOSTS (Bash docs pass 6; Claude Code's allowed_domains, approved: "An approved list opens those hosts
           // for that one command alone, for as long as it runs"): a pass of its own in its proxy address, which the gate knows.
           const pass = !tool && Array.isArray(hosts) && hosts.length && px ? randomBytes(16).toString("hex") : "";
@@ -8493,7 +8503,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // one of Coder's own scripts (the file tools) are started directly; anything else was written for bash and is not
           // started, with the reason (Coder's own helper steps written in bash say so to Coder, never to the person).
           let direct = null;
-          const notStartedHere = (r) => { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); if (pass && px) px.closeFor(pass); return r; };
+          const notStartedHere = (r) => { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); if (hookOwn) t.fgMarks.delete(hookOwn); if (pass && px) px.closeFor(pass); return r; };
           const psHook = !!(hook && hookSpec && typeof hookSpec === "object" && hookSpec.type !== "http" && hookSpec.shell === "powershell" && !Array.isArray(hookSpec.args));
           if (ps && t.psDirect) direct = psDirectFor(asked, { follow: !!(follow && !tool && !keepHome) });
           else if (t.direct || (psHook && t.psDirect)) {
@@ -8515,7 +8525,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // hooks, code lookups and Coder's helpers when the owner's variable puts them under it, never a hook that can block.
           const capped = tool && typeof t.memCgNow === "function" && t.memKinds instanceof Set && t.memKinds.has(hook ? "hooks" : kind === "lsp" ? "lsp" : "helper") && !(hook && hookGate);
           // (Which of the chat's two hook env files: SessionStart's, or CwdChanged's and FileChanged's, Bash docs pass 8.)
-          const hookEnvFile = hook && hookEnv && home ? join(home, ".coder-hook-env", project + (hookEnv === "cwd" ? ".cwd.sh" : ".sh")) : "";
+          // (Written with "/" on Windows too, which Git Bash, PowerShell and programs all take: with "\\" the shell line that makes its
+          // folder made a folder of the file's own name, so nothing a hook wrote was kept. One left so is taken away. 2026-12-22.)
+          const hookEnvFile = hook && hookEnv && home ? hookEnvPath(home, project, hookEnv) : "";
+          if (LOCAL && hookEnvFile) { try { rmdirSync(hookEnvFile); } catch { /* a file, or none */ } }
           // A HOOK IN THE BACKGROUND (Claude Code's async and asyncRewake): started as a background command is, so it goes on after
           // Coder's answer, its output in a file; marked a hook, so it is none of the chat's background commands (Coder is not
           // told of it as one, the page does not list it). Its time limit: an asyncRewake hook's timeout; otherwise the
@@ -8524,7 +8537,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             const hmark = newMark();
             const r = await execIn(dir, command, 1, { bgDir, kill: false, home, room: t.room, box: t.box, onStart, prefix: "", ...(capped ? { memCg: t.memCgNow() } : {}), shellPrefix: noPrefix ? "" : t.shellPrefix || "", extraEnv: { ...(extraEnv || {}), CODER_MEMORY_FILE: memOn ? memFile : "", CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), [TASK_MARK]: hmark, ...(moved ? { CODER_CWD: t.cwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) }, ...(moved ? { start: t.cwd } : {}), ...(direct ? { direct } : {}) });
             if (leader) t.fg.delete(leader);
-            if (mark) t.fgMarks.delete(mark);
+            if (mark) t.fgMarks.delete(mark); if (hookOwn) t.fgMarks.delete(hookOwn);
             if (r && r.background && r.pid) {
               const n = 1 + Math.max(0, ...[...JOBS.values()].filter((j) => j.project === project && j.hook).map((j) => Number(String(j.id).slice(4)) || 0));
               JOBS.set(r.pid, { project, id: "hook" + n, pid: r.pid, log: r.log, command: String(hookAsync.label || "hook").slice(0, 300), desc: "", cwd: startedIn, at: startedAt, mark: hmark, moved: false, deadline: hookAsync.rewake ? Date.now() + Math.max(1, Number(timeoutS) || 600) * 1000 : t.bgForever ? Infinity : Date.now() + t.tmo.bgMaxMs, box: !!r.inBox, end: null, told: false, stopping: "", noReap: t.noReap === true, hook: { event: String(hookAsync.event || ""), mark: String(hookAsync.mark || ""), rewake: hookAsync.rewake === true } });
@@ -8542,7 +8555,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           let errFile = "";
           if (errTo === true && LOCAL && !tool && !hook && !ps && !inBg && !monitor) { try { mkdirSync(outDir, { recursive: true, mode: 0o700 }); errFile = join(outDir, "err-" + newMark() + ".txt"); } catch { errFile = ""; } }
           // (A local chat with no working zsh or bash: the AI's command is not started, and says what was tried. pickLocalShell.)
-          if (t.shellError && !tool && !hook && !ps && !direct) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: t.shellError }; }
+          if (t.shellError && !tool && !hook && !ps && !direct) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); if (hookOwn) t.fgMarks.delete(hookOwn); return { code: -1, notStarted: true, output: t.shellError }; }
           // (A POWERSHELL COMMAND GOES INSIDE THE SANDBOX TOO, 2026-12-05; sandboxing.md: "the limits apply to Bash, PowerShell,
           // and Monitor commands and the processes they start". On Mac and Linux it runs through the chat's shell, so the same
           // wrap holds it; the exclusion list is for Bash calls, so a PowerShell command is never taken out (`ps`). On Windows nothing is
@@ -8561,7 +8574,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             const goOut = !!sp && sp.outside === "retry";
             const w = await LOCAL_SANDBOX.wrap(ps ? asked : command, { shell: t.shell || "bash", cwd: t.cwd, ps: !!ps, ...(goOut ? { outside: true } : {}), ...(typeof wtDir === "string" && wtDir.startsWith("/") ? { worktree: wtDir } : {}) }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
             // (Required and not able to start: Claude Code's words, "Sandbox is required but failed to initialize: <reason>".)
-            if (w.refused) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: sp && sp.on && sp.why === "unavailable" && sp.required ? sandboxRequiredTold(sp.detail) : w.refused, sandbox: { on: true, sandboxed: false, outside: "", refused: true } }; }
+            if (w.refused) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); if (hookOwn) t.fgMarks.delete(hookOwn); return { code: -1, notStarted: true, output: sp && sp.on && sp.why === "unavailable" && sp.required ? sandboxRequiredTold(sp.detail) : w.refused, sandbox: { on: true, sandboxed: false, outside: "", refused: true } }; }
             const inside = !!w.sandboxed && !goOut && typeof w.build === "function";
             if (inside) {
               boxed = w.build; errFile = ""; psBoxed = !!ps;
@@ -8580,7 +8593,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // env-vars docs. Not inside the sandbox, which has one already; nothing changes where unshare can't do it without
           // root: coder-pidns.mjs.)
           if (!boxed && LOCAL && !WIN && t.sbxScrub && !tool && !hook && !ps && !direct && !own) { const nb = pidNsBox({ scrub: true, shell: t.shell || "bash" }); if (nb) boxed = nb; }
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenAs ? await seenDirFor(seenDir, seenAs, seenFork) : seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenAs ? await seenDirFor(seenDir, seenAs, seenFork) : seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}), ...(hookOwn ? { [TASK_MARK]: hookOwn } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
           // WHAT THE SANDBOX DID TO IT, IN ITS RESULT (sandboxing.md: "When the sandbox blocks a network connection, Claude Code
           // names the denied host in the command's result, so Claude sees what was blocked"; settings-reference.md,
           // sandbox.ignoreViolations: "so those denials don't show up as violations or in what Claude sees"): the sites
@@ -8623,7 +8636,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             if (note) r.diskNote = note;
           }
           if (leader) t.fg.delete(leader);
-          if (mark) t.fgMarks.delete(mark);
+          if (mark) t.fgMarks.delete(mark); if (hookOwn) t.fgMarks.delete(hookOwn);
           t.movable = null; t.progress = null;
           if (moverNow && t.movers) t.movers.delete(moverNow);
           if (pass && !(r && r.background && r.pid)) px.closeFor(pass);
