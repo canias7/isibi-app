@@ -12,7 +12,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const OWN_FILES = ["voice-transcript.json", "voice-past.json", "voice-transcript-screen.json", "voice-past-screen.json", "voice-transcript-coder.json", "voice-past-coder.json", "voice-picks.json", "voice-terms.json", "scheduled-tasks.json", "session-crons.json", "sent-files.json", "chat-retention.json"];
+const OWN_FILES = ["voice-transcript.json", "voice-past.json", "voice-transcript-screen.json", "voice-past-screen.json", "voice-transcript-coder.json", "voice-past-coder.json", "voice-picks.json", "voice-terms.json", "scheduled-tasks.json", "scheduled-tasks.json.damaged", "session-crons.json", "sent-files.json", "chat-retention.json"];
 const STATE = "account-data.json", DIR = "accounts";
 /** An account's folder name: made from its id, never the id or the email itself. */
 const nameOf = (uid) => crypto.createHash("sha256").update("go-farther-account:" + String(uid)).digest("hex").slice(0, 24);

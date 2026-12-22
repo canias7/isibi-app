@@ -136,7 +136,7 @@ test("AC10 the app: the change happens before anything of the new account opens,
   // (The voice's talk and past talks: one name with the new layout off, one for each of its two voices with it on; voiceFile.)
   assert.match(main, /const voiceFile = \(n, p\) => path\.join\(app\.getPath\("userData"\), n \+ \(p \? "-" \+ p : ""\) \+ "\.json"\);/);
   for (const n of ["voice-transcript", "voice-past"]) { assert.ok(main.includes('voiceFile("' + n + '", p)'), n); for (const p of ["", "-screen", "-coder"]) { assert.ok(OWN_FILES.includes(n + p + ".json"), n + p); files.push(n + p + ".json"); } }
-  for (const f of OWN_FILES) assert.ok(files.includes(f), f);
+  for (const f of OWN_FILES) assert.ok(files.includes(f.replace(/\.damaged$/, "")), f); // (and one put aside as damaged)
   assert.match(main, /coderStop\(\);\n  if \(localRun\) localRun\.signedOut\(\);/);
   assert.ok(JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).build.files.includes("account-data.js"));
 });
