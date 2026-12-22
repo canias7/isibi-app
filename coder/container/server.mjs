@@ -742,7 +742,8 @@ export function prefsIn(p) {
 /**
  * THE REPOSITORY'S ADDITIONAL WORKING FOLDERS (the owner's, with its rules; Claude Code's permissions.additionalDirectories):
  * each a full path or one in Coder's home (~/…) that is a folder on this machine, its links followed; never the machine's
- * root, nor /proc, /sys or /dev. At most 20.
+ * root (or a Windows drive's), nor /proc, /sys or /dev. At most 20. (A Windows folder, D:\x or ~\x, too: until 2026-12-22 every
+ * folder added to a chat on Windows was passed over without a word, for its files as for its skills.)
  */
 export async function extraDirsOf(list, home, { seen = null } = {}) {
   const out = [], asked = [];
@@ -753,7 +754,9 @@ export async function extraDirsOf(list, home, { seen = null } = {}) {
     if (typeof d0 !== "string") continue;
     const d = d0.trim();
     if (!d || d.length > 400 || /[\u0000-\u001f\u007f]/.test(d) || d.split("/").includes("..")) continue;
-    const full = d === "~" ? home : d.startsWith("~/") ? (home ? join(home, d.slice(2)) : "") : d.startsWith("/") ? d : "";
+    const drive = /^[A-Za-z]:[\\/]/.test(d);
+    if ((drive || d.startsWith("~\\")) && d.split(/[\\/]/).includes("..")) continue;
+    const full = d === "~" ? home : d.startsWith("~/") || (process.platform === "win32" && d.startsWith("~\\")) ? (home ? join(home, d.slice(2)) : "") : d.startsWith("/") || drive ? d : "";
     if (full) asked.push({ d, full });
   }
   // WHERE CODER'S COMMANDS SEE THEM (round 5 of the live test, 2026-11-12: a working folder in /tmp, made by a command, was
@@ -765,7 +768,7 @@ export async function extraDirsOf(list, home, { seen = null } = {}) {
   asked.forEach((x, i) => {
     const real = String((reals && reals[i]) || "");
     if (!real) { if (!out.missing.includes(x.d)) out.missing.push(x.d); return; }
-    if (real === "/" || /^\/(proc|sys|dev)(\/|$)/.test(real)) return;
+    if (real === "/" || /^[A-Za-z]:[\\/]?$/.test(real) || /^\/(proc|sys|dev)(\/|$)/.test(real)) return;
     if (!out.includes(real)) out.push(real);
   });
   return out;
