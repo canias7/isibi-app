@@ -254,6 +254,7 @@ export async function pluginTool(name, ctx) {
   }
   if (name === "suggest_skills") {
     const { want, over } = firstNames((Array.isArray(args.skills) ? args.skills : [args.skills]).map((x) => String(x || "").trim()), 4);
+    if (!want.length) return done("error: name 1 to 4 skills from search_skills", false);
     const r = await api({ action: "skills_catalog" });
     if (!Array.isArray(r.skills)) return done(r.error || "error: Coder's server did not answer", false);
     const found = want.map((n) => r.skills.find((s) => s.name === n)).filter(Boolean);

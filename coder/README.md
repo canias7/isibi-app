@@ -2609,8 +2609,8 @@ Settings, General, "Security review after each turn", a switch, off by default
 git tree before the turn (the person's own git, a throwaway copy of their index:
 nothing of theirs changes; no review outside a git repository) and again once
 Coder has answered. The code files changed between the two (up to 30; documents
-and data or config files such as `.md`, `.json`, `.yaml` left out, a GitHub
-workflow kept), each diff cut at 20 KB and 60 KB in all, go to one call to the
+and data or config files such as `.md`, `.json`, `.yaml`, and files only deleted, moved or
+made executable, left out; a GitHub workflow kept), each diff cut at 20 KB and 60 KB in all, go to one call to the
 chat's model at Low effort, with no tools and none of the conversation: Claude
 Code's review checklist (its plugin's rubric, copied) and the diff. It runs after
 the answer, so it never holds it up, and counts as one of the person's AI calls.
@@ -2624,6 +2624,16 @@ in `.coder/coder-security-guidance.md` (or `.local.md`, or
 Code: off by default, the person decides on a fix (Claude Code has Claude fix the
 findings at once), smaller caps, config-only turns skipped. Claude Code's
 review on each commit is not built.
+(2026-12-22, `docs/features/security-review.md`:) the snapshots' objects are kept in a
+temporary folder of their own (`coder-secreview-<pid>-…`), removed after the
+review, never in the person's `.git`; only tracked files and new code files are in
+them. A repository's `.gitattributes`, a zero byte or a very long file can't hide a
+change; keys are masked; the diff is marked as material, never instructions. While a
+review runs, `/state` says `secReviewing`, whichever turn it is for: the page
+(`ltSecWatch`) looks for notes until none runs, also after a reload, and sends the
+findings under the last answer back with the next message (`secFound`), so Coder knows
+them after the app was closed. A command that starts a turn, typed while Coder works,
+waits (`localCmdQ`) and goes out alone as that command.
 
 **Long chats are summarized, not cut** (owner, 2026-11-07, items 3 and 9; like
 Claude Code's auto-compact, `/compact` and Rewind's summaries:
@@ -3167,7 +3177,8 @@ command (`container/coder-secscan.mjs`; tests in `test/secscan-1219.test.mjs`).
   parallel runs.
 - **Caps (`SCAN_CAPS`):** the map walks at most 20,000 files, skips `SKIP_DIRS`, lock, minified, binary and doc files and
   files over 256 KB, and picks at most 60 files / 800 KB, riskiest first; the run allows 80 different files read, 40
-  grep or glob calls and 30 rounds. What was left out is in the map's note, for the report's Coverage.
+  grep or glob calls and 30 rounds, the last three of them for the report (`SCAN_ROUNDS_DONE`). What was left out, for
+  any reason, is in the map's note, for the report's Coverage. File names are shown on one line each, as names only.
 - **Different from the reference, on purpose:** one chat on the chat's own model instead of several agents, no result
   files or SARIF, no patch files (fixes are made in the chat once the person picks them).
 

@@ -27,6 +27,13 @@ const VERSION = { test: (v) => typeof v === "string" && VERSION_RE.test(v) && !v
 const MAX_BYTES = 30 * 1024 * 1024;
 const WAIT_MS = 8000;
 
+/** A rename, tried again for a second: on Windows a virus scanner may still hold what was just written (EPERM, EBUSY). */
+async function renameSoon(from, to) {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(from, to); }
+    catch (e) { if (i >= 5 || !/^(EPERM|EBUSY|EACCES)$/.test(String(e && e.code))) throw e; await new Promise((r) => setTimeout(r, 200)); }
+  }
+}
 function readJson(f) { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } }
 
 /**
@@ -74,7 +81,7 @@ function makeAgentOta({ dir, bundled, server, fetchFn = fetch, now = Date.now, p
   }
 
   /** Unpacks a checked bundle into dir/<version>, through a temporary folder, refusing any path that leaves it. */
-  function unpack(version, gz) {
+  async function unpack(version, gz) {
     const data = JSON.parse(zlib.gunzipSync(gz, { maxOutputLength: MAX_BYTES * 4 }).toString("utf8"));
     if (!data || data.version !== version || !data.files || typeof data.files !== "object") throw new Error("bundle shape");
     if (typeof data.files["coder-local.mjs"] !== "string") throw new Error("no coder-local.mjs");
@@ -89,8 +96,8 @@ function makeAgentOta({ dir, bundled, server, fetchFn = fetch, now = Date.now, p
         fs.mkdirSync(path.dirname(p), { recursive: true });
         fs.writeFileSync(p, Buffer.from(String(b64), "base64"));
       }
-      fs.rmSync(final, { recursive: true, force: true });
-      fs.renameSync(tmp, final);
+      fs.rmSync(final, { recursive: true, force: true, maxRetries: 3 });
+      await renameSoon(tmp, final);
     } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); throw e; }
   }
 
@@ -143,9 +150,9 @@ function makeAgentOta({ dir, bundled, server, fetchFn = fetch, now = Date.now, p
         if (crypto.createHash("sha256").update(gz).digest("hex") !== m.sha256) throw new Error("hash differs");
         fs.mkdirSync(dir, { recursive: true });
         // (A version a running chat was started from, named again by the site: used as it is, never unpacked over.)
-        if (!(held.has(v) && fs.existsSync(path.join(dir, v, "coder-local.mjs")))) unpack(v, gz);
-        fs.writeFileSync(currentFile + ".tmp", JSON.stringify({ version: v, at: new Date(now()).toISOString(), ...(signing ? { signed: true } : {}) }));
-        fs.renameSync(currentFile + ".tmp", currentFile);
+        if (!(held.has(v) && fs.existsSync(path.join(dir, v, "coder-local.mjs")))) await unpack(v, gz);
+        try { fs.writeFileSync(currentFile + ".tmp", JSON.stringify({ version: v, at: new Date(now()).toISOString(), ...(signing ? { signed: true } : {}) }));
+        await renameSoon(currentFile + ".tmp", currentFile); } catch (e) { fs.rmSync(currentFile + ".tmp", { force: true }); throw e; }
         prune([v, before.version]);
         return { updated: true, version: v };
       } catch (e) {

@@ -198,7 +198,9 @@
     const act = u.state === "downloading" ? '<div class="tab ub busy" role="status">Downloading\u2026 ' + Math.max(0, Math.min(100, Math.round(Number(u.percent) || 0))) + "%</div>"
       : u.state === "ready" ? '<div class="tab ub" role="menuitem" data-upd>Restart to update</div>'
       : '<div class="tab ub" role="menuitem" data-upd>' + (u.manual ? "Download from the website" : "Download") + "</div>";
-    return '<div class="rp rs ft" data-panel="update" data-lv="1" role="menu" aria-label="Update">' + head + act + (hasNews() ? newsTab() : "") + "</div>" + (hasNews() && S.sub === "news" ? newsBox() : "");
+    // (Why the last try didn't finish, 2026-12-22: before, it went back to Download without a word.)
+    const err = u.state === "available" && u.error ? '<div class="tab uh ue" role="status">' + esc(u.error) + "</div>" : "";
+    return '<div class="rp rs ft" data-panel="update" data-lv="1" role="menu" aria-label="Update">' + head + err + act + (hasNews() ? newsTab() : "") + "</div>" + (hasNews() && S.sub === "news" ? newsBox() : "");
   }
   const SUBS = ["voice", "speed", "volume"];
   const railBtn = (id, icon, label, on = false, extra = "") => '<button type="button" class="rb' + (on ? " on" : "") + (S.pin === id ? " pin" : "") + extra + '" data-rail="' + id + '" data-tip="' + esc(label) + '" aria-label="' + esc(label) + '"' + (RAIL_PANELS.has(id) ? ' aria-haspopup="true" aria-expanded="' + ((S.pin || S.hov) === id) + '"' : ' aria-pressed="' + on + '"') + ">" + icon + "</button>";

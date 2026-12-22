@@ -5,6 +5,7 @@
 // and what it saved. No model call: every event is made up here.
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { slashTurn } from "../src/coder-routes.mjs";
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS } from "../container/coder-toolchoices.mjs";
 
 const PUB = new URL("../public/", import.meta.url).pathname;
@@ -77,13 +78,13 @@ export async function site(chromium, { W = 1280, H = 800, video = "", scale = 1 
     if (r.delay[path]) await new Promise((res) => setTimeout(res, r.delay[path]));
     if (path === "/turn") {
       if (r.running) return JSON.stringify({ status: 409, body: { error: "busy" } });
-      r.turns.push(q.body); r.running = true; r.result = null; r.started = Date.now(); r.ev = []; // (each turn's events start again, as container/server.mjs's)
+      r.turns.push(q.body); r.running = true; r.result = null; r.started = Date.now(); r.ev = []; /* (`sec`, 2026-12-22: a security review still running after a turn, set by the test.) */ // (each turn's events start again, as container/server.mjs's)
       const u = { at: now(), type: "user", text: q.body.shown || q.body.text, n: "U" + r.turns.length }; r.ev.push(u); r.log.push(u);
       return ok({ ok: true });
     }
     if (path === "/state") {
       const since = Number((/since=([0-9]+)/.exec(q.path) || [])[1]) || 0;
-      return ok({ running: r.running, started: r.started, events: r.ev.slice(since), next: r.ev.length, ...(r.running && r.drafting ? { drafting: r.drafting } : {}), ...(!r.running && r.result ? { result: r.result } : {}) });
+      return ok({ running: r.running, started: r.started, events: r.ev.slice(since), next: r.ev.length, ...(r.running && r.drafting ? { drafting: r.drafting } : {}), ...(r.sec ? { secReviewing: true } : {}), ...(!r.running && r.result ? { result: { ...r.result, ...(r.sec ? { secReviewing: true } : {}) } } : {}) });
     }
     if (path === "/stop") { r.stops++; r.running = false; r.drafting = null; if (r.stopResult) r.result = r.stopResult; return ok({ ok: true }); }
     if (path === "/answer") { r.answers.push(q.body); { const e = { at: now(), type: "permanswer", pid: q.body.pid, choice: q.body.choice }; r.ev.push(e); r.log.push(e); } return ok({ ok: true }); }
@@ -112,7 +113,7 @@ export async function site(chromium, { W = 1280, H = 800, video = "", scale = 1 
         }
         if (sub === "/local-setup") { if (knobs.setupDelay) await new Promise((res) => setTimeout(res, knobs.setupDelay)); }
         if (sub === "/local-setup") { knobs.setupTries++; if (knobs.setupFail > 0) { knobs.setupFail--; return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Coder's storage is having trouble. Try again in a minute." }) }); } }
-        if (sub === "/local-setup") return j({ ok: true, toolsPage: { bash: "ask" }, rules: { allow: [], deny: ["Bash(rm -rf *)"] }, mode: "default" });
+        if (sub === "/local-setup") return j({ ok: true, ...(u.searchParams.get("slash") ? { turn: slashTurn(u.searchParams.get("slash"), { local: true }) } : {}), toolsPage: { bash: "ask" }, rules: { allow: [], deny: ["Bash(rm -rf *)"] }, mode: "default" });
         if (!sub) return j({ project: project(id), events: [...H0[id], ...saved[id]], messages: knobs.messages[id] || [], queue: [] });
         return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "lives on", local: true }) });
       }

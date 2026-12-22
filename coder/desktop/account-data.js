@@ -1,0 +1,53 @@
+// TWO ACCOUNTS ON ONE COMPUTER (2026-12-22; docs/features/settings-accounts-updates.md): what the app keeps about a person, apart
+// from their account on the server, belongs to that account. When another account signs in, these files are put aside in
+// userData/accounts/<account>/ and the new account's own come back, so nobody sees, hears or runs what is someone else's: the
+// voice's talk, its past talks, picks and learned words, the scheduled tasks, the chats' timed prompts, the files chats sent and
+// the record of which chats' files to keep. Signing out moves nothing (the same person signing in again finds everything as it was).
+// What is the computer's stays for everyone who uses it: the trusted folders, the environments, Keep computer awake, the window's place.
+//
+// A move is two steps, and the step is written down first: a computer that stops in the middle goes on with it at the next start.
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+
+const OWN_FILES = ["voice-transcript.json", "voice-past.json", "voice-transcript-screen.json", "voice-past-screen.json", "voice-transcript-coder.json", "voice-past-coder.json", "voice-picks.json", "voice-terms.json", "scheduled-tasks.json", "session-crons.json", "sent-files.json", "chat-retention.json"];
+const STATE = "account-data.json", DIR = "accounts";
+/** An account's folder name: made from its id, never the id or the email itself. */
+const nameOf = (uid) => crypto.createHash("sha256").update("go-farther-account:" + String(uid)).digest("hex").slice(0, 24);
+
+function makeAccountData({ dir, fsx = fs }) {
+  const file = path.join(dir, STATE);
+  const read = () => { try { const v = JSON.parse(fsx.readFileSync(file, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
+  const write = (v) => { fsx.mkdirSync(dir, { recursive: true }); fsx.writeFileSync(file, JSON.stringify(v)); };
+  const move = (from, to) => { if (!fsx.existsSync(from)) return; fsx.mkdirSync(path.dirname(to), { recursive: true }); fsx.renameSync(from, to); };
+  const isName = (x) => typeof x === "string" && /^[0-9a-f]{24}$/.test(x);
+  /** `uid` is the account signed in now. → true when another account's files were changed for its own. */
+  function use(uid) {
+    if (!uid) return false;
+    const me = nameOf(uid);
+    let s = read(), changed = false;
+    // (A move that stopped halfway is finished first, whoever signs in now.)
+    if (isName(s.from) && isName(s.to)) { finish(s); s = read(); changed = true; }
+    const seen = (Array.isArray(s.seen) ? s.seen.filter(isName) : []).slice(-200);
+    // (The first account since this was made, or the same one: what is here is its own.)
+    if (!isName(s.now)) { write({ now: me, seen: [me] }); return changed; }
+    if (s.now === me) return changed;
+    const next = { now: s.now, seen: [...new Set([...seen, s.now, me])], from: s.now, to: me, step: "out" };
+    write(next); finish(next);
+    return true;
+  }
+  function finish(s) {
+    if (s.step !== "in") {
+      for (const f of OWN_FILES) move(path.join(dir, f), path.join(dir, DIR, s.from, f));
+      s = { ...s, step: "in" }; write(s);
+    }
+    for (const f of OWN_FILES) move(path.join(dir, DIR, s.to, f), path.join(dir, f));
+    write({ now: s.to, seen: s.seen });
+  }
+  /** Has more than one account been signed in here? (chat-retention.js: then a chat not on this account's list may be another's.) */
+  return { use, isOther: (uid) => { const n = read().now; return !!uid && isName(n) && n !== nameOf(uid); }, shared: () => { const s = read().seen; return Array.isArray(s) && s.filter(isName).length > 1; } };
+}
+
+module.exports = { makeAccountData, OWN_FILES, nameOf };

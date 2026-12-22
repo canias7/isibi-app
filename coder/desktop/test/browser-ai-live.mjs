@@ -293,6 +293,8 @@ const NO = "no", HOME = /Home page of shop\.test/, AWAY = /Home page of other\.t
 const tabsNow = (x) => { try { return JSON.parse(outOf(x)); } catch { return { tabs: [] }; } };
 const siteCards = (o, host) => o.cards.filter((k) => /^browser_/.test(k.tool) && k.site === host);
 const pressable = "document.activeElement && (document.activeElement.id || document.activeElement.tagName)";
+/** (every-value: the recording exported with its marks, to compare.) */
+const GIFS = {};
 const SCEN = [
   {
     id: "tabs", what: "tabs_context_mcp and tabs_create_mcp: none, createIfEmpty, a second tab, tabId on other tools, a tab that isn't there, out of range",
@@ -972,6 +974,48 @@ const SCEN = [
   {
     id: "deny-all", mode: "auto", deny: ["mcp__claude-in-chrome"], what: "Claude Code's rule on the whole browser, mcp__claude-in-chrome: every browser tool refused",
     calls: [nav(LOCAL + "/page2", "navigate", (x) => [!!x && /denied|No such tool/i.test(outOf(x)), cut(outOf(x))]), ["tabs_context_mcp", { createIfEmpty: true }, "tabs_context_mcp", (x) => [!!x && /denied|No such tool/i.test(outOf(x)), cut(outOf(x))]]],
+  },
+  {
+    // (2026-12-22: what a list of every parameter and value showed no scenario gave: test/tool-coverage.mjs.)
+    id: "every-value", what: "each tool's values no other scenario gives: tabId on every tool that takes it (the first tab and the fifth), scroll up and left, the least and most of a wait, a repeat, a depth, a limit, ten files, twenty steps, twenty sites, a recording's options, and every switch said as false",
+    setup: (c) => { for (let k = 1; k <= 10; k++) put(c.p("up" + k + ".txt"), "file " + k); },
+    calls: [
+      ["tabs_context_mcp", { createIfEmpty: false }, "createIfEmpty false: no tab is opened", has(/"tabs":\[\]/)],
+      ["tabs_context_mcp", { createIfEmpty: true }, "tab 1", has(/"tabId":1/)],
+      ...[2, 3, 4, 5].map((k) => ["tabs_create_mcp", {}, "tab " + k, has(new RegExp("\"tabId\":" + k + "\\}"))]),
+      nav(LOCAL + "/form", "navigate in tab 5", has(/Sign up form/), undefined, 5), nav(LOCAL + "/form", "and in tab 1", has(/Sign up form/), undefined, 1),
+      ["read_page", { tabId: 1, depth: 50 }, "read_page: tab 1, the most depth", has(/textbox "Name"/)], ["read_page", { tabId: 5, depth: 1 }, "read_page: tab 5, the least depth: only the top", (x) => [!!x && x.out !== null && !/^error/.test(outOf(x)) && outOf(x).length < 2500, cut(outOf(x))]],
+      ["get_page_text", { tabId: 5 }, "get_page_text: tab 5", has(/Sign up form/)],
+      ["find", { query: "send form", tabId: 1 }, "find: tab 1", has(/e19/)], ["find", { query: "send form", tabId: 5 }, "find: tab 5", has(/e19/)],
+      ["form_input", { ref: "e2", value: "One", tabId: 1 }, "form_input: tab 1", has(/One|Set|Filled/i)], ["form_input", { ref: "e2", value: "Five", tabId: 5 }, "form_input: tab 5", has(/Five|Set|Filled/i)],
+      ["javascript_tool", { action: "javascript_exec", text: "document.getElementById('name').value", tabId: 1 }, "javascript_tool: tab 1 holds its own", has(/One/)], ["javascript_tool", { action: "javascript_exec", text: "document.getElementById('name').value", tabId: 5 }, "javascript_tool: tab 5 holds its own", has(/Five/)],
+      ["file_upload", { paths: ["up1.txt"], ref: "e17", tabId: 1 }, "file_upload: tab 1", has(/Uploaded up1\.txt/)],
+      ["file_upload", { paths: Array.from({ length: 10 }, (_, k) => "up" + (k + 1) + ".txt"), ref: "e18", tabId: 5 }, "file_upload: tab 5, ten files (the most)", has(/Uploaded up1\.txt, .*up10\.txt/)],
+      ["javascript_tool", { action: "javascript_exec", text: "files.files.length", tabId: 5 }, "all ten are in the field", has(/10/)],
+      comp("screenshot", { tabId: 5, save_to_disk: false }, "save_to_disk false: a picture, no file", all(has(/image id: ss_1/), lacks(/Saved to/))),
+      ["upload_image", { imageId: "ss_1", ref: "e17", tabId: 5 }, "upload_image: tab 5", lacks(/^error/)], ["upload_image", { imageId: "ss_1", ref: "e17", tabId: 1 }, "upload_image: tab 1", lacks(/^error/)],
+      ["javascript_tool", { action: "javascript_exec", text: "file.files[0].type", tabId: 1 }, "the picture is in tab 1's field", has(/image\//)],
+      ["gif_creator", { action: "start_recording", tabId: 5 }, "gif_creator: tab 5", has(/Recording tab 5/)], comp("left_click", { ref: "e2", tabId: 5 }, "a step in it", has(/Clicked/)), ["gif_creator", { action: "stop_recording", tabId: 5 }, "stopped", has(/Stopped recording tab 5/)],
+      ["gif_creator", { action: "export", download: true, filename: "marked", tabId: 5, options: { showClickIndicators: true, showDragPaths: true, showActionLabels: true, showProgressBar: true, quality: 1 } }, "every mark on, the best quality", (x, y) => { const f = y.c.p("marked.gif"); GIFS.marked = existsSync(f) ? readFileSync(f) : null; return [!!GIFS.marked && GIFS.marked.subarray(0, 6).toString() === "GIF89a", cut(outOf(x))]; }],
+      ["gif_creator", { action: "export", download: true, filename: "bare", tabId: 5, options: { showClickIndicators: false, showDragPaths: false, showActionLabels: false, showProgressBar: false, quality: 1 } }, "every mark off: a GIF without them", (x, y) => { const f = y.c.p("bare.gif"), b = existsSync(f) ? readFileSync(f) : null; return [!!b && !!GIFS.marked && !b.equals(GIFS.marked), cut(outOf(x)) + (b && GIFS.marked ? " " + GIFS.marked.length + " and " + b.length + " bytes" : "")]; }],
+      ["gif_creator", { action: "export", download: false, tabId: 5 }, "download false with nowhere else: refused", err(/download: true/)], ["gif_creator", { action: "clear", tabId: 5 }, "cleared", has(/Cleared/)], ["gif_creator", { action: "stop_recording", tabId: 1 }, "tab 1 has no recording", has(/no recording/)],
+      nav(LOCAL + "/long", "a long page in tab 5", opened, undefined, 5),
+      comp("scroll", { scroll_direction: "down", scroll_amount: 5, tabId: 5 }, "down", lacks(/^error/)),
+      comp("wait", { duration: 0 }, "a wait of 0 seconds (the least)", has(/Waited 0/)),
+      ["javascript_tool", { action: "javascript_exec", text: "new Promise(r=>setTimeout(()=>{window.was=scrollY;r(scrollY)},800))", tabId: 5 }, "where it is", (x) => [Number((/\d+/.exec(outOf(x)) || [])[0]) > 100, cut(outOf(x))]],
+      comp("scroll", { scroll_direction: "up", scroll_amount: 1, tabId: 5 }, "up one notch (the least)", lacks(/^error/)),
+      ["javascript_tool", { action: "javascript_exec", text: "new Promise(r=>setTimeout(()=>r('moved '+(window.was-scrollY)),800))", tabId: 5 }, "it moved up by one notch", (x) => { const n = Number((/moved (-?\d+)/.exec(outOf(x)) || [])[1]); return [n > 20 && n < 200, cut(outOf(x))]; }],
+      comp("scroll", { scroll_direction: "left", scroll_amount: 2, tabId: 5 }, "left: no error at the edge", lacks(/^error/)),
+      nav(LOCAL + "/form", "the form", opened, undefined, 5), comp("left_click", { ref: "e2", tabId: 5 }, "into the field", has(/Clicked/)),
+      comp("key", { text: "a", repeat: 1, tabId: 5 }, "a key once (the least)", lacks(/^error/)), comp("key", { text: "b", repeat: 100, tabId: 5 }, "a key 100 times (the most)", lacks(/^error/)),
+      ["javascript_tool", { action: "javascript_exec", text: "(v=>v.split('a').length-1+' a, '+(v.split('b').length-1)+' b')(document.getElementById('name').value)", tabId: 5 }, "each pressed that many times", has(/1 a, 100 b/)],
+      comp("wait", { duration: 30 }, "a wait of 30 seconds (the most)", has(/Waited 30/)),
+      nav(LOCAL + "/logs", "the console's page in tab 5", opened, undefined, 5), comp("wait", { duration: 3 }, "wait", has(/Waited 3/)),
+      ["read_console_messages", { pattern: "hello|broke", onlyErrors: false, clear: false, limit: 500, tabId: 5 }, "onlyErrors false: every level; clear false; the most", has(/plain hello/, /it broke/)], ["read_console_messages", { pattern: "hello", tabId: 5 }, "still there after clear false", has(/plain hello/)], ["read_console_messages", { pattern: "hello", tabId: 1 }, "tab 1 has its own: none", lacks(/plain hello/)],
+      ["read_network_requests", { clear: false, limit: 500, tabId: 5 }, "clear false, the most", has(/GET 200/)], ["read_network_requests", { tabId: 5 }, "still there", has(/GET 200/)], ["read_network_requests", { tabId: 1 }, "tab 1 has its own", lacks(/api\/items/)],
+      ["browser_batch", { actions: Array.from({ length: 20 }, () => ({ tool: "tabs_context_mcp", input: {} })) }, "twenty steps (the most): all done", has(/\[20\] tabs_context_mcp:/)],
+      ["update_plan", { domains: Array.from({ length: 20 }, (_, k) => "s" + k + ".test"), approach: Array.from({ length: 20 }, (_, k) => "Step " + (k + 1)) }, "twenty sites and twenty steps (the most): taken", lacks(/^error/)],
+    ],
   },
   {
     id: "inputs", what: "unknown and mistyped parameters across the tools; Claude Code's names called; resize_window in a local chat",

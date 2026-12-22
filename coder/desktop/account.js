@@ -18,6 +18,8 @@ const NET = "Sign-in could not be reached. Check your connection.";
 const OAUTH_MS = 10 * 60 * 1000;
 const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const usable = (s) => (s && typeof s === "object" && typeof s.access_token === "string" && s.access_token && typeof s.proof === "string" && s.proof ? s : null);
+/** Whose session it is. */
+const uidOf = (s) => String((s && s.user && s.user.id) || "");
 /** The session id inside a Supabase access token (its middle part), or "". */
 function sidOf(token) {
   try { const c = JSON.parse(Buffer.from(String(token || "").split(".")[1] || "", "base64url").toString("utf8")); return c && typeof c.session_id === "string" ? c.session_id : ""; } catch { return ""; }
@@ -253,16 +255,18 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
   async function call(path, body, { method = "POST" } = {}) {
     let tok = await accessToken();
     if (!tok) return { error: "Sign in first.", signin: true };
+    // (Asked for one account, never done or ended for another that signed in while it was on its way. 2026-12-22.)
+    const uid = uidOf(session), same = () => !!session && uidOf(session) === uid;
     for (let i = 0; i < 2; i++) {
       let r;
       try {
         r = await fetchFn(base + path, { method, headers: { authorization: "Bearer " + tok, "x-coder-proof": session ? session.proof : "", ...(method === "GET" ? {} : { "content-type": "application/json" }) }, ...(method === "GET" ? {} : { body: JSON.stringify(body || {}) }) });
       } catch { return { error: NET, offline: true }; }
       const d = await r.json().catch(() => ({}));
-      if (r.status === 401 && i === 0 && d.signin !== true) { const s = await refresh(tok); if (s && s.access_token !== tok) { tok = s.access_token; continue; } }
-      if (r.status === 401 && d.signin === true && session) set(null); // (the Worker's proof no longer matches: sign in again)
+      if (r.status === 401 && i === 0 && d.signin !== true) { const s = await refresh(tok); if (!same()) return { error: "Sign in first.", signin: true }; if (s && s.access_token !== tok) { tok = s.access_token; continue; } }
+      if (r.status === 401 && d.signin === true && same() && session.access_token === tok) set(null); // (the Worker's proof no longer matches: sign in again)
       // (Two-factor: this session needs its code. A trusted computer gets a new pass and tries once more; else the code step.)
-      if (r.status === 401 && d.mfa === true && session && !session.mfa && i === 0) { if (await needCode()) { tok = session.access_token; continue; } }
+      if (r.status === 401 && d.mfa === true && same() && !session.mfa && i === 0) { if (await needCode()) { tok = session.access_token; continue; } }
       if (r.status === 401 && d.mfa === true) return { error: typeof d.error === "string" && d.error ? d.error : "Two-factor code needed.", status: 401, mfa: true };
       if (!r.ok) return { error: typeof d.error === "string" && d.error ? d.error : "Something went wrong. Try again.", status: r.status, ...(d.limit ? { limit: true } : {}) };
       return d && typeof d === "object" ? d : {};
@@ -272,7 +276,9 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
   /** The person's name: the profile's own (Settings, Profile), else the one the provider gave. Kept with the session. */
   async function loadName() {
     if (!session) return "";
+    const uid = uidOf(session);
     const d = await call("/api/coder/profile", null, { method: "GET" }).catch(() => null);
+    if (!session || uidOf(session) !== uid) return ""; // (another account by now: its name is its own)
     const n = String((d && !d.error && d.name) || (session && session.user && session.user.name) || "").trim().slice(0, 80);
     if (session && n && session.name !== n) { session = { ...session, name: n }; persist(); }
     return n;

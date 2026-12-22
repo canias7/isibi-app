@@ -143,7 +143,7 @@ export async function accountDeleteRoute(request, env, bucket, user, { fetchFn =
   if (!ACCOUNT_ID.test(uid)) return json({ error: "sign in first" }, 401);
   if (!(await takeTry(bucket, uid, now))) return json({ error: "Too many tries. Wait an hour, then try again.", limit: true }, 429);
   let body = {};
-  try { body = await request.json(); } catch { body = {}; }
+  try { body = (await request.json()) || {}; } catch { body = {}; }
   if (!body || body.confirm !== CONFIRM_WORD) return json({ error: "Type DELETE to confirm." }, 400);
 
   const p = await planFor(env, bucket, uid, user.email);

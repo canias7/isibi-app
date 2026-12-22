@@ -108,7 +108,7 @@
   // THE LANDING PAGE: "Sign in", or sending from the ask box, opens the card.
   function openSignin() { $('gfGate').classList.add('signing'); drawProviders(); draw(); setTimeout(() => $('gfMail').focus(), 0); }
   // What was typed in the ask box is kept for Coder's chat box after sign-in.
-  function keepAsk() { try { const v = $('gfAskIn').value.trim(); if (v) sessionStorage.setItem('gf_ask', v); } catch (e) { /* private mode */ } }
+  function keepAsk() { try { const v = $('gfAskIn').value.trim(); if (v) { sessionStorage.setItem('gf_ask', v); sessionStorage.removeItem('gf_ask_who'); } } catch (e) { /* private mode */ } }
   $('gfSignin').addEventListener('click', () => { keepAsk(); step = 1; openSignin(); });
   $('gfAsk').addEventListener('submit', (e) => { e.preventDefault(); keepAsk(); openSignin(); });
   $('gfAskIn').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); keepAsk(); openSignin(); } });

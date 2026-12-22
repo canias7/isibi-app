@@ -101,7 +101,7 @@ test("RO5 the runner: set from init, said in ready; no connector, push, pull, ! 
   assert.match(src, /readOnly: runner\.readOnly === true,/);
   assert.match(src, /const ro = setReadOnlyChat\(readOnly === true\);/);
   assert.match(src, /localMcp: ro \? null : mcp,/);
-  assert.match(src, /if \(!ro\) \{\n\s+await accountForTurn\(\);[\s\S]{0,400}await mcp\.sync\(\{ account: false \}\)/);
+  assert.match(src, /if \(!ro\) \{\n\s+await accountForTurn\(\);[\s\S]{0,1100}await withinMs\(mcp\.sync\(\{ account: false \}\)/);
   assert.match(src, /if \(p === "\/mcp"\) return \{ status: 200, body: \{ servers: \[\], readOnly: true \} \};/);
   assert.match(src, /pluginHooks: \[\], pluginAgents: \[\], pluginMonitors: \[\], pluginFiles: \[\], hooks: null/);
   assert.match(src, /Commands don't run in a read-only folder/);

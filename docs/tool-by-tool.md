@@ -231,6 +231,39 @@ Different on purpose: Claude Code's permission rules (`Read(...)` deny rules, a 
   - **Added** (the owner: "ok yes"): the PARTIAL note ends with "Do not answer from this part alone if the answer may be further in the file." (`PARTIAL_HINT`), as Claude Code's real note does ("Do NOT answer from this page alone if the answer may be further in the file"). CD204 checks it.
 - **Outside read, seen in the recording (2:07), done on the owner's word** ("do it like this"): the line over a group of steps said "5 steps" and "a command failed" when the failed step was a read. Claude Code's docs and changelog name each kind in a collapsed group ("Ran 3 shell commands", "Read N files", "Searched for", "Listed N directories"; "a call that did not run" must not read as if it ran) but never show a failure's words. Now the line names each kind in the order they came ("Ran 1 command, read 4 files"; `groupWords` in `public/coder.js`) and what failed by its kind ("a read failed", "2 edits failed", "2 steps failed" for mixed kinds). Test CD236.
 
+### Full pass, 2026-12-22: read at every parameter and limit
+
+Tested by `coder/test/files-ai-live.mjs` with a scripted model (no AI call; scenarios in `files-rwe-scenarios.mjs`), through Coder's
+real local runner, on Linux (also `npm test`), a real Mac and real Windows: 464 of 464 checks on Linux, 470 of 470 on the Mac (run 51079435583), 478 of 478 on
+Windows (run 51069622551); grep's, glob's and notebook_edit's are among them.
+Compared with Claude Code's tools reference ("Read tool behavior", "Large files", "Non-UTF-8 files"), permissions, permission modes, hooks and
+changelog pages, and side by side with Claude Code 2.1.355's own Read. **Fixed** means it failed before this pass.
+
+| Parameter or limit | Expected | Result |
+|---|---|---|
+| `offset`, `limit` in range; the last line; past the end | those lines, their numbers, how to go on; past the end is said, not an error | pass |
+| `offset` 0 or below, `limit` 0; text numbers ("5") | the whole file; taken as numbers | pass |
+| `offset` "abc", 1.5; `limit` {}; `allow_large` "maybe"; an unknown input; no `path` or a number for it | "InputValidationError: Read failed due to the following issue: …" | **fixed** (the first four read the whole file, an unknown input was dropped) |
+| No limit on 2,500 lines | 2,000 lines, then a PARTIAL view note | pass |
+| 256 KB exactly; one byte over; with a range; with `allow_large` | its first part; refused with the ways to go on; read; all of it | pass |
+| About 100,000 characters (25,000 tokens) a call; a longer range | whole lines only; refused, nothing cut | pass |
+| A line of 90,000 characters; of 120,000 | whole; refused by itself, whole with `allow_large` | pass |
+| The person's own size (`CODER_FILE_READ_MAX_OUTPUT_TOKENS`, or its `CLAUDE_CODE_` name) | holds for a whole read, a range and a part of a very big file | **fixed** for files over 20 MB |
+| A file over 20 MB: a range; `offset` alone; its last line | the same line numbers as any file; 2,000 lines; right | **fixed** (a lone CR and U+2028 counted as lines; `offset` alone was an error) |
+| UTF-8 with a mark, UTF-16LE with one, CRLF, emoji | the text | pass |
+| UTF-16LE with no mark | its words, with the note that edit and write refuse it | **fixed** (shown with a NUL between letters) |
+| UTF-16LE with an odd number of bytes | the text, and a note on the last byte | **fixed** (nothing said) |
+| UTF-16BE, Windows-1252, NUL bytes | shown with a note | pass (the note's words brought up to date) |
+| PNG, a tiny one, a broken one; .zip, .xlsx | the picture; enlarged; refused; refused by kind | pass |
+| PDF: 2 pages, 25 with no `pages`, "3", "24-25", 20 pages, 21, past the end, "1,3", "0", "5-3", broken | text of each page; refused in words where it can't | pass |
+| Notebook: cells and outputs; behind a byte-order mark; an error whose traceback is plain text; an unknown output | all cells; the same; shown; named | **fixed** (the last three: raw JSON, lost, silent) |
+| Notebook over 256 KB of cells | refused with how to read some: `offset` is the first cell, `limit` how many; then not editable, as not read whole | **fixed** (only a `jq` command was named) |
+| Empty file, blank lines, the same file twice | said; numbered; the content again | pass |
+| A folder, a missing file, `a.txt/b.txt`, a missing `app.js` beside `app.ts` | plain words; "Did you mean app.ts?" | **fixed** (the suggestion; only edit had it) |
+| Links, a broken link, a pipe, /dev/zero, NUL, CON, a Windows pipe | followed inside; refused at once | pass |
+| Odd names, `~`, null bytes, 4,096 characters, 300-letter names, `\\?\` and `/c/…` paths | opened, or refused in plain words | pass |
+| On Windows, `file.txt::$DATA` or `file.txt:x` (a hidden stream) | refused: it is another name for a file that a deny rule or the protected list would not know | **fixed** |
+
 ---
 
 ## 2. write (Claude Code: Write)
@@ -368,6 +401,36 @@ Tests: CD257 (fails on the old code) and CD255's answer with its note; 266 pass,
 Outside write (on the separate list; the owner: "Yes fix that"; done, CD261): the page numbered a list Grok writes with a blank line between its items "1. 1. 1." (each item drawn as its own list, from 1): now one list, from its first item's own number, as Markdown (CommonMark) has it; the line over a group of steps counted steps, not files ("Wrote 6 files" for five, calc.py twice): now each file once for each kind, as Claude Code's group line counts its `readFilePaths` (a set; seen in Claude Code 2.1.319's own program: `readCount: readFilePaths.size > 0 ? readFilePaths.size : readOperationCount`).
 
 **Retested live after deploy 71** (recording 18; the test chat on canias7/testingforclaude, one message with Grok): a command and a write over the same file in one answer: "error: mod.txt has been modified since read, either by a command or by something running in the background. Read it again before attempting to write it." (as Claude Code); after the round's note showed the change, a write without reading again: "The file mod.txt has been updated successfully. …" (as Claude Code); a folder: "error: afolder is a directory, not a file. To create a file inside it, include the file name in path."; three writes to two files: "Wrote 2 files"; Grok's list "2) … 3) … 4) …": numbered 2, 3, 4. **Found:** its "5) `…`" with two lines under it (no blank line) showed "5)" as plain text: a block was a list only when every line had a mark; now a line with no mark carries on the item above it, as in Markdown (CD262). Write is on the docs page (/docs), beside Read (CD248).
+
+### Full pass, 2026-12-22: write at every parameter and limit
+
+The same test, computers and comparison as read's (section 1).
+
+| Parameter or limit | Expected | Result |
+|---|---|---|
+| A new file, in folders that don't exist; empty content; CRLF or a byte-order mark given | made exactly as given | pass |
+| No `content`; a number or an object for it; an unknown input | InputValidationError, no file | **fixed** (an unknown input was ignored and the file written) |
+| `file_path`, `file_text`, a stray `description` | taken, and said | pass |
+| 273,000 characters in one call; over 1,000,000 | every byte; refused, nothing written (Coder's own limit) | pass |
+| A folder; `a.txt/b.txt`; a 300-letter name; a null byte | refused in plain words | **fixed** (the second gave a raw system error) |
+| A file never read; read in part (PARTIAL view); changed since; saved again with the same words | refused; refused; refused, theirs kept; replaced | pass |
+| A file only a helper read, and the reverse; a file a helper changed since | read it first; each has its own record | **fixed** (they shared one: a chat could replace a file it never saw, or undo a helper's edit; a fork starts with a copy of the chat's) |
+| UTF-8 mark, UTF-16LE | kept | pass |
+| Windows-1252, UTF-16BE, NUL bytes | refused, nothing written | pass (the refusal's end was cut off: **fixed**) |
+| Read-only and executable files; a link; a linked folder; a broken link | as Claude Code: replaced keeping its mode; refused; written inside; refused | pass |
+| Windows: a path past 260 letters; NUL and `con.txt`; a name ending in a dot; `a.txt:hid`; `w<h?>.txt` | written; the rest refused in plain words (a file already there under a device's name, as newer Windows allows, can still be changed) | **fixed** (device names, ending dots and hidden streams) |
+| Mac and Windows: the same file by another case | one file, one reading record | **fixed** |
+| The change shown, on a computer without `diff` | its lines | **fixed** (none were shown, and a hook got an empty patch) |
+
+**Permissions (write and edit together).** Manual, Plan, Auto, Accept edits and Bypass, each inside the folder, outside it, through a link that leads
+outside, and on protected folders and files (also by another case or a link): cards and refusals as documented, each card answered No and Yes. The
+person's own allow, ask and deny rules, by folder, by another spelling and through a link; a Read deny rule stops edits too. **Fixed:** an
+`Edit(docs/**)` allow rule let an edit there run, but a new file there still asked, because of the Permissions page's Ask for Write.
+**Hooks** on all three: the full path, a block, changed input, the result with its patch, and none for a call its own checks refuse: pass.
+
+**Already proven on all three systems by other suites, not repeated here:** undo and /undo (`code-dry`: undo-basic, -person, -edges, -fail,
+-many, -off), links and hook scripts there, memory files; helpers' edits outside the folder (`helpers-dry`); every Permissions page row in every mode
+(`modes-dry`); plan mode's own file (`plan-dry`).
 
 ## 3. edit (Claude Code: Edit)
 
@@ -522,6 +585,31 @@ The /docs page has an Edit section now (what you see, how edit finds the text, w
 | 3 | gofarther.dev/docs | Read, Write and Edit; Edit's six parts in the list | live |
 
 Seen once, outside edit: the setup's saved copy could not be made ("Fly.io did not start saving it in time"; Fly.io and the saved copy were removed on 2026-12-03). The setup ran because a copy only serves the Coder version that made it (`cacheUsable`: `c.image !== s.image`), and deploy 74 is a new one; the next new chat runs the setup and tries again. The first time in the recorded live tests (seven saved, two used).
+
+### Full pass, 2026-12-22: edit at every parameter and limit
+
+The same test, computers and comparison as read's (section 1); permissions, hooks and undo are under write (section 2).
+
+| Parameter or limit | Expected | Result |
+|---|---|---|
+| One match; none; another case; two; `replace_all` with many and with none; matches that would overlap | replaced; refused, untouched; refused with the count; all; refused; never overlap | pass |
+| The same old and new text | "No changes to make" | pass |
+| `replace_all` "maybe"; an unknown input; no `new_string`; a number for `old_string` | InputValidationError | **fixed** (the first replaced once, the second was ignored) |
+| Empty `old_string`: a file with text; an empty one; none | refused; filled; made, with its folder | pass |
+| Straight quotes against curly ones; `\u00e9` written out; `$&`; tabs and spaces at a line's end; 250 lines out at once | matched and kept curly; é; plain text; exact; done | pass |
+| CRLF file matched with plain breaks | saved as CRLF | pass |
+| **A file with both line endings** | every other line keeps its own | **fixed** (the whole file was rewritten in the commoner ending) |
+| UTF-8 mark, UTF-16LE, a lone CR, no final newline | kept | pass |
+| UTF-16LE with an odd number of bytes | refused, untouched | **fixed** (saving dropped the last byte) |
+| UTF-16 with no mark or big-endian, NUL bytes, Windows-1252 | refused, untouched | pass |
+| 11 MB; 257 MB | edited; refused as too large | pass |
+| Never read | refused, a file over 256 KB too | **fixed** (a bigger one was let through) |
+| Changed since read: the text still fits; is gone; is now there twice; the file is deleted | made, and said; read again first; the same; does not exist | pass |
+| Coder's own settings file left broken by an edit | refused, on Windows too | **fixed** on Windows (its paths were not recognised) |
+| A notebook | refused, `notebook_edit` named | pass |
+
+**Differences kept, for a decision:** Claude Code takes a line's newline away with it when `new_string` empties the line, drops spaces at line ends
+in `new_string` outside Markdown files, and shows the lines around the change after an edit of a file it had not read. Coder does exactly what the call says.
 
 ---
 
@@ -803,6 +891,8 @@ disk, not from Grok's words. The scenario `scenarios` box re-runs only some (`wi
 million cached) and 82,000 output; **$7.09** by xAI's own counts (run 1 $3.94 for all three sets, run 2 $2.24, run 3 $0.92).
 More than planned: each set's first press ran every scenario, and the cap stops only before a scenario starts.
 
+**Every parameter, 2026-12-22:** a wrong type, a missing `command` and an unknown parameter are refused before the card (they were passed over); `dangerouslyDisableSandbox` true, false and as text pass. See section 23.
+
 ---
 
 ## 5. grep (Claude Code: Grep)
@@ -1026,6 +1116,8 @@ output: **$3.35** by xAI's own counts (Windows $1.65, Mac $1.70). The scripted r
   refuses), which then changed the cell the next check read.
 - **Not tested with real Grok:** FG1, FG2, FL1, FW1 to FW3. Each is a matter of what the tool does with the same call, which
   the scripted runs on all three machines prove; a live run would take about $1.
+
+**Every parameter, 2026-12-22:** a `cell_id` or another parameter of the wrong type, and an unknown one, are refused by name (a number as `cell_id` was read as none). See section 23.
 
 ---
 
@@ -1414,6 +1506,8 @@ output: **$2.45** by xAI's own counts (Mac $0.85, Windows $1.60). The scripted r
 - **Not testable here:** whether macOS itself shows the notification: GitHub's Mac gives no sign of it. Coder is told "shown" once the app has made
   the notification. It would take a look at a real Mac.
 - **Worth knowing:** the Permissions page has no row for sending a file; a typed rule for it works.
+
+**Every parameter, 2026-12-22:** `annotations` and `metadata` tested in Manual and Auto: pass. See section 23.
 
 ---
 
@@ -1807,6 +1901,7 @@ and Windows with the free suites, all checks passing: **sched-dry** 97 of 97 (Ma
   update_scheduled_task ask on a card in Auto as in Manual (their Auto list now offers Ask and starts there; Always allow
   stays the owner's to pick). Tests: `sched-auto-1221.test.mjs`, the sched-dry suite's `sched-auto`.
 
+**Every parameter, 2026-12-22:** every value of the scheduling tools and the Schedule page's tasks; wrong ones are refused before the card. `remote_trigger` stays off in a local chat; its actions, `trigger_id` and `include_completed` pass at unit level. See section 23.
 
 ## 12. The task list: task_create, task_get, task_list, task_update and todo_write (Claude Code: TaskCreate, TaskGet, TaskList, TaskUpdate and TodoWrite)
 
@@ -2390,6 +2485,8 @@ pages-limits-1221) 206 passed; the test buttons' suite pages-dry: Mac 5091258570
 then Mac 50917675077 and Windows 50917678904 (with O-PG2): 206 of 209 each. The 3 left on every machine are PG9's. No paid
 run.
 
+**Every parameter, 2026-12-22:** `page_data`'s `replace_all` and `as_level`, and the most and fewest of every list (`every-value`): pass. Wrong types that were passed over (`title`, `force`, page_data's and page_comments' parameters) are refused. See section 23.
+
 ## 15. Helpers: agent, workflow, monitor, send_message, list_agents, subagent_handback (Claude Code: Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback)
 
 The owner, 2026-12-21, picked the tool group "Helpers" next, to be tested at every parameter and limit.
@@ -2615,6 +2712,8 @@ input doesn't let Grok make (no prompt, an unknown model: scripted only now), th
 **Not tested with real Grok:** in `agent-params`, the name "main", effort max with ignored inputs, and a background agent by default there (background agents ran live in `cards`
 and `helper-outside`). Checks put right and not run live again: `handback`, `agents-added`. All pass scripted.
 **Worth knowing:** a helper's edit card asks the same thing twice in different words. "0 running tasks" stays under the chat (by design).
+
+**Every parameter, 2026-12-22:** `send_message`'s `notify_when_idle` true and false in a run between two chats: pass. Each effort and mode of `agent`; wrong and unknown parameters are refused before a helper starts. See section 23.
 
 ## 16. Plugins and skills: skill, search_plugins, suggest_plugin_install, list_plugins, list_skills, search_skills, suggest_skills, propose_skills, suggest_connectors, tool_search (Claude Code: Skill, SearchPlugins, SuggestPluginInstall, ListPlugins, ListSkills, SearchSkills, SuggestSkills, propose_skills, SuggestConnectors, ToolSearch)
 
@@ -3192,6 +3291,8 @@ Pictures: `docs/screens/code-1222-problems.png` (before the fix), `code-1222-rew
 - **Scripted, `code-dry`:** Windows run 50981782238, 587 of 589 checks (FC15 and FC32, the owner's calls), Mac run 50981821032, 507 of 508 (FC15).
 - **Undo:** `/undo` itself makes no AI call, so the scripted runs on the real Mac and Windows machines prove it. A live run would only have Grok make the edits
   first (`undo-basic`, about $0.22). Also not run again live: every kind of job stopped (`stop-kinds`, about $0.36) and the language servers (`lsp-servers`, about $0.16).
+
+**Every parameter, 2026-12-22:** `lsp`'s `filePath` and `stop_job`'s `shell_id` were fully called already; a `shell_id` of another type is now refused. `undo_last_job` stays off in a local chat; `confirmed` passes at unit level. See section 23.
 
 ---
 
@@ -4084,6 +4185,8 @@ page's errors, started a dev server, and told the person about a page that gave 
   Grok on Windows (run 51046431482, $0.142): no extra step, no card, the right price, and the denied site left alone and told. Its budget ended the run before its
   checks were counted; this is read from its record.
 
+**Every parameter, 2026-12-22:** every value of its tools, the most and the fewest (`every-value`); `find` with nothing to find, a step's input that is no object and a list as a field's value are refused. See section 23.
+
 ---
 
 ## 21. The release check: every free test on one version (2026-12-22)
@@ -4109,3 +4212,248 @@ All on commit `e37c76bce`; each Mac and Windows log shows it was the one checked
 - **After the fixes** the four parts ran again. One check failed once and passed on its second run: CD200, that what a stopped command had started
   is gone. It was gone: the process had ended, and the test counted it as running until the machine's first process collected it (up to 0.3
   seconds, seen twice in 30 tries under load). The test now asks whether it still runs; 42 of 42 tries under load pass.
+
+---
+
+## 22. Connectors (2026-12-22)
+
+`list_mcp_resources`, `read_mcp_resource`, `read_mcp_resource_dir`, `refresh_mcp_tools`, `wait_for_mcp_servers` (Claude Code:
+ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools, WaitForMcpServers), a connector's own tools
+(`mcp__server__tool`), and `rename_chat`, which section 13 did not cover.
+
+**How:** Coder's real local runner with a scripted model and stand-in connectors on the same machine: stdio programs, HTTP, HTTP + SSE and
+WebSocket servers (`coder/test/connectors-standin.mjs`, `connectors-dry-live.mjs`; the suite `connectors-dry`). No AI call, no account, no
+real service. `connectors-1222.test.mjs` runs it in `npm test` and adds the transports' own limits and the account side.
+
+**Results**, all on commit `a8915a99c`: 179 of 179 checks on Linux, on Windows (run 51088565062) and on a Mac (run 51092051104; the first try, 51088560109, never got a Mac).
+On the code before the fixes, 91 of 150 passed on Linux, and two scenarios hung.
+
+**Compared with** Claude Code's docs, fetched the same day: the MCP page (its parts on using servers, resources, tool search, output limits,
+timeouts, reconnecting and tool annotations; not its parts on setup, sign-in and organization policy), the environment variables, tools
+reference and permissions pages' MCP rows, the permission modes and sub-agents pages' MCP parts, and the changelog's MCP lines, found by search.
+
+| Parameter or limit | Expected | Result |
+|---|---|---|
+| list: no `server`, one, another case, one with no resources | every server's, that one's, the same, "No resources found" | OK (another case and none: CN13) |
+| list: unknown server | refused, naming those there are | OK now (CN13) |
+| list: 1,500 in pages of 50; 6,000; a list that repeats its page | all; the first 5,000 and a note; each once | OK now (CN6) |
+| list: a page for an app (`ui://`), templates | left out; not listed, as in Claude Code | OK |
+| read: text, picture, PDF, two contents, none, a template's address | text inline; bytes saved to a file with the right ending | OK now (PDF sent as plain bytes: CN11) |
+| read: over 50,000 characters | saved to a file, the path told | OK now: the file keeps its lines (CN6) |
+| read: a 3,000-character address | read | OK now (CN10) |
+| read, folder: missing, empty, wrong type, unknown parameter | refused by name | OK now (CN13) |
+| folder: with and without the last slash, folder in a folder, nothing there | direct children; deeper ones as their folder | OK |
+| refresh: every server, one, not connected, unknown | what was added and removed, or why not | OK now (CN1); offered only with its setting on, as in Claude Code |
+| wait: names, none, `timeout_seconds` 1, failed, waiting for approval, unknown | waits only for what is still connecting | OK now (CN14); 1 to 120 seconds |
+| a tool's arguments: other scripts, quotes, line breaks, nested | as written | OK |
+| a tool's text: 50,000; 50,001; 5 MB; 17 MB | inline; file; file; refused at 16 MiB | OK now (CN3, CN11) |
+| an error: 10,000; 30,000 | whole; its first and last 5,000 | OK |
+| no answer, structured, words and structured, link, text resource | each shown | OK |
+| 7 pictures, SVG, sound, PDF | five shown, the rest saved | OK now (CN11) |
+| no answer and no progress (`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`); progress; the server's `timeout` | ends; keeps going; ends whatever | OK now (CN2) |
+| Stop in a call, a read, a wait | ends at once, and the server is told | OK now (CN7, CN14) |
+| a server that dies in a call | "The tool may have run: check whether it did"; shown as failed at once | OK now (CN8) |
+| a restarted server, a lost session, a dropped connection | connected again, the call or read made | OK now for reads (CN8, CN16) |
+| tools added, removed, 200 notices at once, a change between messages | seen in the same turn; a few reads | OK now (CN9) |
+| sign-in needed | its tools not offered | OK |
+| 250 tools; 2,000 with tool search | all; found and called | OK now (CN4) |
+| names: spaces, signs, other scripts, 80 characters, `Foo` and `foo`, `constructor`, the same tool twice | each works, each name once | OK now (CN5) |
+| schemas: a name that can't be sent, one of two sets, no `type`, none | left out and said; both sets, explained; kept | OK now (CN12) |
+| Manual, Accept edits, Auto, Bypass, Plan | card, card, none, none; Plan asks unless an allowed tool only reads | OK |
+| allow `mcp__a`, `mcp__a__*`, `mcp__a__e*`, `mcp__a__b__*`, `mcp__*`, with parentheses | only what Claude Code lets each cover | OK |
+| ask and deny, in Auto and Bypass | ask asks, deny takes the tool away, everywhere | OK now (CN18) |
+| a hook that asks | asks in Bypass too | OK now (CN18) |
+| helpers | connector tools, list and read; a deny rule holds | OK now (CN19) |
+| a key in a server's settings, its error or what it prints | never in the chat or on the page | OK |
+| a server the folder brings | not started before the person's yes | OK |
+| `rename_chat`: 1, 80, 81 characters, empty, spaces, line breaks, markup, emoji, wrong type, unknown parameter | 1 to 80 characters of plain text on one line | OK now (CN17) |
+| `rename_chat`: Manual, Plan, a deny rule | no card; allowed; not renamed | OK |
+
+**Found, and fixed the same day** (each has a test that fails on the code before):
+
+- **CN1.** `refresh_mcp_tools` asked only Coder's server, so this computer's connectors were "not found". It reads them too, and new tools can be used at once.
+- **CN2.** A long call that reported progress was ended as if it were silent. Progress now starts the wait again.
+- **CN3.** A program's answer over 4 MB on one line was thrown away and the call hung for up to half an hour. Answers go up to 16 MiB; past that they fail at once and say why.
+- **CN4.** Only a server's first 100 tools were kept, and nothing said so. All are, up to 10,000.
+- **CN5.** Two connectors whose names differ only in capitals or signs: one lost its tools. The second now gets `_2`, and a folder's connector can't take the name, and so the allow rules, of the person's own.
+- **CN6.** Lists stopped at 500 with no word. They go to 5,000 and say when there are more; a long list goes to a file. A long read's file was one endless line; it keeps its lines.
+- **CN7.** Stop, and a time limit, never told the connector, which went on working. It is told now.
+- **CN8.** A connector that stopped still said "connected"; reading its files after a restart failed. It is marked at once, and connected again when it is a web one.
+- **CN9.** A change announced between calls was missed over HTTP; 200 notices made 200 requests. Both fixed.
+- **CN10.** Addresses over 2,000 characters were cut, so they could not be read.
+- **CN11.** On a person's computer, **everything past the first 50,000 characters of a connector's answer was lost**: the file was written to a folder only the paused cloud machine has. Sounds, PDFs, SVGs and pictures past the fifth were named and lost too. All are saved now, also for a call that moved to the background.
+- **CN12.** A tool with an unusual input lost its parameters, or could make the whole request fail.
+- **CN13.** Wrong or misspelt parameters were ignored (`server: 5` listed everything), and a connector without files said Coder's server could not be reached.
+- **CN14.** A connector slow to start held the first message for up to half a minute. It waits five seconds at most (`MCP_CONNECT_TIMEOUT_MS`); the rest arrive in the same turn. `tool_search` waits for one still connecting; without tool search, `wait_for_mcp_servers` is there for it.
+- **CN15.** A connector or tool named like a word of the programming language could pick up a setting that isn't its own.
+- **CN16.** A forgotten session answered with 400 instead of 404 was not connected again.
+- **CN17.** `rename_chat` with something that is not text named the chat "[object Object]".
+- **CN18.** **In Bypass, an ask rule on a whole tool, and a hook's ask on a connector's tool, were answered Yes without showing.** They ask now, as rules on commands and files did.
+- **CN19.** A helper that is waited for could not list or read a connector's files.
+- **CN20.** `CODER_MCP_AUTO_BACKGROUND_MS` and `CODER_MAX_MCP_OUTPUT_TOKENS` did nothing in the person's own settings.
+
+**Waiting for a choice:**
+- A connector's progress messages are not shown in the chat (they only keep the call alive). Claude Code's docs don't say what its chat shows.
+- The Connectors page's "Needs approval" is answered Yes in Bypass. It can't be told from the starting choice, so asking would show a card for most connector tools there.
+
+**Different, and left:** Claude Code gives a web connector 60 seconds to start answering; Coder waits for the idle limit. The newest protocol's
+own stream of changes (`subscriptions/listen`) is not read. With tool search turned off by hand, a request holds 350 tools (xAI's limit) and the rest are left out.
+
+**Not tested, and what it would take:** real connectors and real sign-in, also one that expires (an account; the page and sign-in are tested apart); real Grok choosing these
+tools (a paid run); answers near the 1 GB file limit.
+
+---
+
+## 23. Every parameter of every tool (2026-12-22)
+
+**What counts as tested.** A name found in a test's text proves nothing. The tool calls of the free suites were recorded as they went into Coder's agent
+loop (`coder/test/record-calls.mjs`), and each tool's own definition was turned into the things it needs a call for: every parameter given, every value of
+every list, true and false, the smallest and the largest, and each wrong input (left out, another type, another value, past a limit, unknown). 95 tools
+in the code, 335 parameters, 1,478 such things.
+
+- **Before:** 757 of 1,478 had a call: 526 of the 718 values and limits, 231 of the 760 wrong inputs.
+- **Now:** 1,420. The 58 left are the tools a local chat doesn't have (remote_trigger, request_secret, undo_last_job, reply_review; their values are called in
+  unit tests) and the first and last tab number of resize_window, which a local chat's browser leaves out. (Files' and connectors' own tools got their
+  calls from sections 1 to 3 and 22, the same day.)
+
+**The parameters only unit tests knew:**
+
+| Parameter | What was run | Result |
+|---|---|---|
+| `ask_user` `annotations`, `metadata` | given with an answer, wrong types, unknown keys; Manual and Auto (askyou suite, `ask-extras-manual`, `ask-extras-auto`) | pass |
+| `bash` `dangerouslyDisableSandbox` | true, false, as text, wrong types, with every other parameter; its card in Manual; with the sandbox on, `sandbox-flows-1205` | pass |
+| `lsp` `filePath`, `stop_job` `shell_id` | already fully called by the code suite; wrong types now too | `shell_id` of another type was passed over: **fixed** |
+| `page_data` `replace_all`, `as_level` | true, false, left out with one and several places; wrong types (pages suite, `data`) | pass; "maybe" is refused |
+| `send_message` `notify_when_idle` | true: one notice when the other chat is idle, none while messages wait for it, no second one; false: none (chats suite, `notify-idle`) | pass |
+| `remote_trigger` (all), `undo_last_job` `confirmed` | switched off in a local chat on purpose: not offered, and a call gets "No such tool available". Each action, `trigger_id`, `include_completed` and `confirmed` called at unit level (TI4, TI5) | pass |
+
+**The sweep** (`coder/test/params-live.mjs`): the wrong calls are made from the definitions, so a new parameter is tried without a line written for it. Each is
+one call in the real local runner, and must be refused by name with no card, no request and nothing changed; then the values no other suite gives, with their
+effect. On the code before, about 700 of its 2,500 checks failed; now 2,651 of 2,651 pass.
+
+**Found and fixed:**
+
+- **TI1: wrong, missing and unknown parameters were passed over by the older tools** (bash, powershell, monitor, agent, send_message, list_agents, workflow,
+  subagent_handback, the scheduling tools, the Schedule page's tasks, repl, page_data, page_comments). A `run_in_background: "no"` ran in front, a
+  misspelt name was dropped without a word, and some asked you on a card first. They are now refused before the card, in Claude Code's words. A number or
+  true/false written as text is still taken, and null counts as left out.
+- **TI2:** `notebook_edit` took a cell number as no cell; `stop_job` passed over a wrong `shell_id`; `artifact` published without a title that was no text and
+  took `force: "maybe"`.
+- **TI3:** the browser's `find` with nothing to find searched for "undefined"; `browser_batch` ran a step whose input was text as if it had none; a field
+  value that is a list was typed; a wrong nested option was named without its place.
+- `suggest_skills` with no name given showed an empty card.
+- A refused call's row in the chat now keeps the tool's plain name.
+
+**Kept as they are, because Claude Code or an earlier decision says so:** an empty list of `edits` is no edits; `task_create` repairs a call; `skill` ignores
+an unknown parameter; bash's `timeout_ms` and `command_description` are read as `timeout` and `description`; `send_feedback`'s unknown parameters (on hold,
+O-FO1).
+
+**It stays whole:** `coder/test/tool-coverage-1222.test.mjs` runs with every `npm test`. It fails when a tool, a parameter, a listed value or a limit is in a
+definition and not in `coder/test/tool-coverage.json`, the list made from the recorded calls (`coder/test/tool-coverage.mjs` says how to make it again).
+
+**Runs, all free and scripted:**
+
+- **Linux:** the sweep 2,651 of 2,651; askyou 109, chats 122, connectors 185, files 464, helpers 156, modes 720, pages 356, plan 160, sched 123, tasks 155 and web 95, every check;
+  github 524 checks with one expectation of the test put right; browser 858 of 860, code 491 of 492, feedback 201 of 213 and plugins 425 of 431: only the known
+  findings.
+- **Windows and Mac:** follow.
+
+| Tool | Values and limits: before, now, of | Wrong inputs: before, now, of | Values no suite gave before |
+|---|---|---|---|
+| `agent` | 16, 26, of 26 | 4, 17, of 17 | model=grok-4.7; effort=low; effort=medium; effort=high; effort=xhigh; mode=acceptEdits; mode=auto; mode=bypassPermissions; mode=default; mode=dontAsk |
+| `artifact` | 71, 90, of 90 | 11, 69, of 69 | description (most); icon (most); favicon (fewest); favicon (most); force=false; limit (minimum); scope=mine; page=false; page_token (most); query (most); edits (most); asset=false; file_paths (most); asset_ids (most); paths (most); pin=false; design_systems=true; type_query (most); auto_open=at_create |
+| `ask_user` | 15, 18, of 18 | 8, 25, of 25 | annotations; metadata; metadata.source |
+| `auto_fix` | 4, 4, of 4 | 3, 4, of 4 | none |
+| `bash` | 5, 9, of 9 | 0, 7, of 7 | run_in_background=false; dangerouslyDisableSandbox; dangerouslyDisableSandbox=true; dangerouslyDisableSandbox=false |
+| `browser_batch` | 4, 5, of 5 | 5, 9, of 9 | actions (most) |
+| `computer` | 37, 46, of 46 | 8, 34, of 34 | scroll_direction=up; scroll_direction=left; scroll_amount (minimum); duration (minimum); duration (maximum); repeat (minimum); repeat (maximum); save_to_disk=false; tabId (maximum) |
+| `create_scheduled_task` | 10, 13, of 13 | 2, 12, of 12 | worktree=false; mode=manual; mode=plan |
+| `cron_create` | 7, 8, of 8 | 1, 7, of 7 | durable=false |
+| `cron_delete` | 1, 1, of 1 | 0, 3, of 3 | none |
+| `cron_list` | 1, 1, of 1 | 0, 1, of 1 | none |
+| `edit` | 3, 6, of 6 | 2, 8, of 8 | replace_all; replace_all=true; replace_all=false |
+| `enter_plan_mode` | 1, 1, of 1 | 1, 1, of 1 | none |
+| `enter_worktree` | 2, 2, of 2 | 2, 3, of 3 | none |
+| `exit_plan_mode` | 5, 5, of 5 | 4, 10, of 10 | none |
+| `exit_worktree` | 5, 6, of 6 | 4, 5, of 5 | discard_changes=false |
+| `file_upload` | 3, 7, of 7 | 4, 11, of 11 | paths (most); tabId; tabId (minimum); tabId (maximum) |
+| `find` | 1, 4, of 4 | 1, 6, of 6 | tabId; tabId (minimum); tabId (maximum) |
+| `form_input` | 2, 5, of 5 | 2, 8, of 8 | tabId; tabId (minimum); tabId (maximum) |
+| `get_page_text` | 2, 3, of 3 | 1, 4, of 4 | tabId (maximum) |
+| `gif_creator` | 16, 31, of 31 | 1, 21, of 21 | download=false; options.showClickIndicators; options.showClickIndicators=true; options.showClickIndicators=false; options.showDragPaths; options.showDragPaths=true; options.showDragPaths=false; options.showActionLabels; options.showActionLabels=true; options.showActionLabels=false; options.showProgressBar=true; options.quality (minimum); tabId; tabId (minimum); tabId (maximum) |
+| `glob` | 2, 2, of 2 | 1, 4, of 4 | none |
+| `grep` | 21, 26, of 26 | 2, 18, of 18 | output_mode=files_with_matches; -n=true; -i=false; -o=false; multiline=false |
+| `javascript_tool` | 5, 6, of 6 | 2, 8, of 8 | tabId (maximum) |
+| `list_agents` | 2, 2, of 2 | 0, 3, of 3 | none |
+| `list_mcp_resources` | 0, 1, of 1 | 0, 2, of 2 | server |
+| `list_plugins` | 1, 2, of 2 | 4, 4, of 4 | keywords (most) |
+| `list_scheduled_tasks` | 1, 1, of 1 | 0, 1, of 1 | none |
+| `list_skills` | 1, 2, of 2 | 4, 4, of 4 | keywords (most) |
+| `lsp` | 14, 14, of 14 | 9, 11, of 11 | none |
+| `monitor` | 6, 6, of 6 | 1, 10, of 10 | none |
+| `navigate` | 3, 4, of 4 | 3, 6, of 6 | tabId (maximum) |
+| `notebook_edit` | 9, 10, of 10 | 2, 10, of 10 | edit_mode=replace |
+| `notify` | 3, 3, of 3 | 3, 5, of 5 | none |
+| `open_in_split_view` | 1, 1, of 1 | 1, 3, of 3 | none |
+| `page_comments` | 15, 18, of 18 | 2, 10, of 10 | text (most); resolved=false; acknowledge_duplicate=false |
+| `page_data` | 27, 31, of 31 | 3, 24, of 24 | as_level=admin; replace_all; replace_all=true; replace_all=false |
+| `pr_comments` | 6, 7, of 7 | 5, 14, of 14 | repo |
+| `pr_read` | 2, 2, of 2 | 2, 3, of 3 | none |
+| `pr_update` | 9, 10, of 10 | 3, 8, of 8 | repo |
+| `preview_start` | 2, 2, of 2 | 0, 3, of 3 | none |
+| `propose_skills` | 5, 6, of 6 | 4, 12, of 12 | skills (most) |
+| `pull` | 1, 1, of 1 | 2, 2, of 2 | none |
+| `pull_request` | 6, 8, of 8 | 2, 9, of 9 | draft=true; branch |
+| `push_branch` | 1, 1, of 1 | 2, 2, of 2 | none |
+| `read` | 3, 7, of 7 | 2, 7, of 7 | pages; allow_large; allow_large=true; allow_large=false |
+| `read_chat` | 1, 1, of 1 | 3, 3, of 3 | none |
+| `read_console_messages` | 8, 13, of 13 | 2, 10, of 10 | onlyErrors=false; clear=false; tabId; tabId (minimum); tabId (maximum) |
+| `read_mcp_resource` | 0, 2, of 2 | 0, 5, of 5 | server; uri |
+| `read_mcp_resource_dir` | 0, 2, of 2 | 0, 5, of 5 | server; uri |
+| `read_network_requests` | 5, 10, of 10 | 0, 9, of 9 | clear=false; limit (maximum); tabId; tabId (minimum); tabId (maximum) |
+| `read_page` | 7, 10, of 10 | 4, 10, of 10 | depth (maximum); tabId (minimum); tabId (maximum) |
+| `refresh_mcp_tools` | 0, 1, of 1 | 0, 2, of 2 | server |
+| `remote_trigger` | 2, 2, of 23 | 0, 0, of 11 | action=get; action=create; action=update; action=delete; action=run; action=create_webhook_trigger; action=list_runs; action=get_run_log; trigger_id; session_id; cursor; body; enabled; enabled=true; enabled=false; recurring; recurring=true; recurring=false; include_completed; include_completed=true; include_completed=false |
+| `rename_chat` | 0, 1, of 1 | 0, 3, of 3 | title |
+| `rename_peer_chat` | 2, 2, of 2 | 1, 5, of 5 | none |
+| `repl` | 0, 2, of 2 | 0, 4, of 4 | code; description |
+| `reply_review` | 2, 2, of 2 | 0, 0, of 5 | none |
+| `report_findings` | 21, 27, of 27 | 9, 24, of 24 | level=low; level=medium; level=xhigh; level=max; findings[].short_summary (most); findings[].outcome=skipped |
+| `request_access` | 4, 4, of 4 | 2, 5, of 5 | none |
+| `request_secret` | 2, 2, of 8 | 0, 0, of 10 | display_name; header_name; prefix; suggested_type; suggested_type=bearer; suggested_type=basic |
+| `resize_window` | 2, 3, of 5 | 0, 8, of 8 | tabId; tabId (minimum); tabId (maximum) |
+| `review` | 4, 4, of 4 | 3, 5, of 5 | none |
+| `schedule_wakeup` | 8, 9, of 9 | 0, 6, of 6 | stop=false |
+| `search_plugins` | 2, 3, of 3 | 6, 6, of 6 | keywords (most) |
+| `search_skills` | 2, 3, of 3 | 6, 6, of 6 | keywords (most) |
+| `send_feedback` | 3, 3, of 3 | 5, 6, of 6 | none |
+| `send_message` | 3, 6, of 6 | 0, 6, of 6 | notify_when_idle; notify_when_idle=true; notify_when_idle=false |
+| `send_user_file` | 8, 9, of 9 | 5, 11, of 11 | display=attach |
+| `share_onboarding_guide` | 1, 1, of 1 | 1, 1, of 1 | none |
+| `show_onboarding_role_picker` | 1, 1, of 1 | 1, 1, of 1 | none |
+| `skill` | 2, 2, of 2 | 4, 4, of 4 | none |
+| `stop_chat` | 1, 1, of 1 | 1, 3, of 3 | none |
+| `stop_job` | 3, 3, of 3 | 2, 4, of 4 | none |
+| `subagent_handback` | 1, 1, of 1 | 1, 3, of 3 | none |
+| `suggest_connectors` | 1, 1, of 1 | 2, 2, of 2 | none |
+| `suggest_plugin_install` | 3, 4, of 4 | 5, 7, of 7 | plugins (most) |
+| `suggest_skills` | 3, 4, of 4 | 3, 7, of 7 | skills (most) |
+| `tabs_context_mcp` | 2, 3, of 3 | 0, 2, of 2 | createIfEmpty=false |
+| `tabs_create_mcp` | 1, 1, of 1 | 1, 1, of 1 | none |
+| `task_create` | 4, 4, of 4 | 4, 7, of 7 | none |
+| `task_get` | 1, 1, of 1 | 1, 3, of 3 | none |
+| `task_list` | 1, 1, of 1 | 1, 1, of 1 | none |
+| `task_update` | 13, 13, of 13 | 6, 14, of 14 | none |
+| `todo_write` | 9, 9, of 9 | 6, 13, of 13 | none |
+| `tool_search` | 2, 2, of 2 | 5, 5, of 5 | none |
+| `undo_last_job` | 2, 2, of 3 | 0, 0, of 2 | confirmed=false |
+| `update_plan` | 4, 6, of 6 | 4, 11, of 11 | domains (most); approach (most) |
+| `update_scheduled_task` | 6, 12, of 12 | 0, 10, of 10 | description; fireAt; folder; worktree; worktree=true; worktree=false |
+| `upload_image` | 6, 9, of 9 | 0, 12, of 12 | tabId; tabId (minimum); tabId (maximum) |
+| `wait_for_mcp_servers` | 0, 2, of 2 | 0, 4, of 4 | servers; timeout_seconds |
+| `web_fetch` | 3, 4, of 4 | 6, 7, of 7 | offset (minimum) |
+| `web_search` | 6, 7, of 7 | 6, 11, of 11 | mode=extended |
+| `workflow` | 5, 7, of 7 | 0, 7, of 7 | title; description |
+| `write` | 2, 2, of 2 | 2, 5, of 5 | none |
+
+**Not tested:** real Grok (no paid run): whether it reads these refusals and calls again correctly. The wording is the one its other tools already answer with.

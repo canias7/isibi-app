@@ -409,7 +409,7 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   assert.equal(count(PAGE, "'/turn', ltBody(") + count(PAGE, "const body = ltBody("), 3);
   assert.equal(/localCall\('POST', '\/turn', \{/.test(PAGE), false, "no body made by hand");
   // (A review's level may come first, /code-review's findings card, 2026-12-09.)
-  assert.match(PAGE, /const body = ltBody\(p, st, \{ (?:\.\.\.\(turn && turn\.secScan === true \? \{ secScan: true \} : \{\}\), )?(?:\.\.\.\(turn && turn\.review [^\n]*?\), )?text: bang \? '' : turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
+  assert.match(PAGE, /const body = ltBody\(p, st, \{ (?:\.\.\.secFoundIn\([^\n]*?\), )?(?:\.\.\.\(turn && turn\.secScan === true \? \{ secScan: true \} : \{\}\), )?(?:\.\.\.\(turn && turn\.review [^\n]*?\), )?text: bang \? '' : turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
   // (1400, not 900, since 2026-12-15: ltBody also adds a scheduled run's task approvals, sched-1215.)
   assert.match(PAGE, /function ltBody\(p, st, more\) \{[\s\S]{0,1400}account: st\.account[\s\S]{0,200}autoCompactWindow: win[\s\S]{0,200}\.\.\.more \};/);
   // What is saved: as the steps come and at the end, both through the two "kept" helpers.

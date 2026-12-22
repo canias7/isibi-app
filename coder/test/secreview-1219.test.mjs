@@ -227,7 +227,7 @@ test("SR9 a note saved after the turn (`after`) only adds the step: the chat's r
 test("SR10 the source keeps the order: the baseline is taken before Coder starts; the call is handed over after the answer and the suggestion", () => {
   const s = src("container/server.mjs"), a = src("container/coder-agent.mjs");
   assert.match(s, /const secOn = !!LOCAL && !gloopy && body\.github !== true && PREFS\.secReview === true;/);
-  assert.match(s, /Promise\.all\(\[picsIn\(Array\.isArray\(body\.messages\) \? body\.messages : \[\], picsTo\), secBaseP\]\)\.then\(\(\[msgsIn\]\) => runCoder\(turnDeps, \{ earlier: earlierBox, notices, secNote: secNewsTake\(project\),/);
+  assert.match(s, /Promise\.all\(\[picsIn\(Array\.isArray\(body\.messages\) \? body\.messages : \[\], picsTo\), secBaseP\]\)\.then\(\(\[msgsIn\]\) => runCoder\(turnDeps, \{ earlier: earlierBox, notices, secNote: secNewsTake\(project, body\.secFound\),/);
   const i = a.indexOf('emit({ type: "done", text: scrub(String(await displayedText(scrub(sg.text))))'), j = a.indexOf("deps.secReviewLater((messages, signal)"), k = a.indexOf('return end("done", { summary: scrub(sg.text)');
   assert.ok(i > 0 && j > i && k > j, "done, then the review handed over, then the turn's end");
 });

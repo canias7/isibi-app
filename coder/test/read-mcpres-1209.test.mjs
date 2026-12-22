@@ -192,10 +192,12 @@ test("RD11 a long resource read is saved to a file and Coder is told the path; s
   const small = await run("short", {});
   assert.match(small.told, /"text": "short"/);
   assert.equal(small.saved.length, 0);
-  const long = await run("z".repeat(60_000), {});
+  // (A text of many lines, in a file that keeps them; one very long line is told apart: connectors-1222.test.mjs.)
+  const lines = ("z".repeat(99) + "\n").repeat(600);
+  const long = await run(lines, {});
   assert.match(long.told, /^Output too large \(.* characters, over the 50,000 .*saved to \/scratch\/out-1\.txt\. Read it in parts with the read tool/);
   assert.equal(long.saved.length, 1);
-  assert.ok(long.saved[0].includes("z".repeat(60_000)));
+  assert.equal(long.saved[0], lines);
   const low = await run("z".repeat(30_000), { CODER_MAX_MCP_OUTPUT_TOKENS: "5000" });
   assert.match(low.told, /over the 20,000/);
   assert.equal(R.mcpInlineMax({}), 50_000);
@@ -204,7 +206,7 @@ test("RD11 a long resource read is saved to a file and Coder is told the path; s
 
 test("RD12 a connector tool's long text answer follows the same limits", () => {
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(src, /const inlineMax = t\.maxChars \? Math\.max\(CONNECTOR_INLINE_MAX, t\.maxChars\) : mcpInlineMax\(process\.env\);/);
+  assert.match(src, /const inlineMax = t\.maxChars \? Math\.max\(CONNECTOR_INLINE_MAX, t\.maxChars\) : mcpInlineMax\(mcpEnv\);/);
 });
 
 test("RD13 nothing users see names the reference app", () => {
