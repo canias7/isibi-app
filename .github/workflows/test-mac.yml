@@ -4,7 +4,7 @@
 # "Computer control on a real Windows screen" job.
 #
 # It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
-# It deploys nothing and changes nothing outside the runner. Only the suites "screen-ai", "bash-ai", "files-ai", "web-ai", "tasks-ai", "askyou-ai", "plan-ai", "pages-ai", "helpers-ai" and "browser-ai" make AI calls (paid, real Grok;
+# It deploys nothing and changes nothing outside the runner. Only the suites "screen-ai", "bash-ai", "files-ai", "web-ai", "tasks-ai", "askyou-ai", "plan-ai", "pages-ai", "helpers-ai", "feedback-ai", "plugins-ai" and "browser-ai" make AI calls (paid, real Grok;
 # 2026-12-20, 2026-12-21).
 #
 # Steps: the macOS version, the screen's size and scale (Retina or not); the permissions (Accessibility, Screen Recording,
@@ -23,13 +23,13 @@ on:
         required: true
         default: "main"
       suite:
-        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs), bash-ai (the bash tool at its limits in zsh on real Grok calls, coder/test/bash-ai-live.mjs), icons (the apps' icons for Screen control's App access, test/app-icons-live.mjs), or dock (the Dock icon stays while the voice view and computer control's border float over everything, test/dock-icon-live.mjs); files-ai (grep, glob and notebook_edit at their limits on real Grok calls, coder/test/files-ai-live.mjs) or files-dry (the same with a scripted model, no AI call); web-ai (web_search and web_fetch at their limits on real Grok calls and real searches, coder/test/web-ai-live.mjs) or web-dry (the same with a scripted model, no AI call); tasks-ai (task_create, task_get, task_list, task_update and todo_write at their limits on real Grok calls, coder/test/tasks-ai-live.mjs) or tasks-dry (the same with a scripted model, no AI call); askyou-ai (ask_user, request_secret, notify and send_user_file at their limits on real Grok calls, coder/test/askyou-ai-live.mjs) or askyou-dry (the same with a scripted model, no AI call); pages-ai (artifact, page_comments and page_data at their limits on real Grok calls, against Coder's Worker's own handler on storage of its own, coder/test/pages-ai-live.mjs) or pages-dry (the same with a scripted model, no AI call); screen-ai, bash-ai, files-ai, web-ai, tasks-ai, askyou-ai and pages-ai are PAID, the owner's approval each time Or plan-ai: plan mode, enter_plan_mode and exit_plan_mode at their limits on real Grok calls (coder/test/plan-ai-live.mjs; PAID, the owner's approval each time), or plan-dry: the same with a scripted model, no AI call."
+        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs), bash-ai (the bash tool at its limits in zsh on real Grok calls, coder/test/bash-ai-live.mjs), icons (the apps' icons for Screen control's App access, test/app-icons-live.mjs), or dock (the Dock icon stays while the voice view and computer control's border float over everything, test/dock-icon-live.mjs); files-ai (grep, glob and notebook_edit at their limits on real Grok calls, coder/test/files-ai-live.mjs) or files-dry (the same with a scripted model, no AI call); web-ai (web_search and web_fetch at their limits on real Grok calls and real searches, coder/test/web-ai-live.mjs) or web-dry (the same with a scripted model, no AI call); tasks-ai (task_create, task_get, task_list, task_update and todo_write at their limits on real Grok calls, coder/test/tasks-ai-live.mjs) or tasks-dry, plugins-ai, plugins-dry (the same with a scripted model, no AI call); askyou-ai (ask_user, request_secret, notify and send_user_file at their limits on real Grok calls, coder/test/askyou-ai-live.mjs) or askyou-dry (the same with a scripted model, no AI call); pages-ai (artifact, page_comments and page_data at their limits on real Grok calls, against Coder's Worker's own handler on storage of its own, coder/test/pages-ai-live.mjs) or pages-dry (the same with a scripted model, no AI call); screen-ai, bash-ai, files-ai, web-ai, tasks-ai, askyou-ai and pages-ai are PAID, the owner's approval each time Or plan-ai: plan mode, enter_plan_mode and exit_plan_mode at their limits on real Grok calls (coder/test/plan-ai-live.mjs; PAID, the owner's approval each time), or plan-dry: the same with a scripted model, no AI call."
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, browser-ai, browser-dry]
+        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, code-ai, code-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry, browser-ai, browser-dry]
       scenarios:
-        description: "bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, browser-ai, browser-dry, tasks-ai, tasks-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
+        description: "github-ai, github-dry, bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, code-ai, code-dry, tasks-ai, tasks-dry, plugins-ai, plugins-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry, feedback-ai and feedback-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
         default: "all"
 
@@ -39,7 +39,7 @@ permissions:
 jobs:
   computer:
     name: "Computer control on a real Mac screen (${{ matrix.os }}, ${{ matrix.tcc }})"
-    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
+    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -376,6 +376,50 @@ jobs:
           path: ${{ runner.temp }}/tasks-ai
           if-no-files-found: warn
 
+  # THE PLUGIN AND SKILL TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-22; tool group 9 of the test program: skill, the
+  # plugin and skill lists, searches and suggestions, and tool_search). Coder's real local runner in temp folders, a marketplace
+  # that is a folder made by the test: coder/test/plugins-ai-live.mjs. plugins-ai: real Grok 4.7 at effort Low (PAID; a hard stop
+  # before any call that could pass PLUGINSAI_MAX_USD); plugins-dry: a scripted model, no AI call. The key goes in as an
+  # environment variable of the paid step only; nothing prints it.
+  pluginsai:
+    name: "The plugin and skill tools at their limits on a real Mac (${{ inputs.suite }})"
+    if: ${{ inputs.suite == 'plugins-ai' || inputs.suite == 'plugins-dry' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The tools at their limits (scripted model, no AI call)
+        if: ${{ inputs.suite == 'plugins-dry' }}
+        env:
+          PLUGINSAI_DRY: "1"
+          PLUGINSAI_ONLY: ${{ inputs.scenarios }}
+          PLUGINSAI_OUT: ${{ runner.temp }}/plugins-ai
+        run: node test/plugins-ai-live.mjs
+      - name: The tools at their limits (real Grok calls)
+        if: ${{ inputs.suite == 'plugins-ai' }}
+        env:
+          PLUGINSAI_ONLY: ${{ inputs.scenarios }}
+          PLUGINSAI_MAX_USD: "1.2"
+          PLUGINSAI_OUT: ${{ runner.temp }}/plugins-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/plugins-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugins-ai-mac-${{ inputs.suite }}
+          path: ${{ runner.temp }}/plugins-ai
+          if-no-files-found: warn
+
   # ASK_USER, REQUEST_SECRET, NOTIFY AND SEND_USER_FILE AT THEIR FULL PARAMETERS AND LIMITS ON MAC (2026-12-21; the
   # tool-by-tool group "Asking you", tested "at its full limits and parameters"). Coder's real local runner in temp folders, the
   # page's answers played by the script (no real notification reaches anyone): coder/test/askyou-ai-live.mjs. askyou-ai: real
@@ -513,6 +557,50 @@ jobs:
           path: ${{ runner.temp }}/sched-ai
           if-no-files-found: warn
 
+  # CODER'S GITHUB TOOLS AND WORKTREES AT THEIR FULL PARAMETERS AND LIMITS (2026-12-22; the tool-by-tool group "GitHub": pull,
+  # push_branch, pull_request, pr_comments, pr_read, pr_update, review, reply_review, report_findings, auto_fix, enter_worktree and
+  # exit_worktree): coder/test/github-ai-live.mjs. NOTHING REACHES GITHUB: the remote is a bare repository on the machine and
+  # GitHub's API a stand-in in the test. github-ai: real Grok at effort Low (PAID; a hard stop at GITHUBAI_MAX_USD, also in the
+  # middle of a scenario); github-dry: a scripted model, no AI call. The key goes to the paid step only; nothing prints it.
+  githubai:
+    name: "The GitHub tools and worktrees at their limits on a real Mac (${{ inputs.suite }})"
+    if: ${{ inputs.suite == 'github-ai' || inputs.suite == 'github-dry' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The tools at their limits (scripted model, no AI call)
+        if: ${{ inputs.suite == 'github-dry' }}
+        env:
+          GITHUBAI_DRY: "1"
+          GITHUBAI_ONLY: ${{ inputs.scenarios }}
+          GITHUBAI_OUT: ${{ runner.temp }}/github-ai
+        run: node test/github-ai-live.mjs
+      - name: The tools at their limits (real Grok calls)
+        if: ${{ inputs.suite == 'github-ai' }}
+        env:
+          GITHUBAI_ONLY: ${{ inputs.scenarios }}
+          GITHUBAI_MAX_USD: "1.2"
+          GITHUBAI_OUT: ${{ runner.temp }}/github-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/github-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: github-ai-mac-${{ inputs.suite }}
+          path: ${{ runner.temp }}/github-ai
+          if-no-files-found: warn
+
   # THE OTHER-CHAT TOOLS AT THEIR FULL PARAMETERS AND LIMITS ON MAC (2026-12-21; the tool-by-tool group "Other chats":
   # read_chat, stop_chat, rename_peer_chat and open_in_split_view, tested at their full limits and parameters). The desktop app's
   # own code for open chats (desktop/local.js: one real runner process per chat, each in its own temp folder, reaching each other
@@ -602,6 +690,50 @@ jobs:
           path: ${{ runner.temp }}/pages-ai
           if-no-files-found: warn
 
+  # SEND_FEEDBACK, SHARE_ONBOARDING_GUIDE AND SHOW_ONBOARDING_ROLE_PICKER AT THEIR FULL PARAMETERS AND LIMITS ON A REAL MAC
+  # (2026-12-22). Coder's real local runner in temp folders, its calls to Coder's server answered by the Worker's own handlers on
+  # storage of their own (nothing reaches the real feedback store): coder/test/feedback-ai-live.mjs. feedback-ai: real Grok 4.7 at
+  # effort Low (PAID; a hard stop at FEEDBACKAI_MAX_USD, midway through a scenario too); feedback-dry: a scripted model, no AI call.
+  # The key goes in as an environment variable of the paid step only; the script takes it out of its environment, nothing prints it.
+  feedbackai:
+    name: "send_feedback, share_onboarding_guide and show_onboarding_role_picker at their limits on a real Mac (${{ inputs.suite }})"
+    if: ${{ inputs.suite == 'feedback-ai' || inputs.suite == 'feedback-dry' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The tools at their limits (scripted model, no AI call)
+        if: ${{ inputs.suite == 'feedback-dry' }}
+        env:
+          FEEDBACKAI_DRY: "1"
+          FEEDBACKAI_ONLY: ${{ inputs.scenarios }}
+          FEEDBACKAI_OUT: ${{ runner.temp }}/feedback-ai
+        run: node test/feedback-ai-live.mjs
+      - name: The tools at their limits (real Grok calls)
+        if: ${{ inputs.suite == 'feedback-ai' }}
+        env:
+          FEEDBACKAI_ONLY: ${{ inputs.scenarios }}
+          FEEDBACKAI_MAX_USD: "1.2"
+          FEEDBACKAI_OUT: ${{ runner.temp }}/feedback-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/feedback-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: feedback-ai-mac-${{ inputs.suite }}
+          path: ${{ runner.temp }}/feedback-ai
+          if-no-files-found: warn
+
   # AGENT, WORKFLOW, MONITOR, SEND_MESSAGE, LIST_AGENTS AND SUBAGENT_HANDBACK AT THEIR FULL PARAMETERS AND LIMITS ON A REAL MAC
   # (2026-12-21; the owner's tool-by-tool test, each group at every parameter and limit). Coder's real local runner in temp
   # folders, helpers, workflow agents and monitors included: coder/test/helpers-ai-live.mjs. helpers-ai: real Grok 4.7 at effort Low (PAID,
@@ -644,6 +776,54 @@ jobs:
         with:
           name: helpers-ai-mac-${{ inputs.suite }}
           path: ${{ runner.temp }}/helpers-ai
+          if-no-files-found: warn
+
+  # LSP, UNDO, STOP_JOB AND MEMORY AT THEIR FULL PARAMETERS AND LIMITS ON A REAL MACHINE (2026-12-22, tool group 10). Coder's real
+  # local runner in temp folders, a small stand-in language server and the real TypeScript and Python ones (npm install -g, into a
+  # folder of the runner's): coder/test/code-ai-live.mjs. code-ai: real Grok 4.7 at effort Low (PAID, a hard stop at CODEAI_MAX_USD
+  # that also ends a scenario midway); code-dry: a scripted model, no AI call. The key goes in as an environment variable of the paid
+  # step only; the script takes it out of its own environment and nothing prints it.
+  codeai:
+    name: "lsp, undo, stop_job and memory at their limits on a real Mac (${{ inputs.suite }})"
+    if: ${{ inputs.suite == 'code-ai' || inputs.suite == 'code-dry' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The real language servers, installed as their pages say
+        run: npm install -g --prefix "${{ runner.temp }}/ls" typescript-language-server@5 typescript@5 pyright@1
+      - name: The tools at their limits (scripted model, no AI call)
+        if: ${{ inputs.suite == 'code-dry' }}
+        env:
+          CODEAI_DRY: "1"
+          CODEAI_ONLY: ${{ inputs.scenarios }}
+          CODEAI_OUT: ${{ runner.temp }}/code-ai
+          CODEAI_SERVERS: ${{ runner.temp }}/ls/bin
+        run: node test/code-ai-live.mjs
+      - name: The tools at their limits (real Grok calls)
+        if: ${{ inputs.suite == 'code-ai' }}
+        env:
+          CODEAI_ONLY: ${{ inputs.scenarios }}
+          CODEAI_MAX_USD: "1.2"
+          CODEAI_OUT: ${{ runner.temp }}/code-ai
+          CODEAI_SERVERS: ${{ runner.temp }}/ls/bin
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/code-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-ai-mac-${{ inputs.suite }}
+          path: ${{ runner.temp }}/code-ai
           if-no-files-found: warn
 
   # THE BUILT-IN BROWSER'S TOOLS AT THEIR FULL PARAMETERS AND LIMITS ON A REAL MAC (2026-12-22; the owner's tool-by-tool test,

@@ -292,5 +292,5 @@ test("EM8 request_secret is Claude Code's claude-code-remote MCP tool (mcp__clau
   const src = read("container/coder-agent.mjs");
   const at = (x) => src.indexOf(x);
   assert.ok(at("if (toolDenied(c.name)) { const m = \"Permission to use \" + cc") < at("REMOTE_TOOLS[c.name] && refusedNow(REMOTE_TOOLS[c.name]"));
-  assert.ok(at("REMOTE_TOOLS[c.name] && refusedNow(REMOTE_TOOLS[c.name]") < at('const askRule = c.name === "ask_user"'));
+  assert.ok(at("REMOTE_TOOLS[c.name] && refusedNow(REMOTE_TOOLS[c.name]") < at('const askRule0 = c.name === "ask_user"'));
 });

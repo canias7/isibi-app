@@ -93,6 +93,7 @@
       "key.js",
       "folders.js",
       "local.js",
+      "session-crons.js",
       "remote.js",
       "launcher-setup.js",
       "memory.js",

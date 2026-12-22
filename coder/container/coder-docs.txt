@@ -593,7 +593,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - Coder can set a new task's mode to Manual, Plan or Auto (never Bypass permissions); if it doesn't, the task runs in Manual. The card that asks you to create the task shows the mode, and you can pick another before you click Create.
 
-- These are not the chat's own timers (cron_create, /loop), which repeat a prompt inside the open chat and end when the app closes.
+- These are not the chat's own timers (cron_create, /loop), which repeat a prompt inside the chat while the app is open. They come back when the app opens again (runs missed while it was closed are skipped, and a /loop that set its own pace is started again by hand).
 
 ### A task's options
 

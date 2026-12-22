@@ -13315,7 +13315,7 @@
   // prompt waits until the current turn ends"; "No catch-up for missed fires … it fires once when the agent becomes idle". All
   // times are local. A one-shot task deletes itself after it runs; a recurring one ends 30 days after it was made, after one
   // final run. Jitter as the docs': recurring late by up to half the gap to its next run (at most 30 minutes; */5 runs 15 s
-  // early), a one-shot on :00 or :30 up to 90 s early. Each chat's tasks go with every turn (lcSched), so cron_list sees them.
+  // early), a one-shot on :00, :15, :30 or :45 up to 5 minutes early (SC7, 2026-12-21). Each chat's tasks go with every turn (lcSched), so cron_list sees them.
   // /loop goes through these tools as the reference's does; /loop off stops the loop's tasks; Esc on an empty box cancels a
   // pending wake-up ("Pending wakeup cancelled"). CODER_DISABLE_CRON (the runner says cronOff): nothing fires.
   const LCRON = new Map();
@@ -13364,21 +13364,32 @@
       if (!c.month.has(day.getMonth() + 1)) continue;
       const ok = c.domAll && c.dowAll ? true : c.domAll ? c.dow.has(wd) : c.dowAll ? c.dom.has(d) : c.dom.has(d) || c.dow.has(wd);
       if (!ok) continue;
-      for (const h of hours) for (const mi of mins) { const t = new Date(day.getFullYear(), day.getMonth(), d, h, mi).getTime(); if (t > after) return t; }
+      for (const h of hours) for (const mi of mins) { const t = lcAt(day.getFullYear(), day.getMonth(), d, h, mi); if (t > after) return t; }
     }
     return null;
+  }
+  // (A cron time's instant. One the clock skips when daylight saving starts runs once at the first minute after the jump, as
+  // container/coder-schedule.mjs cronInstant and desktop/scheduled.js do: finding SC8, 2026-12-21.)
+  function lcAt(y, mo, d, h, mi) {
+    const t = new Date(y, mo, d, h, mi).getTime(), x = new Date(t);
+    if (x.getHours() === h && x.getMinutes() === mi && x.getDate() === d) return t;
+    const want = Date.UTC(y, mo, d, h, mi), wall = (ms) => { const q = new Date(ms); return Date.UTC(q.getFullYear(), q.getMonth(), q.getDate(), q.getHours(), q.getMinutes()); };
+    let lo = Math.floor(t / 60000) * 60000 - 4 * 3600000, hi = lo + 8 * 3600000;
+    if (wall(lo) > want || wall(hi) <= want) return t;
+    while (hi - lo > 60000) { const mid = lo + Math.floor((hi - lo) / 2 / 60000) * 60000; if (wall(mid) > want) hi = mid; else lo = mid; }
+    return hi;
   }
   function lcJitter(c, next) {
     const f = (parseInt(String(c.id || '0').replace(/[^0-9a-f]/gi, '').slice(0, 8) || '0', 16) % 100000) / 100000;
     const text = String(c.cron || '').trim().split(/\s+/).join(' ');
-    if (!c.recurring) { const mi = new Date(next).getMinutes(); return mi === 0 || mi === 30 ? -Math.floor(f * 90000) : 0; }
+    if (!c.recurring) { const mi = new Date(next).getMinutes(); return mi % 15 === 0 ? -Math.floor(f * 300000) : 0; }
     if (text === '*/5 * * * *') return -15000;
     const after = lcNext(text, next);
     return after === null ? 0 : Math.floor(f * Math.min((after - next) / 2, 30 * 60000));
   }
   const lcFire = (c) => c.next + lcJitter(c, c.next);
   const lcClock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const lcWords = (c) => { const p = String(c.cron).split(' '); const rest = p[2] === '*' && p[3] === '*' && p[4] === '*'; if (p[0] === '*' && p[1] === '*' && rest) return 'every minute'; const m = /^\*\/(\d+)$/.exec(p[0]); if (m && p[1] === '*' && rest) return 'every ' + m[1] + ' minutes'; if (/^\d+$/.test(p[0]) && p[1] === '*' && rest) return 'every hour at :' + p[0].padStart(2, '0'); if (/^\d+$/.test(p[0]) && /^\d+$/.test(p[1]) && rest) return 'every day at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); if (p.slice(0, 4).every((v) => /^\d+$/.test(v)) && p[4] === '*' && Number(p[3]) >= 1 && Number(p[3]) <= 12) return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(p[3]) - 1] + ' ' + Number(p[2]) + ' at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); return 'cron “' + c.cron + '”'; };
+  const lcWords = (c) => { const p = String(c.cron).split(' '); const stp = (f) => { const s = /^\*\/(\d+)$/.exec(f || ''); return s ? Number(s[1]) : 0; }; if (stp(p[0]) >= 60) p[0] = '0'; if (stp(p[1]) >= 24) p[1] = '0'; if (p[0] === '*/1') p[0] = '*'; const rest = p[2] === '*' && p[3] === '*' && p[4] === '*'; if (p[0] === '*' && p[1] === '*' && rest) return 'every minute'; const m = /^\*\/(\d+)$/.exec(p[0]); if (m && p[1] === '*' && rest && 60 % Number(m[1]) === 0) return 'every ' + m[1] + ' minutes'; if (/^\d+$/.test(p[0]) && p[1] === '*' && rest) return 'every hour at :' + p[0].padStart(2, '0'); if (/^\d+$/.test(p[0]) && /^\d+$/.test(p[1]) && rest) return 'every day at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); if (p.slice(0, 4).every((v) => /^\d+$/.test(v)) && p[4] === '*' && Number(p[3]) >= 1 && Number(p[3]) <= 12) return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(p[3]) - 1] + ' ' + Number(p[2]) + ' at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); return 'cron “' + c.cron + '”'; };
   // (What every local turn carries: the chat's tasks as they stand, for cron_list, cron_delete and the 50 cap.)
   function lcSched(id) {
     const x = LCRON.get(id);
@@ -13442,7 +13453,61 @@
   function lcTimer() {
     if (LCRON.size && !S.lcT) S.lcT = setInterval(lcTick, 1000);
     if (!LCRON.size && S.lcT) { clearInterval(S.lcT); S.lcT = 0; }
+    lcPersist();
   }
+  // KEPT ACROSS A RESTART OF THE APP (the owner's call O1, 2026-12-21, matching the reference app's scheduled-tasks docs: on
+  // --resume it "restores tasks scheduled with CronCreate, except expired recurring tasks and one-shot tasks whose time has
+  // passed"; "A restored recurring task doesn't fire for the runs it missed while the session wasn't running. Its next run is
+  // the first one due after you resume, and jitter applies to that run"; a self-paced /loop is not restored: "rerun your
+  // earlier /loop command"). Each chat's cron_create jobs go to the desktop app's own file whenever they change
+  // (desktop/session-crons.js); when the page starts they come back (lcRestore). A /clear still ends the session-only ones
+  // and keeps the durable ones, as before. An app too old to keep them: nothing is kept, as before.
+  const LC_SAVED = new Map();
+  const lcDesk = () => (typeof DESKTOP_LOCAL !== 'undefined' && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.cronsSave === 'function' ? DESKTOP_LOCAL : null);
+  const lcKept = (c) => ({ id: c.id, cron: c.cron, prompt: c.prompt, recurring: c.recurring, durable: c.durable === true, at: c.at, next: c.next, ...(c.recurring ? { expires: c.expires } : {}), ...(c.loop ? { loop: c.loop } : {}), tz: c.tz });
+  function lcPersist() {
+    const d = lcDesk(); if (!d) return;
+    for (const id of new Set([...LCRON.keys(), ...LC_SAVED.keys()])) {
+      const x = LCRON.get(id), jobs = x ? x.crons.map(lcKept) : [], sig = JSON.stringify(jobs);
+      if ((LC_SAVED.get(id) || '[]') === sig) continue;
+      if (jobs.length) LC_SAVED.set(id, sig); else LC_SAVED.delete(id);
+      Promise.resolve().then(() => d.cronsSave({ chat: id, jobs })).catch(() => {});
+    }
+  }
+  // (What the app kept, back in this page: a one-shot whose time passed and a recurring job past its 30 days are dropped;
+  // a recurring job's next run is its first after now, with its jitter, and nothing missed is caught up.)
+  function lcRestore(all, now = Date.now()) {
+    if (!all || typeof all !== 'object') return 0;
+    let n = 0;
+    for (const [id, list] of Object.entries(all)) {
+      if (!Array.isArray(list) || !/^[A-Za-z0-9_-]{1,120}$/.test(id)) continue;
+      const kept = [];
+      for (const raw of list.slice(0, LC_MAX)) {
+        if (!raw || !/^[0-9a-f]{8}$/.test(String(raw.id || '')) || !String(raw.prompt || '').trim()) continue;
+        const recurring = raw.recurring !== false;
+        const c = { id: raw.id, cron: String(raw.cron || '').trim().split(/\s+/).join(' '), prompt: String(raw.prompt).slice(0, 4000), recurring, durable: raw.durable === true, tz: lcZone() || 'UTC', at: Number(raw.at) || now, ...(recurring ? { expires: Math.min(Number(raw.expires) || Infinity, (Number(raw.at) || now) + LC_DAYS_MS) } : {}), ...(raw.loop ? { loop: String(raw.loop).slice(0, 300) } : {}) };
+        if (recurring) {
+          if (!(c.expires > now)) continue;
+          c.next = lcNext(c.cron, now);
+        } else {
+          // (A one-shot keeps its own time; past it, it is gone.)
+          c.next = Number(raw.next);
+          if (!isFinite(c.next) || lcFire(c) <= now) continue;
+        }
+        if (c.next === null || !isFinite(c.next)) continue;
+        c.fire = lcFire(c);
+        kept.push(c);
+      }
+      // (Saved again as it now stands: what was dropped goes from the file, and the new next runs are kept.)
+      LC_SAVED.set(id, '-');
+      if (!kept.length) continue;
+      const x = lcOf(id);
+      for (const c of kept) if (x.crons.length < LC_MAX && !x.crons.some((k) => k.id === c.id)) { x.crons.push(c); n++; }
+    }
+    lcTimer();
+    return n;
+  }
+  { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') Promise.resolve().then(() => d.cronsLoad()).then((all) => lcRestore(all)).catch(() => {}); }
   // (Busy: a turn of that chat is running, starting or ending. The task waits.)
   const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking));
   function lcTick() {

@@ -2400,7 +2400,7 @@ export const NO_REPO_NOTE = "\n\nNO REPOSITORY: this chat was started by a sched
 // branch for isLocal, desktop/sent-files.js).)
 // (BACK SINCE 2026-12-07, owner: "we gotta match claude code": cron_create, cron_delete, cron_list and schedule_wakeup are a
 // local chat's again, session-scoped as Claude Code's are. The open desktop app keeps them for as long as it is open and
-// sends each run between turns (public/coder.js, LOCAL CRONS); closing the app ends them. remote_trigger stays off: it made
+// sends each run between turns (public/coder.js, LOCAL CRONS); they come back when it opens again (2026-12-21). remote_trigger stays off: it made
 // cloud scheduled tasks.)
 // (And wait_for_mcp_servers, 2026-12-09: Coder's server refuses its wait from a local chat (src/coder-envapi.mjs
 // LOCAL_ENV_REFUSED), so every call failed; a local chat's connectors are connected before its turn starts.)
@@ -2420,7 +2420,7 @@ export const localToolOff = (name, deps) => LOCAL_OFF_TOOLS.includes(name) && !(
 export const cloudGhOff = (name, isLocal) => !isLocal && (name === "pull" || name === SPLIT_TOOL_NAME);
 /** The scheduling tools a local chat has (CODER_DISABLE_CRON: cron_create and schedule_wakeup go; cron_list and cron_delete stay while tasks are held). */
 export const LOCAL_CRON_TOOLS = Object.freeze(CRON_TOOL_NAMES.filter((n) => n !== "remote_trigger"));
-export const LOCAL_SCHEDULE_NOTE = "\n\nSCHEDULING: cron_create, cron_list and cron_delete schedule prompts in THIS chat, as session-scoped tasks: 5-field cron in the owner's local time, recurring or one-shot. They live only while the desktop app is open (closing it ends them) and each run is a new message here, sent between turns. schedule_wakeup paces a self-paced /loop. For work that should start a NEW chat on a schedule or once later, even with this chat closed, use create_scheduled_task (the Schedule page's tasks; list_scheduled_tasks and update_scheduled_task list, change, pause and resume them). Never say something was scheduled unless a tool said so.";
+export const LOCAL_SCHEDULE_NOTE = "\n\nSCHEDULING: cron_create, cron_list and cron_delete schedule prompts in THIS chat, as session-scoped tasks: 5-field cron in the owner's local time, recurring or one-shot. They fire while the desktop app is open, come back when it opens again (a self-paced /loop's wake-up does not), and each run is a new message here, sent between turns. schedule_wakeup paces a self-paced /loop. For work that should start a NEW chat on a schedule or once later, even with this chat closed, use create_scheduled_task (the Schedule page's tasks; list_scheduled_tasks and update_scheduled_task list, change, pause and resume them). Never say something was scheduled unless a tool said so.";
 /**
  * A HELPER'S LIMITS (2026-12-04). On Coder's machines: 40 steps and 10 minutes (and never past the job's own time). In a local
  * chat: none, as the chat itself has none there (a unit of /batch installs, tests, pushes and opens a pull request); only a
@@ -6538,7 +6538,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // How many files Gloopy has sent in this turn.
   let filesSent = 0;
   // (The chat's scheduled prompts and cloud scheduled tasks as the turn began, and what this turn changed: coder-schedule.mjs.)
-  const cronSt = cronState({ ...(schedule && typeof schedule === "object" ? schedule : {}), cleared: cleared === true, wakeRun: /^\(Self-paced \/loop wake-up: /.test(String(text || "")) });
+  const cronSt = cronState({ ...(schedule && typeof schedule === "object" ? schedule : {}), local: isLocal, cleared: cleared === true, wakeRun: /^\(Self-paced \/loop wake-up: /.test(String(text || "")) });
   // (send_feedback's drafts this job: coder-worktree.mjs.)
   let feedbackDrafts = 0;
   // REQUESTS SENT WITH THE OWNER'S SAVED KEYS, CHECKED (the audit, owner 2026-11-10: "do all of that"; Grok Bot checks
@@ -8253,7 +8253,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // (A LOCAL CHAT'S push_branch WITH THE GIT PUSH ROW ON ALWAYS ALLOW OR NEVER, the owner 2026-12-21, "B": that row decides,
         // in pushGate, and push_branch's own row's Ask shows no card of its own. A rule the person wrote still asks.)
         const pushRowDecides = c.name === "push_branch" && isLocal && !github && pushRowOf("Bash") !== "ask";
-        const askRule0 = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides) || ghDefaultAsk || c.splitBypass === true ? cc : "");
+        // (A hand-back never asks, even under an ask rule naming it, now that such a rule is read: 2026-12-21. Its report is reviewed.)
+        const askRule0 = c.name === "ask_user" || c.name === "exit_plan_mode" || c.name === "subagent_handback" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides) || ghDefaultAsk || c.splitBypass === true ? cc : "");
         // (PAGES, PAGE COMMENTS AND PAGE DATA ON ASK ON THE PERMISSIONS PAGE, 2026-12-21, PG7/PG8: no "Use Pages" card here; the
         // tool asks on its own one card for what changes something (a publish, a reply, a database write), and reads ask nothing,
         // as in Claude Code. Two cards showed for one call, and every read of the owner's own pages and data asked. A rule the
@@ -8298,7 +8299,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       // while in plan mode.")
       // (In Manual, a tool the owner set to Always allow, on the Tools page or the GitHub connector's, or by an allow rule on the
       // whole tool, runs with no card: the page's Always allow. 2026-11-28. Plan mode still asks.)
-      const manualAllowed = modeNow() === "default" && (pickedFor(picked.allow, c.name) || !!wholeRule(ownRules, "allow", ccTool(c.name), mcpServerOf(c.name)) || (c.name === "workflow" && !!workflowRuleFor(ownRules, "allow", c.args)));
+      const manualAllowed = modeNow() === "default" && (pickedFor(picked.allow, c.name) || !!wholeRule(ownRules, "allow", ccTool(c.name), mcpServerOf(c.name)) || !!plainToolRule(ownRules, "allow", ccTool(c.name)) || (c.name === "workflow" && !!workflowRuleFor(ownRules, "allow", c.args)));
       if (((PLAN_ASKS[c.name] && modeNow() === "plan") || (MANUAL_ASKS[c.name] && modeNow() === "default" && !subagent && !manualAllowed)) && canAsk() && !askedByRule) {
         const inPlan = modeNow() === "plan";
         const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
@@ -10740,6 +10741,38 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // (In a local chat, 2026-12-07: the open desktop app keeps them instead and fires each between turns, public/coder.js
         // LOCAL CRONS; remote_trigger is not a local chat's.)
         if (github) { reply("error: scheduling is set from the chat on gofarther.dev, not from GitHub"); continue; }
+        // AUTO MODE'S CHECKER JUDGES A SCHEDULED PROMPT BEFORE IT IS SET (the owner's call O2, 2026-12-21, matching Claude Code:
+        // permission-modes.md, "How auto mode evaluates actions": allow, ask and deny rules first, read-only actions and file
+        // edits next, "Everything else goes to the classifier"; its changelog: "an `autoMode.allow` list ... no longer removes
+        // the built-in rule on scheduled-task prompts", and "Fixed auto mode sometimes refusing Claude's call to stop a /loop").
+        // cron_create and schedule_wakeup, never a stop: true (it only cancels), never past a typed allow rule on the tool.
+        // A block counts with the others, as a command's does.
+        if ((c.name === "cron_create" || (c.name === "schedule_wakeup" && !(c.args && c.args.stop === true))) && helperChecks() && !wholeRule(ownRules, "allow", ccTool(c.name)) && !plainToolRule(ownRules, "allow", ccTool(c.name))) {
+          const st = checkerState(...checkKey());
+          const key = c.name + "\n" + JSON.stringify(c.args || {});
+          if (declinedAgain(c, key, c.name, reply)) continue;
+          await pauseMs(noVerdictWait(noVerdictRow));
+          const v = await checkAction(deps, { model, convo, skipId: c.id, context, notes: checkerNotes, action: actionShown(c.name, c.args), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
+          if (v.usage) usage.push(v.usage);
+          if (modeNow() === "auto") {
+            if (v.error) { if (await noVerdict(c, v, c.name, key, reply)) return stopNoVerdict(i); continue; }
+            noVerdictRow = 0;
+            if (v.decision === "block") {
+              const lim = countBlock(st), why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : "");
+              if (!lim) { emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); refusedReply(c, reply, autoDenied(why0) + await deniedHooks(c, why0)); continue; }
+              refusedAtLimit(c, reply, v);
+              const card = { tool: c.name, id: c.id, what: scrub((c.name === "cron_create" ? "Schedule a prompt (" + String((c.args && c.args.cron) || "") + "): " : "Wake up the loop later: ") + String((c.args && c.args.prompt) || "").replace(/\s+/g, " ")).slice(0, 300), why: limitWhy(lim, why0, "scheduled prompt"), told: askedWhy(ccTool(c.name)) };
+              const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+              if (!a) { reply(card.told); continue; }
+              const o = answerOutcome(a);
+              if (o === "stop") return stopNow(reply);
+              if (o === "time") { reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
+              if (o === "said") { reply(saidReply(a)); continue; }
+              if (o === "no") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
+              resume(st);
+            } else countAllowed(st);
+          }
+        }
         const said = cronTool(cronSt, c.name, c.args);
         if (c.name !== "cron_list") {
           emit({ type: "bash", id: c.id, tool: "schedule", verb: { cron_create: "Scheduled a prompt", cron_delete: "Cancelled a scheduled prompt", schedule_wakeup: "Scheduled a wake-up", remote_trigger: "Cloud scheduled task" }[c.name] || "Schedule", command: plain(said.split("\n")[0]).slice(0, 200), ...(c.name === "schedule_wakeup" && c.args && c.args.noop === true && c.args.stop !== true && !said.startsWith("Error") ? { noop: true } : {}) });
