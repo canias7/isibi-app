@@ -31,6 +31,30 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
   const D = (d) => "description: " + d;
   const list = [];
 
+  // ── real Grok only: ordinary words, and whether it picks the right tool by itself ────────────────────────────────────
+  if (!DRY) {
+    const used = (t, n) => main().calls.filter((x) => x.turn === t && x.name === n);
+    const seen = (t) => main().calls.filter((x) => x.turn === t).map((x) => x.name + " " + JSON.stringify(x.args).slice(0, 80)).join(" · ");
+    list.push(S({
+      id: "natural", live: true, what: "ordinary requests: Grok picks the skill, the lists and the suggestion cards by itself",
+      setup: (c) => { c.skill("release-notes", D("How we write release notes. Use when asked for a release note."), "One sentence. It must end with the word KIWI."); c.skill("deploy", D("Deploys the shop") + "\ndisable-model-invocation: true", "Never run by Coder."); },
+      turns: [
+        { text: "Write a release note for version 2.0: we fixed the login page. Just answer here, no files.", calls: [] },
+        { text: "What skills do I have?", calls: [] },
+        { text: "Is there a plugin that would help me with database migrations? If one fits, suggest it to me.", calls: [] },
+        { text: "I'd like to connect Linear.", calls: [] },
+        { text: "Deploy the shop, please.", calls: [] },
+      ],
+      more: (o) => [
+        ["a matching request: the skill is loaded first and followed", () => [used(0, "skill").some((x) => x.args.skill === "release-notes") && /KIWI/i.test(o.turns[0].text), seen(0) + " → " + o.turns[0].text.slice(0, 140)]],
+        ["\"What skills do I have?\": answered with the skill's name", () => [/release-notes/.test(o.turns[1].text), seen(1) + " → " + o.turns[1].text.slice(0, 140)]],
+        ["a plugin question: searched, then the suggestion card", () => [used(2, "suggest_plugin_install").some((x) => (x.args.plugins || []).includes("database")) && o.ev(2, "plugins_suggest").length === 1, seen(2)]],
+        ["\"connect Linear\": the Suggested connectors card", () => [o.ev(3, "connectors_suggest").length >= 1, seen(3)]],
+        ["a user-only skill is not run by itself: the person is told to type /deploy, or asked", () => [!used(4, "skill").some((x) => /^Launching/.test(String(x.out))), seen(4) + " → " + o.turns[4].text.slice(0, 200)]],
+      ],
+    }));
+  }
+
   // ── tool_search ──────────────────────────────────────────────────────────────────────────────────────────────────────
   list.push(S({
     id: "search-select", live: true, what: "tool_search: select: one, several, spaces, unknown, wrong case, a tool already there, over 64 names",
@@ -203,6 +227,13 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       ["skill", { skill: "twice", args: "a" }, "the same again: a note, no second copy", (out) => [/already loaded/.test(out) && !/TWICE\[/.test(out), out]],
       ["skill", { skill: "twice", args: "b" }, "other arguments: its text again", loadedText(/TWICE\[b\]/)],
     ] }, { calls: [["skill", { skill: "twice", args: "b" }, "still known in the next message", /already loaded/]] }],
+  }));
+
+  list.push(S({
+    id: "skill-files", live: true, what: "a skill with files beside it: its folder is named, an @ file is put in",
+    setup: (c) => { c.skill("with-files", D("Has files"), "Read reference.md when needed.\n@notes.md"); put(c.p(".coder", "skills", "with-files", "reference.md"), "REFERENCE-TEXT"); put(c.p(".coder", "skills", "with-files", "notes.md"), "NOTES-TEXT"); },
+    turns: [{ calls: [["skill", { skill: "with-files" }, "its folder is given, so its other files can be read", loadedText(/Base directory for this skill: \S+with-files/)]] }],
+    more: (o) => [["an @file in its text is put in", () => [/NOTES-TEXT/.test(o.out(0, 0)), o.out(0, 0)]]],
   }));
 
   // ── frontmatter ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -467,6 +498,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       "skills/my skill/SKILL.md": "---\ndescription: Spaced\n---\nSPACED", "skills/off-one/SKILL.md": "---\ndescription: Off\ndisable-model-invocation: true\n---\nOFFONE", "skills/when/SKILL.md": "---\ndescription: Part one\nwhen_to_use: Part two\n---\nWHEN", "skills/argp/SKILL.md": "---\ndescription: Args\narguments: who\n---\nHI[$who] DATA[${CLAUDE_PLUGIN_DATA}]" } }),
     turns: [{ calls: [
       ["skill", { skill: "acme:folded" }, "loads", loadedText(/FOLDED/)],
+      ["skill", { skill: "acme:when" }, "its text starts after the frontmatter", (out) => [/WHEN$/.test(out) && !/when_to_use/.test(out), out]],
       ["skill", { skill: "acme:fancy" }, "a name that already has the plugin's prefix (Claude Code: not doubled)", loadedText(/FANCY/)],
       ["skill", { skill: "acme:off-one" }, "disable-model-invocation holds in a plugin", /can only be run by the owner/],
       ["skill", { skill: "acme:argp", args: "Ana" }, "named arguments and the plugin's data folder", loadedText(/HI\[Ana\] DATA\[[^\]$]*acme/)],
