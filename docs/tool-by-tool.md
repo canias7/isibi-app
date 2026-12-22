@@ -2555,6 +2555,203 @@ Most serious first in each group.
   among the tools of the session used, so their limits and refusals could not be read from the program.
 - An organization's managed settings and the enterprise skills folder: Coder has neither.
 
+---
+
+## 17. Files and code, the rest: lsp, undo_last_job (and /undo), stop_job, memory (Claude Code: LSP, /rewind's checkpoints, TaskStop, auto memory)
+
+Tool group 10 of the test program (2026-12-22): every parameter, limit, error and permission case. **Testing only: nothing was
+fixed.** What differs from Claude Code is under "Findings" (FC…), each with its cause.
+
+**Claude Code's docs** (read 2026-12-22, the pages named in full, and every changelog entry to 2.1.354 naming these tools): the
+tools reference (LSP and TaskStop, background commands), plugins/code-intelligence, "LSP servers" in plugins/components and the
+manifest reference, checkpointing, memory, the errors page's entries for them, sub-agents' tool filters, permissions, hooks,
+interactive mode's background commands. What they must do:
+
+- **LSP:** nine read-only lookups (definition, references, hover, document and workspace symbols, implementation, call
+  hierarchy), and errors reported by itself after each edit. The server's program is the person's own, started by name from the
+  `PATH`. One that can't start: an error for each call. One silent or ending while it starts: the call fails at once, or gives up
+  after `requestTimeout`, 60 s by default (2.1.333); calls made while it starts wait for it (2.1.330); Esc ends a waiting call
+  (2.1.330); files git ignores left out, names that aren't ASCII too, and a symbol's line is its name's, not an annotation's
+  (2.1.334). `Read(…)` deny rules cover it.
+- **Undo:** there is no undo tool. The person runs `/rewind` or `/undo`: a checkpoint for each message, 100 kept, for the files the
+  file tools edited; commands' changes to other files, links, hard links and most helpers' edits aren't put back.
+- **TaskStop:** a background command, monitor, helper (id or name) or workflow; an unknown id lists the running helpers (2.1.203);
+  what left the command's shell stops too (2.1.257, on macOS and Linux); a stopped helper's monitors stop (2.1.257); a long command is
+  shown by its start and end (2.1.321); a foreground helper's background commands end with it.
+- **Auto memory is not a tool there either**: `MEMORY.md` and one file a memory, in `~/.claude/projects/<project>/memory/`, written with
+  the file tools with no card; shared by a repository's worktrees and sub folders; the first 200 lines or 25 KB load; an error past
+  that and a reminder near it, front matter and comments not counted; `modified` stamped; `autoMemoryEnabled`,
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY` and `autoMemoryDirectory`; a memory not read isn't overwritten, nor lines another
+  session added to the index (2.1.347); switched off, nothing more is saved in an open chat (2.1.345).
+
+**Coder:** `lsp` (`coder-lsp.mjs`) is a copy of Claude Code's 2.1.325 tool with TypeScript and Python servers of its own and those
+of plugins. `stop_job` is TaskStop. `undo_last_job` belongs to the paused cloud chats (it reverts a job's commit): **a local chat doesn't
+have it**; undo there is `/rewind`, `/checkpoint` or `/undo` (`local-checkpoints.mjs`). **There is no memory tool**: memory is files, as in
+Claude Code (`memory-files.mjs`, `server.mjs`), with its page (`desktop/memory.js`).
+
+**The test:** `coder/test/code-ai-live.mjs` with its scenarios in `coder/test/fixtures/code-ai/`: the real local runner, a small stand-in language
+server with eighteen habits (crash, hang, silence, noise …) and the real TypeScript and Python servers from npm; every check read
+from the answers, the chat's events, the disk and whether programs are still running.
+- **Scripted, no AI call** (suite **code-dry**; `npm test`: `code-limits-1222.test.mjs` and `code-limits-b-1222.test.mjs`): Linux 346 of 377 checks pass, Mac 343 of 375
+  (run 50944054732), Windows 281 of 360 (run 50941547974, then 50943620102 and 50944487841 for the parts sharpened after it). All that fail
+  are the findings below, but three checks of the test itself, since corrected (Linux: a definition asked for while the TypeScript project was
+  still loading, which now passes; Mac: a workflow agent that never started; Windows: checks that only followed from a card).
+- **The page:** `code-page-1222.test.mjs` (steps, problems row, `/undo`'s picker), and the Memory page's own tests again (25 of 25).
+- **Live, real Grok 4.7 at effort Low** (suite **code-ai**): three runs, **$2.85** in all by xAI's own count, under the $3.00 approved:
+  Mac 50945874984 ($1.1720: real servers, undo, memory, stop_job's kinds, reported errors; 40 of 40), Windows 50945878495 ($1.1448: plain
+  requests, stop_job, the nine lookups, memory off; 23 of 28, the misses are FC23, FC24, what followed from FC24, and one check of the test's own
+  that was wrong) and Windows 50950698200 ($0.5343, budget lowered to $0.60: servers that fail; 6 of 7, the miss is FC5's warning; stop_job's
+  kinds ran too, but the budget ended it before its checks were read). Each run stopped at its budget. Told to write memory, look up, stop or
+  undo in plain words, Grok found the right tools by itself.
+
+### lsp
+
+| # | Parameter, limit or case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | The nine operations with a working server, 1-based positions | an answer each | the same words (`Defined in a.fk:5:4`, `Found 4 references across 2 files:` …) | pass |
+| 2 | Nothing there: off a symbol, no callers, empty file, no match, no `query` | its "No … found" texts | the same | pass |
+| 3 | Two definitions; a file in `node_modules` | both; left out | the same | pass |
+| 4 | A symbol under an annotation or comment | the line of its name (2.1.334) | the annotation's line | **FC1** |
+| 5 | A git-ignored file named `skip-é.fk` | left out (2.1.334) | listed | **FC2** |
+| 6 | Relative, full, `..`, spaces around, a name with space `#` `%`, accents, after `cd` | taken | taken, and named rightly in the answers | pass |
+| 7 | CRLF; a byte-order mark | (not said) | CRLF right; with the mark, line 1 is one column off | **FC17** |
+| 8 | A line or column past the end; `line` 0, negative, a fraction, text, too big; a wrong or missing operation; `query` or `filePath` a number; an unknown parameter; broken JSON | no information; refused | the same, in Claude Code's words | pass |
+| 9 | A missing file, a folder, an empty path, a type with no server, over 10 MB | an error each | the same | pass |
+| 10 | A 100,000-character query; a 150,000-character answer | sent; saved with a preview | the same | pass |
+| 11 | Server not installed; crashes; crashes once; answers an error; prints to stdout; "content modified"; hangs | named error; restarted at the next call; retried; given up at `requestTimeout` | the same; the person is warned once (not on Windows, FC5) | pass |
+| 12 | Three lookups together while a server starts | each waits (2.1.330) | the 2nd and 3rd fail: `server is starting` | **FC3** |
+| 13 | A server silent, or ending with code 0, while it starts | fails at once or after `requestTimeout` (2.1.333) | waits for good; only Stop ends it. `startupTimeout`, when set, works | **FC4** |
+| 14 | Two servers for one ending, the first missing; `.R`; `"diagnostics": false` | the next one; its language; none sent | the same | pass |
+| 15 | One server kept for the chat, ended with it | yes | Linux and Mac yes; Windows starts one for every lookup | **FC5** |
+| 16 | Errors after a write: told to Coder, shown in the chat, once, 10 a file, 30 in all | yes | Linux and Mac yes; **Windows never** | **FC6** |
+| 17 | The real TypeScript and Python servers, installed as their pages say | work | Linux and Mac: all right (the chat's very first definition lookup gave the import line; the next one the function). **Windows: "not found on the PATH"** | **FC8** |
+| 18 | Manual, Plan, Auto | no card | no card | pass |
+| 19 | Deny `LSP`, `LSP(operation:hover)`, `Read(secret.fk)`; ask `LSP`; the page's Ask and Never, both lists | refused, taken out; a card | the same (a symbol search from an allowed file still names a symbol in the denied one) | pass |
+| 20 | Deny `lsp`, Coder's own name | (its names only) | runs, with no warning; the other tools' own names work since 2026-12-21 | **FC22** |
+| 21 | A file outside the folder, or a link to one | asked as Read is | refused with no card; `read` of the same file asks and reads it | **FC7** |
+| 22 | Hooks: PreToolUse blocks, PostToolUse's result; helpers, Explore | as LSP | the same | pass |
+
+### undo (undo_last_job, and /undo in a local chat)
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 23 | undo_last_job in a local chat, with and without `confirmed` | no such tool | not offered; `No such tool available` | pass (O-FC1) |
+| 24 | undo_last_job in the paused cloud chats | none | its four existing tests pass (revert, ask first, permissions) | pass |
+| 25 | An edit, a new file, a command's change to a tracked file, a tracked file deleted; three undos in a row; again with nothing left | put back | put back, byte for byte (CRLF, byte-order mark, a program's mode) | pass |
+| 26 | A new or edited file **in a sub folder** | put back | Linux and Mac yes; **Windows never**, and it isn't counted in the list | **FC25** |
+| 27 | A file only a command changed; a helper's edit | stay | stay | pass |
+| 28 | The person changed the file after Coder's edit | lost, as the docs warn | the same; the window says files go back as they were | pass |
+| 29 | …after an edit that failed, or that they refused; a missing file made later by them | theirs stays (2.1.333, 2.1.345) | stays | pass |
+| 30 | A link, a hard link, a folder in the file's place | skipped, counted | skipped and named: "Restored the code, but skipped 1 file …" | pass |
+| 31 | A file outside the folder that Coder edited | tracked like any other | not tracked, and not said | **FC10** |
+| 32 | A snapshot missing | files made since are kept: "Kept N files …" (2.1.331) | that file skipped, but the new files are deleted | **FC11** |
+| 33 | A file over 10 MB | (no number given) | skipped and named | recorded |
+| 34 | A notebook cell; 105 messages; the app started again; an unknown checkpoint; checkpoints switched off | undone; 100 kept; kept; error; none | the same | pass |
+
+### stop_job
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 35 | `task_id`, `shell_id` (old), `job` (Coder's older) | the message as JSON | `Successfully stopped task: job1 (Keep a program open)` | pass |
+| 36 | **Does the program really end?** A plain one, a tree, one that ignores the signal, `nohup`, `setsid`, `timeout`, moved to the background, PowerShell | yes | Linux yes; Mac yes, but one started in a group of its own goes on (**FC27**); **Windows: says stopped, and every one goes on running** | **FC23** |
+| 37 | Stopped twice, finished, failed, unknown, empty, none, a number, 100,000 characters | an error each | `is not running (status: …)`, `No task found with ID: …`, `give task_id …` | pass |
+| 38 | An unknown parameter | (not said) | passed over; Coder's other tools refuse one | **FC19** |
+| 39 | A command over 1,000 characters | its start and end | the same | pass |
+| 40 | A monitor; a helper by id and by name; one agent of a workflow; the workflow; the list of running helpers | each stopped | the same | pass |
+| 41 | A stopped helper's running command and its monitor; its own background command | end; goes on | the same (Windows: FC23) | pass |
+| 42 | A foreground helper's background command when it finishes | ends | ends (Windows: FC23) | pass |
+| 43 | A job from an earlier message; another chat's; a helper stopping its own, or a helper it started | works; not found; works | the same. A helper can also stop the chat's own command | pass |
+| 44 | After closing and opening the app | ended | ended on all three; the old id isn't found | pass |
+| 45 | Deny `TaskStop`, `KillShell`, `stop_job`, `TaskStop(task_id:…)`; ask; the page's Ask and Never, both lists; Manual, Plan | refused, taken out; a card; none | the same | pass |
+| 46 | Hooks as TaskStop | `task_id` | `task_id`, and Coder's `job` beside it | **FC18** |
+
+### memory
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 47 | Write, read and edit a memory and the index in Manual, Plan and Auto | no card | Linux and Mac none; **Windows a card each time** ("sensitive file") | **FC24** |
+| 48 | `modified:` stamped; "Saved 1 memory", "Recalled 1 memory" | yes | the same; not on Windows | **FC24** |
+| 49 | A new chat starts with the index, not with the memories' own text | yes | the same | pass |
+| 50 | 165 lines, 214 lines, over 80% of 25 KB, over 25 KB | a reminder; an error; written all the same | the same | pass |
+| 51 | A long comment block in the index | not counted (2.1.211) | counted: an error though all of it loads | **FC12** |
+| 52 | What loads of 214 lines; of exactly 200 | the first 200; all | 200, but "15 more lines" for 14, and "1 more line … not loaded" for 200 | **FC20** |
+| 53 | A memory it hasn't read; a line another chat added | not overwritten (2.1.347) | overwritten, both lost | **FC9** |
+| 54 | Hidden characters and text that imitates Coder's own notes | made harmless | the same | pass |
+| 55 | `..` out of the folder, another project's memory, not `.md`, a sub folder, a link, a deny rule, Never for Write | guarded | asked about or refused; nothing written | pass |
+| 56 | A key in a memory | (recorded) | refused: "potential secrets". Its words say memory is synced to the account; it no longer is | O-FC3 |
+| 57 | `ls` and `cat` there in Manual; `rm` | no card; a card | the same; on Windows all ask (FC24) | pass |
+| 58 | The switch: off in an open chat, on again; the project's settings file | refused with the reason; works | the same; on Windows, after Yes on its card, it is **written while memory is off** (FC24) | pass |
+| 59 | `CODER_DISABLE_AUTO_MEMORY` (or Claude Code's name) on the computer, its `0`; `autoMemoryEnabled` in the person's own settings file | off, on, off | none of them does anything, while the Memory page says memory is off | **FC13** |
+| 60 | A worktree; a sub folder of the repository | the repository's memory | a worktree yes; a sub folder has its own | **FC14** |
+| 61 | `autoMemoryDirectory` | the folder it names | not read, and not said | **FC15** |
+| 62 | The Memory page: list, edit, delete, changed on disk, bad names, links, untrusted folder, too long | works; guarded | the same. The deleted memory's line stays in the index | pass |
+| 63 | 113 memories; one over 200,000 characters | (no number given) | 100 looked at, the rest and the long one left out with no word | **FC16** |
+
+**Findings**, most serious first (nothing changed):
+
+- **FC23 On Windows stop_job doesn't stop the program** (high). It answers "Successfully stopped" and the page shows it stopped, but only
+  the shell ends: servers, watchers, monitors' and helpers' programs go on, out of Coder's sight. The Background window's Stop
+  and closing the app do end them. Cause: the tool's stop (`server.mjs`, `bg.stop`) signals process groups and walks `/proc`, which Windows has
+  neither of; the page's Stop uses `killGroup` (`taskkill /T`). Repro: `stop-cmd`, `stop-trees`.
+- **FC26 On Windows a file of about 24,000 to 75,000 characters can't be written** (high; found here, it is write's, and edit's requests go the
+  same way): "Argument list too long", nothing saved. Smaller and larger ones work. Cause: `toolRun` (`coder-agent.mjs`) hands a request over as one argument up to
+  100,000 characters, the Linux limit; Windows takes 32,767 for the whole command line. Repro: `file-sizes` (30,000 and 60,000 fail).
+- **FC25 On Windows /undo leaves every file in a sub folder as Coder changed it** (high), and says nothing. Cause: the path arrives as
+  `src\app.js` and `trackPathOk` (`local-checkpoints.mjs`) refuses a `\`. Repro: `undo-basic`.
+- **FC24 On Windows the memory folder isn't recognised as Coder's own** (high): a card for every memory, no `modified`, no "Saved" line, the
+  index refused until read, and a write while memory is off goes through on Yes. Cause: `isMemoryPath`, `ownMemoryWrite` and `memoryOffWrite`
+  (`memory-files.mjs`) only take paths that start with `/`. Repro: `mem-basic`, `mem-off`.
+- **FC8 On Windows the TypeScript and Python servers installed with npm are never found** (high), so lsp has nothing to work with there.
+  Cause: npm installs `typescript-language-server.cmd`, and `spawn` without a shell starts only `.exe` files. Repro: `lsp-real`.
+- **FC6 On Windows Coder is never told of the errors its edits make, and the chat never shows them** (high), and **FC5 every lookup starts
+  and ends its own server** (medium), with no warning when one can't start. Cause: no keeper runs there: `socketFor` wants a folder closed to others by its
+  mode, which Windows doesn't report, and a socket file, where Windows needs a named pipe. Repro: `lsp-news`, `lsp-kept`.
+- **FC4 A language server that says nothing, or ends with code 0, while starting holds the chat until Stop** (high). Cause: `startNow` has no time
+  limit unless `startupTimeout` is set, and a clean exit doesn't fail the waiting `initialize`. Repro: `lsp-stuck`.
+- **FC13 The computer's memory variables and the person's own settings file don't turn memory off, while the Memory page says it is off**
+  (high, privacy). Cause: the turn reads them only from a saved environment and the project's files (`insVars`, `OWN_NOT_PERSON` in `server.mjs`);
+  `desktop/memory.js` reads the computer's. Repro: `mem-off`.
+- **FC9 Coder can write over a memory it hasn't read, and lose index lines another chat added** (medium). Cause: `toolWrite` leaves memory
+  files out of its read-first check on purpose (`coder-tools.mjs`). Repro: `mem-limits`.
+- **FC11 When a restore fails for one file, the new files are still deleted** (medium). Cause: `restore` goes on after a miss. Repro: `undo-fail`.
+- **FC10 A file outside the folder, edited after a Yes, isn't undone, and the person isn't told** (medium). Cause: `trackPathOk` and `noteEdited` take
+  only paths inside the folder. Repro: `undo-edges`.
+- **FC27 On a Mac a program started in a group of its own outlives stop_job** (medium), as Claude Code's did before 2.1.257. Cause: the walk down
+  from the command (`treeOf`, `endMarked`) reads `/proc`, which a Mac doesn't have. Repro: `stop-trees` ("apart").
+- **FC3 Lookups made together while a server starts fail, except the first** (medium). Cause: `ensureStarted` doesn't wait for one already
+  starting. Repro: `lsp-servers`.
+- **FC7 lsp refuses a file outside the folder without asking** (medium). Cause: `lsp` isn't in `OUTSIDE_TOOLS`. Repro: `lsp-perms`.
+- **FC14 A chat opened in a sub folder of a repository has its own memory** (medium). Cause: `mainCheckout` only looks at worktrees. Repro: `mem-where`.
+- **FC16 The Memory page leaves out memories past the 100th and any over 200,000 characters, with no word** (low). Cause: `FILES_MAX`, `FILE_MAX`
+  in `desktop/memory.js`. Repro: `mem-page`.
+- **FC1** (annotation's line: `symbolLines` and `callItem` use `range`, not `selectionRange`), **FC2** (ignored names that aren't ASCII: git quotes them in
+  `check-ignore`'s answer), **FC12** (comments counted: `memoryNote` measures the raw file), **FC17** (byte-order mark sent to the server at
+  the first look, not after a write), **FC18** (`job` in the hook's input), **FC19** (unknown parameter passed over), **FC20** (the last line break counted as a line),
+  **FC22** (a rule written `lsp` does nothing, and nobody is told): low.
+- **FC15 autoMemoryDirectory isn't read** (low): left out on purpose earlier; see O-FC2.
+
+**The owner's calls:**
+- **O-FC1 "Undo that" said in words.** Claude Code has no undo tool either: it edits the files back itself. Coder's instructions never mention `/undo`.
+  Live (Windows), told "Undo that", Grok edited the line back and
+  deleted the new file with a command: right, but by hand. Keep it so, or have Coder point to `/undo`?
+- **O-FC2 autoMemoryDirectory:** was skipped when memory lived on a cloud machine. Now that memory is on the person's computer, add it?
+- **O-FC3 "Memory is synced to your account"** in the refusal of a key: no longer true since memory is only on the computer. Reword it?
+- **O-FC4 The "Found 1 new diagnostic issue" row is an amber box with a border**, while things in the chat float with no box. Float it too?
+  (`docs/screens/code-1222-problems.png`)
+- **O-FC5 A server that starts well but crashes at every lookup is started again each time, without end.** The docs only say "restart attempts before
+  giving up". Give up after three?
+
+**Not tested, and why:** plain requests with real Grok on a Mac (cut by the budget after two calls; a further Mac press, 50948132093, never got a
+machine from GitHub and cost nothing; about $0.45 more); Esc or Stop inside the real desktop window (the same stop was sent to the runner instead; it needs a person's
+session in the app); the "LSP plugin recommendation" window (Coder has none); the other languages' real servers (Go, Rust, Java …: the same code path as the
+stand-in, but each program would have to be installed on the test machines); lookups in a paused cloud chat (needs the cloud machine turned
+on); the 30-day sweep of old checkpoints on a real clock (its unit test sets the clock); Windows' links in undo and memory where the test
+machine refuses to make one.
+
+Pictures: `docs/screens/code-1222-problems.png`, `code-1222-rewind.png`, `code-1222-restored.png`, `code-1222-memory-page.png`.
+
+---
+
 ## 18. GitHub: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review, reply_review, report_findings, auto_fix, enter_worktree, exit_worktree (Claude Code: ReportFindings, EnterWorktree, ExitWorktree; the rest are Coder's own)
 
 Tested on 2026-12-22 at full limits and parameters. **This pass only tested**: nothing in the product was changed. What differs is

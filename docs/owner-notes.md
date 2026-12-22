@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: lsp, undo, stop_job and memory tested at every parameter and limit (nothing changed yet)
+
+- **What was tested:** looking up code (lsp), undo, stopping a background program (stop_job) and memory, on Linux and on real Mac and
+  Windows machines, then with real Grok ($2.85 of the $3.00 approved). About 375 checks a machine. Details, causes and run numbers:
+  `docs/tool-by-tool.md`, section 17.
+- **Works on Linux and the Mac:** all nine lookups with the real TypeScript and Python servers, errors reported after an edit, undo in
+  every case tried inside the folder, stopping commands, monitors, helpers and workflows, saving and reading memory, the Memory page.
+- **The worst problems are on Windows:**
+  1. stop_job says a program is stopped, but it goes on running (the Stop button in the Background window does work).
+  2. A file of about 24,000 to 75,000 characters can't be written at all.
+  3. Undo skips every file inside a sub folder, and doesn't say so.
+  4. Memory asks for permission each time, and can be written even while memory is off.
+  5. Code lookup never finds the TypeScript and Python servers, and errors after an edit are never reported.
+- **On every computer:** a language server that hangs while starting holds the chat until Stop; memory turned off by a computer setting
+  still works in the chat while the Memory page says it is off; Coder can write over a memory it hasn't read; undo deletes new files
+  even when putting another file back failed; files outside the folder aren't undone. On a Mac, a program that starts in a group of its own
+  outlives stop_job. The smaller ones are in the document.
+- **Five questions for you** are at the end of the section (undo said in words, a memory folder of your choice, two wordings and looks,
+  and a server that keeps crashing).
+- New tests: `coder/test/code-ai-live.mjs` (suites code-dry and code-ai on the Mac and Windows buttons), `code-limits-1222.test.mjs`,
+  `code-limits-b-1222.test.mjs`, `code-page-1222.test.mjs`. Not deployed.
+
 ## 2026-12-22: the built-in browser tested at every setting and limit (nothing changed yet)
 
 - **What was tested:** all of the browser's tools: tabs, opening pages, reading, clicking, typing, forms, scripts, the console and
