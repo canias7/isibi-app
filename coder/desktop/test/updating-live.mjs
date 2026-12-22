@@ -142,7 +142,7 @@ const site = tlsServer({ key: readFileSync(join(certs, "leaf.key")), cert: readF
     const parts = []; for await (const x of q) parts.push(x);
     const h = new Headers(); for (const [k, v] of Object.entries(q.headers)) if (v !== undefined && !k.startsWith(":") && k !== "connection") h.set(k, Array.isArray(v) ? v.join(", ") : v);
     const r = await SITE.worker.fetch(new Request("https://gofarther.dev" + q.url, { method: q.method, headers: h, ...(q.method === "GET" || q.method === "HEAD" ? {} : { body: Buffer.concat(parts), duplex: "half" }) }), env, { waitUntil: (p) => { Promise.resolve(p).catch(() => {}); }, passThroughOnException() {} });
-    if (/^\/api\//.test(q.url)) served.push({ at: Date.now(), status: r.status, what: q.method + " " + q.url.split("?")[0] + " " + r.status });
+    if (/^\/api\//.test(q.url) || /html/.test(r.headers.get("content-type") || "")) served.push({ at: Date.now(), status: r.status, what: q.method + " " + q.url.split("?")[0] + " " + r.status });
     const out = {}; r.headers.forEach((v, k) => { if (k !== "content-length" && k !== "content-encoding" && k !== "transfer-encoding") out[k] = v; });
     s.writeHead(r.status, out); if (r.body) for await (const c of r.body) s.write(c); s.end();
   } catch (e) { log("SERVER ERROR " + q.method + " " + q.url + ": " + ((e && e.stack) || e)); try { s.writeHead(500); s.end("error"); } catch { /* gone */ } }
@@ -369,7 +369,8 @@ try {
       const q = await coderPage(), hers = await look(q).catch((e) => ({ err: String(e) }));
       check("update: a second person signs in and sees none of the first one's chats, tasks or timers", !hers.err && !Object.keys(hers.titles).length && !hers.tasks.length && !Object.keys(hers.crons).length, JSON.stringify(hers.err || { t: hers.titles, k: hers.tasks, c: hers.crons }));
       await v.run("0").catch(() => {}); const v2 = await tabOf(isVoice); await v2.run("await voiceApp.account.signOut();"); await until(async () => !(await targets()).some(isCoder), 20000); await signIn(ANA);
-      const r = await coderPage(); compare("update, after the second person", was, await look(r)); for (let i = 2; i <= Number(process.env.UPD_AGAIN || 1); i++) compare("update, looked at again " + i, was, await look(r));
+      const r = await coderPage(); await r.run("const T = window.__trace = [], C = window.CoderView; let last = ''; const t0 = Date.now(); setInterval(() => { const S = C._state, k = [S.project && S.project.id, S.phase, S.openSeq, S.navSeq].join(' '); if (k !== last) { last = k; T.push((Date.now() - t0) + ' ' + k); } }, 20);"); const t1 = Date.now(), seen = await look(r);
+      const tr = await r.run("return JSON.stringify(window.__trace || 'a new page');"); if (seen.chat.ask && seen.chat.ask.at !== chats.ask) log("  the page left the chat by itself: " + tr + "\n" + served.filter((x) => x.at > t1 - 8000).map((x) => (x.at - t1) + " " + x.what).join("\n") + JSON.stringify(chats)); compare("update, after the second person", was, seen); for (let i = 2; i <= Number(process.env.UPD_AGAIN || 1); i++) compare("update, looked at again " + i, was, await look(r));
     });
     await part("back", "back to the old app, the site still the new one", async () => {
       SITE = now; const { p, stayed } = await openApp(old); still("back", stayed);
