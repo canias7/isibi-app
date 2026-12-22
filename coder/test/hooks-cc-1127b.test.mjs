@@ -320,7 +320,7 @@ test("HKB14 the push's card is the GitHub tool's for PermissionRequest; a checke
   assert.match(cd, /askOwner\(\{ tool: "bash", hookTool: ghTool, id,/);
   assert.match(cd, /const more = c \? await deniedHooks\(c, why0\) : "";/);
   assert.match(cd, /pushGate\(c\.id, "push_branch", "", c\)/);
-  assert.match(cd, /pushGate\(c\.id, "pull_request", one\.title, c\)/);
+  assert.match(cd, /pushGate\(c\.id, "pull_request", one\.title, c, /);
   assert.match(cd, /resultsSeen\.set\(calls\[i\]\.id, \{ \.\.\.\(was \|\| \{\}\), code: 1, ok: false, ran: true, crashed: true \}\)/);
   assert.match(cd, /if \(hookList\.length && !\(postFor && postFor\.id !== calls\[i\]\.id\)\) postFor = calls\[i\];/);
 });

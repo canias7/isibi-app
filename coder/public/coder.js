@@ -10662,8 +10662,8 @@
     // name with "Show script" on the right; "Let Coder run this workflow?"; then Yes and No.)
     if (e.tool === 'workflow' && typeof e.script === 'string' && e.script) return { icon: PL_ICON.tool, verb: 'Workflow', obj: k > 0 ? w.slice(k + 2) : w, file: true, wf: true, ask: 'Let Coder run this workflow?', count: '', detail: [], more: 'script' };
     // (A GitHub card that says itself what it does, "Comment on pull request #7", with the words to be posted under it: GH25, 2026-12-22.)
-    if (/^(pr_update|pr_comments|auto_fix|pr_read|review|pull_request)$/.test(e.tool || '') && w) return { icon: PL_ICON.gh, verb: w, obj: '', detail: [why].filter(Boolean), gh: true, list: ghPostHTML(e) };
-    return { icon: gh ? PL_ICON.gh : PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), gh };
+    if (/^(pr_update|pr_comments|auto_fix|pr_read|review)$/.test(e.tool || '') && w) return { icon: PL_ICON.gh, verb: w, obj: '', detail: [why].filter(Boolean), gh: true, list: ghPostHTML(e) };
+    return { icon: gh ? PL_ICON.gh : PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), gh, list: ghPostHTML(e) };
   }
   /** Whether a file step was not run only because you said No on its card (not a hook, a rule or a refusal). */
   function deniedByYou(e, r) {

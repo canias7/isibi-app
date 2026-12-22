@@ -68,7 +68,7 @@ test("GH1 the tools are a GitHub workspace's only, with GitHub connected; pull n
   const plain = tmp("plain"); git(plain, "init", "-q");
   assert.deepEqual(localGhDeps(plain, "local-abc1", GENV, srv, { kind: "github", connected: true }), {}, "no github.com origin: none");
   const d = localGhDeps(c.work, "local-abc1", GENV, srv, { kind: "github", connected: true });
-  assert.deepEqual(d.localGh, { repo: "ana/shop" });
+  assert.deepEqual(d.localGh, { repo: "ana/shop", branch: "coder/local-abc1" });
   for (const k of ["pushNow", "pullNow", "beforeChange"]) assert.equal(typeof d[k], "function", k);
   // (Connected? Coder's server says; anything else counts as no.)
   assert.equal(await githubConnected(async () => ({ connected: true })), true);

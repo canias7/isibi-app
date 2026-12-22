@@ -8367,7 +8367,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         const wtRowAsk = c.name === "exit_worktree" && !!c.args && c.args.action === "remove" && !wholeAskTyped(cc) && pickedAsk(c.name, cc);
         if (wtRowAsk) c.rowAsk = true;
         // (A hand-back never asks, even under an ask rule naming it, now that such a rule is read: 2026-12-21. Its report is reviewed.)
-        const askRule0 = c.name === "ask_user" || c.name === "exit_plan_mode" || c.name === "subagent_handback" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || (ghRule && ghRule.verdict === "ask" ? ghRule.rule : "") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides && !fixOff) || ghDefaultAsk || c.splitBypass === true ? cc : "");
+        const askRule0 = c.name === "ask_user" || c.name === "exit_plan_mode" || c.name === "subagent_handback" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || (ghRule && ghRule.verdict === "ask" && (isLocal || (c.name !== "push_branch" && c.name !== "pull_request")) ? ghRule.rule : "") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard && !pushRowDecides && !fixOff) || ghDefaultAsk || c.splitBypass === true ? cc : "");
         // (PAGES, PAGE COMMENTS AND PAGE DATA ON ASK ON THE PERMISSIONS PAGE, 2026-12-21, PG7/PG8: no "Use Pages" card here; the
         // tool asks on its own one card for what changes something (a publish, a reply, a database write), and reads ask nothing,
         // as in Claude Code. Two cards showed for one call, and every read of the owner's own pages and data asked. A rule the
