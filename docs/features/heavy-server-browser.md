@@ -5,7 +5,14 @@ Tried on 2026-12-22 with a scripted model (no paid call). Four tests hold it:
 - `coder/desktop/test/tools-app-live.mjs`, parts `pane`, `files`, `many`, `long`, `list`, `network`, `kills`, `disk`
   (`tools-app-heavy.mjs`): the real desktop app over Coder's real Worker. On the test buttons: suite `tools-app-dry`.
 - `coder/test/server-limits-1222.test.mjs` (SL1 to SL7): the whole Worker on a storage of its own (`server-standin.mjs`).
-- `coder/desktop/test/heavy-pane-1222.test.mjs` (HP1 to HP4): the pane's and the file reader's own code.
+- `coder/desktop/test/heavy-pane-1222.test.mjs` (HP1 to HP5): the pane's and the file reader's own code.
+
+Runs: Linux, all eight parts. Windows (`tools-app-dry`): 51167924939 (`pane,files,many,list,network,long`: 37 of 39; of the two that
+failed, one was the dev server's words below, fixed, and one a file name of the test's that Windows does not allow) and 51171779112
+(`pane,files`: 31 of 31 with both put right). `kills` and `disk` run on Linux only, and so do the counts of memory and programs.
+Not run on a Mac: suite `tools-app-dry`, scenarios `pane,files,many,list,network,long`.
+
+Not tried in the real app: a bad certificate (its words are held by HP1) and the question before a site that is not on this computer.
 
 What was already proven and is not repeated: `docs/tool-by-tool.md` sections 1 and 20, `docs/features/*.md`.
 
@@ -48,6 +55,7 @@ What was already proven and is not repeated: `docs/tool-by-tool.md` sections 1 a
 | A server that stopped, an address nothing answers at, a bad certificate | said in the pane | **fixed**: a blank white page called "Live" | `pane`, HP1 |
 | A page that crashes | said; Reload brings it back | **fixed**: blank | `pane`, HP1 |
 | A dev server that takes 3 s, whose port is taken, that dies, that cannot start | waited for; the next free port; Start again; its own error | pass | `pane` |
+| On Windows: a dev server's words with spaces or `&`, or a program in a folder with a space | reach it whole | **fixed**: they came apart, and what follows an `&` ran as a command of its own | `pane` on Windows, HP5 |
 | 10 tabs, an 11th | refused in words | pass | `pane` |
 | Clear browsing data | cookies, storage, saved files gone, with no tab open too | **fixed**: with no tab open since the app started it cleared nothing and said it had | `pane`, HP2 |
 | The pane closed while Coder uses it | Coder's step goes on, the pane stays closed | pass | `pane` |

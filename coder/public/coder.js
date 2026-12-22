@@ -528,7 +528,7 @@
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
-    const end = () => { try { const t = S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 4000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
+    const end = () => { try { const t = isPrivate(S.project) || (!S.project && S.nlPrivate) ? '' : S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 4000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : null;
     if (!token) { if (window.Auth && window.Auth.end) end(); return { status: 401, data: { error: 'sign in first' } }; }
     let r;
@@ -611,7 +611,7 @@
     S.cloudPaused = !!p.data.cloudPaused;
     drawSide();
     retentionAfter(p.data);
-    if (DESKTOP_LOCAL && !PANE) ltReattachAll().catch(() => {});
+    if (DESKTOP_LOCAL && !PANE) ltReattachAll().catch(() => {}).then(schedSettleOnce);
     return true;
   }
   // KEEP CHATS FOR (owner-approved, 2026-12-19; src/coder-retention.mjs, desktop/chat-retention.js). The chat list is asked
@@ -627,7 +627,16 @@
   // (In two headers, so the list's address stays /projects.)
   function projectsInit() {
     const dev = retentionDev();
-    return dev ? { headers: { 'x-coder-dev': dev, 'x-coder-pinned': pinnedIds().join(',').slice(0, 20000) } } : {};
+    return dev ? { headers: { 'x-coder-dev': dev, 'x-coder-pinned': [...new Set([...retentionInUse(), ...pinnedIds()])].filter((id) => !isPrivateId(id)).join(',').slice(0, 20000) } } : {};
+  }
+  // (A CHAT IN USE IS KEPT AS A PINNED ONE IS, 2026-12-22: the one open on screen, where you may be typing (it was deleted under
+  // you, and what you had typed with it), and one with a timed prompt still to come. Only those quiet for six days are named:
+  // no choice deletes sooner.)
+  function retentionInUse() {
+    const quiet = Date.now() - 6 * 86400000, at = (id) => { const x = (S.project && S.project.id === id ? S.project : null) || (S.projects || []).find((y) => y.id === id); return x && Number(x.at) > 0 ? Number(x.at) : 0; };
+    const ids = S.project && S.project.where === 'local' ? [S.project.id] : [];
+    if (typeof LCRON !== 'undefined') for (const [id, x] of LCRON) if (x && x.crons && x.crons.length) ids.push(id);
+    return ids.filter((id) => at(id) < quiet);
   }
   const KEEP_CHATS_WORDS = { 7: '7 days', 30: '30 days', 90: '90 days', 365: '1 year', forever: 'Forever' };
   function retentionDesktop(ret, all) {
@@ -768,6 +777,7 @@
     if (g.status !== 200) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Coder could not be reached.'; return draw(); }
     S.github = g.data; S.ghAt = Date.now(); S.ghFail = false;
     // NO GITHUB WALL (owner, 2026-12-03, with cloud gone): local chats work from a folder, so GitHub is optional (pull requests).
+    await S.lcReady; // (the chats' timed prompts, back from the desktop app: retentionInUse names them)
     const [p] = await Promise.all([call('/projects', projectsInit()), hereEnsure()]);
     S.projects = onlyHere(p.data && p.data.projects);
     // CLOUD CHATS PAUSED (2026-12-03): the start screen says so, and points to Local mode in the desktop app.
@@ -782,7 +792,7 @@
     S.projectsFailed = !(p.status === 200 && p.data && Array.isArray(p.data.projects));
     if (S.projectsFailed) projectsRetrySoon(0);
     // (Local chats of this computer whose turn still runs: followed again at once, in the background. ltReattachAll.)
-    if (DESKTOP_LOCAL && !PANE) ltReattachAll().catch(() => {});
+    if (DESKTOP_LOCAL && !PANE) ltReattachAll().catch(() => {}).then(schedSettleOnce);
     // A NOTIFICATION'S CHAT (owner item 8): /?chat=<id> opens it.
     const want = new URLSearchParams(location.search).get('chat');
     if (want) { try { history.replaceState(history.state, '', location.pathname); } catch (e) {} }
@@ -1397,7 +1407,7 @@
   const scAt = (ms) => {
     const d = new Date(ms), t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const n = Math.round((day(d) - day(new Date())) / 86400000);
-    return n === 0 ? 'Today ' + t : n === 1 ? 'Tomorrow ' + t : n === -1 ? 'Yesterday ' + t : Math.abs(n) < 7 ? d.toLocaleDateString([], { weekday: 'short' }) + ' ' + t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + t;
+    return n === 0 ? 'Today ' + t : n === 1 ? 'Tomorrow ' + t : n === -1 ? 'Yesterday ' + t : Math.abs(n) < 7 ? d.toLocaleDateString([], { weekday: 'short' }) + ' ' + t : d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }) + ' ' + t;
   };
   const scGh = (x) => (x.hooks || []).find((h) => h.source === 'github');
   const scWhen = (x) => { const g = scGh(x); if (x.has_schedule || !(x.hooks || []).length) return x.schedule; return g ? 'GitHub event (no longer runs)' : 'When its web address is called'; };
@@ -1509,6 +1519,17 @@
   let lscRefresh = null;
   const LSC_LOOK_MS = (typeof window !== 'undefined' && Number(window.__lscLookMs) > 0) ? Number(window.__lscLookMs) : 15000;
   const lscChanged = () => { if (typeof lscRefresh === 'function') lscRefresh(); };
+  // A SCHEDULED RUN IS OVER (2026-12-22): done, or, with `why`, failed with that reason in its History. A run whose turn broke
+  // off (an error, the time limit, no connection) had a ✓ there. (An installed app from before knows a failed run by its own
+  // id only: it answers false, and the run is ended as before.)
+  const schedOver = (chat, why, skipped) => {
+    if (!DESKTOP_SCHED || !chat) return Promise.resolve();
+    const done = () => DESKTOP_SCHED.ended({ chat, ...(Array.isArray(skipped) && skipped.length ? { skipped } : {}) });
+    return Promise.resolve().then(() => (why && typeof DESKTOP_SCHED.failed === 'function' ? DESKTOP_SCHED.failed({ id: chat, why: String(why) }).then((ok) => (ok === true ? ok : done()), done) : done())).catch(() => {}).then(lscChanged);
+  };
+  /** A time as a date-and-time box takes it, in this computer's time. */
+  const lscLocal = (ms) => { const d = new Date(Number(ms)); return Number.isFinite(d.getTime()) ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''; };
+  const LSC_HIST = 30;
   // (Include completed, remembered on this computer; whether a folder is a Git repository, asked of the app. 2026-12-15.)
   const LSC_DONE_KEY = 'coder.lscIncludeCompleted';
   const lscDoneOn = () => devGet(LSC_DONE_KEY) === '1';
@@ -1519,6 +1540,8 @@
     const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
     if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks start a new chat in a folder on this computer, on a time or a GitHub event. They run only while the desktop app is open and your computer is awake; a run missed while it was closed is caught up once when you open it.</p></div><button type="button" class="cd-sc-new" id="cdLscNew">+ New task</button></div><button type="button" class="cd-list-btn cd-lsc-open" id="cdLscOld" hidden></button>';
     let tasks = [], sel = '', form = null, err = '', folders = [], painted = null, sortOpen = false;
+    // (History: the newest 30, then "Show more", as the reference app's "Click Show more to load older entries". 2026-12-22.)
+    let histN = LSC_HIST, histOf = '';
     // ("FROM YOUR CHATS", owner-approved 2026-12-15: every chat's timers and watched pages, under the page's own tasks. ct: GET
     // /chat-timers' chats, null until read; ctAsk: the row whose Stop asks "Stop this?"; ctErr: a Stop that failed.)
     let ct = null, ctAsk = '', ctErr = '', ctBusy = '';
@@ -1532,7 +1555,7 @@
         (ctErr ? '<p class="cd-list-err" role="alert">' + esc(ctErr) + '</p>' : '') +
         (groups.length ? groups.map((g) => '<div class="cd-lsc-chat"><button type="button" class="cd-lsc-chatname" data-lsc-ct-chat="' + esc(g.id) + '" data-tip="Open this chat">' + esc(g.title) + ' <i aria-hidden="true">›</i></button>' + g.rows.map(row).join('') + '</div>').join('') : '<div class="cd-lsc-empty">Nothing scheduled from your chats</div>') + '</div>';
     };
-    const loadCt = async () => { const r = await call('/chat-timers').catch(() => null); if (r && r.status === 200 && r.data && Array.isArray(r.data.chats)) ct = r.data.chats; else if (ct === null) ct = []; if (body.isConnected) paint(); };
+    const loadCt = async () => { const r = await call('/chat-timers').catch(() => null); if (r && r.status === 200 && r.data && Array.isArray(r.data.chats)) ct = r.data.chats; else if (ct === null) ct = []; if (body.isConnected && !form) paint(); }; // (never over a form being filled in)
     // (Stop does what the chat's own Stop did: cancel the timed prompt, end the loop's wake-up, end the goal, pause the page's replies.)
     const ctStop = async (key) => {
       const g = chatTimerGroups(ct, S.projects, Date.now()).find((x) => x.rows.some((r) => r.key === key));
@@ -1570,7 +1593,7 @@
       '<p class="cd-sc-dsub">' + esc(t.enabled ? (t.nextRunAt ? 'Next run ' + scAt(lscNext(t)) : 'No next run') : t.ended ? 'Done: it ' + t.ended : 'Paused: scheduled runs are off') + ' · on this computer</p>' +
       (t.schedule && t.schedule.kind === 'github' && lscRefused(t) ? '<p class="cd-sc-dsub cd-sc-refused">Not watched: ' + esc(lscRefused(t)) + '</p>' : '') +
       (t.enabled && t.nextRunAt && lscDelay(t) ? '<p class="cd-sc-dsub cd-sc-delaywhy">' + esc(lscWhen(t.schedule)) + ': it ' + esc(lscDelay(t)) + '. ' + esc(LSC_DELAY_WHY) + '</p>' : '') +
-      '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' + ((t.history || []).length ? t.history.slice(0, 30).map((h, k) => histRow(h, k === 0 && !!t.running && (h.status === 'starting' || h.status === 'started'))).join('') : '<p class="cd-list-none">No runs yet. Click Run now to try it and answer any permission prompts.</p>') + '</div>' +
+      '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' + ((t.history || []).length ? t.history.slice(0, histOf === t.name ? histN : LSC_HIST).map((h, k) => histRow(h, k === 0 && !!t.running && (h.status === 'starting' || h.status === 'started'))).join('') + (t.history.length > (histOf === t.name ? histN : LSC_HIST) ? '<button type="button" class="cd-list-btn" data-lsc-more>Show more</button>' : '') : '<p class="cd-list-none">No runs yet. Click Run now to try it and answer any permission prompts.</p>') + '</div>' +
       '<div class="cd-sc-side">' + sec('Instructions', '<p>' + esc(t.prompt) + '</p>') + sec('Repeats', '<p>' + esc(lscWhen(t.schedule)) + (lscDelay(t) ? ' · ' + esc(lscDelay(t)) : '') + '</p>') +
         sec('Runs with', '<p>' + esc((LSC_MODES.find((m) => m[0] === t.mode) || LSC_MODES[0])[1]) + ' · ' + esc((MODELS.find((m) => m.id === t.model) || { name: 'Default · ' + MODELS[0].name }).name) + (lscEffortOf(t) ? ' · ' + esc(EFFORT_NAME[lscEffortOf(t)]) + ' effort' : '') + (t.worktree ? ' · Worktree' : '') + (lscOnAskOf(t) === 'skip' ? ' · Skips steps that need your OK' : '') + '</p>') +
         // ("ALWAYS ALLOWED" (2026-12-15; the reference app: "see and revoke saved tool approvals for this task from the Always
@@ -1593,7 +1616,8 @@
       // checkbox is available when the task's folder is a Git repository.")
       // (And in the NEW task's form too, the owner 2026-12-15, as the reference app's create form has it: off to start.)
       ('<label class="cd-sc-frow cd-lsc-wt"><span class="cd-sc-flab">Worktree</span><input type="checkbox" class="cd-switch" role="switch" id="cdLscWt"' + (f.worktree && f.git ? ' checked' : '') + (f.git ? '' : ' disabled') + '><span class="cd-sc-hint" id="cdLscWtHint">' + esc(f.git ? 'Each run works in its own isolated Git worktree, not in the folder as it is (with its uncommitted changes).' : 'Available when the task’s folder is a Git repository.') + '</span></label>') +
-      '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', LSC_KINDS, s.kind) +
+      '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', f.once ? [['once', 'Once'], ...LSC_KINDS] : LSC_KINDS, s.kind) +
+        (s.kind === 'once' ? '<input class="cd-sc-pick" type="datetime-local" id="cdLscAt" aria-label="Date and time" value="' + esc(s.atText !== undefined ? s.atText : lscLocal(s.at)) + '">' : '') +
         (s.kind === 'daily' || s.kind === 'weekdays' || s.kind === 'weekly' ? '<input class="cd-sc-pick" type="time" id="cdLscTime" aria-label="Time" value="' + esc(s.time || '09:00') + '">' : '') +
         (s.kind === 'weekly' ? sel1('id="cdLscDay" aria-label="Day"', LSC_DAYS.map((d, i) => [i, d]), s.day === undefined ? 1 : s.day) : '') +
         (s.kind === 'custom' ? '<input class="cd-sc-pick cd-sc-cron" id="cdLscCron" value="' + esc(s.cron || '') + '" placeholder="0 9 * * *" aria-label="Cron expression">' : '') +
@@ -1617,6 +1641,8 @@
       if (v('cdLscFolder') !== undefined) form.folder = v('cdLscFolder');
       { const wt = body.querySelector('#cdLscWt'); if (wt) form.worktree = !!wt.checked; }
       if (v('cdLscTime') !== undefined) form.schedule.time = v('cdLscTime');
+      // (A one-time task's time: left as it was, it stays exactly the time it had.)
+      if (v('cdLscAt') !== undefined && v('cdLscAt') !== (form.schedule.atText !== undefined ? form.schedule.atText : lscLocal(form.schedule.at))) { form.schedule.atText = v('cdLscAt'); form.schedule.at = form.schedule.atText ? new Date(form.schedule.atText).getTime() : 0; }
       if (v('cdLscDay') !== undefined) form.schedule.day = Number(v('cdLscDay'));
       if (v('cdLscCron') !== undefined) form.schedule.cron = v('cdLscCron');
       if (v('cdLscRepo') !== undefined) form.schedule.repo = v('cdLscRepo').trim();
@@ -1634,8 +1660,9 @@
       on('[data-lsc-pick]', 'click', (e) => { sel = e.currentTarget.getAttribute('data-lsc-pick'); paint(); });
       on('[data-lsc-chat]', 'click', (e) => { e.preventDefault(); PAGE.close(); openProject(e.currentTarget.getAttribute('data-lsc-chat')); });
       on('[data-lsc-run]', 'click', async () => { const r = await DESKTOP_SCHED.runNow(sel).catch((er) => ({ error: ipcWhy(er) })); err = r && (r.error || r.skipped) ? (r.error || 'Skipped: ' + r.skipped) : ''; await load(); });
-      on('[data-lsc-on]', 'click', async () => { const x = chosen(); if (!x) return; await DESKTOP_SCHED.setEnabled({ name: x.name, on: !x.enabled }).catch(() => null); await load(); });
-      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, worktree: x.worktree === true, git: x.git === true, onAsk: lscOnAskOf(x), err: '', busy: false }; paint(); });
+      on('[data-lsc-on]', 'click', async () => { const x = chosen(); if (!x) return; const r = await DESKTOP_SCHED.setEnabled({ name: x.name, on: !x.enabled }).catch((er) => ({ error: ipcWhy(er) })); err = r && r.error ? r.error : ''; await load(); });
+      on('[data-lsc-more]', 'click', () => { histN = (histOf === sel ? histN : LSC_HIST) + 50; histOf = sel; paint(); });
+      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, once: x.schedule && x.schedule.kind === 'once', worktree: x.worktree === true, git: x.git === true, onAsk: lscOnAskOf(x), err: '', busy: false }; paint(); });
       // (Another folder: whether it is a Git repository, for the Worktree switch.)
       on('#cdLscFolder', 'change', async () => { keepForm(); if (!form) return; form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; paint(); });
       on('[data-lsc-revoke]', 'click', async (e) => {
@@ -1673,7 +1700,7 @@
         sel = ''; await load();
       });
       on('[data-lsc-fx]', 'click', () => { form = null; paint(); });
-      on('#cdLscKind', 'change', (e) => { keepForm(); form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '', repo: form.schedule.repo || localGhRepo(S.project) || '', events: form.schedule.events || [SC_EVENTS[0][0]] }; paint(); });
+      on('#cdLscKind', 'change', (e) => { keepForm(); form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '', repo: form.schedule.repo || localGhRepo(S.project) || '', events: form.schedule.events || [SC_EVENTS[0][0]], at: form.schedule.at, ...(form.schedule.atText !== undefined ? { atText: form.schedule.atText } : {}) }; paint(); });
       on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; if (f) { form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; } } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
       on('[data-lsc-fgo]', 'click', async () => {
         keepForm();
@@ -1692,7 +1719,7 @@
         sel = r.task.name; form = null; await load();
       });
     };
-    const load = async () => { try { tasks = await DESKTOP_SCHED.list(); lscCacheAll(tasks); } catch (er) { tasks = []; err = 'The desktop app did not answer.'; } if ((!sel || !shown().some((t) => t.name === sel)) && shown()[0]) sel = shown()[0].name; paint(); ghaSyncEvents().then(() => { if (GHA.refused && GHA.refused.length && body.isConnected) paint(); }).catch(() => {}); };
+    const load = async () => { try { tasks = await DESKTOP_SCHED.list(); lscCacheAll(tasks); } catch (er) { tasks = []; err = 'The desktop app did not answer.'; } if ((!sel || !shown().some((t) => t.name === sel)) && shown()[0]) sel = shown()[0].name; paint(); ghaSyncEvents().then(() => { if (GHA.refused && GHA.refused.length && body.isConnected && !form) paint(); }).catch(() => {}); };
     // (The look that keeps it up to date. While the form is open the tasks are read but the page is not drawn again.)
     const fresh = async () => {
       if (!body.isConnected) { if (lscRefresh === fresh) lscRefresh = null; clearInterval(every); return; }
@@ -1759,8 +1786,9 @@
         // (The task's model and effort for this run only; the person's own pick under the box is not touched.)
         const model = run.model && MODELS.some((m) => m.id === run.model) ? run.model : '';
         const effort = lscEffortOf(run);
-        const ok = await ltBgTurn(chat, { text: run.prompt, command: true, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}), ...(lscOnAskOf(run) === 'skip' ? { skipAsks: true } : {}) });
-        if (!ok) throw new Error('The run could not be started on this computer.');
+        const o = { text: run.prompt, command: true, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}), ...(lscOnAskOf(run) === 'skip' ? { skipAsks: true } : {}) };
+        // (Why it could not start, when that is known: `o.why`, ltBgTurn. 2026-12-22.)
+        if (!(await ltBgTurn(chat, o))) throw new Error(o.why || 'The run could not be started on this computer.');
         drawSide();
         watchScheduled(run, chat);
       } catch (er) { startingOff(); drawSide(); await DESKTOP_SCHED.failed({ id: run.id, why: ipcWhy(er) }).catch(() => {}); lscChanged(); }
@@ -1798,6 +1826,21 @@
       setTimeout(look, 1000);
     };
     setTimeout(look, 1000);
+  }
+  // THE RUNS GOING WHEN THE PAGE WAS LOADED AGAIN (2026-12-22): one that ended meanwhile was never said to have ended, so its
+  // task counted as running, and its later runs were skipped, for six hours; and one still going was no longer watched, so a card
+  // nobody answered held it as long. Each is asked of its runner: over, it is closed; still going, it is watched again.
+  async function schedSettle() {
+    if (!DESKTOP_SCHED || GLOOPY || PANE) return;
+    let list = []; try { list = (await DESKTOP_SCHED.list()) || []; } catch (er) { return; }
+    for (const t of Array.isArray(list) ? list : []) {
+      const h = t && t.running && (t.history || []).find((x) => x && x.open === true && x.chat), chat = h ? h.chat : '';
+      if (!chat || LT_SENDING.has(chat) || LT_ENDING.has(chat) || (S.ltBusy && S.ltBusy.has(chat))) continue;
+      const r = await ltCall(chat, 'GET', '/state?project=' + encodeURIComponent(chat) + '&since=0').catch(() => null), st = r && r.body;
+      if (LT.has(chat) || (st && st.running === true)) { watchScheduled({ id: h.id, name: t.name }, chat); continue; }
+      if (!st || (r.status !== 200 && !st.notRunning)) continue;
+      await schedOver(chat, st.result ? ltBroke({ evs: st.events || [] }, st.result) : 'It was cut off before it finished', st.result && st.result.skippedAsks);
+    }
   }
   // (Coder's tab only: Gloopy's tab is drawn by this same code and must not start the runs too.)
   if (DESKTOP_SCHED && !GLOOPY && typeof DESKTOP_SCHED.onRun === 'function') { DESKTOP_SCHED.onRun((run) => { lscChanged(); runScheduled(run); }); DESKTOP_SCHED.ready().catch(() => {}); }
@@ -2426,7 +2469,15 @@
       $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
-      $('cdSetKeep').onchange = async (e) => { const v = e.currentTarget.value; await save('keepChats', v === 'forever' ? 'forever' : Number(v)); S.keepChats = prefs.keepChats; refreshProjects(); };
+      $('cdSetKeep').onchange = async (e) => { const el = e.currentTarget, v = el.value, was = String(prefs.keepChats || 30);
+        // (A SHORTER TIME ASKS FIRST, 2026-12-22: it deleted the older chats the moment it was picked, and on Windows the arrow
+        // keys pick each choice on the way to the next.)
+        if (v !== 'forever' && (was === 'forever' || Number(v) < Number(was))) {
+          const cut = Date.now() - Number(v) * 86400000, pins = pinnedIds(), n = (S.projects || []).filter((x) => x && x.where === 'local' && !isPrivateId(x.id) && Number(x.at) > 0 && Number(x.at) < cut && !pins.includes(x.id)).length;
+          const yes = await askSure('Keep chats for ' + KEEP_CHATS_WORDS[v].toLowerCase() + '?', 'Chats with no activity for longer than that are deleted from now on, on all your computers. ' + (n ? n + (n === 1 ? ' chat' : ' chats') + ' on this computer ' + (n === 1 ? 'is' : 'are') + ' older than that and will be deleted now. ' : '') + 'This can’t be undone.', n ? 'Delete old chats' : 'Change it');
+          if (!yes) { if (el.isConnected) { el.value = was; el.focus(); } return; }
+        }
+        await save('keepChats', v === 'forever' ? 'forever' : Number(v)); S.keepChats = prefs.keepChats; refreshProjects(); };
       $('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
       $('cdSetChatSend').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); const v = n >= 1 ? Math.min(n, 100000) : 100; e.currentTarget.value = String(v); save('chatSendMax', v); };
@@ -2607,14 +2658,19 @@
     const get = (k) => { const x = new RegExp('^' + k + '[ \\t]*:[ \\t]*(.*)$', 'm').exec(m[1]); return x ? x[1].trim().replace(/^(["'])(.*)\1$/, '$2') : ''; };
     return { name: get('name') || memTitle(file), description: get('description'), type: get('type'), modified: get('modified'), text: t.slice(m[0].length).replace(/^\r?\n/, '') };
   };
+  // (WHAT YOU WERE TYPING IS KEPT, 2026-12-22: leaving Memory for a chat or another page dropped unsaved changes without a word;
+  // they are here again when Memory is opened next, until saved, cancelled or the app is closed. { folder, tab, edit }.)
+  let memDraft = null;
   async function showMemory() {
     const p = S.project;
+    if (PAGE.cur && PAGE.cur.hash === 'memory') PAGE.close(true);
     // (A FOLDER ON THIS COMPUTER: the open local chat's, to begin with.)
     const memApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.memory === 'function' ? DESKTOP_LOCAL : null;
     const insApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.instructions === 'function' ? DESKTOP_LOCAL : null;
     // (Changing the files: a desktop app built before it has no writer, and says so.)
     const editApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.memWrite === 'function' && typeof DESKTOP_LOCAL.memDelete === 'function' ? DESKTOP_LOCAL : null;
-    let folder = p && p.where === 'local' && p.folder && localHere(p) ? p.folder : '', folders = folder ? [folder] : [], folderWhy = '';
+    const kept = editApi ? memDraft : null; memDraft = null;
+    let folder = kept ? kept.folder : p && p.where === 'local' && p.folder && localHere(p) ? p.folder : '', folders = folder ? [folder] : [], folderWhy = '';
     const folderName = (f) => String(f).split(/[\\/]/).filter(Boolean).pop() || f;
     const chatRunner = (f) => p && p.where === 'local' && p.folder === f && localHere(p);
     // (The open chat's runner's /memory: every file on its list, for an app built before the app's own readers.)
@@ -2654,7 +2710,7 @@
     const wrap = document.createElement('div'); wrap.className = 'cd-mempage';
     const box = document.createElement('div'); box.className = 'cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
     wrap.append(box); PAGE.mount(wrap, 'memory', () => close());
-    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const close = () => { document.removeEventListener('keydown', key); if (edited()) memDraft = { folder, tab: st.tab, edit: { ...st.edit } }; wrap.remove(); };
     const key = (e) => { if (e.key !== 'Escape' || document.querySelector('.cd-automem') || document.querySelector('.cd-sure-ask')) return; if (st.menu) { st.menu = false; paint(); } else if (st.edit) { if (!edited()) { if (st.edit.id.startsWith('new:')) st.open = 'personal'; st.edit = null; paint(); } } else close(); };
     document.addEventListener('keydown', key);
     // (The folders trusted on this computer; with the app's own reader, how many memories each has.)
@@ -2662,7 +2718,7 @@
     const loadFolders = async () => {
       if (!DESKTOP_LOCAL) return;
       foldersLoaded = true;
-      try { folders = [...new Set([...(folder ? [folder] : []), ...((await DESKTOP_LOCAL.recent()) || []).filter((x) => x && x.trusted && x.path).map((x) => x.path)])].slice(0, 30); } catch (er) { /* the chat's own folder */ }
+      try { folders = [...new Set([...(folder ? [folder] : []), ...((await DESKTOP_LOCAL.recent()) || []).filter((x) => x && x.trusted && x.path).map((x) => x.path)])]; } catch (er) { /* the chat's own folder */ }
       if (memApi) for (const f of folders) { const x = await readFolder(f); counts['\n' + f] = Object.keys(x.files).length; }
     };
     const chooseFolder = async (f) => {
@@ -2715,7 +2771,8 @@
       const f = memFields(files[o.slice(4)] || '', o.slice(4)), a = memAgo(f.modified);
       return { title: o.slice(4) === 'MEMORY.md' ? 'Memory index' : f.name, info: esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Saved in <code>' + esc(o.slice(4)) + '</code> on this computer', text: f.text, desc: f.description };
     };
-    const gone = (o) => !o || (o === 'personal' && !DESKTOP_LOCAL) || (o.startsWith('new:') && !(st.edit && st.edit.id === o)) || (o.startsWith('rule:') && !(o.slice(5) in ins.rules)) || (o.startsWith('proj:') && !(o.slice(5) in ins.project) && !(o === 'proj:CODER.md' && missingMain())) || (o.startsWith('prule:') && !(o.slice(6) in ins.projectRules)) || (o.startsWith('mem:') && !(o.slice(4) in files));
+    const gone = (o) => !(st.edit && st.edit.id === o) && gone0(o); // (what is being typed stays, its file deleted meanwhile or not)
+    const gone0 = (o) => !o || (o === 'personal' && !DESKTOP_LOCAL) || (o.startsWith('new:') && !(st.edit && st.edit.id === o)) || (o.startsWith('rule:') && !(o.slice(5) in ins.rules)) || (o.startsWith('proj:') && !(o.slice(5) in ins.project) && !(o === 'proj:CODER.md' && missingMain())) || (o.startsWith('prule:') && !(o.slice(6) in ins.projectRules)) || (o.startsWith('mem:') && !(o.slice(4) in files));
     // ── CHANGING A FILE (2026-12-16) ──
     // (Which file an item is: where the desktop app writes it, its name there, its whole text now (null: not there), and
     // whether it can be deleted: a rule or a memory, as the reference app's docs say of them.)
@@ -2774,8 +2831,8 @@
       if (!f.del || !editApi || f.raw === null || f.link) return;
       const ok = await askSure(f.del === 'rule' ? 'Delete this rule?' : 'Delete this memory?', (f.del === 'rule' ? 'This deletes ' + f.path + (f.where === 'prule' ? ' in ' + folderName(folder) : '') : 'Coder forgets this about ' + folderName(folder) + ': ' + f.path + ' is deleted') + ' on this computer. This can’t be undone.', 'Delete');
       if (!ok) return;
-      const r = await editApi.memDelete({ folder: folder || '', where: f.where, name: f.name }).catch(() => null);
-      if (!r || !r.ok) { st.err = (r && r.why) || 'The desktop app did not answer, so nothing was deleted.'; paint(); return; }
+      const r = await editApi.memDelete({ folder: folder || '', where: f.where, name: f.name, ...(skipOf(st.open) || typeof f.raw !== 'string' ? {} : { base: f.raw }) }).catch(() => null);
+      if (!r || !r.ok) { if (r && r.changed) await reload(); st.err = (r && r.why) || 'The desktop app did not answer, so nothing was deleted.'; paint(); return; }
       st.err = ''; st.saved = ''; await reload(); st.open = st.tab === 'ins' ? 'personal' : null; paint();
     };
     const newRule = (where) => !editApi ? '' : '<button type="button" class="cd-mem-new" data-new="' + where + '">+ New rule</button>';
@@ -2880,6 +2937,7 @@
       for (const b of box.querySelectorAll('[data-mem]')) b.onclick = async () => { const id = b.getAttribute('data-mem'); if (st.edit && st.edit.id === id) return; if (!(await leave())) return; st.open = id; st.err = ''; st.saved = ''; paint(); };
       for (const b of box.querySelectorAll('[data-new]')) b.onclick = async () => { if (!(await leave())) return; startEdit('new:' + b.getAttribute('data-new')); };
     };
+    if (kept) { st.tab = kept.tab; st.open = kept.edit.id; st.edit = { ...kept.edit, changed: false, warn: 'You left before saving this. Your changes are still here.' }; }
     paint();
     loadFolders().then(() => { if (wrap.isConnected && st.menu) paint(); }).catch(() => {});
   }
@@ -10410,8 +10468,11 @@
   const LOCAL_MODE_LIST = [MODE_LIST[3], MODE_LIST[1], MODE_LIST[2], MODE_LIST[0]];
   const isLocalChat = () => !!(S.project && S.project.where === 'local' && !GLOOPY);
   // (Kept on this computer, as the local chats themselves are: the device's own storage, read and written only here.)
-  function devGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
-  function devSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* this device can't keep it */ } }
+  // (WHAT IS KEPT FOR ONE CHAT BY ITS ID, for a private chat, stays in this page: its plan mode and its added folders were
+  // written in the browser's storage and stayed there after it closed. 2026-12-22.)
+  const DEV_PRIV = new Map(), devPriv = (k) => /(?:^|[^a-z0-9])priv-[a-z0-9]{16}$/.test(String(k));
+  function devGet(k) { if (devPriv(k)) return DEV_PRIV.get(k) || ''; try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function devSet(k, v) { if (devPriv(k)) { if (v) DEV_PRIV.set(k, String(v)); else DEV_PRIV.delete(k); return; } try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* this device can't keep it */ } }
   function devAll(pre) { try { return Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith(pre) && k.length > pre.length).map((k) => [k.slice(pre.length), localStorage.getItem(k)])); } catch (e) { return null; } }
   const localModeList = () => LOCAL_MODE_LIST;
   // (A new key since Auto came back on 2026-12-07: a folder's Auto kept from before 2026-12-04 does not come back by itself.)
@@ -11247,26 +11308,39 @@
       draw();
     });
   }
+  // (THE ONES THAT FIT, PS17, 2026-12-22: a card a tool search showed has its own list (`fit`), the connectors that fit the search
+  // and weren't connected. The card Coder shows on purpose leaves out what is connected already, but keeps a row that was
+  // connected from it: it turns to On.)
+  const sgKey = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   const sgState = (c) => c.status === 'auth' ? 'connect' : c.status === 'error' ? 'reconnect' : (c.on === false || c.status === 'disabled') ? 'use' : 'on';
   function suggestHTML(e) {
-    const q = String((e && e.query) || '');
-    sgLoad(false, q);
-    const sg = q && S.sgConn && S.sgConn.q ? S.sgConn.q[q] : { generic: true };
-    const all = S.sgConn && S.sgConn.list;
-    // (Only the connectors that match the query, best first, then the catalog's others that match: Connect adds one.)
-    const list = all && sg && !sg.generic ? (sg.owned || []).map((id) => all.find((c) => c.id === id)).filter(Boolean) : all;
-    const extra = sg && !sg.generic ? (sg.catalog || []) : [];
+    const q = String((e && e.query) || ''), fit = e && Array.isArray(e.fit) ? e.fit : null;
+    sgLoad(false, fit ? '' : q);
+    const s = S.sgConn, all = s && Array.isArray(s.list) ? s.list : null, sg = !fit && q ? (s && s.q ? s.q[q] : null) || null : { generic: true };
+    const seen = s ? (s.shown = s.shown || {}) : {}, same = (k, c) => (k.id ? k.id === c.id : sgKey(k.name) === sgKey(c.name));
+    let rows = [], none = '', wait = '';
+    if (fit) rows = fit.map((k) => ({ k, c: (all || []).find((c) => same(k, c)) }));
+    else if (!all && s && s.err && (sg || !q)) wait = '<div class="cd-sg-wait cd-sg-fail" role="status">' + esc(s.err) + '</div>';
+    else if (!all || !sg) wait = '<div class="cd-sg-wait">Loading your connectors…</div>';
+    else {
+      // (Only the connectors that match the query, best first, then the catalog's others that match: Connect adds one.)
+      const mine = sg.generic ? all : (sg.owned || []).map((id) => all.find((c) => c.id === id)).filter(Boolean);
+      for (const c of mine) if (sgState(c) !== 'on') seen[c.id] = true;
+      const shown = mine.filter((c) => seen[c.id] || seen['+' + sgKey(c.name)]), on = mine.filter((c) => !shown.includes(c)).map((c) => c.name);
+      const have = new Set((e && Array.isArray(e.have) ? e.have : []).map(sgKey));
+      rows = [...shown.map((c) => ({ c })), ...(sg.generic ? [] : sg.catalog || []).filter((k) => !have.has(sgKey(k.name))).map((k) => ({ k }))];
+      none = on.length ? (sg.generic ? 'Your connectors are all connected.' : esc(on.slice(0, 5).join(', ')) + (on.length === 1 ? ' is' : ' are') + ' already connected.') : sg.generic ? '' : 'No connector matches “' + esc(q) + '”.';
+    }
     const btn = { connect: 'Connect', use: 'Use', reconnect: 'Reconnect' };
-    const extraRows = extra.map((k) => '<div class="cd-sg-row" data-sg-state="connect">' + cxBadge(k.name, k.logo) + '<div class="cd-sg-name"><b>' + esc(k.name) + '</b></div><button type="button" class="cd-sg-btn" data-sg-act="add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(k.name) + '">Connect</button></div>').join('');
-    const err = S.sgConn && !Array.isArray(all) ? S.sgConn.err || '' : '';
-    const rows = err && sg !== null ? '<div class="cd-sg-wait cd-sg-fail" role="status">' + esc(err) + '</div>' : list === null || list === undefined || sg === null ? '<div class="cd-sg-wait">Loading your connectors…</div>' : (!list.length && !extra.length ? '<div class="cd-sg-wait">No connector matches “' + esc(q) + '”.</div>' : '') + list.map((c) => {
-      const st = sgState(c);
-      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(c.name, c.logo) + '<div class="cd-sg-name"><b>' + esc(c.name) + '</b>' +
-        (st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(c.name) + ' right now. It may need to be reconnected.</span>' : '') + '</div>' +
-        (st === 'on' ? '<span class="cd-sg-on">On</span>' : '<button type="button" class="cd-sg-btn" data-sg-act="' + st + '" data-sg-id="' + esc(c.id) + '">' + btn[st] + '</button>') + '</div>';
-    }).join('') + (list === null || list === undefined || sg === null ? '' : extraRows);
-    return '<div class="cd-sg"><div class="cd-sg-head"><b>Suggested connectors</b></div>' + rows +
-      (S.sgConn && S.sgConn.note ? '<div class="cd-sg-note" role="status">' + esc(S.sgConn.note) + '</div>' : '') +
+    const row = ({ k, c }) => {
+      const st = c ? sgState(c) : 'connect', name = c ? c.name : k.name;
+      const small = st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(name) + ' right now. It may need to be reconnected.</span>' : k && Array.isArray(k.for) && k.for.length ? '<span class="cd-sg-for">Works with ' + esc(k.for.join(', ')) + '</span>' : '';
+      const id = c ? c.id : k.id, press = id ? st + '" data-sg-id="' + esc(id) : 'add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(name);
+      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(name, c ? c.logo : k.logo) + '<div class="cd-sg-name"><b>' + esc(name) + '</b>' + small + '</div>' +
+        (st === 'on' ? '<span class="cd-sg-on">On</span>' : '<button type="button" class="cd-sg-btn" data-sg-act="' + press + '">' + btn[st] + '</button>') + '</div>';
+    };
+    return '<div class="cd-sg"><div class="cd-sg-head"><b>Suggested connectors</b></div>' + (wait || (!rows.length && none ? '<div class="cd-sg-wait">' + none + '</div>' : '') + rows.map(row).join('')) +
+      (s && s.note ? '<div class="cd-sg-note" role="status">' + esc(s.note) + '</div>' : '') +
       '<button type="button" class="cd-sg-more" data-sg-act="browse">Browse more connectors <span aria-hidden="true">↗</span></button></div>';
   }
   async function sgPress(act, id) {
@@ -11280,6 +11354,7 @@
       if (x.data && x.data.signIn) { say2('Opening its sign-in…'); window.location.href = x.data.signIn; return; }
       if (S.sgConn) S.sgConn.q = {};
       S.sgConn.note = id.name + ' is connected.';
+      (S.sgConn.shown = S.sgConn.shown || {})['+' + sgKey(id.name)] = true;
       return sgLoad(true);
     }
     const pid = S.project && S.project.id, list = (S.sgConn && S.sgConn.list) || [], c = list.find((y) => y.id === id);
@@ -13463,7 +13538,7 @@
   const LQ_KEEP = 'gf_localq';
   if (!GLOOPY) window.addEventListener('pagehide', () => {
     try {
-      const keep = (S.localQ || []).filter((q) => q.lid && !q.wait && !PRIV.has(q.id)).slice(0, 50).map((q) => ({ id: q.id, qid: q.qid || '', lid: q.lid, text: q.text, ...(q.shell ? { shell: true } : {}), ...(q.cmd ? { cmd: true } : {}) }));
+      const keep = (S.localQ || []).filter((q) => q.lid && !q.wait && !isPrivateId(q.id)).slice(0, 50).map((q) => ({ id: q.id, qid: q.qid || '', lid: q.lid, text: q.text, ...(q.shell ? { shell: true } : {}), ...(q.cmd ? { cmd: true } : {}) }));
       if (keep.length) sessionStorage.setItem(LQ_KEEP, JSON.stringify(keep)); else sessionStorage.removeItem(LQ_KEEP);
     } catch (er) { /* no storage */ }
   });
@@ -13891,7 +13966,7 @@
     lcTimer();
     return n;
   }
-  { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') Promise.resolve().then(() => d.cronsLoad()).then((all) => lcRestore(all)).catch(() => {}); }
+  { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') S.lcReady = Promise.resolve().then(() => d.cronsLoad()).then((all) => lcRestore(all)).catch(() => {}); }
   // (Busy: a turn of that chat is running, starting or ending. The task waits.)
   const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking)) || lcPaneBusy(id);
   // (Or it runs in split view's other pane, whose turns this page doesn't follow.)
@@ -14277,7 +14352,7 @@
       // turn or one from the phone, has no box to go back to: it stays in the chat with its error, as before.)
       if (giveBack) return localSendFailed(p, why, on, { text: typed0, pics, att, settled });
       if (on) { S.running = false; S.error = why; }
-      if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
+      if (p) schedOver(p.id, why);
       const evs = [...settled, { at: Date.now(), type: 'user', text, ...(bang ? { shell: true } : {}), ...(pics.length ? { images: pics.length } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }, { at: Date.now(), type: 'error', text: why }];
       if (on) {
         S.events = S.events.slice(0, S.localTurnFrom).concat(evs);
@@ -14293,7 +14368,7 @@
   /** A message that could not be handed to Coder goes back to its chat's box: on screen now, or kept for when it is opened. */
   function localSendFailed(p, why, on, m) {
     const say = String(why || 'The message was not sent.').replace(/\s+$/, '') + ' Your message is back in the box.';
-    if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
+    if (p) schedOver(p.id, why || 'The message was not sent.');
     if (S.localThumbs && S.localThumbs.id === p.id) S.localThumbs = null;
     // (As it was in the box: the words typed, and each long paste as its "Pasted text" chip again.)
     { const up = userPastes(m.text); m = { ...m, text: up.text, pastes: up.pastes.map((t) => ({ text: t, lines: t.replace(/\n$/, '').split('\n').length })) }; }
@@ -14341,7 +14416,7 @@
     const on = ltOn(me.id) && !me.away;
     const evs = [...me.head, { at: me.at, type: 'user', text: me.shown, ...(me.bang ? { shell: true } : {}), ...(me.pics ? { images: me.pics } : {}), ...(me.files.length ? { files: me.files } : {}) }, ...(me.quiet ? [] : [{ at: Date.now(), type: 'note', text: 'Stopped.' }])];
     if (on) { S.events = S.events.slice(0, S.localTurnFrom).concat(evs); S.running = false; S.localThumbs = null; S.localSum = null; draw(true); }
-    if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: me.id }).catch(() => {});
+    schedOver(me.id);
     // (The conversation the send began with, `me.msgs`: this chat's own, whichever chat is on screen now. 2026-12-13.)
     const convo = Array.isArray(me.msgs) ? me.msgs : on ? S.localMsgs || [] : null;
     const save = localSave(me.id, { events: localEvsKept(evs), ...(convo ? { messages: localMsgsKept(convo) } : {}), title: me.text }).catch(() => null).then((r) => {
@@ -14703,6 +14778,8 @@
   // localAttach0 takes it up when its chat is opened: the steps already saved are left out (`keys`), the conversation comes
   // with it for the turn's end (`msgs`). The working dot shows at once, the blue "Waiting for you" one when it asks. The chat
   // on screen stays as it is; opened later, it shows the turn from this record (localAttach0 `show`), each step once.
+  let schedSettled = false;
+  const schedSettleOnce = () => { if (schedSettled || GLOOPY || PANE) return; schedSettled = true; return schedSettle().catch(() => {}); };
   async function ltReattachAll() {
     if (GLOOPY || PANE || !DESKTOP_LOCAL || S.ltReattaching) return;
     S.ltReattaching = true;
@@ -14843,6 +14920,7 @@
     S.ltBusy = S.ltBusy || new Set();
     if (S.ltBusy.has(id)) return false;
     S.ltBusy.add(id);
+    const said = o || {}; // (`why`: what went wrong, for a caller that shows it: a scheduled run's History.)
     try {
       const g = await call('/projects/' + encodeURIComponent(id));
       const p = g.status === 200 && g.data ? g.data.project : null;
@@ -14857,7 +14935,7 @@
       // the open chat; its words alone went to Coder before, and /security-scan then ran with every tool. 2026-12-22.)
       const slash = o.slash || (!o.wake && (o.typed === true || o.command === true) && LOCAL_TURN_CMDS.test(String(o.text || '')) ? String(o.text) : '');
       const setup = await localSetup(id, slash ? '?slash=' + encodeURIComponent(slash) : '');
-      if (!setup || setup.status !== 200 || !setup.data) return false;
+      if (!setup || setup.status !== 200 || !setup.data) { said.why = localSetupWhy(setup); return false; }
       const st = setup.data;
       const turn = slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
       if (slash && !turn) return false;
@@ -14867,13 +14945,13 @@
       const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(typeof o.compact === 'string' ? { compact: { focus: o.compact } } : {}), text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn || typeof o.compact === 'string' ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
-      if (!r || r.status !== 200) return false;
+      if (!r || r.status !== 200) { said.why = (r && r.body && typeof r.body.error === 'string' && r.body.error) || ''; return false; }
       pagesTurnStarted(id, st, body, o.typed === true);
       const run = ltStart(p, o.shown || o.text || '', { msgs, loop: o.loop, ...(typeof o.compact === 'string' ? { sum: { before: [], after: [] } } : {}) });
       // (Opened just as it started: shown there.)
       if (ltOn(id)) { S.localTurnFrom = S.events.length; S.running = true; S.turnStartAt = Date.now(); stopBgWatch(); draw(true); }
       return !!run;
-    } catch (er) { return false; } finally { S.ltBusy.delete(id); }
+    } catch (er) { said.why = ipcWhy(er); return false; } finally { S.ltBusy.delete(id); }
   }
   // The turn's steps, saved on the server as a cloud chat's are (so every device lists and shows it).
   function ltEnd(run, result) {
@@ -14956,7 +15034,7 @@
     if (on && S.lpr && S.lpr.waiting) { const w = S.lpr.waiting; S.lpr.waiting = ''; setTimeout(() => localSend(w, { auto: true }), 0); }
     // (A scheduled run's chat finished its turn: the app may start the task's next run. 2026-12-02.)
     // (A run set to "Skip that step and keep going": what it skipped goes to its History. 2026-12-19.)
-    if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: run.id, ...(result && Array.isArray(result.skippedAsks) && result.skippedAsks.length ? { skipped: result.skippedAsks } : {}) }).catch(() => {}).then(lscChanged);
+    schedOver(run.id, run.stopping ? '' : ltBroke(run, result), result && result.skippedAsks);
     // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
     // conversation no longer hold, so their Restore chat goes, Restore code stays. 2026-12-02.)
     const sum = run.sum, base = on ? S.localMsgs || [] : run.msgs0 || [];

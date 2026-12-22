@@ -121,6 +121,19 @@ function lastWords(log) {
   const lines = String(log || "").replace(/\u001b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   return (lines.findLast((l) => /\b(?:error|cannot|not found|failed|EADDRINUSE)\b/i.test(l) && !/^at /.test(l)) || lines[lines.length - 1] || "").slice(0, 300);
 }
+/**
+ * A DEV SERVER'S COMMAND ON WINDOWS (2026-12-22): `{ cmd, args, shell }`. A program (.exe) is started as it is, with no shell. npm, yarn
+ * and the rest are .cmd scripts, which only cmd.exe runs: each word is quoted for it, and escaped twice, as a script reads its words
+ * (%*) again. Before, the words were handed to cmd.exe bare: an argument with a space came apart, an "&" in one ran the rest as another
+ * command, and a program in "C:\\Program Files" was not found. A word with %NAME% is left to cmd.exe, which fills it in, as before.
+ */
+function winStart(cmd, args, find) {
+  const f = find(cmd), named = (w) => /%\w+%/.test(w), marks = (w) => w.replace(/([()\][%!^"`<>&|;, *?])/g, "^$1");
+  if (/\.exe$/i.test(f) && !args.some(named)) return { cmd: f, args, shell: false };
+  const word = (w, times) => { if (named(w) || /^[\w.\/\\:=@+-]+$/.test(w)) return w; let q = '"' + w.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1") + '"'; for (let i = 0; i < times; i++) q = marks(q); return q; };
+  const script = !/\.exe$/i.test(f);
+  return { cmd: f && !named(cmd) ? marks(cmd) : cmd, args: args.map((a) => word(String(a), script ? 2 : 1)), shell: true };
+}
 function makeDesk({ folders, platform = process.platform, env = process.env, spawn = nodeSpawn, exists = fs.existsSync, read = fs.readFileSync, openPath = async () => "", openWindow = () => null, confirmSite = async () => false, send = () => {}, busy = portBusy, home = env.HOME || env.USERPROFILE || "", pty = loadPty }) {
   const P = platform === "win32" ? path.win32 : path.posix;
   const trusted = (folder) => { folder = String(folder || ""); if (!folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used."); return folder; };
@@ -265,8 +278,8 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     let cmd, args;
     if (c.program) { cmd = env.CODER_NODE || "node"; args = [c.program, ...c.args]; }
     else { cmd = c.runtimeExecutable; args = rewritePort(c.runtimeArgs, port); }
-    // (npm, yarn and the rest are .cmd scripts on Windows: run through the shell there.)
-    const child = spawn(cmd, args, { cwd, env: { ...env, ...c.env, PORT: String(port) }, detached: !win, windowsHide: true, shell: win, stdio: ["ignore", "pipe", "pipe"] });
+    const go = win ? winStart(cmd, args, (x) => (P.isAbsolute(x) ? (exists(x) ? x : "") : /[\\/]/.test(x) ? "" : onPath(x))) : { cmd, args, shell: false };
+    const child = spawn(go.cmd, go.args, { cwd, env: { ...env, ...c.env, PORT: String(port) }, detached: !win, windowsHide: true, shell: go.shell, stdio: ["ignore", "pipe", "pipe"] });
     const url = c.url ? c.url.replace(":" + c.port, ":" + port) : "http://localhost:" + port;
     const s = { child, port, url, log: "", ended: null, endedAt: 0 };
     servers.set(k, s);
@@ -324,4 +337,4 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
   return { apps, openIn, termStart, termInput, termResize, termBuffer, termStop, previewList, previewStart, previewStop, previewLog, configFor, fileUrl, stopAll, running: () => ({ terms: [...terms.keys()], servers: [...servers.keys()].map((k) => k.split("\0")[1]) }) };
 }
 
-module.exports = { makeDesk, isInside, readLaunch, parseJsonc, checkConfig, rewritePort, portBusy, EDITORS, LOCALHOST };
+module.exports = { makeDesk, winStart, isInside, readLaunch, parseJsonc, checkConfig, rewritePort, portBusy, EDITORS, LOCALHOST };

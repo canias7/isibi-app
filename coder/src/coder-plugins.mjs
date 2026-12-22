@@ -19,9 +19,10 @@
  * THE MACHINE'S QUESTIONS come through Coder's environment API (coder-envapi.mjs: pluginsApi), with the job's pass; THE
  * PAGE'S through /api/coder/plugins and /api/coder/owner-skills (handlePluginRoutes).
  */
-import { readConnectors, changeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector } from "./coder-mcp.mjs";
+import { readConnectors, readConnectorSettings, changeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector } from "./coder-mcp.mjs";
 import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, autoUpdateDefault, sourceText, tierOf, pluginRootOf, pluginDataOf } from "./coder-marketplace.mjs";
 import { isPrivateChat } from "../container/coder-private.mjs";
+import { fitConnectors } from "./coder-connector-fit.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
@@ -840,7 +841,7 @@ export async function sharedGuide(bucket, id, viewer) {
 
 /**
  * THE MACHINE'S QUESTIONS (coder-envapi.mjs, after its pass is checked): body.action of plugins_list, plugins_search,
- * plugins_install, skills_owner, skills_catalog, guide_share. null for any other action.
+ * plugins_install, skills_owner, skills_catalog, connectors_fit, guide_share. null for any other action.
  */
 export async function pluginsApi(env, bucket, uid, meta, body) {
   const a = String((body && body.action) || "");
@@ -867,6 +868,13 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
   if (a === "skills_catalog") {
     const have = new Set((await readSavedSkills(bucket, uid)).map((s) => s.name.toLowerCase()));
     return { ok: true, skills: SKILL_CATALOG.map((s) => ({ name: s.name, description: s.description, saved: have.has(s.name) })) };
+  }
+  // (The Suggested connectors card after a tool search: the ones in the directory that fit it and aren't connected. PS17, 2026-12-22.)
+  if (a === "connectors_fit") {
+    if ((await readConnectorSettings(bucket, uid)).allOff) return { ok: true, fit: [] };
+    let owned; try { owned = await readConnectors(bucket, uid); } catch { return { ok: true, fit: [] }; }
+    const list = (x) => (Array.isArray(x) ? x.filter((n) => typeof n === "string" && n).slice(0, 100) : []);
+    return { ok: true, fit: fitConnectors({ query: body.query, request: body.request, owned, have: list(body.have), known: list(body.known) }) };
   }
   if (a === "feedback_queue") return { error: NO_DRAFTS, off: true };
   if (a === "guide_share") return shareGuide(env, bucket, uid, body, meta);

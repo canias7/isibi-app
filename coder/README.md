@@ -170,7 +170,10 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    suggest_skills and show_onboarding_role_picker upfront; list_plugins, list_skills,
    search_skills, propose_skills and share_onboarding_guide held back for tool_search.
    Installed plugins' skills (`plugin:skill`) and saved skills join the repository's
-   for the skill tool. The cards and the sidebar's Plugins ▸ Plugins and Skills panels
+   for the skill tool. A suggestion card shows at once in every mode (its button is the
+   yes). After a tool search the Suggested connectors card shows only when a connector
+   fits and isn't connected (`src/coder-connector-fit.mjs`: names and keywords, no
+   model call). The cards and the sidebar's Plugins ▸ Plugins and Skills panels
    are `public/coder-plugins.js`. Since the second pass (2026-11-23): an installed
    plugin's hooks join the owner's hooks (`hooksForTurn`), its agents (agents/<name>.md
    text) are subagents named `plugin:agent` (`coder-agents.mjs` `pluginAgentsFrom`),

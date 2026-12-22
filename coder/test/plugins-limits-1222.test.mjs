@@ -24,12 +24,8 @@ const SHOTS = process.env.CODER_SHOTS || "";
 // (scenario | check name) of the findings; PS… is the finding's number in docs/tool-by-tool.md. All were fixed on 2026-12-22 but
 // these, which wait for the owner's choice.
 const KNOWN = new Set([
-  "search-keywords|a search that names no connector and finds nothing shows no Suggested connectors card (Claude Code shows none)", // PS17
   "skill-long|300 KB: loaded whole (Claude Code's docs name no limit)", // PS23
   "skill-long|frontmatter over 64 KB: not loaded (Claude Code's changelog)", // PS23
-  "suggest-modes|Manual: no permission card before the proposed skills' card", // PS26
-  "suggest-modes|Manual: no permission card before the suggestion cards (Claude Code: \"Claude can make these suggestions without you asking\")", // PS26
-  "suggest-modes|Plan: no permission card", // PS26
 ]);
 
 test("PS1222: the plugin and skill tools at every parameter and limit, through the real runner (scripted model)", { timeout: 600_000, skip: process.platform === "win32" ? "the Windows button runs it (suite plugins-dry)" : false }, () => {
@@ -212,6 +208,41 @@ async function pageChecks() {
     await page.waitForFunction(() => /No connector matches/.test(document.querySelector("#gfApp .cd-sg").textContent), null, { timeout: 5000 }).catch(() => null);
     add("connectors card: nothing matches: said so, with Browse more", /No connector matches “zzqq”/.test(await page.locator("#gfApp .cd-sg").innerText()) && (await page.locator('#gfApp [data-sg-act="browse"]').count()) === 1);
     await g.ctx.close();
+    // (PS17, 2026-12-22: a search's own card lists what fits, in its order; the one Coder shows on purpose leaves out what is connected.)
+    const rowsOf = (p) => p.$$eval("#gfApp .cd-sg-row", (r) => r.map((e) => e.innerText.replace(/\s+/g, " ")).join(" | "));
+    const fit = (list) => [{ type: "user", text: "check my email and the errors", at }, { type: "connectors_suggest", id: "k2", query: "gmail", fit: list, at }, { type: "done", text: "Here.", at }];
+    const three = [{ name: "Zapier", url: "https://mcp.zapier.com/api/mcp/mcp", logo: "zapier.svg", for: ["Gmail"] }, { name: "Sentry", url: "https://mcp.sentry.dev/mcp", id: "s", logo: "sentry.svg" }, { name: "Notion", url: "https://mcp.notion.com/mcp", logo: "notion.svg" }];
+    for (const [width, file] of [[1000, "connectors-fit-1222-card.png"], [375, "connectors-fit-1222-card-phone.png"]]) {
+      g = await openPage(browser, { events: fit(three), width, conns: conns.filter((c) => c.id !== "z") });
+      ({ page, errors } = g);
+      await page.waitForSelector("#gfApp .cd-sg-row");
+      await page.waitForTimeout(300);
+      const said = await rowsOf(page);
+      add("the card of a search, " + width + " wide: only what fits, best first, and what Zapier reaches", said === "Zapier Works with Gmail Connect | Sentry Connect | Notion Connect", said);
+      add("the card of a search, " + width + " wide: inside the screen, no error", !errors.length && await page.evaluate(() => document.querySelector("#gfApp .cd-sg").getBoundingClientRect().right <= innerWidth + 1), errors.join());
+      await shot(page.locator("#gfApp .cd-sg"), file);
+      await g.ctx.close();
+    }
+    g = await openPage(browser, { events: fit([three[0], { ...three[1], name: "Linear", id: "l" }]), conns });
+    ({ page } = g);
+    await page.waitForFunction(() => /On/.test((document.querySelector("#gfApp .cd-sg") || {}).innerText || ""), null, { timeout: 5000 }).catch(() => null);
+    add("connected since the card was shown: On, or Use when it is off in this chat", (await rowsOf(page)) === "Z Zapier Works with Gmail Use | Linear On", await rowsOf(page));
+    await g.ctx.close();
+    const purpose = async (q, suggest, have, list = conns) => {
+      const x = await openPage(browser, { events: [{ type: "user", text: "connect it", at }, { type: "connectors_suggest", id: "k3", query: q, ...(have ? { have } : {}), at }, { type: "done", text: "Here.", at }], conns: list, suggest });
+      await x.page.waitForFunction(() => { const c = document.querySelector("#gfApp .cd-sg"); return c && !/Loading/.test(c.innerText); }, null, { timeout: 5000 }).catch(() => null);
+      const out = (await x.page.locator("#gfApp .cd-sg").innerText()).replace(/\s+/g, " ");
+      await x.ctx.close();
+      return out;
+    };
+    let t = await purpose("linear", { owned: ["l"], catalog: [] });
+    add("on purpose, for one already connected: said so, no row", t === "Suggested connectors Linear is already connected. Browse more connectors ↗", t);
+    t = await purpose("", null);
+    add("on purpose, with no word: the ones not connected or off here, not Linear", t === "Suggested connectors Z Zapier Use Sentry Connect Browse more connectors ↗", t);
+    t = await purpose("", null, null, [conns[0]]);
+    add("on purpose, all connected: said so", t === "Suggested connectors Your connectors are all connected. Browse more connectors ↗", t);
+    t = await purpose("notion sentry", { owned: ["s"], catalog: [{ name: "Notion", url: "https://mcp.notion.com/mcp" }] }, ["notion"]);
+    add("on purpose: one connected on this computer isn't offered from the directory", t === "Suggested connectors Sentry Connect Browse more connectors ↗", t);
   } finally { await browser.close(); }
   return R;
 }
@@ -219,7 +250,7 @@ const PAGE_KNOWN = new Set([]);
 test("PS1222 page in Chromium: the suggestion cards, every answer, failures, a phone's width, opened again", { skip: !chromium && "playwright not installed", timeout: 180_000 }, async () => {
   const R = await pageChecks();
   if (process.env.PS_SHOW) console.log(JSON.stringify(R, null, 1));
-  assert.ok(Object.keys(R).length >= 30, Object.keys(R).length + " checks ran");
+  assert.ok(Object.keys(R).length >= 39, Object.keys(R).length + " checks ran");
   assert.deepEqual(Object.entries(R).filter(([k, v]) => !v[0] && !PAGE_KNOWN.has(k)).map(([k, v]) => k + " — " + v[1]), [], "new failures");
   assert.deepEqual([...PAGE_KNOWN].filter((k) => !R[k] || R[k][0]), [], "a finding now passes: take it off PAGE_KNOWN and the docs' list");
 });

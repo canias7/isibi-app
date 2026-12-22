@@ -428,6 +428,7 @@
         <h3 id="conn-coder">In Coder's chats</h3>
         <ul>
           <li>The connectors button by the message box turns each connector on or off for that chat.</li>
+          <li>When what you ask for needs a service you haven't connected (<i>check my Linear issues</i>, <i>what's in my inbox</i>), Coder can show a <b>Suggested connectors</b> card: the ones in Discover that fit, three at most, each with <b>Connect</b>. For Gmail, Google Calendar, Slack and others with no connector of their own there, that is Zapier. Nothing fits, or it is connected already: no card. Set <b>Suggest connectors</b> to Never on the Permissions page to never see it.</li>
           <li>Needs approval asks first in every mode, Auto too. In Plan, a tool that changes something asks first, even one set to Always allow.</li>
           <li>A step shows as <code>Used DeepWiki: Read Wiki Structure</code>, with the answer under it.</li>
         </ul>
@@ -458,7 +459,7 @@
           <li><b>Discover</b> (or <b>+ Add</b>) lists Coder's own plugins and those of the marketplaces you added, each with what it will install. Search, then press <b>Install</b>.</li>
           <li>A plugin from a marketplace shows its details and a warning first: plugins can run code on your computer, with access to your files and shell. Install only the ones you trust. If it needs other plugins, they are installed with it.</li>
           <li>From a chat: <code>/plugin install name@marketplace</code> opens that plugin's details, and <code>/plugin install owner/repo</code> adds that marketplace.</li>
-          <li>When Coder suggests a plugin in a chat, <b>Add</b> installs it and <b>Manage</b> opens it under Installed.</li>
+          <li>When Coder suggests a plugin in a chat, or a skill it wrote for you, the card shows at once, in Manual and Plan too. Nothing is installed or saved until you press <b>Add</b> or <b>Save</b>. Once a plugin is added, <b>Manage</b> opens it under Installed. A rule of yours still counts: deny <code>suggest_plugin_install</code> or <code>propose_skills</code> to stop these cards, or ask to be asked first.</li>
         </ul>
 
         <h3 id="plug-manage">Managing the ones you have</h3>
@@ -598,7 +599,7 @@
 
         <h3 id="own-files">Instruction files</h3>
         <ul>
-          <li><code>~/.coder/CODER.md</code> is for every chat. In a project, <code>CODER.md</code> or <code>.coder/CODER.md</code> is for everyone who works on it, and <code>CODER.local.md</code> is for you alone. The Memory page's Instructions tab shows and changes them; <code>/init</code> writes a project's first one with you.</li>
+          <li><code>~/.coder/CODER.md</code> is for every chat. In a project, <code>CODER.md</code> or <code>.coder/CODER.md</code> is for everyone who works on it, and <code>CODER.local.md</code> is for you alone. The Memory page's Instructions tab shows and changes them; <code>/init</code> writes a project's first one with you. If you leave the Memory page before saving, your changes are there when you come back.</li>
           <li>Rules are more of the same, one <code>.md</code> file per topic, in <code>~/.coder/rules/</code> or the project's <code>.coder/rules/</code>, in sub folders too. A rule with <code>paths:</code> at its top is given to Coder only when it works on a file that matches.</li>
           <li>Coder reads yours first, then those in the folders above the project, then the project's. A sub folder's own <code>CODER.md</code> comes when Coder works on a file in it.</li>
           <li><code>AGENTS.md</code> is read when there is no <code>CODER.md</code> in the project or above it.</li>
@@ -707,8 +708,8 @@
         <ul>
           <li>A chat whose last message or step is older than your choice is deleted: its messages and steps on your Coder account, and its own files on your computer (its plans, its checkpoints for rewinding, its background output and helpers' records, in <code>~/.coder/projects/</code>). It is the same as deleting it from its menu.</li>
           <li>The check runs each time Coder opens or your chat list is loaded again, and in the desktop app as it starts.</li>
-          <li>Never deleted: a chat that is working, or waiting for your answer or approval; a pinned chat (pinned on any of your devices); your settings, memory, rules, connectors, plugins, schedules and pages; and the files in a chat's folder, which are yours.</li>
-          <li><b>Forever</b> never deletes a chat. You can change the setting at any time; a shorter time applies from the next check.</li>
+          <li>Never deleted: a chat that is working, or waiting for your answer or approval; a pinned chat (pinned on any of your devices); the chat you have open; a chat with a timed prompt still to come; your settings, memory, rules, connectors, plugins, schedules and pages; and the files in a chat's folder, which are yours.</li>
+          <li><b>Forever</b> never deletes a chat. You can change the setting at any time; a shorter time asks you first, says how many chats on this computer it would delete, and applies at once.</li>
         </ul>
 
         <h3 id="keep-first">The first time</h3>
@@ -740,12 +741,21 @@
           <li><b>Include completed</b>: a one-time task that already ran leaves the list. Click the sort icon above the list and tick Include completed to see it again.</li>
         </ul>
 
+        <h3 id="st-history">History, and a run that couldn't go</h3>
+        <ul>
+          <li>A task's page lists its runs, newest first: 30 at a time, <b>Show more</b> for the older ones, at most 200. ✓ is a run that finished, ✗ one that failed, – one that was skipped and ? one that needed your answer, each with why.</li>
+          <li>A run whose folder was deleted, moved or is no longer trusted, or whose instructions file is gone, doesn't start and makes no chat. History says so, and the app shows one notification. Press Edit to put it right.</li>
+          <li>A run that broke off (an error, no connection, out of time) or was cut off because the app closed is a failed one, not a finished one.</li>
+          <li>A task on 29 February waits for the next leap year; one on the 31st skips the shorter months. A date that never comes, like 30 February, is refused.</li>
+          <li>To run a one-time task again, press Edit and give it a new date and time.</li>
+        </ul>
+
         <h3 id="st-chats">From your chats</h3>
         <ul>
           <li>Under the page's own tasks, <b>From your chats</b> lists what your chats set up while they worked, for every chat at once, grouped by chat: timed prompts (<code>cron_create</code>), a <code>/loop</code> and its next wake-up, a <code>/goal</code>, and the pages a chat watches for comments. Click a chat's name to open it.</li>
           <li>Each row says what it is, what it runs and when: "Every 10 minutes · next 2:31 PM", "wakes 2:30 PM", "5m so far", "replies to comments".</li>
           <li>The round Stop asks "Stop this?" in the row. Yes cancels the timed prompt, ends the loop's wake-up, ends the goal, or pauses Coder's replies on that page. A page whose replies are paused shows "replies paused" with no Stop; resume it from the page's menu on the Pages page.</li>
-          <li>A chat's timers are kept by the open desktop app and end when it closes. The chat still shows its own: the loop line over the message box and the goal.</li>
+          <li>A chat's timers run only while the desktop app is open, and come back when it opens again. The chat still shows its own: the loop line over the message box and the goal.</li>
         </ul>
 
         <h3 id="st-awake">Keeping the computer awake</h3>

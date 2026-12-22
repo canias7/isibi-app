@@ -9,7 +9,8 @@
 //
 // (ANOTHER ACCOUNT'S CHATS ARE NEVER SWEPT, 2026-12-22: once a second account has signed in on this computer, a chat that isn't
 // on the list may be the other account's, so only a chat this account was once seen to have goes; account-data.js keeps each
-// account's own record.)
+// account's own record. A record from the released version (no `ever`) can't say whether a second account used this computer, so
+// a chat it doesn't name is left too, `old`; 2026-12-22, docs/features/updating.md.)
 //
 // The page gives this the account's setting (`keep`, `asked`) and the account's chats as the list said (`known`, every id the
 // server still has), the chats the server just deleted (`deleted`) and this device's pins. A chat's files go:
@@ -22,6 +23,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { writeWhole } = require("./keep-file.js");
 
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const KEEP = [7, 30, 90, 365, "forever"];
@@ -47,7 +49,7 @@ function chatsIn(dir, fsx = fs) {
 function makeChatRetention({ file, home, running = () => [], scratchRoot = process.platform === "win32" ? "" : "/tmp/coder-scratch", now = () => Date.now(), fsx = fs, shared = () => false } = {}) {
   const projects = home ? path.join(home, ".coder", "projects") : "";
   const read = () => { try { const v = JSON.parse(fsx.readFileSync(file, "utf8")); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
-  const write = (v) => { try { fsx.mkdirSync(path.dirname(file), { recursive: true }); fsx.writeFileSync(file, JSON.stringify(v)); } catch { /* next time */ } };
+  const write = (v) => { try { writeWhole(file, JSON.stringify(v), { fsx }); } catch { /* next time */ } };
   const lst = (p) => { try { return fsx.lstatSync(p); } catch { return null; } };
   /** The newest change time of an entry and what is directly in it (0 when it is not there). */
   const lastOf = (p) => {
@@ -91,6 +93,7 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
     const ids = (a) => (Array.isArray(a) ? a.map(String).filter((x) => CHAT_ID.test(x)) : []);
     const s = { keep, asked, pinned: ids(o.pinned).slice(0, 500), at: now() };
     // (The account's list is kept only when it came: a call without it sweeps nothing by age.)
+    if (old.old === true || (Array.isArray(old.known) && !Array.isArray(old.ever))) s.old = true;
     if (Array.isArray(o.known)) s.known = ids(o.known).slice(0, 20000);
     else if (Array.isArray(old.known)) s.known = old.known;
     // (Every chat this account ever had here: `ever`.)
@@ -103,21 +106,23 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
     return { keep, asked, forgot };
   }
   /** The age sweep, with the last setting the page gave (also as the app starts). → { forgot: [ids] }. */
-  function sweep() {
+  // (`start`, as the app starts: the list is the one from the last time, so a chat whose files changed after it was read, one made
+  // since, is left for the next list to say. A clock that had jumped ahead made it look old. 2026-12-22.)
+  function sweep({ start = false } = {}) {
     const s = read(), forgot = [];
     if (!KEEP.includes(s.keep) || s.keep === "forever" || s.asked !== true || !Array.isArray(s.known)) return { forgot };
     const cutoff = now() - s.keep * DAY_MS, known = new Set(s.known), pins = new Set(Array.isArray(s.pinned) ? s.pinned : []), open = busy();
-    const ever = new Set(Array.isArray(s.ever) ? s.ever : s.known), many = shared();
+    const ever = new Set(Array.isArray(s.ever) ? s.ever : s.known), many = shared() || s.old === true || !Array.isArray(s.ever);
     const all = new Map();
     for (const dir of projectDirs()) for (const id of chatsIn(dir, fsx)) { const t = Math.max(...entriesOf(dir, id).map(lastOf), 0); all.set(id, Math.max(all.get(id) || 0, t)); }
     for (const [id, last] of all) {
       if (known.has(id) || pins.has(id) || open.has(id) || (many && !ever.has(id))) continue;
-      if (!last || last >= cutoff) continue;
+      if (!last || last >= cutoff || (start && Number(s.at) > 0 && last > Number(s.at))) continue;
       if (forgetOne(id) > 0) forgot.push(id);
     }
     return { forgot };
   }
-  return { apply, sweep, forgetOne, get: () => { const s = read(); return { keep: KEEP.includes(s.keep) ? s.keep : 30, asked: s.asked === true }; } };
+  return { apply, sweep: () => sweep({ start: true }), forgetOne, get: () => { const s = read(); return { keep: KEEP.includes(s.keep) ? s.keep : 30, asked: s.asked === true }; } };
 }
 
 module.exports = { makeChatRetention, chatsIn, KEEP, DAY_MS };

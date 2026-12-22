@@ -31,6 +31,8 @@ import { SUBAGENT_UNTRUSTED_RULE } from "./coder-untrusted.mjs";
 // the calls still to do; the service runs those as subagents and passes again. Date.now(), Math.random() and new Date() with
 // no argument throw, as in Claude Code, so every pass makes the same calls.
 import vm from "node:vm";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import { Worker } from "node:worker_threads";
@@ -1819,6 +1821,25 @@ export function agentMemoryDir(def, { root = "", home = "" } = {}) {
   if (def.memory === "user") return (home || "~") + "/.coder/agent-memory/" + n;
   return (root || ".") + "/.coder/" + (def.memory === "local" ? "agent-memory-local/" : "agent-memory/") + n;
 }
+/**
+ * A HELPER'S MEMORY FROM BEFORE ITS FOLDER'S NAME CHANGED (2026-12-22): up to app 0.1.89 every letter outside A–Z became "-", so
+ * a helper named "Prüfer" kept its memory in "Pr-fer" and would start with none. The first time the new folder is asked for, the
+ * old one is copied to it. The old one stays: another helper may have shared it, and an older version still reads it. Only a real
+ * folder inside the memory folder is copied, and nothing in it that is a link. → true when something was copied.
+ */
+export function adoptAgentMemory(def, { root = "", home = "" } = {}) {
+  const dir = agentMemoryDir(def, { root, home }), was = String((def && def.name) || "").replace(/[^\w.-]/g, "-");
+  if (!dir || /^\.*$/.test(was)) return false;
+  const base = path.dirname(dir), from = path.join(base, was), to = path.join(base, path.basename(dir)), part = to + ".part-" + process.pid;
+  try {
+    if (from === to || fs.existsSync(to) || !fs.lstatSync(from).isDirectory()) return false;
+    const top = fs.realpathSync(def.memory === "user" ? home || "~" : root || "."), real = fs.realpathSync(from);
+    if (!real.startsWith(top + path.sep)) return false;
+    fs.cpSync(from, part, { recursive: true, filter: (p) => !fs.lstatSync(p).isSymbolicLink() });
+    fs.renameSync(part, to);
+    return true;
+  } catch { try { fs.rmSync(part, { recursive: true, force: true }); } catch { /* nothing was made */ } return false; }
+}
 /** Claude Code loads "the first 200 lines or 25KB of MEMORY.md in the memory directory, whichever comes first". */
 export function memoryHead(text) {
   const lines = String(text || "").split("\n").slice(0, 200).join("\n");
@@ -1856,6 +1877,7 @@ async function startupOf(entry, k) {
   }
   if (def.memory && k.memoryOn !== false) {
     const dir = agentMemoryDir(def, { root: k.root || "", home: k.home || "" });
+    adoptAgentMemory(def, { root: k.root || "", home: k.home || "" });
     let text = "";
     if (typeof k.readText === "function") { try { const r = await k.readText(dir + "/MEMORY.md"); text = r && typeof r.text === "string" ? r.text : ""; } catch { text = ""; } }
     out += memoryPrompt(dir, text);

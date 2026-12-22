@@ -23,7 +23,10 @@ test("TO1 only the agent's tools are shown; the rest are hidden, not removed", (
 
 test("TO2 hidden rows keep their starting values and the owner's saved choices", () => {
   const s = applyToolChoices({}, {}, { starting: true }).toolChoices;
-  assert.ok(s.ask.includes("mcp__*") && s.ask.includes("suggest_plugin_install") && s.ask.includes("propose_skills"));
+  assert.ok(s.ask.includes("mcp__*"));
+  // (Their own card at once since 2026-12-22, PS26; an Ask or Never the person set still holds.)
+  assert.ok(["suggest_plugin_install", "propose_skills"].every((n) => s.allow.includes(n) && !s.ask.includes(n)));
+  assert.ok(applyToolChoices({}, { "install-plugin": "ask", "save-skill": "ask" }, { starting: true }).toolChoices.ask.filter((n) => ["suggest_plugin_install", "propose_skills"].includes(n)).length === 2);
   assert.ok(s.allow.includes("list_mcp_resources") && !s.allow.includes("projects"));
   assert.ok(applyToolChoices({}, { "connector-tools": "deny" }, { starting: true }).toolChoices.deny.includes("mcp__*"));
   assert.ok(applyToolChoices({}, { "install-plugin": "deny" }, { starting: true }).toolChoices.deny.includes("suggest_plugin_install"));

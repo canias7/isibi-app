@@ -23,6 +23,7 @@
 "use strict";
 
 const fs = require("node:fs");
+const { writeWhole } = require("./keep-file.js");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
@@ -51,6 +52,12 @@ const MAX_RUNNING = 3;
 /** A run the page never said ended is taken as ended after this long. */
 const RUN_STALE_MS = 6 * HOUR;
 const HISTORY_KEEP = 200;
+/** A run the page took but never made a chat for is given up after this long (its page was loaded again, or never answered). */
+const RUN_NOCHAT_MS = 15 * MIN;
+/** A last-run time further ahead of the clock than this was written while the computer's clock was wrong. */
+const CLOCK_BACK_MS = DAY;
+/** How far ahead a cron's next run is looked for: past the longest gap there is between two 29 Februaries (8 years). */
+const NEXT_LIMIT_MS = 3000 * DAY;
 const NEEDS_WHY = "Needs your answer";
 // "WHEN IT NEEDS MY OK" (owner, 2026-12-19; Claude Code's dontAsk mode and permissions.denyInsteadOfPrompting): "stop" (the
 // default, and every task saved before) waits for you, and a run nobody answers stops as "Needs your answer"; "skip" refuses
@@ -69,6 +76,14 @@ function isGitFolder(folder, exists = fs.existsSync) { return typeof folder === 
 /** A rule as a run's card saved it, checked: one line, not empty, not too long. "" when it isn't one. */
 function cleanRule(r) { const x = typeof r === "string" ? r.trim() : ""; return x && x.length <= RULE_MAX && !/[\r\n\u0000]/.test(x) ? x : ""; }
 const SKIP_WHY = { asleep: "Your computer was asleep or the app was closed", busy: "The previous run was still in progress", full: "Other scheduled tasks were already running", page: "The app's window was not ready to start it" };
+// (WHY A RUN COULD NOT GO, 2026-12-22: said in the History in place of an empty chat or a run counted as done.)
+const FAIL_WHY = {
+  folder: (f) => "Its folder can't be used: " + f + " is gone, was moved, or is no longer trusted. Press Edit and choose the folder again.",
+  prompt: (f) => "Its instructions are missing: " + f + " is gone or empty. Press Edit and write them again.",
+  closed: "The app was closed before this run finished",
+  reload: "The app's window was loaded again before this run could start",
+  lost: "The app's window never started this run",
+};
 
 /** "Desktop converts it to lowercase kebab-case and uses it as the task's folder name on disk". */
 function kebab(name) {
@@ -112,7 +127,7 @@ function localAt(y, mo, d, h, mi) {
   return hi;
 }
 /** The first time after `after` (ms) the cron matches, in local time; null within `limit`. */
-function nextCron(expr, after, limit = 400 * DAY) {
+function nextCron(expr, after, limit = NEXT_LIMIT_MS) {
   const c = typeof expr === "string" ? parseCron(expr) : expr;
   if (!c) return null;
   const end = after + limit, s = new Date(after);
@@ -168,6 +183,7 @@ function checkSchedule(s, { fromForm = true, now = Date.now() } = {}) {
     if (/[a-z]/i.test(cron)) return { error: "Write days of the week and months as numbers." };
     if (!parseCron(cron)) return { error: /(^|\s)(\S+\s+){4}\S*7/.test(cron) ? "Sunday is 0, not 7." : "That is not a cron expression (five fields, such as 0 9 * * *)." };
     if (fromForm && tooOften(cron, now)) return { error: "A task can run at most once an hour." };
+    if (nextCron(cron, now) === null) return { error: "That date never comes, so the task would never run." };
     out.cron = cron;
   }
   if (s.kind === "once") { const at = Number(s.at); if (!(at > now)) return { error: "Choose a time in the future." }; out.at = at; }
@@ -254,7 +270,7 @@ function chatListText(list) {
 const yq = (s) => JSON.stringify(String(s || "").replace(/\s+/g, " ").trim());
 function skillText({ name, description, prompt }) { return "---\nname: " + yq(name) + "\ndescription: " + yq(description) + "\n---\n\n" + String(prompt || "").trim() + "\n"; }
 function readSkill(text) {
-  const t = String(text || "");
+  const t = String(text || "").replace(/^\uFEFF/, "");
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(t);
   if (!m) return { name: "", description: "", prompt: t.trim() };
   const get = (k) => { const l = m[1].split(/\r?\n/).find((x) => x.startsWith(k + ":")); if (!l) return ""; const v = l.slice(k.length + 1).trim(); try { return v.startsWith('"') ? JSON.parse(v) : v.replace(/^'|'$/g, ""); } catch { return v; } };
@@ -274,11 +290,38 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   // (No prototype: a folder is any text.)
   let allowedBy = Object.create(null);
   let movedOld = false;
-  try {
-    const j = JSON.parse(fs.readFileSync(dataFile, "utf8"));
-    if (Array.isArray(j.tasks)) tasks = j.tasks.filter((t) => t && typeof t.name === "string");
-    if (j.allowedBy && typeof j.allowedBy === "object" && !Array.isArray(j.allowedBy)) for (const [k, v] of Object.entries(j.allowedBy)) if (Array.isArray(v)) allowedBy[k] = v.filter((x) => typeof x === "string" && cleanRule(x) === x).slice(0, ALLOWED_MAX);
-  } catch { tasks = []; allowedBy = Object.create(null); }
+  // THE LIST IS NEVER LOST TO ONE BAD WRITE (2026-12-22): a file cut short (the power went, the disk was full) read as "no
+  // tasks", and the next check, a minute later, wrote that over it. A damaged list is now put aside as
+  // scheduled-tasks.json.damaged and said once; one that can't be read just now (`unread`) is not written over; and each save
+  // goes to a file of its own first. An entry that is not a whole task no longer stops every other one.
+  let unread = false, written = "";
+  const okTask = (t) => {
+    if (!t || typeof t !== "object" || typeof t.name !== "string" || kebab(t.name) !== t.name || !t.name) return false;
+    const s = t.schedule;
+    if (!s || typeof s !== "object" || !KINDS.includes(s.kind) || (s.kind === "once" && !Number.isFinite(s.at))) { t.schedule = { kind: "manual" }; t.enabled = false; }
+    t.history = Array.isArray(t.history) ? t.history.filter((h) => h && typeof h === "object") : [];
+    // (A run still open when the app closed was cut off there: its program ended with the app.)
+    for (const h of t.history) if (h.open === true) { delete h.open; if (h.status === "starting" || h.status === "started") { h.status = "failed"; h.why = FAIL_WHY.closed; } }
+    return true;
+  };
+  const load = () => {
+    unread = false;
+    let text = "";
+    try { text = fs.readFileSync(dataFile, "utf8"); } catch (e) { unread = !!(e && e.code && e.code !== "ENOENT"); return; }
+    try {
+      const j = JSON.parse(text.replace(/^\uFEFF/, ""));
+      if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("not the list");
+      const names = new Set();
+      tasks = (Array.isArray(j.tasks) ? j.tasks : []).filter((t) => okTask(t) && !names.has(t.name) && names.add(t.name));
+      if (j.allowedBy && typeof j.allowedBy === "object" && !Array.isArray(j.allowedBy)) for (const [k, v] of Object.entries(j.allowedBy)) if (Array.isArray(v)) allowedBy[k] = v.filter((x) => typeof x === "string" && cleanRule(x) === x).slice(0, ALLOWED_MAX);
+    } catch {
+      tasks = []; allowedBy = Object.create(null);
+      if (!text.trim()) return;
+      try { fs.renameSync(dataFile, dataFile + ".damaged"); } catch { unread = true; return; }
+      try { notify("Your scheduled tasks could not be read", "The list was damaged, so it starts empty. The old one is kept at " + dataFile + ".damaged, and each task's instructions in " + tasksDir + "."); } catch { /* no notification */ }
+    }
+  };
+  load();
   for (const t of tasks) {
     if (!Array.isArray(t.allowed)) continue;
     const k = String(t.folder || ""), list = Array.isArray(allowedBy[k]) ? allowedBy[k] : [];
@@ -289,14 +332,29 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   const allowedOf = (t) => (t && Array.isArray(allowedBy[String(t.folder || "")]) ? allowedBy[String(t.folder || "")] : []);
   const running = new Map(); // name -> { id, chat, at }
   let timer = null;
-  const save = () => { try { fs.mkdirSync(path.dirname(dataFile), { recursive: true }); fs.writeFileSync(dataFile, JSON.stringify({ tasks, allowedBy }, null, 1)); } catch { /* kept in memory */ } };
+  const save = () => {
+    if (unread) return;
+    const text = JSON.stringify({ tasks, allowedBy }, null, 1);
+    if (text === written) return;
+    try { writeWhole(dataFile, text); written = text; } catch { /* kept in memory */ }
+  };
   if (movedOld) save();
   const skillFile = (name) => path.join(tasksDir, name, "SKILL.md");
   const writeSkill = (t, prompt) => { fs.mkdirSync(path.join(tasksDir, t.name), { recursive: true }); fs.writeFileSync(skillFile(t.name), skillText({ name: t.name, description: t.description, prompt })); };
   const promptOf = (t) => { try { return readSkill(fs.readFileSync(skillFile(t.name), "utf8")).prompt; } catch { return ""; } };
   const find = (name) => tasks.find((t) => t.name === String(name || ""));
   const log = (t, e) => { t.history = [{ at: now(), ...e }, ...(t.history || [])].slice(0, HISTORY_KEEP); };
-  const isRunning = (name) => { const r = running.get(name); if (r && now() - r.at > RUN_STALE_MS) { running.delete(name); return false; } return !!r; };
+  /** The run is over: out of the running ones, its History row closed with what `change` says of it. */
+  const close = (name, r, change) => { running.delete(name); const t = find(name), h = t && (t.history || []).find((x) => x.id === r.id); if (h) { delete h.open; if (change) change(h); save(); } return true; };
+  const fail = (why) => (h) => { h.status = "failed"; h.why = String(why || "").slice(0, 300); };
+  const isRunning = (name) => {
+    const r = running.get(name);
+    if (!r) return false;
+    if (r.at > now()) r.at = now(); // (the clock was put back meanwhile)
+    if (!r.chat && now() - r.at > RUN_NOCHAT_MS) { close(name, r, fail(FAIL_WHY.lost)); return false; }
+    if (now() - r.at > RUN_STALE_MS) { close(name, r); return false; }
+    return true;
+  };
   const next = (t, from = now()) => {
     if (!t.enabled) return null;
     if (t.schedule.kind === "once") return t.fired ? null : t.schedule.at + jitterMs(t.name);
@@ -316,7 +374,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const folder = String((o && o.folder) || "");
     if (!folder) return { error: "Choose a folder." };
     if (!isTrusted(folder)) return { error: "Trust the folder first." };
-    const sc = checkSchedule(o && o.schedule, { fromForm: !(o && o.byCoder === true), now: now() });
+    // (A one-time task's own time, given back unchanged, is not asked to be in the future: its other settings can still change.)
+    const same = !!old && old.schedule.kind === "once" && !!o && !!o.schedule && o.schedule.kind === "once" && Number(o.schedule.at) === old.schedule.at;
+    const sc = same ? { schedule: old.schedule } : checkSchedule(o && o.schedule, { fromForm: !(o && o.byCoder === true), now: now() });
     if (sc.error) return sc;
     const mode = MODES.includes(o && o.mode) ? o.mode : "default";
     const model = typeof (o && o.model) === "string" ? o.model.slice(0, 100) : "";
@@ -337,6 +397,8 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     list: () => tasks.map(view),
     get: (name) => { const t = find(name); return t ? view(t) : null; },
     create(o) {
+      if (unread) load();
+      if (unread) return { error: "Your scheduled tasks could not be read just now. Close the app, open it again and retry." };
       const name = kebab(o && o.name);
       if (!name) return { error: "Give the task a name." };
       if (find(name)) return { error: "A task named " + name + " already exists. Names must be unique." };
@@ -353,14 +415,16 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       const f = fields({ ...o, prompt: o && typeof o.prompt === "string" ? o.prompt : promptOf(t) }, t);
       if (f.error) return f;
       const moved = JSON.stringify(f.schedule) !== JSON.stringify(t.schedule);
+      try { writeSkill({ name: t.name, description: f.description }, f.prompt); } catch (e) { return { error: "The task's file could not be written: " + String((e && e.message) || e).slice(0, 120) }; }
       Object.assign(t, { description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, worktree: f.worktree });
       if (f.onAsk === "skip") t.onAsk = "skip"; else delete t.onAsk;
       if (moved) { t.lastFor = now(); t.fired = false; t.ended = ""; if (t.schedule.kind === "once") t.enabled = true; }
-      writeSkill(t, f.prompt); save(); changed();
+      save(); changed();
       return { ok: true, task: view(t) };
     },
     /** Active or Paused. Resuming starts counting from now: what was missed while paused is not caught up. */
-    setEnabled(name, on) { const t = find(name); if (!t) return { error: "No such task." }; t.enabled = on === true; if (t.enabled) t.lastFor = now(); save(); changed(); return { ok: true, task: view(t) }; },
+    // (A one-time task whose time is over has nothing left to run: it said "Active" with "No next run". 2026-12-22.)
+    setEnabled(name, on) { const t = find(name); if (!t) return { error: "No such task." }; if (on === true && !t.enabled && t.schedule.kind === "once" && (t.fired || t.schedule.at <= now())) return { error: "Its time has passed. Press Edit and give it a new time." }; t.enabled = on === true; if (t.enabled) t.lastFor = now(); save(); changed(); return { ok: true, task: view(t) }; },
     /**
      * "ALWAYS ALLOWED" (2026-12-15; the reference app: "select 'always allow' for each one. Future runs skip most of those
      * prompts. You can review and revoke these approvals from the task's detail page"): a rule a run's card saved is kept with
@@ -403,7 +467,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       // (What the chat doesn't name stays as it is: the mode, model and effort the page set too. A once-run's time is kept as
       // it was, past or not, unless the chat gives a new one.)
       if (a.edit) { const r = api.edit(t.name, { description: t.description, folder: t.folder, schedule: t.schedule, mode: t.mode, model: t.model, effort: t.effort || "", ...a.edit, byCoder: true }); if (r.error) return { error: r.error }; }
-      if (typeof a.enabled === "boolean") api.setEnabled(t.name, a.enabled);
+      if (typeof a.enabled === "boolean") { const r = api.setEnabled(t.name, a.enabled); if (r.error) return { error: r.error.replace("Press Edit and give it", "Give it") }; }
       const v = view(t);
       return { ok: true, task: v, text: "Updated the scheduled task " + v.name + ". " + chatListText([v]).replace(/^- /, "") };
     },
@@ -425,20 +489,17 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     runningNow: () => [...running.keys()].filter(isRunning).map((n) => ({ chat: running.get(n).chat, at: running.get(n).at })),
     /** The page started a run's chat, or could not. */
     started(id, chat) { for (const [name, r] of running) if (r.id === id) { r.chat = String(chat || ""); const t = find(name); const h = t && (t.history || []).find((x) => x.id === id); if (h) { h.chat = r.chat; h.status = "started"; save(); } return true; } return false; },
-    failed(id, why) { for (const [name, r] of running) if (r.id === id) { running.delete(name); const t = find(name); const h = t && (t.history || []).find((x) => x.id === id); if (h) { h.status = "failed"; h.why = String(why || "").slice(0, 300); save(); } return true; } return false; },
+    // (`id`: the run's, or its chat's: a run whose turn broke off is told by its chat. 2026-12-22.)
+    failed(id, why) { for (const [name, r] of running) if (r.id === id || (r.chat && r.chat === id)) return close(name, r, fail(why)); return false; },
     /**
      * THE RUN WAITED ON AN ANSWER NOBODY GAVE (2026-12-04): the page stopped it. It is in the History as "Needs your answer",
      * with what it asked, and the task is free for its next run (before, it counted as running for six hours).
      */
-    needs(id, why) { for (const [name, r] of running) if (r.id === id || (r.chat && r.chat === id)) { running.delete(name); const t = find(name); const h = t && (t.history || []).find((x) => x.id === r.id); if (h) { h.status = "needs"; h.why = NEEDS_WHY + (why ? ": " + String(why).replace(/\s+/g, " ").trim().slice(0, 200) : ""); save(); } return true; } return false; },
+    needs(id, why) { for (const [name, r] of running) if (r.id === id || (r.chat && r.chat === id)) return close(name, r, (h) => { h.status = "needs"; h.why = NEEDS_WHY + (why ? ": " + String(why).replace(/\s+/g, " ").trim().slice(0, 200) : ""); }); return false; },
     /** The run's chat finished its turn; `skipped`: the steps a "skip" run left out because they needed your OK, kept in History. */
     ended(chat, skipped = []) {
-      for (const [name, r] of running) if (r.chat && r.chat === String(chat || "")) {
-        running.delete(name);
-        const t = find(name), h = t && (t.history || []).find((x) => x.id === r.id), list = cleanSkipped(skipped);
-        if (h && list.length) { h.skippedAsks = list; save(); }
-        return true;
-      }
+      const list = cleanSkipped(skipped);
+      for (const [name, r] of running) if (r.chat && r.chat === String(chat || "")) return close(name, r, list.length ? (h) => { h.skippedAsks = list; } : null);
       return false;
     },
     tick,
@@ -449,7 +510,8 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
      * which is the time the page shows. (Set again after each one, so it does not drift.)
      */
     start(everyMs = MIN) {
-      if (timer) return;
+      // (Asked again: the page was loaded again. A run it was handed and had made no chat for went with the old page.)
+      if (timer) { for (const [name, r] of [...running]) if (!r.chat) close(name, r, fail(FAIL_WHY.reload)); return; }
       tick({ wake: true });
       const again = () => { timer = setTimeout(() => { try { tick(); } catch { /* the next check */ } if (timer) again(); }, everyMs - (now() % everyMs) + TICK_PAD_MS); if (timer.unref) timer.unref(); };
       again();
@@ -467,17 +529,26 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     // all written by people who can write to the repository runs in Manual (it asks before every edit and command) whatever
     // mode the task was saved with, unless that was already Manual or Plan. Nobody there to answer: the run stops as "Needs
     // your answer" in the task's history. The event's text is fenced and said to be data either way.
+    // CHECKED BEFORE IT STARTS (2026-12-22): with the folder deleted, moved or no longer trusted, each run made an empty chat
+    // and said only that it could not be started; with its instructions file gone, a chat was sent nothing.
+    const prompt0 = promptOf(t), bad = !isTrusted(t.folder) ? FAIL_WHY.folder(t.folder) : !prompt0 ? FAIL_WHY.prompt(skillFile(t.name)) : "";
+    if (bad) {
+      const told = (t.history || [])[0], again = told && told.status === "failed" && told.why === bad;
+      log(t, { status: "failed", why: bad, scheduledFor, via }); save();
+      if (via !== "run" && !again) { try { notify("A scheduled task could not run", "“" + t.name + "”: " + bad); } catch { /* no notification */ } }
+      return { error: bad };
+    }
     const stranger = via === "github" && trusted !== true;
     const mode = stranger && !ASKING_MODES.includes(t.mode) ? "default" : t.mode;
-    const prompt = promptOf(t) + (extra ? "\n\n" + fenceEvent(extra, stranger) : "");
+    const prompt = prompt0 + (extra ? "\n\n" + fenceEvent(extra, stranger) : "");
     const id = crypto.randomBytes(8).toString("hex");
     // (Its saved approvals go with it, but never to a run a stranger's text started: that one asks first, whatever was saved.)
     const run = { id, name: t.name, prompt, folder: t.folder, mode, model: t.model, effort: t.effort || "", onAsk: onAskOf(t), catchUp, via, scheduledFor, worktree: t.worktree === true && isGit(t.folder), allowed: !stranger ? allowedOf(t).slice() : [] };
     running.set(t.name, { id, chat: "", at: now() });
-    log(t, { id, status: "starting", scheduledFor, via, ...(catchUp ? { catchUp: true } : {}), ...(mode !== t.mode ? { why: STRANGER_WHY } : {}) });
+    log(t, { id, status: "starting", open: true, scheduledFor, via, ...(catchUp ? { catchUp: true } : {}), ...(mode !== t.mode ? { why: STRANGER_WHY } : {}) });
     let took = false;
     try { took = deliver(run) !== false; } catch { took = false; }
-    if (!took) { running.delete(t.name); const h = t.history[0]; h.status = "skipped"; h.why = SKIP_WHY.page; save(); return { skipped: SKIP_WHY.page }; }
+    if (!took) { running.delete(t.name); const h = t.history[0]; delete h.open; h.status = "skipped"; h.why = SKIP_WHY.page; save(); return { skipped: SKIP_WHY.page }; }
     if (catchUp) { try { notify("Catch-up run started", "“" + t.name + "” missed its run at " + new Date(scheduledFor).toLocaleString() + " and is running now."); } catch { /* no notification */ } }
     save();
     return { ok: true, id };
@@ -485,9 +556,12 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
 
   /** The every-minute check. `wake`: at the start and after sleep, when a missed run is caught up (one, the latest). */
   function tick({ wake = false } = {}) {
+    if (unread) load();
     const n = now();
     for (const t of tasks) {
       if (!t.enabled) continue;
+      // (THE CLOCK WAS WRONG AND IS RIGHT AGAIN, 2026-12-22: a last run dated years ahead kept the task silent until then.)
+      if (t.lastFor > n + CLOCK_BACK_MS) t.lastFor = n;
       const j = jitterMs(t.name);
       if (t.schedule.kind === "once") {
         const due = t.schedule.at + j;
@@ -523,4 +597,4 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   return api;
 }
 
-module.exports = { fromChatArgs, chatListText, isGitFolder, cleanRule, ALLOWED_MAX, fenceEvent, ASKING_MODES, STRANGER_WHY, GH_EVENTS, makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, NEEDS_WHY, ON_ASK, onAskOf, cleanSkipped, MODES, EFFORTS, MAX_RUNNING, CATCH_UP_DAYS, JITTER_MAX_MS, TICK_PAD_MS };
+module.exports = { fromChatArgs, chatListText, isGitFolder, cleanRule, ALLOWED_MAX, fenceEvent, ASKING_MODES, STRANGER_WHY, GH_EVENTS, makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, FAIL_WHY, NEEDS_WHY, ON_ASK, onAskOf, cleanSkipped, MODES, EFFORTS, MAX_RUNNING, RUN_NOCHAT_MS, CATCH_UP_DAYS, JITTER_MAX_MS, TICK_PAD_MS };
