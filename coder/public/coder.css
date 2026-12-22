@@ -2059,7 +2059,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 
 /* A PAGE'S SHARE BOX (group B, 2026-11-30; public/page-share.js), opened from the Pages list. */
 #gfApp .cd-list-sub { margin-top: 18px; font-size: 14px; }
-#gfApp .gfs-wrap { position: fixed; inset: 0; background: rgba(13, 27, 42, .35); display: flex; align-items: flex-start; justify-content: center; z-index: 400; padding: 10vh 16px 16px; }
+#gfApp .gfs-wrap { position: fixed; inset: 0; background: rgba(13, 27, 42, .35); display: flex; align-items: flex-start; justify-content: center; z-index: 400; padding: 10vh 16px 16px; overflow: auto; }
 #gfApp .gfs-box { background: #fff; color: #0d1b2a; border: 1px solid #ddd8d0; border-radius: 14px; padding: 16px; width: 100%; max-width: 460px; box-shadow: 0 10px 40px rgba(13, 27, 42, .18); font: 14px Inter, system-ui, sans-serif; }
 #gfApp .gfs-head { display: flex; align-items: center; margin-bottom: 12px; }
 #gfApp .gfs-title { flex: 1; font-size: 16px; }

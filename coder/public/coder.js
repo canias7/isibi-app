@@ -1129,22 +1129,50 @@
     for (const id of ['cdPageWin', 'cdPageWinBack']) { const x = document.getElementById(id); if (x) x.remove(); }
     document.removeEventListener('keydown', pageWinKey);
   }
-  // A SIMPLE LINE DIFF (pages round 2): the changed lines of two texts with 2 lines around each change, as "+ ", "- " and
-  // "  " lines (an LCS over at most 2000 lines each; past that, the lines that differ in place).
+  // A LINE DIFF (pages round 2): the changed lines of two texts with 2 lines around each change, as "+ ", "- " and "  " lines.
+  // (Myers' algorithm since 2026-12-22, on the whole of both: only the first 2,000 lines were compared, so a change below them
+  // read "No differences.". Very long lines, as in a page written on one line, are cut where a tag or rule ends so the change
+  // itself shows. Past DIFF_STEPS changes, what is left is shown as all taken out, then all put in.)
+  const DIFF_STEPS = 1500, DIFF_SHOWN = 600;
+  const pageLines = (t) => String(t).split('\n').flatMap((l) => (l.length > 800 ? l.split(/(?<=[>;}])/) : [l])).flatMap((l) => (l.length > 800 ? l.match(/[^]{1,400}/g) : [l]));
   function lineDiff(a, b) {
-    const A = String(a).split('\n').slice(0, 2000), B = String(b).split('\n').slice(0, 2000), n = A.length, m = B.length;
-    const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-    const all = [];
-    let i = 0, j = 0;
-    while (i < n && j < m) { if (A[i] === B[j]) { all.push('  ' + A[i]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) all.push('- ' + A[i++]); else all.push('+ ' + B[j++]); }
-    while (i < n) all.push('- ' + A[i++]);
-    while (j < m) all.push('+ ' + B[j++]);
-    const near = all.map((l, k) => l[0] !== ' ' || all.slice(Math.max(0, k - 2), k + 3).some((x) => x[0] !== ' '));
+    const A = pageLines(a), B = pageLines(b);
+    let s = 0, e = 0;
+    while (s < A.length && s < B.length && A[s] === B[s]) s++;
+    while (e < A.length - s && e < B.length - s && A[A.length - 1 - e] === B[B.length - 1 - e]) e++;
+    const X = A.slice(s, A.length - e), Y = B.slice(s, B.length - e), n = X.length, m = Y.length;
+    if (!n && !m) return [];
+    const most = Math.min(n + m, DIFF_STEPS), V = new Int32Array(2 * most + 3), O = most + 1, trace = [];
+    let found = -1;
+    for (let d = 0; d <= most && found < 0; d++) {
+      trace.push(V.slice(O - d - 1, O + d + 2)); // (what round d starts from: k is at k + d + 1)
+      for (let k = -d; k <= d; k += 2) {
+        let x = k === -d || (k !== d && V[O + k - 1] < V[O + k + 1]) ? V[O + k + 1] : V[O + k - 1] + 1, y = x - k;
+        while (x < n && y < m && X[x] === Y[y]) { x++; y++; }
+        V[O + k] = x;
+        if (x >= n && y >= m) { found = d; break; }
+      }
+    }
+    let mid = [];
+    if (found < 0) mid = [...X.map((l) => '- ' + l), ...Y.map((l) => '+ ' + l)];
+    else {
+      let x = n, y = m;
+      for (let d = found; d > 0; d--) {
+        const W = trace[d], c = d + 1, k = x - y, pk = k === -d || (k !== d && W[c + k - 1] < W[c + k + 1]) ? k + 1 : k - 1, px = W[c + pk], py = px - pk;
+        while (x > px && y > py) { mid.push('  ' + X[--x]); y--; }
+        if (x === px) mid.push('+ ' + Y[--y]); else mid.push('- ' + X[--x]);
+      }
+      while (x > 0) mid.push('  ' + X[--x]);
+      mid.reverse();
+    }
+    const all = [...(s > 2 ? ['  …'] : []), ...A.slice(Math.max(0, s - 2), s).map((l) => '  ' + l), ...mid, ...A.slice(A.length - e, A.length - e + 2).map((l) => '  ' + l)];
+    const near = new Uint8Array(all.length);
+    all.forEach((l, k) => { if (l[0] !== ' ') for (let i = Math.max(0, k - 2); i <= Math.min(all.length - 1, k + 2); i++) near[i] = 1; });
     const out = [];
     all.forEach((l, k) => { if (near[k]) out.push(l); else if (out.length && out[out.length - 1] !== '  …') out.push('  …'); });
     while (out.length && out[out.length - 1] === '  …') out.pop();
-    return all.some((l) => l[0] !== ' ') ? out.slice(0, 600) : [];
+    const more = out.slice(DIFF_SHOWN).filter((l) => l[0] !== ' ').length;
+    return more ? [...out.slice(0, DIFF_SHOWN), '  … and ' + more.toLocaleString('en-US') + ' more changed lines'] : out;
   }
   // (Page types, 2026-11-30: a filter by type, each typed page's type on its row, and "New from template", which starts a page
   // from a type with its sample content.)
@@ -1183,10 +1211,43 @@
     const roleWord = { viewer: 'Can view', commenter: 'Can comment', editor: 'Can edit' };
     // (Pages as cards, option B1 2026-11-30: a preview of each page's own link on top, its name and a grey line below, and one
     // ⋯ menu with the actions; a click anywhere else on the card opens the page window.)
-    const prevHtml = (link) => '<div class="cd-pgc-prev" aria-hidden="true"><div class="cd-pgc-ph"></div>' + (pageLinkOk(link) ? '<iframe class="cd-pgc-frame" src="' + esc(link) + '" loading="lazy" tabindex="-1" referrerpolicy="no-referrer" title=""></iframe>' : '') + '</div>';
+    // (THE PREVIEWS, 2026-12-22: each is loaded when its card comes near the screen and let go when it is far away, so a list of
+    // a thousand pages holds a screenful of them. A card kept across a redraw keeps its preview: before, opening one ⋯ menu
+    // loaded every preview again, seconds on a long list.)
+    const prevHtml = (link, ver) => '<div class="cd-pgc-prev" aria-hidden="true"' + (pageLinkOk(link) ? ' data-prev="' + esc(link) + '" data-prev-v="' + esc(ver || '') + '"' : '') + '><div class="cd-pgc-ph"></div></div>';
+    const loadPrev = (el) => { if (el.querySelector('iframe')) return; const f = document.createElement('iframe'); f.className = 'cd-pgc-frame'; f.setAttribute('loading', 'lazy'); f.setAttribute('tabindex', '-1'); f.setAttribute('referrerpolicy', 'no-referrer'); f.title = ''; f.src = el.dataset.prev; el.appendChild(f); };
+    const scroller = (() => { for (let x = body; x && x !== document.body; x = x.parentElement) if (/auto|scroll/.test(getComputedStyle(x).overflowY)) return x; return null; })();
+    const near = typeof IntersectionObserver === 'function' ? new IntersectionObserver((l) => l.forEach((x) => { if (x.isIntersecting) loadPrev(x.target); }), { root: scroller, rootMargin: '500px 0px' }) : null;
+    const far = near ? new IntersectionObserver((l) => l.forEach((x) => { const f = !x.isIntersecting && x.target.querySelector('iframe'); if (f) f.remove(); }), { root: scroller, rootMargin: '2500px 0px' }) : null;
+    // The new cards put in place of the old, each card that stays keeping its own node (a frame that is moved or made again loads again).
+    const patchGrid = (was, now) => {
+      const key = (c) => c.dataset.pg || c.dataset.pgWin || '', had = new Map([...was.children].filter(key).map((c) => [key(c), c]));
+      const list = [...now.children], stay = new Set(list.map(key));
+      for (const c of [...was.children]) if (!key(c) || !stay.has(key(c))) c.remove();
+      let at = was.firstChild;
+      for (const c of list) {
+        const o = key(c) && had.get(key(c)), op = o && o.querySelector('.cd-pgc-prev'), np = c.querySelector('.cd-pgc-prev');
+        if (!o) { was.insertBefore(c, at); continue; }
+        for (const n of o.getAttributeNames()) if (!c.hasAttribute(n)) o.removeAttribute(n);
+        for (const n of c.getAttributeNames()) if (o.getAttribute(n) !== c.getAttribute(n)) o.setAttribute(n, c.getAttribute(n));
+        if (op.dataset.prev !== np.dataset.prev || op.dataset.prevV !== np.dataset.prevV) op.replaceWith(np);
+        o.querySelector('.cd-pgc-info').replaceWith(c.querySelector('.cd-pgc-info'));
+        if (o === at) at = at.nextSibling; else if (was.moveBefore) was.moveBefore(o, at); else was.insertBefore(o, at);
+      }
+    };
+    const setBody = (html) => {
+      const t = document.createElement('div'); t.innerHTML = html;
+      const grids = new Map([...body.children].filter((x) => x.dataset.grid).map((x) => [x.dataset.grid, x])), next = [...t.children];
+      const keep = new Set(next.map((x) => x.dataset.grid && grids.get(x.dataset.grid)).filter(Boolean));
+      for (const x of [...body.childNodes]) if (!keep.has(x)) x.remove();
+      let at = body.firstChild;
+      for (const x of next) { const o = x.dataset.grid && grids.get(x.dataset.grid); if (o) { patchGrid(o, x); at = o.nextSibling; } else body.insertBefore(x, at); }
+      if (near) { near.disconnect(); far.disconnect(); }
+      body.querySelectorAll('[data-prev]').forEach((x) => { if (near) { near.observe(x); far.observe(x); } else loadPrev(x); });
+    };
     const menuHtml = (key, items) => '<button type="button" class="cd-pgc-more" data-pg-more="' + esc(key) + '" aria-label="More actions" aria-haspopup="menu" aria-expanded="' + (menuOpen === key) + '">⋯</button>' +
       '<div class="cd-pgc-menu" role="menu"' + (menuOpen === key ? '' : ' hidden') + '>' + items + '</div>';
-    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url) + '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
+    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid" data-grid="shared">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url, p.updatedAt) + '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
       menuHtml('s:' + p.url, '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a>') + '</div></div>').join('') + '</div>' : '';
     let menuOpen = '';
     let all = [], types = [], filter = '', picking = false, pausedAll = false;
@@ -1194,34 +1255,39 @@
     const SORTS = [['opened', 'Last opened'], ['updated', 'Last updated'], ['name', 'Name'], ['newest', 'Newest']];
     let sortBy = pagesSortBy;
     const typeName = (id) => { const t = types.find((x) => x.id === id); return t ? t.name : ''; };
+    /** The one open ⋯ menu shown, the others hidden. */
+    const showMenu = () => body.querySelectorAll('[data-pg-more]').forEach((b) => { const on = b.dataset.pgMore === menuOpen; b.setAttribute('aria-expanded', String(on)); const m = b.nextElementSibling; if (m) m.hidden = !on; });
     const paint = (err) => {
       if (!body.isConnected) return;
       const pages = filter ? all.filter((p) => p.type === filter) : all;
       const have = types.filter((t) => all.some((p) => p.type === t.id));
-      body.innerHTML = '<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
+      setBody('<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
         '<div class="cd-pg-tools">' + (have.length ? '<div class="cd-pg-filter" role="group" aria-label="Show pages of one type"><button type="button" class="cd-pg-chip' + (filter ? '' : ' is-on') + '" data-pg-type="" aria-pressed="' + !filter + '">All</button>' + have.map((t) => '<button type="button" class="cd-pg-chip' + (filter === t.id ? ' is-on' : '') + '" data-pg-type="' + esc(t.id) + '" aria-pressed="' + (filter === t.id) + '">' + esc(t.name) + '</button>').join('') + '</div>' : '<span></span>') +
         '<span class="cd-pg-acts">' + (all.length ? '<label class="cd-pg-sort">Sort by <select id="cdPgSort" aria-label="Sort pages by">' + SORTS.map((x) => '<option value="' + x[0] + '"' + (sortBy === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' : '') + (all.length ? '<button type="button" class="cd-list-btn cd-pg-pause" id="cdPgPauseAll" aria-pressed="' + pausedAll + '" data-tip="' + (pausedAll ? 'Coder replies to comments sent to it again' : 'Coder stops replying to comments on every page until your next message') + '">' + (pausedAll ? 'Resume all' : 'Pause all') + '</button>' : '') +
         (types.length ? '<button type="button" class="cd-list-btn cd-pg-new" id="cdPgNew" aria-expanded="' + picking + '">New from template</button>' : '') + '</span></div>' +
         (pausedAll ? '<p class="cd-pg-paused">Replies to comments are paused on every page. They start again after you send your next message.</p>' : '') +
         (picking ? '<div class="cd-pg-templates" role="list" aria-label="Templates">' + types.map((t) => '<button type="button" class="cd-pg-tpl" role="listitem" data-pg-new="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><span>' + esc(t.description) + '</span></button>').join('') + '</div>' : '') +
-        (pages.length ? '<div class="cd-pgc-grid">' + pages.map((p) => { const ok = pageLinkOk(p.link); return '<div class="cd-pgc' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"' + (ok ? ' data-pg-win="' + esc(p.link) + '" data-pg-title="' + esc(p.title) + '"' : ' data-pg-open="' + esc(p.id) + '"') + '>' + prevHtml(p.link) +
+        (pages.length ? '<div class="cd-pgc-grid" data-grid="mine">' + pages.map((p) => { const ok = pageLinkOk(p.link); return '<div class="cd-pgc' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"' + (ok ? ' data-pg-win="' + esc(p.link) + '" data-pg-title="' + esc(p.title) + '"' : ' data-pg-open="' + esc(p.id) + '"') + '>' + prevHtml(p.link, p.version) +
           '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" data-tip="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (p.repliesPaused || pausedAll ? ' · Replies paused' : '') + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
           menuHtml(p.id, (ok ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open in new tab</a>' : '') +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pause="' + esc(p.id) + '" data-on="' + (p.repliesPaused ? '0' : '1') + '">' + (p.repliesPaused ? 'Resume replies' : 'Pause replies') + '</button>' +
             '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>' + (openVers === p.id ? '<div class="cd-pgc-vers">' + versHtml(p) + '</div>' : ''); }).join('') + '</div>'
-          : '<p class="cd-list-none">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + sharedHtml();
+          : '<p class="cd-list-none">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + sharedHtml());
       body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(); } } })));
-      body.querySelectorAll('.cd-pgc').forEach((c) => c.addEventListener('click', (e) => {
-        if (e.target.closest('.cd-pgc-more, .cd-pgc-menu')) return;
-        if (c.dataset.pgWin) {
+      // (On the list itself: a card outlives a redraw, so its own listener would be added again at each.)
+      body.onclick = (e) => {
+        const c = e.target.closest('.cd-pgc');
+        if (!c || e.target.closest('.cd-pgc-more, .cd-pgc-menu')) return;
+        if (c.dataset.pgOpen) openPage(c.dataset.pgOpen, true);
+        else if (c.dataset.pgWin) {
           menuOpen = ''; pageWinOpen(c.dataset.pgWin, c.dataset.pgTitle);
           const p = all.find((x) => x.id === c.dataset.pg);
           if (p) { p.opened = Date.now(); call('/pages', { method: 'POST', body: JSON.stringify({ opened: p.id }) }).catch(() => {}); if (sortBy === 'opened') { all = sortPages(all); } }
         }
-      }));
-      body.querySelectorAll('[data-pg-more]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); menuOpen = menuOpen === b.dataset.pgMore ? '' : b.dataset.pgMore; paint(); }));
+      };
+      body.querySelectorAll('[data-pg-more]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); menuOpen = menuOpen === b.dataset.pgMore ? '' : b.dataset.pgMore; showMenu(); }));
       body.querySelectorAll('.cd-pgc-mi').forEach((b) => b.addEventListener('click', () => { if (!b.dataset.pgCopy) { menuOpen = ''; const m = b.closest('.cd-pgc-menu'); if (m) m.hidden = true; } }));
       body.querySelectorAll('[data-pg-type]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.pgType; paint(); }));
       const sb = body.querySelector('#cdPgSort'); if (sb) sb.addEventListener('change', () => { sortBy = pagesSortBy = sb.value; all = sortPages(all); paint(); });
@@ -1242,7 +1308,6 @@
         paint();
         if (r.data.id) openPage(r.data.id, true);
       }));
-      body.querySelectorAll('[data-pg-open]').forEach((b) => b.addEventListener('click', (e) => { if (!e.target.closest('.cd-pgc-more, .cd-pgc-menu')) openPage(b.dataset.pgOpen, true); }));
       body.querySelectorAll('[data-pg-pin]').forEach((b) => b.addEventListener('click', async () => {
         const p = pages.find((x) => x.id === b.dataset.pgPin);
         const r = await call('/pages', { method: 'POST', body: JSON.stringify(p.pinned ? { unpin: p.id } : { pin: p.id }) });
@@ -1259,15 +1324,17 @@
       body.querySelectorAll('[data-pg-view]').forEach((b) => b.addEventListener('click', async () => {
         const n = Number(b.dataset.pgView);
         if (verView && verView.version === n) { verView = null; return paint(); }
-        const html = await versionHtml(openVers, n);
-        if (html === null) return paint('That version could not be read.');
-        verView = { version: n, html }; paint();
+        // (The version itself, opened as it was: a page drawn by its script showed blank, and one over 200,000 characters was
+        // cut off. src/coder-artifacts.mjs `view`.)
+        const r = await call('/pages', { method: 'POST', body: JSON.stringify({ view: openVers, version: n }) });
+        if (r.status !== 200 || !r.data || !r.data.url) return paint((r.data && r.data.error) || 'That version could not be read.');
+        verView = { version: n, url: r.data.url }; paint();
       }));
       { const cb = body.querySelector('[data-pg-cmp]'); if (cb) cb.addEventListener('click', async () => {
         const a = Number(body.querySelector('[data-pg-cmp-a]').value), bb = Number(body.querySelector('[data-pg-cmp-b]').value);
         const [ha, hb] = await Promise.all([versionHtml(openVers, a), versionHtml(openVers, bb)]);
         if (ha === null || hb === null) return paint('Those versions could not be read.');
-        verDiff = { a, b: bb, lines: lineDiff(ha, hb) }; paint();
+        verDiff = { a, b: bb, lines: lineDiff(ha.html, hb.html), cut: ha.cut || hb.cut }; paint();
       }); }
       body.querySelectorAll('[data-pg-restore]').forEach((b) => b.addEventListener('click', async () => {
         const p = all.find((x) => x.id === openVers), n = Number(b.dataset.pgRestore);
@@ -1290,13 +1357,14 @@
         if (!p || !(await askSure('Delete “' + p.title + '”?', 'The page is deleted for good, and its links stop working for everyone.', 'Delete'))) return;
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ remove: p.id }) });
         if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The page could not be deleted.');
+        if (openVers === p.id) openVers = '';
         all = sortPages(r.data.pages || []); paint();
         // (The chat under this page stops watching it and drops its pill at once: pagesSeen.)
         pagesSeen(r.data.pages || []); try { draw(); } catch (er) { /* drawn when the page closes */ }
       }));
     };
     // (The ⋯ menu closes on a click outside it or Escape.)
-    const closeMenu = (e) => { if (!body.isConnected) { document.removeEventListener('click', closeMenu, true); document.removeEventListener('keydown', closeMenu, true); return; } if (!menuOpen || (e.type === 'keydown' ? e.key !== 'Escape' : e.target.closest && e.target.closest('.cd-pgc-more, .cd-pgc-menu'))) return; menuOpen = ''; paint(); };
+    const closeMenu = (e) => { if (!body.isConnected) { document.removeEventListener('click', closeMenu, true); document.removeEventListener('keydown', closeMenu, true); return; } if (!menuOpen || (e.type === 'keydown' ? e.key !== 'Escape' : e.target.closest && e.target.closest('.cd-pgc-more, .cd-pgc-menu'))) return; menuOpen = ''; showMenu(); };
     document.addEventListener('click', closeMenu, true); document.addEventListener('keydown', closeMenu, true);
     const byWhen = (a, b) => (b.updated || b.at || 0) - (a.updated || a.at || 0);
     const sortBys = { updated: byWhen, opened: (a, b) => (b.opened || 0) - (a.opened || 0) || byWhen(a, b), name: (a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base', numeric: true }) || byWhen(a, b), newest: (a, b) => (b.at || 0) - (a.at || 0) || byWhen(a, b) };
@@ -1309,10 +1377,10 @@
     const versHtml = (p) => '<div class="cd-list-vers">' + (((vers && vers.versions) || []).map((v) => '<div class="cd-list-ver"><span><b>Version ' + Number(v.version) + '</b>' + (v.label ? ' · <span class="cd-list-vlabel">' + esc(v.label) + '</span>' : '') + ' · ' + esc(agoOf(Date.parse(v.at) || 0)) + '</span>' +
       (v.files || Number(v.version) === Number(vers.version) ? '<button type="button" class="cd-list-btn" data-pg-view="' + Number(v.version) + '">' + (verView && verView.version === Number(v.version) ? 'Hide' : 'View') + '</button>' : '') +
       (Number(v.version) === Number(vers.version) ? '<em class="cd-list-tag">Current</em>' : v.files ? '<button type="button" class="cd-list-btn" data-pg-restore="' + Number(v.version) + '">Restore</button>' : '<em class="cd-list-tag">Not kept</em>') + '</div>' +
-      (verView && verView.version === Number(v.version) ? '<div class="cd-list-vview"><small>Version ' + Number(v.version) + ' · read only</small><iframe class="cd-list-vframe" sandbox="" title="Version ' + Number(v.version) + '" srcdoc="' + esc(verView.html) + '"></iframe></div>' : '')).join('') || '<p class="cd-list-none">No versions.</p>') +
+      (verView && verView.version === Number(v.version) ? '<div class="cd-list-vview"><small>Version ' + Number(v.version) + ' · read only</small><iframe class="cd-list-vframe" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Version ' + Number(v.version) + '" src="' + esc(verView.url) + '"></iframe></div>' : '')).join('') || '<p class="cd-list-none">No versions.</p>') +
       (kept().length > 1 ? '<div class="cd-list-cmp"><span>Compare</span><select data-pg-cmp-a aria-label="Older version">' + verOpts(verDiff ? verDiff.a : Number(kept()[1].version)) + '</select><span>with</span><select data-pg-cmp-b aria-label="Newer version">' + verOpts(verDiff ? verDiff.b : Number(kept()[0].version)) + '</select><button type="button" class="cd-list-btn" data-pg-cmp>Compare</button></div>' : '') +
-      (verDiff ? '<pre class="cd-list-diff" aria-label="Changes from version ' + verDiff.a + ' to ' + verDiff.b + '">' + (verDiff.lines.length ? verDiff.lines.map((l) => '<span class="' + (l[0] === '+' ? 'is-add' : l[0] === '-' ? 'is-del' : 'is-same') + '">' + esc(l) + '</span>').join('\n') : 'No differences.') + '</pre>' : '') + '</div>';
-    const versionHtml = async (id, n) => { const r = await call('/pages', { method: 'POST', body: JSON.stringify({ source: id, version: n }) }); return r.status === 200 && r.data && typeof r.data.html === 'string' ? r.data.html : null; };
+      (verDiff ? '<pre class="cd-list-diff" aria-label="Changes from version ' + verDiff.a + ' to ' + verDiff.b + '">' + (verDiff.lines.length ? verDiff.lines.map((l) => '<span class="' + (l[0] === '+' ? 'is-add' : l[0] === '-' ? 'is-del' : 'is-same') + '">' + esc(l) + '</span>').join('\n') : verDiff.cut ? 'No differences in the first 4 MB.' : 'No differences.') + '</pre>' : '') + '</div>';
+    const versionHtml = async (id, n) => { const r = await call('/pages', { method: 'POST', body: JSON.stringify({ source: id, version: n }) }); return r.status === 200 && r.data && typeof r.data.html === 'string' ? r.data : null; };
     const r = await call('/pages');
     if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'Your pages could not be read.');
     all = sortPages(r.data.pages || []); types = Array.isArray(r.data.types) ? r.data.types : [];

@@ -17,6 +17,8 @@
  *   /api/coder/artifact-asset/<uid>/<id>/<asset id> (its 32-hex id is the secret, as an asset url is).
  * - pin / unpin; preflight.js stored (it is not run: Coder has no open views to run it against).
  */
+import { updateJson } from "./coder-store.mjs";
+import { PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readToken, onePage, ASSETS_PAGE } from "./coder-artifact-paging.mjs";
 import { pagePass, publicPass, PAGE_PASS_MS, PAGE_ID, pageFileKey, withCapabilities, ARTIFACT_CSP } from "./gloopy-pages.mjs";
 
@@ -125,10 +127,17 @@ export async function nextManifest(bucket, uid, found, newId, html, files, findO
   if (total > FILES_LIMITS.versionBytes) return { error: "error: a version holds at most 256 MB in all (this one would be " + mb(total) + "). Nothing was published." };
   return { manifest: { files: out }, puts };
 }
-/** The version kept: its blobs, then its manifest. */
-export async function saveVersion(bucket, uid, id, n, made, { at, label } = {}) {
+/**
+ * The version kept: its blobs, then its manifest, which takes the version's number: only one publish gets it. -> false when
+ * another has it. (One left by a publish that never finished, over CLAIM_MS ago and never listed, is written over.)
+ */
+const CLAIM_MS = 60_000;
+export async function saveVersion(bucket, uid, id, n, made, { at, label, now = Date.now() } = {}) {
   for (const [k, b] of made.puts) await bucket.put(k, b);
-  await putJson(bucket, manifestKey(uid, id, n), { ...made.manifest, at, ...(label ? { label } : {}) });
+  const key = manifestKey(uid, id, n), value = { ...made.manifest, at, ...(label ? { label } : {}) };
+  let taken = false;
+  await updateJson(bucket, key, (v, found) => { taken = !!(found && v && v.files && !(Date.parse(v.at) < now - CLAIM_MS)); return taken ? undefined : value; }, { tries: 3, pause: 0 });
+  return !taken;
 }
 
 /** One published file of a version (the newest when `ver` is left out): → { path, type, size, bytes } | { error }. */
@@ -159,14 +168,15 @@ export async function uploadAsset(env, bucket, uid, id, { name, type, data, byte
   if (list.length >= FILES_LIMITS.assetsPerPage) return { error: "error: a page holds at most " + FILES_LIMITS.assetsPerPage + " assets; delete one first." };
   const a = newAssetId();
   await bucket.put(assetKey(uid, id, a), b);
-  list.push({ id: a, name: String(name || "").split(/[\\/]/).pop().slice(0, 120), type: t, size: b.length, at: Date.now() });
-  await putJson(bucket, assetIndexKey(uid, id), list);
+  // (The index also names the files people add on the page, coder-artifact-live.mjs: an upload of Coder's used to write only its
+  // own back, so theirs vanished. 2026-12-22.)
+  await updateJson(bucket, assetIndexKey(uid, id), (l) => [...(Array.isArray(l) ? l : []), { id: a, name: String(name || "").split(/[\\/]/).pop().slice(0, 120), type: t, size: b.length, at: Date.now() }], { fallback: [], tries: 12 });
   return { ok: true, id: a, url: assetUrl(env, uid, id, a), sizeBytes: b.length, contentType: t };
 }
 export async function deleteAsset(bucket, uid, id, a) {
   const list = await readAssets(bucket, uid, id);
   if (!list.some((x) => x.id === a)) return false;
-  await putJson(bucket, assetIndexKey(uid, id), list.filter((x) => x.id !== a));
+  await updateJson(bucket, assetIndexKey(uid, id), (l) => (Array.isArray(l) ? l : []).filter((x) => x && x.id !== a), { fallback: [], tries: 12 });
   if (typeof bucket.delete === "function") await bucket.delete(assetKey(uid, id, a));
   return true;
 }
@@ -190,10 +200,11 @@ export async function servedWithFiles(bucket, uid, p) {
 }
 const filesPass = (env, uid, id, until) => pagePass(env, uid, "files:" + id, until, "artifacts");
 /** The owner's address of a page served with its files (10 minutes), or its public one (`pub`). */
-export async function filesAddress(env, uid, id, { now = Date.now(), pub = false, path = "index.html" } = {}) {
+export async function filesAddress(env, uid, id, { now = Date.now(), pub = false, path = "index.html", ver = 0 } = {}) {
   const base = "/api/coder/artifact-files/" + encodeURIComponent(uid) + "/" + id + "/";
   if (pub) { const k = await publicPass(env, uid, id); return k ? origin(env) + base + "k." + k + "/" + path : ""; }
-  const until = now + PAGE_PASS_MS, t = await filesPass(env, uid, id, until);
+  const until = now + PAGE_PASS_MS, t = await filesPass(env, uid, ver ? id + ":v" + ver : id, until);
+  if (ver) return t ? base + "v" + ver + "-" + until + "." + t + "/" + path : "";
   return t ? base + "e" + until + "." + t + "/" + path : "";
 }
 const same = (a, b) => { if (!a || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
@@ -211,19 +222,27 @@ export async function serveArtifactFile(env, bucket, uid, id, pass, path, listOf
   if (!p) return nope();
   const dot = String(pass || "").indexOf(".");
   const kind = String(pass).slice(0, dot), sig = String(pass).slice(dot + 1);
+  let old = 0;
   if (kind === "k") { if (p.public !== true || !same(await publicPass(env, uid, id), sig)) return nope(); }
   else if (/^e\d{10,16}$/.test(kind)) {
     const until = Number(kind.slice(1));
     if (until < now || until > now + PAGE_PASS_MS + 60_000 || !same(await filesPass(env, uid, id, until), sig)) return nope();
+  } else if (/^v\d{1,9}-\d{10,16}$/.test(kind)) {
+    // (One older version, for its owner's Versions list: 10 minutes, that version's files only.)
+    const until = Number(kind.split("-")[1]); old = Number(kind.slice(1).split("-")[0]);
+    if (until < now || until > now + PAGE_PASS_MS + 60_000 || !same(await filesPass(env, uid, id + ":v" + old, until), sig)) return nope();
   } else return nope();
   let file = path || "index.html";
   try { file = decodeURIComponent(file); } catch { return nope(); }
   if (file.endsWith("/")) file += "index.html";
-  const got = await readFile(bucket, uid, p, file);
+  const got = await readFile(bucket, uid, p, file, old || undefined);
   if (got.error) return nope();
   const headers = { "content-type": got.type, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store", "access-control-allow-origin": "*" };
   if (isHtml(got.path)) {
+    if (old) return new Response(got.bytes, { status: 200, headers: { ...headers, "content-security-policy": filesCsp(ARTIFACT_CSP).replace(/^sandbox [^;]*/, "sandbox allow-scripts") } });
     const page = await withCapabilities(env, bucket, uid, id, new TextDecoder().decode(got.bytes));
+    // (Commenting on one element works on a page with files beside it too, 2026-12-22: the picker went in single-file pages only.)
+    page.html = /<head[^>]*>/i.test(page.html) ? page.html.replace(/<head[^>]*>/i, (m) => m + PICKER_SCRIPT) : PICKER_SCRIPT + page.html;
     return new Response(page.html, { status: 200, headers: { ...headers, "content-security-policy": filesCsp(page.csp) } });
   }
   return new Response(got.bytes, { status: 200, headers: { ...headers, "content-security-policy": "sandbox; default-src 'none'" } });
@@ -251,8 +270,7 @@ export async function artifactFilesOp(env, bucket, uid, body, ctx) {
   const p = ctx.list.find((x) => x.id === id);
   if (!p) return { error: "error: no page has the url " + id.slice(0, 20) + " (action list gives the owner's pages)" };
   if (op === "pin" || op === "unpin") {
-    if (op === "pin") p.pinned = true; else delete p.pinned;
-    await ctx.save();
+    await ctx.change(id, (x) => { if (op === "pin") x.pinned = true; else delete x.pinned; });
     return { ok: true, pinned: op === "pin", text: (op === "pin" ? "Pinned" : "Unpinned") + " the page “" + p.title + "” (" + id + ")" + (op === "pin" ? ": it is shown first on the owner's Pages page." : ".") };
   }
   if (op === "files") {
@@ -286,7 +304,7 @@ export async function artifactFilesOp(env, bucket, uid, body, ctx) {
     }
     const got = await readFile(bucket, uid, p, path, body.ver);
     if (got.error) return { error: got.error };
-    if (op === "read") { const html = new TextDecoder().decode(got.bytes); return { ok: true, id, title: p.title, version: got.version, newest: Number(p.version) || 1, html: html.slice(0, 200_000), ...(html.length > 200_000 ? { cut: html.length } : {}), versions: Array.isArray(p.versions) ? p.versions : [] }; }
+    if (op === "read") { const html = new TextDecoder().decode(got.bytes); return { ok: true, id, title: p.title, version: got.version, newest: Number(p.version) || 1, html: html.slice(0, Number(body.max) || 200_000), ...(html.length > (Number(body.max) || 200_000) ? { cut: html.length } : {}), versions: Array.isArray(p.versions) ? p.versions : [] }; }
     return { ok: true, path: got.path, type: got.type, size: got.size, version: got.version, ...text64(got) };
   }
   if (op === "asset_upload") return uploadAsset(env, bucket, uid, id, body);
@@ -315,17 +333,16 @@ export async function artifactFilesOp(env, bucket, uid, body, ctx) {
     if (!m) return { error: "error: version " + String(body.version).slice(0, 12) + " of “" + p.title + "” has no kept files to restore." };
     const page = await bytesOf(await bucket.get(blobKey(uid, id, m.files["index.html"].h)));
     if (!page) return { error: "error: version " + n + "'s page could not be read." };
-    const now = ctx.now || Date.now();
-    p.version = (Number(p.version) || 1) + 1; p.updated = now; p.size = page.length;
-    const label = "Restored version " + n;
-    p.versions = [...(Array.isArray(p.versions) ? p.versions : []), { version: p.version, at: new Date(now).toISOString(), size: page.length, label }].slice(-50);
-    await putJson(bucket, manifestKey(uid, id, p.version), { files: m.files, at: new Date(now).toISOString(), label });
+    const now = ctx.now || Date.now(), label = "Restored version " + n, next = (Number(p.version) || 1) + 1;
+    if (!(await saveVersion(bucket, uid, id, next, { manifest: { files: m.files }, puts: [] }, { at: new Date(now).toISOString(), label, now }))) return { error: "error: “" + p.title + "” is getting a new version right now. Look at it, then restore again if you still want to." };
+    p.version = next; p.updated = now;
     await bucket.put(pageFileKey(uid, id, "artifacts"), new TextDecoder().decode(page), { httpMetadata: { contentType: "text/html; charset=utf-8" } });
     // (Live test 6, 2026-12-01: a restore's page went out but the list kept the old newest version, so Versions still marked
     // it Current, with no new version, and the card's Updated time stayed. The list is now saved by merging this one page into
     // a fresh read of it (ctx.saveOne), so a write made meanwhile can't put the old row back; watchers hear of the new version,
     // as on a publish.)
-    if (typeof ctx.saveOne === "function") await ctx.saveOne(p); else await ctx.save();
+    const row = await ctx.change(id, (x) => { x.version = next; x.updated = now; x.size = page.length; x.versions = [...(Array.isArray(x.versions) ? x.versions : []), { version: next, at: new Date(now).toISOString(), size: page.length, label }].slice(-50); });
+    if (!row) return { error: "error: that page is not there any more." };
     if (typeof ctx.restored === "function") await ctx.restored(p, n, now);
     return { ok: true, id, version: p.version, text: "Restored version " + n + " of “" + p.title + "” as its newest version (" + p.version + ")." };
   }
