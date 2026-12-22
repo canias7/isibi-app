@@ -97,7 +97,7 @@ export function splitAckValue(v) {
   // (Titles whole: 240 UTF-16 units, 80 emoji or 120 characters. OC3 and OC7 of 2026-12-21.)
   if (o.self && typeof o.self === "object") out.self = { id: s(o.self.id, 80), title: s(o.self.title, 240) };
   if (Array.isArray(o.chats)) out.chats = o.chats.slice(0, LIST_MAX).filter((x) => x && typeof x === "object" && x.id).map((x) => ({ id: s(x.id, 80), title: s(x.title, 240), ...(x.from ? { from: s(x.from, 80) } : {}), ...(x.mode === "bypassPermissions" ? { mode: "bypassPermissions" } : {}) }));
-  if (o.title) out.title = s(o.title, 120);
+  if (o.title) out.title = s(o.title, 240);
   return out;
 }
 
@@ -130,7 +130,7 @@ export async function splitFind(ask, args) {
 export async function splitOpenNow(ask, chat) {
   if (typeof ask !== "function") return { ok: false, text: SPLIT_WHY.offline };
   if (!chat || !chat.id) return { ok: false, text: SPLIT_WHY.gone };
-  const a = await ask("open", { chat: chat.id, title: String(chat.title || "").slice(0, 120) });
+  const a = await ask("open", { chat: chat.id, title: String(chat.title || "").slice(0, 240) });
   if (!a) return { ok: false, text: SPLIT_WHY.nopage };
   if (!a.ok) return { ok: false, text: whyText(a.why) };
   const title = a.title || chat.title || "that chat";

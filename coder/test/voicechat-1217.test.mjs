@@ -131,8 +131,8 @@ test("VCP8 the runner: voice: true on a turn or a queued message marks it as the
   assert.match(js, /localCall\('POST', '\/queue', \{ qid, text, voice: true \}\)/);
   assert.match(js, /ltCall\(id, 'POST', '\/queue', \{ qid: 'q' \+ Date\.now\(\)\.toString\(36\), text, voice: true \}\)/);
   assert.match(js, /mode: vmRunMode\(pk\.mode\), voice: true \}\);/, "a chat the voice starts opens with its message too");
-  assert.match(js, /\.\.\.\(o\.voice === true \? \{ voice: true \} : \{\}\), (?:\.\.\.\(o\.skipAsks === true \? \{ skipAsks: true \} : \{\}\), )?messages: msgs, cpUsers:/);
-  assert.match(js, /\.\.\.\(opts && opts\.voice === true \? \{ voice: true \} : \{\}\) \}\);/);
+  assert.match(js, /\.\.\.\(o\.voice === true \? \{ voice: true \} : \{\}\), (?:\.\.\.\(o\.skipAsks === true \? \{ skipAsks: true \} : \{\}\), )?messages: msgs, (?:\.\.\.noticesFor\([^)]*\), )?cpUsers:/);
+  assert.match(js, /\.\.\.\(opts && opts\.voice === true \? \{ voice: true \} : \{\}\)(?:, \.\.\.noticesFor\([^)]*\))? \}\);/);
   // What was asked, for the voice's retelling and its history: the voice's message counts.
   assert.match(js, /function vmAsked\(x\) \{ return !!x && \(x\.type === 'user' \|\| \(x\.type === 'chatmsg' && x\.kind === 'voice'\)\); \}/);
 });

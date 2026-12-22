@@ -10297,6 +10297,9 @@
   const SCHED_MODE_KEY = 'coder.schedMode.';
   /** A scheduled task's chat: 'auto' when its task runs in Auto, else 'default' (its saved mode, if any, goes by schedModeOf); '' for any other chat. */
   const taskChatMode = (p) => (p && p.id && p.where === 'local' && (schedTaskOf(p.id) || schedModeOf(p)) ? (schedModeOf(p) === 'auto' ? 'auto' : 'default') : '');
+  /** The person picked Manual in a scheduled task's chat: the task's own mode ends for it. Before, "Manual" and "Yes, and use Manual"
+   *  went on in the task's Auto, with no card (2026-12-22). → the mode that was kept, to put back if the pick could not be sent. */
+  const taskModeEnd = (id) => { const was = devGet(SCHED_MODE_KEY + id) || ''; if (was) devSet(SCHED_MODE_KEY + id, ''); return was; };
   function schedModeOf(p) {
     const m = p && p.id && p.where === 'local' ? devGet(SCHED_MODE_KEY + p.id) : '';
     if (!m || m === 'default' || m === 'plan' || !LSC_MODES.some((x) => x[0] === m)) return '';
@@ -10381,12 +10384,13 @@
     // (A local chat's mode is remembered for its folder, except Plan, which is for this chat only.)
     if (isLocalChat() && m !== 'plan') devSet(folderModeKey(), m);
     if (isLocalChat()) keepChatPlan(S.project.id, m === 'plan', wasIn);
+    const taskMode = isLocalChat() && m === 'default' ? taskModeEnd(S.project.id) : '';
     // (Kept over the chat's looks until the server has it: a look answered meanwhile carried the old mode, and the menu
     // jumped back. The frontend audit of 2026-11-24.)
     const want = S.modeWant = { id: S.project.id, mode: m, modeAt: S.project.modeAt };
     draw();
     // (A LOCAL CHAT: the mode is the page's and goes with each turn; a running turn's runner is told at once.)
-    if (S.project.where === 'local') { S.modeWant = null; if (S.running) { const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: chatMode() }) }); if (!r || r.status !== 200) { S.project = { ...S.project, ...was }; S.error = (r && r.data && r.data.error) || 'The mode could not be changed.'; } } return draw(); }
+    if (S.project.where === 'local') { S.modeWant = null; if (S.running) { const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: chatMode() }) }); if (!r || r.status !== 200) { if (taskMode) devSet(SCHED_MODE_KEY + S.project.id, taskMode); S.project = { ...S.project, ...was }; S.error = (r && r.data && r.data.error) || 'The mode could not be changed.'; } } return draw(); }
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: m }) });
     if (S.modeWant === want) S.modeWant = null;
     if (!S.project || S.project.id !== want.id) return;
@@ -11265,9 +11269,9 @@
     // written unasked. So the runner is given the chat's mode first, then the approval: Coder's step finds Plan already
     // left and keeps that mode. If the approval could not be sent, Plan is put back.
     const planOff = isPlan && (choice === 'auto' || choice === 'acceptEdits') && isLocalChat() && !(card && card.late);
-    const planBack = planOff ? { id: S.project.id, mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: S.project.localModeSet, kept: chatPlanKept(S.project), folderMode: folderMode() } : null;
+    const planBack = planOff ? { id: S.project.id, mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: S.project.localModeSet, kept: chatPlanKept(S.project), folderMode: folderMode(), task: choice === 'acceptEdits' ? taskModeEnd(S.project.id) : '' } : null;
     if (planOff) {
-      // ("Yes, and use Auto", 2026-12-08: the chat's switch goes to Auto; the other Yes to Manual, or a scheduled task's mode.)
+      // ("Yes, and use Auto", 2026-12-08: the chat's switch goes to Auto; the other Yes to Manual, in a scheduled task's chat too.)
       const want = choice === 'auto' && !S.autoOff ? 'auto' : schedModeOf(S.project) || 'default';
       keepChatPlan(S.project.id, false);
       // (Remembered for the folder, as the switch's own choice is: setChatMode.)
@@ -11282,7 +11286,7 @@
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, comment, ...(plan !== null ? { plan } : {}), ...(clear ? { clear: true } : {}), ...(schedMode ? { schedMode } : {}) }) });
     if (r.status !== 200 && S.planClear && S.planClear.pid === pid) S.planClear = null;
     if (planBack && (r.status !== 200 || (r.data && r.data.ok === false)) && S.project && S.project.id === planBack.id) {
-      keepChatPlan(planBack.id, planBack.kept);
+      keepChatPlan(planBack.id, planBack.kept); if (planBack.task) devSet(SCHED_MODE_KEY + planBack.id, planBack.task);
       devSet(folderModeKey(), planBack.folderMode || '');
       S.project = { ...S.project, mode: planBack.mode, modeAt: planBack.modeAt, localModeSet: planBack.localModeSet };
       await call('/projects/' + encodeURIComponent(planBack.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: 'plan' }) }).catch(() => null);
@@ -12857,7 +12861,7 @@
   const peerMetaMsgs = (msgs) => (Array.isArray(msgs) ? msgs : []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && !m.appNote && !m.agentNote).map((m) => ({ role: m.role, content: (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((x) => (x && typeof x.text === 'string' ? x.text : '')).filter(Boolean).join('\n') : '').slice(0, 2000) })).filter((m) => m.content.trim()).slice(-40);
   function peerMetaGive(p, msgs) {
     if (!DESKTOP_LOCAL || GLOOPY || !p || !p.id || p.where !== 'local') return;
-    ltCall(p.id, 'POST', '/state?peermeta=1', { chatTitle: String(p.title || '').slice(0, 120), ...(Array.isArray(msgs) ? { messages: peerMetaMsgs(msgs) } : {}) }).catch(() => null);
+    ltCall(p.id, 'POST', '/state?peermeta=1', { chatTitle: String(p.title || '').slice(0, 240), ...(Array.isArray(msgs) ? { messages: peerMetaMsgs(msgs) } : {}) }).catch(() => null);
   }
   // (An error from the desktop app's bridge, without Electron's "Error invoking remote method 'local:start': Error: " in front.)
   const ipcWhy = (er) => String((er && er.message) || er).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
@@ -14149,7 +14153,7 @@
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
     // (A scheduled task's run: the approvals saved for its task too, its "Always allowed" list. 2026-12-15.)
     const taskAllow = lscAllowedOf(schedTaskOf(p.id));
-    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), prePlanMode: beforePlanOf(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 120), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
+    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), prePlanMode: beforePlanOf(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 240), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -14936,7 +14940,7 @@
     const last = [...evs].reverse().find((x) => x && ['error', 'text', 'done', 'result', 'stopped', 'user'].includes(x.type));
     const status = cards.length ? 'waiting' : running ? 'working' : last && last.type === 'error' ? 'failed' : 'idle';
     const p = (S.projects || []).find((x) => x.id === id) || (open ? S.project : {}) || {};
-    return { chat: id, title: String(cleanTitle(p.title) || p.name || 'Untitled chat').slice(0, 120), now: vmNow(evs, running, cards, helpers), status, open, folder: p.folder || '', ...(helpers.length ? { helpers } : {}), card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].agent ? { agent: cards[0].agent } : {}), ...(cards[0].desc ? { desc: cards[0].desc } : {}), ...(cards[0].cmd ? { cmd: cards[0].cmd } : {}), ...(cards[0].change ? { change: cards[0].change } : {}), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
+    return { chat: id, title: String(cleanTitle(p.title) || p.name || 'Untitled chat').slice(0, 240), now: vmNow(evs, running, cards, helpers), status, open, folder: p.folder || '', ...(helpers.length ? { helpers } : {}), card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].agent ? { agent: cards[0].agent } : {}), ...(cards[0].desc ? { desc: cards[0].desc } : {}), ...(cards[0].cmd ? { cmd: cards[0].cmd } : {}), ...(cards[0].change ? { change: cards[0].change } : {}), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
   }
   // (Never a private chat, 2026-12-19: the voice keeps chat titles and picks on this computer.)
   const vmChats = () => (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived && !isPrivateId(x.id));
@@ -15149,14 +15153,15 @@
     let plannedOff = null;
     if (c.kind === 'plan' && (choice === 'auto' || choice === 'acceptEdits')) {
       const p = vmChats().find((x) => x.id === id) || { id };
+      const task = choice === 'acceptEdits' ? taskModeEnd(id) : '';
       const want = choice === 'auto' && !S.autoOff ? 'auto' : schedModeOf(p) || 'default';
-      plannedOff = { kept: chatPlanKept(p) };
+      plannedOff = { kept: chatPlanKept(p), task };
       keepChatPlan(id, false);
       if (p.folder) devSet(folderModeKey(p), want === 'auto' ? 'auto' : 'default');
       if (want !== choice) await ltCall(id, 'POST', '/mode', { mode: want }).catch(() => null);
     }
     const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
-    if (plannedOff && !(r && r.status === 200)) keepChatPlan(id, plannedOff.kept);
+    if (plannedOff && !(r && r.status === 200)) { keepChatPlan(id, plannedOff.kept); if (plannedOff.task) devSet(SCHED_MODE_KEY + id, plannedOff.task); }
     return r && r.status === 200 ? { ok: true, answered: c.kind, ...(plannedOff ? { mode: choice === 'auto' ? 'Auto' : 'Manual' } : {}) } : { error: 'The answer could not be sent.' };
   }
   async function vmDo(c) {
@@ -18759,7 +18764,7 @@
     // (A question from a turn taken up again after a reload, long answered or given up: left alone.)
     if (Number(e.at) > 0 && Date.now() - Number(e.at) > 30000) return;
     const why = splitAskWhy();
-    const value = e.op === 'list' ? { ok: !why, why, self: { id: run.id, title: String(ltName(run)).slice(0, 120) }, chats: why ? [] : splitAskChats(run.id) }
+    const value = e.op === 'list' ? { ok: !why, why, self: { id: run.id, title: String(ltName(run)).slice(0, 240) }, chats: why ? [] : splitAskChats(run.id) }
       : e.op === 'open' ? (why ? { ok: false, why } : splitAskOpen(run.id, String(e.chat || ''))) : null;
     if (!value) return;
     ltCall(run.id, 'POST', '/answer', { pid: sid, choice: 'splitview', value }).catch(() => null);

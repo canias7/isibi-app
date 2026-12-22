@@ -21,6 +21,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { passOn } from "./live-answer.mjs";
 import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
@@ -71,20 +72,20 @@ async function toXai(url, opts) {
   const wasUsd = usd();
   const made = modelCallBody(new TextEncoder().encode(bodyText), { models, cacheKey });
   if (made.error) return new Response(JSON.stringify({ error: { message: made.error } }), { status: made.status, headers: { "content-type": "application/json" } });
-  const r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } });
-  const text = await r.text();
-  usage.calls++;
-  if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
-  const u = usageOf(text);
-  if (u) {
-    usage.input += Number(u.input_tokens) || 0;
-    usage.output += Number(u.output_tokens) || 0;
-    usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
-    usage.ticks += Number(u.cost_in_usd_ticks) || 0;
-    dearest = Math.max(dearest, usd() - wasUsd);
-  }
-  if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
-  return new Response(text, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+  return passOn(fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }), (text, how) => {
+    usage.calls++;
+    if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
+    const u = usageOf(text);
+    if (u) {
+      usage.input += Number(u.input_tokens) || 0;
+      usage.output += Number(u.output_tokens) || 0;
+      usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
+      usage.ticks += Number(u.cost_in_usd_ticks) || 0;
+      dearest = Math.max(dearest, usd() - wasUsd);
+    }
+    if (!how.ok) log("  MODEL " + how.status + ": " + text.slice(0, 300));
+    if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder" : ""));
+  });
 }
 const usd = () => usage.ticks / 1e10;
 let capped = false, dearest = 0;
@@ -428,6 +429,7 @@ const SCEN = [
       ["artifact", { action: "list", query: "nothing like it" }, "a search nothing matches: none", ok(/"artifacts": \[\]/)],
       ["artifact", { action: "list", query: "" }, "an empty search: refused", refused(/query/)],
       ["artifact", { action: "read", url: st.ids[0], query: "x" }, "query on a read: refused (list only)", refused(/query/)],
+      ["artifact", { action: "list", prompt: "which are new?" }, "list with prompt: ignored (the same line of Claude Code's changelog)", ok()],
       ["artifact", { action: "list", label: "x" }, "list with label: ignored (Claude Code ignores prompt, limit and label where unused)", ok()],
       ["artifact", { action: "list" }, "each row says when it was last opened (Claude Code 2.1.336)", (x) => [ran(x) && /"title": "List page 1"[\s\S]*?"lastOpenedAt": "2026-12-20T09:30:00\.000Z"/.test(outOf(x)) && /"title": "List page 3"[\s\S]*?"lastOpenedAt": null/.test(outOf(x)), outOf(x).slice(0, 200)]],
       ["artifact", { action: "read", url: st.ids[0], limit: 5 }, "read with limit: ignored (Claude Code ignores it)", ok(/List page 1/)],

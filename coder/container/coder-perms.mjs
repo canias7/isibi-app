@@ -1802,7 +1802,7 @@ export function ifRuleMatches(rule, tool, input = {}, { cwd = "/", root = "/", h
   const path = typeof args.file_path === "string" ? args.file_path : typeof args.notebook_path === "string" ? args.notebook_path : typeof args.path === "string" ? args.path : "";
   // (A Windows chat's paths, D:\x, in the spelling rules are read in, /d/x, in small letters, as Windows takes any: a hook with
   // `if: "Write(src/**)"` never ran there. FC34, 2026-12-22.)
-  if (driveMsys(root) || driveMsys(cwd)) { const px = (x) => (posixFull(gitBashPath(String(x || "").trim(), true)) || String(x || "").replace(/\\/g, "/")).toLowerCase(); return ifFileMatches(spec, px(path), { cwd: px(cwd), root: px(root), home: px(home) }); }
+  if (driveMsys(root) || driveMsys(cwd)) { const px = (x) => (posixFull(gitBashPath(String(x || "").trim(), true)) || String(x || "").replace(/\\/g, "/")).toLowerCase(); return ifFileMatches(spec.toLowerCase(), px(path), { cwd: px(cwd), root: px(root), home: px(home) }); }
   return ifFileMatches(spec, path, { cwd, root, home });
 }
 function ifFileMatches(spec, path, { cwd, root, home }) {
