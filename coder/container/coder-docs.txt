@@ -631,7 +631,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 ### Finished chats
 
-- The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes.
+- The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes. If a chat broke off instead (an error, or it ran out of time), the notification says it stopped, and why. Clicking a notification opens that chat.
 
 ## Read only folders
 
