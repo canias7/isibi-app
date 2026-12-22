@@ -16,6 +16,7 @@ const HERE = join(import.meta.dirname, "..", "desktop", "test");
 // Finding → the checks it fails (scenario | check).
 const KNOWN = {
   BR1: [
+    "live-rules|navigate: a redirect to a denied site: its content not given",
     "sites-manual|computer: a click that leads to a site not allowed: its content is held back until the person says",
     "sites-redirect|navigate: a redirect to the denied site: none of its content given to Coder",
     "sites-redirect|navigate: a redirect to a site not allowed: its content held back until the person says",
@@ -23,6 +24,7 @@ const KNOWN = {
     "popups|computer: a pop-up on a site not allowed: its content held back until the person says",
   ],
   BR2: [
+    "live-rules|browser_batch: and refused inside a batch",
     "read-never|browser_batch: a refused tool inside a batch is refused too",
     "deny-coder|browser_batch: navigate inside a batch: refused too",
     "deny-coder|browser_batch: javascript_tool inside a batch: refused too",
@@ -32,11 +34,14 @@ const KNOWN = {
     "hooks|browser_batch: inside a batch: stopped too",
   ],
   BR3: [
+    "live-form|Enter in the Name box sent it",
+    "live-look|computer: a new line after Enter",
     "keys|computer: Enter makes a new line",
     "keys|computer: Enter sends the form",
     "keys-more|computer: Enter presses a focused button",
   ],
   BR4: [
+    "live-look|computer: Space then c",
     "keys|computer: Space types a space",
     "keys|computer: shift+d types a capital",
   ],
@@ -77,6 +82,7 @@ const KNOWN = {
     "long|find: find reaches the end of a long page",
   ],
   BR12: [
+    "live-look|computer: typing there is refused",
     "passwords|computer: type where the focus is: refused too",
     "passwords|computer: and by key",
     "passwords|javascript_tool: a script reading the password: not given to Coder",
@@ -158,12 +164,15 @@ const KNOWN = {
   BR27: [
     "sites-rules|navigate: a deny with port 80 covers plain http on that host",
   ],
-  BR28: [
+  "O-BR3": [
     "helper|a helper can use the browser (Claude Code: a subagent inherits MCP tools; its changelog speaks of parallel subagents in Chrome)",
   ],
   BR29: [
     "gif-cards|one card for the recording, not one for each of start, stop and clear",
     "plan-gif|one card for it",
+  ],
+  BR34: [
+    "upload-manual|a card for the upload itself, naming the file",
   ],
 };
 const known = new Map(Object.entries(KNOWN).flatMap(([id, list]) => list.map((k) => [k, id])));
@@ -187,7 +196,7 @@ test("BR1222: the built-in browser's tools at every parameter and limit, through
       if (!c.pass && !known.has(key)) failing.push(key + " — " + c.detail.slice(0, 200));
       if (c.pass && known.has(key)) fixedNow.push(known.get(key) + " " + key);
     }
-    assert.ok(n >= 480, "only " + n + " checks ran");
+    assert.ok(n >= 520, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
     assert.deepEqual(fixedNow, [], "a finding now passes: take it off KNOWN and the docs' list");
   } finally { rmSync(out, { recursive: true, force: true }); }

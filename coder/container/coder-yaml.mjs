@@ -1,5 +1,12 @@
 // FRONTMATTER YAML (the block subset skill and agent files use), with no imports, so the tools script can load it
 // (coder-skills.mjs). coder-fmhooks.mjs uses it for frontmatter hooks. 2026-11-27.
+/** A value that opens a quote, a [ or a { and never closes it: YAML that doesn't parse (PS21, 2026-12-22: `name: [x` became the name "[x"). */
+function unclosed(raw) {
+  const v = String(raw).trim();
+  if (v.startsWith('"')) return !/^"(?:[^"\\]|\\.)*"/.test(v);
+  if (v.startsWith("'")) return !/^'(?:[^']|'')*'/.test(v);
+  return (v.startsWith("[") && !v.includes("]")) || (v.startsWith("{") && !v.includes("}"));
+}
 /** A YAML scalar as frontmatter writes one: quoted strings, true/false, null, numbers, [a, b] and JSON-style {…}; else the text. */
 function scalar(raw) {
   let v = String(raw).trim();
@@ -62,6 +69,7 @@ export function yamlParse(text) {
       return [null, i + 1];
     }
     if (/^[|>][+-]?$/.test(rest)) { const b = blockText(i + 1, indent, rest[0] === ">"); return [b.value, b.next]; }
+    if (unclosed(rest)) bad = true;
     return [scalar(rest), i + 1];
   };
   function map(i, indent) {
@@ -88,6 +96,7 @@ export function yamlParse(text) {
         const [v, n] = map(i, col);
         arr.push(v); i = n; continue;
       }
+      if (unclosed(rest)) bad = true;
       arr.push(scalar(rest)); i++;
     }
     return [arr, i];

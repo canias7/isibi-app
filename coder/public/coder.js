@@ -2017,7 +2017,7 @@
       else if (e.type === 'bash') out.push('<div class="cd-shared-step">' + esc(String((e.verb || 'Ran') + ' ' + String(e.command || e.tool || '').split('\n')[0]).slice(0, 200)) + '</div>');
       else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView && !e.wfView && !e.loopUse) out.push('<div class="cd-localnote">' + esc(noColor(e.text)) + '</div>');
     }
-    return '<div class="cd-shared"><div class="cd-shared-head"><b>' + esc(c.title || 'Shared chat') + '</b><span>' + (c.repo ? ICON.gh + ' ' + esc(c.repo) + (c.branch ? ' · ' + esc(c.branch) : '') : '') + '</span><span class="cd-shared-by">Shared by ' + esc(c.owner || 'a Coder user') + ' · Read only</span><a class="cd-btn-2" href="/">Your chats</a></div>' +
+    return '<div class="cd-shared"><div class="cd-shared-head"><b>' + esc(c.title || 'Shared chat') + '</b><span>' + (!c.repo && c.project ? 'Project: ' + esc(c.project) : c.repo ? ICON.gh + ' ' + esc(c.repo) + (c.branch ? ' · ' + esc(c.branch) : '') : '') + '</span><span class="cd-shared-by">Shared by ' + esc(c.owner || 'a Coder user') + ' · Read only</span>' + (c.guide && c.mine ? '<button type="button" class="cd-btn-2" data-cpx="guide-stop" data-cpx-guide="' + esc(c.id) + '">Stop sharing</button>' : '') + '<a class="cd-btn-2" href="/">Your chats</a></div>' +
       '<div class="cd-shared-log">' + (out.length ? out.join('') : '<p class="cd-sub">This chat has no messages yet.</p>') + '</div></div>';
   }
   // ONE "ARE YOU SURE?" AT A TIME, AND NONE LEFT BEHIND (2026-12-11: "Disconnect …?" stayed over later screens): a second one
@@ -4165,7 +4165,7 @@
       if (notHere(r.data.project)) { S.sendAfterOpen = null; S.openFailed = ''; S.error = ''; S.projects = (S.projects || []).filter((x) => x.id !== id); S.mru = (S.mru || []).filter((x) => x !== id); return showPicker('new'); }
     }
     S.openFailed = '';
-    S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
+    S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards); if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
     if (S.project.where === 'local') { S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh();
       // (A MESSAGE SENT WHILE A LOCAL CHAT WAS STILL LOADING goes out too, 2026-12-05: this branch left before the line below
@@ -4638,7 +4638,7 @@
     // after 15 s the page gave up, and the chat kept its old title and its "working" dot in the sidebar until a reload: the
     // frontend audit of 2026-11-24.)
     if (ended && r.data.project.status === 'running') { if (tries < 20) setTimeout(() => reloadChat(id, { ended: true, tries: tries + 1 }), Math.min(3000 + tries * 1000, 10000)); return; }
-    S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; fbTake(r.data.fbCards);
+    S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; fbTake(r.data.fbCards); if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     if (GLOOPY) S.sched = null;
     S.running = S.project.status === 'running';
     // (The finished list is kept across the reload, and asked for again once the turn is over: live retest 1130c, where a
@@ -8304,12 +8304,22 @@
     return 'The feedback was not sent. ' + why + (kept === false ? '' : ' Your draft is still saved: send it again here or from /feedback.');
   }
   const FB_LIMIT = 30000;
-  async function fbPost(path, body) {
-    const t0 = Date.now();
+  // (KEYS NEVER LEAVE IN A REPORT, 2026-12-22: anything shaped like one is hidden in what you typed before it is sent, by the same
+  // code Coder's server runs again on it and on the conversation: coder-hidekeys.js.)
+  function fbHide(v, hid) {
+    if (!v || typeof v !== 'object' || !window.CoderKeys) return v;
+    const o = { ...v };
+    for (const k of ['title', 'area', 'details']) if (typeof o[k] === 'string') { const r = window.CoderKeys.hide(o[k]); o[k] = r.text; hid.n += r.count; }
+    return o;
+  }
+  async function fbPost(path, given) {
+    const t0 = Date.now(), hid = { n: 0 };
+    const body = fbHide(given, hid); if (body.edit) body.edit = fbHide(body.edit, hid);
     const r = await call(path, { method: 'POST', body: JSON.stringify(body), limit: FB_LIMIT });
+    if (hid.n && r.data && r.data.ok) r.data.keysHidden = true;
     return { r, ok: r.status === 200 && r.data && r.data.ok, timedOut: r.status === 0 && Date.now() - t0 >= FB_LIMIT - 500 };
   }
-  function fbSentText(r, what) { return what + ' sent' + (r.data.receipt ? ' · receipt ' + r.data.receipt : '') + '.' + (r.data.transcriptDropped ? ' The conversation was too big to send, so the report went without it.' : ''); }
+  function fbSentText(r, what) { return what + ' sent' + (r.data.receipt ? ' · receipt ' + r.data.receipt : '') + '.' + (r.data.transcriptDropped ? ' The conversation was too big to send, so the report went without it.' : r.data.transcriptEmpty ? ' No conversation went with it: this chat has none on Coder’s server' + (S.project && String(S.project.id).startsWith('priv-') ? ' (a private chat is never kept there).' : '.') : '') + (r.data.keysHidden ? ' A key in what you wrote was hidden.' : ''); }
   // (The keys act on the newest draft card still waiting, while the box is empty, as the reference app's card above the prompt.)
   if (!GLOOPY && typeof document !== 'undefined' && typeof window !== 'undefined' && !window.__cdFbKeys) {
     window.__cdFbKeys = true;
@@ -18838,7 +18848,7 @@
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
-  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage() });
+  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, privateChat: isPrivateId, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage(), sure: askSure, guideStopped: () => { if (S.phase === 'shared') { S.phase = 'error'; S.error = 'You stopped sharing this guide. Its link opens nothing now.'; } draw(); } });
   return view;
   }
   window.CoderView = makeView('coder');

@@ -21,91 +21,15 @@ try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch 
 const PUB = path.join(HERE, "..", "public");
 const SHOTS = process.env.CODER_SHOTS || "";
 
-// (scenario | check name) of the findings; PS… is the finding's number in docs/tool-by-tool.md.
+// (scenario | check name) of the findings; PS… is the finding's number in docs/tool-by-tool.md. All were fixed on 2026-12-22 but
+// these, which wait for the owner's choice.
 const KNOWN = new Set([
-  "rules-ask|ask ListPlugins, answered No: list_plugins does nothing", // PS3
-  "rules-ask|ask ListSkills, answered No: list_skills does nothing", // PS3
-  "rules-ask|ask SearchPlugins, answered No: search_plugins does nothing", // PS3
-  "rules-ask|ask SearchSkills, answered No: search_skills does nothing", // PS3
-  "rules-ask|ask SuggestConnectors, answered No: suggest_connectors does nothing", // PS3
-  "rules-ask|ask SuggestPluginInstall, answered No: suggest_plugin_install does nothing", // PS3
-  "rules-ask|ask SuggestSkills, answered No: suggest_skills does nothing", // PS3
-  "rules-ask|ask propose_skills, answered No: propose_skills does nothing", // PS3
-  "rules-ask|each asked once", // PS3
-  "rules-deny|deny ListPlugins: list_plugins is refused", // PS3
-  "rules-deny|deny ListSkills: list_skills is refused", // PS3
-  "rules-deny|deny SearchPlugins: search_plugins is refused", // PS3
-  "rules-deny|deny SearchSkills: search_skills is refused", // PS3
-  "rules-deny|deny SuggestConnectors: suggest_connectors is refused", // PS3
-  "rules-deny|deny SuggestPluginInstall: suggest_plugin_install is refused", // PS3
-  "rules-deny|deny SuggestSkills: suggest_skills is refused", // PS3
-  "rules-deny|deny list_plugins (Coder's own name): refused", // PS3
-  "rules-deny|deny list_skills (Coder's own name): refused", // PS3
-  "rules-deny|deny propose_skills (Coder's own name): refused", // PS3
-  "rules-deny|deny propose_skills: propose_skills is refused", // PS3
-  "rules-deny|deny search_plugins (Coder's own name): refused", // PS3
-  "rules-deny|deny search_skills (Coder's own name): refused", // PS3
-  "rules-deny|deny suggest_connectors (Coder's own name): refused", // PS3
-  "rules-deny|deny suggest_plugin_install (Coder's own name): refused", // PS3
-  "rules-deny|deny suggest_skills (Coder's own name): refused", // PS3
-  "rules-deny|the denied tools are not offered", // PS3
-  "search-param-rules|deny by Coder's own name, tool_search: refused", // PS3
-  "skill-rules|deny skill, Coder's own name", // PS3
-  "skill-rules|deny Skill(skill:…) names the skill by its other name: refused", // PS4
-  "skill-rules|deny by the folder's name, called by that name: refused", // PS4
-  "skill-listing|after one skill was added in the chat, the last of the others still loads", // PS5
-  "skill-listing|after the change every name is still listed", // PS5
-  "skill-home-settings|disableBundledSkills", // PS6
-  "skill-home-settings|disableSkillShellExecution", // PS6
-  "skill-home-settings|skillListingBudgetFraction", // PS6
-  "skill-home-settings|skillOverrides name-only", // PS6
-  "skill-home-settings|skillOverrides off", // PS6
-  "skill-env|30 characters: every name, the descriptions dropped to fit", // PS7
-  "skill-env|a bundled skill is gone", // PS7
-  "skill-parents|a skill at the repository's top, the chat in a subfolder", // PS8
-  "skill-parents|a skill of a folder added to the chat", // PS8
-  "skill-plugin-files|a description over several lines is listed whole", // PS9
-  "skill-plugin-files|a name that already has the plugin's prefix (Claude Code: not doubled)", // PS9
-  "skill-plugin-files|its text starts after the frontmatter", // PS28
-  "skill-plugin-files|a skill folder with a space in its name loads", // PS9
-  "skill-plugin-files|no description: the first line of its text", // PS9
-  "skill-args|$20 stays a price even with 22 arguments ($N is one digit)", // PS10
-  "skill-args|ID$1 stays as written (Claude Code: $N after one or two capitals)", // PS10
-  "skill-inputs|a number for the name: refused as mistyped", // PS11
-  "skill-inputs|args an object: refused, never [object Object]", // PS11
-  "skill-inputs|no skill named: refused as a missing parameter", // PS11
-  "keywords-plugins|list_plugins: an unknown parameter refused, as Claude Code's own", // PS12
-  "keywords-plugins|search_plugins: an unknown parameter refused, as Claude Code's own", // PS12
-  "keywords-skills|list_skills: an unknown parameter refused, as Claude Code's own", // PS12
-  "keywords-skills|search_skills: an unknown parameter refused, as Claude Code's own", // PS12
-  "search-edges|an unknown parameter: refused, as its schema says", // PS12
-  "suggest-connectors|a number: refused as mistyped", // PS12
-  "suggest-connectors|an unknown parameter refused", // PS12
-  "suggest-plugins|a text for the list: refused as mistyped", // PS12
-  "suggest-plugins|an unknown parameter refused", // PS12
-  "suggest-skills|an unknown parameter refused", // PS12
-  "suggest-skills|no description (it is required): refused", // PS12
-  "suggest-plugins|four plugins (3 at most): refused, or the one left out named", // PS13
-  "suggest-plugins|the same plugin twice gives one row on the card", // PS13
-  "suggest-skills|25,000 characters of instructions: refused, or told they were cut", // PS13
-  "suggest-skills|five (4 at most): refused, or the one left out named", // PS13
-  "suggest-skills|one unknown: named as left out (as for plugins)", // PS13
-  "suggest-skills|two of one name: refused or said", // PS14
-  "skills-lists|search: only skills Coder can load are under \"you can load now\"", // PS16
   "search-keywords|a search that names no connector and finds nothing shows no Suggested connectors card (Claude Code shows none)", // PS17
-  "search-connector|a tool's own search hint is matched", // PS18
-  "catalog-big|and can be suggested", // PS19
-  "skill-places|the listing shows a skill's folder name too when its name differs", // PS20
-  "skill-broken|YAML that does not parse sets no field: its description is not taken", // PS21
-  "skill-broken|a name with an accent can be turned off in skillOverrides", // PS22
   "skill-long|300 KB: loaded whole (Claude Code's docs name no limit)", // PS23
   "skill-long|frontmatter over 64 KB: not loaded (Claude Code's changelog)", // PS23
-  "server-down|search_skills finds the ones here, and says the ones to add could not be checked", // PS24
-  "skills-lists|list: a bundled skill is not called the repository's", // PS25
   "suggest-modes|Manual: no permission card before the proposed skills' card", // PS26
   "suggest-modes|Manual: no permission card before the suggestion cards (Claude Code: \"Claude can make these suggestions without you asking\")", // PS26
   "suggest-modes|Plan: no permission card", // PS26
-  "skill-live-change|a home skill written in the turn is found at once", // PS27
 ]);
 
 test("PS1222: the plugin and skill tools at every parameter and limit, through the real runner (scripted model)", { timeout: 600_000, skip: process.platform === "win32" ? "the Windows button runs it (suite plugins-dry)" : false }, () => {
@@ -141,9 +65,9 @@ async function openPage(browser, { events, width = 1000, bucket = bucketOf(), fa
     // (A marketplace plugin's download is played: this test fetches nothing.)
     if (m === "POST" && p === "/api/coder/plugins" && (JSON.parse(body) || {}).marketplace) { const b = JSON.parse(body); return b.accepted === true ? [200, { ok: true, plugin: { name: b.name }, added: [] }] : [400, { error: "accept the warning first" }]; }
     const parts = p.replace("/api/coder/", "").split("/").map(decodeURIComponent);
-    if (parts[0] === "plugins" || parts[0] === "owner-skills") { const r = await W.handlePluginRoutes(new Request(u.href, { method: m, ...(body ? { body, headers: { "content-type": "application/json" } } : {}) }), bucket, "u1", parts, { fetchFn: async () => { throw new Error("no fetch in this test"); } }); if (r) return [r.status, await r.json()]; }
+    if (["plugins", "owner-skills", "suggest-cards"].includes(parts[0])) { const r = await W.handlePluginRoutes(new Request(u.href, { method: m, ...(body ? { body, headers: { "content-type": "application/json" } } : {}) }), bucket, "u1", parts, { fetchFn: async () => { throw new Error("no fetch in this test"); } }); if (r) return [r.status, await r.json()]; }
     if (p === "/api/coder/projects/c1/connectors") return [200, { connectors: conns, ...(u.searchParams.get("q") && suggest ? { suggest } : {}) }];
-    return [200, { "GET /api/coder/github": { connected: true, login: "ana" }, "GET /api/coder/projects": { projects: [project()] }, "GET /api/coder/projects/c1": { project: project(), events, queue: [] }, "GET /api/coder/projects/c1/state": { running: false, events: [], next: events.length, project: project() }, "GET /api/coder/settings": { prefs: {} }, "GET /api/coder/connectors": { connectors: [], catalog: [] } }[m + " " + p] || {}];
+    return [200, { "GET /api/coder/github": { connected: true, login: "ana" }, "GET /api/coder/projects": { projects: [project()] }, "GET /api/coder/projects/c1": { project: project(), events, queue: [], suggestCards: await W.readSuggestCards(bucket, "u1", "c1") }, "GET /api/coder/projects/c1/state": { running: false, events: [], next: events.length, project: project() }, "GET /api/coder/settings": { prefs: {} }, "GET /api/coder/connectors": { connectors: [], catalog: [] } }[m + " " + p] || {}];
   };
   const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
   const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml" };
@@ -175,6 +99,7 @@ async function pageChecks() {
     await bucket.put("coder/u1/marketplaces.json", JSON.stringify([{ name: "test-market", owner: "Test", source: { kind: "url", url: "https://market.test/marketplace.json" }, plugins: [{ name: "extra", description: "An extra linter", category: "Quality", source: "./extra" }], at: 1 }]));
     await W.installPlugin(bucket, "u1", "testing");
     await W.saveSkill(bucket, "u1", { name: "mine", description: "My own words", instructions: "MY OLD TEXT" });
+    await W.saveSkill(bucket, "u1", { name: "explain-code", description: "Explain code.", instructions: "E" });
     const events = [
       { type: "user", text: "What would help here?", at: at - 9000 },
       { type: "plugins_suggest", id: "p1", reason: "They fit <b>this</b> task.", plugins: [cat("code-review"), cat("testing"), { name: "extra@test-market", description: "An extra linter", contents: "from the test-market marketplace", installed: false }], at: at - 8000 },
@@ -223,10 +148,19 @@ async function pageChecks() {
     add("proposed skills: long lines stay inside the card", await card(2).evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
     await shot(card(2), "plugins-1222-card-proposed.png");
     const saveOf = (k) => card(2).locator('[data-cpx="save-skill"][data-cpx-k="' + k + '"]');
+    const mine = async () => (await W.readSavedSkills(bucket, "u1")).find((s) => s.name === "mine").body;
     await saveOf(1).click();
-    await page.waitForFunction(() => /mine is saved/.test(document.querySelectorAll("#gfApp .cpx-card")[2].textContent));
-    const mine = (await W.readSavedSkills(bucket, "u1")).find((s) => s.name === "mine");
-    add("proposed skills: saving over a skill of the same name says it replaces it", /replac/i.test(await card(2).innerText()) || mine.body === "MY OLD TEXT", "the saved skill is now: " + mine.body);
+    await page.waitForSelector("#gfApp .cpx-replace");
+    add("proposed skills: saving over a skill of the same name says it replaces it", /You already have a skill called mine \(My own words\)\. Saving this one replaces it/.test(await card(2).innerText()) && (await mine()) === "MY OLD TEXT", "the saved skill is now: " + (await mine()));
+    add("proposed skills: the question floats, no white box", await card(2).locator(".cpx-replace").evaluate((e) => { const c = getComputedStyle(e); return c.backgroundColor === "rgba(0, 0, 0, 0)" && c.borderTopWidth === "0px"; }));
+    await card(2).locator('[data-cpx="show"]').first().click();
+    await shot(card(2), "plugins-1222-replace.png");
+    await card(2).locator('[data-cpx="keep-skill"]').click();
+    add("proposed skills: Keep mine keeps it, and Save is there again", (await mine()) === "MY OLD TEXT" && (await saveOf(1).count()) === 1 && /kept as it was/.test(await card(2).innerText()));
+    await saveOf(1).click();
+    await card(2).locator('[data-cpx="replace-skill"]').click();
+    await page.waitForFunction(() => /mine is saved, in place of the one you had/.test(document.querySelectorAll("#gfApp .cpx-card")[2].textContent));
+    add("proposed skills: Replace it replaces it", (await mine()) === "NEW TEXT");
     await saveOf(2).click();
     await page.waitForFunction(() => /same is saved/.test(document.querySelectorAll("#gfApp .cpx-card")[2].textContent));
     add("proposed skills: of two with one name, only the one saved says Saved", (await saveOf(3).count()) === 1, (await saveOf(3).count()) + " Save buttons left on the other");
@@ -240,9 +174,17 @@ async function pageChecks() {
     add("after opening the page again, a card closed with Not now stays closed", (await card(0).locator('[data-cpx="close"]').count()) === 0, (await card(0).locator("button").allInnerTexts()).join(" / "));
     add("after opening the page again, an added skill still says Added", (await card(1).locator('[data-cpx="add-skill"]').count()) === 0, (await card(1).locator("button, .cpx-on").allInnerTexts()).join(" / "));
     add("after opening the page again, a saved proposed skill still says Saved", (await saveOf(1).count()) === 0, (await card(2).locator(".cpx-btn, .cpx-on").allInnerTexts()).join(" / "));
+    await shot(page.locator("#gfApp .cd-log, #gfApp .cd-chat").first(), "plugins-1222-reopened.png").catch(() => null);
+    // A skill removed since then can be added again.
+    await W.removeSkill(bucket, "u1", "commit-messages");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector('#gfApp [data-cpx="add-skill"]', { timeout: 5000 }).catch(() => null);
+    add("after it was removed from the account, a suggested skill shows Add again", (await page.locator('#gfApp [data-cpx="add-skill"][data-cpx-name="commit-messages"]').count()) === 1);
     await g.ctx.close();
     // Failures, on a phone's width.
-    g = await openPage(browser, { events, width: 375, fail: { "/api/coder/plugins": [500, "storage is not available"], "/api/coder/owner-skills": [400, "You have 50 saved skills, the most there can be. Remove one first."] } });
+    const other = bucketOf();
+    await W.saveSkill(other, "u1", { name: "explain-code", description: "Explain code.", instructions: "E" });
+    g = await openPage(browser, { events, width: 375, bucket: other, fail: { "/api/coder/plugins": [500, "storage is not available"], "/api/coder/owner-skills": [400, "You have 50 saved skills, the most there can be. Remove one first."] } });
     ({ page, errors } = g);
     await card(0).locator('[data-cpx="install"]').first().click();
     await page.waitForFunction(() => /install: code-review/.test(document.querySelector("#gfApp .cpx-card").textContent));
@@ -273,18 +215,11 @@ async function pageChecks() {
   } finally { await browser.close(); }
   return R;
 }
-const PAGE_KNOWN = new Set([
-  "plugins card: each plugin's line says what it holds", // PS1
-  "proposed skills: saving over a skill of the same name says it replaces it", // PS2
-  "proposed skills: of two with one name, only the one saved says Saved", // PS14
-  "after opening the page again, a card closed with Not now stays closed", // PS15
-  "after opening the page again, an added skill still says Added", // PS15
-  "after opening the page again, a saved proposed skill still says Saved", // PS15
-]);
+const PAGE_KNOWN = new Set([]);
 test("PS1222 page in Chromium: the suggestion cards, every answer, failures, a phone's width, opened again", { skip: !chromium && "playwright not installed", timeout: 180_000 }, async () => {
   const R = await pageChecks();
   if (process.env.PS_SHOW) console.log(JSON.stringify(R, null, 1));
-  assert.ok(Object.keys(R).length >= 26, Object.keys(R).length + " checks ran");
+  assert.ok(Object.keys(R).length >= 30, Object.keys(R).length + " checks ran");
   assert.deepEqual(Object.entries(R).filter(([k, v]) => !v[0] && !PAGE_KNOWN.has(k)).map(([k, v]) => k + " — " + v[1]), [], "new failures");
   assert.deepEqual([...PAGE_KNOWN].filter((k) => !R[k] || R[k][0]), [], "a finding now passes: take it off PAGE_KNOWN and the docs' list");
 });

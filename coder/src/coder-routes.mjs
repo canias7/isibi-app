@@ -290,7 +290,7 @@ import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder
 import { KEEP_CHATS, keepChatsOf, keepChatsAskedOf, sweepOldChats, chatPins, pinIds } from "./coder-retention.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
-import { handlePluginRoutes, sharedGuide, ownerSkills, ownerPluginParts, readCardStates, autoUpdatePlugins, feedbackOff } from "./coder-plugins.mjs";
+import { handlePluginRoutes, sharedGuide, removeGuide, isGuideId, GUIDE_GONE, ownerSkills, ownerPluginParts, readCardStates, readSuggestCards, autoUpdatePlugins, feedbackOff } from "./coder-plugins.mjs";
 import { repoSkillsMenu } from "./coder-repo-skills.mjs";
 // (The check for a secret-looking variable is shared with Coder's machine, which tells Grok of them: coder-checks.mjs.)
 export { secretVar };
@@ -982,7 +982,7 @@ export async function dropBranchRecords(bucket, uid, id, meta) {
  */
 export async function dropChatRecords(bucket, uid, id, meta) {
   if (typeof bucket.delete !== "function") throw new Error("no delete");
-  for (const k of ["messages.json", "events.json", "queue.json", "parked.json", "hide.json"]) await bucket.delete(keyOf(uid, id, k)).catch(() => {});
+  for (const k of ["messages.json", "events.json", "queue.json", "parked.json", "hide.json", "suggest-cards.json"]) await bucket.delete(keyOf(uid, id, k)).catch(() => {});
   await dropLive(bucket, uid, id).catch(() => {});
   await dropPics(bucket, uid, id).catch(() => {});
   await dropBranchRecords(bucket, uid, id, meta).catch(() => {});
@@ -1020,7 +1020,7 @@ export async function sweepEmptyChats(bucket, uid, list, deps, now = Date.now())
     if (!isEmptyChat(meta)) continue;
     const msgs = await getJson(bucket, keyOf(uid, x.id, "messages.json"), []);
     if (Array.isArray(msgs) && msgs.length) continue;
-    for (const k of ["meta.json", "messages.json", "events.json", "queue.json"]) await bucket.delete(keyOf(uid, x.id, k)).catch(() => {});
+    for (const k of ["meta.json", "messages.json", "events.json", "queue.json", "suggest-cards.json"]) await bucket.delete(keyOf(uid, x.id, k)).catch(() => {});
     if (deps && typeof deps.dropMachine === "function") await deps.dropMachine(uid + "-" + x.id).catch(() => {});
     gone.add(x.id);
   }
@@ -2202,7 +2202,9 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // (Plugins and the owner's saved skills, and a shared onboarding guide: coder-plugins.mjs, 2026-11-23.)
   { const p = await handlePluginRoutes(request, bucket, uid, parts, { env }); if (p) return p; }
-  if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") { const g = await sharedGuide(bucket, parts[1], uid); if (g) return json(g); }
+  if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") { const g = await sharedGuide(bucket, parts[1], uid); if (g) return json(g); if (isGuideId(parts[1])) return json({ error: GUIDE_GONE }, 404); }
+  // (A shared guide taken down by the person who shared it: "Stop sharing" on its card and on its page. 2026-12-22, FO18.)
+  if (parts[0] === "shared" && isGuideId(parts[1]) && parts.length === 2 && request.method === "DELETE") { const r = await removeGuide(bucket, uid, parts[1]); return json(r, r.ok ? 200 : r.status || 404); }
   if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") return sharedChat(bucket, parts[1], uid);
   if (parts[0] !== "projects") return json({ error: "not found" }, 404);
   if (parts.length === 1) {
@@ -2483,7 +2485,7 @@ export async function handleCoder(request, env, ctx, deps) {
         throw e;
       }
     }
-    if (!action && request.method === "GET") return json({ ok: true, project: meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), messages: await getJson(bucket, keyOf(uid, id, "messages.json"), []), queue: [] });
+    if (!action && request.method === "GET") return json({ ok: true, project: meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), messages: await getJson(bucket, keyOf(uid, id, "messages.json"), []), queue: [], suggestCards: await readSuggestCards(bucket, uid, id) });
     // (What each local turn takes from the account, as a cloud turn does: the Tools page's choices and the permission rules.)
     // (And a slash command that starts a turn, /init, /review, /security-review, /doctor or /team-onboarding, made into its
     // turn here as a cloud chat's is (slashTurn), so its words stay one copy: `?slash=<the command as typed>`. 2026-12-03.
@@ -2519,7 +2521,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // (CLOUD CHATS PAUSED, 2026-12-03: a cloud chat, or Gloopy, can be read and tidied; nothing starts or steers a machine.)
   if (deps.cloudPaused === true && meta.where !== "local" && (isGloopy(meta) || !CLOUD_PAUSED_ALLOWED.has(action) || (action === "" && request.method !== "GET"))) return pausedAnswer(isGloopy(meta));
 
-  if (!action && request.method === "GET") return json({ ok: true, project: (await compactOffFor(env, bucket, uid, meta)) ? { ...meta, compactOff: true } : meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), shellHistory: await shellHistoryOf(bucket, uid, meta.repo), fbCards: await readCardStates(bucket, uid, id) });
+  if (!action && request.method === "GET") return json({ ok: true, project: (await compactOffFor(env, bucket, uid, meta)) ? { ...meta, compactOff: true } : meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), shellHistory: await shellHistoryOf(bucket, uid, meta.repo), fbCards: await readCardStates(bucket, uid, id), suggestCards: await readSuggestCards(bucket, uid, id) });
 
   // THE BROWSER PAGE (owner, 2026-11-30): this chat's own browser, watched and taken over, on its own machine.
   if (action === "browser" && !isGloopy(meta)) {
