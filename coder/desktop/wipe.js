@@ -48,6 +48,8 @@ const USER_DATA = [
   ["voice-terms.json", "voice's saved words"],
   ["voice-memory.json", "folders' memory switches, for the voice"],
   ["sent-files.json", "files chats sent"],
+  ["chat-retention.json", "which chats' files to keep"],
+  ["accounts", "the same for other accounts used on this computer"],
   ["coder-window.json", "Coder's window place"],
   ["activity.json", "activity log"],
   ["activity.jsonl", "activity log"],
@@ -63,6 +65,7 @@ const CODER_HOME = [
 const KEPT = [
   "the sign-in (account.bin, desktop-install.json and the browser storage)",
   "the agent's code (agent/)",
+  "light or dark, the last version you saw What's new for, and which account's data is here (look.json, whats-new.json, account-data.json)",
   "Remote Control's settings and the phone helper",
   "~/.coder's CODER.md, settings.json, rules, skills, commands, agents, workflows, output styles, plugins, connector sign-ins and helpers' memory",
   "project files: a project's own .coder/ and CODER.md, ~/.coder/chats, ~/.coder/repos, ~/.coder/worktrees",

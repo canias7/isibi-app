@@ -526,7 +526,7 @@
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
-    const end = () => { try { const t = S.draft || S.unsent || ''; if (t) sessionStorage.setItem('gf_ask', t.slice(0, 4000)); } catch (e) {} window.Auth.end(); };
+    const end = () => { try { const t = S.draft || S.unsent || ''; if (t) { sessionStorage.setItem('gf_ask', t.slice(0, 4000)); if (S.who) sessionStorage.setItem('gf_ask_who', S.who); } } catch (e) {} window.Auth.end(); };
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : null;
     if (!token) { if (window.Auth && window.Auth.end) end(); return { status: 401, data: { error: 'sign in first' } }; }
     let r;
@@ -2157,11 +2157,26 @@
     let hooksDraft = typeof prefs.hooks === 'string' ? prefs.hooks : '';
     // (And the auto mode rules box; what saving it warned about: a list without "$defaults".)
     let warns = [];
-    const save = async (field, value) => {
-      const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { [field]: value } }) });
-      if (x.status === 200 && x.data && x.data.prefs) { Object.assign(prefs, x.data.prefs); note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
-      else { err = (x.data && x.data.error) || 'Not saved. Try again.'; note = ''; }
-      paint();
+    // (ONE AFTER THE OTHER, 2026-12-22: several switches flicked fast are saved in turn, each shown as you left it meanwhile; before,
+    // an earlier answer put a later switch back until its own came. One that couldn't be saved goes back to what is saved.)
+    let kept = { ...prefs }, saving = Promise.resolve(), oneFailed = '';
+    const waits = [];
+    const save = (field, value) => {
+      const w = { field, value }, a = document.activeElement;
+      waits.push(w); prefs[field] = value;
+      if (a && box.contains(a) && 'defaultValue' in a) a.defaultValue = a.value; // (what is typed there is being saved now)
+      saving = saving.then(async () => {
+        const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { [field]: value } }) });
+        waits.splice(waits.indexOf(w), 1);
+        const ok = x.status === 200 && x.data && x.data.prefs;
+        Object.assign(prefs, kept, ok ? x.data.prefs : {}, Object.fromEntries(waits.map((q) => [q.field, q.value])));
+        if (x.status === 200 && x.data && x.data.prefs) { kept = { ...kept, ...x.data.prefs }; note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
+        else { err = (x.data && x.data.error) || 'Not saved. Try again.'; note = ''; oneFailed = err; }
+        if (ok && oneFailed) { err = oneFailed; note = ''; } // (of several, one that failed stays said)
+        if (!waits.length) oneFailed = '';
+        paint();
+      });
+      return saving;
     };
     const opt = (v, label, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(label) + '</option>';
     let advOpen = S.setAdv === true; S.setAdv = false;
@@ -2222,6 +2237,9 @@
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSbxStrict"' + (strict ? ' checked' : '') + (off || locked ? ' disabled' : '') + '><span><b>Strict sandbox mode</b><br>No retry outside the sandbox: Coder’s commands stay inside it, unless your settings list them to run outside.' + (locked ? ' ' + esc(SBX_CANT_CHANGE) : '') + '</span></label>';
     };
     const paint = () => {
+      // (Where you are stays yours, 2026-12-22: the focus, and what is half typed, were lost each time an answer drew this again.)
+      const was = box.contains(document.activeElement) ? document.activeElement : null, wasId = was ? was.id : '';
+      const typed = was && /^(INPUT|TEXTAREA)$/.test(was.tagName) && was.type !== 'checkbox' && was.id !== 'cdSetHooks' && was.value !== was.defaultValue ? was.value : null;
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
         '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
@@ -2317,6 +2335,11 @@
       const $ = (id) => box.querySelector('#' + id);
       setCards(box.querySelector('.cd-set-genpart'));
       if (nst) notifyWire(box, nst, paint);
+      const now = wasId ? $(wasId) : null;
+      if (now) {
+        now.focus({ preventScroll: true });
+        if (typed !== null) { now.value = typed; let said = false; now.addEventListener('change', () => { said = true; }); now.addEventListener('blur', () => { if (!said && now.isConnected && now.value !== now.defaultValue) now.dispatchEvent(new Event('change')); }); }
+      }
       if ($('cdSetTheme')) $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); paint(); };
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
@@ -2360,6 +2383,8 @@
     if (ghStale()) ghEnsure().then(() => { if (box.isConnected) paint(); });
     // (General opens at its top, 2026-12-22: the focus went to a row half-way down, a leftover from when this was a small
     // Commands window, so the page opened scrolled past its first sections.)
+    // (The page itself takes the focus, without scrolling: left in the chat's box behind it, Esc and typing went there.)
+    box.tabIndex = -1; box.style.outline = 'none'; box.focus({ preventScroll: true });
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.pluginSync === 'function') {
       Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
       call('/plugins').then((x) => { psyncList = x && x.status === 200 && x.data && Array.isArray(x.data.installed) ? x.data.installed : []; if (wrap.isConnected) paint(); }, () => {});
@@ -2586,6 +2611,7 @@
       if (!(await leave())) { st.menu = false; paint(); return; }
       folder = f; st.menu = false; st.open = st.tab === 'ins' ? 'personal' : null;
       const [x, y] = await Promise.all([readFolder(f), readIns(f)]);
+      if (folder !== f) return; // (another folder was picked meanwhile: this one's files never show, or are saved, under it. 2026-12-22.)
       files = x.files; skipMem = x.skips || {}; folderWhy = x.why || ''; ins = y; skipIns = y.skips || {};
       counts['\n' + f] = Object.keys(files).length; paint();
     };
@@ -16302,6 +16328,13 @@
 
   // ── THE TERMINAL PANE: real terminals (node-pty in the app) drawn with xterm.js, a tab each ──
   let xtermLoad = null;
+  /** The terminal's colours, as the page's (2026-12-22: in Dark its screen stayed white). They follow a change at once. */
+  const termTheme = () => (document.documentElement.dataset.theme === 'dark' ? { background: '#252525', foreground: '#edeceb', cursor: '#edeceb', selectionBackground: '#4e4b47' } : { background: '#ffffff', foreground: '#1f1e1c', cursor: '#1f1e1c', selectionBackground: '#d9d4ca' });
+  if (typeof MutationObserver === 'function' && document.documentElement) new MutationObserver(() => {
+    const T = S.desk && S.desk.term; if (!T) return;
+    for (const x of [T.tabs, ...Object.values(T.other || {}).map((o) => o.tabs)].flat()) if (x.xt) x.xt.options.theme = termTheme();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const TERM_ENDED = '\r\n[The shell ended. Close this tab, or open a new one with +.]\r\n';
   const loadXterm = () => xtermLoad || (xtermLoad = new Promise((ok, no) => {
     const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/vendor/xterm.css'; document.head.append(css);
     const a = document.createElement('script'); a.src = '/vendor/xterm.js';
@@ -16320,8 +16353,16 @@
     // ONE PANE AT A TIME (owner, 2026-12-11): opening the terminal closes the Browser.
     if (T.open && S.desk.br) S.desk.br.open = false;
     if (T.open) { if (S.desk.chg) S.desk.chg.open = false; if (S.desk.fl) S.desk.fl.open = false; deskSidePaint(); }
-    if (T.open && T.folder !== p.folder) { for (const x of T.tabs) DESKTOP_DESK.termStop({ id: x.id }).catch(() => null); T.tabs = []; T.cur = ''; T.folder = p.folder; const old = document.getElementById('cdTerm'); if (old) old.remove(); }
-    if (T.open) deskTermPane();
+    // (EACH FOLDER KEEPS ITS OWN TERMINALS, 2026-12-22: opening the terminal in another chat's folder stopped everything running in
+    //  the first one's, a dev server say, without a word. Its tabs are put aside and are there again when you go back.)
+    if (T.open && T.folder !== p.folder) {
+      T.other = T.other || {}; if (T.folder) T.other[T.folder] = { tabs: T.tabs, cur: T.cur };
+      for (const x of T.tabs) if (x.el) x.el.hidden = true;
+      const mine = T.other[p.folder] || { tabs: [], cur: '' }; delete T.other[p.folder];
+      T.tabs = mine.tabs; T.cur = mine.cur; T.folder = p.folder;
+      const find = document.querySelector('#cdTerm .cd-tp-find'); if (find) find.remove();
+    }
+    if (T.open) { deskTermPane(); deskTermPaint(); }
     if (T.open && !T.tabs.length) deskTermNew();
     deskLayout(); draw();
   }
@@ -16378,12 +16419,12 @@
     pane.querySelector('#cdTermMore').onclick = (e) => { const m = pane.querySelector('#cdTermMenu'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); };
     pane.querySelector('#cdTermPop').onclick = () => { const x = deskTab(); if (x) pane.querySelector('#cdTermMenu').hidden = true; DESKTOP_DESK.termPop({ id: x.id }).then((r) => { if (r && r.ok) { x.popped = true; deskTermPaint(); } }); };
     if (!S.deskTermHook) {
-      S.deskTermHook = DESKTOP_DESK.onTerm((m) => { const x = deskTab(m.id); if (!x) return; if (m.data && x.xt) x.xt.write(m.data); if (m.exit !== null) { x.ended = true; if (x.xt) x.xt.write('\r\n[The shell ended. Close this tab, or open a new one with +.]\r\n'); } });
-      DESKTOP_DESK.onTermDock((m) => { const x = deskTab(m.id); if (!x) return; x.popped = false; DESKTOP_DESK.termBuffer({ id: x.id }).then((b) => { if (x.xt && b && b.ok) { x.xt.reset(); x.xt.write(b.buffer); } }); deskTermPaint(); });
+      S.deskTermHook = DESKTOP_DESK.onTerm((m) => { const x = deskTab(m.id); if (!x) return; if (m.data && x.xt) x.xt.write(m.data); if (m.exit !== null) { x.ended = true; if (x.xt) x.xt.write(TERM_ENDED); } });
+      DESKTOP_DESK.onTermDock((m) => { const x = deskTab(m.id); if (!x) return; x.popped = false; DESKTOP_DESK.termBuffer({ id: x.id }).then((b) => { if (x.xt && b && b.ok) { x.xt.reset(); x.xt.write(b.buffer); if (b.ended) x.xt.write(TERM_ENDED); } }); deskTermPaint(); });
     }
     return pane;
   }
-  const deskTab = (id) => { const T = S.desk && S.desk.term; return T ? T.tabs.find((x) => x.id === (id || T.cur)) || null : null; };
+  const deskTab = (id) => { const T = S.desk && S.desk.term; if (!T) return null; const at = (l) => l.find((x) => x.id === (id || T.cur)) || null; return at(T.tabs) || (id ? Object.values(T.other || {}).map((o) => at(o.tabs)).find(Boolean) || null : null); };
   async function deskTermNew() {
     const T = S.desk.term, pane = deskTermPane();
     const x = { id: 'term-' + Math.random().toString(36).slice(2, 10), n: (T.tabs.reduce((m, t) => Math.max(m, t.n), 0) || 0) + 1, popped: false };
@@ -16392,8 +16433,11 @@
     deskTermPaint(); deskLayout();
     // (A terminal that can't start says why in the pane, never a blank pane. 2026-12-12, from a live test.)
     const fail = (why) => { x.failed = true; el.innerHTML = '<p class="cd-tp-err" role="alert">' + esc(/^The terminal couldn.t start/.test(why) ? why : 'The terminal couldn’t start: ' + why) + '</p>'; };
-    try { await loadXterm(); } catch (e) { return fail('its screen didn’t load.'); }
-    const xt = new window.Terminal({ allowProposedApi: true, cursorBlink: true, fontSize: 12.5, fontFamily: '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace', theme: { background: '#ffffff', foreground: '#1f1e1c', cursor: '#1f1e1c', selectionBackground: '#d9d4ca' } });
+    // (Its tab closed before the shell was there: no shell is left running with nothing to show it. 2026-12-22.)
+    const gone = () => deskTab(x.id) !== x, folder = T.folder;
+    try { await loadXterm(); } catch (e) { xtermLoad = null; return fail('its screen didn’t load.'); }
+    if (gone()) return;
+    const xt = new window.Terminal({ allowProposedApi: true, cursorBlink: true, fontSize: 12.5, fontFamily: '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace', theme: termTheme() });
     const fit = new window.FitAddon.FitAddon(); xt.loadAddon(fit); xt.open(el); x.xt = xt;
     x.fit = () => { if (!el.offsetParent) return; fit.fit(); DESKTOP_DESK.termResize({ id: x.id, cols: xt.cols, rows: xt.rows }).catch(() => null); };
     T.fit = () => { const c = deskTab(); if (c && c.fit) c.fit(); };
@@ -16409,10 +16453,11 @@
     try { xt.loadAddon(new window.WebLinksAddon.WebLinksAddon((e, url) => { if (e.metaKey || e.ctrlKey) window.open(url, '_blank', 'noopener'); })); } catch (e) {}
     try { x.find = new window.SearchAddon.SearchAddon(); xt.loadAddon(x.find); } catch (e) {}
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); deskTermMenu(x, e.clientX, e.clientY); });
-    xt.onData((d) => DESKTOP_DESK.termInput({ id: x.id, data: d }));
+    xt.onData((d) => Promise.resolve(DESKTOP_DESK.termInput({ id: x.id, data: d })).then((r) => { if (r && r.ok === false && d.length > 1e6) xt.write('\r\n[' + String(r.error || 'It could not be pasted.') + ']\r\n'); }, () => null));
     // (The shell starts in the chat's folder: the desktop app sets it as the terminal's working folder.)
     let r = null;
-    try { r = await DESKTOP_DESK.termStart({ id: x.id, folder: T.folder, cols: xt.cols, rows: xt.rows }); } catch (e) { r = { ok: false, error: deskErr(e) }; }
+    try { r = await DESKTOP_DESK.termStart({ id: x.id, folder, cols: xt.cols, rows: xt.rows }); } catch (e) { r = { ok: false, error: deskErr(e) }; }
+    if (gone()) { DESKTOP_DESK.termStop({ id: x.id }).catch(() => null); return; }
     if (r && r.ok === false) { x.fit = null; x.xt = null; return fail(String(r.error || 'no reason given.')); }
     xt.focus();
   }
@@ -16480,6 +16525,9 @@
     pane.querySelector('#cdTermTabs').innerHTML = T.tabs.map((x) => '<span class="cd-tp-tab' + (x.id === T.cur ? ' on' : '') + '" role="tab" aria-selected="' + (x.id === T.cur) + '"><button type="button" data-tt="' + x.id + '">' + (T.tabs.length > 1 ? 'Terminal ' + x.n : 'Terminal') + (x.popped ? ' ↗' : '') + '</button><button type="button" class="cd-tp-tx" data-ttx="' + x.id + '" aria-label="Close Terminal ' + x.n + '">×</button></span>').join('');
     pane.querySelectorAll('[data-tt]').forEach((b) => { b.onclick = () => { T.cur = b.dataset.tt; deskTermPaint(); const c = deskTab(); if (c && c.xt) { c.fit && c.fit(); c.xt.focus(); } }; });
     pane.querySelectorAll('[data-ttx]').forEach((b) => { b.onclick = () => { const id = b.dataset.ttx; DESKTOP_DESK.termStop({ id }).catch(() => null); const x = deskTab(id); if (x && x.xt) x.xt.dispose(); if (x && x.el) x.el.remove(); T.tabs = T.tabs.filter((t) => t.id !== id); if (T.cur === id) T.cur = T.tabs.length ? T.tabs[T.tabs.length - 1].id : ''; if (!T.tabs.length) return deskTerm(false); deskTermPaint(); }; });
+    // (With more tabs than fit, the one on show is scrolled to: a new one opened out of sight. 2026-12-22.)
+    const bar = pane.querySelector('#cdTermTabs'), on = bar && bar.querySelector('.cd-tp-tab.on');
+    if (on) { const l = on.offsetLeft - bar.offsetLeft; if (l < bar.scrollLeft) bar.scrollLeft = l; else if (l + on.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = l + on.offsetWidth - bar.clientWidth; }
     for (const x of T.tabs) if (x.el) { x.el.hidden = x.id !== T.cur || x.popped; }
     const c = deskTab();
     let note = pane.querySelector('.cd-tp-popnote');
@@ -16774,17 +16822,35 @@
   }
   async function deskChgLoad() {
     const p = S.project, C = S.desk.chg; if (!deskOk(p) || !C) return;
-    try { C.data = await DESKTOP_DESK.changes({ folder: p.folder }); } catch (e) { C.data = { git: false, files: [], error: deskErr(e) }; }
-    C.seen = (S.events || []).length; deskSidePaint();
+    // (The newest ask wins: another chat's answer, or an older one that took longer, is never shown here. 2026-12-22.)
+    const n = C.ask = (C.ask || 0) + 1, seen = (S.events || []).length;
+    let d; try { d = await DESKTOP_DESK.changes({ folder: p.folder }); } catch (e) { d = { git: false, files: [], error: deskErr(e) }; }
+    if (C.ask !== n || C.folder !== p.folder) return;
+    C.data = d; C.seen = seen; deskSidePaint();
+  }
+  /** What a changed file's lines don't say, in plain words, for its opened row: renamed, deleted, not text, too long, only its rights. */
+  function chgNote(f) {
+    const n = [];
+    if (f.from) n.push('Renamed from ' + f.from + '.');
+    if (f.status === 'D') n.push('This file was deleted.');
+    if (f.binary) n.push('This file isn’t text, so its changes can’t be shown.');
+    else if (f.big) n.push('Its changes are too long to show here.');
+    else if (f.cut) n.push('Only the first part is shown.');
+    else if (!f.from && !f.add && !f.del) n.push(f.status === 'A' ? 'An empty file.' : f.status === 'D' ? 'It was empty.' : /^new mode /m.test(String(f.patch || '')) ? 'Only its permissions changed.' : '');
+    return n.filter(Boolean).join(' ');
   }
   /** The rows Changes shows: git's against the main branch, or this chat's own. */
   function deskChgFiles() {
     const C = S.desk.chg || {}, d = C.data;
-    if (d && d.git && C.base !== 'chat') return d.files.map((f) => ({ path: f.path, status: f.status, add: f.add, del: f.del, rows: f.binary ? [] : diffRowsOf(f.patch, f.status === 'A' ? 'create' : 'update'), parts: f.binary ? [] : [{ kind: f.status === 'A' ? 'create' : 'update', lines: diffBody(f.patch, f.status === 'A' ? 'create' : 'update') }] }));
+    // (A file's lines are read only when they are needed, once: with a thousand changed files the pane is drawn at once.)
+    if (d && d.git && C.base !== 'chat') {
+      if (C.filesOf !== d) { C.filesOf = d; C.files = d.files.map((f) => { const kind = f.status === 'A' ? 'create' : 'update'; let rows = null, parts = null; return { path: f.path, from: f.from || '', status: f.status, add: f.add, del: f.del, note: chgNote(f), get rows() { return rows || (rows = f.binary || !f.patch ? [] : diffRowsOf(f.patch, kind)); }, get parts() { return parts || (parts = f.binary || !f.patch ? [] : [{ kind, lines: diffBody(f.patch, kind) }]); } }; }); }
+      return C.files;
+    }
     return chatChanges(S.events).map((f) => ({ ...f, path: deskRel(S.project, f.path) }));
   }
   function deskChangesHTML() {
-    const p = S.project, C = S.desk.chg, d = C.data, files = deskChgFiles();
+    const p = S.project, C = S.desk.chg, d = C.data, files = deskChgFiles(), more = d && d.git && C.base !== 'chat' ? Number(d.more) || 0 : 0;
     const add = files.reduce((n, f) => n + f.add, 0), del = files.reduce((n, f) => n + f.del, 0);
     const name = (d && d.repo) || p.repo || '', branch = (d && d.branch) || p.branch || '', base = (d && d.base) || p.base || 'main';
     const second = d && d.git
@@ -16798,10 +16864,10 @@
         return '<div class="cd-chg-row' + (open ? ' is-open' : '') + '"><div class="cd-chg-h"><button type="button" class="cd-chg-tog" data-dk="row" data-dk-f="' + esc(f.path) + '" aria-expanded="' + open + '"><span class="cd-chg-ch">' + (open ? '⌄' : '›') + '</span>' +
           '<span class="cd-chg-n' + (f.status === 'A' ? ' is-new' : '') + '">' + esc(nm) + '</span>' + (dir ? '<span class="cd-chg-d">' + esc(dir) + '</span>' : '') + '</button>' +
           '<span class="cd-chg-c">' + (f.status === 'A' ? '<span class="cd-chg-a">A</span>' : '') + '<span class="cd-add">+' + f.add + '</span>' + (f.del ? '<span class="cd-del">−' + f.del + '</span>' : '') + '</span>' +
-          '<button type="button" class="cd-chg-go" data-dk="to-file" data-dk-f="' + esc(f.path) + '" aria-label="Open ' + esc(nm) + ' in Files" data-tip="Open in Files">↗</button></div>' +
-          (open ? inlineDiffHTML(f, 'chg:' + f.path) : '') + '</div>';
-      }).join('');
-    return '<div class="cd-sp-head"><b>Changes</b>' + (d ? '<span class="cd-sp-grey">' + files.length + ' file' + (files.length === 1 ? '' : 's') + '</span><span class="cd-sp-nums"><span class="cd-add">+' + add + '</span><span class="cd-del">−' + del + '</span></span>' : '') +
+          (f.status === 'D' ? '' : '<button type="button" class="cd-chg-go" data-dk="to-file" data-dk-f="' + esc(f.path) + '" aria-label="Open ' + esc(nm) + ' in Files" data-tip="Open in Files">↗</button>') + '</div>' +
+          (open ? (f.note ? '<p class="cd-chg-note">' + esc(f.note) + '</p>' : '') + (f.note && !f.rows.length ? '' : inlineDiffHTML(f, 'chg:' + f.path)) : '') + '</div>';
+      }).join('') + (more ? '<p class="cd-sp-empty">Showing the first ' + files.length + ' of ' + (files.length + more) + ' files.</p>' : '') + (d.error && d.git ? '<p class="cd-sp-empty">' + esc(d.error) + '</p>' : '');
+    return '<div class="cd-sp-head"><b>Changes</b>' + (d ? '<span class="cd-sp-grey">' + (files.length + more) + ' file' + (files.length + more === 1 ? '' : 's') + '</span><span class="cd-sp-nums"><span class="cd-add">+' + add + '</span><span class="cd-del">−' + del + '</span></span>' : '') +
       '<button type="button" class="cd-sp-x" data-dk="close" aria-label="Close Changes">×</button></div>' + second + '<div class="cd-sp-body cd-chg-list">' + body + '</div>';
   }
   function deskFiles(open, file) {
@@ -16811,7 +16877,8 @@
     F.open = open === undefined ? !F.open : !!open;
     if (F.open) {
       deskOnly('files');
-      if (!F.list) deskFilesLoad();
+      // (Read again each time it opens and after each turn: a file Coder just made was missing until the app was reloaded. 2026-12-22.)
+      deskFilesLoad();
       if (!S.desk.chg || !S.desk.chg.data || S.desk.chg.folder !== p.folder) { S.desk.chg = S.desk.chg || { open: false, base: 'default', rows: {} }; S.desk.chg.folder = p.folder; deskChgLoad(); }
       if (file) deskFileShow(file);
     }
@@ -16819,9 +16886,13 @@
   }
   async function deskFilesLoad() {
     const p = S.project, F = S.desk.fl;
-    try { const r = await DESKTOP_DESK.filesList({ folder: p.folder }); F.list = (r && r.files) || []; F.cutList = !!(r && r.cut); } catch (e) { F.list = []; F.err = deskErr(e); }
+    let list = [], cut = false, err = '';
+    try { const r = await DESKTOP_DESK.filesList({ folder: p.folder }); list = (r && r.files) || []; cut = !!(r && r.cut); } catch (e) { err = deskErr(e); }
+    // (Another chat was opened meanwhile: its own list is read, this one is not shown there.)
+    if (F.folder !== p.folder) return list;
+    F.list = list; F.cutList = cut; F.err = err; F.seen = (S.events || []).length;
     deskSidePaint();
-    return F.list;
+    return list;
   }
   async function deskFileShow(file) {
     const p = S.project, F = S.desk.fl; if (!F) return;
@@ -16831,15 +16902,26 @@
     // (The file's folders open, so it shows in the tree.)
     const parts = file.split('/'); for (let i = 1; i < parts.length; i++) F.dirs[parts.slice(0, i).join('/')] = true;
     deskSidePaint();
-    try { F.view = await DESKTOP_DESK.fileRead({ folder: p.folder, file }); } catch (e) { F.view = { error: deskErr(e) }; }
+    let got; try { got = await DESKTOP_DESK.fileRead({ folder: p.folder, file }); } catch (e) { got = { error: deskErr(e) }; }
+    // (A slower file picked before this one never lands under this one's name.)
+    if (F.file !== file || F.folder !== p.folder) return;
+    F.view = got;
     // (Editable: a text file read whole, not one of the View only settings files; 2026-12-12.)
-    if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { file, base: v.text, text: v.text, dirty: false, st: '' } : null; deskSidePaint(); }
+    if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !v.other && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { file, base: v.text, text: v.text, dirty: false, st: '' } : null; deskSidePaint(); }
+  }
+  /** The file shown, read again after a turn (Coder may have changed it), unless you are in the middle of an edit. */
+  async function deskFileAgain() {
+    const p = S.project, F = S.desk.fl, file = F && F.file; if (!file || !F.view || (F.ed && (F.ed.dirty || F.ed.timer))) return;
+    let got; try { got = await DESKTOP_DESK.fileRead({ folder: p.folder, file }); } catch (e) { got = { error: deskErr(e) }; }
+    if (F.file !== file || F.folder !== p.folder || (F.ed && (F.ed.dirty || F.ed.timer)) || (got.text === F.view.text && got.error === F.view.error)) return;
+    F.view = got; if (F.ed && !got.error && !got.binary && !got.cut && !got.other) F.ed = { ...F.ed, base: got.text, text: got.text, st: '', conflict: false }; else F.ed = null;
+    deskSidePaint();
   }
   /** Changed files' added lines, from Changes' data: path → { add, lines: Set of new line numbers }. */
   function deskChangedMap() {
     const m = {};
     if (!S.desk.chg || !S.desk.chg.data) return m;
-    for (const f of deskChgFiles()) m[f.path] = { add: f.add, lines: new Set(f.rows.filter((r) => r[0] === 'add').map((r) => r[1])) };
+    for (const f of deskChgFiles()) { let l = null; m[f.path] = { add: f.add, get lines() { return l || (l = new Set(f.rows.filter((r) => r[0] === 'add').map((r) => r[1]))); } }; }
     return m;
   }
   function filesTreeHTML(list, F, changed) {
@@ -16885,7 +16967,7 @@
       const edit = E ? '<span class="cd-fe-st" aria-live="polite">' + esc(E.st || '') + '</span>' + (!auto && E.dirty ? '<button type="button" class="cd-fv-act" data-dk="fe-cancel">Cancel</button><button type="button" class="cd-fv-act cd-fe-save" data-dk="fe-save">Save</button>' : '') +
           '<span class="cd-desk-wrap"><button type="button" class="cd-fv-act cd-fe-more" data-dk="fe-menu" aria-haspopup="menu" aria-expanded="' + !!F.feMenu + '" aria-label="More">⋯</button>' +
           (F.feMenu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu"><button type="button" role="menuitemcheckbox" data-dk="fe-auto" aria-checked="' + auto + '"><span>Auto save</span></button></span>' : '') + '</span>'
-        : v && !v.error && !v.binary && FE_VIEW_ONLY(F.file) ? '<span class="cd-fv-tag">View only</span>' : '';
+        : v && !v.error && !v.binary && (v.other || FE_VIEW_ONLY(F.file)) ? '<span class="cd-fv-tag">View only</span>' : '';
       const warn = E && E.conflict ? '<div class="cd-fe-warn" role="alert"><span>This file changed on disk.</span><button type="button" class="cd-fv-act" data-dk="fe-over">Save over it</button><button type="button" class="cd-fv-act" data-dk="fe-discard">Discard my edits</button></div>' : '';
       const body = !v ? '<p class="cd-sp-empty">Loading…</p>' : v.error ? '<p class="cd-sp-empty">' + esc(v.error) + '</p>' : v.binary ? '<p class="cd-sp-empty">Can’t show this file.</p>'
         : E ? warn + feEditorHTML(E, ch, nm)
@@ -17169,6 +17251,7 @@
     for (const k of ['chg', 'fl']) if (S.desk[k] && S.desk[k].open && (!ok || S.desk[k].folder !== p.folder)) S.desk[k].open = false;
     // (Changes looks again when a turn has ended.)
     if (S.desk.chg && S.desk.chg.open && !S.running && S.desk.chg.seen !== (S.events || []).length) { S.desk.chg.seen = (S.events || []).length; deskChgLoad(); }
+    if (S.desk.fl && S.desk.fl.open && S.desk.fl.list && !S.running && S.desk.fl.seen !== (S.events || []).length) { S.desk.fl.seen = (S.events || []).length; deskFilesLoad(); deskChgLoad(); deskFileAgain(); }
     deskSidePaint();
     deskLayout();
   }
@@ -18979,6 +19062,8 @@
       }
       // THE LANDING PAGE'S ASK, waiting in the box when Coder first shows after sign-in (sign-in does not reload the page).
       if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 4000); } catch (e) {} }
+      // (Kept when a session ended, for the same person only: someone else signing in here never finds it in their box. 2026-12-22.)
+      if (first) { const me = (window.Auth && typeof window.Auth.userId === 'function' && window.Auth.userId()) || ''; S.who = me; try { const w = sessionStorage.getItem('gf_ask_who') || ''; sessionStorage.removeItem('gf_ask_who'); if (w && me && w !== me) S.draft = ''; } catch (e) {} }
       if (!S.routeHook) { S.routeHook = true; window.addEventListener('gf:route', (e) => { routeTo(e.detail); }); }
       // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)
       if (first) {

@@ -63,7 +63,7 @@ test("RB1201f Stop all picks running helpers and workflows, never shells or moni
 });
 
 test("RB1201g the link shows only from two, on the Background window's Helpers and Workflows, and stops each the way its own Stop does", () => {
-  assert.match(page, /\['helpers', 'workflows'\]\.includes\(kind\) && bgStopAllOf\(bgTree\(list\.filter\(\(b\) => !b\.ended\)\)\)\.length >= 2 \? '<button type="button" class="cd-bgp-all" data-bg-stopall="1">Stop all<\/button>'/);
+  assert.match(page, /\['helpers', 'workflows'\]\.includes\(kind\) && bgStopAllOf\(bgTree\(list\.filter\(\(b\) => !b\.ended\)\)\)\.length >= 2 \? '<button type="button" class="cd-bgp-all" data-bg-stopall="1"' \+ \(S\.project && S\.bgStoppingAll === S\.project\.id \? ' disabled>Stopping…' : '>Stop all'\) \+ '<\/button>'/);
   assert.match(page, /on\('\[data-bg-stopall\]', 'click', \(e\) => \{ stopAllBg\(e\.currentTarget\); \}\);/);
   // (2026-12-02, live-bugs-1202: a workflow with its own background row is stopped through that row.)
   assert.match(page, /if \(b\.wfRun && !b\.bgId\) await wfControl\(b\.wfRun, \{ stop: true \}, null, p\);\s*else await stopBg\(b\.bgId \|\| b\.id, null, p\);/);

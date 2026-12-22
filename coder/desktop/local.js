@@ -371,7 +371,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   /** Every private chat ended and its folders deleted (the page was loaded again, so the chats it held in memory are gone). */
   const dropAllPrivate = () => { for (const chat of [...runners.keys()]) if (isPrivate(chat)) stop({ chat }); return sweepPrivate({ keep: [...runners.keys()], platform }); };
   // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
-  return { signin, gitToken, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
+  // (`signedOut()`: the credential was the account's that signed out; the next one gets its own. 2026-12-22.)
+  return { signin, signedOut: () => { credential = ""; }, gitToken, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
 module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS, PRIVATE_CHAT, isPrivate, privateDirs, dropPrivate, sweepPrivate };

@@ -328,7 +328,7 @@ test("EVP3 fifty environments, long names, a search; the menu and the form at a 
 test("EVP4 the chat's own pill: names of its variables only; an environment deleted while its chat is open", skip, () => withBrowser(async (b) => {
   const { p, s, go, errors, close, shot } = await open(b);
   const e = s.envs.save({ name: "Shop", folders: [s.dirs[0], s.dirs[1]], vars: "DB_PASSWORD=pw-value-1\nAPI_URL=http://x" });
-  await p.evaluate(() => { window.CoderView._state.local = null; }); await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForSelector("#cdSideNew:not([disabled])");
+  await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForSelector("#cdSideNew:not([disabled])");
   await p.route("https://gofarther.test/api/coder/projects/c1", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ project: { id: "c1", title: "Chat c1", where: "local", computerId: CID, folder: s.dirs[0], status: "idle", mode: "auto", turn: 1, at: NOW, envId: e.id }, events: [{ type: "text", text: "Words of c1", at: NOW }], messages: [], queue: [] }) }));
   await go("c1"); await p.waitForSelector("#cdEnvPill"); await p.click("#cdEnvPill"); await p.waitForSelector("#cdEnvCard");
   const t = await p.textContent("#cdEnvCard"); assert.match(t, /DB_PASSWORD/); assert.doesNotMatch(t, /pw-value/); await shot("env-card");

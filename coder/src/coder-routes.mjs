@@ -629,6 +629,12 @@ export function commentsText(list) {
   return lines.length ? "Comments on the changes:\n" + lines.join("\n") : "";
 }
 const settingsKey = (uid) => ["coder", uid, "settings.json"].join("/");
+const plainObject = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+/** The account's settings; anything stored that isn't a settings object counts as none. */
+const settingsOf = async (bucket, uid) => plainObject(await getJson(bucket, settingsKey(uid), {}));
+/** A CHANGE TO THE ACCOUNT'S SETTINGS (2026-12-22): made on what is stored at that moment, so two devices, or two switches flicked
+ *  one after the other, never undo each other (each save wrote the whole file over from what it had read before). */
+const changeSettings = (bucket, uid, fn) => updateJson(bucket, settingsKey(uid), (v) => fn(plainObject(v)), { fallback: {}, tries: 10 });
 /**
  * THE CHAT'S OWN LINK (the page opens a chat from /?chat=<id>, as a notification does): every command of Coder's gets it,
  * like Claude Code's CLAUDE_CODE_REMOTE_SESSION_ID in a cloud session ("Use this to put a traceable link in PR bodies,
@@ -751,12 +757,11 @@ export async function toolChoicesOf(bucket, uid) {
   // (GENERAL'S SWITCH MOVED ONTO THE PERMISSIONS PAGE, the owner 2026-12-15: "Ask before reading files outside this chat's
   // folders" turned off becomes the Folders section's row "Reading files outside this chat's folders", Manual list, Always
   // allow; once, and the switch's saved answer is then dropped, so the row alone decides from then on.)
-  const s = await getJson(bucket, settingsKey(uid), {});
+  const s = await settingsOf(bucket, uid);
   if (!s || s.outsideReadsAsk !== false) return c;
   const moved = withOutsideReadsPref(c, false);
   await putJson(bucket, toolsKey(uid), moved);
-  const { outsideReadsAsk: _gone, ...rest } = s;
-  await putJson(bucket, settingsKey(uid), rest);
+  await changeSettings(bucket, uid, ({ outsideReadsAsk: _gone, ...rest }) => rest);
   return moved;
 }
 /** What a turn is sent: every row's value, its starting one unless the owner saved another (2026-11-28); a job from GitHub,
@@ -1919,7 +1924,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // stop first, after the Settings choice. GET /page-watches?chat=<id> for /tasks; GET /page-inbox?computer=<id> for the
   // desktop app, which starts each chat's turn with the comments it takes. ──
   if ((parts[0] === "page-watches" || parts[0] === "page-inbox") && parts.length === 1 && request.method === "GET") {
-    const saved = await getJson(bucket, settingsKey(uid), {});
+    const saved = await settingsOf(bucket, uid);
     await sweepIdle(bucket, uid, idleHoursOf(saved) * 3_600_000).catch(() => 0);
     if (parts[0] === "page-inbox") return json({ ok: true, comments: await takeInbox(bucket, uid, String(url.searchParams.get("computer") || "").slice(0, 80)) });
     const chat = String(url.searchParams.get("chat") || "").slice(0, 60);
@@ -2075,22 +2080,27 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "profile" && parts.length <= 2) return profileRoute(request, bucket, uid, parts);
   // THE MODEL LIST AND THE USER'S PICK (kept on their account).
   if (parts[0] === "settings") {
-    const saved = await getJson(bucket, settingsKey(uid), {});
+    const saved = await settingsOf(bucket, uid);
     // (`mode`: the permission mode new chats start in: the last one picked other than Plan, as in Claude Code's desktop app
     // and VS Code, where "Picking Plan … applies to that conversation only".)
     const startMode = () => "default";
     if (request.method === "GET") return json({ ok: true, models: CODER_MODELS, pick: { ...pickModel(saved.model, savedEffort(saved)), mode: startMode(saved.mode) }, prefs: prefsOf(saved) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = plainObject(await request.json()); } catch { body = {}; }
+    const isPrefs = !!body.prefs && typeof body.prefs === "object";
     // Settings (the gear's menu) send `prefs`; the model, effort and mode pickers send their own fields.
-    const change = body.prefs && typeof body.prefs === "object" ? prefsChange(saved, body.prefs) : { prefs: prefsOf(saved) };
-    if (change.error) return json({ error: change.error }, 400);
-    const chosen = pickModel(body.model ?? saved.model, body.effort ?? savedEffort(saved));
+    let change = {}, chosen = null;
     const mode = startMode();
+    await changeSettings(bucket, uid, (saved) => {
+    change = isPrefs ? prefsChange(saved, body.prefs) : { prefs: prefsOf(saved) };
+    if (change.error) return undefined;
+    chosen = pickModel(body.model ?? saved.model, body.effort ?? savedEffort(saved));
     // (A page from before Low became the default sends no pickV: what it saves still counts as the old default.)
-    const keepPick = body.prefs && typeof body.prefs === "object" && !("model" in body) && !("effort" in body) ? { model: saved.model, effort: saved.effort } : chosen;
+    const keepPick = isPrefs && !("model" in body) && !("effort" in body) ? { model: saved.model, effort: saved.effort } : chosen;
     // (prefsAt: when the Settings dialog last saved, for the chats' ConfigChange hooks, coder-hookfacts.mjs.)
-    await putJson(bucket, settingsKey(uid), { ...saved, ...keepPick, mode, ...(body.pickV === PICK_V || saved.pickV === PICK_V ? { pickV: PICK_V } : {}), ...change.prefs, ...(body.prefs && typeof body.prefs === "object" ? { prefsAt: Date.now() } : {}) });
+    return { ...saved, ...keepPick, mode, ...(body.pickV === PICK_V || saved.pickV === PICK_V ? { pickV: PICK_V } : {}), ...change.prefs, ...(isPrefs ? { prefsAt: Date.now() } : {}) };
+    });
+    if (change.error) return json({ error: change.error }, 400);
     return json({ ok: true, pick: { ...chosen, mode }, prefs: change.prefs, ...(change.warnings ? { warnings: change.warnings } : {}) });
   }
   // /memory (2026-12-01, src/coder-memory.mjs): the personal instructions and a repository's auto memory, read only (view only,
@@ -2215,7 +2225,7 @@ export async function handleCoder(request, env, ctx, deps) {
     let retention = null;
     if (request.method === "GET") {
       try {
-        const saved = await getJson(bucket, settingsKey(uid), {});
+        const saved = await settingsOf(bucket, uid);
         const dev = request.headers.get("x-coder-dev"), pins = request.headers.get("x-coder-pinned");
         const pinned = await chatPins(bucket, uid, { dev: String(dev || ""), ids: pins !== null ? pinIds(pins) : null });
         const r = await sweepOldChats(bucket, uid, index, { saved, pinned, readMeta: (id) => getJson(bucket, keyOf(uid, id, "meta.json"), null), drop: (id, meta) => dropChatRecords(bucket, uid, id, meta) });
@@ -2286,7 +2296,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const envId = asked ? asked.id : await envForRepo(bucket, uid, repo, envs);
     // ITS PERMISSION MODE (Claude Code's cloud sessions: picked "both when you create the task and while the session
     // runs"): the one picked on the new chat's page, else the account's last pick (never Plan, which is for one chat).
-    const picks = await getJson(bucket, settingsKey(uid), {});
+    const picks = await settingsOf(bucket, uid);
     const mode = noAuto(body.mode);
     const meta = { id, name: repo, repo, title: "", base, branch: "coder/" + id, turn: 0, saved: 0, status: "idle", pr: null, at: Date.now(), envId, mode, ...(r.readOnly ? { readOnly: true } : {}) };
     await saveMeta(bucket, uid, meta);
@@ -2508,7 +2518,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // them only on the person's computer: a local chat reads ~/.coder/CODER.md and ~/.coder/rules/. Nor is the account-wide
       // auto memory switch (no place on the page any more); the folder's own /memory switch still applies. The stored copy
       // is kept, untouched, for the paused cloud chats.)
-      const saved = await getJson(bucket, settingsKey(uid), {});
+      const saved = await settingsOf(bucket, uid);
       const mp = machinePrefs(saved), prefs = {};
       for (const kk of LOCAL_ACCOUNT_PREFS) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
       const account = { hooks: machineHooks(saved), prefs };
@@ -2588,7 +2598,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // WHAT DOES NOT DEPEND ON THE CHAT'S TURN, ASKED AT ONCE (2026-11-16): the GitHub sign-in (maybe refreshed), the
       // account's settings (also read for the mode just below), the chat's environment and the repository's memory. They run while the chat is read again and claimed.
       const tokenP = soon(() => userToken(env, bucket, uid, { fetchFn }));
-      const savedP = soon(() => getJson(bucket, settingsKey(uid), {}));
+      const savedP = soon(() => settingsOf(bucket, uid));
       const envP = soon(async () => { const envId = await envIdOf(bucket, uid, meta); return { envId, setup: await readEnvData(env, bucket, uid, envId) }; });
       // A job started from GitHub neither sees nor changes the repository's memory (Claude Code: memory stays on the machine that wrote it).
       const memoryP = soon(async () => { if (body.fromGithub === true) return ""; const mo = await bucket.get(memoryKey(uid, meta.repo)); return mo ? utf8Cut(await mo.text(), MEMORY_MAX) : ""; });
@@ -3010,7 +3020,7 @@ export async function handleCoder(request, env, ctx, deps) {
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     if (!CHAT_MODES.includes(body.mode)) return json({ error: "The mode is Auto or Plan" }, 400);
     const next = await saveMode(bucket, uid, id, body.mode);
-    if (body.mode !== "plan") { const picks = await getJson(bucket, settingsKey(uid), {}); if (picks.mode !== body.mode) await putJson(bucket, settingsKey(uid), { ...picks, mode: body.mode }); }
+    if (body.mode !== "plan") { const picks = await settingsOf(bucket, uid); if (picks.mode !== body.mode) await changeSettings(bucket, uid, (s) => ({ ...s, mode: body.mode })); }
     let told = false;
     if (next && next.status === "running") told = !!((await post("/mode", { project: id, mode: body.mode }).then((r) => r.json()).catch(() => null)) || {}).ok;
     return json({ ok: true, project: next || meta, told });
@@ -3519,7 +3529,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (And while one of its asyncRewake hooks runs, which may wake it.)
       // (And when something ended that Coder was not told of yet, such as a helper that finished as the turn ended: live fixes
       // 1130b. Its row had already left the list, so the chat was on no list, and the every-minute look never told Coder.)
-      if (background.length || Number(s.result.hooksRunning) > 0 || Number(s.result.untold) > 0) await watchBackground(bucket, { uid, email: user.email, id, maxMs: machinePrefs(await getJson(bucket, settingsKey(uid), {})).bgMaxMs }).catch(() => {});
+      if (background.length || Number(s.result.hooksRunning) > 0 || Number(s.result.untold) > 0) await watchBackground(bucket, { uid, email: user.email, id, maxMs: machinePrefs(await settingsOf(bucket, uid)).bgMaxMs }).catch(() => {});
       // WHAT THE OWNER SENT WHILE IT WORKED AND CODER DID NOT READ (Claude Code: "When the turn ends with messages still
       // queued, they go out without another key press, in the order you typed them"): the next message starts now, and the
       // page loads the chat to follow it.
@@ -4448,7 +4458,7 @@ async function startGloopy(g) {
     await putJson(bucket, keyOf(uid, id, "events.json"), [...evs, { at: Date.now(), type: "note", text: "Compacted: the earlier part of this chat is now a summary for Gloopy, to make room. The chat still shows it all." }].slice(-MAX_EVENTS));
     baseMarks = marksAfter(baseMarks, { from: squeezed.from, to: squeezed.to });
   }
-  const saved = await getJson(bucket, settingsKey(uid), {});
+  const saved = await settingsOf(bucket, uid);
   const pick = pickModel(body.model || saved.model, body.effort || saved.effort);
   const livePassNow = env.CODER_PUBLIC_URL ? await livePass(env, uid + "/" + id, meta.turn + 1) : "";
   const live = livePassNow ? { url: String(env.CODER_PUBLIC_URL).replace(/\/+$/, "") + LIVE_PATH, chat: uid + "/" + id, turn: meta.turn + 1, pass: livePassNow } : null;

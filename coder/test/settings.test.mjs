@@ -71,7 +71,7 @@ test("CD380 Settings, part 1: the longest a background command may run (2 hours 
   assert.equal(JSON.parse(wb.m.get(W.bgKey(UID, "shop-m1"))).max, 8 * 3_600_000 + 15 * 60_000);
   await W.watchBackground(wb, { uid: UID, email: "me@x.y", id: "shop-m2" }, 1000);
   assert.equal("max" in JSON.parse(wb.m.get(W.bgKey(UID, "shop-m2"))), false, "2 hours: as before");
-  assert.match(read("src/coder-routes.mjs"), /watchBackground\(bucket, \{ uid, email: user\.email, id, maxMs: machinePrefs\(await getJson\(bucket, settingsKey\(uid\), \{\}\)\)\.bgMaxMs \}\)/);
+  assert.match(read("src/coder-routes.mjs"), /watchBackground\(bucket, \{ uid, email: user\.email, id, maxMs: machinePrefs\(await settingsOf\(bucket, uid\)\)\.bgMaxMs \}\)/);
   // The machine says its limit in its /busy answer.
   SV.usePrefs({ bgMaxMs: 4 * 3_600_000 });
   assert.equal(SV.busyState(new Map(), Date.now(), new Map()).bgMaxMs, 4 * 3_600_000);
