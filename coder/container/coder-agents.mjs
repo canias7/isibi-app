@@ -2091,8 +2091,9 @@ async function startFork(c, k, args, prompt, description) {
   entry.prompt = String(prompt || "").slice(0, 20_000);
   entry.slot = slot;
   entry.callId = String((c && c.id) || "");
-  k.agents.set(id, entry);
+  // (Its worktree first, as startAgent makes it: a fork whose worktree can't be made is never on the list of helpers. HL9.)
   if (entry.isolation === "worktree") { const bad = await agentWorktreeMade(entry, k); if (bad) { entry.slot = null; slot(); return { error: bad }; } }
+  k.agents.set(id, entry);
   const given = forkMessages(snap.messages, c && c.id);
   // (HL8, 2026-12-21: the chat's own tool calls it was given are not its steps: its page row and its counts leave them out.)
   entry.inheritedCalls = inheritedCallIds(given);

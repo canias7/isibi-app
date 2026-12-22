@@ -1148,7 +1148,6 @@
   // (Page types, 2026-11-30: a filter by type, each typed page's type on its row, and "New from template", which starts a page
   // from a type with its sample content.)
   let pagesSortBy = 'updated';
-  /** A page's stored icon word as one of Coder's own icons (the owner's call O-PG2, 2026-12-21); any other word: the page icon. */
   /** A page's stored icon word as one of Coder's own icons (the owner's call O-PG2, 2026-12-21); any other word: the page icon.
    * (More line icons and their common synonyms, 2026-12-21: chart, list, bug, calendar, table, image, star, folder, mail, book,
    * game, map, clock, home, cart, music, heart. A plural or a two-word icon falls back to its singular or its first word.) */
@@ -13318,7 +13317,10 @@
   // early), a one-shot on :00, :15, :30 or :45 up to 5 minutes early (SC7, 2026-12-21). Each chat's tasks go with every turn (lcSched), so cron_list sees them.
   // /loop goes through these tools as the reference's does; /loop off stops the loop's tasks; Esc on an empty box cancels a
   // pending wake-up ("Pending wakeup cancelled"). CODER_DISABLE_CRON (the runner says cronOff): nothing fires.
-  const LCRON = new Map();
+  const LCRON = (lcWindow() || {}).map || new Map();
+  // (ONE SET OF TIMERS PER APP WINDOW, 2026-12-22: split view's second pane is a page of its own (/pane) and uses the window's,
+  // so a chat has the same timers in either pane, they outlive the pane, and only the window's page fires and saves them.)
+  function lcWindow() { try { return typeof PANE !== 'undefined' && PANE && !GLOOPY ? window.parent.CoderView.split.timers : null; } catch (er) { return null; } }
   // (Each chat's loops: name -> { runs, tokens, last }, for /usage.)
   const LOOP_USE = new Map();
   function loopUse(id, x, result, label, fromLoop, now) {
@@ -13451,6 +13453,7 @@
   }
   const wakeFoldHTML = (n) => '<div class="cd-wakefold" role="note"><span class="cd-loopline-ic" aria-hidden="true">&#10227;</span><span>' + esc(WAKE_LABEL + ' · checked ' + n + ' times · no change') + '</span></div>';
   function lcTimer() {
+    const w = lcWindow(); if (w) { w.changed(); return; }
     if (LCRON.size && !S.lcT) S.lcT = setInterval(lcTick, 1000);
     if (!LCRON.size && S.lcT) { clearInterval(S.lcT); S.lcT = 0; }
     lcPersist();
@@ -13463,11 +13466,15 @@
   // (desktop/session-crons.js); when the page starts they come back (lcRestore). A /clear still ends the session-only ones
   // and keeps the durable ones, as before. An app too old to keep them: nothing is kept, as before.
   const LC_SAVED = new Map();
-  const lcDesk = () => (typeof DESKTOP_LOCAL !== 'undefined' && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.cronsSave === 'function' ? DESKTOP_LOCAL : null);
+  // (Coder's view of the window only: Gloopy's is the same code on the same page, and split view's pane has the window's
+  // timers. Each restored its own copy, so after a restart every kept job ran twice. 2026-12-22.)
+  const lcDesk = () => (!(typeof GLOOPY !== 'undefined' && GLOOPY) && !lcWindow() && typeof DESKTOP_LOCAL !== 'undefined' && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.cronsSave === 'function' ? DESKTOP_LOCAL : null);
   const lcKept = (c) => ({ id: c.id, cron: c.cron, prompt: c.prompt, recurring: c.recurring, durable: c.durable === true, at: c.at, next: c.next, ...(c.recurring ? { expires: c.expires } : {}), ...(c.loop ? { loop: c.loop } : {}), tz: c.tz });
   function lcPersist() {
     const d = lcDesk(); if (!d) return;
     for (const id of new Set([...LCRON.keys(), ...LC_SAVED.keys()])) {
+      // (A private chat leaves nothing on the disk; it is gone when the app closes, and its timers with it. 2026-12-22.)
+      if (typeof isPrivateId === 'function' && isPrivateId(id)) continue;
       const x = LCRON.get(id), jobs = x ? x.crons.map(lcKept) : [], sig = JSON.stringify(jobs);
       if ((LC_SAVED.get(id) || '[]') === sig) continue;
       if (jobs.length) LC_SAVED.set(id, sig); else LC_SAVED.delete(id);
@@ -13509,7 +13516,9 @@
   }
   { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') Promise.resolve().then(() => d.cronsLoad()).then((all) => lcRestore(all)).catch(() => {}); }
   // (Busy: a turn of that chat is running, starting or ending. The task waits.)
-  const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking));
+  const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking)) || lcPaneBusy(id);
+  // (Or it runs in split view's other pane, whose turns this page doesn't follow.)
+  function lcPaneBusy(id) { try { const p = typeof splitPeer === 'function' ? splitPeer() : null; return !!p && (p.holds(id) || (p.shows() === id && p.running())); } catch (er) { return false; } }
   function lcTick() {
     const now = Date.now();
     for (const [id, x] of [...LCRON.entries()]) {
@@ -13533,7 +13542,7 @@
       if (ltOn(id)) { localSend(text, { auto: true, shown: shown.slice(0, 300) }); continue; }
       // (Its chat is not on screen: the run goes there all the same. One that could not start is tried again in a minute.)
       x.firing = true;
-      ltBgTurn(id, { text, shown: shown.slice(0, 300) }).then((ok) => { if (!ok) undo(); }).catch(() => undo()).finally(() => { x.firing = false; });
+      ltBgTurn(id, { text, shown: shown.slice(0, 300), timer: true }).then((ok) => { if (!ok) undo(); }).catch(() => undo()).finally(() => { x.firing = false; });
     }
     for (const [id, x] of [...LCRON.entries()]) if (!x.crons.length && !x.wake && !x.off && !x.firing && !x.lastWake) LCRON.delete(id);
     if (S.project && LCRON.has(S.project.id) && !S.running) drawLoopLine();
@@ -18496,6 +18505,8 @@
     o = o || {};
     if (S.project && S.project.id === id && S.phase === 'chat') {
       if (o.wake) { await localWake(id); return true; }
+      // (A scheduled prompt or a loop's wake-up, shown as in the window's own chat: lcTick.)
+      if (o.timer === true) { if (S.running) return false; await localSend(o.text, { auto: true, shown: o.shown }); return true; }
       return o.text ? ghaSendIn(id, o.text) : false;
     }
     return ltBgTurn(id, o);
@@ -18822,6 +18833,7 @@
       focus: (side) => splitFocus(side),
       close: () => splitClose(),
       changed: () => { if (!PANE) drawSide(); },
+      timers: { map: LCRON, changed: () => lcTimer() },
     },
     _state: S,
   };
