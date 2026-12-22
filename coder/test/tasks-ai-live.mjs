@@ -537,7 +537,7 @@ const SCEN = [
     id: "modes", what: "Plan mode (the task tools run, no card), and a deny rule on TaskCreate",
     turns: [
       { mode: "plan", calls: [["task_create", { subject: "Plan step", description: "x" }, "Plan: task_create runs", is("Task #1 created successfully: Plan step")], ["task_update", { taskId: "1", status: "in_progress" }, "Plan: task_update runs", is("Updated task #1 status")]], after: (o) => [chk("Plan: no card", o.cards.length === 0, o.cards.join(" | "))] },
-      { deny: ["TaskCreate"], calls: [["task_create", { subject: "Denied", description: "x" }, "a deny rule on TaskCreate: refused", (x) => [!!x && /No such tool|denied|not allowed/i.test(outOf(x)), outOf(x).slice(0, 160)]], ["task_list", {}, "task_list still works", has(/Plan step/)]],
+      { deny: ["TaskCreate"], calls: [["task_create", { subject: "Denied", description: "x" }, "a deny rule on TaskCreate: refused (live, the chat isn't offered it: Grok can't call it)", Object.assign((x) => [!!x && /No such tool|denied|not allowed/i.test(outOf(x)), outOf(x).slice(0, 160)], { unoffered: "task_create" })], ["task_list", {}, "task_list still works", has(/Plan step/)]],
         after: (o) => { const r = REQS.filter((q) => q.seq >= o.seq0 && q.seq <= o.seq1 && !q.sub).pop(); return [chk("task_create not offered under the deny rule", r && !r.tools.includes("task_create") && r.tools.includes("task_list"), r ? r.tools.filter((n) => /task_/.test(n)).join(",") : "")]; } },
     ],
   },
@@ -578,7 +578,7 @@ for (const s of LIST) {
         const [tool, , name, expect] = x;
         if (!expect) continue;
         let pass = false, detail = "";
-        try { [pass, detail] = matched[i] ? expect(matched[i], { c, o, project }) : [false, "not tried (no such call was made)"]; } catch (e) { detail = "check error: " + String(e.message || e); }
+        try { [pass, detail] = matched[i] ? expect(matched[i], { c, o, project }) : !DRY && expect.unoffered && !REQS.some((q) => q.seq >= o.seq0 && q.seq <= o.seq1 && !q.sub && q.tools.includes(expect.unoffered)) ? [true, "not offered in any request of the turn, so it was never called"] : [false, "not tried (no such call was made)"]; } catch (e) { detail = "check error: " + String(e.message || e); }
         checks.push([tool + ": " + name, pass, detail]);
       }
       if (t.after) { try { for (const r of t.after(o, { c, project })) checks.push(r); } catch (e) { checks.push(["after: check error", false, String(e.message || e)]); } }

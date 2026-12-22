@@ -1225,7 +1225,9 @@ those ran in a second, smaller Windows press. The scripted runs made no AI call.
 - **A helper's searches** had no card in Manual, passed over ask rules and skipped Auto's safety check. **Fixed:** section 15, HG4.
 - **In the real desktop app** (`tools-app-dry`, part `web`): the card names the site; "Always" for it holds in the next chat; a site that can't be reached is said so.
 - **Scripted, on the current code:** `web-dry` 97 of 97 on Windows (50983517086) and on a Mac (50983513936).
-- **Not tested with real Grok:** `search-params` past its first call (domains, modes; all pass scripted). It would take about $0.35 more.
+- **Real Grok, `search-params` whole, Windows run 50995102939** (8 of 9, $0.448): allowed and blocked domains, both at once refused, an address or `*.` in the
+  list, duplicates, an empty list, six domains. The ninth left `mode` out, which the tool's input doesn't let Grok do: that one is scripted only, and the suite asks for
+  extended by name now. A live search in extended mode was not run (it passes scripted).
 - **Worth knowing:** a search over the limit can still show its question first, and is then refused.
 
 ---
@@ -1946,7 +1948,9 @@ machine and made no call. The scripted runs (Linux, Mac 50899121200, Windows 508
 - **In the real desktop app** (`tools-app-dry`, part `tasks`): "Tasks · 0/2 done" with the blocked task marked, and 141 tasks as five and "+ 136 more". The list shows
   only while Coder works, by design.
 - **Task tools in every mode, from the chat and from a helper:** `modes-dry` (section 15).
-- **Not tested with real Grok:** `helper`, `hooks` and `modes` on the current code (the limit came first both times); they pass scripted. About $0.80, without `input`.
+- **Real Grok, the rest:** Windows run 50995099444 (19 of 19, $0.488): `helper` (one list shared with the chat) and `hooks` (a creation taken back, a completion kept open).
+  Windows run 50997945177 (5 of 6, $0.175): `modes`. The sixth was a wrong check: under a deny rule Grok isn't offered task_create, so it never
+  makes the call; put right since (scripted only so far). `input` stays scripted only.
 - **In the real app with real Grok** (section 15's `tools-app-ai`): two tasks made and one blocked by the other, drawn as such.
 
 ---
@@ -2576,8 +2580,16 @@ message), put right since.
 notebook parts did what they should (one check there read Grok's look-up of the tool as an answer; put right). The four other failures are the `chats` part, which the
 limit stopped at its start; the same steps ran live in `chats-ai` (section 13). Pictures: `screens/toolsapp-1222-*.png`. For helpers: the background card, No for one step, the finished row with its time, the transcript with the refused step.
 
-**Still not tested with real Grok, on the current code:** `agent-worktree`, `agent-params`, `workflow-more`, and a helper's web search and file outside the folder.
-All pass scripted. About $1.
+**Real Grok, what was left, all on Windows:** run 50995096039 (19 of 23, $0.640): a helper's own web search, and a read and a write outside the folder, each on a card that names
+the helper (new scenario `helper-outside`, 8 of 8); `agent-worktree` 5 of 5; `workflow-more` cut by the limit, then whole in run 50996750929 (10 of 10, $0.226).
+Run 50992813322 (7 of 7, $0.226): `cards`. Run 50992809860 (14 of 22, $0.537): `agent-params`; two of the eight that failed were calls the tool's
+input doesn't let Grok make (no prompt, an unknown model: scripted only now), the other six came after the limit.
+- **HG5. Continuing a workflow that was still running could answer "no workflow run wf_9 in this chat"** (found by `helpers-dry` on Windows, 155 of 156, run 50992816481): its
+  saved results were read while they were being written. **Fixed** (`helpers-fix-1221.test.mjs` HL4b); `helpers-dry` on Windows since: 156 of 156 (50995106408).
+- The paid suites now run scenarios in the order they are asked for, so the limit cuts the last ones.
+
+**Not tested with real Grok:** in `agent-params`, the name "main", effort max with ignored inputs, and a background agent by default there (background agents ran live in `cards`
+and `helper-outside`). Checks put right and not run live again: `handback`, `agents-added`. All pass scripted.
 **Worth knowing:** a helper's edit card asks the same thing twice in different words. "0 running tasks" stays under the chat (by design).
 
 ## 16. Plugins and skills: skill, search_plugins, suggest_plugin_install, list_plugins, list_skills, search_skills, suggest_skills, propose_skills, suggest_connectors, tool_search (Claude Code: Skill, SearchPlugins, SuggestPluginInstall, ListPlugins, ListSkills, SearchSkills, SuggestSkills, propose_skills, SuggestConnectors, ToolSearch)
