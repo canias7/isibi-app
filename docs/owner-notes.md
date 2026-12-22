@@ -18,6 +18,44 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 Tests: `edit-rules-1222.test.mjs`, and `edit-rules` in the scripted runs. Details in `docs/tool-by-tool.md`, end of section 3. No paid calls.
 
+## 2026-12-22: Activity, saved environments and the Background window, tested at every limit
+
+- The three were tried on the real page and in the real desktop app, with no AI call. The main things that didn't work are fixed:
+- **Background window:** a chat could show another chat's running work, and its Stop button. "Stop all" could go on in the chat you opened next.
+  Stop on something that had just ended gave an error. A finished command's output could not be opened after 3 hours. The window now keeps
+  itself up to date while it is open, stays where you are reading, and hides your environment's secret values.
+- **Saved environments:** a wrong line in the variables was dropped without a word; now the form says which line. With many environments the
+  list ran off the screen. A full disk looked like a save that worked. A damaged file made the next save wipe every environment.
+- **Chats already started keep their folders and network limit** when you edit or delete their environment. Before, an old chat could lose its
+  limit after the app was reopened, or stop with "That environment is gone". Deleting one also deletes its variables, so those chats go on without them.
+- **Activity:** a blocked step older than the newest 2,000 lines was not found; now it is. It also reads well on a phone.
+- The guide has a new part, "Saved environments". Row by row: `docs/features/activity-environments-background.md`.
+  Pictures: `docs/screens/2026-12-22-env-menu-before.png` and `-after.png`, `2026-12-22-env-wrong-line-after.png`, `2026-12-22-activity-phone-after.png`.
+
+## 2026-12-22: the security review and the security scan, tested at their limits
+
+- Tried every way to start and use them, in the real desktop app too, with a scripted model (no paid call). What didn't work is fixed:
+  - **A file could hide from the review.** A project setting, one odd byte, or a very big file made it skip the change without a word. Now it is reviewed (a very big file: its start).
+  - **Notes got lost.** If you sent your next message, or opened the page again, while a review was running, its note could never show. Now every note shows, once. After closing the app, Coder also still knows what the note said when you answer "yes, fix it".
+  - **It put copies of new files in your repository's hidden .git folder** each turn, even a video or a .env file. Now nothing is written there.
+  - **It paid for nothing** when a turn only deleted or moved files. No call now. And keys in the code are hidden before it is sent.
+  - **Some answers were thrown away** because the model wrote them in a slightly different shape. They count now.
+  - **The scan could end with no report** when it read files one at a time. It now stops in time to write it. It also looks at web page templates and scripts it left out before, and its report counts what it did not look at.
+  - **Typing /security-scan or /security-review while Coder worked did nothing.** Now it waits in the chat and starts by itself.
+  - Text inside the code that tells the reviewer to skip something is marked as part of the code, not an order.
+- Not tested: how good a real model's review is. That needs paid runs.
+- Pictures: `docs/screens/secscan-queued-1222-before.png` and `-after.png`. All of it: `docs/features/security-review.md`.
+
+## 2026-12-22: every setting of every tool now has a real test
+
+- Coder has 95 tools with 335 settings between them. I recorded what the tests really ask each tool to do. About half of what can be asked
+  (757 of 1,478 things: each choice, each limit, each wrong input) had never been tried. Now all are, apart from the tools that are switched off.
+- **What it found:** many older tools ignored a mistake instead of saying so. If Coder misspelled a setting or gave the wrong kind of value, the tool ran without
+  it, or asked you on a card first. Now the mistake is refused at once, nothing runs, and Coder is told what to correct.
+- Smaller fixes: the browser's search with nothing to look for, a page published without its title, and an empty "skills" card.
+- A new check fails if anyone adds a tool setting without a test for it.
+- No paid run. The full table: section 23 of `docs/tool-by-tool.md`.
+
 ## 2026-12-22: settings, accounts, Changes, the terminal and updates, tested to their limits
 
 Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; stand-in accounts only; nothing published. What was wrong, now fixed:
@@ -35,7 +73,7 @@ Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; st
 
 ## 2026-12-22: the connector tools, tested at every limit
 
-- Tested with pretend connectors, free: every tool a connector gives Coder, its files, refresh, waiting, and renaming a chat.
+- Tested with pretend connectors on Linux, a real Mac and real Windows, free (179 of 179 checks on each): every tool a connector gives Coder, its files, refresh, waiting, and renaming a chat.
   About twenty problems were found and fixed. The ones you could have met:
 - **A long answer from a connector was cut at 50,000 characters and the rest was lost.** It now goes to a file Coder can read. PDFs, sounds and extra pictures are saved too.
 - **In Bypass, a rule of yours that says "ask" on a whole tool didn't ask.** It does now.
@@ -67,6 +105,7 @@ Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; st
 - **A folder with many shared connectors asked about them in a box taller than the window,** so its buttons couldn't be reached. The list now scrolls.
 - A mistyped line of keys in Add local connector was dropped without a word. Now it says which line, without showing the key.
 - Hooks: the ones for "when a chat ends" never ran on your computer; your list of web addresses hooks may call wasn't followed; the same hook in two plugins ran only once; and some hooks weren't told the model, attached files or connector.
+- **The sandbox on a Mac cut commands off from every site, allowed ones too,** and put stray lines in each command's answer. The real Mac run found it. Fixed.
 - Hooks on Windows, found by its test run: a hook that ran past its time limit was given up on but its program went on running, and a variable a hook kept for later commands was lost. Both fixed.
 - What was checked, and what is still open: `docs/features/connectors-hooks-sandbox.md`.
 

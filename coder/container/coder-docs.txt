@@ -165,9 +165,11 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 - When it finds something, a short note shows under Coder's answer, such as: Possible security issue: login.js:40, the password is compared in plain text. Want me to fix it? Nothing is changed until you answer; Coder knows what the note said.
 
-- When it finds nothing, nothing is shown. A turn that only changed documents or settings files (.md, .json, .yaml) is not reviewed, and neither is a folder that is not a git repository.
+- When it finds nothing, nothing is shown. A turn that only changed documents or settings files (.md, .json, .yaml), or only deleted or moved files, is not reviewed. Neither is a turn you stopped, or a folder that is not a git repository.
 
-- The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it.
+- You can send your next message while a review is still running. Its note shows as soon as it is ready.
+
+- The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it. Keys and passwords Coder recognizes are hidden before anything is sent, and nothing is added to your repository.
 
 - Add your own checks in .coder/coder-security-guidance.md in the project (or ~/.coder/coder-security-guidance.md for every project), in plain words. They add to the checklist; they can't switch any of it off.
 
@@ -211,7 +213,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Show: Running at the top right picks Running, Finished or All; the counts follow it, and this browser remembers your choice. Helpers that finished earlier in this chat are under Finished.
 
-- Each item has its kind and time, a round Stop button while it runs, and, where there is one, View transcript, View output or Message. Esc closes the window. On a phone it opens from the bottom, with the kinds as buttons above the items.
+- Each item has its kind and time, a round Stop button while it runs, and, where there is one, View transcript, View output or Message. An output shows its last 40 lines and where the whole of it is; values of your environment's secret variables show as [hidden]. The window keeps itself up to date while it is open. The last 50 finished commands are listed. Closing the app stops everything that runs here. Esc closes the window. On a phone it opens from the bottom, with the kinds as buttons above the items.
 
 ### Your own commands with !
 
@@ -289,9 +291,9 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - The result is a coloured word: Allowed, Asked (with your answer, yes or no) or Blocked. Who decided: You (your answer on a card, or a mode you picked), Your rules (your permission rules, your settings or the chat's mode, with nothing to ask), the Auto checker, A hook, or a Safety rule built into Coder.
 
-- Pick All, Blocked or Asked, or search. Click a line to open its chat.
+- Pick All, Blocked or Asked, or search. Click a line to open its chat. All shows the newest 2,000 lines; Blocked and Asked go further back. The page shows what was there when you opened it: open it again for newer lines.
 
-- It is kept only on your computer, in ~/.coder/activity.jsonl, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than how long you keep chats (30 days unless you set it) are removed, and the file stays under about 10 MB.
+- It is kept only on your computer, in ~/.coder/activity.jsonl, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than 30 days (or cleanupPeriodDays in your settings file, if you set it) are removed, and the file stays under about 10 MB.
 
 ### Where commands run
 
@@ -304,6 +306,18 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 - On Windows, Coder uses PowerShell by itself (PowerShell 7 when it is installed, else the Windows PowerShell every PC has). With Git for Windows installed it has bash too. CODER_USE_POWERSHELL_TOOL=0 turns PowerShell off. If Git is installed somewhere unusual, set CODER_GIT_BASH_PATH to its bin\bash.exe.
 
 - On a Mac or Linux computer, PowerShell can be turned on with CODER_USE_POWERSHELL_TOOL=1 when PowerShell 7 (pwsh) is installed.
+
+### Saved environments
+
+- A saved environment is a name for where a chat works: its folders, its network access and its variables. On the new chat screen in the desktop app, click This computer under the message box, then + New environment. Pick one there before you send the first message. Ctrl+Alt+1 to 9 picks one and 0 makes a new one (Cmd+Option on a Mac).
+
+- It needs a name and at least one folder you trust, up to 20; the first is the chat's own folder. You can have 50 environments.
+
+- Variables: one KEY=value per line, up to 500 lines; lines starting with # are notes. If a line is wrong, the form says which one. Variables already set on your computer keep their own value, and so do PATH, HOME and names starting with CODER_. They are kept only on your computer, encrypted when it has a keychain.
+
+- Network access: Full, Limited to the sites you list, or None. On Windows this limits Coder's web tools, not its commands.
+
+- To change or delete one, point at it in the list and click its gear. New folders and network access apply to new chats: chats already started keep theirs. New values of the variables reach those chats the next time they start, for example after you reopen the app. If you delete an environment its variables are deleted too, and its chats go on without them.
 
 ## Connectors
 
@@ -569,11 +583,11 @@ Type /security-scan in a chat to check the whole folder for security risks. It o
 
 - During the scan Coder can only read and search files. Edits, commands, the web, connectors and helpers are refused.
 
-- To keep it quick on a big folder, it skips node_modules, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named in the report. To look at one part closely, add it after the command, for example /security-scan the payments API.
+- To keep it quick on a big folder, it skips node_modules, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named or counted in the report. To look at one part closely, add it after the command, for example /security-scan the payments API.
 
-- It uses the chat's own model. Press Stop at any time; nothing has been changed.
+- It uses the chat's own model. Press Stop at any time; nothing has been changed. Typed while Coder is working, /security-scan waits and starts by itself when Coder is done; the ✕ on it takes it back.
 
-- To check only your latest changes, use /security-review instead.
+- To check only your latest changes, use /security-review instead. It needs a git repository.
 
 ## Keeping chats
 

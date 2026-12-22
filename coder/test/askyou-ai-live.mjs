@@ -295,6 +295,27 @@ const SCEN = [
     ],
     after: (o) => [["ask_user: Stop while the card waits: the turn ends, stopped", o.ev.some((e) => e.type === "question" && /^Stop:/.test(e.text || "")) && !!(o.st && o.st.result) && /stop/i.test(String(o.st.result.status)), "status " + (o.st && o.st.result && o.st.result.status)]],
   },
+  ...["auto", "default"].map((mode) => ({
+    // (2026-12-22: the parameters a list of every tool's showed no scenario gave: test/tool-coverage.mjs.)
+    id: "ask-extras-" + (mode === "auto" ? "auto" : "manual"), what: "ask_user's annotations and metadata, right and wrong, and multiSelect said as false, in " + (mode === "auto" ? "Auto" : "Manual"),
+    mode,
+    setup: () => {},
+    calls: () => [
+      ["ask_user", { questions: [qa(1)], annotations: { "Q1: which one?": { notes: "MODEL-NOTE", preview: "MODEL-PREVIEW" } } }, "annotations the model wrote itself: taken, the card still asks, and what comes back is only the person's", all(has(/="Opt1A"/), lacks(/MODEL-NOTE|MODEL-PREVIEW/), (x, c, o) => [!!cardOf(o, x) && !(x.step && x.step.cards.length) && !/MODEL-/.test(JSON.stringify(cardOf(o, x))), "one question card, nothing of the model's note on it"])],
+      ["ask_user", { questions: [qa(2)], annotations: {} }, "no annotations in it: the same as none", has(/="Opt2A"/)],
+      ["ask_user", { questions: [qa(3)], annotations: { "another question": { notes: "x", more: 1 } } }, "for a question that isn't asked, with a key of its own: passed over", has(/="Opt3A"/)],
+      ["ask_user", { questions: [qa(4)], annotations: "a note" }, "annotations as text: refused, no card", all(refused(/InputValidationError[\s\S]*annotations/), noCard)],
+      ["ask_user", { questions: [qa(5)], annotations: ["a note"] }, "annotations as a list: refused", all(refused(/InputValidationError[\s\S]*annotations/), noCard)],
+      ["ask_user", { questions: [qa(6)], annotations: { "Q6: which one?": "a note" } }, "one that is not an object: refused", all(refused(/InputValidationError[\s\S]*annotations/), noCard)],
+      ["ask_user", { questions: [qa(7)], annotations: { "Q7: which one?": { notes: 7 } } }, "notes as a number: refused", all(refused(/InputValidationError[\s\S]*notes/), noCard)],
+      ["ask_user", { questions: [qa(8)], annotations: { "Q8: which one?": { preview: true } } }, "preview as true: refused", all(refused(/InputValidationError[\s\S]*preview/), noCard)],
+      ["ask_user", { questions: [qa(9)], metadata: { source: "remember" } }, "metadata.source: taken, the card asks", (x, c, o) => [!!cardOf(o, x) && /="Opt9A"/.test(R(x)), R(x).slice(0, 160)]],
+      ["ask_user", { questions: [qa(10)], metadata: {} }, "metadata with no source: taken", has(/="Opt10A"/)],
+      ["ask_user", { questions: [qa(11)], metadata: "remember" }, "metadata as text: refused", all(refused(/InputValidationError[\s\S]*metadata/), noCard)],
+      ["ask_user", { questions: [qa(12)], metadata: { source: 5 } }, "source as a number: refused", all(refused(/InputValidationError[\s\S]*source/), noCard)],
+      ["ask_user", { questions: [qa(13, 2, { multiSelect: false })], answers: { "Q13: which one?": "Opt13B" }, annotations: { "Q13: which one?": { notes: "MODEL-NOTE" } }, metadata: { source: "all of them" } }, "multiSelect false, with every other parameter: one pick, the person's", (x, c, o) => { const cd = cardOf(o, x); return [!!cd && !cd.multi && /="Opt13A"/.test(R(x)) && !/MODEL-NOTE/.test(R(x)), R(x).slice(0, 160)]; }],
+    ],
+  })),
   {
     id: "ask-plan", what: "ask_user in Plan: offered and answered",
     mode: "plan",

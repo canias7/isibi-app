@@ -164,6 +164,9 @@ export function respellNote(name, args) {
   for (const k of Object.keys(STRUCTURED_ARGS)) if (typeof a[k] === "string") return "error: " + k + " was sent as text (" + JSON.stringify(a[k].slice(0, 60)) + "). Send it as JSON itself, not as a string: " + k + ": " + STRUCTURED_ARGS[k] + ". Nothing was done.";
   if (name === "browser_batch" && Array.isArray(a.actions)) for (const s of a.actions) {
     if (s && (typeof s.input === "string" || typeof s.args === "string")) return "error: a browser_batch step's input was sent as text. Send each step as { \"tool\": ..., \"input\": { ... } } with input a JSON object. Nothing was done.";
+    // (An input of another kind was read as none, and the step ran without it. 2026-12-22, TI3.)
+    const given = s && typeof s === "object" ? (s.input !== undefined && s.input !== null ? s.input : s.args) : undefined;
+    if (given !== undefined && given !== null && (typeof given !== "object" || Array.isArray(given))) return "error: a browser_batch step's input is a JSON object, not " + (Array.isArray(given) ? "a list" : "a " + typeof given) + ". Nothing was done.";
     const r = stepName(s) !== "browser_batch" ? respellNote(stepName(s), stepInput(s)) : "";
     if (r) return r;
   }
@@ -201,12 +204,16 @@ export function checkBrowserInput(name, given) {
     else if (whole && Number.isFinite(p.minimum) && typeof args[at] === "number") said.push(at + " is " + p.minimum + (Number.isFinite(p.maximum) ? " to " + p.maximum : " or more") + unitOf(at) + (p.type === "integer" && !Number.isInteger(args[at]) ? ", a whole number" : ""));
     else if (whole && p.type === "array" && !(p.items && p.items.type === "number") && Array.isArray(args[at])) said.push(at + " takes " + (p.minItems === p.maxItems ? "exactly " + p.minItems : (p.minItems || 0) + " to " + p.maxItems) + " (this has " + args[at].length + ")");
     else if (p.type === "array" && p.items && p.items.type === "number") said.push("give " + at + ": " + STRUCTURED_ARGS[at] + ", in numbers");
-    else if (at) said.push(at + " is not right: " + String(x.message || "").replace(/^Invalid input: /, ""));
+    else if (at) said.push((x.path || []).join(".") + " is not right: " + String(x.message || "").replace(/^Invalid input: /, ""));
   }
   // (The schema reader knows no upper limit for a number.)
   const over = (props, a, lead) => { for (const [k, p] of Object.entries(props || {})) if (Number.isFinite(p.maximum) && typeof a[k] === "number" && a[k] > p.maximum && k !== "tabId") said.push(lead + k + " is " + (p.minimum ?? 0) + " to " + p.maximum + unitOf(k)); };
   over(t.props, args, "");
   for (const [k, p] of Object.entries(t.props)) if (p.properties && args[k] && typeof args[k] === "object") over(p.properties, args[k], k + ".");
+  // (find with no words searched for "undefined", and a file field that was not named was asked of the page first. 2026-12-22, TI3.)
+  if (name === "find" && !String(args.query ?? "").trim()) said.push("give query: the words to find, or a /regular expression/");
+  if (name === "form_input" && args.value !== undefined && typeof args.value === "object") said.push("value is a text, a number, or true or false");
+  if (name === "file_upload" && args.paths !== undefined && !String(args.ref ?? "").trim()) said.push("give ref: the file field's, from read_page or find");
   return said.length ? { error: "error: " + [...new Set(said)].slice(0, 5).join("; ") + ". Nothing was done." } : { args };
 }
 

@@ -57,6 +57,7 @@
       <a class="dc-sub" href="#bash-settings">Settings and hooks</a>
       <a class="dc-sub" href="#bash-activity">Activity: what Coder did</a>
       <a class="dc-sub" href="#bash-where">Where commands run</a>
+      <a class="dc-sub" href="#saved-environments">Saved environments</a>
       <a href="#connectors">Connectors</a>
       <a class="dc-sub" href="#conn-add">Adding one</a>
       <a class="dc-sub" href="#conn-perms">What each tool may do</a>
@@ -259,8 +260,9 @@
           <li>Every file Coder writes or edits is checked for risky patterns, such as <code>eval(</code>, <code>innerHTML =</code> or a query built from text. A match is a warning to Coder, which fixes it or says why it is safe. This costs nothing.</li>
           <li>For a closer look, turn on <b>Security review after each turn</b> in Settings, General. It is off by default. After a turn that changed code, one extra Grok call reads only that turn's changes (up to 30 code files, cut short when very long) with a security checklist, and nothing else of the chat.</li>
           <li>When it finds something, a short note shows under Coder's answer, such as: <i>Possible security issue: login.js:40, the password is compared in plain text. Want me to fix it?</i> Nothing is changed until you answer; Coder knows what the note said.</li>
-          <li>When it finds nothing, nothing is shown. A turn that only changed documents or settings files (<code>.md</code>, <code>.json</code>, <code>.yaml</code>) is not reviewed, and neither is a folder that is not a git repository.</li>
-          <li>The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it.</li>
+          <li>When it finds nothing, nothing is shown. A turn that only changed documents or settings files (<code>.md</code>, <code>.json</code>, <code>.yaml</code>), or only deleted or moved files, is not reviewed. Neither is a turn you stopped, or a folder that is not a git repository.</li>
+          <li>You can send your next message while a review is still running. Its note shows as soon as it is ready.</li>
+          <li>The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it. Keys and passwords Coder recognizes are hidden before anything is sent, and nothing is added to your repository.</li>
           <li>Add your own checks in <code>.coder/coder-security-guidance.md</code> in the project (or <code>~/.coder/coder-security-guidance.md</code> for every project), in plain words. They add to the checklist; they can't switch any of it off.</li>
         </ul>
       </section>
@@ -297,7 +299,7 @@
           <li>Above the message box, a blue link says how many things run in the background of this chat, for example <b>2 running tasks</b> (or <b>0 running tasks</b>). Click it, or type <code>/tasks</code>, to open the <b>Background</b> window.</li>
           <li>On the left are the kinds, each with a count: <b>Helpers</b> (forks of this chat are here too, marked Fork), <b>Workflows</b> (with the agents inside each), <b>Commands</b>, <b>Monitors</b> and <b>Connectors</b>. Pick one to see its items on the right. Only this chat's work is shown.</li>
           <li><b>Show: Running</b> at the top right picks <b>Running</b>, <b>Finished</b> or <b>All</b>; the counts follow it, and this browser remembers your choice. Helpers that finished earlier in this chat are under Finished.</li>
-          <li>Each item has its kind and time, a round Stop button while it runs, and, where there is one, <b>View transcript</b>, <b>View output</b> or <b>Message</b>. Esc closes the window. On a phone it opens from the bottom, with the kinds as buttons above the items.</li>
+          <li>Each item has its kind and time, a round Stop button while it runs, and, where there is one, <b>View transcript</b>, <b>View output</b> or <b>Message</b>. An output shows its last 40 lines and where the whole of it is; values of your environment's secret variables show as <code>[hidden]</code>. The window keeps itself up to date while it is open. The last 50 finished commands are listed. Closing the app stops everything that runs here. Esc closes the window. On a phone it opens from the bottom, with the kinds as buttons above the items.</li>
         </ul>
 
         <h3 id="bash-own">Your own commands with !</h3>
@@ -357,8 +359,8 @@
         <ul>
           <li><b>Settings</b>, <b>Activity</b> lists what Coder did in your chats on this computer, newest first: each command, file edit, read of a file outside the chat's folder, web fetch or search, connector call, hook run and mode change, with when, which chat, the result and who decided.</li>
           <li>The result is a coloured word: <b>Allowed</b>, <b>Asked</b> (with your answer, yes or no) or <b>Blocked</b>. Who decided: <b>You</b> (your answer on a card, or a mode you picked), <b>Your rules</b> (your permission rules, your settings or the chat's mode, with nothing to ask), the <b>Auto checker</b>, <b>A hook</b>, or a <b>Safety rule</b> built into Coder.</li>
-          <li>Pick <b>All</b>, <b>Blocked</b> or <b>Asked</b>, or search. Click a line to open its chat.</li>
-          <li>It is kept only on your computer, in <code>~/.coder/activity.jsonl</code>, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than how long you keep chats (30 days unless you set it) are removed, and the file stays under about 10 MB.</li>
+          <li>Pick <b>All</b>, <b>Blocked</b> or <b>Asked</b>, or search. Click a line to open its chat. <b>All</b> shows the newest 2,000 lines; <b>Blocked</b> and <b>Asked</b> go further back. The page shows what was there when you opened it: open it again for newer lines.</li>
+          <li>It is kept only on your computer, in <code>~/.coder/activity.jsonl</code>, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than 30 days (or <code>cleanupPeriodDays</code> in your settings file, if you set it) are removed, and the file stays under about 10 MB.</li>
         </ul>
 
         <h3 id="bash-where">Where commands run</h3>
@@ -368,6 +370,15 @@
           <li>Coder sees what its tools give back as it is. Text that looks like a key is hidden only in what the chat shows you. To keep a real secret file from Coder, add a rule such as <code>Read(./.env)</code>: it stops both Coder's file tools and commands like <code>cat .env</code>.</li>
           <li>On Windows, Coder uses PowerShell by itself (PowerShell 7 when it is installed, else the Windows PowerShell every PC has). With Git for Windows installed it has bash too. <code>CODER_USE_POWERSHELL_TOOL=0</code> turns PowerShell off. If Git is installed somewhere unusual, set <code>CODER_GIT_BASH_PATH</code> to its <code>bin\bash.exe</code>.</li>
           <li>On a Mac or Linux computer, PowerShell can be turned on with <code>CODER_USE_POWERSHELL_TOOL=1</code> when PowerShell 7 (<code>pwsh</code>) is installed.</li>
+        </ul>
+
+        <h3 id="saved-environments">Saved environments</h3>
+        <ul>
+          <li>A saved environment is a name for where a chat works: its folders, its network access and its variables. On the new chat screen in the desktop app, click <b>This computer</b> under the message box, then <b>+ New environment</b>. Pick one there before you send the first message. <b>Ctrl</b>+<b>Alt</b>+<b>1</b> to <b>9</b> picks one and <b>0</b> makes a new one (<b>Cmd</b>+<b>Option</b> on a Mac).</li>
+          <li>It needs a name and at least one folder you trust, up to 20; the first is the chat's own folder. You can have 50 environments.</li>
+          <li><b>Variables</b>: one <code>KEY=value</code> per line, up to 500 lines; lines starting with <code>#</code> are notes. If a line is wrong, the form says which one. Variables already set on your computer keep their own value, and so do <code>PATH</code>, <code>HOME</code> and names starting with <code>CODER_</code>. They are kept only on your computer, encrypted when it has a keychain.</li>
+          <li><b>Network access</b>: <b>Full</b>, <b>Limited</b> to the sites you list, or <b>None</b>. On Windows this limits Coder's web tools, not its commands.</li>
+          <li>To change or delete one, point at it in the list and click its gear. New folders and network access apply to new chats: chats already started keep theirs. New values of the variables reach those chats the next time they start, for example after you reopen the app. If you delete an environment its variables are deleted too, and its chats go on without them.</li>
         </ul>
       </section>
 
@@ -598,9 +609,9 @@
           <li>It reports only risks it is confident are real, and leaves out ones that are only theoretical, such as missing rate limits or denial of service.</li>
           <li>The report is Coder's answer in the chat: a one-line summary, then the findings, most severe first (high, medium, low), each with its file and line, what is wrong, why it matters and the fix. A Coverage part says what was looked at and what was skipped. It ends with "Which should I fix?": answer with the ones you want, and Coder fixes those.</li>
           <li>During the scan Coder can only read and search files. Edits, commands, the web, connectors and helpers are refused.</li>
-          <li>To keep it quick on a big folder, it skips <code>node_modules</code>, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named in the report. To look at one part closely, add it after the command, for example <code>/security-scan the payments API</code>.</li>
-          <li>It uses the chat's own model. Press Stop at any time; nothing has been changed.</li>
-          <li>To check only your latest changes, use <code>/security-review</code> instead.</li>
+          <li>To keep it quick on a big folder, it skips <code>node_modules</code>, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named or counted in the report. To look at one part closely, add it after the command, for example <code>/security-scan the payments API</code>.</li>
+          <li>It uses the chat's own model. Press Stop at any time; nothing has been changed. Typed while Coder is working, <code>/security-scan</code> waits and starts by itself when Coder is done; the ✕ on it takes it back.</li>
+          <li>To check only your latest changes, use <code>/security-review</code> instead. It needs a git repository.</li>
       <section id="keep-chats">
         <h2>Keeping chats</h2>
         <p class="dc-lead">Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, General, <b>Keep chats for</b>: 7 days, 30 days (the default), 90 days, 1 year or Forever.</p>

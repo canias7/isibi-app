@@ -1285,6 +1285,8 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-nl-chip:hover, #gfApp .cd-nl-chip.is-open { border-color: #53514c; background: #252525 }
 #gfApp .cd-nl-caret { color: #8d887f }
 #gfApp .cd-nl-menu { background: #252525; border: 1px solid #4e4b46; box-shadow: 0 8px 28px rgba(25, 27, 30, 0.14) }
+#gfApp .cd-nl-envmenu #cdNlNewEnv { background: #252525 }
+#gfApp .cd-nl-envmenu #cdNlNewEnv:hover { background: #302f2d }
 #gfApp .cd-nl-search { border: 1px solid #53514c; background: #252525; color: #ebedef }
 #gfApp .cd-nl-group { color: #aba69f }
 #gfApp .cd-nl-item { color: #ebedef }

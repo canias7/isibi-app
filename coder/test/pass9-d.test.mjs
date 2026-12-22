@@ -51,7 +51,7 @@ test("CD471 `printf '%s\\n' hi` only prints, as in Claude Code (pass 9: Coder's 
   for (const c of ["printf '%n' x", "printf '%5n' x", "printf '\\101'", "printf '\\x41'", "printf '%s' '`id`'"]) assert.equal(v(c), "ask", c);
 });
 
-test("CD472 a `timeout_ms` given to bash is read as `timeout` (Claude Code 2.1.322 repairs that name: timeout_ms → timeout), never when `timeout` is given too", async () => {
+test("CD472 a `timeout_ms` given to bash is read as `timeout` (Claude Code 2.1.322 repairs that name: timeout_ms → timeout), never when `timeout` is given too: then it is a parameter bash doesn't have, and refused by name", async () => {
   const execs = [];
   let n = 0;
   await A.runCoder({
@@ -59,7 +59,7 @@ test("CD472 a `timeout_ms` given to bash is read as `timeout` (Claude Code 2.1.3
     exec: async (x) => { execs.push(x); return { code: 0, output: "ok\n" }; },
     emit: () => {}, here: () => "/work/p", root: "/work/p",
   }, { text: "go", mode: "auto" });
-  assert.deepEqual(execs.filter((x) => !x.tool).map((x) => x.timeoutS), [300, 240, 60]);
+  assert.deepEqual(execs.filter((x) => !x.tool).map((x) => x.timeoutS), [300, 240]);
 });
 
 test("CD473 a command asked to run in the background that ends in its first second still comes back with an ID and its output file, and Coder is then told it ended (Claude Code: run_in_background gives an ID at once)", async () => {
