@@ -9,6 +9,33 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: skills, files, GitHub, feedback and the browser: the parts left untested are tested now
+
+- **Skills in your other folders:** if your project's own settings list another folder, its skills now load, once you trust that folder. This one needs an app update.
+- **A chat that waits forever:** if the AI never answered a request, a chat could sit for ten minutes saying nothing. Coder now gives up after about three minutes,
+  tries once more, then tells you.
+- **A skill that runs in a helper could start itself again,** and again, using up money. It can't now.
+- **A helper's own helper** can use your skills. It couldn't.
+- **"Use the browser by default"** in Settings said new sites always ask first. In Auto they don't. The words are right now, and Coder opens the browser one step sooner.
+- **Tried with the real AI, all fine:** changing files and undoing it in plain words, remembering and not remembering, stopping a program, GitHub saying no, auto-fix
+  repairing a failed check, uploads, downloads, password boxes (Coder never types in them) and a site with a bad certificate. GitHub was a stand-in: nothing real was touched.
+- The tests with the real AI cost $3.88 of the $4.00 set aside. A few were cut short by that limit; they are listed in the test notes with what they would cost.
+
+## 2026-12-22: the review, second round: Manual means Manual, and seven smaller things
+
+- **Manual in a scheduled task's chat:** if the task ran in Auto, picking Manual (in the menu, by voice, or "Yes, and use Manual" on a plan) went
+  on in Auto, so files changed without asking. Now it is Manual.
+- **Comments on pages Coder watches:** if someone wrote "@file" in a comment, Coder read that file as if you had asked. Now only your own
+  words count.
+- **A repository's settings** could pass as your own private ones if the file's name was in other letters. Not any more.
+- **Web search** asked to stay in certain sites, with a list that had no real site in it, searched everywhere. Now it says the list is wrong.
+- **Undo in a private chat** opened in a sub folder also undid the project's memory. Now it leaves it alone.
+- **Long chat names** with emoji were cut in some places. Now they are whole everywhere.
+- **Hooks on Windows** that look for a file type outside the project now match in any letters.
+- **Leaving a worktree on Windows:** in a rare case its folder kept another name and Coder didn't say so. Now it says where it is.
+- One thing we suspected on Windows (work lost when a chat is deleted) was tried on a real Windows machine: it was fine already.
+- Free scripted tests on real Mac and Windows machines; not yet tried by hand on gofarther.dev. It comes with the next deploy.
+
 ## 2026-12-22: helpers follow your rules like the chat does, and messages to them don't get lost
 
 A second look at helpers, web, asking you, the task list, other chats and file search: what the first round had left untested.
