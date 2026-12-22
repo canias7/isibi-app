@@ -2652,8 +2652,8 @@ from the answers, the chat's events, the disk and whether programs are still run
   Mac 50945874984 ($1.1720: real servers, undo, memory, stop_job's kinds, reported errors; 40 of 40), Windows 50945878495 ($1.1448: plain
   requests, stop_job, the nine lookups, memory off; 23 of 28, the misses are FC23, FC24, what followed from FC24, and one check of the test's own
   that was wrong) and Windows 50950698200 ($0.5343, budget lowered to $0.60: servers that fail; 6 of 7, the miss is FC5's warning; stop_job's
-  kinds ran too, but the budget ended it before its checks were read). Each run stopped at its budget. Told to write memory, look up, stop or
-  undo in plain words, Grok found the right tools by itself.
+  kinds ran too, but the budget ended it before its checks were read). Each run stopped at its budget. Told in plain words to remember something, undo and
+  stop a program (Windows), Grok picked fitting tools by itself. (There is no FC21.)
 
 ### lsp
 
