@@ -467,7 +467,7 @@ export function siteOpen(url, { st, ctx, lane = 0 }) {
   if ((cat === "adult" || cat === "piracy") && !named) return { ok: false, why: "it is " + CATEGORY_WORDS[cat] + ", which is blocked" };
   if (st.pageOk && st.pageOk.get(lane) === host) return { ok: true };
   if (rule.verdict === "allow" && (!financial || named)) return { ok: true };
-  if (rule.verdict !== "ask" && (st.sites.get(host) === "chat" || (!financial && (ctx.allowAll === true || (ctx.auto && !ctx.browserDefault))))) return { ok: true };
+  if (rule.verdict !== "ask" && (st.sites.get(host) === "chat" || (!financial && (ctx.allowAll === true || ctx.bypass === true || (ctx.auto && !ctx.browserDefault))))) return { ok: true };
   return { ok: false, why: "that site is not allowed yet (request_access asks the owner)" };
 }
 /**
@@ -506,7 +506,7 @@ async function openedTabs(r, { hub, st, ctx }) {
     try { seen = await hub.act({ action: "look" }, lane); url = String((await hub.describe("", lane)).url || ""); } catch { /* it closed again */ }
     if (!seen) { out += "\n\nThe page opened tab " + id + ", which is closed again."; continue; }
     const site = siteOfUrl(url), o = !url || /^about:blank$/i.test(url) ? { ok: true } : siteOpen(url, { st, ctx, lane });
-    out += "\n\nThe page opened a new tab, tab " + id + (site ? " (" + site + ")" : "") + ". Give tabId to say which tab you mean: the new one may be the selected one now." + (o.ok ? "\n" + await guardPage(String(seen.text || ""), { hub, lane, ctx, st }) : " What it shows is not given: " + o.why + ".");
+    out += "\n\nThe page opened a new tab, tab " + id + (site ? " (" + site + ")" : "") + ". Give tabId to say which tab you mean: the new one may be the selected one now." + (o.ok ? "\n" + await guardPage(String(seen.text || ""), { hub, lane, ctx, st }) : " What it shows is not given: " + o.why + ".") + await takeDownloads(seen, lane, { hub, st, ctx });
   }
   return out;
 }
