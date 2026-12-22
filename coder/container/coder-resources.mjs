@@ -461,6 +461,12 @@ export function artifactInputProblem(args0) {
   if (!ARTIFACT_ACTIONS.includes(action)) return "error: action must be one of " + ARTIFACT_ACTIONS.map((a) => "'" + a + "'").join(", ");
   // (A label over 60 characters is shortened, not refused: pages B 2026-12-07, shortLabel.)
   if (args.label !== undefined && typeof args.label !== "string") return "error: label must be a string";
+  // (2026-12-22, TI2: a title or `force` of another kind was passed over, so a page was published without either, not a word said.)
+  // (And a `prompt` for a read, a type_url that was called `type`, an empty list of edits that published the page as it was.)
+  for (const k of ["prompt", "type_url"]) if (args[k] !== undefined && args[k] !== null && typeof args[k] !== "string") return "error: " + k + " must be a string";
+  if (Array.isArray(args.edits) && !args.edits.length) return "error: edits must have at least one edit, each { old_str, new_str }";
+  if (args.title !== undefined && args.title !== null && typeof args.title !== "string") return "error: title must be a string";
+  if (args.force !== undefined && args.force !== null && typeof args.force !== "boolean" && args.force !== "true" && args.force !== "false") return "error: force must be true or false";
   for (const k of ["description", "icon"]) if (args[k] !== undefined && (typeof args[k] !== "string" || args[k].length > ARTIFACT_LIMITS[k])) return "error: " + k + " must be a string of at most " + ARTIFACT_LIMITS[k] + " characters";
   // (favicon: Claude Code's deprecated input, taken and left unused, as its own is: icon names the icon. 2026-11-24.)
   if (args.favicon !== undefined && (typeof args.favicon !== "string" || !args.favicon.length || args.favicon.length > 32)) return "error: favicon must be a string of 1 to 32 characters (it is deprecated: use icon)";

@@ -418,6 +418,38 @@ const SCEN = [
     },
   },
   {
+    // (2026-12-22: a list of every parameter showed no scenario gave notify_when_idle.)
+    id: "notify-idle", what: "send_message with notify_when_idle: alone and with a message, to a busy chat; true, false, wrong kinds, an unknown chat, neither message nor notice; one notice comes when the chat goes idle, and only one",
+    chats: [PEER],
+    prep: async (w) => { if (!(await makeBusy(w, PEER.id))) throw new Error("Peer docs never got busy"); },
+    calls: () => [
+      ["tool_search", { query: "select:send_message" }, "send_message loaded", has(/send_message/)],
+      ["send_message", { to: "Peer docs", notify_when_idle: true }, "true, no message: asked for one notice, nothing else sent", has(/^Asked chat “Peer docs” for one notice when it next goes idle \(12 hours at most\); nothing else was sent\.$/)],
+      ["send_message", { to: "Peer docs", notify_when_idle: false }, "false, no message: refused, there is nothing to send", has(/^error: give to .*and message/)],
+      ["send_message", { to: "Peer docs", message: "FIRST-MESSAGE", notify_when_idle: false }, "false with a message: delivered, no notice", all(has(/^Delivered to chat “Peer docs”: it is busy/), lacks(/one notice/))],
+      ["send_message", { to: "Peer docs", message: "SECOND-MESSAGE", notify_when_idle: "true" }, "\"true\" as text is true: delivered, and one notice", has(/^Delivered to chat “Peer docs”[\s\S]*one notice when it next goes idle/)],
+      ["send_message", { to: "Peer docs", message: "WRONG-ONE", notify_when_idle: "yes" }, "a word: refused, nothing sent", has(/InputValidationError[\s\S]*notify_when_idle/)],
+      ["send_message", { to: "Peer docs", message: "WRONG-TWO", notify_when_idle: 1 }, "a number: refused, nothing sent", has(/InputValidationError[\s\S]*notify_when_idle/)],
+      ["send_message", { to: "nope", notify_when_idle: true }, "an unknown chat", (x) => [!!x && /no agent|no chat on this computer|not one of your chats/.test(out(x)), out(x).slice(0, 160)]],
+      ["send_message", { to: "main", notify_when_idle: true }, "to main: refused", has(/^error: main is you/)],
+      ["stop_chat", { to: "Peer docs" }, "the busy chat stopped: it goes idle", has(/^Stopped chat/)],
+    ],
+    after: async (w) => {
+      await w.busy.catch(() => null);
+      await sleep(1500);
+      const count = async (text) => { W.queues.set(TESTER, [{ text: "ok" }]); await turn(w, TESTER, { text, mode: "bypassPermissions", waitMs: 60_000 }); return (lastBody(TESTER).match(/“Peer docs” \([^)]*\) is idle now/g) || []).length; };
+      // (Stopped with messages waiting, it is not idle yet: it is once the turn that reads them has ended.)
+      const early = await count("Anything new?");
+      W.queues.set(PEER.id, [{ text: "ok" }]);
+      await turn(w, PEER.id, { text: "What came in?", mode: "bypassPermissions", waitMs: 60_000 });
+      const got = lastBody(PEER.id);
+      await sleep(1500);
+      const one = await count("Anything new now?"), two = await count("And now?");
+      return [["no notice while messages wait for it", early === 0, early + " notices"], ["one notice came, with the asking chat's next message", one === 1, one + " notices"], ["and no second one", two === 0, two + " in the conversation"],
+        ["the two right messages reached the other chat, the refused ones did not", /FIRST-MESSAGE/.test(got) && /SECOND-MESSAGE/.test(got) && !/WRONG-/.test(got), ""]];
+    },
+  },
+  {
     id: "perms-manual", what: "Manual: each tool's card (its words), Yes runs it and No doesn't",
     mode: "default", answers: ["yes", "no", "no", "yes", "yes"],
     chats: [PEER],

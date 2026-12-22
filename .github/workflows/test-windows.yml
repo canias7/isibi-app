@@ -34,9 +34,9 @@ on:
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, plan-ai, plan-dry, sched-ai, sched-dry, gapapp-ai, gapapp-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, modes-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry, browser-ai, browser-dry]
+        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, plan-ai, plan-dry, sched-ai, sched-dry, gapapp-ai, gapapp-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, modes-dry, params-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry, browser-ai, browser-dry]
       scenarios:
-        description: "github-ai, github-dry, bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, modes-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, tasks-ai, tasks-dry, plugins-ai, plugins-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry, feedback-ai and feedback-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
+        description: "github-ai, github-dry, bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, modes-dry, params-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, tasks-ai, tasks-dry, plugins-ai, plugins-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry, feedback-ai and feedback-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
         default: "all"
 
@@ -46,7 +46,7 @@ permissions:
 jobs:
   shells:
     name: "Commands on Windows (${{ matrix.setup }})"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'params-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -100,7 +100,7 @@ jobs:
 
   desktop:
     name: "The desktop app's unit tests on Windows"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'params-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -130,7 +130,7 @@ jobs:
   # frames and the log are kept as the run's artifact "computer-control-windows".
   computer:
     name: "Computer control on a real Windows screen"
-    if: ${{ inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
+    if: ${{ inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'params-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
@@ -877,6 +877,38 @@ jobs:
         with:
           name: modes-windows
           path: ${{ runner.temp }}/modes
+          if-no-files-found: warn
+
+  # EVERY PARAMETER OF EVERY TOOL ON WINDOWS (2026-12-22): each given wrong, left out, unknown and at its limits, made from the
+  # tools' own definitions, and the values no other suite gives: coder/test/params-live.mjs (`scenarios`: tools, comma-separated).
+  # A scripted model, no AI call.
+  params:
+    name: "every parameter of every tool on Windows"
+    if: ${{ inputs.suite == 'params-dry' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Every tool and parameter, right and wrong (scripted model, no AI call)
+        env:
+          PARAMS_ONLY: ${{ inputs.scenarios }}
+          PARAMS_OUT: ${{ runner.temp }}/params
+        run: node test/params-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: params-windows
+          path: ${{ runner.temp }}/params
           if-no-files-found: warn
 
   # ASKING, FILES, HELPERS, THE TASK LIST, OTHER CHATS AND WEB IN THE REAL DESKTOP APP ON WINDOWS (2026-12-22): the real app

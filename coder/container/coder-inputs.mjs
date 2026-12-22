@@ -20,8 +20,8 @@ import { checkAskUserInput } from "./coder-askuser.mjs";
 // (And tool_search, Claude Code's ToolSearch: its query and max_results, refused quietly. 2026-11-14; coder-toolsearch.mjs.)
 import { checkToolSearchInput } from "./coder-toolsearch.mjs";
 // (And notify and send_user_file, Claude Code's PushNotification and SendUserFile: their schemas, 2026-12-21; below.)
-import { z, opt, zodIssues, fromJsonSchema, failedText } from "./coder-zod.mjs";
-import { inputErrorText, unknownKeysIssue } from "./coder-zodtext.mjs";
+import { z, opt, zodIssues, fromJsonSchema, coerceInput, failedText } from "./coder-zod.mjs";
+import { inputErrorText, unknownKeysIssue, typeIssue } from "./coder-zodtext.mjs";
 // (And the GitHub tools and report_findings, 2026-12-22; below.)
 import { pullRefOf, GH_REVIEW_MAX, GH_REVIEW_CHARS } from "./coder-prref.mjs";
 import { REPORT_FINDINGS_PARAMS } from "./coder-worktree.mjs";
@@ -48,7 +48,9 @@ export function checkLsp(args, ctx = {}) {
 export function checkStopJobInput(args) {
   const a = args && typeof args === "object" && !Array.isArray(args) ? { ...args } : {};
   // (A parameter it doesn't have is refused, as Coder's other tools refuse one: FC19, 2026-12-22.)
-  const extra = zodIssues(fromJsonSchema({ type: "object", properties: { task_id: {}, shell_id: {}, job: {} }, required: [], additionalProperties: false }), a).filter((x) => x.code === "unrecognized_keys");
+  // (And one that is not text, 2026-12-22, TI2: `shell_id: 7` beside a good task_id was passed over.)
+  for (const k of ["task_id", "shell_id", "job"]) if (a[k] === null) delete a[k];
+  const extra = zodIssues(fromJsonSchema({ type: "object", properties: { task_id: { type: "string" }, shell_id: { type: "string" }, job: { type: "string" } }, required: [] }), a);
   if (extra.length) return { error: "error: InputValidationError: " + failedText("stop_job", extra) };
   const pick = [a.job, a.task_id, a.shell_id].find((v) => typeof v === "string" && v.trim());
   if (!pick) return { error: "error: give task_id, the id of the background command or monitor to stop" };
@@ -199,7 +201,15 @@ export function checkFindingsKeys(args) {
   const issues = [], a = args && typeof args === "object" && !Array.isArray(args) ? args : {};
   const extra = (o, known, path) => { const k = Object.keys(o).filter((x) => !Object.hasOwn(known, x)); if (k.length) issues.push(unknownKeysIssue(k, path)); };
   extra(a, REPORT_FINDINGS_PARAMS.properties, []);
-  if (Array.isArray(a.findings)) a.findings.forEach((f, i) => { if (f && typeof f === "object" && !Array.isArray(f)) extra(f, REPORT_FINDINGS_PARAMS.properties.findings.items.properties, ["findings", i]); });
+  // (And a text of a finding that is not text, 2026-12-22, TI2: a short_summary or category of another kind was dropped without a word.)
+  const texts = Object.entries(REPORT_FINDINGS_PARAMS.properties.findings.items.properties).filter(([, p]) => p.type === "string" && !p.enum).map(([k]) => k);
+  if (Array.isArray(a.findings)) a.findings.forEach((f, i) => {
+    if (!f || typeof f !== "object" || Array.isArray(f)) return;
+    extra(f, REPORT_FINDINGS_PARAMS.properties.findings.items.properties, ["findings", i]);
+    for (const k of texts) if (f[k] !== undefined && f[k] !== null && typeof f[k] !== "string") issues.push(typeIssue("string", f[k], ["findings", i, k]));
+    // (A line that is no number: `true` was line 1.)
+    if (f.line !== undefined && f.line !== null && typeof f.line !== "number" && typeof f.line !== "string") issues.push(typeIssue("number", f.line, ["findings", i, "line"]));
+  });
   return issues.length ? { error: inputErrorText("ReportFindings", issues) } : { args };
 }
 
@@ -213,7 +223,43 @@ const noArgsCheck = (name) => (args) => {
   return issues.length ? { error: "error: InputValidationError: " + failedText(name, issues) } : { args: a };
 };
 
-export const INPUT_CHECKS = { ...SKILL_TOOL_CHECKS, ...Object.fromEntries(Object.keys(GH_TOOL_PARAMS).map((n) => [n, ghCheck(n)])), report_findings: checkFindingsKeys, share_onboarding_guide: noArgsCheck("share_onboarding_guide"), show_onboarding_role_picker: noArgsCheck("show_onboarding_role_picker"), read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput };
+export const INPUT_CHECKS = { ...SKILL_TOOL_CHECKS, ...Object.fromEntries(Object.keys(GH_TOOL_PARAMS).map((n) => [n, ghCheck(n)])), report_findings: checkFindingsKeys, share_onboarding_guide: noArgsCheck("share_onboarding_guide"), show_onboarding_role_picker: noArgsCheck("show_onboarding_role_picker"), read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput, notebook_edit: (args) => checkNotebookInput(args) };
 
 /** A tool's input check, when it has one (these tools). */
 export const inputCheckFor = (name) => (Object.prototype.hasOwnProperty.call(INPUT_CHECKS, name) && typeof INPUT_CHECKS[name] === "function" ? INPUT_CHECKS[name] : null);
+
+/**
+ * NOTEBOOK_EDIT'S INPUTS (TI2, 2026-12-22): a parameter it doesn't have and one that is not text, refused in Claude Code's words; a
+ * cell_id of another kind was taken as none given. Its other names for the path are taken, and the rest is its own check
+ * (coder-tools.mjs notebookInputProblem).
+ */
+const NOTEBOOK_INPUTS = fromJsonSchema({ type: "object", properties: { notebook_path: TEXT, path: TEXT, file_path: TEXT, cell_id: TEXT, new_source: TEXT, cell_type: {}, edit_mode: {} }, required: [] });
+export function checkNotebookInput(args) {
+  const a = args && typeof args === "object" && !Array.isArray(args) ? { ...args } : {};
+  const given = Object.fromEntries(Object.entries(a).filter(([, v]) => v !== null));
+  const issues = zodIssues(NOTEBOOK_INPUTS, given);
+  return issues.length ? { error: inputErrorText("NotebookEdit", issues) } : { args: a };
+}
+
+/**
+ * EVERY OTHER TOOL'S INPUT, CHECKED AGAINST ITS OWN DEFINITION (TI1, 2026-12-22). Claude Code's tools check a call against a strict
+ * schema before its hooks, its permission check and its run; these tools of Coder's did not: a wrong value was read as something
+ * else (`run_in_background: "no"` on the agent tool started it in the background, `prompt: ["x"]` became a task, `recurring: "no"`
+ * a repeating timer) or passed over, after a call to Auto's checker, or on the person's card. Now a parameter the tool doesn't
+ * have, a missing one or one of the wrong kind is refused first, in Claude Code's words.
+ * As Claude Code reads them: a number written as text is a number, "true" and "false" are yes and no (coerceInput). An optional
+ * parameter given as null is one left out. What else a tool wants of a value (a cron time, a known agent) is still its own check.
+ */
+export const STRICT_TOOLS = new Set(["bash", "powershell", "monitor", "agent", "send_message", "list_agents", "workflow", "subagent_handback", "cron_create", "cron_delete", "cron_list", "schedule_wakeup", "create_scheduled_task", "update_scheduled_task", "list_scheduled_tasks", "repl", "page_data", "page_comments"]);
+/** The chat's row for a refused call of theirs, as the tool's own rows are named: [the row's kind, its words]. (The commands' rows are the command.) */
+export const STRICT_ROWS = Object.freeze({ agent: ["agent", "Started an agent"], send_message: ["agent", "Messaged an agent"], list_agents: ["agent", "Listed agents"], subagent_handback: ["agent", "Handed back its report"], workflow: ["workflow", "Started a workflow"], cron_create: ["schedule", "Scheduled a prompt"], cron_delete: ["schedule", "Cancelled a scheduled prompt"], cron_list: ["schedule", "Schedule"], schedule_wakeup: ["schedule", "Scheduled a wake-up"], create_scheduled_task: ["schedule", "Created a scheduled task"], update_scheduled_task: ["schedule", "Changed a scheduled task"], list_scheduled_tasks: ["schedule", "Listed scheduled tasks"], page_data: ["artifact", "Page data"], page_comments: ["artifact", "Page comments"], repl: ["repl", "Ran code"] });
+/** `parameters`: the tool's definition; `said`: Claude Code's name for it, as its refusal says it. */
+export function strictCheck(said, parameters) {
+  const schema = fromJsonSchema(parameters), req = parameters.required || [], props = parameters.properties || {};
+  return (args) => {
+    const a = coerceInput(parameters, args && typeof args === "object" && !Array.isArray(args) ? args : {});
+    for (const k of Object.keys(a)) if (a[k] === null && Object.hasOwn(props, k) && !req.includes(k)) delete a[k];
+    const issues = zodIssues(schema, a);
+    return issues.length ? { error: inputErrorText(said, issues) } : { args: a };
+  };
+}
