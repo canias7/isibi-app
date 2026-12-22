@@ -60,8 +60,10 @@
     Promise.resolve(one.go(id)).catch(() => {});
   }
   nav.addEventListener('click', (e) => { const b = e.target.closest('[data-place]'); if (b) to(b.dataset.place); });
-  one.onPlace((id) => { if (id !== 'coder') quietDictation(); show(id); });
-  Promise.resolve(one.place()).then((r) => { if (r) show(r.place); }, () => {});
+  // (`top`: on a Mac with the window filling the screen, the menu bar's height, kept free above the icons; desktop/main.js oneTop.)
+  const inset = (n) => { root.style.setProperty('--o-in', (Number(n) || 0) + 'px'); tellSquares(); };
+  one.onPlace((id, top) => { inset(top); if (id !== 'coder') quietDictation(); show(id); });
+  Promise.resolve(one.place()).then((r) => { if (r) { inset(r.top); show(r.place); } }, () => {});
   // (Coder's keys, Esc that stops a job say, do nothing while another side shows.)
   window.addEventListener('keydown', (e) => { if (!known(now).side && !nav.contains(e.target) && !document.body.classList.contains('cd-set-open') && !(e.target.closest && e.target.closest('.gf-me'))) e.stopImmediatePropagation(); }, true);
 

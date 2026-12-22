@@ -4366,7 +4366,13 @@ definition and not in `coder/test/tool-coverage.json`, the list made from the re
 - **Linux:** the sweep 2,651 of 2,651; askyou 109, chats 122, connectors 185, files 464, helpers 156, modes 720, pages 356, plan 160, sched 123, tasks 155 and web 95, every check;
   github 524 checks with one expectation of the test put right; browser 858 of 860, code 491 of 492, feedback 201 of 213 and plugins 425 of 431: only the known
   findings.
-- **Windows and Mac:** follow.
+- **Windows** (commit `e3488077d`): pages 51099191224 (356 of 356), sched 51099204347 (123 of 123), chats 51099216897 (122 of 122), askyou 51099230822 (109 of
+  109), github 51099241860 (524 of 524), web 51099251711 (98 of 98), helpers 51099265355 (156 of 156), connectors 51099294220 (185 of 185), browser 51099280238
+  (868 of 870, the two known). The sweep 51101314782 (`a74de596e`): 2,651 of 2,651. Its first run there (51099179961) had 3 failures, as that machine had no
+  ripgrep; the desktop app brings its own.
+- **Mac** (`a74de596e`): the sweep 51101320562 (2,651 of 2,651), sched 51101345348 (123 of 123), github 51101384609 (524 of 524), pages 51101332131 (356 of
+  356), web 51101397673 (98 of 98), helpers 51101410663 (156 of 156), connectors 51101432414 (185 of 185). Not run: askyou, chats and browser; GitHub had no Mac for
+  them, tried twice or more.
 
 | Tool | Values and limits: before, now, of | Wrong inputs: before, now, of | Values no suite gave before |
 |---|---|---|---|

@@ -1,13 +1,13 @@
 /* ONE APP, THREE PLACES (2026-12-22; one-view.js). Every rule is under html.gf-one, which only the desktop app's new layout sets
    (its switch is off by default). Today's colours; the dark ones are here too, from html[data-theme]: this sheet is not one of
    those coder-dark.css is made from. */
-html.gf-one { --o-top: 62px; --o-w: 300px; --o-line: #e4e0d8; --o-text: #1f1e1c; --o-dim: #6b665e; --o-sq: #fdfcfa; --o-on: #e3ded5; --o-tile: #1f1e1c; --o-tilet: #ffffff; }
+html.gf-one { --o-in: 0px; --o-top: calc(62px + var(--o-in)); --o-w: 300px; --o-line: #e4e0d8; --o-text: #1f1e1c; --o-dim: #6b665e; --o-sq: #fdfcfa; --o-on: #e3ded5; --o-tile: #1f1e1c; --o-tilet: #ffffff; }
 html.gf-one[data-theme="dark"] { --o-line: #47453f; --o-text: #ececea; --o-dim: #a09c93; --o-sq: #2f2e2b; --o-on: #45433e; --o-tile: #1b1b1a; --o-tilet: #ffffff; }
 
 /* The three squares: free-standing, above the sidebar, centred on its width; not part of it. */
 html.gf-one .gf-shell { position: relative; }
 .gf-places { display: none; }
-html.gf-one .gf-places { display: flex; justify-content: center; gap: 12px; position: absolute; z-index: 45; left: 0; top: 12px; width: var(--o-w); pointer-events: none; }
+html.gf-one .gf-places { display: flex; justify-content: center; gap: 12px; position: absolute; z-index: 45; left: 0; top: calc(12px + var(--o-in)); width: var(--o-w); pointer-events: none; }
 .gf-place { pointer-events: auto; width: 38px; height: 38px; box-sizing: border-box; padding: 0; border: 1px solid var(--o-line); border-radius: 12px; display: grid; place-items: center; background: var(--o-sq); color: var(--o-text); cursor: pointer; }
 .gf-place svg { width: 18px; height: 18px; }
 .gf-place:hover { background: var(--o-on); }

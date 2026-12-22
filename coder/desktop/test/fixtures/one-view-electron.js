@@ -106,7 +106,7 @@ const sh = (c, a) => new Promise((ok) => execFile(c, a, { timeout: 20000 }, (e, 
 const jxa = (s) => sh("osascript", ["-l", "JavaScript", "-e", s]);
 const MAC = process.platform === "darwin";
 async function drag(x1, y1, x2, y2) {
-  if (MAC) return jxa('ObjC.import("CoreGraphics"); function ev(t, x, y) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, t, $.CGPointMake(x, y), 0)); delay(0.05); } ev(5, ' + x1 + ", " + y1 + "); ev(1, " + x1 + ", " + y1 + "); for (var i = 1; i <= 12; i++) ev(6, " + x1 + " + (" + (x2 - x1) + ") * i / 12, " + y1 + " + (" + (y2 - y1) + ") * i / 12); ev(2, " + x2 + ", " + y2 + '); "done"');
+  if (MAC) return jxa('ObjC.import("CoreGraphics"); function ev(t, x, y) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, t, $.CGPointMake(x, y), 0)); delay(0.05); } ev(5, ' + x1 + ", " + y1 + "); ev(1, " + x1 + ", " + y1 + "); for (var i = 1; i <= 12; i++) ev(6, " + x1 + " + (" + (x2 - x1) + ") * i / 12, " + y1 + " + (" + (y2 - y1) + ") * i / 12); ev(6, " + x2 + ", " + y2 + "); delay(0.4); ev(2, " + x2 + ", " + y2 + '); "done"');
   await sh("xdotool", ["mousemove", x1, y1, "mousedown", "1"].map(String)); for (let i = 1; i <= 12; i++) { await sh("xdotool", ["mousemove", Math.round(x1 + (x2 - x1) * i / 12), Math.round(y1 + (y2 - y1) * i / 12)].map(String)); await wait(30); }
   return sh("xdotool", ["mouseup", "1"]);
 }
@@ -125,10 +125,11 @@ async function moves(o) {
     await click(p, "#gfPlaces [data-place=assistant]"); await wait(300); s.assistant = await here(); await pic(name + "-assistant");
     await click(p, "#gfPlaces [data-place=screen]"); const v = await until(over, "the voice view"); await until(() => v.isVisible() && !w.isVisible(), "Screen control, " + name); await until(() => js(v.webContents, "!document.getElementById('places').hidden && document.body.classList.contains('on')"), "its icons"); await wait(1200);
     const r = await rect(v.webContents, "#places [data-place=assistant]"), b = v.getBounds(); s.screen = [b.x + r[0], b.y + r[1]]; s.voice = b; await pic(name + "-screen");
-    await click(v.webContents, "#places [data-place=coder]"); await until(() => w.isVisible() && !v.isVisible(), "Coder again, " + name); if (s.full) await until(() => w.isFullScreen(), "full screen again"); await wait(MAC && s.full ? 2500 : 700); s.back = await here(); o.states.push(s);
+    await click(v.webContents, "#places [data-place=coder]"); await until(() => w.isVisible() && !v.isVisible(), "Coder again, " + name); if (s.full) await until(() => w.isFullScreen(), "full screen again"); await wait(MAC && s.full ? 2500 : 700); s.back = await here(); s.after = w.getContentBounds(); o.states.push(s);
   };
-  const area = screen.getPrimaryDisplay().workArea;
-  w.setBounds({ x: area.x + 40, y: area.y + 30, width: Math.min(1100, area.width - 80), height: Math.min(700, area.height - 60) }); await round("normal");
+  if (process.env.ONE_VIEW_THEME) await js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'); 0");
+  const area = screen.getPrimaryDisplay().workArea; o.area = area;
+  w.setBounds({ x: area.x + 40, y: area.y + 30, width: Math.min(1100, area.width - 80), height: Math.min(700, area.height - 60) }); await round("normal"); if (process.env.ONE_VIEW_MOVES === "quick") return;
   // By its title bar, with the mouse.
   { const b = w.getBounds(), c = w.getContentBounds(), y = c.y - 12; o.title = c.y - b.y; w.focus(); const r = await drag(c.x + 500, y, c.x + 580, y + 40); await wait(900); const n = w.getContentBounds(); o.dragged = [n.x - c.x, n.y - c.y]; o.dragSaid = r.err;
     if (MAC) { const t = await jxa('var p = Application("System Events").processes.whose({ unixId: ' + process.pid + ' })[0]; var w = p.windows.whose({ name: "Go Farther" })[0]; JSON.stringify(w.buttons().map(function (b) { return [b.subrole(), b.position(), b.size()]; }))'); try { o.buttons = JSON.parse(t.out); } catch { o.buttonsSaid = t.err || t.out; } o.icons = await here(); } }
