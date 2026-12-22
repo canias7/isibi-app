@@ -5,7 +5,7 @@ code. New tests: `coder/desktop/test/schedule-1222.test.mjs` (SF, SC, SR, SO, SD
 `memory-limits-1222` (ML), `keep-chats-1222` (KE), `private-chat-1219` (PC9), `screens-fit-1222` (FIT), and the parts `schedule`,
 `crash` and `units` of the real app's test (`coder/desktop/test/gap-app-live.mjs`, button suite `gapapp-dry`: APP).
 
-APP runs: Linux 30 of 30; Windows WINRUN; not run on a Mac (suite `gapapp-dry`, scenarios `schedule,crash,units`).
+APP runs: Linux 30 of 30; Windows 30 of 30 (run 51173713358; the tests that need a browser are skipped there); not run on a Mac (suite `gapapp-dry`, scenarios `schedule,crash,units`).
 
 Already proven elsewhere: the task tools, repeats, daylight saving, catching up after sleep, 250 tasks, 3 runs at once
 (`docs/tool-by-tool.md` 11), the memory tools (17), "Keep chats for" basics (`settings-accounts-updates.md`).
