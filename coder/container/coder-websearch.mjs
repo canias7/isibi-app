@@ -410,7 +410,9 @@ export function searchRequest({ model = "", effort = "", args = {} } = {}) {
 const hostKey = (h) => String(h || "").trim().toLowerCase().replace(/^\*\./, "").replace(/^https?:\/\//, "").replace(/[/:].*$/, "").replace(/\.$/, "").replace(/^www\./, "");
 export function hostCovered(host, list) {
   const h = hostKey(host);
-  return !!h && (Array.isArray(list) ? list : []).some((d) => { const k = hostKey(d); return !!k && (h === k || h.endsWith("." + k)); });
+  // (Each entry read as searchDomains reads it for Grok: "https://*.example.com" or "bücher.de" matched no link here, so every
+  // allowed one was dropped and a blocked one kept. 2026-12-22.)
+  return !!h && (Array.isArray(list) ? list : []).some((d) => { const k = searchDomains([d])[0] || hostKey(d); return !!k && (h === k || h.endsWith("." + k)); });
 }
 export function hostFilter(facts, { allowed = [], blocked = [] } = {}) {
   const a = (Array.isArray(allowed) ? allowed : []).filter((x) => typeof x === "string" && x.trim()), b = (Array.isArray(blocked) ? blocked : []).filter((x) => typeof x === "string" && x.trim());

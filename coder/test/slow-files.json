@@ -39,7 +39,7 @@
   "sandbox-engine-1205.test.mjs": 23,
   "dupesc-1125.test.mjs": 22,
   "sandbox-page-1205.test.mjs": 22,
-  "gloopy.test.mjs": 20,
+  "gloopy.test.mjs": 400,
   "local-bugs-1204.test.mjs": 19,
   "merged-1204.test.mjs": 19,
   "bang-local-1205.test.mjs": 18,
