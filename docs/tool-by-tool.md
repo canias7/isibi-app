@@ -2744,9 +2744,11 @@ from the answers, the chat's events, the disk and whether programs are still run
   the shell ends: servers, watchers, monitors' and helpers' programs go on, out of Coder's sight. The Background window's Stop
   and closing the app do end them. Cause: the tool's stop (`server.mjs`, `bg.stop`) signals process groups and walks `/proc`, which Windows has
   neither of; the page's Stop uses `killGroup` (`taskkill /T`). Repro: `stop-cmd`, `stop-trees`.
+  **Fixed 2026-12-22.** The whole tree is now found and ended in Windows' own way (`coder-stop.mjs`): its process list, followed through parents that ended, and Git Bash's own list with the command's mark. A process counts only if it started while its parent ran, and is ended only while it is still the one that was seen. "Successfully stopped" is said only when nothing is left, otherwise "could not be stopped". The Background window's Stop, time limits and the chat's Stop go the same way.
 - **FC26 On Windows a file of about 24,000 to 75,000 characters can't be written** (high; found here, it is write's, and edit's requests go the
   same way): "Argument list too long", nothing saved. Smaller and larger ones work. Cause: `toolRun` (`coder-agent.mjs`) hands a request over as one argument up to
   100,000 characters, the Linux limit; Windows takes 32,767 for the whole command line. Repro: `file-sizes` (30,000 and 60,000 fail).
+  **Fixed 2026-12-22.** Every call of the tools script is made by `toolsCall`, which puts a request over 20,000 characters in a file on Windows.
 - **FC25 On Windows /undo leaves every file in a sub folder as Coder changed it** (high), and says nothing. Cause: the path arrives as
   `src\app.js` and `trackPathOk` (`local-checkpoints.mjs`) refuses a `\`. Repro: `undo-basic`.
 - **FC24 On Windows the memory folder isn't recognised as Coder's own** (high): a card for every memory, no `modified`, no "Saved" line, the
@@ -2754,11 +2756,14 @@ from the answers, the chat's events, the disk and whether programs are still run
   (`memory-files.mjs`) only take paths that start with `/`. Repro: `mem-basic`, `mem-off`.
 - **FC8 On Windows the TypeScript and Python servers installed with npm are never found** (high), so lsp has nothing to work with there.
   Cause: npm installs `typescript-language-server.cmd`, and `spawn` without a shell starts only `.exe` files. Repro: `lsp-real`.
+  **Fixed 2026-12-22.** `coder-winprog.mjs` finds the program as Windows' shell does and starts the JavaScript file an npm `.cmd` runs. Addresses written `file:///d%3A/…` are read right.
 - **FC6 On Windows Coder is never told of the errors its edits make, and the chat never shows them** (high), and **FC5 every lookup starts
   and ends its own server** (medium), with no warning when one can't start. Cause: no keeper runs there: `socketFor` wants a folder closed to others by its
   mode, which Windows doesn't report, and a socket file, where Windows needs a named pipe. Repro: `lsp-news`, `lsp-kept`.
+  **Fixed 2026-12-22.** FC5 and FC6: the keeper runs there on a named pipe whose name holds a secret from the person's own folder, started with no shell.
 - **FC4 A language server that says nothing, or ends with code 0, while starting holds the chat until Stop** (high). Cause: `startNow` has no time
   limit unless `startupTimeout` is set, and a clean exit doesn't fail the waiting `initialize`. Repro: `lsp-stuck`.
+  **Fixed 2026-12-22.** Given up after `startupTimeout`, or the request timeout; an end while starting fails the calls at once.
 - **FC13 The computer's memory variables and the person's own settings file don't turn memory off, while the Memory page says it is off**
   (high, privacy). Cause: the turn reads them only from a saved environment and the project's files (`insVars`, `OWN_NOT_PERSON` in `server.mjs`);
   `desktop/memory.js` reads the computer's. Repro: `mem-off`.
@@ -2769,9 +2774,12 @@ from the answers, the chat's events, the disk and whether programs are still run
   only paths inside the folder. Repro: `undo-edges`.
 - **FC27 On a Mac a program started in a group of its own outlives stop_job** (medium), as Claude Code's did before 2.1.257. Cause: the walk down
   from the command (`treeOf`, `endMarked`) reads `/proc`, which a Mac doesn't have. Repro: `stop-trees` ("apart").
+  **Fixed 2026-12-22.** Its process list and marks are read with `ps`. In local chats on Linux too the mark was never looked for: it is now.
 - **FC3 Lookups made together while a server starts fail, except the first** (medium). Cause: `ensureStarted` doesn't wait for one already
   starting. Repro: `lsp-servers`.
+  **Fixed 2026-12-22.** They wait and share the start.
 - **FC7 lsp refuses a file outside the folder without asking** (medium). Cause: `lsp` isn't in `OUTSIDE_TOOLS`. Repro: `lsp-perms`.
+  **Fixed 2026-12-22.** It asks as read does; a network path asks before anything looks it up.
 - **FC14 A chat opened in a sub folder of a repository has its own memory** (medium). Cause: `mainCheckout` only looks at worktrees. Repro: `mem-where`.
 - **FC16 The Memory page leaves out memories past the 100th and any over 200,000 characters, with no word** (low). Cause: `FILES_MAX`, `FILE_MAX`
   in `desktop/memory.js`. Repro: `mem-page`.
@@ -2779,7 +2787,12 @@ from the answers, the chat's events, the disk and whether programs are still run
   `check-ignore`'s answer), **FC12** (comments counted: `memoryNote` measures the raw file), **FC17** (byte-order mark sent to the server at
   the first look, not after a write), **FC18** (`job` in the hook's input), **FC19** (unknown parameter passed over), **FC20** (the last line break counted as a line),
   **FC22** (a rule written `lsp` does nothing, and nobody is told): low.
+  **FC1, FC2, FC17, FC18, FC19 and FC22 fixed 2026-12-22:** the name's line; git asked with null-ended paths; the mark left out; `task_id` alone;
+  refused as Coder's other tools refuse one; a deny or ask rule by Coder's own name holds for every file tool (`read`, `edit` … had the same gap).
 - **FC15 autoMemoryDirectory isn't read** (low): left out on purpose earlier; see O-FC2.
+
+**Fix runs** (suite code-dry, no AI call; lsp, stop_job and long files): Windows 50959983041 (398 of 399), Mac 50959986213 (396 of 397); the only failing check on each is FC15, held (O-FC2). Windows' everyday suite: 50958420750, all passed.
+Tests: `code-fixes-1222.test.mjs` and the scenarios above.
 
 **Fixed (2026-12-22): undo and memory, FC9 to FC14, FC16, FC20, FC24, FC25 and O-FC3.** Runs of code-dry: Mac 50958904185 (396 of 397), Windows 50958901519 (398 of 399).
 Tests: `undo-memory-1222.test.mjs` and the scenarios above.
@@ -2812,7 +2825,8 @@ Pictures: `docs/screens/code-1222-restored.png`, `docs/screens/code-1222-memory-
 - **O-FC2 autoMemoryDirectory:** was skipped when memory lived on a cloud machine. Now that memory is on the person's computer, add it?
 - **O-FC3 "Memory is synced to your account"** (done 2026-12-22) in the refusal of a key: no longer true since memory is only on the computer. Reword it?
 - **O-FC4 The "Found 1 new diagnostic issue" row is an amber box with a border**, while things in the chat float with no box. Float it too?
-  (`docs/screens/code-1222-problems.png`)
+  (`docs/screens/code-1222-problems.png`) **Done 2026-12-22**, under the standing rule: no border, no background, lined up with Coder's words
+  (`docs/screens/code-1222-problems-float-light.png`, `code-1222-problems-float-dark.png`).
 - **O-FC5 A server that starts well but crashes at every lookup is started again each time, without end.** The docs only say "restart attempts before
   giving up". Give up after three?
 
@@ -2823,7 +2837,7 @@ stand-in, but each program would have to be installed on the test machines); loo
 on); the 30-day sweep of old checkpoints on a real clock (its unit test sets the clock); Windows' links in undo and memory where the test
 machine refuses to make one.
 
-Pictures: `docs/screens/code-1222-problems.png`, `code-1222-rewind.png`, `code-1222-restored.png`, `code-1222-memory-page.png`.
+Pictures: `docs/screens/code-1222-problems.png` (before the fix), `code-1222-rewind.png`, `code-1222-restored.png`, `code-1222-memory-page.png`.
 
 ---
 
