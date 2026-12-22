@@ -34,4 +34,6 @@ test("UPD5 this computer's id damaged, emptied or gone: the copy gives the same 
   fs.writeFileSync(file, JSON.stringify({ id })); assert.equal(installId(file), id, "0.1.89's own file, no copy yet");
   for (const bad of ['{"id":"abab', "", "null", null]) { if (bad === null) fs.rmSync(file); else fs.writeFileSync(file, bad); assert.equal(installId(file), id, String(bad)); assert.equal(JSON.parse(text(file)).id, id); }
   fs.writeFileSync(file + ".copy", "x"); assert.equal(installId(file), id); assert.equal(JSON.parse(text(file + ".copy")).id, id);
+  // No file given (a test, never the app): an id for this run, nothing written anywhere.
+  const here = process.cwd(); process.chdir(d); try { assert.match(installId(undefined), /^[a-f0-9]{32}$/); assert.ok(!fs.existsSync(join(d, "undefined.copy"))); } finally { process.chdir(here); }
 });

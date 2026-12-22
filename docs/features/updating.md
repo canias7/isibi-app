@@ -11,7 +11,7 @@ Tests: `coder/desktop/test/updating-live.mjs` (LIVE, button suite `updating-dry`
 |---|---|
 | Windows | 329 of 329 (run 51182601540) |
 | Linux | 301 of 302: once the app did not open on the busy machine; that part alone, run again: 36 of 36 |
-| Linux, from the much older `desktop-76` (2026-12-18), parts `update` and `back` | Everything a person made was there. The only difference is one setting taken out before 0.1.89 |
+| Linux, from the much older `desktop-76` (2026-12-18), parts `update` and `back` | 111 of 111. (One setting taken out before 0.1.89 is not counted) |
 | Mac | Not run on a Mac. There is no Mac button for this suite yet: it is `updating-live.mjs`, all parts |
 
 ## Which order: the site first, or the app first?

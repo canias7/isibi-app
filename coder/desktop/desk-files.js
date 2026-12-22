@@ -2,6 +2,7 @@
 // and what changed in it against the main branch (git diff). For a trusted folder only, and only files inside it.
 // Writing (2026-12-12): fileWrite saves one file the Files pane edits, only an existing text file inside the folder, never
 // one of the settings files the pane shows as View only, and only over the text it was opened with unless told to.
+// Pictures (2026-12-22): fileRead also gives a picture's bytes, for the pane to show it. Told by its bytes, not only its name.
 "use strict";
 
 const fs = require("node:fs");
@@ -15,6 +16,11 @@ const MAX_LINES = 5000;
 const MAX_BYTES = 4 * 1024 * 1024;
 // (Changes: at most this many files, this much of one file's lines, and this much in all.)
 const MAX_CHANGED = 2000, PATCH_MAX = 400_000, PATCHES_MAX = 20_000_000;
+// (A picture shown in Files: at most this big, and at most this many pixels: a small file can hold a picture that takes gigabytes
+//  of memory once it is drawn.)
+const PIC_MAX = 20 * 1024 * 1024, PIC_PIXELS = 100_000_000;
+const PIC_NAMES = Object.freeze({ png: "png", jpg: "jpeg", jpeg: "jpeg", jpe: "jpeg", jfif: "jpeg", gif: "gif", webp: "webp", avif: "avif", bmp: "bmp", ico: "ico", svg: "svg" });
+const PIC_TYPES = Object.freeze({ png: "image/png", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", bmp: "image/bmp", ico: "image/x-icon", svg: "image/svg+xml" });
 /** Git's empty tree, what a repository with no commit yet is compared with. */
 const EMPTY_TREE = { sha1: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", sha256: "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321" };
 
@@ -75,8 +81,39 @@ function makeDeskFiles({ trusted, git = gitRun }) {
     return { files, cut };
   }
 
+  /**
+   * One file for the Files pane: its text as fileText gives it, and for a file with a picture's name `picture`: { kind, size, stamp }
+   * with `url` (a data: address) to show, or `why` it isn't shown. `binary` stays as it was, for a page from before. `have`: the
+   * stamp of the picture the page already has; one that is the same is not read again ({ same: true }).
+   */
+  function fileRead({ folder, file, have }) {
+    const kind = PIC_NAMES[path.extname(String(file || "")).slice(1).toLowerCase()];
+    if (!kind) return fileText({ folder, file });
+    const root = trusted(folder), { full, rel } = inside(root, file);
+    let st; try { st = fs.statSync(full); } catch { throw new Error("There is no file " + rel + "."); }
+    if (!st.isFile()) throw new Error("There is no file " + rel + ".");
+    const stamp = st.mtimeMs + ":" + st.size;
+    if (have && have === stamp) return { ok: true, file: rel, same: true };
+    const picture = { kind, size: st.size, stamp, ...pictureOf(root, full, kind, st) };
+    return { ...(kind === "svg" ? fileText({ folder, file }) : { ok: true, file: rel, binary: true }), picture };
+  }
+  /** A picture's address to show it at, or why not. */
+  function pictureOf(folder, full, kind, st) {
+    // (A link, or a folder on the way that is one, to something outside the chat's folder.)
+    let rr = ""; try { rr = path.relative(fs.realpathSync(folder), fs.realpathSync(full)); } catch { rr = ""; }
+    if (!rr || rr === ".." || rr.startsWith(".." + path.sep) || path.isAbsolute(rr)) return { why: "This is a link to a file outside the chat’s folder, so it isn’t shown." };
+    if (!st.size) return { why: "This file is empty." };
+    if (st.size > PIC_MAX) return { why: "This picture is " + Math.ceil(st.size / 1048576) + " MB. Files shows pictures up to " + PIC_MAX / 1048576 + " MB." };
+    let buf; try { buf = fs.readFileSync(full); } catch { return { why: "This file couldn’t be read." }; }
+    const is = pictureKind(buf);
+    if (!is) return { why: kind === "svg" ? "This file isn’t an SVG picture, though its name ends in " + path.extname(full) + "." : "This file isn’t a picture, though its name ends in " + path.extname(full) + "." };
+    const { w, h, soft } = is === "svg" ? svgSize(buf) : (([w, h]) => ({ w, h }))(pictureSize(buf, is));
+    if (!soft && w * h > PIC_PIXELS) return { why: "This picture is " + w.toLocaleString("en-US") + " × " + h.toLocaleString("en-US") + " pixels. Files shows pictures up to " + PIC_PIXELS / 1e6 + " million pixels." };
+    return { url: "data:" + PIC_TYPES[is] + ";base64," + buf.toString("base64"), ...(is !== kind ? { is } : {}), ...(is === "svg" && w && h ? { w, h } : {}) };
+  }
+
   /** One file's text: the first 5000 lines, or { binary: true } for a file that is not text. */
-  function fileRead({ folder, file }) {
+  function fileText({ folder, file }) {
     folder = trusted(folder);
     const { full, rel } = inside(folder, file);
     let st;
@@ -153,7 +190,7 @@ function makeDeskFiles({ trusted, git = gitRun }) {
   function newFile(folder, f) {
     const st = fs.lstatSync(path.join(folder, f));
     if (st.isSymbolicLink()) return { binary: false, text: fs.readlinkSync(path.join(folder, f)), lines: 1, cut: false };
-    return fileRead({ folder, file: f });
+    return fileText({ folder, file: f });
   }
   /** Save one file the Files pane edited. `expect` is the text it was opened with: when the file on disk no longer has
    *  it, nothing is written and { changed: true } comes back, unless `force`. */
@@ -196,6 +233,66 @@ function makeDeskFiles({ trusted, git = gitRun }) {
   return { filesList, fileRead, changes, fileWrite, revealPath };
 }
 
+/** Which picture these bytes are ("png", "svg"…), or "". */
+function pictureKind(b) {
+  const at = (i, t) => b.length >= i + t.length && b.toString("latin1", i, i + t.length) === t;
+  if (at(0, "\x89PNG\r\n\x1a\n")) return "png";
+  if (b.length > 2 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
+  if (at(0, "GIF87a") || at(0, "GIF89a")) return "gif";
+  if (at(0, "RIFF") && at(8, "WEBP")) return "webp";
+  if (at(4, "ftyp") && /avi[fs]/.test(b.toString("latin1", 8, Math.min(b.length, b.readUInt32BE(0), 200)))) return "avif";
+  if (at(0, "BM") && b.length >= 26) return "bmp";
+  if (at(0, "\0\0\x01\0") && b.length >= 22) return "ico";
+  // (Text whose first tag is <svg>, after an XML line, comments and a DOCTYPE. Walked, not one pattern: a file made for it could
+  //  keep a pattern busy for ever.)
+  const head = b.subarray(0, 65536), t = (utf16(head) ?? head.toString("utf8")).replace(/^\ufeff/, "");
+  for (let i = 0; ;) {
+    while (/\s/.test(t[i] || "")) i++;
+    if (t.startsWith("<svg", i) || /^<[\w.-]{1,40}:svg/.test(t.slice(i, i + 50))) return "svg";
+    let end = "";
+    if (t.startsWith("<?", i)) end = "?>"; else if (t.startsWith("<!--", i)) end = "-->"; else if (/^<!DOCTYPE/i.test(t.slice(i, i + 9))) { const g = t.indexOf(">", i), o = t.indexOf("[", i); end = o > 0 && o < g ? "]" : ">"; } else return "";
+    let e = t.indexOf(end, i + 2); if (e < 0) return "";
+    if (end === "]") { e = t.indexOf(">", e); if (e < 0) return ""; end = ">"; }
+    i = e + end.length;
+  }
+}
+/** An SVG's own width and height, else its viewBox's (`soft`: a shape to draw at any size, not a size). */
+function svgSize(b) {
+  const head = b.subarray(0, 65536), tag = (/<(?:[\w.-]{1,40}:)?svg[\s/>][^>]*/.exec(utf16(head) ?? head.toString("utf8")) || [""])[0];
+  const num = (k) => { const m = new RegExp("\\s" + k + "\\s*=\\s*[\"']\\s*([\\d.]+)(?:px)?\\s*[\"']").exec(tag); return m ? Number(m[1]) || 0 : 0; };
+  if (num("width") && num("height")) return { w: num("width"), h: num("height") };
+  const v = /\sviewBox\s*=\s*["']\s*[-\d.e]+[\s,]+[-\d.e]+[\s,]+([\d.e]+)[\s,]+([\d.e]+)/.exec(tag);
+  return { w: v ? Number(v[1]) || 0 : 0, h: v ? Number(v[2]) || 0 : 0, soft: true };
+}
+/** Its width and height in pixels as its own header says, or [0, 0] when they aren't there (the pane reads the drawn one's). */
+function pictureSize(b, kind) {
+  try {
+    if (kind === "png") return [b.readUInt32BE(16), b.readUInt32BE(20)];
+    if (kind === "gif") return [b.readUInt16LE(6), b.readUInt16LE(8)];
+    if (kind === "bmp") return b.readUInt32LE(14) === 12 ? [b.readUInt16LE(18), b.readUInt16LE(20)] : [Math.abs(b.readInt32LE(18)), Math.abs(b.readInt32LE(22))];
+    if (kind === "webp") {
+      const c = b.toString("latin1", 12, 16);
+      if (c === "VP8X") return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+      if (c === "VP8L") { const n = b.readUInt32LE(21); return [(n & 0x3fff) + 1, ((n >>> 14) & 0x3fff) + 1]; }
+      return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+    }
+    if (kind === "jpeg") for (let i = 2; i + 9 < b.length;) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      if (m === 0xff) { i++; continue; }
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+      if (m === 0xda) break;
+      i += m === 0x01 || (m >= 0xd0 && m <= 0xd8) ? 2 : 2 + b.readUInt16BE(i + 2);
+    }
+    // (AVIF: the largest of its "ispe" boxes, a grid's whole picture among them. ICO: the largest PNG inside; its others are 256 at most.)
+    if (kind === "avif" || kind === "ico") {
+      const mark = kind === "avif" ? "ispe" : "IHDR", skip = kind === "avif" ? 8 : 4; let best = [0, 0];
+      for (let i = b.indexOf(mark), n = 0; i >= 0 && i + skip + 8 <= b.length && n < 500; i = b.indexOf(mark, i + 4), n++) { const w = b.readUInt32BE(i + skip), h = b.readUInt32BE(i + skip + 4); if (w * h > best[0] * best[1]) best = [w, h]; }
+      return best;
+    }
+  } catch { /* cut short */ }
+  return [0, 0];
+}
 /** The settings files the Files pane shows but never saves (the reference app's View only). */
 function isViewOnly(rel) {
   rel = String(rel || "").replace(/\\/g, "/").replace(/^\.\//, "");
@@ -243,4 +340,4 @@ function gitRun(cwd, args, exec = execFile) {
   return new Promise((ok, no) => exec(g.path, args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true, env: { ...process.env, ...coderGitEnv(), GIT_OPTIONAL_LOCKS: "0" } }, (e, out) => (e ? no(e) : ok(String(out)))));
 }
 
-module.exports = { makeDeskFiles, keepEndings, statusList, numList, patchParts, MAX_CHANGED, repoOf, isBinary, isViewOnly, MAX_LINES, gitRun };
+module.exports = { makeDeskFiles, keepEndings, statusList, numList, patchParts, MAX_CHANGED, repoOf, isBinary, isViewOnly, pictureKind, pictureSize, PIC_MAX, PIC_PIXELS, MAX_LINES, gitRun };
