@@ -20,7 +20,7 @@ const R = await import("../src/coder-routes.mjs");
 const inDir = (dir) => { const seen = mkdtempSync(join(tmpdir(), "ct-seen-")); return (name, args) => String(spawnSync("node", ["--no-warnings", TOOLS, Buffer.from(JSON.stringify({ tool: name, args })).toString("base64")], { cwd: dir, encoding: "utf8", env: { ...process.env, CODER_SEEN_DIR: seen } }).stdout || ""); };
 
 test("CT1 edit and notebook_edit refuse a file that is not valid UTF-8 in Claude Code's words, word for word; write refuses it too (batch 8 W1)", () => {
-  assert.equal(T.CC_NOT_UTF8, "File is not valid UTF-8. It may use a legacy encoding such as Windows-1252, Shift-JIS or GBK, or be binary. This tool saves the whole file as UTF-8, which would replace every byte it cannot decode with U+FFFD. Nothing was written. Make the change with a shell command that reads and writes the file in its own encoding, or ask the user whether to convert the file to UTF-8 first.");
+  assert.equal(T.CC_NOT_UTF8, "File is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding; for damaged UTF-8, a command that works on bytes, such as LC_ALL=C sed) and keeps its other bytes, or ask the owner whether to convert it to UTF-8 or repair it first. To replace the whole file with new UTF-8 text anyway, delete it first, then write it.");
   const dir = mkdtempSync(join(tmpdir(), "ct1-"));
   const tool = inDir(dir);
   try {

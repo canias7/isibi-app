@@ -118,3 +118,24 @@ export function relInside(root, p) {
 }
 /** A Windows drive path with "/" (`D:\a\x` as `D:/a/x`), for a path put into a skill's commands, where Git Bash reads a \ as an escape; any other as it is. */
 export const drivePathSlashed = (p) => (typeof p === "string" && /^[A-Za-z]:[\\/]/.test(p) ? p.replace(/\\/g, "/") : p);
+
+/**
+ * A NAME WINDOWS READS AS SOMETHING ELSE (2026-12-22), for the file tools' paths there, or "":
+ * - a colon after the drive names a hidden stream of the file before it: "notes.txt:x" wrote where nobody looks, and
+ *   ".npmrc::$DATA" is .npmrc itself under a name neither the protected files' list nor a deny rule knew;
+ * - to write (`write`): a device's name (CON, NUL, COM1, with any ending too), or a name ending in a dot or a space, makes a file
+ *   that Windows' own programs can neither open nor delete.
+ */
+export function winNameProblem(path, write = false) {
+  const s = String(plainWinPath(String(path ?? "")) || path || "");
+  if (winPathKind(s).kind === "device") return "";
+  const parts = s.replace(/^[A-Za-z]:/, "").split(/[\\/]+/).filter((x) => x && x !== "." && x !== "..");
+  const colon = parts.find((x) => x.includes(":"));
+  if (colon) return "\"" + colon.slice(0, 200) + "\" has a colon: on Windows that names a hidden part of another file, so it is refused. Give the file's own name.";
+  if (!write) return "";
+  const dev = parts.find((x) => /^(con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])\s*(\..*)?$/i.test(x));
+  if (dev) return "\"" + dev.slice(0, 200) + "\" is a name Windows keeps for a device, so no file or folder can have it. Choose another name.";
+  const end = parts.find((x) => /[. ]$/.test(x));
+  if (end) return "\"" + end.slice(0, 200) + "\" ends in a dot or a space, which Windows does not allow in a name. Choose a name without it.";
+  return "";
+}

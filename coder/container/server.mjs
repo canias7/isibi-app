@@ -5680,6 +5680,30 @@ export const saidDir = (p) => String(p).replace(/[\u0000-\u001f\u007f]/g, "?").s
  * are), or a folder inside one, as it really is (links followed); "" for anything else, or a folder that is gone.
  */
 /**
+ * WHERE THE FILE TOOLS KEEP WHAT A HELPER HAS READ (2026-12-22; coder-agent.mjs subExec): a folder of its own in the chat's, so
+ * its reads are not the chat's nor the chat's its own, as each of Claude Code's agents has its own. Kept while the chat is, as a
+ * finished helper may be continued; the newest SEEN_AGENTS of them. `fork`: true, a copy of the chat's record to start with; a
+ * helper's id, of that helper's.
+ */
+export const SEEN_AGENTS = 60;
+export async function seenDirFor(top, id, fork = false) {
+  const safe = (x) => /^[\w-]{1,80}$/.test(String(x));
+  if (!top || !safe(id)) return top;
+  const all = join(top, "agents"), at = join(all, id);
+  try {
+    if (existsSync(at)) return at;
+    mkdirSync(at, { recursive: true });
+    if (fork) {
+      const from = safe(fork) && fork !== true ? join(all, fork) : top;
+      for (const n of existsSync(from) ? readdirSync(from) : []) if (/^(index\.json|lines-[0-9a-f]+\.txt)$/.test(n)) { try { writeFileSync(join(at, n), readFileSync(join(from, n))); } catch { /* that file's record only */ } }
+    }
+    if (Number.isInteger(RUN_UID)) for (const p of [all, at, ...readdirSync(at).map((n) => join(at, n))]) { try { chownSync(p, RUN_UID, RUN_GID ?? RUN_UID); } catch { /* tests */ } }
+    const old = readdirSync(all).map((n) => { try { return { p: join(all, n), at: statSync(join(all, n)).mtimeMs }; } catch { return null; } }).filter(Boolean).sort((a, b) => b.at - a.at).slice(SEEN_AGENTS);
+    for (const x of old) if (x.p !== at) await rm(x.p, { recursive: true, force: true }).catch(() => {});
+    return at;
+  } catch { return top; }
+}
+/**
  * WHERE A JOB READS THE PROJECT'S CONFIGURATION (instructions, rules, settings): the repository's folder `dir`, or, when the
  * chat's commands are in a linked worktree of that repository outside its .claude/worktrees/ (one enter_worktree entered by
  * path), that worktree's folder. worktrees.md: "When Claude enters a path outside the repository's .claude/worktrees/
@@ -8368,7 +8392,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         },
         // (How a chat with no bash runs a PowerShell tool: coder-agent.mjs asks before it words the tool.)
         shellsNow: () => ({ direct: !!t.direct, plan: t.plan || null, ps: t.psExe || null }),
-        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, longSleep = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", afterStop = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
+        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, longSleep = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", afterStop = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", seenAs = "", seenFork = false, toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
           // (Or one outside the project the owner let it enter by path. Its file tools too: otherRoots. 2026-12-22.)
           if (typeof addRoot === "string" && addRoot) { const rp = (await wtRootOf(addRoot)) || (WIN ? "" : addRoot.startsWith("/") ? addRoot : ""); if (rp && !workRoots.some((d) => rp === d || rp.startsWith(d + sep))) { workRoots.push(rp); otherRoots.push(rp); rootsToLm(); } }
@@ -8549,7 +8573,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // env-vars docs. Not inside the sandbox, which has one already; nothing changes where unshare can't do it without
           // root: coder-pidns.mjs.)
           if (!boxed && LOCAL && !WIN && t.sbxScrub && !tool && !hook && !ps && !direct && !own) { const nb = pidNsBox({ scrub: true, shell: t.shell || "bash" }); if (nb) boxed = nb; }
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenAs ? await seenDirFor(seenDir, seenAs, seenFork) : seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
           // WHAT THE SANDBOX DID TO IT, IN ITS RESULT (sandboxing.md: "When the sandbox blocks a network connection, Claude Code
           // names the denied host in the command's result, so Claude sees what was blocked"; settings-reference.md,
           // sandbox.ignoreViolations: "so those denials don't show up as violations or in what Claude sees"): the sites

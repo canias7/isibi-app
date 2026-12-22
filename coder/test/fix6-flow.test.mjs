@@ -280,10 +280,10 @@ test("FV1 the file tools' own checks before their hooks, in Claude Code 2.1.325'
   assert.equal(f("read", { path: "a.zip", pages: "0" }).slice(0, 25), "Invalid pages parameter: ", "pages before the binary kind, as there");
   assert.equal(f("read", { path: "pic.bmp" }), "", "the binary kinds come after the deny rules");
   assert.deepEqual(["pic.bmp", "scan.TIF", "fax.tiff", "app.zip", "x.png", "x.webp", "doc.pdf", "notes.txt"].map((p) => f("read", { path: p }, "after")), [T.BINARY_REFUSED(".bmp"), T.BINARY_REFUSED(".tif"), T.BINARY_REFUSED(".tiff"), T.BINARY_REFUSED(".zip"), "", "", "", ""]);
-  assert.equal(f("edit", { path: "a.txt", new_string: "b" }), "give old_string: the exact text to replace");
+  assert.equal(f("edit", { path: "a.txt", new_string: "b" }), "InputValidationError: Edit failed due to the following issue:\nThe required parameter `old_string` is missing");
   assert.equal(f("edit", { path: "a\0", old_string: "x", new_string: "x" }), "Edit file_path cannot contain null bytes (\\0). Remove the null byte and try again.", "a null byte before 'No changes', as there");
   assert.equal(f("edit", { file_path: "a.txt", old_str: "x", new_str: "x" }), "No changes to make: old_string and new_string are exactly the same.");
-  assert.equal(f("write", { path: "a.txt" }), "give the file's content");
+  assert.equal(f("write", { path: "a.txt" }), "InputValidationError: Write failed due to the following issue:\nThe required parameter `content` is missing");
   assert.equal(f("write", { path: "a.txt", content: "x", file_text: "y" }), "write failed due to the following issue: An unexpected parameter `file_text` was provided");
   assert.equal(f("write", { path: "b\0.txt", content: "x" }), "Write file_path cannot contain null bytes (\\0). Remove the null byte and try again.");
   assert.equal(f("write", { path: "ok.txt", content: "x" }), "");

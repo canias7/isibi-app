@@ -16,7 +16,7 @@ import { tmpdir, homedir } from "node:os";
 import { spawn } from "node:child_process";
 import { psParseRequest, PS_PARSE_TIMEOUT_MS, PS_PARSE_TRIES } from "./coder-psparse.mjs";
 import { grepTool, globTool } from "./coder-search.mjs";
-import { plainWinPath, gitBashPath, isFullPath } from "./coder-winpath.mjs";
+import { plainWinPath, gitBashPath, isFullPath, winNameProblem } from "./coder-winpath.mjs";
 import { isKeyPath, KEY_REFUSED } from "./coder-keyfiles.mjs";
 import { zodIssues, fromJsonSchema, failedText } from "./coder-zod.mjs";
 import { secretsIn, memorySecretsRefused } from "./coder-secretscan.mjs";
@@ -292,7 +292,18 @@ const utf16Of = (b) => (b.length >= 2 && b[0] === 0xff && b[1] === 0xfe ? "le" :
  */
 export function fileText(buf) {
   if (utf16Of(buf) === "le") return buf.subarray(2).toString("utf16le");
+  // (UTF-16LE with no mark, 2026-12-22: shown as its words, with the note for NUL bytes; it was shown as "h\0e\0l\0l\0o\0", with
+  // every line number doubled by the stray bytes. Claude Code 2.1.355, tried side by side. write and edit still refuse it.)
+  if (looksUtf16le(buf)) return buf.subarray(0, buf.length - (buf.length % 2)).toString("utf16le");
   return buf.toString("utf8");
+}
+/** Whether bytes with no byte-order mark read as UTF-16LE: in the first 8,000, a NUL second byte for most letters, next to none first. */
+function looksUtf16le(buf) {
+  if (buf.length < 4 || utf16Of(buf) || !buf.subarray(0, 8000).includes(0)) return false;
+  const n = Math.min(8000, buf.length - (buf.length % 2));
+  let first = 0, second = 0;
+  for (let i = 0; i < n; i += 2) { if (buf[i] === 0) first++; if (buf[i + 1] === 0) second++; }
+  return second / (n / 2) > 0.7 && first / (n / 2) < 0.02;
 }
 /**
  * A FILE THE FILE TOOLS DO NOT TAKE FOR TEXT (Claude Code 2.1.325, its raw program, read on 2026-11-14, round 4; the owner:
@@ -300,15 +311,17 @@ export function fileText(buf) {
  * its byte-order mark is text. Its kind (Claude Code's own names), or "" for text. read shows such a file with a note after
  * its lines (notTextNote); write and edit refuse it, nothing written (notTextRefused).
  */
-export function notTextOf(buf) {
-  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return "";
+export function notTextOf(buf, size = null) {
+  // (UTF-16LE with a byte left over at its end, 2026-12-22: an edit saved it without that byte. `size`: the file's, when these are only its first bytes.)
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return (size ?? buf.length) % 2 ? "utf16odd" : "";
   if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) return "utf16be";
   if (buf.subarray(0, 8000).includes(0)) return "nul";
   return isUtf8(buf) ? "" : "not_utf8";
 }
 const NOT_TEXT_WHY = {
-  not_utf8: "is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, or it is binary",
-  nul: "has NUL bytes in its first 8 KB: binary data, UTF-16/UTF-32 without a byte-order mark, or text with embedded NULs",
+  // (Claude Code 2.1.355's words for these two, which also name damaged UTF-8: 2026-12-22.)
+  not_utf8: "is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary",
+  nul: "has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs",
   utf16be: "is UTF-16 big-endian (it starts FE FF), which these tools cannot write",
 };
 /**
@@ -778,15 +791,27 @@ async function readPdfPlain(abs, rel, pages, facts = false) {
 }
 
 /** A JUPYTER NOTEBOOK as its cells with their outputs (pictures in them shown); null when it is not one. */
-async function readNotebook(raw, rel) {
+async function readNotebook(raw, rel, offset, limit) {
   let nb = null;
-  try { nb = JSON.parse(raw); } catch { return null; }
+  // (Behind a byte-order mark too, as notebook_edit takes one: its JSON was shown in place of its cells. 2026-12-22.)
+  try { nb = JSON.parse(raw.replace(/^\ufeff/, "")); } catch { return null; }
   if (!nb || !Array.isArray(nb.cells)) return null;
   const str = (x) => (Array.isArray(x) ? x.join("") : x == null ? "" : String(x));
   const plain = (x) => str(x).replace(/\u001b\[[0-9;]*[A-Za-z]/g, "");
   const parts = [rel + ": Jupyter notebook, " + nb.cells.length + " cell" + (nb.cells.length === 1 ? "" : "s")];
   const pictures = []; let budget = PICS_BUDGET;
+  // SOME CELLS OF ONE TOO BIG FOR A READ (2026-12-22; Claude Code 2.1.355's Read, tried side by side: "To read some of them, set
+  // offset to the first cell you want, counting from 1, and limit to how many cells"): one that fits is given whole, whatever
+  // offset and limit say. Coder had only named jq, which most computers do not have.
+  const total = nb.cells.length, asked = (offset !== undefined && offset !== null && offset !== "") || Number(limit) > 0;
+  const from = Math.max(1, Math.floor(Number(offset) || 1)), to = Number(limit) > 0 ? Math.min(total, from - 1 + Math.floor(Number(limit))) : total;
+  const tooBig = !cellsFit(nb.cells);
+  const how = total === 1 ? "It has only that one cell: read parts of it with a command or a short script." : "It has " + total + " cells. To read some of them, set offset to the first cell you want, counting from 1, and limit to how many cells.";
+  const over = (n) => rel + "'s cells come to " + kb(n) + ", more than one read takes. " + how;
+  if (tooBig && (!asked || from > total)) fail(over(cellsSize(nb.cells)));
+  const some = tooBig ? [from - 1, to] : [0, total];
   for (const [i, c] of nb.cells.entries()) {
+    if (i < some[0] || i >= some[1]) continue;
     if (!c || typeof c !== "object") continue;
     parts.push("--- Cell " + (i + 1) + " (" + String(c.cell_type || "code") + (Number.isInteger(c.execution_count) ? ", run " + c.execution_count : "") + ", id " + (typeof c.id === "string" && c.id ? c.id.slice(0, 40) : "cell-" + i) + ") ---\n" + str(c.source));
     for (const o of Array.isArray(c.outputs) ? c.outputs : []) {
@@ -798,7 +823,7 @@ async function readNotebook(raw, rel) {
         if (said !== "") parts.push("[" + String(o.name || o.stream || "stdout") + "]\n" + said);
         continue;
       }
-      if (o.output_type === "error") { parts.push("[error] " + String(o.ename || "") + ": " + String(o.evalue || "") + "\n" + plain(Array.isArray(o.traceback) ? o.traceback.join("\n") : "")); continue; }
+      if (o.output_type === "error") { parts.push("[error] " + String(o.ename || "") + ": " + String(o.evalue || "") + "\n" + plain(Array.isArray(o.traceback) ? o.traceback.join("\n") : o.traceback)); continue; }
       const d = o.data && typeof o.data === "object" ? o.data : {};
       const img = d["image/png"] ? ["png", d["image/png"]] : d["image/jpeg"] ? ["jpeg", d["image/jpeg"]] : null;
       if (img) {
@@ -809,13 +834,18 @@ async function readNotebook(raw, rel) {
       }
       if (d["text/plain"] != null) parts.push("[output]\n" + plain(d["text/plain"]));
       else if (d["text/html"] != null) parts.push("[html output]\n" + str(d["text/html"]).slice(0, 2000));
+      else parts.push("[output of a kind that is not shown: " + String(Object.keys(d)[0] || o.output_type || "no type").slice(0, 80) + "]");
     }
   }
   const text = parts.join("\n\n");
-  if (Buffer.byteLength(text) > NOTEBOOK_CELLS_MAX || text.length > READ_CHARS) fail(rel + "'s cells come to " + kb(Buffer.byteLength(text)) + ", more than one read takes: read some of its cells with bash, e.g. jq '.cells[0:10]' " + rel);
+  if (Buffer.byteLength(text) > NOTEBOOK_CELLS_MAX || text.length > READ_CHARS) fail(tooBig ? "cells " + from + " to " + to + " of " + rel + " are too large together: ask for fewer (limit)" + (from === to ? ", or read that cell with a command or a short script" : "") + ". " + how : over(Buffer.byteLength(text)));
   const thumbs = await thumbsOf(pictures);
-  return withPics(text, pictures, thumbs.length ? { thumbs } : {});
+  const given = withPics(text + (tooBig ? "\n\n[These are cells " + from + " to " + to + " of " + total + ".]" : ""), pictures, thumbs.length ? { thumbs } : {});
+  return tooBig ? { text: given, part: true } : given;
 }
+/** About how much a notebook's cells come to as read shows them (their text; pictures are given apart). */
+const cellsSize = (cells) => cells.reduce((n, c) => { const len = (x) => (typeof x === "string" ? Buffer.byteLength(x) : Array.isArray(x) ? x.reduce((a, y) => a + len(y), 0) : x && typeof x === "object" ? Object.entries(x).reduce((a, [k, y]) => a + (/^image\//.test(k) ? 0 : /^text\/html$/.test(k) ? Math.min(2000, len(y)) : len(y)), 0) : 0); return n + (c && typeof c === "object" ? 40 + len(c.source) + len(c.outputs) : 0); }, 0);
+const cellsFit = (cells) => { const n = cellsSize(cells); return n <= NOTEBOOK_CELLS_MAX && n <= READ_CHARS; };
 
 /**
  * FILES READ REFUSES BY THEIR KIND: Claude Code 2.1.325's own list, word for word from its raw program, in its order (round 4;
@@ -878,8 +908,8 @@ async function didYouMean(abs) {
   const cwd = BASE, parent = dirname(cwd);
   let c = abs;
   try { c = join(await realpath(dirname(abs)), basename(abs)); } catch { /* as given */ }
-  const under = parent === "/" ? "/" : parent + "/";
-  if (c.startsWith(under) && !c.startsWith(cwd + "/") && c !== cwd) {
+  const under = parent.endsWith(sep) ? parent : parent + sep;
+  if (c.startsWith(under) && !c.startsWith(cwd + sep) && c !== cwd) {
     const b = join(cwd, relative(parent, c));
     try { await stat(b); return " Did you mean " + b + "?"; } catch { /* not there */ }
   }
@@ -897,7 +927,8 @@ export const NOT_REGULAR = "exists but is not a regular file (a device, FIFO or 
 /** Edit's read-first rule, Claude Code 2.1.325's words. */
 export const EDIT_NOT_READ = "File has not been read yet. Read it first before writing to it.";
 /** A Claude Code settings file of a repository's (.claude/settings.json, .claude/settings.local.json), by its full path. */
-const settingsFile = (p) => /(^|\/)\.coder\/settings(\.local)?\.json$/.test(String(p || ""));
+// (On Windows too, whose paths have backslashes: such an edit was not checked there. 2026-12-22.)
+export const settingsFile = (p) => /(^|\/)\.coder\/settings(\.local)?\.json$/.test(String(p || "").replace(/\\/g, "/"));
 /**
  * A CLAUDE CODE SETTINGS FILE AFTER AN EDIT (round 6's follow-up; Claude Code 2.1.325's Edit, its EMo and ssi): an edit that
  * leaves one invalid, when it was valid before, is refused in its words, the problems listed as it lists them ("Invalid JSON:
@@ -980,6 +1011,7 @@ export function fileInputProblem(name, args, when = "before", { memFile = proces
     // (Then a device or a process's file, round 6's follow-up: deviceFile.)
     return deviceFile(q) ? DEVICE_REFUSED(path) : "";
   }
+  { const bad = rweSchemaProblem(name, a); if (bad) return bad; }
   if (name === "write") {
     let w;
     try { w = writeInputs(a); } catch (e) { if (e instanceof ToolError) return e.message; throw e; }
@@ -1000,6 +1032,33 @@ export function fileInputProblem(name, args, when = "before", { memFile = proces
     return pathProblem("edit", path) || memoryProblem(path, new_string, memFile) || (old_string === new_string ? EDIT_SAME : "");
   }
   return pathProblem("read", path) || pagesProblem(a.pages);
+}
+/**
+ * READ'S, WRITE'S AND EDIT'S INPUTS, CHECKED AS CLAUDE CODE'S STRICT SCHEMAS DO (2026-12-22, the full pass of these three; 2.1.355
+ * tried side by side): "InputValidationError: Read failed due to the following issue: …" for one that is missing, of the wrong
+ * type, or not the tool's, as Grep's, Glob's and NotebookEdit's are. Before, offset "abc" or 1.5 read the whole file, replace_all
+ * "maybe" replaced once, a number for old_string was "missing", and an input that does not exist was dropped without a word.
+ * Taken all the same: Coder's other names for an input; a number or a yes/no written as text; an optional input given as "" or
+ * null, as Grok fills one it has no value for; a stray `description` on read and write. → the refusal, or "".
+ */
+const RWE_INPUTS = {
+  read: { title: "Read", required: ["path"], props: { path: { type: "string" }, offset: { type: "integer" }, limit: { type: "integer" }, allow_large: { type: "boolean" } }, names: { file_path: "path" }, drop: ["pages", "description", "facts", "max_chars", "read_chars"] },
+  write: { title: "Write", required: ["path", "content"], props: { path: { type: "string" }, content: { type: "string" } }, names: { file_path: "path", file_text: "content", file_content: "content" }, drop: ["description", "facts", "show_change", "check"] },
+  edit: { title: "Edit", required: ["path", "old_string", "new_string"], props: { path: { type: "string" }, old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" } }, names: { file_path: "path", old_str: "old_string", new_str: "new_string" }, drop: ["facts", "show_change", "check"] },
+};
+export function rweSchemaProblem(name, args) {
+  const t = RWE_INPUTS[name], a = args && typeof args === "object" && !Array.isArray(args) ? args : {}, x = {};
+  if (!t) return "";
+  for (const [k, v] of Object.entries(a)) {
+    if (t.drop.includes(k)) continue;
+    const to = Object.hasOwn(t.names, k) ? t.names[k] : k;
+    if (to !== k && Object.hasOwn(a, to) && a[to] !== undefined) continue; // (both names given: writeInputs' and fileInputProblem's own check)
+    const type = t.props[to] ? t.props[to].type : "";
+    if (type && !t.required.includes(to) && (v === null || v === undefined || (typeof v === "string" && !v.trim()))) continue;
+    x[to] = type === "integer" && typeof v === "string" && /^\s*[-+]?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : type === "boolean" && typeof v === "string" && /^\s*(true|false)\s*$/i.test(v) ? /true/i.test(v) : v;
+  }
+  const issues = zodIssues(fromJsonSchema({ type: "object", properties: t.props, required: t.required, additionalProperties: false }), x);
+  return issues.length ? "InputValidationError: " + failedText(t.title, issues) : "";
 }
 /**
  * WHAT IS WRITTEN TO CODER'S MEMORY FILE, CHECKED FOR SECRETS (round 6's follow-up; coder-secretscan.mjs): Claude Code 2.1.325's
@@ -1053,6 +1112,8 @@ export function pathProblem(tool, p) {
   if (hasNul(p)) return nulPathName(tool) + " cannot contain null bytes (\\0). Remove the null byte and try again.";
   if (p.length > PATH_MAX) return tool + " path has " + p.length + " characters, and " + tool + " takes at most " + PATH_MAX + ". Resolve any \"./\" and \"../\" parts, drop any white space around the path, and send it again.";
   const q = toolPath(p);
+  // (On Windows, a hidden stream of a file: coder-winpath.mjs winNameProblem, 2026-12-22. A name no file should get: newNameProblem.)
+  if (process.platform === "win32") { const w = winNameProblem(q); if (w) return w; }
   if (toolPath(q) !== q) return tool + " path ends in white space once its \".\" and \"..\" are resolved, and " + tool + " refuses such a path. If the white space is not meant, send the path without it. " + tool + " cannot open a file whose own name ends in white space.";
   return "";
 }
@@ -1082,11 +1143,14 @@ export async function toolFileCheck({ tool = "", args = {}, guard = false } = {}
  * notebooks keep their own limits, as in Claude Code.
  */
 export function readCharsOf(chars) { const n = Math.floor(Number(chars)); return Number.isFinite(n) && n > 0 ? Math.min(Math.max(n, 400), READ_LARGE_CHARS) : READ_CHARS; }
+/** A yes given as true, or as the text "true" (Grok sends one now and then). */
+const yes = (v) => v === true || (typeof v === "string" && v.trim().toLowerCase() === "true");
 export async function toolRead({ path, offset, limit, pages = "", allow_large = false, max_chars, read_chars, facts = false }) {
   // (Claude Code's checks before its hooks first, in its order: fileInputProblem.)
-  const first = fileInputProblem("read", { path, pages }) || fileInputProblem("read", { path }, "after");
+  const first = fileInputProblem("read", { path, offset, limit, pages, allow_large }) || fileInputProblem("read", { path }, "after");
   if (first) fail(first);
-  const { abs, rel } = await inside(path, { mustExist: true, output: true, tool: "read" });
+  // (A missing file, with Edit's "Did you mean …?", which Claude Code's Read adds too: 2026-12-22.)
+  const { abs, rel } = await inside(path, { mustExist: true, output: true, tool: "read" }).catch(async (e) => { if (e instanceof ToolError && String(e.message).startsWith("no such file: ")) fail(e.message + shownChars(await didYouMean(toolPath(path)))); throw e; });
   // A PIPE OR A DEVICE is refused, as Claude Code's Read does ("is a pipe or a device"): reading one could wait forever.
   const kind = await stat(abs);
   // (A picture's name on a pipe or a device is read, up to 128 MB, as Claude Code's Read does: readPicture.)
@@ -1096,17 +1160,19 @@ export async function toolRead({ path, offset, limit, pages = "", allow_large = 
   if (ext === ".pdf") return readPdf(abs, rel, pages, facts === true);
   if (kind.isFile() && binaryExt(abs)) fail(BINARY_REFUSED(ext));
   if (ext === ".ipynb") {
-    await plainText(abs, rel, NOTEBOOK_MAX_BYTES, "read some of its cells with bash, e.g. jq '.cells[0:10]' " + rel);
+    await plainText(abs, rel, NOTEBOOK_MAX_BYTES, "read some of its cells with a command or a short script");
     const nbBuf = await readFile(abs);
-    const nb = await readNotebook(nbBuf.toString("utf8"), rel);
+    const nb = await readNotebook(nbBuf.toString("utf8"), rel, offset, limit);
     // Read, so write may replace it now (as Claude Code's Write, once a notebook is read), and a change to it is told.
+    // (Only some of its cells: not read whole, so neither write nor notebook_edit changes it, as there.)
+    if (nb && nb.part) { await remember(abs, nbBuf); await markPartial(abs); return nb.text; }
     if (nb !== null) { await remember(abs, nbBuf); return nb; }
   }
   // (A file with NUL bytes is read, with Claude Code 2.1.325's note, as any file that is not text: Coder had refused it as
   // binary, in its own words. Round 4.)
   // A PART OF A BIG TEXT FILE (audit M-a-10): Claude Code refuses only a whole read of a big file and reads a larger one in
   // pages with offset and limit. Over READ_MAX_BYTES, a read that names offset or limit streams the file instead of loading it.
-  if (kind.isFile() && kind.size > READ_MAX_BYTES && allow_large !== true && ((offset !== undefined && offset !== null && offset !== "") || Number(limit) > 0)) return readBigPart(abs, rel, offset, limit);
+  if (kind.isFile() && kind.size > READ_MAX_BYTES && !yes(allow_large) && ((offset !== undefined && offset !== null && offset !== "") || Number(limit) > 0)) return readBigPart(abs, rel, offset, limit, readCharsOf(read_chars));
   await plainText(abs, rel, READ_MAX_BYTES, undefined, { anyBytes: true });
   const buf = await readFile(abs);
   // (A file of Coder's memory, its index or a topic file, made harmless as Claude Code's "recalled memory notes" are: memorySafe.)
@@ -1128,7 +1194,7 @@ export async function toolRead({ path, offset, limit, pages = "", allow_large = 
   const asked = (offset !== undefined && offset !== null && offset !== "") || Number(limit) > 0;
   const from = Math.max(1, Math.floor(Number(offset) || 1));
   if (from > total) return told(rel + " has " + total + " line" + (total === 1 ? "" : "s") + ": offset " + from + " is past its end.", "", 0, from, total);
-  const large = allow_large === true;
+  const large = yes(allow_large);
   const usual = readCharsOf(read_chars);
   const cap = large ? Math.min(Math.max(Math.floor(Number(max_chars) || 0), usual), READ_LARGE_CHARS) : usual;
   const size = Buffer.byteLength(text);
@@ -1170,31 +1236,61 @@ export async function toolRead({ path, offset, limit, pages = "", allow_large = 
     ? "\n[lines " + from + "-" + last + " of " + total + "; read more with " + next + "]"
     : "\n[PARTIAL view: lines " + from + "-" + last + " of " + total + " (about " + kb(Buffer.byteLength(lines.slice(from - 1, last).join("\n")) + 1) + " of " + kb(size) + "). Read more with " + next + ". " + PARTIAL_HINT + "]") + oldText);
 }
-/** Lines offset..offset+limit-1 of a file over READ_MAX_BYTES, read as a stream: only those lines are kept in memory. */
-async function readBigPart(abs, rel, offset, limit) {
+/**
+ * Lines offset..offset+limit-1 of a file over READ_MAX_BYTES, read as a stream: only those lines are kept in memory.
+ * (2026-12-22: its lines are counted as a smaller file's are, by the line feed alone; Node's own line reader also ended one at a
+ * lone CR, U+2028 and U+2029, so an edit's or grep's line numbers did not fit it. UTF-16LE is decoded, a file that is not text has
+ * its note, the person's own read size holds, and with no limit it gives up to READ_DEFAULT_LINES, as for any other file.)
+ */
+async function readBigPart(abs, rel, offset, limit, cap = READ_CHARS) {
   const from = Math.max(1, Math.floor(Number(offset) || 1));
-  const want = Number(limit) > 0 ? Math.min(Math.floor(Number(limit)), READ_LINES_MAX) : READ_LINES_MAX;
+  const want = Number(limit) > 0 ? Math.min(Math.floor(Number(limit)), READ_LINES_MAX) : READ_DEFAULT_LINES;
   const end = from - 1 + want;
   const rows = [];
-  let used = 0, n = 0, over = false;
-  const { createReadStream } = await import("node:fs");
-  const { createInterface } = await import("node:readline");
-  const rl = createInterface({ input: createReadStream(abs), crlfDelay: Infinity });
-  for await (const line of rl) {
-    n++;
-    if (n < from || n > end || over) continue;
+  let used = 0, n = 1, over = false, line = "", any = false, broke = false, first = null, le = false, notText = "", out = null, strict = null;
+  const kept = () => n >= from && n <= end && !over;
+  const done = () => {
+    if (!kept()) return;
     const row = String(n).padStart(6) + "\t" + line;
-    if (used + row.length + 1 > READ_CHARS) { over = true; continue; }
-    rows.push(row);
-    used += row.length + 1;
+    if (used + row.length + 1 > cap) { over = true; return; }
+    rows.push(row); used += row.length + 1;
+  };
+  const take = (text) => {
+    let at = 0;
+    for (;;) {
+      const k = text.indexOf("\n", at), piece = kept() ? text.slice(at, k < 0 ? undefined : k) : "";
+      // (A line past one read's room is not gathered whole: it is refused anyway.)
+      if (piece && line.length <= cap) line += piece;
+      if (k < 0) { if (at < text.length) any = true; return; }
+      done(); n++; line = ""; any = false; at = k + 1;
+    }
+  };
+  const size = (await stat(abs)).size;
+  const { createReadStream } = await import("node:fs");
+  for await (const b of createReadStream(abs, { highWaterMark: 1 << 20 })) {
+    if (!first) {
+      first = b;
+      le = utf16Of(b) === "le" || looksUtf16le(b);
+      const head = notTextOf(b.subarray(0, 8000), size);
+      notText = head === "not_utf8" ? "" : head;
+      out = new TextDecoder(le ? "utf-16le" : "utf-8", { ignoreBOM: !le });
+      if (!le && !notText) strict = new TextDecoder("utf-8", { fatal: true });
+    }
+    if (strict && !broke) { try { strict.decode(b, { stream: true }); } catch { broke = true; } }
+    take(out.decode(b, { stream: true }));
   }
-  if (from > n) return rel + " has " + n + " line" + (n === 1 ? "" : "s") + ": offset " + from + " is past its end.";
-  if (over) fail("lines " + from + "-" + Math.min(end, n) + " of " + rel + " come to more than about " + Math.round(READ_CHARS / 1000) + ",000 characters: ask for fewer lines (limit), or search with grep");
+  if (out && !(le && size % 2)) take(out.decode());
+  if (strict && !broke) { try { strict.decode(); } catch { broke = true; } }
+  if (broke) notText = "not_utf8";
+  const total = any ? n : n - 1; // (the last line feed ends a line; it is not one more)
+  if (any) done();
+  if (from > total) return rel + " has " + total + " line" + (total === 1 ? "" : "s") + ": offset " + from + " is past its end.";
+  if (over) fail("lines " + from + "-" + Math.min(end, total) + " of " + rel + " come to more than about " + Math.round(cap / 1000) + ",000 characters: ask for fewer lines (limit), or search with grep");
   // Its time and size only are noted (too big to follow line by line), so a later change is still told.
   await remember(abs, { length: Infinity }, { whole: false });
   await markPart(abs);
   const last = from - 1 + rows.length;
-  return rows.join("\n") + (last < n ? "\n[lines " + from + "-" + last + " of " + n + "; read more with offset " + (last + 1) + "]" : "");
+  return rows.join("\n") + (last < total ? "\n[lines " + from + "-" + last + " of " + total + "; read more with offset " + (last + 1) + "]" : "") + (notText ? "\n" + notTextNote(notText) : "");
 }
 /**
  * WHAT A PARTIAL VIEW ADDS (the owner, 2026-11-08: "ok yes"; Claude Code's own note, tried in this session: "Do NOT
@@ -1211,20 +1307,21 @@ export const PARTIAL_HINT = "Do not answer from this part alone if the answer ma
  * then saved the � over the real letters. Coder's edit and write refuse such a file now, as Claude Code's do, so the note is
  * Claude Code 2.1.325's own, word for word from its raw program, with Coder's tool names and "the owner" (2026-11-14, round 3).
  */
-export const notTextNote = (kind) => "[This file " + NOT_TEXT_WHY[kind] + "." + (kind === "not_utf8" ? " Its undecodable bytes show above as U+FFFD." : "") + " edit and write will refuse it: change it with a shell command that keeps its encoding, or ask the owner whether to convert it to UTF-8.]";
+export const notTextNote = (kind) => (kind === "utf16odd" ? "[This file starts with the UTF-16LE byte-order mark (FF FE) but has an odd number of bytes. Its last byte is not shown above. edit will refuse it until its length is fixed; write can replace it.]" : "[This file " + NOT_TEXT_WHY[kind] + "." + (kind === "not_utf8" ? " Its undecodable bytes show above as U+FFFD." : "") + " edit and write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the owner whether to convert it to UTF-8 or repair it.]");
 export const NOT_UTF8_NOTE = notTextNote("not_utf8");
 /**
  * WHY WRITE AND EDIT REFUSE A FILE THAT IS NOT TEXT (notTextOf), in Claude Code 2.1.325's words (its one text for both tools,
  * one sentence for each kind, from its raw program; the path first, as Coder's file tools name the file), with Coder's tool
  * name and "the owner".
  */
-export const notTextRefused = (kind) => NOT_TEXT_WHY[kind] + ". These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding), or ask the owner whether to convert it to UTF-8 first. To replace the whole file with new UTF-8 text anyway, delete it first, then write it.";
+export const notTextRefused = (kind) => (kind === "utf16odd" ? "starts with the UTF-16LE byte-order mark (FF FE) but has an odd number of bytes. Saving it would drop its last byte, so nothing was written. Fix its length with a shell command, or ask the owner, then read it again." : NOT_TEXT_WHY[kind] + ". These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding" + (kind === "not_utf8" ? "; for damaged UTF-8, a command that works on bytes, such as LC_ALL=C sed" : "") + ") and keeps its other bytes, or ask the owner whether to convert it to UTF-8 or repair it first. To replace the whole file with new UTF-8 text anyway, delete it first, then write it.");
 // (Claude Code v2.1.296+: Edit and NotebookEdit refuse a file that is not valid UTF-8 in these words, word for word, with no
 // file name before them; since v2.1.299 Write refuses one too, whatever the new text: batch 8 W1, 2026-12-09.)
 /** Sign-in files the file tools never write (batch 8 W3). */
 export const CREDENTIAL_FILES = new Set([".credentials.json", ".git-credentials", ".netrc", "_netrc"]);
-export const CC_NOT_UTF8 = "File is not valid UTF-8. It may use a legacy encoding such as Windows-1252, Shift-JIS or GBK, or be binary. This tool saves the whole file as UTF-8, which would replace every byte it cannot decode with U+FFFD. Nothing was written. Make the change with a shell command that reads and writes the file in its own encoding, or ask the user whether to convert the file to UTF-8 first.";
 export const NOT_UTF8_REFUSED = notTextRefused("not_utf8");
+// (One wording for write, edit and notebook_edit, as Claude Code 2.1.355 has: tried side by side, 2026-12-22.)
+export const CC_NOT_UTF8 = "File " + NOT_UTF8_REFUSED;
 /** The refusal for a file that is not text, named: Claude Code's own words (no name) for one that is not valid UTF-8. */
 export const textRefusal = (rel, kind) => (kind === "not_utf8" ? CC_NOT_UTF8 : rel + " " + notTextRefused(kind));
 
@@ -1320,6 +1417,41 @@ export function hunksOf(rows) {
 }
 /** The most of a file's text a write's or an edit's result object carries (past it, Claude Code's "too large to include": null). */
 export const FACTS_TEXT_MAX = 1_000_000;
+/** The most cells plainDiff compares; past it, what lies between the first and the last changed line is one change. */
+const PLAIN_DIFF_MAX = 4_000_000;
+/** A unified diff's rows from its first "@@", three lines around each change, as `diff -U3` prints them (writeChange, where there is no diff). */
+export function plainDiff(was, now) {
+  const cut = (t) => { const l = t.split("\n"), open = l[l.length - 1] !== ""; if (!open) l.pop(); return { l, open }; };
+  const a = cut(was), b = cut(now), A = a.l.map((x, i) => (a.open && i === a.l.length - 1 ? x + "\n\\ No newline at end of file" : x)), B = b.l.map((x, i) => (b.open && i === b.l.length - 1 ? x + "\n\\ No newline at end of file" : x));
+  let s = 0, e = 0;
+  while (s < A.length && s < B.length && A[s] === B[s]) s++;
+  while (e < A.length - s && e < B.length - s && A[A.length - 1 - e] === B[B.length - 1 - e]) e++;
+  const x = A.slice(s, A.length - e), y = B.slice(s, B.length - e), ops = [];
+  if (x.length * y.length <= PLAIN_DIFF_MAX) {
+    const w = y.length + 1, len = new Uint32Array((x.length + 1) * w);
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) len[i * w + j] = x[i] === y[j] ? len[(i + 1) * w + j + 1] + 1 : Math.max(len[(i + 1) * w + j], len[i * w + j + 1]);
+    for (let i = 0, j = 0; i < x.length || j < y.length;) {
+      if (i < x.length && j < y.length && x[i] === y[j]) { ops.push([" ", x[i]]); i++; j++; } else if (i < x.length && (j >= y.length || len[(i + 1) * w + j] >= len[i * w + j + 1])) ops.push(["-", x[i++]]); else ops.push(["+", y[j++]]);
+    }
+  } else ops.push(...x.map((l) => ["-", l]), ...y.map((l) => ["+", l]));
+  if (!ops.length) return [];
+  const all = [...A.slice(Math.max(0, s - 3), s).map((l) => [" ", l]), ...ops, ...A.slice(A.length - e, A.length - e + 3).map((l) => [" ", l])];
+  let oldAt = Math.max(0, s - 3) + 1, newAt = oldAt;
+  const out = [];
+  for (let k = 0; k < all.length;) {
+    // (The next hunk: from three lines before a change to three after the last one within six of it.)
+    let c = k; while (c < all.length && all[c][0] === " ") c++;
+    if (c >= all.length) break;
+    const from = Math.max(k, c - 3); oldAt += from - k; newAt += from - k;
+    let last = c;
+    for (let j = c; j < all.length && j - last <= 6; j++) if (all[j][0] !== " ") last = j;
+    const to = Math.min(all.length, last + 4), part = all.slice(from, to), o = part.filter((z) => z[0] !== "+").length, n = part.filter((z) => z[0] !== "-").length;
+    const range = (at, count) => (count === 1 ? String(at) : (count ? at : at - 1) + "," + count);
+    out.push("@@ -" + range(oldAt, o) + " +" + range(newAt, n) + " @@", ...part.flatMap(([m, l]) => (m + l).split("\n")));
+    oldAt += o; newAt += n; k = to;
+  }
+  return out;
+}
 async function writeChange(oldText, newText, got = null) {
   // A WINDOWS FILE'S LINES WITHOUT THEIR HIDDEN "\r" (live test, 2026-11-09: copying the change under the step gave a blank
   // line after each line; the owner: "Yes fix"): the texts are compared with their line endings set aside, as Claude
@@ -1343,8 +1475,10 @@ async function writeChange(oldText, newText, got = null) {
     await writeFile(join(dir, "was"), oldText);
     await writeFile(join(dir, "now"), newText);
     const r = await runProg("diff", ["-U3", join(dir, "was"), join(dir, "now")], { timeoutMs: 20_000, max: 16 * 1024 * 1024 });
-    if (r.code !== 0 && r.code !== 1) return { kind: "update", big: true };
-    const rows = r.out.toString("utf8").split("\n").slice(2);
+    // (A computer with no `diff` program, as Windows without Git's own folder of them on its PATH: the change showed no lines at
+    // all, and a hook got an empty patch. Worked out here then: plainDiff, 2026-12-22.)
+    if (r.code !== 0 && r.code !== 1 && r.code !== -2) return { kind: "update", big: true };
+    const rows = r.code === -2 ? plainDiff(oldText, newText) : r.out.toString("utf8").split("\n").slice(2);
     if (rows.length && rows[rows.length - 1] === "") rows.pop();
     if (got && rows.reduce((a, l) => a + l.length + 1, 0) <= FACTS_TEXT_MAX) got.hunks = hunksOf(rows);
     let add = 0, del = 0;
@@ -1464,6 +1598,16 @@ export function memoryNote(buf) {
  * the links do not resolve)". Nothing is written and no folder is made through it (Coder gave the raw ELOOP or ENOENT of
  * making the folder, and kept out of other folders only because making it failed).
  */
+/** THE FIRST THING ON THE WAY TO A PATH THAT IS A FILE, NOT A FOLDER ("a.txt/b.txt"), or "": said plainly (2026-12-22; it was the raw "EEXIST: file already exists, mkdir …"). */
+async function fileOnTheWay(abs) {
+  for (let at = dirname(abs); ; at = dirname(at)) {
+    let st = null;
+    try { st = await stat(at); } catch { st = null; }
+    if (st) return st.isDirectory() ? "" : at;
+    if (dirname(at) === at) return "";
+  }
+}
+const fileInTheWay = (rel, at) => rel + " cannot be made: " + showPath(at) + " is a file, not a folder.";
 async function brokenLinkOnTheWay(abs) {
   for (let at = dirname(abs); ; ) {
     let st = null;
@@ -1495,6 +1639,8 @@ function writeInputs(args) {
   for (const k of Object.keys(a)) if (!["path", "content", "show_change", "check", "facts"].includes(k) && !(k in WRITE_OTHER_NAMES)) said.push("`" + k.slice(0, 40) + "` was ignored.");
   return { ...got, note: said.length ? "\n\nNote: write's parameters are named `path` and `content`. " + said.slice(0, 10).join(" ") : "" };
 }
+/** On Windows, a device's name or one ending in a dot or a space, for a file about to be made; one already there (nul.txt is a plain file on Windows 11) may be changed. */
+const newNameProblem = (path) => { const w = process.platform === "win32" ? winNameProblem(toolPath(path), true) : ""; if (w) fail(w); };
 /**
  * WRITE'S CHECKS ON THE MACHINE BEFORE ITS HOOKS (fileInputProblem; round 6), in Claude Code 2.1.325's order (its Write's
  * validateInput: a folder, then a file given only from its start, then one not read (read only in part; a notebook never
@@ -1508,6 +1654,7 @@ async function writeFirst(args, { guard = false } = {}) {
   const abs = where.abs, rel = abs === ROOT || abs.startsWith(ROOT + sep) ? where.rel : abs;
   let st = null;
   try { st = await lstat(abs); } catch { st = null; }
+  if (!st) newNameProblem(path);
   if (!st || st.isSymbolicLink() || (await brokenLinkOnTheWay(abs))) return;
   if (st.isDirectory()) fail(rel + " is a directory, not a file. To create a file inside it, include the file name in path.");
   // (A pipe, a device or a socket: refused in Claude Code 2.1.325's words, so writing never waits on one. Round 6's follow-up.)
@@ -1524,8 +1671,7 @@ async function writeFirst(args, { guard = false } = {}) {
   // would need a card, `guard`); now the read is always needed, as for edit, and in edit's words (Claude Code's one text for
   // both: "File has not been read yet. Read it first before writing to it."). What counts as read is what counts for edit:
   // the chat's record of the file (a read, a command that showed it, an @-mentioned file, a write or an edit of Coder's
-  // own), inside the folder or outside it. A big file too (edit lets one past READ_WHOLE_MAX through; replacing it whole
-  // would lose all of it, so write does not).
+  // own), inside the folder or outside it. A big file too (edit let one past READ_WHOLE_MAX through until 2026-12-22).
   // (A MEMORY FILE TOO, 2026-12-22, FC9; the reference app's 2.1.347: "Fixed Claude overwriting saved memories that it hadn't read,
   // or lines that another session had added to MEMORY.md": every chat in the project shares them, so one is replaced only as this
   // chat last read or wrote it. An empty one, a new project's index, has nothing to lose. An edit needs no read there, as
@@ -1572,7 +1718,8 @@ export async function toolWrite(args) {
     // (Not text, Claude Code 2.1.325's three kinds: refused in its words, UTF-16BE and NUL bytes too; round 4.)
     // A FILE THAT IS NOT VALID UTF-8 IS NOT REPLACED (batch 8 W1, 2026-12-09; the reference app's errors page: Write has refused
     // it since v2.1.299, "Nothing was written"), whatever the new text: refused in its words, CC_NOT_UTF8.
-    const notText = notTextOf(old);
+    // (One with a byte left over may be replaced whole, "Write can replace it", and stays UTF-16LE.)
+    const notText0 = notTextOf(old), notText = notText0 === "utf16odd" ? "" : notText0;
     if (notText === "not_utf8") fail(CC_NOT_UTF8);
     else if (notText) fail(rel + " " + notTextRefused(notText));
     const u = utf16Of(old);
@@ -1580,6 +1727,7 @@ export async function toolWrite(args) {
     if (!u && old[0] === 0xef && old[1] === 0xbb && old[2] === 0xbf && !content.startsWith("\ufeff")) bytes = Buffer.concat([old.subarray(0, 3), bytes]);
     oldText = wasAll ? (u ? fileText(wasAll) : wasAll.toString("utf8")).replace(/^\ufeff/, "") : undefined;
   }
+  if (!st) { const at = await fileOnTheWay(abs); if (at) fail(fileInTheWay(rel, at)); }
   await mkdir(dirname(abs), { recursive: true });
   await writeOver(abs, bytes, rel, "write"); // a read-only file too, as edit (audit M-r2-39)
   await remember(abs, bytes);
@@ -1672,6 +1820,35 @@ function editBody(buf) {
   return { u, bom, text, eol: eolOf(text), body: text.replace(/\r\n/g, "\n") };
 }
 /**
+ * AN EDIT IN A FILE WITH BOTH LINE ENDINGS (2026-12-22; Claude Code 2.1.355, tried side by side): every line not touched keeps its
+ * own, a changed line keeps the one it had, and a line put in takes that of the line before it (or of the line it was put in).
+ * Before, every line of the file was rewritten in the ending most of them had, so a one-word edit changed the whole file.
+ * `at`: where the old text (`len` long) is in `body`, whose line breaks are plain. → the file's new text, its endings in place.
+ */
+export function mixedEdit(text, body, at, len, newN) {
+  const ends = text.match(/\r\n|\n/g) || [], usual = eolOf(text);
+  let k = 0;
+  const same = (x) => x.replace(/\n/g, () => ends[k++] ?? usual);
+  const out = [];
+  let from = 0;
+  for (const p of at) {
+    out.push(same(body.slice(from, p)));
+    const old = body.slice(p, p + len).split("\n"), now = newN.split("\n"), o = old.length - 1, n = now.length - 1;
+    let head = 0, tail = 0;
+    while (head < o && head < n && old[head] === now[head]) head++;
+    while (tail < Math.min(o, n) - head && old[o - tail] === now[n - tail]) tail++;
+    // (The endings of its breaks: those of the lines before and after what changed, as they were; between them, the replaced
+    // lines' own, then the last one's again.)
+    const mine = [];
+    for (let b = 0; b < n; b++) mine.push(b < head ? ends[k + b] : b >= n - tail ? ends[k + o - (n - b)] : b < o - tail ? ends[k + b] : mine[b - 1] ?? ends[k + o] ?? ends[k - 1] ?? usual);
+    let b = 0;
+    out.push(newN.replace(/\n/g, () => mine[b++] ?? usual));
+    k += o; from = p + len;
+  }
+  out.push(same(body.slice(from)));
+  return out.join("");
+}
+/**
  * WHERE EDIT'S OLD TEXT IS IN A BODY (not empty): exactly; else with curly quotes for straight ones; else with `\uXXXX` written
  * out taken for its character. → { at, oldN, newN, len }: the places, and the old and new text as they will be swapped.
  */
@@ -1696,9 +1873,10 @@ function editMatch(body, old_string, new_string) {
 }
 /**
  * NEVER READ, WRITTEN OR EDITED IN THIS CHAT (`seen` null, where the chat follows files): edit refuses it (Claude Code's
- * read-first rule). Not for a file the chat never follows: Coder's memory files, and one past READ_WHOLE_MAX.
+ * read-first rule). Not for Coder's memory files. (A file past READ_WHOLE_MAX was let through
+ * from when none was noted; its reads have been since 2026-11, so it counts too. 2026-12-22.)
  */
-const neverRead = (seen, abs, buf) => seen === null && !(process.env.CODER_MEMORY_FILE && isMemoryPath(abs, process.env.CODER_MEMORY_FILE)) && !(buf && buf.length > READ_WHOLE_MAX);
+const neverRead = (seen, abs) => seen === null && !(process.env.CODER_MEMORY_FILE && isMemoryPath(abs, process.env.CODER_MEMORY_FILE));
 /** Changed on disk since Coder read it (or a command changed it and its note has not shown that yet). */
 const changedSince = (seen, st, buf) => !!seen && (seen.stale === true || ((st.mtimeMs !== seen.mtime || st.size !== seen.size) && (st.size !== seen.size || st.size > READ_WHOLE_MAX || fingerprint(buf) !== seen.hash)));
 /**
@@ -1721,7 +1899,7 @@ async function editFirst(a, { guard = false } = {}) {
   let st = null;
   try { st = await lstat(abs); } catch { st = null; }
   if ((st && st.isSymbolicLink()) || (await brokenLinkOnTheWay(abs))) return null;
-  if (!st) { if (old_string !== "") fail(shownChars(editMissing() + (await didYouMean(abs)))); return null; }
+  if (!st) { if (old_string !== "") fail(shownChars(editMissing() + (await didYouMean(abs)))); newNameProblem(path); return null; }
   if (st.size > EDIT_MAX_BYTES) fail(editTooBig(st.size));
   if (st.isDirectory()) fail(folderError(abs));
   // (A pipe, a device or a socket: refused in Claude Code 2.1.325's words, so an edit never waits on one. Round 6's follow-up.)
@@ -1746,7 +1924,7 @@ async function editFirst(a, { guard = false } = {}) {
   // AN EDIT THAT WOULD GO THROUGH, OF A FILE THIS CHAT NEVER READ, WROTE OR EDITED (`seen` null): refused in Claude Code's
   // words wherever it is, the project, the scratch folder or /tmp (live test of the parameters tab, 2026-11-24: an edit of a
   // never-read /tmp/coder-scratch/pp/f.txt went through, since only `guard` refused). The other refusals keep their words.
-  if (neverRead(seen, abs, buf)) fail(EDIT_NOT_READ);
+  if (neverRead(seen, abs)) fail(EDIT_NOT_READ);
   // (A Claude Code settings file left invalid by the edit, when it was valid before: Claude Code 2.1.325's check, its last
   // before the edit. Round 6's follow-up: settingsProblem.)
   if (settingsFile(abs)) {
@@ -1791,6 +1969,7 @@ export async function toolEdit(args) {
     if (old_string !== "") fail(editMissing());
     // NO OLD TEXT, NO FILE: made, with the folders it is in (Claude Code's Edit, tried: "newdir/deeper/made.txt" made).
     const made = Buffer.from(isMemoryPath(abs, process.env.CODER_MEMORY_FILE) ? stampModified(new_string) : new_string);
+    { const at = await fileOnTheWay(abs); if (at) fail(fileInTheWay(rel, at)); }
     await mkdir(dirname(abs), { recursive: true });
     await writeFile(abs, made);
     await remember(abs, made);
@@ -1824,14 +2003,15 @@ export async function toolEdit(args) {
       fail(editMany(at.length) + saidBack(old_string));
     }
     // (Never read, written or edited in this chat: refused in Claude Code's words, wherever the file is. See editFirst.)
-    if (neverRead(seen, abs, buf)) fail(EDIT_NOT_READ);
+    if (neverRead(seen, abs)) fail(EDIT_NOT_READ);
   }
   const parts = [];
   let from = 0;
   for (const p of all ? at : [at[0]]) { parts.push(body.slice(from, p), newN); from = p + len; }
   parts.push(body.slice(from));
+  const crlf = (text.match(/\r\n/g) || []).length, mixed = crlf > 0 && crlf < (text.match(/\n/g) || []).length && !isMemoryPath(abs, process.env.CODER_MEMORY_FILE);
   const outBody = isMemoryPath(abs, process.env.CODER_MEMORY_FILE) ? stampModified(parts.join("")) : parts.join("");
-  const outText = (bom ? "\ufeff" : "") + (eol === "\r\n" ? outBody.replace(/\n/g, "\r\n") : outBody);
+  const outText = (bom ? "\ufeff" : "") + (mixed ? mixedEdit(text, body, all ? at : [at[0]], len, newN) : eol === "\r\n" ? outBody.replace(/\n/g, "\r\n") : outBody);
   let bytes;
   if (u === "le") bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(outText, "utf16le")]);
   else bytes = Buffer.from(outText, "utf8");
@@ -2210,6 +2390,17 @@ const fingerprint = (buf) => createHash("sha256").update(buf).digest("hex");
 async function seenList(dir) {
   try { const j = JSON.parse(await readFile(join(dir, "index.json"), "utf8")); return Array.isArray(j) ? j.filter((x) => x && typeof x.abs === "string" && isAbsolute(x.abs) && typeof x.hash === "string") : []; } catch { return []; }
 }
+/**
+ * THE SAME FILE BY ANOTHER SPELLING, on Windows and a Mac, whose disks take a name in any case (2026-12-22): "SRC/App.js" and
+ * "src/app.js" are one file, so a read by one counts for the other, and there is one record of it. Before, such an edit was
+ * refused as a file never read, and a later write by the first name as one changed by somebody else. → the path its record has.
+ */
+async function seenPath(list, abs) {
+  if ((process.platform !== "win32" && process.platform !== "darwin") || list.some((e) => e.abs === abs)) return abs;
+  const fold = (p) => p.normalize("NFC").toLowerCase(), near = list.find((e) => fold(e.abs) === fold(abs));
+  if (!near) return abs;
+  try { const [a, b] = [await stat(near.abs, { bigint: true }), await stat(abs, { bigint: true })]; return a.ino === b.ino && a.dev === b.dev ? near.abs : abs; } catch { return abs; }
+}
 async function seenSave(dir, list) { const tmp = join(dir, "index.json." + process.pid + ".tmp"); await writeFile(tmp, JSON.stringify(list)); await rename(tmp, join(dir, "index.json")); }
 /**
  * THE RECORD'S LOCK (2026-11-14: a reply's calls side by side, as Claude Code runs them, coder-parallel.mjs). The tools script
@@ -2259,6 +2450,7 @@ async function rememberNow(abs, buf, { whole = true, cmd = false } = {}) {
   try {
     const st = await stat(abs);
     const all = await seenList(dir);
+    abs = await seenPath(all, abs);
     // Shown only in part (markStart), and not seen whole since: still so.
     const keepStart = !whole && all.some((x) => x.abs === abs && x.start === true);
     const list = all.filter((x) => x.abs !== abs);
@@ -2283,6 +2475,7 @@ async function markPartialNow(abs) {
   if (!dir) return;
   try {
     const list = await seenList(dir);
+    abs = await seenPath(list, abs);
     const x = list.find((e) => e.abs === abs);
     if (x) { x.partial = true; await seenSave(dir, list); }
   } catch { /* never costs the tool */ }
@@ -2300,6 +2493,7 @@ async function markStartNow(abs, st) {
   if (!dir) return;
   try {
     const list = await seenList(dir);
+    abs = await seenPath(list, abs);
     const x = list.find((e) => e.abs === abs);
     if (x && !x.partial && !x.start && !x.cmd) return;
     if (x) x.start = true;
@@ -2320,6 +2514,7 @@ async function markPartNow(abs) {
   if (!dir) return;
   try {
     const list = await seenList(dir);
+    abs = await seenPath(list, abs);
     const x = list.find((e) => e.abs === abs);
     if (x) { x.part = true; await seenSave(dir, list); }
   } catch { /* never costs the tool */ }
@@ -2331,6 +2526,7 @@ async function clearStartNow(abs) {
   if (!dir) return;
   try {
     const list = await seenList(dir);
+    abs = await seenPath(list, abs);
     const x = list.find((e) => e.abs === abs);
     if (x && x.start) { delete x.start; await seenSave(dir, list); }
   } catch { /* never costs the tool */ }
@@ -2339,7 +2535,8 @@ async function clearStartNow(abs) {
 async function seenEntry(abs) {
   const dir = seenDir();
   if (!dir) return undefined;
-  return (await seenList(dir)).find((e) => e.abs === abs) || null;
+  const list = await seenList(dir), at = await seenPath(list, abs);
+  return list.find((e) => e.abs === at) || null;
 }
 /**
  * THE LINES A CHANGE TOUCHED, shown as read shows lines, with CHANGE_AROUND lines either side (Claude Code's note, tried
@@ -2933,11 +3130,13 @@ export async function toolFileFacts({ path }) {
 }
 
 /**
- * A TOOL'S FAILURE AS CODER IS TOLD IT: "error: " and its words, the first 600 characters; a search's (coder-search.mjs's
+ * A TOOL'S FAILURE AS CODER IS TOLD IT: "error: " and its words, the first ERROR_LINE_MAX characters; a search's (coder-search.mjs's
  * SearchError, `long`) the first 4,000; a page fetch's own (coder-webfetch.mjs's requestError, `whole`: Claude Code's texts,
  * such as its words for a host that does not resolve or one the network list blocks, which name the host) all of it.
+ * (1,200, not 600: the refusal of a file that is not text is about 750 with its name, and lost its end. 2026-12-22.)
  */
-export const errorLine = (e) => { const m = String((e && e.message) || e); return "error: " + (e && e.whole === true ? m : m.slice(0, e && e.long === true ? 4000 : 600)); };
+const ERROR_LINE_MAX = 1200;
+export const errorLine = (e) => { const m = String((e && e.message) || e); return "error: " + (e && e.whole === true ? m : m.slice(0, e && e.long === true ? 4000 : ERROR_LINE_MAX)); };
 
 /**
  * THE TITLES OF A WEB SEARCH'S LINKS (Claude Code's WebSearch "returns result titles and URLs"; Grok's search gives addresses
