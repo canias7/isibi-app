@@ -960,7 +960,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
       for (let i = 0; i < 1000; i++) {
         const to = path.join(dir, i ? base + " (" + i + ")" + ext : h.file);
         try { fs.copyFileSync(path.join(h.dir, "file"), to, fs.constants.COPYFILE_EXCL); } catch (e) { if (e.code === "EEXIST") continue; throw e; }
-        fs.rmSync(h.dir, { recursive: true, force: true });
+        // (The held copy may be open for a moment, a virus scanner on Windows: the save itself worked. An old one is swept later.)
+        try { fs.rmSync(h.dir, { recursive: true, force: true }); } catch { /* later */ }
         return { path: to, size: fs.statSync(to).size };
       }
       throw new Error("there is no free name for it in " + dir);
@@ -1457,7 +1458,15 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const t0 = tab(), sites = t0 ? sitesOf(t0) : null;
     if (t0) t0.step = sites;
     if (t0 && op !== "stage" && op !== "tabs" && op !== "newTab" && op !== "running") await SEC.learn(t0);
-    const value = await stepOf(h, op, args, lane);
+    let value;
+    // (A step that failed too: a script may throw the page's own text, "the script threw: <a password the page repeats>".)
+    try { value = await stepOf(h, op, args, lane); } catch (e) {
+      const t = tab();
+      if (!t || !e || typeof e.message !== "string") throw e;
+      await SEC.learn(t);
+      const said = redactCardNumbers(SEC.redact(t, e.message, BLANKED));
+      throw said === e.message ? e : new Error(said);
+    }
     if (!value || typeof value !== "object") return value;
     if (op === "tabs" || op === "newTab") return { ...value, tabs: value.tabs.map((x) => { const t = s.tabs.get(x.id); return t ? { ...x, title: SEC.redact(t, x.title, BLANKED) } : x; }) };
     if (op === "stage" || op === "running") return value;

@@ -4019,6 +4019,11 @@ export const settingNeverLine = (name) => "Stopped: " + String(name || "This too
 /** What Coder is told then: refused by the owner's setting, not a No typed on the card; the turn goes on. */
 export const settingNeverSaid = (name) => "The owner's Permissions page now sets " + String(name || "this tool") + " to Never (changed while this call waited for approval), so the call was refused by that setting and was NOT run. Do not try it again or work around it; carry on without it, or tell the owner what you would need.";
 export const REJECTED_SAID = "The owner doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the owner said:\n";
+/**
+ * What a BACKGROUND helper is told after a No without words: that one call is refused and it goes on (Claude Code's sub-agents
+ * page: "press Esc to deny that one tool call without stopping the subagent"). A No in the chat itself still ends the turn.
+ */
+export const REJECTED_HELPER = "The owner doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). Only this call was refused, not your task: don't do the same thing another way; go on with what is left without it, or say in your report what you could not do.";
 export const NOT_NOW = "The owner doesn't want to take this action right now. STOP what you are doing and wait for the owner to tell you how to proceed.";
 /**
  * Plan mode's note, its end, and an approved plan's answer: Claude Code's own words, in coder-plan.mjs since its plan file

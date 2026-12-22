@@ -274,7 +274,7 @@ jobs:
         if: ${{ inputs.suite == 'files-ai' }}
         env:
           FILESAI_ONLY: ${{ inputs.scenarios }}
-          FILESAI_MAX_USD: "1.5"
+          FILESAI_MAX_USD: "1.2"
           FILESAI_OUT: ${{ runner.temp }}/files-ai
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
         run: node test/files-ai-live.mjs
@@ -320,7 +320,7 @@ jobs:
         env:
           WEBAI_REAL: "1"
           WEBAI_ONLY: ${{ inputs.scenarios }}
-          WEBAI_MAX_USD: "1.5"
+          WEBAI_MAX_USD: "1.2"
           WEBAI_OUT: ${{ runner.temp }}/web-ai
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
         run: node test/web-ai-live.mjs
@@ -766,7 +766,7 @@ jobs:
         if: ${{ inputs.suite == 'helpers-ai' }}
         env:
           HELPERSAI_ONLY: ${{ inputs.scenarios }}
-          HELPERSAI_MAX_USD: "1.3"
+          HELPERSAI_MAX_USD: "1.2"
           HELPERSAI_OUT: ${{ runner.temp }}/helpers-ai
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
         run: node test/helpers-ai-live.mjs
