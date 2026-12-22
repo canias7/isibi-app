@@ -290,8 +290,8 @@ try {
     await idle(p);
     const list = await p.run("return (await window.gofartherDesktop.scheduled.list()).map((t) => ({ name: t.name, next: t.next || t.nextAt, enabled: t.enabled }));").catch((e) => String(e));
     check("the task is on this computer's list", /gap-task/.test(JSON.stringify(list)), JSON.stringify(list) + " · cards " + cards + " · told " + JSON.stringify((asked.findLast((a) => a.users.some((u) => u.includes("SETUP-TASK"))) || { outs: [] }).outs).slice(0, 200));
-    const ran = await until(() => asked.find((a) => a.users.some((u) => u.includes("Say TASK-RAN")) && !a.users.some((u) => u.includes("SETUP-TASK"))), 240000);
-    check("it ran at its time, as a chat of its own", ran && ran.at >= at.getTime() - 1000, ran ? Math.round((ran.at - at.getTime()) / 1000) + " s after its time" : "not in 240 s");
+    const ran = await until(() => asked.find((a) => a.users.some((u) => u.includes("Say TASK-RAN")) && !a.users.some((u) => u.includes("SETUP-TASK"))), 400000); // (Up to 160 s to its time, two minutes' spread, one minute's check.)
+    check("it ran at its time, as a chat of its own", ran && ran.at >= at.getTime() - 1000, ran ? Math.round((ran.at - at.getTime()) / 1000) + " s after its time" : "not in 400 s");
     check("it is in its history as run, and a one-time task is off after it", await until(async () => { const t = JSON.stringify(await p.run("return (await window.gofartherDesktop.scheduled.list()).filter((t) => /gap-task/.test(JSON.stringify(t)));")); return /"enabled":false/.test(t) ? t : null; }, 30000));
   });
 

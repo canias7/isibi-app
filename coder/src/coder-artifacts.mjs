@@ -484,7 +484,7 @@ async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, n
   // (Each version's files kept, with the files map: those left out kept, null removing one. 2026-11-30.)
   const made = await nextManifest(bucket, uid, found, newId, html, body.files, async (u) => { const x = String(u || "").match(/p[a-z0-9]{10}/); return x ? list.find((q) => q.id === x[0]) : null; }, bytes);
   if (made.error) return { error: made.error };
-  await bucket.put(pageFileKey(uid, newId, ARTIFACTS_NS), bytes, { httpMetadata: { contentType: "text/html; charset=utf-8" } });
+  await bucket.put(pageFileKey(uid, newId, ARTIFACTS_NS), bytes === body.htmlBytes ? bytes : html, { httpMetadata: { contentType: "text/html; charset=utf-8" } });
   const p = found || { id: newId, version: 0, at: now };
   if (!found) list.unshift(p);
   p.title = title; p.version = (Number(p.version) || 0) + 1; p.updated = now; p.size = size;

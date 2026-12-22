@@ -35,7 +35,7 @@ test("PM1221: plan mode, enter_plan_mode and exit_plan_mode at every parameter a
       if (!c.pass && !KNOWN.has(key)) failing.push(key + " — " + c.detail.slice(0, 200));
       if (c.pass && KNOWN.has(key)) fixedNow.push(key);
     }
-    assert.ok(n >= 65, "only " + n + " checks ran");
+    assert.ok(n >= 150, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
     assert.deepEqual(fixedNow, [], "a finding now passes: take it off KNOWN and the docs' list");
   } finally { rmSync(out, { recursive: true, force: true }); }

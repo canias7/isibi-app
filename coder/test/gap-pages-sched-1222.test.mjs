@@ -183,3 +183,35 @@ test("GA4 PM3/PM5: a turn in Plan says the mode the chat had before it; a hook t
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test("GA5 (PG14) a big page or asset goes as its own bytes after the call's fields, and the server reads both back whole", async () => {
+  const { frameBody, PACK_MIN } = await import("../container/coder-servercall.mjs");
+  const { bodyFields } = await import("../src/coder-envapi.mjs");
+  const req = (f, headers = f.headers) => new Request("https://x/", { method: "POST", headers, body: f.body });
+  const html = "\uFEFF<p>ä 😀 " + "x\u0000".repeat(PACK_MIN) + "</p>";
+  const f = await frameBody({ action: "artifact", op: "publish", title: "T", html, bytes: "no" });
+  assert.equal(f.headers["x-coder-body"], "frame");
+  const b = await bodyFields(req(f));
+  assert.equal(b.html, html);
+  assert.equal(b.title, "T");
+  assert.equal(Buffer.from(b.htmlBytes).toString(), html);
+  assert.ok(!Object.keys(b).includes("htmlBytes") && !("frame" in b));
+  const raw = Buffer.alloc(PACK_MIN, 0).map((_, i) => i % 251);
+  const a = await bodyFields(req(await frameBody({ action: "artifact", op: "asset_upload", id: "p1", name: "a.png", data: raw.toString("base64") })));
+  assert.ok(Buffer.from(a.bytes).equals(raw));
+  assert.equal(a.name, "a.png");
+  // Small calls and every other kind go as before.
+  assert.equal(await frameBody({ action: "artifact", op: "publish", html: "<p>" }), null);
+  assert.equal(await frameBody({ action: "guide_share", html }), null);
+  assert.deepEqual(await bodyFields(new Request("https://x/", { method: "POST", body: "{\"a\":1}" })), { a: 1 });
+  // A size that isn't the body's, or none, or too big, is not read; so is a body that isn't one.
+  for (const n of ["", "3", String(Number(f.headers["x-coder-size"]) - 1), String(Number(f.headers["x-coder-size"]) + 1), String(200 * 1024 * 1024)]) assert.equal(await bodyFields(req(f, { ...f.headers, "x-coder-size": n })), null, n);
+  assert.equal(await bodyFields(new Request("https://x/", { method: "POST", headers: f.headers, body: "junk" })), null);
+});
+
+test("GA6 (PG15) a big upload has the time a slow connection needs; a small call keeps its 30 seconds", async () => {
+  const { callMs } = await import("../container/coder-servercall.mjs");
+  assert.equal(callMs("{}"), 30_000);
+  assert.ok(callMs(new Uint8Array(32 * 1048576)) >= 32 * 8 * 1048576 / 1e6 * 1000, "32 MiB at 1 Mbit/s");
+  assert.ok(callMs(new Uint8Array(200 * 1048576)) <= 600_000);
+});
