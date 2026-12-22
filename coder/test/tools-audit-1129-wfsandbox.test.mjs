@@ -69,7 +69,7 @@ test("replay is positional: an unchanged prefix is reused; the first changed age
   assert.deepEqual(p2.pending.map((p) => p.key), [key("c")]);
 });
 
-test("a resumed run reruns the failed agent and every agent after it, even ones that completed", async () => {
+test("a run's saved record keeps its agents in the order they started, the failed one in its place", async () => {
   const replayOf = (record) => G.settledInOrder(record);
   // A record as a run leaves it: a done, b failed, c done (started after b).
   const rec = { done: new Map([[key("a"), { ok: "A" }], [key("c"), { ok: "C" }], [key("b"), { error: "b broke" }]]), order: [key("a"), key("b"), key("c")], replay: [], replayed: 0 };
@@ -79,7 +79,7 @@ test("a resumed run reruns the failed agent and every agent after it, even ones 
   assert.deepEqual(JSON.parse(saved.t).done.map((x) => x[0]), [key("a"), key("b"), key("c")]);
 });
 
-test("the workflow tool, end to end: a resumed run reruns the failed agent and every agent after it; an unchanged prefix replays", async () => {
+test("the workflow tool, end to end: a resumed run reruns the failed agent and reuses the ones that finished, before and after it; a changed one and all after it run", async () => {
   const calls = [], files = new Map();
   let failB = true;
   const k = {
@@ -92,10 +92,11 @@ test("the workflow tool, end to end: a resumed run reruns the failed agent and e
   const script = META + "const a = await agent('a'); let b; try { b = await agent('b'); } catch (e) { b = 'failed'; } const c = await agent('c'); return [a, b, c];";
   const first = await go("w1", { script });
   assert.deepEqual(calls, ["a", "b", "c"]);
-  // Resume with b fixed: a replays; b (failed) and c (completed, but started after b) run again.
+  // Resume with b fixed: only b (failed) runs again; a and c, which finished, return their saved results (HL4, 2026-12-21,
+  // Claude Code 2.1.353: "a resumed one no longer reruns agents that had finished out of order"; c ran again before).
   failB = false; calls.length = 0;
   const second = await go("w2", { resumeFromRunId: first.entry.id });
-  assert.deepEqual(calls, ["b", "c"]);
+  assert.deepEqual(calls, ["b"]);
   assert.match(second.out.text, /"A",\s*"B",\s*"C"/);
   // Resumed again unchanged: everything replays, nothing runs.
   calls.length = 0;
@@ -112,5 +113,5 @@ test("the Workflow tool's description says agent() throws when awaited directly,
   const d = G.WORKFLOW_TOOL.function.description;
   assert.doesNotMatch(d, /gives null when the agent failed, its answer didn't match the schema/);
   assert.match(d, /Awaited directly, it throws when the agent fails or its answer still doesn't match the schema/);
-  assert.match(d, /that one and every agent after it run again/);
+  assert.match(d, /every agent that completed returns its saved result, whatever order the agents finished in; one that failed, was stopped or hadn't finished runs again; from the first agent whose prompt or options changed, it and every agent after it run again/);
 });
