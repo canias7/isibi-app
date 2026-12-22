@@ -35,7 +35,7 @@ test("NR1 the page: navigations are counted and the load's own reopen yields to 
   assert.match(JS, /async function showPicker\(mode\) \{\n\s*navMark\(\);\n[^\n]*\n[^\n]*\n\s*S\.openSeq = \(S\.openSeq \|\| 0\) \+ 1; S\.opening = ''; S\.sendAfterOpen = null;/);
   assert.match(JS, /async function openProject\(id\) \{\n\s*navMark\(\);/);
   assert.match(JS, /function sideRowOpen\(e, id\) \{\n\s*navMark\(\);/);
-  assert.match(JS, /if \(DESKTOP_LOCAL && !PANE\) ltReattachAll\(\)\.catch\(\(\) => \{\}\);\n\s*\/\/ A NOTIFICATION'S CHAT/);
+  assert.match(JS, /if \(DESKTOP_LOCAL && !PANE\) ltReattachAll\(\)\.catch\(\(\) => \{\}\)\.then\(schedSettleOnce\);\n\s*\/\/ A NOTIFICATION'S CHAT/);
   assert.match(JS, /ltStart\(p, '', \{ keys, msgs: Array\.isArray\(g\.data\.messages\) \? g\.data\.messages : \[\] \}\);\n\s*run\.quietBefore = Date\.now\(\); run\.asking = !!st\.asking;/);
   assert.match(JS, /!\(run\.quietBefore && e && Number\(e\.at\) > 0 && Number\(e\.at\) < run\.quietBefore\)\) stepNotify/);
   assert.doesNotMatch(JS, /Claude|Anthropic/);

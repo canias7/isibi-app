@@ -55,7 +55,7 @@ function page({ answered = true, running = false, lt = true, late = [] } = {}) {
     grab("function turnHeld(id) {"), grab("const helperAskHeld = "), grab("function helperLines(evs) {"),
     "const helperRow = () => null;", grab("function helperState(h) {"),
     grab("function vmEvents(id) {"), grab("const vmWaiting = "), grab("function vmHelpers(v) {"),
-    grab("function rcCards(evs, live, held) {"), grab("function rcCardWhat(e) {"),
+    grab("const goneCard = "), grab("function rcCards(evs, live, held) {"), grab("function rcCardWhat(e) {"),
     "const VM_NOW_MAX = 160;", grab("function vmNow(evs, running, cards, helpers) {"), grab("function vmStepLine(s) {"),
     grab("function vmAsked(x) {"), grab("function vmSaid(x) {"), grab("function vmTurnAnswer(evs, voiceText) {"), grab("function vmTurnDid(turn) {"),
     grab("function vmState(id) {"),

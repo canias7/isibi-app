@@ -1,5 +1,5 @@
 // FIXES FROM THE LIVE RETEST OF 2026-11-24: auto-fix never started on a review comment, the first enter_worktree failed although
-// the worktree was made, a dismissed SendFeedback card came back after a reload, and the Connectors search box said "undefined".
+// the worktree was made, and the Connectors search box said "undefined".
 // GitHub and Grok are stubbed: nothing is paid for, nothing leaves this machine.
 import test from "node:test";
 import assert from "node:assert/strict";
