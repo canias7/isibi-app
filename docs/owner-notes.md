@@ -26,6 +26,20 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Automatic summaries: tested in the middle of work, failing, and three in a row. Nothing to fix.
 - The full list is in `docs/features/chats-github-rewind.md`. Pictures: `docs/screens/chats-1222-*`.
 
+## 2026-12-22: skills, plugins and marketplaces, tested to their limits
+
+- **A plugin on your account now works fully in chats on your computer.** Before, its skills couldn't find their own scripts, long ones were cut, their
+  settings were ignored, and a plugin with more than 50 skills lost the rest.
+- Turning a plugin off no longer deletes what it had saved. "Keep data" really keeps it, and uninstalling really removes it.
+- A plugin that needs another one brings it along. If it can't, nothing is half installed. An update changes its connectors too.
+- Two changes at the same moment both stay, and a problem in our storage can't wipe your list of plugins or skills.
+- A second marketplace with the same name is refused; before, it silently took the first one's place. Broken entries in a list are named on the Errors tab.
+- The Skills page shows all your skills; it stopped at 200.
+- **On a phone** a plugin's row and settings can be read now. Pictures: `docs/screens/plugins-phone-1222-before.png` and `plugins-phone-1222-after.png`.
+- If saving a plugin's settings fails, what you typed stays.
+- For you to choose: no button on the Plugins page leads to installed plugins or marketplaces, and skills can't be written or edited there.
+- The full list: `docs/features/plugins-skills.md`. No paid call.
+
 ## 2026-12-22: the desktop app at its limits, and the new layout on real Windows
 
 - The new layout (still off for now) ran on a real Windows computer (GitHub's), light and dark, at 100 and 150 percent: dragging, snapping, maximizing, the taskbar and closing work, and the three icons stay put.

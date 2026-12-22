@@ -25,13 +25,17 @@ import { isPrivateChat } from "../container/coder-private.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
-import { updateJson, STORE_TROUBLE } from "./coder-store.mjs";
+import { updateJson, getJson as readStored, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
+import { satisfies } from "../container/plugin-rules.mjs";
 
 export const SAVED_SKILLS_MAX = 50;
 export const PLUGINS_MAX = 30;
 export const GUIDE_MAX = 100_000;
 export const SKILL_BODY_MAX = 20_000;
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+// (A plugin's name may hold dots, as a marketplace's list takes them (coder-marketplace.mjs). Before 2026-12-22 one named
+// "my.plugin" was installed, then left out of every reading and lost with the next change.)
+const PLUGIN_NAME = /^[a-z0-9][a-z0-9_.-]{0,63}$/i;
 
 const sk = (name, description, body) => ({ name, description, body });
 
@@ -117,6 +121,13 @@ async function getJson(bucket, key, fallback) {
 }
 const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
 const pluginsKey = (uid) => "coder/" + uid + "/plugins.json";
+/**
+ * THE OWNER'S PLUGINS, SAVED SKILLS AND MARKETPLACES ARE CHANGED SAFELY (2026-12-22): each is read, changed and written back
+ * only if nothing else changed it meanwhile (coder-store.mjs updateJson), so two installs at the same moment, or two computers,
+ * both stay; and a file that can't be read is never taken for an empty one and written over: the change fails and says so.
+ * `fn(list)` gives the new list, or undefined to leave it.
+ */
+const changeList = (bucket, key, fn) => updateJson(bucket, key, (v) => fn(Array.isArray(v) ? v : []), { fallback: [] });
 const skillsKey = (uid) => "coder/" + uid + "/skills.json";
 const sharedKey = (id) => "coder-shared/" + id + ".json";
 const clip = (s, n) => String(s == null ? "" : s).replace(/[\u0000-\u0008\u000b-\u001f]/g, "").slice(0, n);
@@ -180,13 +191,19 @@ export const pluginOut = (p, installed = false, secretsSet = null) => ({ name: p
   ...(p.userConfig && Object.keys(p.userConfig).length ? { userConfig: Object.fromEntries(Object.entries(p.userConfig).map(([k, o]) => [k, { ...o, ...(o.sensitive ? { set: !!(secretsSet && secretsSet.includes(k)) } : { value: p.config && k in p.config ? p.config[k] : o.default ?? "" }) }])) } : {}) });
 
 export async function readPlugins(bucket, uid) {
-  const v = await getJson(bucket, pluginsKey(uid), []);
-  return (Array.isArray(v) ? v : []).filter((p) => p && NAME_RE.test(String(p.name || ""))).slice(0, PLUGINS_MAX);
+  return goodPlugins(await readStored(bucket, pluginsKey(uid), []));
+}
+const goodPlugins = (v) => (Array.isArray(v) ? v : []).filter((p) => p && PLUGIN_NAME.test(String(p.name || ""))).slice(0, PLUGINS_MAX);
+/** Changes one installed plugin's record in place: `fn(p)`. → the changed record, or null when it is not installed. */
+async function changePlugin(bucket, uid, id, fn) {
+  let hit = null;
+  await changeList(bucket, pluginsKey(uid), (v) => { const list = goodPlugins(v); hit = findPlugin(list, id); if (!hit) return undefined; fn(hit); return list; });
+  return hit;
 }
 export async function readSavedSkills(bucket, uid) {
-  const v = await getJson(bucket, skillsKey(uid), []);
-  return (Array.isArray(v) ? v : []).map((x) => { const s = cleanSkill(x); return s ? { ...s, at: Number(x.at) || 0 } : null; }).filter(Boolean).slice(0, SAVED_SKILLS_MAX);
+  return goodSkills(await readStored(bucket, skillsKey(uid), []));
 }
+const goodSkills = (v) => (Array.isArray(v) ? v : []).map((x) => { const s = cleanSkill(x); return s ? { ...s, at: Number(x.at) || 0 } : null; }).filter(Boolean).slice(0, SAVED_SKILLS_MAX);
 
 /**
  * A PLUGIN'S ID, as Claude Code writes it in enabledPlugins (plugins/loading.md "Find where a plugin came from"):
@@ -209,47 +226,62 @@ export async function installPlugin(bucket, uid, name, { now = Date.now(), catal
   if (list.some((x) => !x.marketplace && x.name === p.name)) return { ok: true, plugin: pluginOut(p, true), added: [], already: true, note: p.name + " is already installed. It is one of Coder's built-in plugins and updates with Coder." };
   if (list.length >= PLUGINS_MAX) return { error: "You have " + PLUGINS_MAX + " plugins, the most there can be. Remove one first." };
   // (Its connectors: added to the owner's list as not signed in yet; Connect in Connectors signs in. One already there is kept.)
-  const added = [];
+  const added = [], connLeft = [];
   const conns = await readConnectors(bucket, uid);
   for (const cn of p.connectors || []) {
     const k = CONNECTOR_CATALOG.find((x) => x.name === cn);
     const url = k && cleanUrl(k.url);
-    if (!url || conns.some((x) => sameServer(x.url, url)) || conns.length >= CONNECTORS_MAX) continue;
+    if (!url || conns.some((x) => sameServer(x.url, url))) continue;
+    if (conns.length >= CONNECTORS_MAX) { connLeft.push(k.name); continue; }
     conns.push({ id: "c" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(36)).join("").slice(0, 9), name: k.name, url, auth: "none", tools: [], status: "auth", at: now, fromPlugin: p.name });
     added.push(k.name);
   }
   if (added.length) await writeConnectors(bucket, uid, conns);
-  await putJson(bucket, pluginsKey(uid), [...list, { ...JSON.parse(JSON.stringify(p)), at: now }]);
-  return { ok: true, plugin: pluginOut(p, true), added };
+  let full = false;
+  await changeList(bucket, pluginsKey(uid), (v) => { const l = goodPlugins(v); full = false; if (l.some((x) => !x.marketplace && x.name === p.name)) return undefined; if (l.length >= PLUGINS_MAX) { full = true; return undefined; } return [...l, { ...JSON.parse(JSON.stringify(p)), at: now }]; });
+  if (full) return { error: "You have " + PLUGINS_MAX + " plugins, the most there can be. Remove one first." };
+  return { ok: true, plugin: pluginOut(p, true), added, ...(connLeft.length ? { connectorsLeft: connLeft } : {}) };
 }
 
 // ── MARKETPLACES (src/coder-marketplace.mjs: Claude Code's, added by Git URL; its download and archive limits) ──
 const marketsKey = (uid) => "coder/" + uid + "/marketplaces.json";
-export async function readMarketplaces(bucket, uid) { const v = await getJson(bucket, marketsKey(uid), []); return (Array.isArray(v) ? v : []).filter((m) => m && typeof m.name === "string" && Array.isArray(m.plugins)).slice(0, MARKETPLACES_MAX); }
+export async function readMarketplaces(bucket, uid) { return goodMarkets(await readStored(bucket, marketsKey(uid), [])); }
+const goodMarkets = (v) => (Array.isArray(v) ? v : []).filter((m) => m && typeof m.name === "string" && Array.isArray(m.plugins)).slice(0, MARKETPLACES_MAX);
 /** Whether a marketplace auto-updates: its own switch, else Claude Code's default for its name. */
 export const autoUpdateOf = (mk) => (mk && typeof mk.autoUpdate === "boolean" ? mk.autoUpdate : autoUpdateDefault(mk && mk.name));
 /** Adds a marketplace (or refreshes one of the same name, keeping its auto-update switch). → { ok, marketplace } or { error }. */
-export async function addMarketplace(bucket, uid, source, { fetchFn = fetch, now = Date.now() } = {}) {
+/** Whether two marketplaces' sources are one: the same repository and branch (GitHub ignores case in a name), or the same address. */
+const sameSource = (a, b) => !!a && !!b && a.kind === b.kind && (a.kind === "github" ? String(a.repo).toLowerCase() === String(b.repo).toLowerCase() && String(a.ref || "") === String(b.ref || "") : a.url === b.url);
+export async function addMarketplace(bucket, uid, source, { fetchFn = fetch, now = Date.now(), refresh = "" } = {}) {
   const r = await fetchMarketplace(source, { fetchFn });
   if (r.error) return { error: r.error };
-  const all = await readMarketplaces(bucket, uid);
-  const was = all.find((m) => m.name === r.marketplace.name);
-  const list = all.filter((m) => m.name !== r.marketplace.name);
-  if (list.length >= MARKETPLACES_MAX) return { error: "You have " + MARKETPLACES_MAX + " marketplaces, the most there can be. Remove one first." };
-  const mk = { ...r.marketplace, at: was ? was.at || now : now, lastUpdated: now, ...(was && typeof was.autoUpdate === "boolean" ? { autoUpdate: was.autoUpdate } : {}) };
-  await putJson(bucket, marketsKey(uid), [...list, mk]);
+  // (Refreshed and its list has another name now: its plugins are installed under the old one, so it is not taken as another.)
+  if (refresh && r.marketplace.name !== refresh) return { error: "The list at " + sourceText(r.marketplace.source) + " is called " + r.marketplace.name + " now. Remove " + refresh + ", then add it again" };
+  let mk = null, error = "";
+  await changeList(bucket, marketsKey(uid), (v) => {
+    mk = null; error = "";
+    const all = goodMarkets(v), was = all.find((m) => m.name === r.marketplace.name), list = all.filter((m) => m !== was);
+    // (TWO WITH THE SAME NAME, 2026-12-22: "Marketplace '<name>' is already installed from a different source. Remove it first",
+    // Claude Code's rule. Before, the second took the first one's place without a word, and the plugins installed from the
+    // first were updated from the second.)
+    if (was && !sameSource(was.source, r.marketplace.source)) { error = "You already have a marketplace called " + was.name + ", from " + sourceText(was.source) + ". Remove it first to add the one from " + sourceText(r.marketplace.source) + "."; return undefined; }
+    if (refresh && !was) { error = "No marketplace has that name."; return undefined; }
+    if (list.length >= MARKETPLACES_MAX) { error = "You have " + MARKETPLACES_MAX + " marketplaces, the most there can be. Remove one first."; return undefined; }
+    mk = { ...r.marketplace, at: was ? was.at || now : now, lastUpdated: now, ...(was && typeof was.autoUpdate === "boolean" ? { autoUpdate: was.autoUpdate } : {}) };
+    return was ? all.map((m) => (m === was ? mk : m)) : [...list, mk];
+  });
+  if (error) return { error };
   return { ok: true, marketplace: mk };
 }
 /** Refreshes a marketplace from its source (Claude Code's `marketplace update`). */
 export async function refreshMarketplace(bucket, uid, name, opts = {}) {
   const mk = (await readMarketplaces(bucket, uid)).find((m) => m.name === String(name || "").toLowerCase());
   if (!mk) return { error: "No marketplace has that name." };
-  const r = await addMarketplace(bucket, uid, sourceText(mk.source), opts);
+  const r = await addMarketplace(bucket, uid, sourceText(mk.source), { ...opts, refresh: mk.name });
   // (Could not be refreshed: the last list it read is kept, marked stale, so the page can warn. Claude Code's "using cached
   // marketplace" warning.)
   if (r.error) {
-    const list = await readMarketplaces(bucket, uid), m = list.find((x) => x.name === mk.name);
-    if (m) { m.refreshError = clip(r.error, 300); m.refreshFailedAt = opts.now || Date.now(); await putJson(bucket, marketsKey(uid), list); }
+    await changeList(bucket, marketsKey(uid), (v) => { const list = goodMarkets(v), m = list.find((x) => x.name === mk.name); if (!m) return undefined; m.refreshError = clip(r.error, 300); m.refreshFailedAt = opts.now || Date.now(); return list; });
   }
   return r;
 }
@@ -271,12 +303,9 @@ export async function refreshMarketplaceAndPlugins(bucket, uid, name, opts = {})
   return { ...r, updated, same, left };
 }
 export async function setMarketplaceAutoUpdate(bucket, uid, name, on) {
-  const list = await readMarketplaces(bucket, uid);
-  const mk = list.find((m) => m.name === String(name || "").toLowerCase());
-  if (!mk) return { error: "No marketplace has that name." };
-  mk.autoUpdate = on === true;
-  await putJson(bucket, marketsKey(uid), list);
-  return { ok: true, autoUpdate: mk.autoUpdate };
+  let found = false;
+  await changeList(bucket, marketsKey(uid), (v) => { const list = goodMarkets(v), mk = list.find((m) => m.name === String(name || "").toLowerCase()); found = !!mk; if (!mk) return undefined; mk.autoUpdate = on === true; return list; });
+  return found ? { ok: true, autoUpdate: on === true } : { error: "No marketplace has that name." };
 }
 /**
  * Removes a marketplace and, as Claude Code does ("remove the marketplace too, which uninstalls every plugin you installed
@@ -287,7 +316,7 @@ export async function removeMarketplace(bucket, uid, name, env = null) {
   if (!list.some((m) => m.name === name)) return { error: "No marketplace has that name." };
   const removed = [];
   for (const p of await readPlugins(bucket, uid)) if (p.marketplace === name) { await removePlugin(bucket, uid, pluginId(p), env); removed.push(pluginId(p)); }
-  await putJson(bucket, marketsKey(uid), list.filter((m) => m.name !== name));
+  await changeList(bucket, marketsKey(uid), (v) => goodMarkets(v).filter((m) => m.name !== name));
   return { ok: true, removed };
 }
 
@@ -309,9 +338,11 @@ function serverConnectors(p, id, now) {
  * servers added to the owner's Connectors. `accepted`: the owner saw Claude Code's trust warning ("Make sure you trust a plugin
  * before installing, updating, or using it"), which the page shows before every marketplace install. → { ok, plugin, added }.
  */
+/** The plugins an installed plugin needs, as ids: [{ id, version }]; one named without a marketplace is from its own. */
+export const dependenciesOf = (p) => (Array.isArray(p && p.dependencies) ? p.dependencies : []).filter((d) => d && typeof d.name === "string").map((d) => ({ id: (d.name + "@" + (d.marketplace || p.marketplace || "")).toLowerCase(), version: String(d.version || "") }));
 /** The server names in a marketplace entry's lspServers (inline maps only). */
 const lspNamesOf = (v) => (Array.isArray(v) ? v : [v]).flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x) : [])).filter((k) => /^[\w.-]{1,64}$/.test(k));
-export async function installFromMarketplace(bucket, uid, name, market, { fetchFn = fetch, now = Date.now(), accepted = true, update = false } = {}) {
+export async function installFromMarketplace(bucket, uid, name, market, { fetchFn = fetch, now = Date.now(), accepted = true, update = false, chain = [] } = {}) {
   let mk = (await readMarketplaces(bucket, uid)).find((m) => m.name === String(market || "").toLowerCase());
   if (!mk) return { error: "No marketplace called \"" + clip(market, 64) + "\" has been added." };
   const want = String(name || "").trim().toLowerCase();
@@ -332,21 +363,52 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
   if (!was && list.length >= PLUGINS_MAX) return { error: "You have " + PLUGINS_MAX + " plugins, the most there can be. Remove one first." };
   const got = await downloadPlugin(mk, entry, { fetchFn });
   if (got.error) return { error: got.error };
+  // (THE PLUGINS IT NEEDS come with it, 2026-12-22, as on this computer and in Claude Code ("Claude Code also installs and
+  // enables the plugin's declared dependencies"): from its own marketplace, or another one added here. When one can't be
+  // installed, neither is this one, and those just put in for it are taken out again.)
+  const also = [], undo = async () => { for (const d of also.slice().reverse()) await removePlugin(bucket, uid, d).catch(() => null); };
+  for (const d of dependenciesOf({ ...got.plugin, marketplace: mk.name })) {
+    if (d.id === id || chain.includes(d.id)) continue;
+    let have = (await readPlugins(bucket, uid)).find((x) => pluginId(x) === d.id);
+    if (!have) {
+      const r = await installFromMarketplace(bucket, uid, d.id.split("@")[0], d.id.split("@")[1], { fetchFn, now, accepted, chain: [...chain, id] });
+      if (r.error) { await undo(); return { error: id + " needs " + d.id + ", which could not be installed: " + r.error }; }
+      also.push(d.id, ...(r.dependencies || []));
+      have = (await readPlugins(bucket, uid)).find((x) => pluginId(x) === d.id);
+    }
+    if (d.version && have && !satisfies(have.version || "", d.version)) { await undo(); return { error: id + " needs " + d.id + " " + d.version + ", and the one here is " + (have.version || "of no known version") + "." }; }
+    if (have && !isEnabled(have) && !(was && !isEnabled(was))) await setPluginEnabled(bucket, uid, d.id, true);
+  }
   const zipKey = pluginZipKey(uid, id, got.version);
   await bucket.put(zipKey, got.bytes, { httpMetadata: { contentType: "application/zip" } });
   const conns = await readConnectors(bucket, uid);
   const { out, local } = serverConnectors(got.plugin, id, now);
-  const added = [];
-  for (const c of out) if (!conns.some((x) => x.fromPlugin === id && x.name === c.name) && conns.length < CONNECTORS_MAX) { conns.push(c); added.push(c.name); }
-  if (added.length) await writeConnectors(bucket, uid, conns);
+  const added = [], connLeft = [];
+  // (AN UPDATE CHANGES ITS CONNECTORS TOO, 2026-12-22: one the new version no longer has goes, one at another address is made
+  // anew (it asks to be signed in again), and a new one of a plugin that is off starts off. Before, the old address was kept and
+  // the removed one stayed. One there is no room for is named, not dropped without a word.)
+  const off = !!was && !isEnabled(was);
+  const stay = conns.filter((x) => x.fromPlugin !== id || out.some((c) => c.name === x.name && sameServer(c.url, x.url)));
+  let changed = stay.length !== conns.length;
+  for (const c of out) if (!stay.some((x) => x.fromPlugin === id && x.name === c.name)) { if (stay.length >= CONNECTORS_MAX) { connLeft.push(c.name); continue; } stay.push(off ? { ...c, disabled: true } : c); added.push(c.name); changed = true; }
+  if (changed) await writeConnectors(bucket, uid, stay);
   // (Its description: the marketplace entry's first, else its plugin.json's. 2026-12-09.)
   // (A strict:false entry's own language servers go with the install, for local chats; their names join the details. 2026-12-09.)
   const entryLsp = entry.lspServers !== undefined ? { entryLsp: entry.lspServers, lspServers: [...new Set([...(Array.isArray(got.plugin.lspServers) ? got.plugin.lspServers : []), ...lspNamesOf(entry.lspServers)])].slice(0, 30) } : {};
   const rec = { ...got.plugin, ...entryLsp, description: String(entry.description || got.plugin.description || "").trim() || "Plugin " + entry.name, zip: { key: zipKey, base: got.base }, ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
-    ...(was && typeof was.enabled === "boolean" ? { enabled: was.enabled } : {}), ...(was && was.config ? { config: was.config } : {}) };
-  await putJson(bucket, pluginsKey(uid), [...list.filter((x) => pluginId(x) !== id), rec]);
+    };
+  // (The switch, the settings and the star as they are now, not as they were before the download. The star was lost by an update until 2026-12-22.)
+  let full = false;
+  await changeList(bucket, pluginsKey(uid), (v) => {
+    const l = goodPlugins(v), is = l.find((x) => pluginId(x) === id);
+    full = !is && l.length >= PLUGINS_MAX;
+    if (full) return undefined;
+    for (const k of ["enabled", "config", "favorite", "lastUsed"]) { delete rec[k]; if (is && is[k] !== undefined) rec[k] = is[k]; }
+    return is ? l.map((x) => (x === is ? rec : x)) : [...l, rec];
+  });
+  if (full) { await undo(); await bucket.delete(zipKey).catch(() => {}); return { error: "You have " + PLUGINS_MAX + " plugins, the most there can be. Remove one first." }; }
   if (was && was.zip && was.zip.key !== zipKey) await bucket.delete(was.zip.key).catch(() => {});
-  return { ok: true, plugin: pluginOut(rec, true), added, version: got.version };
+  return { ok: true, plugin: pluginOut(rec, true), added, version: got.version, ...(also.length ? { dependencies: also } : {}), ...(connLeft.length ? { connectorsLeft: connLeft } : {}) };
 }
 
 /**
@@ -397,24 +459,32 @@ export async function autoUpdatePlugins(bucket, uid, { fetchFn = fetch, now = Da
  */
 /** A favourite plugin is pinned to the top of the page's Installed list. */
 export async function setPluginFavorite(bucket, uid, id, on) {
-  const list = await readPlugins(bucket, uid);
-  const p = findPlugin(list, id);
-  if (!p) return { error: "No installed plugin has that name." };
-  if (on === true) p.favorite = true; else delete p.favorite;
-  await putJson(bucket, pluginsKey(uid), list);
+  if (!(await changePlugin(bucket, uid, id, (p) => { if (on === true) p.favorite = true; else delete p.favorite; }))) return { error: "No installed plugin has that name." };
   return { ok: true, favorite: on === true };
 }
-export async function setPluginEnabled(bucket, uid, id, on) {
-  const list = await readPlugins(bucket, uid);
-  const p = findPlugin(list, id);
+export async function setPluginEnabled(bucket, uid, id, on, seen = []) {
+  if (seen.includes(String(id || "").toLowerCase())) return { ok: true, enabled: on === true };
+  // (PLUGINS IT NEEDS, AND PLUGINS THAT NEED IT, 2026-12-22; Claude Code: turning one on also turns on the installed ones it
+  // needs; turning off one another plugin that is on needs is refused, naming that one.)
+  const all = await readPlugins(bucket, uid), me = findPlugin(all, id);
+  if (!me) return { error: "No installed plugin has that name." };
+  if (on !== true) {
+    const needs = all.filter((x) => x !== me && isEnabled(x) && dependenciesOf(x).some((d) => d.id === pluginId(me))).map(pluginId);
+    if (needs.length) return { error: needs.join(" and ") + (needs.length > 1 ? " need " : " needs ") + pluginId(me) + ". Turn " + (needs.length > 1 ? "them" : "it") + " off first." };
+  }
+  const alsoOn = [];
+  if (on === true) for (const d of dependenciesOf(me)) {
+    const x = all.find((y) => pluginId(y) === d.id);
+    if (!x) return { error: pluginId(me) + " needs " + d.id + ", which is not installed. Install it first." };
+    if (!isEnabled(x)) { const r = await setPluginEnabled(bucket, uid, d.id, true, [...seen, pluginId(me)]); if (r.error) return r; alsoOn.push(d.id, ...(r.alsoOn || [])); }
+  }
+  const p = await changePlugin(bucket, uid, id, (x) => { x.enabled = on === true; });
   if (!p) return { error: "No installed plugin has that name." };
-  p.enabled = on === true;
-  await putJson(bucket, pluginsKey(uid), list);
   const conns = await readConnectors(bucket, uid);
   let n = 0;
   for (const c of conns) if (c.fromPlugin === pluginId(p)) { c.disabled = !p.enabled; n++; }
   if (n) await writeConnectors(bucket, uid, conns);
-  return { ok: true, enabled: p.enabled };
+  return { ok: true, enabled: p.enabled, ...(alsoOn.length ? { alsoOn } : {}) };
 }
 
 /**
@@ -424,11 +494,13 @@ export async function setPluginEnabled(bucket, uid, id, on) {
  * that one is set. An empty sensitive field keeps the value already set.
  */
 const pluginSecretsKey = (uid) => "coder/" + uid + "/plugin-secrets.json";
-export async function readPluginSecrets(env, bucket, uid) {
-  const o = await getJson(bucket, pluginSecretsKey(uid), null);
+export async function readPluginSecrets(env, bucket, uid) { return openSecrets(env, await getJson(bucket, pluginSecretsKey(uid), null)); }
+async function openSecrets(env, o) {
   if (!o || !o.box) return {};
   try { const v = await unseal(env, o.box); return v && typeof v === "object" ? v : {}; } catch { return {}; }
 }
+/** Changes the sealed settings: `fn(all)`, all plugins' by id. One that can't be read is not written over. 2026-12-22. */
+const changeSecrets = (env, bucket, uid, fn) => updateJson(bucket, pluginSecretsKey(uid), async (o) => { const all = await openSecrets(env, o); return fn(all) === false ? undefined : { box: await seal(env, all) }; }, { fallback: null });
 export async function setPluginConfig(env, bucket, uid, id, values) {
   const list = await readPlugins(bucket, uid);
   const p = findPlugin(list, id);
@@ -441,7 +513,7 @@ export async function setPluginConfig(env, bucket, uid, id, values) {
   for (const [k, o] of Object.entries(schema)) {
     if (!(k in v)) continue;
     let x = v[k];
-    if (o.type === "number") { if (x === "" || x === null) { delete config[k]; continue; } x = Number(x); if (!Number.isFinite(x)) return { error: o.title + " must be a number." }; }
+    if (o.type === "number") { if (x === "" || x === null) { delete config[k]; continue; } x = Number(x); if (!Number.isFinite(x)) return { error: o.title + " must be a number." }; if (x < o.min || x > o.max) return { error: o.title + " must be " + (o.min === undefined ? "at most " + o.max : o.max === undefined ? "at least " + o.min : "from " + o.min + " to " + o.max) + "." }; }
     else if (o.type === "boolean") x = x === true || x === "true";
     else if (o.multiple) x = (Array.isArray(x) ? x : String(x || "").split(",")).map((y) => clip(y, 500).trim()).filter(Boolean).slice(0, 50);
     else x = clip(x, 2000);
@@ -450,10 +522,8 @@ export async function setPluginConfig(env, bucket, uid, id, values) {
     if (x === "") delete config[k]; else config[k] = x;
   }
   const missing = Object.entries(schema).filter(([k, o]) => o.required && !(o.sensitive ? k in mine : k in config || o.default !== undefined)).map(([, o]) => o.title);
-  p.config = config;
-  await putJson(bucket, pluginsKey(uid), list);
-  secrets[pluginId(p)] = mine;
-  await putJson(bucket, pluginSecretsKey(uid), { box: await seal(env, secrets) });
+  await changePlugin(bucket, uid, pluginId(p), (x) => { x.config = config; });
+  await changeSecrets(env, bucket, uid, (all) => { all[pluginId(p)] = mine; });
   return { ok: true, ...(missing.length ? { missing } : {}) };
 }
 /** Every option's value for a plugin: { KEY: value } (sensitive ones included only when `withSecrets`). */
@@ -485,8 +555,8 @@ export async function removePlugin(bucket, uid, name, env = null, { keepData = f
   }
   for (const c of await readConnectors(bucket, uid)) if (c.fromPlugin === id && (p.marketplace || c.status === "auth")) await removeConnector(bucket, uid, c.id);
   if (p.zip && p.zip.key) await bucket.delete(p.zip.key).catch(() => {});
-  if (env) { const sec = await readPluginSecrets(env, bucket, uid); if (sec[id]) { delete sec[id]; await putJson(bucket, pluginSecretsKey(uid), { box: await seal(env, sec) }); } }
-  await putJson(bucket, pluginsKey(uid), list.filter((x) => x !== p));
+  if (env) await changeSecrets(env, bucket, uid, (all) => { if (!all[id]) return false; delete all[id]; });
+  await changeList(bucket, pluginsKey(uid), (v) => goodPlugins(v).filter((x) => pluginId(x) !== id));
   return { ok: true };
 }
 
@@ -497,22 +567,26 @@ export async function removePlugin(bucket, uid, name, env = null, { keepData = f
  */
 export async function saveSkill(bucket, uid, raw, now = Date.now()) {
   const s = cleanSkill(raw);
+  // (TOO LONG IS SAID, NOT CUT, 2026-12-22: the text past the limit was dropped and the skill saved as if whole.)
+  { const n = String((raw && (raw.body ?? raw.instructions)) || "").trim().length; if (s && n > SKILL_BODY_MAX) return { error: "These instructions are " + n.toLocaleString("en-US") + " characters. A saved skill can have at most " + SKILL_BODY_MAX.toLocaleString("en-US") + "." }; }
   if (!s) return { error: "A skill needs a name (letters, digits, - and _, at most 64 characters) and its instructions." };
-  const all = await readSavedSkills(bucket, uid), same = (x) => x.name.toLowerCase() === s.name.toLowerCase();
+  let answer = null;
+  await changeList(bucket, skillsKey(uid), (v) => { const r = saveInto(goodSkills(v), s, raw, now); answer = r.answer; return r.next; });
+  return answer;
+}
+function saveInto(all, s, raw, now) {
+  const same = (x) => x.name.toLowerCase() === s.name.toLowerCase();
   const was = all.find(same), list = all.filter((x) => !same(x));
-  if (was && was.body === s.body && was.description === s.description) return { ok: true, skill: s, already: true };
-  if (was && raw.replace !== true) return { error: "You already have a saved skill called " + was.name + ". Saving this one would replace it.", exists: true, was: { name: was.name, description: was.description } };
-  if (list.length >= SAVED_SKILLS_MAX) return { error: "You have " + SAVED_SKILLS_MAX + " saved skills, the most there can be. Remove one first." };
-  const next = [...list, { ...s, at: now }];
-  await putJson(bucket, skillsKey(uid), next);
-  return { ok: true, skill: s, ...(was ? { replaced: true } : {}) };
+  const no = (answer) => ({ answer, next: undefined });
+  if (was && was.body === s.body && was.description === s.description) return no({ ok: true, skill: s, already: true });
+  if (was && raw.replace !== true) return no({ error: "You already have a saved skill called " + was.name + ". Saving this one would replace it.", exists: true, was: { name: was.name, description: was.description } });
+  if (list.length >= SAVED_SKILLS_MAX) return no({ error: "You have " + SAVED_SKILLS_MAX + " saved skills, the most there can be. Remove one first." });
+  return { answer: { ok: true, skill: s, ...(was ? { replaced: true } : {}) }, next: [...list, { ...s, at: now }] };
 }
 export async function removeSkill(bucket, uid, name) {
-  const list = await readSavedSkills(bucket, uid);
-  const next = list.filter((x) => x.name.toLowerCase() !== String(name || "").toLowerCase());
-  if (next.length === list.length) return { error: "No saved skill has that name." };
-  await putJson(bucket, skillsKey(uid), next);
-  return { ok: true };
+  let gone = false;
+  await changeList(bucket, skillsKey(uid), (v) => { const list = goodSkills(v), next = list.filter((x) => x.name.toLowerCase() !== String(name || "").toLowerCase()); gone = next.length !== list.length; return gone ? next : undefined; });
+  return gone ? { ok: true } : { error: "No saved skill has that name." };
 }
 
 /**
@@ -572,13 +646,15 @@ export async function ownerSkills(bucket, uid, { off = false } = {}) {
  * options, which reach the plugin's hooks only (CLAUDE_PLUGIN_OPTION_<KEY>, and ${user_config.KEY} in exec-form args).
  */
 export async function ownerPluginParts(bucket, uid, env = null) {
-  const out = { hooks: [], agents: [], files: [], keepData: await readKeptData(bucket, uid).catch(() => []) };
+  // (`account`: which account this is, as a short digest, so a computer two accounts use never deletes the other's data folders.)
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("plugins:" + uid)));
+  const out = { account: Array.from(digest.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join(""), hooks: [], agents: [], files: [], keepData: await readKeptData(bucket, uid).catch(() => []) };
   const secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
   for (const p of loadOrder(await readPlugins(bucket, uid))) {
     if (p.notLoaded) continue;
     const id = pluginId(p), on = isEnabled(p);
     const where = p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(id) } : {};
-    if (p.marketplace && p.zip && p.zip.key) out.files.push({ id, enabled: on, key: p.zip.key, base: String(p.zip.base || ""), ...where, ...(p.entryLsp !== undefined ? { lsp: p.entryLsp } : {}) });
+    if (p.marketplace && p.zip && p.zip.key) out.files.push({ id, enabled: on, key: p.zip.key, base: String(p.zip.base || ""), ...where, ns: nsOf(p), stamp: Number(p.updatedAt || p.at) || 0, ...(p.userConfig && Object.keys(p.userConfig).length ? { options: optionValues(p, secrets[id], true) } : {}), ...(p.entryLsp !== undefined ? { lsp: p.entryLsp } : {}) });
     if (hookCount(p.hooks) && !p.hooksLeftOut) out.hooks.push({ plugin: nsOf(p), id, enabled: on, ...where, ...(p.marketplace ? { options: optionValues(p, secrets[id], true) } : {}), hooks: p.hooks.hooks && typeof p.hooks.hooks === "object" ? p.hooks.hooks : p.hooks });
     for (const a of Array.isArray(p.agents) ? p.agents : []) if (a && typeof a.text === "string") out.agents.push({ plugin: nsOf(p), id, enabled: on, file: clip(a.file, 120), ...(a.sub ? { sub: clip(a.sub, 120) } : {}), text: clip(withPluginVars(p, a.text), 20_000) });
   }
@@ -876,7 +952,11 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
  * /plugins/<name> removes. GET /owner-skills → { saved, plugin, catalog }; POST /owner-skills { name, description, body } or
  * { name } (a catalog skill) saves; DELETE /owner-skills/<name> removes. null when the path is not one of these.
  */
-export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env = null } = {}) {
+export async function handlePluginRoutes(request, bucket, uid, parts, opts = {}) {
+  try { return await pluginRoutes(request, bucket, uid, parts, opts); }
+  catch (e) { if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
+}
+async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env = null } = {}) {
   if (parts[0] !== "plugins" && parts[0] !== "owner-skills" && parts[0] !== "feedback" && parts[0] !== "suggest-cards") return null;
   if (!bucket) return json({ error: "storage is not available" }, 503);
   // (This Worker's own marketplace is served from here, never fetched from its own hostname. 2026-12-09.)
@@ -938,7 +1018,7 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
       const mine = await readPlugins(bucket, uid), names = new Set(mine.filter((p) => !p.marketplace).map((p) => p.name));
       const secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
       const order = loadOrder(mine);
-      const markets = (await readMarketplaces(bucket, uid)).map((mk) => ({ name: mk.name, owner: mk.owner, source: mk.source, tier: tierOf(mk.name), autoUpdate: autoUpdateOf(mk), ...(mk.lastUpdated ? { lastUpdated: mk.lastUpdated } : {}), ...(mk.refreshError ? { refreshError: mk.refreshError, refreshFailedAt: mk.refreshFailedAt || 0 } : {}), plugins: mk.plugins.map((p) => ({ name: p.name, description: p.description || (mine.find((x) => x.name === p.name && x.marketplace === mk.name) || {}).description || "", category: p.category, ...(p.version ? { version: p.version } : {}), ...(p.homepage ? { homepage: p.homepage } : {}), ...(p.repository ? { repository: p.repository } : {}), ...(p.displayName ? { displayName: p.displayName } : {}), ...(p.lastUpdated ? { lastUpdated: p.lastUpdated } : {}), ...(p.declared ? { declared: p.declared } : {}), inMarket: typeof p.source === "string", ...(p.source && p.source.source === "github" && p.source.repo ? { repo: p.source.repo } : typeof p.source === "string" && mk.source && mk.source.kind === "github" ? { repo: mk.source.repo } : {}), installed: mine.some((x) => x.name === p.name && x.marketplace === mk.name) })) }));
+      const markets = (await readMarketplaces(bucket, uid)).map((mk) => ({ name: mk.name, owner: mk.owner, source: mk.source, tier: tierOf(mk.name), autoUpdate: autoUpdateOf(mk), ...(mk.lastUpdated ? { lastUpdated: mk.lastUpdated } : {}), ...(mk.refreshError ? { refreshError: mk.refreshError, refreshFailedAt: mk.refreshFailedAt || 0 } : {}), ...(mk.leftOut && mk.leftOut.count ? { leftOut: mk.leftOut } : {}), plugins: mk.plugins.map((p) => ({ name: p.name, description: p.description || (mine.find((x) => x.name === p.name && x.marketplace === mk.name) || {}).description || "", category: p.category, ...(p.version ? { version: p.version } : {}), ...(p.homepage ? { homepage: p.homepage } : {}), ...(p.repository ? { repository: p.repository } : {}), ...(p.displayName ? { displayName: p.displayName } : {}), ...(p.lastUpdated ? { lastUpdated: p.lastUpdated } : {}), ...(p.declared ? { declared: p.declared } : {}), inMarket: typeof p.source === "string", ...(p.source && p.source.source === "github" && p.source.repo ? { repo: p.source.repo } : typeof p.source === "string" && mk.source && mk.source.kind === "github" ? { repo: mk.source.repo } : {}), installed: mine.some((x) => x.name === p.name && x.marketplace === mk.name) })) }));
       return json({ ok: true, trustWarning: TRUST_WARNING, installed: order.map((p) => ({ ...pluginOut(p, true, Object.keys(secrets[pluginId(p)] || {})), ...(p.notLoaded ? { notLoaded: p.notLoaded } : {}), ...(p.hooksLeftOut ? { hooksLeftOut: p.hooksLeftOut } : {}) })), catalog: PLUGIN_CATALOG.map((p) => pluginOut(p, names.has(p.name))), marketplaces: markets });
     }
     // (Marketplaces: POST /plugins/marketplaces { source } adds one by its Git URL; POST …/<name>/refresh reads it again; POST
