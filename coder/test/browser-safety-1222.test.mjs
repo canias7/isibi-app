@@ -80,7 +80,7 @@ test("SF4 a page's files (artifact): a key is refused by its path and through a 
 });
 
 // A browser whose tab is wherever each answer says it was (`urls`), as the app notes it.
-const DENY = (h) => (h === "blocked.test" ? { verdict: "deny", rule: "Browser(domain:blocked.test)" } : {});
+const DENY = (h0) => (h0.replace(/:\d+$/, "") === "blocked.test" ? { verdict: "deny", rule: "Browser(domain:blocked.test)" } : {});
 const hubAt = (o = {}) => {
   const seen = [], ans = (extra) => ({ text: "Did: Did it\nPage: SECRET\nAddress: " + (o.now || "http://a.test/") + "\n\n- button \"SECRET Go\" [ref=e1]", shot: "AAAA", title: "SECRET", url: o.now || "http://a.test/", items: [{ type: "log", text: "SECRET", method: "GET", url: "http://x/SECRET", status: 200 }], total: 1, picture: { type: "png", data: "AAAA" }, ...(o.urls ? { urls: o.urls } : {}), ...extra });
   return { seen, act: async (a) => { seen.push(a); return ans(); }, cc: async (op, a) => { seen.push({ op, ...a }); return op === "hidden" ? { hidden: [] } : op === "elInfo" ? o.el || null : ans(); }, evaluate: async () => ({ result: "SECRET", ...(o.urls ? { urls: o.urls } : {}) }), describe: async () => ({ url: o.at || "http://a.test/" }), running: async () => true, stage: async (x) => { seen.push({ op: "stage", ...x }); return { staged: "u1" }; }, ...(o.tabs ? { tabs: async () => o.tabs } : {}) };
@@ -219,9 +219,9 @@ test("SF13 card forms in another site's frame: covered where the frame says; a f
 test("SF14 wrong inputs are refused in words, never cut or ignored; a number written as text is taken; the old spare names still work", () => {
   const bad = (n, a, re) => assert.match((CH.checkBrowserInput(n, a).error || "(taken)"), re, n + " " + JSON.stringify(a));
   bad("navigate", { url: "x", banana: 1 }, /unexpected parameter `banana`/i); bad("navigate", { url: 42 }, /url/); bad("tabs_create_mcp", { url: "x" }, /`url`.*takes none/);
-  bad("read_page", { filter: "banana" }, /filter is one of interactive, all/); bad("read_page", { depth: 0 }, /depth is a whole number, 1 to 50/); bad("read_page", { depth: 51 }, /1 to 50/);
-  bad("read_console_messages", { limit: 0 }, /limit is a whole number, 1 to 500/); bad("read_console_messages", { limit: 501 }, /1 to 500/); bad("get_page_text", { tabId: 1.5 }, /tabId is a whole number/);
-  bad("computer", { action: "scroll", scroll_direction: "sideways" }, /scroll_direction is one of/); bad("computer", { action: "left_click", coordinate: ["a", 2] }, /coordinate.*numbers/); bad("computer", { action: "left_click", coordinate: [1] }, /exactly 2/); bad("computer", { action: "wait", duration: 31 }, /0 to 30 seconds/);
+  bad("read_page", { filter: "banana" }, /filter is one of interactive, all/); bad("read_page", { depth: 0 }, /depth is 1 to 50/); bad("read_page", { depth: 51 }, /1 to 50/);
+  bad("read_console_messages", { limit: 0 }, /limit is 1 to 500/); bad("read_console_messages", { limit: 501 }, /1 to 500/); bad("get_page_text", { tabId: 1.5 }, /tabId is a whole number/);
+  bad("computer", { action: "scroll", scroll_direction: "sideways" }, /scroll_direction is one of/); bad("computer", { action: "left_click", coordinate: ["a", 2] }, /give coordinate: \[x, y\], in numbers/); bad("computer", { action: "left_click", coordinate: [1] }, /give coordinate: \[x, y\], in numbers/); bad("computer", { action: "wait", duration: 31 }, /0 to 30 seconds/);
   bad("request_access", { url: "x", scope: "forever" }, /scope is one of once, site/); bad("update_plan", { domains: Array(21).fill("a.test"), approach: ["x"] }, /domains takes 1 to 20 \(this has 21\)/); bad("javascript_tool", { action: "banana", text: "1" }, /action is one of javascript_exec/); bad("gif_creator", { action: "export", options: { quality: 99 } }, /quality/);
   assert.deepEqual(CH.checkBrowserInput("get_page_text", { tabId: "1" }).args, { tabId: 1 });
   assert.deepEqual(CH.checkBrowserInput("computer", { action: "key", key: "Enter" }).args, { action: "key", text: "Enter" });

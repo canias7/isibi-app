@@ -1,12 +1,16 @@
 // TEMPORARY (the owner, 2026-11-30): the Tools page shows each tool's characters (instructions and input definition).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 test("TS-SIZE the sizes file is up to date and each Tools page row gets its size", async () => {
   const before = readFileSync(new URL("../container/coder-toolsizes.mjs", import.meta.url), "utf8");
-  execFileSync(process.execPath, ["make-tool-sizes.mjs"], { cwd: new URL("..", import.meta.url) });
-  assert.equal(readFileSync(new URL("../container/coder-toolsizes.mjs", import.meta.url), "utf8"), before, "run node make-tool-sizes.mjs");
+  // (The file is put back as it was, 2026-12-22: this left the new one behind, so an old sizes file failed once and passed on
+  // the runner's second try, and nobody was told.)
+  const file = new URL("../container/coder-toolsizes.mjs", import.meta.url);
+  let made = "";
+  try { execFileSync(process.execPath, ["make-tool-sizes.mjs"], { cwd: new URL("..", import.meta.url) }); made = readFileSync(file, "utf8"); } finally { if (made !== before) writeFileSync(file, before); }
+  assert.equal(made, before, "run node make-tool-sizes.mjs");
   const R = await import("../src/coder-routes.mjs");
   const { SHOWN_TOOL_ROWS } = await import("../container/coder-toolchoices.mjs");
   const { TOOL_ROWS } = await import("../container/coder-toolchoices.mjs");

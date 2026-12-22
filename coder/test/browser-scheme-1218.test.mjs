@@ -25,10 +25,10 @@ test("BS2 Coder's navigate and preview_start refuse them before any site card, a
 });
 
 test("BS3 the pane's own open refuses them; a web page's navigation, redirect or new window to one is stopped; a file the person opened may link to its neighbours", () => {
-  assert.match(PANE, /if \(act === "open"\) \{\s*let url = String\(a\.url \|\| ""\);\s*\{ const sch = nonWebScheme\(url\); if \(sch\) throw new Error\(nonWebTold\(sch\)\); \}/);
+  assert.match(PANE, /if \(kind === "open"\) \{\s*let url = String\(a\.url \|\| ""\)\.trim\(\);\s*\{ const sch = nonWebScheme\(url\); if \(sch\) throw new Error\(nonWebTold\(sch\)\); \}/);
   assert.match(PANE, /wc\.on\("will-navigate", \(e, url\) => \{ if \(!mayGo\(url\)\)/);
   assert.match(PANE, /wc\.on\("will-redirect", \(e, url\) => \{ if \(!mayGo\(url\)\)/);
-  assert.match(PANE, /wc\.setWindowOpenHandler\(\(\{ url \}\) => \{ if \(mayGo\(url\)\) wc\.loadURL\(url\); return \{ action: "deny" \}; \}\);/);
+  assert.match(PANE, /wc\.setWindowOpenHandler\(\(\{ url, referrer, postBody \}\) => \{\s*if \(!mayGo\(url\) \|\| !live\(\)\) return \{ action: "deny" \};/);
   assert.match(PANE, /const mayGo = \(url\) => !nonWebScheme\(url\) \|\| \(\/\^file:\/i\.test\(String\(url\)\) && \/\^file:\/i\.test/);
 });
 
@@ -53,5 +53,6 @@ test("BS4 a live pane (a pretend view): open with file: is refused and nothing i
   assert.equal(stopped, true, "a web page can't send the tab to a file");
   stopped = false; handlers["will-navigate"]({ preventDefault: () => { stopped = true; } }, "https://example.com/next");
   assert.equal(stopped, false, "a web page's own links still work");
-  handlers.open({ url: "file:///etc/passwd" }); assert.notEqual(loaded.at(-1), "file:///etc/passwd", "nor open a file in a new window");
+  assert.deepEqual(handlers.open({ url: "file:///etc/passwd" }), { action: "deny" }, "nor open a file in a new window");
+  assert.notEqual(loaded.at(-1), "file:///etc/passwd");
 });

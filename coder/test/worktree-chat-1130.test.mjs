@@ -172,7 +172,8 @@ test("WC7 Coder's service sweeps as root on Coder's layout; the job's start swee
 test("WC8 a helper with isolation worktree: its branch and folder go on its Agent row (`of` its call)", () => {
   const src = readFileSync(new URL("../container/coder-agents.mjs", import.meta.url), "utf8");
   assert.match(src, /emit\(\{ type: "worktree", of: entry\.callId \|\| "", agent: entry\.id, name: [^}]+branch: String\(made\.branch \|\| ""\), path: String\(made\.path\) \}\);/);
-  assert.match(src, /entry\.callId = String\(\(c && c\.id\) \|\| ""\);\n  k\.agents\.set\(id, entry\);/);
+  // (An agent's and a fork's alike: its call's id first, then its worktree (HL9), then on the list of helpers. 2026-12-22.)
+  assert.equal((src.match(/entry\.callId = String\(\(c && c\.id\) \|\| ""\);\n(?:  \/\/[^\n]*\n)*  if \(entry\.isolation === "worktree"\) \{ const bad = await agentWorktreeMade[^\n]*\n  k\.agents\.set\(id, entry\);/g) || []).length, 2);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   for (const line of css.split("\n").filter((l) => /\.cd-wt-/.test(l))) assert.match(line, /^#gfApp /, line);
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");

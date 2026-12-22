@@ -65,10 +65,12 @@ module.exports = function makeSecrets({ cardFields }) {
   const focusJs = (own) => `(() => { ${own ? STATE : isSecret + DEEP} let el = document.activeElement; for (let i = 0; el && i < 20; i++) { if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; } if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') { let d = null; try { d = el.contentDocument; } catch { d = null; } if (d && d.activeElement) { el = d.activeElement; continue; } } break; }
     if (!el) return { password: false }; const pw = (() => { try { return el.matches(${JSON.stringify(PASSWORD_BOX)}); } catch { return false; } })(); return { away: el.tagName === 'IFRAME' || el.tagName === 'FRAME', password: pw || (${own ? "S.seen.has(el) && !(() => { try { return el.matches(" + JSON.stringify(cardFields) + "); } catch { return false; } })()" : "false"}) }; })()`;
 
-  const own = (wc, code) => (typeof wc.executeJavaScriptInIsolatedWorld === "function" ? wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code }]) : wc.executeJavaScript(code));
+  // (Asked of the page's frame itself: webContents.executeJavaScript, and the app's own world with it, waits for as long as a page is
+  // loading. A page that never finishes is looked at in its own world, where its scripts could see the look; its boxes are still seen.)
+  const page = (wc, code) => { let f = null; try { f = wc.mainFrame; } catch { f = null; } return f && typeof f.executeJavaScript === "function" ? f.executeJavaScript(code) : wc.executeJavaScript(code); };
+  const loaded = (wc) => { try { return !!wc.getURL() && !(typeof wc.isLoadingMainFrame === "function" && wc.isLoadingMainFrame()); } catch { return false; } };
+  const own = async (wc, code) => (typeof wc.executeJavaScriptInIsolatedWorld === "function" && loaded(wc) ? wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code }]) : page(wc, code));
   const soon = (p, ms, none = null) => new Promise((ok) => { const t = setTimeout(() => ok(none), ms); Promise.resolve(p).then((v) => { clearTimeout(t); ok(v); }, () => { clearTimeout(t); ok(none); }); });
-  /** Whether the page can answer now (one still loading would only answer later: Electron holds a script until it has loaded). */
-  const ready = (wc) => { try { return !!wc.getURL() && !(typeof wc.isLoadingMainFrame === "function" && wc.isLoadingMainFrame()); } catch { return false; } };
   /** The page's frames of another site than the page's own (their boxes are out of its scripts' reach). */
   const farFrames = (wc) => { try { const m = wc.mainFrame; return m && Array.isArray(m.framesInSubtree) ? m.framesInSubtree.filter((f) => { for (let x = f; x && x !== m; x = x.parent) if (x.origin !== m.origin) return true; return false; }).slice(0, 30) : []; } catch { return []; } };
 
@@ -82,7 +84,9 @@ module.exports = function makeSecrets({ cardFields }) {
   }
   /** Looked at before and after each step: what the boxes hold now. A page that doesn't answer in a second is left. */
   async function learn(t) {
-    if (!ready(t.wc)) return;
+    // (With its alert up nothing in the page answers; an empty tab holds nothing.)
+    let url = ""; try { url = t.wc.getURL(); } catch { url = ""; }
+    if (!url || t.dialog) return;
     remember(t, await soon(own(t.wc, LOOK_JS), 1000));
     const far = farFrames(t.wc);
     if (far.length) for (const r of await Promise.all(far.map((f) => soon(f.executeJavaScript(`(() => { ${isSecret}${DEEP} return { secretValues: told(deepInputs().filter(matches)) }; })()`), 700)))) remember(t, r);
@@ -103,10 +107,10 @@ module.exports = function makeSecrets({ cardFields }) {
     remember(t, before);
     const held = !!(before && before.held === true);
     const key = "__c" + Math.random().toString(36).slice(2, 12);
-    if (held) await wc.executeJavaScript(watchJs(key, before.at || [])).catch(() => {});
+    if (held) await page(wc, watchJs(key, before.at || [])).catch(() => {});
     let value, failed = null;
     try { value = await run(); } catch (e) { failed = e || new Error("the script failed"); }
-    const w = held ? await wc.executeJavaScript(unwatchJs(key)).catch(() => ({ gone: true })) : null;
+    const w = held ? await page(wc, unwatchJs(key)).catch(() => ({ gone: true })) : null;
     const after = await own(wc, AFTER_JS).catch(() => null);
     remember(t, after);
     if (after && after.filled > 0) throw new Error("the script put text into a password or card field: you never type into those, so what it put there was taken out again. Ask the owner to type it in the Browser pane.");
@@ -150,7 +154,7 @@ module.exports = function makeSecrets({ cardFields }) {
     if (!t.secrets || !t.secrets.size || depth > 6) return v;
     if (typeof v === "string") return redact(t, v, blank);
     if (Array.isArray(v)) return v.map((x) => clean(t, x, blank, depth + 1));
-    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "shot" || k === "png" || k === "picture" || k === "staged" ? x : clean(t, x, blank, depth + 1)]));
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "shot" || k === "thumb" || k === "png" || k === "picture" || k === "staged" ? x : clean(t, x, blank, depth + 1)]));
     return v;
   }
   /** Boxes to cover for what the plain look misses: a password now shown as text, and a page's text that repeats one. */
