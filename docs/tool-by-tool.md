@@ -2469,55 +2469,83 @@ Pictures: `docs/screens/plugins-1222-card-plugins.png`, `plugins-1222-trust.png`
 
 ### Findings
 
-Most serious first in each group.
+Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and PS26, which are the owner's calls** (runs under
+"The fixes" below); each item keeps its text as it was found. The tables above show how it was before the fixes.
 
 **High**
 - **PSW1 (Windows).** Every skill is told "This skill has no folder of its own", so its other files (references, scripts) are out of
   Coder's sight, and `@file` lines are not put in. Cause: the folder is taken as one only when its path starts with `/`
   (`coder-skills.mjs` `head` and `withSkillImports`).
+  **Fixed:** a Windows folder counts as a folder (`isFullPath`), so the skill is told where it is and `@file` lines are put in. The same was wrong, and is fixed, for the files named on the Skills page and for a worktree reading its main checkout's skills.
 - **PS5.** In a chat with more than 100 skills, adding or changing one skill file, or /reload-skills, cuts the list to the first
   100: the others are "Unknown skill" until the next message. Cause: `.slice(0, 100 + …)` in three places in `coder-agent.mjs`, where a turn's start keeps 1,000 (a
   touched nested folder cuts it at 150).
+  **Fixed:** one rule for all four places (`keptSkills`): every skill, up to 1,000. A nested folder's skills also stay after a reload in the same turn.
 
 **Medium**
 - **PSW2 (Windows).** A nested folder's skills never load. Cause: `rootRel` in `coder-agent.mjs` looks for `/` after the project's
   folder, so a Windows path is never taken as inside it.
+  **Fixed:** a path is matched to the project in any Windows spelling and any case (`relInside`).
 - **PS1.** The Suggested plugins card says "no skills or connectors" under every plugin, whatever it holds. Cause: the event carries
   the contents as words, the card counts lists it doesn't have (`coder-plugins.js` `shownContents`).
+  **Fixed:** the card reads the words: "2 skills", "1 skill · 2 connectors", "from the … marketplace".
 - **PS2.** Saving a proposed skill whose name is already one of the person's saved skills replaces the old one with no warning; the
   old text is gone.
+  **Fixed:** Coder's server refuses to replace a saved skill unless asked to, and the card asks first: "Replace it" or "Keep mine". An older page gets the refusal and shows it.
 - **PS4.** A deny rule on one of a skill's two names (its folder's, its frontmatter's) doesn't stop it when it is called by either.
+  **Fixed:** a deny or ask rule on either name (or a pattern, or an account skill's full name) holds for the skill, whichever name it is called or typed by, and when a helper's `skills:` would preload it. An allow rule still counts for the listed name only.
 - **PS6.** `skillOverrides`, `disableBundledSkills`, `disableSkillShellExecution` and `skillListingBudgetFraction` are read from the
   project's settings file only, not from `~/.coder/settings.json`. A person who turned skills' commands off at home still has them run.
+  **Fixed:** read from both files; the project's value wins for one skill's setting and the budget, and a switch that turns something off holds in either file.
 - **PS7.** `CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET` and `CODER_DISABLE_BUNDLED_SKILLS` do nothing in a local chat: they are missing from
   the list of variables a chat reads.
+  **Fixed:** both work, from the computer's environment and any settings file's `env`, also under Claude Code's names.
 - **PS8.** A chat opened in a subfolder doesn't get the skills at the repository's top, nor those of a folder added to the chat.
+  **Fixed:** both load. The nearest folder wins a shared name; an added folder's skill of a taken name is `folder:skill`, as Claude Code's. (Folders a settings file lists under `permissions.additionalDirectories` give file access only.)
 - **PS9.** A plugin's skill file is read by a simpler reader: a description over several lines shows as `>-`, a missing one stays
   empty, a name that already has the plugin's prefix is dropped, and a skill folder with a space in its name doesn't load.
+  **Fixed:** read by the same reader as every skill, for this computer's plugins and the account's.
 - **PS13.** The fourth plugin, the fifth skill, an unknown skill's name and instructions past 20,000 characters are dropped with no
   word to Coder, so it can tell the person something was suggested that wasn't.
+  **Fixed:** what is left out is named; a name given twice counts once; too long instructions are refused with their size, nothing shown; a cut description is said.
 - **PS16.** search_skills lists user-only skills and ones turned off under "Skills you can load now".
+  **Fixed:** only skills Coder can load.
 
 **Low**
 - **PS3.** Typed deny and ask rules: `SuggestConnectors`, Claude Code's name for suggest_connectors, isn't known (`suggest_connectors` is).
   In this pass's first runs typed rules did nothing for any of the eight tools, nor for `skill` and `tool_search` under Coder's own names; the
   fix for every tool ("typed rules now work for every tool") was merged while this pass ran, and the scripted run after it passes for the rest.
+  **Fixed:** known.
 - **PS10.** `ID$1` and, with 21 arguments or more, `$20` are replaced; Claude Code leaves them.
+  **Fixed:** both stay as written.
 - **PS11.** skill's input isn't checked: a missing name gives "Unknown skill: ", `args` as an object becomes `[object Object]`.
+  **Fixed:** refused in Claude Code's words.
 - **PS12.** Unknown parameters are ignored (all but skill, where Claude Code ignores them too), and suggest_plugin_install,
   suggest_connectors and propose_skills take mistyped inputs or a missing description.
+  **Fixed:** refused in Claude Code's words, tool_search's too.
 - **PS14.** Two proposed skills of one name are allowed, and saving one marks both Saved.
+  **Fixed:** two of one name are refused, and the card marks the one saved, not its name.
 - **PS15.** After the chat is opened again, an added or saved skill shows Add or Save again, and a card closed with Not now is back.
+  **Fixed:** answers are kept with the chat; a skill shows Added while it is saved, and Add again once it was removed.
 - **PS18.** Search hints of a connector on this computer are not used.
+  **Fixed:** used.
 - **PS19.** suggest_plugin_install can't suggest a plugin past the first 200 of the catalog.
+  **Fixed:** asked for by name, wherever it stands.
 - **PS20.** The list doesn't show a skill's folder name when its name differs.
+  **Fixed:** shown as `name (folder)`.
 - **PS21.** Some YAML that doesn't parse is taken anyway (`name: [x` becomes the name `[x`), and the person isn't told.
+  **Fixed:** a quote, `[` or `{` that never closes leaves no field set, and the person is told.
 - **PS22.** `skillOverrides` can't name a skill with an accent or another alphabet's letters.
-- **PS23.** A SKILL.md over 256 KB doesn't load (no limit in Claude Code's docs); frontmatter over 64 KB does (it shouldn't).
+  **Fixed:** any alphabet.
+- **PS23.** A SKILL.md over 256 KB doesn't load (no limit in Claude Code's docs); frontmatter over 64 KB does (it shouldn't). (Not changed: O3.)
 - **PS24.** With Coder's server unreachable, search_skills doesn't say that the skills to add could not be checked.
+  **Fixed:** says so.
 - **PS25.** Coder's bundled skills are tagged "repository" in list_skills and search_skills.
+  **Fixed:** tagged "bundled".
 - **PS27.** A home skill written while Coder works is found only from the next message.
+  **Fixed:** found at once, as are those of the folders above and the added ones.
 - **PS28.** A plugin skill's loaded text starts with its raw frontmatter.
+  **Fixed:** starts after it.
 
 ### Owner's calls
 - **O1 (PS26).** In Manual and Plan, suggest_plugin_install and propose_skills ask permission before showing their card, so
@@ -2527,6 +2555,27 @@ Most serious first in each group.
   connectors. It was asked for in November; suggest_connectors has done that job since. Recommended: only when the search names
   connectors.
 - **O3 (PS23).** Keep the 256 KB limit on a skill file, or lift it.
+
+### The fixes (2026-12-22)
+- **Tests:** `coder/test/plugins-fix-1222.test.mjs` (Windows paths in every spelling, rules on both names, YAML, settings, saving
+  over a skill, the cards' record), and `plugins-limits-1222.test.mjs`, whose list of known failures holds only the owner's calls now.
+  The scripted run grew from 392 to 409 checks. One of its own faults was fixed too: every scenario used one chat, so a skill's hook from one
+  scenario refused another's command, and PS27's check had never written its file; each has its own chat now.
+- **Free runs (plugins-dry):** a real Windows machine (run 50950934319) and a real Mac (run 50950929468): 403 of 409 pass on each, as on Linux; the six
+  that fail are PS17 (1), PS23 (2) and PS26 (3). An earlier pair (50950047156 on Windows, 50950042074 on the Mac) showed that on Windows a folder added to
+  a chat was passed over without a word, for its files too (`extraDirsOf` in `server.mjs` took only paths starting with `/`); that is fixed
+  as well.
+- **Also found and fixed beside them:** a path put into a skill's commands is written `D:/…` on Windows, as Git Bash reads a `\` as an
+  escape; a plugin's language server at a Windows path with a space (`C:\Program Files\…`) was refused.
+- **The page in Chromium:** 30 checks, all pass, none left on its list of known failures.
+- **The Windows turn that did not end** (run 50941697829): the cause can't be proved, as that run kept no record of the turn. What is known:
+  the same eleven calls, scripted, end normally on Windows, Mac and Linux; a question or a card waiting for an answer also ends in
+  the test. The one thing found that gives the same picture is a request to the AI that is never answered: Coder waits
+  up to 10 minutes for one (Claude Code's own limit) and then tries again, and the test gave the turn 5 minutes. The run's bill fits: it
+  counts only answered requests, and several had been. Nothing found points at Windows or at the tool. The test now writes down what a turn that doesn't end was waiting for.
+- **Pictures:** `docs/screens/plugins-1222-card-plugins.png`, `plugins-1222-replace.png`, `plugins-1222-reopened.png`,
+  `plugins-1222-card-plugins-phone.png`.
+- **Not tested:** the changed cards on gofarther.dev itself (nothing is deployed), and these fixes with real Grok (no paid run).
 
 ### Runs
 - **Scripted, free:** 389 checks each on Linux, a real Mac (run 50940018639: 306 pass, as on Linux) and a real Windows machine (run
@@ -2544,7 +2593,7 @@ Most serious first in each group.
   - Told to call list_skills and search_skills in one reply without loading them first, Grok called list_agents and search_plugins
     in their place. Loaded first, it called the right ones.
   - The Windows turn that didn't end (suggest_plugin_install with eleven calls) kept no record of its calls; a shorter list of
-    the same calls ended normally on the Mac. The cause isn't known.
+    the same calls ended normally on the Mac. The cause isn't known (see "The fixes").
   - Reached with real Grok: every tool of the group. Scripted only: `+word` and keyword searches beyond the ones Grok made itself, commands in a skill's text,
     most Skill rules, forked skills past their first call.
 

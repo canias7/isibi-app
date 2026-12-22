@@ -9,6 +9,29 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the plugin and skill problems fixed, all but your three calls
+
+- **Windows:** Coder now knows a skill's folder, so it can open the files beside it, and skills in a subfolder load.
+- **Many skills:** adding or changing one while Coder works no longer loses the ones after the first 100.
+- **Your saved skills are safe:** saving a suggested skill with the name of one of yours now asks first, "Replace it" or "Keep mine".
+- **Rules:** a skill can have two names (its folder's and the one in its file). A rule that blocks one name now blocks the skill
+  under both, also when a helper would load it.
+- **Where skills come from:** a chat opened in a subfolder gets the skills at the repository's top, and those of folders you add to
+  the chat. A skill you add to your home folder while Coder works is found at once.
+- **Your home settings file** counts for skills too: turning a skill off, hiding the built-in ones, stopping skills' commands.
+- **The suggestion cards:** each plugin says what it holds ("2 skills"); after you open the chat again, what you added, saved or
+  closed stays that way.
+- **Coder is told more:** when a suggestion had too many items, a name twice or a text too long, it is told, so it no longer says it showed
+  you something it didn't. Wrong inputs are refused with the reason.
+- **Checked:** 409 automatic checks on this machine, a real Mac and a real Windows machine, and the cards in a real browser. No paid
+  run, and nothing is live yet.
+- **The Windows turn that never ended in the last test:** I couldn't prove why. It fits an AI request that was never answered (Coder
+  waits up to 10 minutes, the test gave it 5). The test now writes down what it was waiting for.
+- **Found on the way:** on Windows, a folder you added to a chat was ignored without a word, for its files too. Fixed.
+- **Still yours to choose:** the three questions in the entry below.
+- Pictures: `docs/screens/plugins-1222-replace.png`, `docs/screens/plugins-1222-card-plugins.png`,
+  `docs/screens/plugins-1222-reopened.png`.
+
 ## 2026-12-22: the built-in browser tested at every setting and limit (nothing changed yet)
 
 - **What was tested:** all of the browser's tools: tabs, opening pages, reading, clicking, typing, forms, scripts, the console and

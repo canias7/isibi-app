@@ -183,6 +183,13 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    guide has its keys hidden (`container/coder-hidekeys.mjs`; run `node make-hidekeys.mjs` from
    `coder/` after changing the key shapes, it writes the page's copy `public/coder-hidekeys.js`)
    (tests: `feedback-fixes-1222`, `feedback-limits-1222`, `feedback-page-1222`).
+   Skills since 2026-12-22 (`coder-skills.mjs`): a chat has the skills of its folder, of the
+   folders above it up to the repository's top, and of the folders added to it (a taken name is
+   `folder:skill`), all watched while a turn runs; the person's `~/.coder/settings.json` may hold the
+   skill settings too (`skillOverrides`, `disableBundledSkills`, `disableSkillShellExecution`,
+   `skillListingBudgetFraction`), under the project's; a deny or ask rule on either of a skill's two
+   names holds; a saved skill is replaced only with `replace: true` (409 otherwise), and what was
+   answered on a chat's suggestion cards is kept in `coder/<uid>/<chat>/suggest-cards.json`.
    Agents and workflows, Claude Code's way (2026-11-23, `coder-agents.mjs`): an agent
    started from the main chat runs in the background unless run_in_background is false
    (a subagent's own agents wait), with outputFile in `/tmp/coder-agents/`; subagents
