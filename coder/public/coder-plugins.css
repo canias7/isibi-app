@@ -74,7 +74,8 @@
 .cpx-modal .cpx-trust-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .cpx-modal .cpx-go { background: #1f1e1d; color: #fff; border-color: #1f1e1d; }
 .cpx-modal .cpx-go:hover { background: #33322f; }
-@media (max-width: 520px) { .cpx-modal .cpx-prow { flex-wrap: wrap; } .cpx-modal .cpx-acts { margin-left: 44px; } .cpx-modal .cpx-cfgrow { flex-direction: column; align-items: stretch; } }
+/* (On a phone the words keep the whole width and the buttons go under them: beside four buttons a plugin read one word a line, and its settings could not be read. 2026-12-22.) */
+@media (max-width: 520px) { .cpx-modal .cpx-prow { flex-wrap: wrap; } #gfApp .cpx-prow > .cpx-name, .cpx-modal .cpx-prow > .cpx-name { flex-basis: calc(100% - 44px); overflow-wrap: anywhere; } .cpx-modal .cpx-prow > .cpx-ic { align-self: flex-start; } .cpx-modal .cpx-acts, .cpx-modal .cpx-prow > .cpx-btn { margin-left: 44px; } .cpx-modal .cpx-cfgrow { flex-direction: column; align-items: stretch; } .cpx-modal .cpx-cfgrow .cd-switch { align-self: flex-start; } }
 @media (max-width: 520px) { #gfApp .cpx-card .cpx-show, #gfApp .cpx-card .cpx-url { padding-left: 0; } #gfApp .cpx-card .cpx-body { margin-left: 0; } }
 @media (--gf-dark) {
   #gfApp .cpx-head b, #gfApp .cpx-name b { color: #eeece6; }

@@ -949,6 +949,13 @@ jobs:
         env:
           MODES_OUT: ${{ runner.temp }}/modes
         run: node test/modes-live.mjs
+      # (The Permissions page itself, the typed rules against the same command or file written in other ways, a folder's own settings
+      # and hundreds of rules, 2026-12-22: coder/test/perms-live.mjs.)
+      - name: The Permissions page and the rules (scripted model, no AI call)
+        if: ${{ !cancelled() }}
+        env:
+          PERMS_OUT: ${{ runner.temp }}/modes
+        run: node test/perms-live.mjs
       - name: Keep the log
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

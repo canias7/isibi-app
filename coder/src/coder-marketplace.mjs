@@ -19,6 +19,7 @@
  */
 import { frontmatterOf } from "../container/coder-yaml.mjs";
 import { gitUrlError } from "../container/plugin-git-safety.mjs";
+import { marketplaceNameError } from "../container/plugin-rules.mjs";
 
 export const MARKETPLACE_JSON_MAX = 5 * 1024 * 1024, MARKETPLACE_JSON_MS = 10_000;
 export const ARCHIVE_MAX = 256 * 1024 * 1024, ARCHIVE_MS = 120_000, ARCHIVE_REDIRECTS = 5;
@@ -171,7 +172,7 @@ export function insidePath(p) {
 }
 const asList = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
 
-/** userConfig as kept: { key: { type, title, description, sensitive, required, default, multiple, options } }. */
+/** userConfig as kept: { key: { type, title, description, sensitive, required, default, multiple, options, min, max } }. */
 export function cleanUserConfig(raw) {
   const out = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
@@ -180,6 +181,9 @@ export function cleanUserConfig(raw) {
     const type = ["string", "number", "boolean", "directory", "file"].includes(o.type) ? o.type : "string";
     out[k] = { type, title: clip(o.title || k, 80), description: clip(o.description, 300), sensitive: o.sensitive === true, required: o.required === true,
       ...(o.default !== undefined && o.sensitive !== true && ["string", "number", "boolean"].includes(typeof o.default) ? { default: o.default } : {}),
+      // (A list of strings as the default, and a number's bounds: plugins-reference.md "User configuration". Both were dropped. 2026-12-22.)
+      ...(type === "string" && o.multiple === true && o.sensitive !== true && Array.isArray(o.default) ? { default: o.default.filter((x) => typeof x === "string").slice(0, 50).map((x) => clip(x, 500)) } : {}),
+      ...(type === "number" && Number.isFinite(o.min) ? { min: o.min } : {}), ...(type === "number" && Number.isFinite(o.max) ? { max: o.max } : {}),
       ...(o.multiple === true ? { multiple: true } : {}),
       ...(Array.isArray(o.options) && type === "string" && o.multiple !== true && o.sensitive !== true ? { options: o.options.filter((x) => typeof x === "string" && x.length >= 1 && x.length <= 64).slice(0, 50) } : {}) };
   }
@@ -209,8 +213,8 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   const files = entries.filter((e) => !e.name.endsWith("/"));
   let base = typeof root === "string" ? root : null;
   if (base === null) {
-    const man = files.filter((e) => /(^|\/)\.claude-plugin\/plugin\.json$/.test(e.name)).sort((a, b) => a.name.length - b.name.length)[0];
-    if (man) base = man.name.replace(/\.claude-plugin\/plugin\.json$/, "");
+    const man = files.filter((e) => /(^|\/)\.(?:coder|claude)-plugin\/plugin\.json$/.test(e.name)).sort((a, b) => a.name.split("/").length - b.name.split("/").length)[0];
+    if (man) base = man.name.replace(/\.(?:coder|claude)-plugin\/plugin\.json$/, "");
     else { const tops = new Set(files.map((e) => e.name.split("/")[0])); base = tops.size === 1 && files.every((e) => e.name.includes("/")) ? [...tops][0] + "/" : ""; }
   }
   if (base && !base.endsWith("/")) base += "/";
@@ -220,8 +224,9 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   const find = (rel) => under.find((e) => e.name === base + rel);
   const relOf = (e) => e.name.slice(base.length);
   let manifest = {};
-  const mf = find(".claude-plugin/plugin.json");
-  if (mf) { try { manifest = JSON.parse(await text(mf)); } catch { return { error: "the plugin's manifest (plugin.json) is not valid JSON" }; } }
+  // (Coder's own folder name first, as on this computer: local-plugins.mjs readPlugin. 2026-12-22.)
+  const mf = find(".coder-plugin/plugin.json") || find(".claude-plugin/plugin.json");
+  if (mf) { try { manifest = JSON.parse(noBom(await text(mf))); } catch { return { error: "the plugin's manifest (plugin.json) is not valid JSON" }; } }
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) manifest = {};
   const name = String(manifest.name || wantName || "").trim().toLowerCase();
   if (!NAME_RE.test(name)) return { error: "the plugin has no valid name (its manifest's name)" };
@@ -232,6 +237,8 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
     ...(typeof manifest.displayName === "string" && manifest.displayName.trim() ? { displayName: clip(manifest.displayName.trim(), 80) } : {}),
     ...(typeof manifest.homepage === "string" && /^https?:\/\//.test(manifest.homepage) ? { homepage: clip(manifest.homepage, 300) } : {}),
     ...(manifest.author && typeof manifest.author === "object" && manifest.author.name ? { author: clip(manifest.author.name, 100) } : {}) };
+  const deps = dependenciesIn(manifest);
+  if (deps.length) plugin.dependencies = deps;
   const uc = cleanUserConfig(manifest.userConfig);
   if (Object.keys(uc).length) plugin.userConfig = uc;
   const okName = (n) => /^[a-z0-9][\w:-]{0,127}$/i.test(n);
@@ -348,6 +355,17 @@ export function computeVersion({ manifestVersion = "", entryVersion = "", commit
 }
 
 // ── MARKETPLACES ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+const noBom = (t) => String(t).replace(/^\uFEFF/, "");
+/** The plugins a manifest says it needs: [{ name, marketplace?, version? }] (dependencies.md; optional ones are left out). */
+function dependenciesIn(manifest) {
+  const out = [];
+  for (const d of (Array.isArray(manifest.dependencies) ? manifest.dependencies : []).slice(0, 20)) {
+    const o = typeof d === "string" ? { name: d } : d && typeof d === "object" ? d : {};
+    const [n, mk] = String(o.name || "").toLowerCase().split("@"), m = mk || (typeof o.marketplace === "string" ? o.marketplace.toLowerCase() : "");
+    if (NAME_RE.test(n)) out.push({ name: n, ...(m && NAME_RE.test(m) ? { marketplace: m } : {}), ...(typeof o.version === "string" && o.version.trim() ? { version: clip(o.version.trim(), 64) } : {}) });
+  }
+  return out;
+}
 /** What the owner typed, as a marketplace source: { kind: "github", repo, ref } | { kind: "url", url } | { error }. */
 export function parseSource(raw) {
   const s = String(raw || "").trim();
@@ -396,15 +414,27 @@ export function entryLspOf(p) {
 export const MARKETPLACE_PLUGINS_MAX = 1000;
 /** A marketplace.json read and checked: { name, owner, plugins: [{ name, description, category, source }] } or { error }. */
 export function readMarketplace(text) {
-  let j; try { j = JSON.parse(text); } catch { return { error: "marketplace.json is not valid JSON" }; }
+  let j; try { j = JSON.parse(noBom(text)); } catch { return { error: "marketplace.json is not valid JSON" }; }
   if (!j || typeof j !== "object") return { error: "marketplace.json is not an object" };
   const name = String(j.name || "").trim();
   if (!NAME_RE.test(name)) return { error: "marketplace.json needs a name (letters, digits, -, _ and ., at most 64)" };
   if (!Array.isArray(j.plugins)) return { error: "marketplace.json needs a plugins list" };
-  const plugins = j.plugins.slice(0, MARKETPLACE_PLUGINS_MAX).filter((p) => p && NAME_RE.test(String(p.name || "")) && (typeof p.source === "string" || (p.source && typeof p.source === "object"))).map((p) => ({ name: String(p.name).toLowerCase(), description: clip(p.description, 300), category: clip(p.category, 40), source: typeof p.source === "string" ? clip(p.source, 300) : JSON.parse(JSON.stringify(p.source)), ...(typeof p.version === "string" && p.version.trim() ? { version: clip(p.version.trim(), 64) } : {}), ...(typeof p.defaultEnabled === "boolean" ? { defaultEnabled: p.defaultEnabled } : {}), ...(typeof p.homepage === "string" && /^https?:\/\//.test(p.homepage) ? { homepage: clip(p.homepage, 300) } : {}),
+  // (WHAT IS LEFT OUT IS SAID, 2026-12-22: an entry with no valid name or no source, one whose name the list already has (the
+  // first is kept), and those past the most Coder reads. Before, they were missing from the list without a word.)
+  const seen = new Set(), leftOut = [];
+  const good = [];
+  for (const [i, p] of j.plugins.entries()) {
+    const n = String((p && p.name) || ""), at = n ? clip(n, 64) : "entry " + (i + 1);
+    if (!p || typeof p !== "object" || !NAME_RE.test(n)) leftOut.push(at + ": its name is not valid");
+    else if (!(typeof p.source === "string" || (p.source && typeof p.source === "object" && !Array.isArray(p.source)))) leftOut.push(at + ": it has no source");
+    else if (seen.has(n.toLowerCase())) leftOut.push(at + ": the list has that name twice, the first is used");
+    else if (good.length >= MARKETPLACE_PLUGINS_MAX) leftOut.push(at + ": past the " + MARKETPLACE_PLUGINS_MAX + " plugins Coder reads from one list");
+    else { seen.add(n.toLowerCase()); good.push(p); }
+  }
+  const plugins = good.map((p) => ({ name: String(p.name).toLowerCase(), description: clip(p.description, 300), category: clip(p.category, 40), source: typeof p.source === "string" ? clip(p.source, 300) : JSON.parse(JSON.stringify(p.source)), ...(typeof p.version === "string" && p.version.trim() ? { version: clip(p.version.trim(), 64) } : {}), ...(typeof p.defaultEnabled === "boolean" ? { defaultEnabled: p.defaultEnabled } : {}), ...(typeof p.homepage === "string" && /^https?:\/\//.test(p.homepage) ? { homepage: clip(p.homepage, 300) } : {}),
     ...(typeof p.repository === "string" && /^https:\/\//.test(p.repository) ? { repository: clip(p.repository, 300) } : {}), ...(typeof p.displayName === "string" && p.displayName.trim() ? { displayName: clip(p.displayName.trim(), 80) } : {}),
     ...(typeof p.lastUpdated === "string" && !Number.isNaN(Date.parse(p.lastUpdated)) ? { lastUpdated: clip(p.lastUpdated, 40) } : {}), ...(Object.keys(declaredOf(p)).length ? { declared: declaredOf(p) } : {}), ...entryLspOf(p) }));
-  return { name: name.toLowerCase(), owner: clip(j.owner && j.owner.name, 100), plugins };
+  return { name: name.toLowerCase(), owner: clip(j.owner && j.owner.name, 100), plugins, ...(leftOut.length ? { leftOut: { count: leftOut.length, first: leftOut.slice(0, 5) } } : {}) };
 }
 
 /** ANTHROPIC'S MARKETPLACE NAMES (plugins/security.md "Identify Anthropic's marketplaces by name"). */
@@ -426,14 +456,24 @@ export async function fetchMarketplace(raw, { fetchFn = fetch } = {}) {
   const src = parseSource(raw);
   if (src.error) return src;
   const url = src.kind === "github" ? ghRaw(src.repo, src.ref, ".claude-plugin/marketplace.json") : src.url;
+  const limits = { maxBytes: MARKETPLACE_JSON_MAX, timeoutMs: MARKETPLACE_JSON_MS, maxRedirects: ARCHIVE_REDIRECTS, what: "marketplace.json", fetchFn };
   // (marketplace.json: 5 MiB and 10 seconds; redirects only to https:// addresses that aren't loopback, link-local or metadata.)
-  const got = await fetchLimited(url, { maxBytes: MARKETPLACE_JSON_MAX, timeoutMs: MARKETPLACE_JSON_MS, maxRedirects: ARCHIVE_REDIRECTS, what: "marketplace.json", fetchFn });
+  let got = await fetchLimited(url, limits);
+  // (A repository that keeps its list in Coder's own folder, .coder-plugin/. 2026-12-22.)
+  if (got.error && src.kind === "github" && /\(404\)/.test(got.error)) {
+    const own = await fetchLimited(ghRaw(src.repo, src.ref, ".coder-plugin/marketplace.json"), limits);
+    if (!own.error) got = own;
+    else if (/\(404\)/.test(own.error)) return { error: "No marketplace was found at " + sourceText(src) + ": there is no public repository of that name" + (src.ref ? " with that branch or tag" : "") + ", or it has no .claude-plugin/marketplace.json" };
+  }
   if (got.error) return got;
   const mk = readMarketplace(new TextDecoder().decode(got.bytes));
   if (mk.error) return mk;
   // (Claude Code's untrusted-source check, plugins/security.md: an official or community name from outside
   // github.com/anthropics/ is refused, "Marketplace is registered from an untrusted source".)
   if (tierOf(mk.name) !== "third-party" && !(src.kind === "github" && /^anthropics\//i.test(src.repo))) return { error: "Marketplace is registered from an untrusted source: the name " + mk.name + " is reserved for official marketplaces, which come only from their official GitHub organisation" };
+  // (The names kept for plugins that come from no marketplace, other spellings of the official names and names that read like
+  // one: the same rules as on this computer, plugin-rules.mjs. Before 2026-12-22 the account took them.)
+  if (tierOf(mk.name) === "third-party" && marketplaceNameError(mk.name, src.kind === "github" ? { source: "github", repo: src.repo } : { source: "url", url: src.url })) return { error: "The marketplace name " + mk.name + " is reserved, or reads like an official one. Its owner has to give it another name" };
   return { ok: true, marketplace: { ...mk, source: src } };
 }
 
