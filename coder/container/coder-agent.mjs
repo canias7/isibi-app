@@ -29,7 +29,7 @@ export { viewedFile };
 import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAuthorLine, CO_AUTHOR_DEFAULT_RE, uniqToolsByName } from "./coder-model.mjs";
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
-import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
+import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar, hideValues, realValues, marksIn } from "./coder-checks.mjs";
 import { winNetworkOrDevice, plainWinPath, gitBashPath, driveMsys, winShown, posixFull, isFullPath, relInside } from "./coder-winpath.mjs";
 import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, realDrivePath, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
@@ -2955,6 +2955,13 @@ export function toolInFolder(o, cwd, mapped) {
   return out;
 }
 
+/** A command or code with a hidden value's mark in it is not run: it would write the mark's own letters where the value belongs (2026-12-22). "" when it may. */
+export function hiddenMarkRefusal(name, args) {
+  if (!["bash", "powershell", "monitor", "repl", "workflow"].includes(name)) return "";
+  const names = marksIn(args);
+  return names.length ? "error: not run: [hidden:" + names[0] + "] is only how the value of " + names[0] + " shows to you. In a command, use the variable itself (" + (name === "powershell" ? "$env:" : "$") + names[0] + "); to change a file that holds the value, use edit or write with the mark as it is, and the real value goes in the file." : "";
+}
+
 export function readCalls(msg) {
   const calls = Array.isArray(msg && msg.tool_calls) ? msg.tool_calls : [];
   return calls.map((c, i) => {
@@ -2974,6 +2981,8 @@ export function readCalls(msg) {
       const { command_description: d, ...rest } = args;
       args = typeof rest.description === "string" && rest.description.trim() ? rest : { ...rest, description: d };
     }
+    // (The marks a secret value of the chat's environment was shown as: the real value again, in what goes into a file. 2026-12-22.)
+    if (args && (name === "write" || name === "edit" || name === "notebook_edit")) args = realValues(args);
     return { id: typeof c.id === "string" && c.id ? c.id : "call_" + i, name, args };
   });
 }
@@ -4395,7 +4404,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       let f = typeof r.file === "string" ? r.file : "";
       if (!f && typeof deps.saveText === "function") { try { f = String(deps.saveText(out) || ""); } catch { f = ""; } }
       if (!f) return { output: out.slice(0, lim0.inlineMax) + "\n[output cut at " + lim0.inlineMax.toLocaleString("en-US") + " characters: it could not be saved to a file]" };
-      return { output: bashResultText({ output: out, size: Number(r.size) > 0 ? Number(r.size) : out.length, file: f, inlineMax: lim0.inlineMax, readBack: lim0.readBack, truncatedAt: Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ends: false, hide: (x) => x }) };
+      return { output: bashResultText({ output: out, size: Number(r.size) > 0 ? Number(r.size) : out.length, file: f, inlineMax: lim0.inlineMax, readBack: lim0.readBack, truncatedAt: Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ends: false, hide: (x) => hideValues(x) }) };
     } });
   }
   // (A WORKFLOW'S CARD CARRIES ITS SCRIPT, the workflows docs' "View raw script: read the script before deciding": an inline
@@ -7045,7 +7054,10 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // between a call and its result. The owner's No needs no replay: its result is given here, as the card's place gives it.
   let again = null, held = null;
   if (takeUp) {
-    const rec = parkRecord(takeUp), ans = rec ? parkAnswer(rec.kind, takeUp.answer) : null;
+    const rec = parkRecord(takeUp);
+    // (Kept with the marks of the environment's secret values, as the conversation is: the real ones again in a file's change.)
+    if (rec && rec.call && ["write", "edit", "notebook_edit"].includes(rec.call.name)) rec.call = { ...rec.call, args: realValues(rec.call.args) };
+    const ans = rec ? parkAnswer(rec.kind, takeUp.answer) : null;
     const round = rec && ans ? parkedRound(convo.slice(0, jobStart), rec) : null;
     const at = round ? readCalls(round.msg).findIndex((x) => x.id === rec.call.id) : -1;
     if (at < 0) {
@@ -8106,6 +8118,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       if (!x || !x.id || early.has(x.id) || answeredNow(x.id) || (back && back.call && x.id === back.call.id) || !x.args || typeof x.args !== "object" || Array.isArray(x.args) || tsKeptOnly.has(x.name)) return;
       // (/security-scan: nothing it does not offer, and nothing past its caps, starts early; its turn refuses it.)
       if (scanGate && scanGate.peek(x.name, x.args)) return;
+      if (hiddenMarkRefusal(x.name, x.args)) return;
       const mode0 = modeNow();
       let args = { ...x.args };
       const f = EARLY_CHECKS.has(x.name) || STRICT_TOOLS.has(x.name) ? callCheckFor(x.name, strictHas) : null;
@@ -8321,6 +8334,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       if (typeof c.args !== "object" || Array.isArray(c.args)) { reply("error: InputValidationError: The input must be an object of named parameters"); continue; }
       // (/security-scan: a tool it does not offer, or one past the scan's caps, is refused before anything runs. coder-secscan.mjs.)
       if (scanGate) { const no = scanGate.check(c.name, c.args); if (no) { reply(no); continue; } }
+      { const no = hiddenMarkRefusal(c.name, c.args); if (no) { reply(no); continue; } }
       // A TOOL THIS AGENT WAS NOT OFFERED (Gloopy, 2026-11-09) is not run, even when its name is one of Coder's.
       if (!offered && (c.name === "browser" || c.name === "sign_in" || c.name === "pay" || c.name === "handoff" || c.name === "schedule" || c.name === "webhook" || c.name === "helpers" || c.name === "page" || c.name === "files" || c.name === "todo")) { reply("error: no such tool: " + c.name + (c.name === "browser" ? " (use Chrome or Playwright through bash)" : "")); continue; }
       // (A FORK'S EXIT_PLAN_MODE, 2026-12-22, PM6: its own refusal before the list of its tools, which said only "no such tool".)
@@ -9193,7 +9207,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
               text = "The command printed a picture (" + String(r.pictureType || "image") + "): it is attached right after these results.";
             }
           }
-          if (!text) text = bashResultText({ output: withDiskNote(noCwdMarks(String((r && r.output) || "")), r), isError, code, size: r && Number.isFinite(r.size) ? r.size : null, file: r && typeof r.file === "string" ? r.file : "", inlineMax: lim.inlineMax, readBack: lim.readBack, truncatedAt: r && Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ...(r && typeof r.end === "string" ? { end: r.end, endAt: Number(r.endAt) || 0 } : {}), ...(c.ps ? { tool: "PowerShell" } : {}), ...(isLocal ? { ends: false } : {}), hide: (x) => x });
+          if (!text) text = bashResultText({ output: withDiskNote(noCwdMarks(String((r && r.output) || "")), r), isError, code, size: r && Number.isFinite(r.size) ? r.size : null, file: r && typeof r.file === "string" ? r.file : "", inlineMax: lim.inlineMax, readBack: lim.readBack, truncatedAt: r && Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ...(r && typeof r.end === "string" ? { end: r.end, endAt: Number(r.endAt) || 0 } : {}), ...(c.ps ? { tool: "PowerShell" } : {}), ...(isLocal ? { ends: false } : {}), hide: (x) => hideValues(x) });
           // A MONITOR WHOSE COMMAND ENDED IN ITS FIRST SECOND: what it printed comes back here, at once, and no events follow.
           if (c.monitor) text = "Monitor \"" + (desc || "monitor") + "\" ended at once: its command exited with code " + code + " in its first second, so no events follow." + (String((r && r.output) || "").trim() ? " What it printed:\n" + text : " It printed nothing.");
         }
@@ -10760,7 +10774,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         if (search && code === 0 && typeof deps.saveText === "function" && raw.length > (c.name === "grep" ? GREP_INLINE_MAX : GLOB_INLINE_MAX)) {
           let f = "";
           try { f = String(deps.saveText(raw) || ""); } catch { f = ""; }
-          if (f) raw = bashResultText({ output: raw, size: raw.length, file: f, inlineMax: c.name === "grep" ? GREP_INLINE_MAX : GLOB_INLINE_MAX, hide: (x) => x });
+          if (f) raw = bashResultText({ output: raw, size: raw.length, file: f, inlineMax: c.name === "grep" ? GREP_INLINE_MAX : GLOB_INLINE_MAX, hide: (x) => hideValues(x) });
         }
         const toolText = raw;
         // A READ THAT OPENED PICTURES (a picture, a PDF page with no text, a notebook's plots): its text, and

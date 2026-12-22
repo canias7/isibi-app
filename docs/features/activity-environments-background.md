@@ -27,6 +27,7 @@ Tests: `AEB` = `coder/test/features-aeb-1222.test.mjs`, `ACP` / `EVP` / `BGP` = 
 | Reading older lines of an output | Stays there; follows only at the end | **Fixed**: pulled to the end every 3 seconds | BGP6 |
 | The output of a finished command | Readable while its row is listed | **Fixed**: after 3 hours it said the command was not running | AEB5, app |
 | Secret values of the environment in an output | `[hidden]` | **Fixed**: only values shaped like a known key were hidden | AEB6, app |
+| The same in a normal command, live output, a file read, a hook, a helper | `[hidden]`; the model gets `[hidden:NAME]`; a file changed keeps the real value | **Fixed**: shown, sent and saved | HV1 to HV8 (`hidden-values-1222.test.mjs`), app |
 | Output: last 40 lines, 300 characters each, colours removed, never through a link | As said | Works | earlier (bash-sweep) |
 | With nothing running | The link reads "0 running tasks" and stays | Works as designed on 2026-12-15 | app, earlier (bgwin-1215) |
 | None, one, 200; a 5,000-letter name, markup, right-to-left, emoji, a very long path | Nothing runs, nothing spills, Stop stays in reach | Works, at 1280 and 390 wide, light and dark | BGP5 |

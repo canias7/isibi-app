@@ -104,7 +104,7 @@ test("GM3 Gloopy's turn on the machine: its own instructions, tools and settings
   assert.match(server, /const t = \{ running: true, stop: false, events: \[\], result: null, fg: new Set\(\), started: Date\.now\(\), resume: null, queue: \[\], mode: modeIn\(gloopy && body\.mode === undefined \? "auto" : body\.mode\), answers: new Map\(\), asking: "", writes: \{ check: null \}, start \};/);
   // The link from the owner's computer comes as an upgrade on main's server, which still runs the SessionEnd hooks on stop.
   assert.match(server, /const srv = http\.createServer\(app\);\n\s+srv\.on\("upgrade", app\.upgrade\);\n\s+srv\.listen\(8080/);
-  assert.match(server, /handle\.sessionEnd = sessionEnd;\n[^\n]*\n\s+handle\.upgrade = upgrade;\n\s+handle\.tunnel = tunnel;\n\s+return handle;/);
+  assert.match(server, /handle\.sessionEnd = sessionEnd;\n(?:[^\n]*\n){1,4}?\s+handle\.upgrade = upgrade;\n\s+handle\.tunnel = tunnel;\n\s+return handle;/);
 });
 
 test("GM4 one page, two views (Coder's and Gloopy's): the mode and connectors chips and the mode keys are Coder's alone; Settings, Connectors and Notifications open once, in the view that is showing; Gloopy's /compact answer is still shown", () => {

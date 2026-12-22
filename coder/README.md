@@ -3158,6 +3158,20 @@ the tools we have done in the coder"); its numbers are checked against the code
 **While testing:** only the accounts in `CODER_USERS` may use it, and nothing is
 charged. `CODER_ON` `"off"` makes every `/api/coder/` address answer 404.
 
+## The environment's secret values (2026-12-22)
+
+A local chat's environment (the saved environment's variables, the login shell's, the app's) has values that must not show: those
+of the variables that look secret (`secretVar`), less plain words, short numbers, paths and plain addresses
+(`coder-checks.mjs setHiddenValues`, set by `setLocalEnv`). Tests: `test/hidden-values-1222.test.mjs`.
+
+- **To the model** (`server.mjs hiddenSend`, every call of a turn): `[hidden:NAME]`. `readCalls` puts the real value back in what
+  `write`, `edit` and `notebook_edit` are given, so a file never gets the mark; a command or code with a mark is refused
+  (`hiddenMarkRefusal`) and told to use the variable.
+- **To the page, and so to what is saved on the server** (`shownState`: `/state`, `/bgstate`, `/bgout`, `/peerread`): `[hidden]`. The
+  saved conversation and a paused job's record keep the marks, so a later message can still write the real value.
+- A value cut by a limit, half printed in live output, or broken over lines by a command is hidden too; one that a command
+  encodes (base64, URL) is not. The files on the person's own computer (a long output's, the transcript) keep what was printed.
+
 ## The security scan: `/security-scan` (2026-12-19)
 
 A whole-project security scan in a local chat, copied from the reference's security scan plugin and its security-review
