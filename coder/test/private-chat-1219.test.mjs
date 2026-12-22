@@ -398,3 +398,19 @@ test("PC7c browser: deleting a private chat forgets it and ends its runner, with
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test("PC9 browser: plan mode turned on by hand, half a message and the sign-in ending leave nothing of a private chat in the browser's storage (2026-12-22)", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site(browser, 1);
+    await p.click(".cd-nl-private"); await p.fill("#cdNlIn", "Fix the cart total"); await p.keyboard.press("Enter");
+    await p.waitForSelector("#cdPrivChip"); await p.waitForFunction(() => document.body.textContent.includes("fixed in cart.js"));
+    await p.evaluate(() => { document.querySelector("#cdPlanSw").click(); document.querySelector('[data-mdd="cdPlanSw"][data-sw="plan"]').click(); });
+    await p.waitForFunction(() => document.querySelector("#cdPlanSw").dataset.cur === "plan"); await p.waitForTimeout(300);
+    await p.fill("#cdIn", "SECRETWORDS half typed");
+    await p.evaluate(() => { window.CoderView._state.draft = "SECRETWORDS half typed"; window.__ended = 0; window.Auth.accessToken = async () => null; window.Auth.end = () => { window.__ended++; }; });
+    await p.click("#cdSideSchedule"); await p.waitForFunction(() => window.__ended > 0, null, { timeout: 10000 });
+    const left = await p.evaluate(() => [localStorage, sessionStorage].flatMap((s) => Object.keys(s).filter((k) => k !== "__calls").map((k) => k + "=" + s.getItem(k))).filter((x) => /priv-[a-z0-9]{16}|SECRETWORDS/.test(x)));
+    assert.deepEqual(left, []); assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

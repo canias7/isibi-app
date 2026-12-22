@@ -41,6 +41,8 @@ test("SK1 a new task is Stop unless Skip is picked; Skip is saved, an edit that 
 test("SK2 an old task saved before the field behaves as Stop: its view, its run", () => {
   const x = setup((folder) => ({ tasks: [{ name: "old-one", description: "d", folder, schedule: { kind: "manual" }, mode: "default", model: "", enabled: true, createdAt: 1, lastFor: 1, history: [] }] }));
   try {
+    // (Its instructions are in its own file: with none, a run is refused since 2026-12-22.)
+    mkdirSync(join(x.d, "h/.coder/scheduled-tasks/old-one"), { recursive: true }); writeFileSync(join(x.d, "h/.coder/scheduled-tasks/old-one/SKILL.md"), "p\n");
     assert.equal(x.s.get("old-one").onAsk, "stop");
     assert.equal(x.s.runNow("old-one").ok, true);
     assert.equal(x.runs[0].onAsk, "stop");

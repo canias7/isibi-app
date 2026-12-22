@@ -79,9 +79,9 @@ test("SK3 Skip keeps the safety rules: a deny rule still refuses (not listed as 
 test("SK4 the run's turn carries it: the page sends skipAsks with a Skip task's run only, the runner passes it to the loop (never Gloopy's), the History gets the list", () => {
   const ui = read("public/coder.js"), server = read("container/server.mjs");
   assert.match(server, /denyInstead: homeSw\.denyInstead === true, \.\.\.\(!gloopy && body\.skipAsks === true \? \{ skipAsks: true \} : \{\}\),/);
-  assert.match(ui, /\.\.\.\(lscOnAskOf\(run\) === 'skip' \? \{ skipAsks: true \} : \{\}\) \}\);/);
+  assert.match(ui, /\.\.\.\(lscOnAskOf\(run\) === 'skip' \? \{ skipAsks: true \} : \{\}\) \};/);
   assert.match(ui, /\.\.\.\(o\.skipAsks === true \? \{ skipAsks: true \} : \{\}\), messages: msgs,/);
-  assert.match(ui, /DESKTOP_SCHED\.ended\(\{ chat: run\.id, \.\.\.\(result && Array\.isArray\(result\.skippedAsks\) && result\.skippedAsks\.length \? \{ skipped: result\.skippedAsks \} : \{\}\) \}\)/);
+  assert.match(ui, /schedOver\(run\.id, [^\n]*, result && result\.skippedAsks\);/);
   assert.match(ui, /const LSC_ON_ASK = \[\['stop', 'Stop and wait for me'\], \['skip', 'Skip that step and keep going'\]\];/);
   assert.match(ui, /const SCHED_SKIPPED_HEAD = 'Skipped because they needed your OK:';/);
   // (A helper of the run skips the same way and adds to the same list.)
