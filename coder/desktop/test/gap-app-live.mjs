@@ -4,7 +4,7 @@
 // is quit and opened again. Stand-ins only for what is outside: the sign-in service, and in a dry run the model.
 //   GAPAPP_DRY=1   no AI call: a scripted model (free; the test buttons' suite "app-dry")
 //   otherwise      real Grok 4.7 for the chats' own messages (PAID, suite "app-ai"); each run stops at GAPAPP_MAX_USD.
-// GAPAPP_ONLY: parts, comma-separated ("max=0.4" lowers the budget): timers, task, private, plan, pages, reopen, terminal, changes, two. GAPAPP_OUT: the log, results and pictures.
+// GAPAPP_ONLY: parts, comma-separated ("max=0.4" lowers the budget): timers, task, private, plan, pages, reopen, terminal, changes, two, updates. GAPAPP_OUT: the log, results and pictures.
 // Nothing else is reachable: every address but gofarther.dev (this file's own server) is refused by the proxy the app is given.
 // Its certificate is made here for this run, trusted only by the app this file starts, and thrown away with the temp folder.
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, readdirSync, statSync, existsSync, rmSync, realpathSync } from "node:fs";
@@ -385,6 +385,7 @@ try {
   const kit = { home, proj, ud, OUT, WIN, MAC, EMAIL, EMAIL2, check, log, sleep, until, st, newChat, idle, targets, tabOf, Tab };
   await part("terminal", "the terminal: real shells, many tabs, resizing, long output, a long paste, closing midway, popped out", () => desk.terminal({ ...kit, p }));
   await part("changes", "the Changes view over a real repository: every kind of change", () => desk.changes({ ...kit, p }));
+  await part("updates", "app updates with the real updater library, from a stand-in server", async () => (await import("./gap-updates.mjs")).updates({ EXE, top, check, until }));
   await part("two", "two accounts on one computer", async () => { p = await desk.two({ ...kit, p }); });
 } catch (e) { check("the run went to its end", false, (e && e.stack) || e); if (p) await p.shot("error").catch(() => {}); }
 finally {

@@ -168,7 +168,8 @@ function createWindow(at) {
   w.paneHost = { contentView: box, getContentSize: () => { const r = box.getBounds(); return [r.width, r.height]; }, isDestroyed: () => w.isDestroyed() };
   win = w;
   // (The zoom again on each page: Chromium keeps it per site, so a new site, GitHub's sign-in say, starts at its own.)
-  page.webContents.on("did-navigate", () => { coderZoom(w); termsOfPageGone(); });
+  page.webContents.on("did-navigate", () => coderZoom(w));
+  page.webContents.on("did-navigate", () => termsOfPageGone());
   coderZoomKeys(page.webContents); coderZoomKeys(bar.webContents);
   coderLayout(w);
   w.on("resize", () => { coderLayout(w); coderMoved(); });

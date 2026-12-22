@@ -95,7 +95,7 @@ export async function chatPins(bucket, uid, { dev = "", ids = null, now = Date.n
 export async function sweepOldChats(bucket, uid, list, { saved = {}, now = Date.now(), pinned = new Set(), drop, readMeta } = {}) {
   const keep = keepChatsOf(saved), asked = keepChatsAskedOf(saved);
   const out = { keep, asked, pending: 0, deleted: [], list };
-  // (A saved choice this version can't read, an older Worker after a newer one say: nothing is deleted, as Claude Code skips its
+  // (A saved choice this version can't read, an older Worker after a newer one say: nothing is deleted, as the reference app skips its
   //  sweep when it "can't safely determine the retention period". 2026-12-22.)
   if (saved && saved.keepChats !== undefined && !KEEP_CHATS.includes(saved.keepChats)) return { ...out, keep: "forever" };
   if (keep === "forever" || !Array.isArray(list)) return out;

@@ -3,7 +3,7 @@
 Checked on 2026-12-22 against stand-ins only: no paid model call, no real account, nothing published. "Before" means a test showed it
 wrong on the old code. New tests: `coder/test/changes-terminal-1222.test.mjs` (CT), `coder/test/settings-limits-1222.test.mjs` (SL),
 `coder/desktop/test/changes-limits-1222.test.mjs` (CL), `accounts-1222` (AC), `updates-1222` (UP), `terminal-1222` (TM), and the parts
-`terminal`, `changes` and `two` of the real app's test (`coder/desktop/test/gap-app-live.mjs`, button suite `gapapp-dry`: APP).
+`terminal`, `changes`, `two` and `updates` of the real app's test (`coder/desktop/test/gap-app-live.mjs`, button suite `gapapp-dry`: APP).
 
 ## Settings
 
@@ -61,7 +61,7 @@ wrong on the old code. New tests: `coder/test/changes-terminal-1222.test.mjs` (C
 | The system's own shell, in the chat's folder | zsh or bash; PowerShell on Windows | Works | APP terminal |
 | 20,000 lines, accents, Chinese characters, Ctrl+C, a new size | As in any terminal | Works | APP terminal |
 | A long paste | Whole, up to 10 million characters, then refused in words | Fixed. Before: cut at 100,000 without a word | TM1, CT9, APP terminal |
-| Many tabs | Each its own shell; closing one stops only its own | Works | CT8, APP terminal |
+| Many tabs | Each its own shell; closing one stops only its own; the one on show is in sight | Fixed (the last one) | CT8, APP terminal |
 | A tab closed before its shell started | No shell left running | Fixed | CT7 |
 | Another chat's folder | Its own tabs; the first one's shells go on | Fixed. Before: the first folder's shell showed under the second chat | CT6 |
 | A shell that ends | Says so, and its last words stay until the tab closes | Fixed | TM2, CT8 |
@@ -74,8 +74,8 @@ wrong on the old code. New tests: `coder/test/changes-terminal-1222.test.mjs` (C
 | What | Expected | Result | Test |
 |---|---|---|---|
 | Found, downloading, ready, twice clicked, checked during a download, versions skipped, one taken back | One download, the newest version | Works | UP2, UP5 |
-| Check for Updates while offline | Says it couldn't check | Fixed. Before: "up to date" | UP1 |
-| A failed download: no space, a bad checksum or signature, no connection | Says why, and can be tried again; nothing installed | Fixed. Before: went back without a word | UP3 |
+| Check for Updates while offline | Says it couldn't check | Fixed. Before: "up to date" | UP1, APP updates |
+| A failed download: no space, a bad checksum or signature, no connection | Says why, and can be tried again; nothing installed | Fixed. Before: went back without a word | UP3, APP updates |
 | Restart to update, but the file is gone | Back to Download; the app is not left half closed | Fixed | UP4 |
 | The agent's own code: odd lists, a cut download, no space | What is here stays, nothing half made | Fixed (leftovers cleaned) | UP6, UP7 |
 | A file held by a virus scanner on Windows | Waited for | Fixed | UP8 |
