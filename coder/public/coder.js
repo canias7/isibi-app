@@ -13309,7 +13309,7 @@
   // app's scheduled-tasks docs). Coder's cron_create, cron_delete, cron_list and schedule_wakeup are a local chat's tools again
   // (container/coder-schedule.mjs answers them on the runner; what a turn changed comes back with its result: cronAdds,
   // cronRemovals, wakeup). THIS PAGE IS THE SESSION: it keeps each chat's tasks for as long as the app is open ("Tasks are
-  // session-scoped"; closing the app ends them, nothing is caught up) and is where they fire. "The scheduler checks every
+  // session-scoped"; since 2026-12-21 they come back when it opens again, lcRestore; nothing is caught up) and is where they fire. "The scheduler checks every
   // second for due tasks"; "A scheduled prompt fires between your turns … If the agent is busy when a task comes due, the
   // prompt waits until the current turn ends"; "No catch-up for missed fires … it fires once when the agent becomes idle". All
   // times are local. A one-shot task deletes itself after it runs; a recurring one ends 30 days after it was made, after one
@@ -13595,7 +13595,7 @@
   const ctSoFar = (at, now) => { const m = Math.floor(Math.max(0, now - Number(at || now)) / 60000), h = Math.floor(m / 60); return !at ? 'active' : h ? h + 'h ' + (m % 60) + 'm so far' : m ? m + 'm so far' : 'set just now'; };
   // (ONE TIME, IN THIS COMPUTER'S CLOCK (2026-12-15, owner: a card read "Dec 15 at 14:30, once · next 2:29 PM"): a one-time
   // timer shows only when it fires, "Once · Dec 15, 2:29 PM"; a recurring one what it repeats and its next run, the date added
-  // when that is not today. The time is when it really fires: a one-time timer set on :00 or :30 goes up to 90 seconds early.)
+  // when that is not today. The time is when it really fires: a one-time timer set on :00, :15, :30 or :45 goes up to 5 minutes early.)
   const lcWordsShown = (c) => lcWords(c).replace(/ at (\d{2}):(\d{2})$/, (m, h, mi) => ' at ' + lcClock(new Date(2000, 0, 1, Number(h), Number(mi)).getTime()));
   const ctAt = (t, now) => { const d = new Date(t), n = new Date(now), date = d.toLocaleDateString([], { month: 'short', day: 'numeric' }); return (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate() ? '' : date + ', ') + lcClock(t); };
   const ctWhen = (words, recurring, fire, now) => !recurring ? (fire ? 'Once · ' + new Date(fire).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + lcClock(fire) : '') : ctUpper(words) + (fire ? (words ? ' · ' : '') + 'next ' + ctAt(fire, now) : '');
