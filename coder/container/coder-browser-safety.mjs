@@ -80,7 +80,7 @@ export function siteCategory(hostIn) {
   return "";
 }
 export const CATEGORY_WORDS = Object.freeze({ adult: "adult content", piracy: "pirated content", financial: "a financial site" });
-export const blockedNote = (host, cat) => host + " is blocked in Coder's browser: it is " + CATEGORY_WORDS[cat] + ". Don't use it or reach it another way. (The owner can let it through with an allow rule, Browser(domain:" + host + "), on the Tools page.)";
+export const blockedNote = (host, cat) => host + " is blocked in Coder's browser: it is " + CATEGORY_WORDS[cat] + ". Don't use it or reach it another way. (The owner can let it through with an allow rule, Browser(domain:" + host + "), on the Permissions page.)";
 
 // ── STEPS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const PURCHASE_RE = /\b(?:buy(?: it)? now|purchase|place (?:your )?order|complete (?:your )?(?:order|purchase)|confirm (?:and )?pay|pay(?: now| \$| €| £)|checkout|check out|proceed to (?:checkout|payment)|submit (?:order|payment)|transfer (?:money|funds)?|send (?:money|payment)|donate now|subscribe now|start (?:my |your )?(?:paid )?subscription)\b|^pay$/i;

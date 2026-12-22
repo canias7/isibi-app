@@ -3757,8 +3757,10 @@ export function fetchAllowDomains(rules = {}) {
  * card the first time, none in Auto).
  */
 export function browserSiteDecision(host, rules = {}) {
-  const h = String(host || "").toLowerCase();
-  const pick = (list) => { const all = rulesFor(list, "Browser", false); return all.find((x) => x.spec === null) || (h ? pickDomainRule(all, h) : undefined); };
+  // (host may come with its port, "example.com:8080": a rule with a port, Browser(domain:example.com:8080), then covers that port
+  // only, and one without covers the site on every port. 2026-12-22, BR27.)
+  const full = String(host || "").toLowerCase(), h = full.replace(/:\d+$/, "");
+  const pick = (list) => { const all = rulesFor(list, "Browser", false); return all.find((x) => x.spec === null) || (h ? pickDomainRule(all, h) || (full !== h ? pickDomainRule(all, full) : undefined) : undefined); };
   const r = rules && typeof rules === "object" ? rules : {};
   for (const k of ["deny", "ask", "allow"]) { const x = pick(r[k]); if (x) return { verdict: k, rule: x.text }; }
   return { verdict: "", rule: "" };
