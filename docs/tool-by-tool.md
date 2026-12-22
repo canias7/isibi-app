@@ -1012,6 +1012,21 @@ check to pass (141 of 141 on Linux). Real machines, suite files-dry on the fix: 
 output: **$3.35** by xAI's own counts (Windows $1.65, Mac $1.70). The scripted runs (Linux, Mac 50889990459, Windows
 50889985613) made no AI call.
 
+### The gap pass, 2026-12-22 (tools 5 to 7)
+
+- **NB1. notebook_edit's question showed only the new lines.** A changed cell showed nothing of what it replaced, and a cell to be
+  deleted showed nothing at all. **Fixed:** the lines taken out and put in, as for a file. Seen on the card in the real
+  desktop app, scripted and with real Grok, and in `nb-perms`. Picture: `screens/toolsapp-1222-notebook-card.png`.
+- **A helper's search, read or notebook change outside the folder** follows the chat's own rules since this pass: section 15, HG4.
+- **The fixes above on the current code:** `files-dry` scenarios `nb-perms`, `nb-edit`, `nb-auto`: Windows 50983522173 and Mac 50983519642, 41 of 41
+  each. grep, glob and notebook_edit in Manual, Auto and Plan, with every choice on the Permissions page and typed rules, from the chat and from a helper: `modes-dry`
+  (section 15).
+- **Real Grok:** Windows run 50987810713, 32 of 45 checks, $0.839. `grep-paging` and `nb-edit` ran whole; of `nb-perms` only the start ran before the
+  limit, so 11 checks were not tried. The other two: Grok sent `cell_type: raw` as `markdown`, as before (it never sends a value the schema
+  refuses), which then changed the cell the next check read.
+- **Not tested with real Grok:** FG1, FG2, FL1, FW1 to FW3. Each is a matter of what the tool does with the same call, which
+  the scripted runs on all three machines prove; a live run would take about $1.
+
 ---
 
 ## 8. web_search and web_fetch (Claude Code: WebSearch and WebFetch)
@@ -1198,6 +1213,21 @@ output: **$3.83** by xAI's own counts (Windows $1.57 + $0.60, Mac $1.66). The fe
 100,000 characters read by Grok), so the cap stopped the Mac and first Windows runs before the permission and search scenarios;
 those ran in a second, smaller Windows press. The scripted runs made no AI call.
 
+### The gap pass, 2026-12-22
+
+- **Real Grok, Windows run 50979117286** (15 of 19, $1.133): Manual's card for each new site and search; deny and ask rules; the search
+  budget; `CODER_DISABLE_WEBFETCH`. Three of the four that failed were wrong checks: with a tool denied or turned off, Grok is not
+  offered it at all, so the call it was told to make was never made. That is the right behaviour, and counts as a pass now. The fourth was cut by the limit.
+- **Real Grok again, Windows run 50985258420** (18 of 26, $0.914): `search-budget`, `perms-deny`, `fetch-off` and `fetch-basic` whole, every check passed.
+  In `search-params` xAI's service answered "Internal error during token generation" four times running, and the limit then stopped it: 8 checks not tried.
+- **HG3. An AI answer that says it failed kept its connection open while Coder tried again** (found by that run). **Fixed**
+  (`stalled-answer-1222.test.mjs`).
+- **A helper's searches** had no card in Manual, passed over ask rules and skipped Auto's safety check. **Fixed:** section 15, HG4.
+- **In the real desktop app** (`tools-app-dry`, part `web`): the card names the site; "Always" for it holds in the next chat; a site that can't be reached is said so.
+- **Scripted, on the current code:** `web-dry` 97 of 97 on Windows (50983517086) and on a Mac (50983513936).
+- **Not tested with real Grok:** `search-params` past its first call (domains, modes; all pass scripted). It would take about $0.35 more.
+- **Worth knowing:** a search over the limit can still show its question first, and is then refused.
+
 ---
 
 ## 9. Asking you: ask_user, request_secret, notify, send_user_file (Claude Code: AskUserQuestion, request_credential, PushNotification, SendUserFile)
@@ -1361,6 +1391,22 @@ from the app (this test plays the page's part; nothing was recorded on video).
 **Grok used:** 105 model calls (none by the safety checker), 3.67 million input tokens (3.40 million cached) and 35,200
 output: **$2.45** by xAI's own counts (Mac $0.85, Windows $1.60). The scripted runs (Linux, Mac 50900275376, Windows
 50900279210) made no AI call.
+
+### The gap pass, 2026-12-22
+
+- **AY4. With New chat, Pages, Schedule or Settings open, a chat working behind it sent no notifications,** not even that it was waiting for an
+  answer, and Coder was told the person was looking at it. The page took the last opened chat as the one on screen. **Fixed**
+  (`pushnotif-1209.test.mjs` PN9), and seen in the real app on Windows: the notification was shown, and Coder was told so.
+- **AY5. A file named twice in one send_user_file call** counted twice against the ten a message may send. **Fixed** (`send-limit`).
+- **Real Grok, the send-file cases** (Windows run 50983555756, 22 of 29, $0.802): `send-file`, `send-file-2`, `send-manual`, `send-limit`. Of the 7 that
+  failed, five are calls the tool's schema forbids (an empty list, no status and the like): Grok wrote them right instead, and the files were
+  sent. The other two follow from that: the extra files used up the ten. Those calls are now only in the scripted run.
+- **In the real desktop app** (`tools-app-dry`): the question card with one pick, several picks and own words, and its answered form; the sent-file card, the picture
+  full size on a click, and a file deleted since said to be "no longer there"; both notify answers.
+- **Scripted, on the current code:** `askyou-dry` 83 of 83 on Windows (50985255639).
+- **Not testable here:** whether macOS itself shows the notification: GitHub's Mac gives no sign of it. Coder is told "shown" once the app has made
+  the notification. It would take a look at a real Mac.
+- **Worth knowing:** the Permissions page has no row for sending a file; a typed rule for it works.
 
 ---
 
@@ -1891,6 +1937,16 @@ page's TL6 and TL7 tests are in `coder/test/batch8-1209.test.mjs`):
 **$2.44** by xAI's own counts (Mac $1.23, Windows $1.20). An earlier Mac press (50899916522) was cancelled while waiting for a
 machine and made no call. The scripted runs (Linux, Mac 50899121200, Windows 50899125862) made no AI call.
 
+### The gap pass, 2026-12-22
+
+- **Real Grok, Mac run 50983561864** (24 of 47, $0.730): `deps` whole and every check passed (links, a cycle refused, a finished blocker
+  no longer listed). `input` stopped part way: three AI answers had failed on xAI's side and were held as still under way, so the limit was reached early (the
+  cause is fixed: section 8, HG3). The 23 checks that failed were not tried.
+- **In the real desktop app** (`tools-app-dry`, part `tasks`): "Tasks · 0/2 done" with the blocked task marked, and 141 tasks as five and "+ 136 more". The list shows
+  only while Coder works, by design.
+- **Task tools in every mode, from the chat and from a helper:** `modes-dry` (section 15).
+- **Not tested with real Grok:** the rest of `input`, and `helper`, `hooks` and `modes` on the current code; they pass scripted. About $1.
+
 ---
 
 ## 13. Other chats: read_chat, stop_chat, rename_peer_chat and open_in_split_view (Claude Code Desktop: work across sessions, split view)
@@ -2054,6 +2110,14 @@ Windows machine (run 50917688818): 104 of 108 checks on each, the 4 left being O
 **Grok used:** 105 model calls (none by the safety checker), 3.59 million input tokens (3.20 million cached) and 15,200
 output: **$2.45** by xAI's own counts (Mac $1.27, Windows $1.18). The scripted runs (Linux, Mac 50902384546, Windows
 50902388614) made no AI call.
+
+### The gap pass, 2026-12-22
+
+- **Real Grok, Windows run 50987803024** (37 of 39, $1.169): `perms-manual`, `perms-auto` and `helper` whole, `read` until the limit. The two that
+  failed are inputs Grok wrote right by itself (`to` as a number, an unknown parameter).
+- **In the real desktop app** (`tools-app-dry`, part `chats`): the four cards; the messages read; the side list's new name; the other chat opened beside this one; the other
+  chat stopped.
+- **Not tested with real Grok:** `rename` and `stop` on their own (both ran inside `perms-manual`).
 
 ## 14. Pages: artifact, page_comments, page_data (Claude Code: Artifact, and its comment and database parts, ArtifactComments and ArtifactData)
 
@@ -2471,13 +2535,48 @@ run 50916062942, and a real Windows machine, run 50916066823; no AI call):
   Grok's spend. `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` or `CODER_MAX_CONCURRENT_SUBAGENTS` still changes it. `helpers-ai-live.mjs`
   now expects 20, so its known list (`helpers-limits-1221.test.mjs`) is empty and all 91 checks pass.
 
-**Not tested:** agent teams and remote agents (Coder has none; refused or ignored as said above); custom agents from
-`.coder/agents/` and plugin agents (their own earlier tests); usage-limit pauses of workflows (Grok has no such limit);
-Manual-mode cards from background helpers (earlier tests, `helper-cards-*`).
+**Not tested:** agent teams and remote agents (Coder has none; refused or ignored as said above); usage-limit pauses of workflows (Grok
+has no such limit). Custom agents and Manual cards from background helpers: tested in the gap pass below.
 
 **Grok used:** 113 model calls (35 by the safety checker), 2.31 million input tokens (1.71 million cached) and 18,000
 output: **$2.16** by xAI's own counts (Mac $1.36, Windows $0.80). The scripted runs (Linux, Mac 50906028813, Windows
 50906034641) made no AI call.
+
+### The gap pass, 2026-12-22
+
+Found and fixed (tests: `helpers-fix-1221.test.mjs`, `modes-1222.test.mjs`, and the scenarios `msg-running`, `agents-custom`, `agents-added`, `cards`, `workflow-more`,
+`helper-guards` in `helpers-ai-live.mjs`):
+- **No on a background helper's card** ended the whole helper; it refuses that step now, and the helper goes on.
+- **A message to a helper that had just been stopped was lost.** It starts the helper again with it now, as Claude Code does.
+- **A helper Coder itself stopped** was said to be "stopped by the owner".
+- **Custom agents:** hooks written in the agent's own file didn't run; `background: true` was ignored; an agent that replaces a built-in one was listed twice.
+- **HG2. Custom agents in added folders were not loaded** (Claude Code loads them). They load from folders added to the chat, and from
+  folders listed in `.coder/settings.local.json` by the same rule as skills (section 16, PS29: the project and the folder both trusted, the file never in Git). A folder in the
+  shared `settings.json` gives file access only. The project's agent wins a shared name, and the person's own come last. Hooks in an
+  agent of the person's own folder no longer wait for the project to be trusted, as in Claude Code.
+- **HG4. Helpers skipped some of the chat's own checks.** A helper's web search had no card in Manual, passed over ask rules and skipped Auto's safety
+  check; its commits and pushes were not looked through for secrets; its changes to hook scripts skipped Auto's check; a file outside the folder
+  was refused without asking. All now go as in the chat. (Before, a helper could never read outside the folder. Now it can, when the person says yes or a rule allows it.)
+- **A helper that finished after Coder's answer** showed "0s", and "Background work finished · 0s".
+
+**Every mode and rule:** `modes-dry` runs 15 tools, and reading and writing outside the folder, in Manual, Auto and Plan, with 8 settings (the page's choices, typed allow, ask and deny
+rules), from the chat and from a helper: 720 of 720 on Linux, Mac (50977024821) and Windows (50977031833).
+
+**Scripted, on the current code:** `helpers-dry` 148 of 148 on Windows (50985252359) and on a Mac (50983510634).
+
+**Real Grok:** Windows run 50977067790 (31 of 32, $0.942): messages to a running helper, custom agents, background cards, workflows. Windows run
+50983552769 (32 of 33, $1.144): messages, hand-backs in Auto and Manual, workflows. Windows run 50985260975 (26 of 27, $1.071): agents of added folders, the limit at
+once, workflows, and the start of the chat's checks in a helper (a key in a commit, a hook's script). The three that failed were wrong checks (a refusal counted twice; a tool the chat isn't offered; a report that comes in its own
+message), put right since.
+
+**In the real desktop app** (new: `coder/desktop/test/tools-app-live.mjs`): `tools-app-dry`, scripted, 28 of 28 on Linux, Mac (50987814070) and Windows
+(50987817649). `tools-app-ai`, real Grok on Windows (50987806851, $1.182): 22 of 27. The questions, files, notifications, task list, helpers, web and
+notebook parts did what they should (one check there read Grok's look-up of the tool as an answer; put right). The four other failures are the `chats` part, which the
+limit stopped at its start; the same steps ran live in `chats-ai` (section 13). Pictures: `screens/toolsapp-1222-*.png`. For helpers: the background card, No for one step, the finished row with its time, the transcript with the refused step.
+
+**Still not tested with real Grok, on the current code:** `agent-worktree`, `agent-params`, `workflow-more`, and a helper's web search and file outside the folder.
+All pass scripted. About $1.
+**Worth knowing:** a helper's edit card asks the same thing twice in different words. "0 running tasks" stays under the chat (by design).
 
 ## 16. Plugins and skills: skill, search_plugins, suggest_plugin_install, list_plugins, list_skills, search_skills, suggest_skills, propose_skills, suggest_connectors, tool_search (Claude Code: Skill, SearchPlugins, SuggestPluginInstall, ListPlugins, ListSkills, SearchSkills, SuggestSkills, propose_skills, SuggestConnectors, ToolSearch)
 

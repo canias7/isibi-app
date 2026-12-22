@@ -74,10 +74,13 @@ A second look at helpers, web, asking you, the task list, other chats and file s
   it waited for your answer, and Coder was told you were looking at it. Now you get it.
 - **Changing a notebook:** the question now shows the lines taken out too, and a cell to be deleted shows what goes. It showed only the new lines.
 - **A helper that finished after Coder's answer** showed "0s" next to its name. Now it shows how long it took.
+- **Agents in other folders:** an agent in a folder you added to a chat, or in one your own local settings list and you trust, now loads. Before, only its skills did.
 - **Your own agents** (`.coder/agents`): their own hooks now run, and "always in the background" is kept.
 - A helper Coder stopped itself is no longer shown as stopped by you.
 - Checked by trying 15 tools in Manual, Auto and Plan, under every Permissions choice and written rule, from the chat and from a helper: 720
-  cases, with a scripted model, free. And in the real desktop app, its cards read and clicked.
+  cases, with a scripted model, free. And in the real desktop app on Mac and Windows, its cards read and
+  clicked, and with real Grok ($11 at most, under the approved $12).
+- The app needs its next code update, and the site a deploy, for these to reach you.
 
 ## 2026-12-22: a review of this week's fixes: seven more faults found and fixed
 

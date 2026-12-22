@@ -265,7 +265,7 @@ async function answerCards(p, choice = "yes", ms = 60000) {
 }
 
 /** The tool results the model was given in the conversation that has this mark. */
-const outsOf = (mark) => (asked.findLast((a) => a.users.some((u) => u.includes(mark))) || { outs: [] }).outs;
+const outsOf = (mark) => (asked.findLast((a) => a.users.some((u) => u.includes(mark))) || { outs: [] }).outs.filter((o) => !/^The following tools just became available/.test(o)); // (Live, a tool is looked up first: not one of the calls asked for.)
 /** The chat's mode, by its switch, as a person picks it. */
 async function setMode(p, m) { if ((await p.run("return (document.querySelector('#cdPlanSw') || { dataset: {} }).dataset.cur || '';")) === m) return; await p.click("#cdPlanSw"); await p.click('[data-mdd="cdPlanSw"][data-sw="' + m + '"]'); await sleep(600); }
 const box = (p, sel) => p.run("const e = [...document.querySelectorAll(" + JSON.stringify(sel) + ")].filter((x) => x.getBoundingClientRect().width).pop(); return e ? e.innerText : '';");
