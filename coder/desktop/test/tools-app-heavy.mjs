@@ -150,7 +150,18 @@ export default async function heavyParts(T) {
     v = await open("utf16be.txt"); check("UTF-16, the other byte order", v && !v.edit && /naïve café – 東京 🦊/.test(v.text), JSON.stringify(v));
     v = await open("latin1.txt"); check("an old Windows encoding: shown, View only", v && !v.edit && /View only/.test(v.head), JSON.stringify(v));
     v = await open("empty.txt"); check("an empty file", v && v.edit && v.text === "", JSON.stringify(v));
-    v = await open("pic.png"); check("a picture: said that it can't be shown", v && /Can’t show this file/.test(v.said), JSON.stringify(v));
+    // PICTURES (2026-12-22): the app's own reading and the page's own rules, in the real app.
+    F("not.png", "words"); F("logo.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><script>top.__hit = 1</script><rect width="200" height="200" fill="#e8590c"/></svg>');
+    for (const [k, b] of Object.entries(JSON.parse(readFileSync(new URL("./fixtures/tiny-pictures.json", import.meta.url), "utf8")))) F("tiny." + k, Buffer.from(b, "base64"));
+    await newChat(p(), task("SETUP-PICS", [])); await idle(p()); await p().run("const o = document.querySelector('#cdSidePane'); if (!o || o.hidden || o.dataset.mode !== 'files') document.querySelector('[data-desk=\"files\"]').click();"); await sleep(800);
+    const pic = async (n) => { await open(n); return until(() => p().run("const v = document.querySelector('.cd-fv'), i = v.querySelector('.cd-fv-pic img'); return i && i.complete && i.naturalWidth && /pixels/.test(v.innerText) ? { w: i.clientWidth, real: i.naturalWidth, info: v.querySelector('.cd-fv-info span').textContent, name: i.parentNode.getAttribute('aria-label'), back: getComputedStyle(i).backgroundColor } : null;"), 6000); };
+    for (const k of ["png", "jpeg", "gif", "webp", "avif", "bmp", "ico"]) { v = await pic("tiny." + k); check("a " + k + " picture is shown with its pixels", v && v.w === v.real && /^(12 × 7|16 × 16) pixels · \d+ bytes$/.test(v.info), JSON.stringify(v)); }
+    v = await pic("logo.svg"); check("an SVG is shown as a picture, and its script doesn't run", v && v.w > 100 && /^400 × 200/.test(v.info) && !(await p().run("return !!window.__hit;")), JSON.stringify(v));
+    await both("files-picture");
+    await p().click('[data-dk="pic-text"]'); check("its text is one press away", await until(() => p().run("const t = document.querySelector('.cd-fe-ta'); return !!t && /viewBox/.test(t.value);"), 4000));
+    v = await open("not.png"); check("a file that only has a picture's name: said", v && /isn’t a picture/.test(v.said), JSON.stringify(v));
+    v = await pic("tiny.bmp"); F("tiny.bmp", Buffer.from(JSON.parse(readFileSync(new URL("./fixtures/tiny-pictures.json", import.meta.url), "utf8")).png, "base64")); await p().run("window.dispatchEvent(new Event('focus'));");
+    check("a picture changed on disk: the new one, and that it is a PNG now", await until(() => p().run("return /A PNG picture, though its name ends in .bmp/.test(document.querySelector('.cd-fv').innerText);"), 5000));
     v = await open(ODD); check("a name with other letters and marks", v && /odd name/.test(v.text), JSON.stringify(v));
     v = await open("oneline.json"); check("300,000 letters on one line", v && v.text.length > 100 && v.ms < 6000, v && v.ms + " ms");
     v = await open("long.log"); check("6,000 lines: the first 5,000 and said so", v && /Showing the first 5,?000 of 6,?000 lines/.test(v.said), JSON.stringify(v && { ...v, text: "" }));

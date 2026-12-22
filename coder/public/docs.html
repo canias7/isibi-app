@@ -97,6 +97,10 @@
       <a class="dc-sub" href="#pc-kept">What is and isn't kept</a>
       <a class="dc-sub" href="#pc-not">What a private chat can't do</a>
       <a href="#security-scan">Security scan</a>
+      <a href="#files-pane">The Files pane</a>
+      <a class="dc-sub" href="#files-pictures">Pictures</a>
+      <a href="#pages">Pages</a>
+      <a class="dc-sub" href="#pages-find">Finding a page</a>
       <a href="#keep-chats">Keeping chats</a>
       <a class="dc-sub" href="#keep-what">What is deleted, and what never is</a>
       <a class="dc-sub" href="#keep-first">The first time</a>
@@ -718,6 +722,32 @@
         </ul>
       </section>
 
+      <section id="files-pane">
+        <h2>The Files pane</h2>
+        <p class="dc-lead">In the desktop app, the Files button at the top of a chat lists the files of the chat's folder. Click one to see it; a text file can be changed there too.</p>
+
+        <h3 id="files-pictures">Pictures</h3>
+        <ul>
+          <li>PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG files are shown as pictures, fitted to the pane, with their size in pixels and in bytes. Click the picture for its full size, and again to fit it.</li>
+          <li>See-through parts have a grey behind them, so white and black drawings both show.</li>
+          <li>An SVG is shown as a picture only: scripts in it don't run and it loads nothing from the internet. <b>See text</b> shows its text, which you can change; <b>See picture</b> goes back.</li>
+          <li>A picture that changes on disk is shown again after Coder's turn, or when you come back to the window.</li>
+          <li>Pictures up to 20 MB and 100 million pixels are shown. A larger one, an empty or damaged one, a file that isn't a picture in spite of its name, and a link to a file outside the chat's folder say so in a line instead.</li>
+        </ul>
+      </section>
+
+      <section id="pages">
+        <h2>Pages</h2>
+        <p class="dc-lead">The Pages screen, in the sidebar, lists the pages Coder published for you from your chats, and under <b>Shared with you</b> the ones other people shared. Click a page to open it.</p>
+
+        <h3 id="pages-find">Finding a page</h3>
+        <ul>
+          <li>Type in <b>Search pages</b>, at the top. The list narrows as you type to the pages with every word you typed in their title or description, in any order. Capitals and accents don't matter: <code>resume</code> finds “Résumé”.</li>
+          <li>It looks through all your pages, however many there are, and the ones shared with you. If you picked a type, such as Docs, your own pages are searched within that type.</li>
+          <li>The ✕, or Escape, clears the words. They stay when you open a page and come back.</li>
+        </ul>
+      </section>
+
       <section id="keep-chats">
         <h2>Keeping chats</h2>
         <p class="dc-lead">Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, General, <b>Keep chats for</b>: 7 days, 30 days (the default), 90 days, 1 year or Forever.</p>
@@ -753,6 +783,8 @@
 
         <h3 id="st-options">A task's options</h3>
         <ul>
+          <li><b>Schedule</b>: how often it runs. <b>Once</b> runs it a single time, at the date and time you set (it starts at the next full hour); a time that has already passed is refused. After it ran it is Completed. A repeating task can be changed to Once in its Edit form, and back.</li>
+          <li>The date and time are your computer's local time. If the clocks skip that hour (the start of daylight saving), it runs an hour later on the clock; if they repeat it, the first time. If you travel to another time zone it still runs at the same moment, shown in the time there.</li>
           <li><b>Worktree</b>, in the new task's form and in a task's Edit form (off to start): each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.</li>
           <li><b>When it needs my OK</b>, in the new task's form and in a task's Edit form. <b>Stop and wait for me</b> (the default, and what every older task does): a run that needs your OK waits; not answered in 5 minutes, it stops and History says "Needs your answer". <b>Skip that step and keep going</b>: a step that needs your OK is not run. Coder is told it was skipped and carries on with the rest of the task. Nothing that needs your OK runs, and steps your Permissions page blocks stay blocked. When the run ends, its History entry and its chat list them under "Skipped because they needed your OK:".</li>
           <li><b>Always allowed in</b> the task's folder, on a task's page: what you approved with Always allow during a run of any task in that folder. It is kept for the folder, so every scheduled task working there shares it: later runs don't ask again; Remove takes one back for all of them. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.</li>

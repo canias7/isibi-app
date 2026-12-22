@@ -5,7 +5,7 @@
  *     Save, or Delete one of yours, Not now), the shared guide's link, and the role picker (chips, Other, Skip; Coder waits for it);
  *   - the Plugins page: the installed plugins' panel (Installed, Discover, Marketplaces) and the Skills list (the repository's, saved
  *     ones and plugins').
- * coder.js calls CoderPluginsUI.init once with what it needs, cardHTML/roleHTML while it draws a chat, and the panels from
+ * coder.js calls CoderPluginsUI.init once with what it needs, cardHTML while it draws a chat, and the panels from
  * the sidebar. Buttons are found by their data-cpx attribute, wherever they are.
  */
 (function () {
@@ -13,7 +13,7 @@
   let X = null; // { call, accountChanged(), esc, project(), draw(), running(), events(), showConnectors() }
   // (The desktop app's bridge, for this computer's switch per account plugin; none in a browser.)
   const HERE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.local && typeof window.gofartherDesktop.local.pluginSync === 'function' ? window.gofartherDesktop.local : null;
-  const st = { installed: null, done: {}, said: {}, ask: {}, saved: null, savedAsked: false, skills: {}, roleSent: {}, roleOther: {}, guides: {}, base: {}, as: {}, loading: false };
+  const st = { installed: null, done: {}, said: {}, ask: {}, saved: null, savedAsked: false, skills: {}, guides: {}, base: {}, as: {}, loading: false };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ICON = {
     plug: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>',
@@ -405,37 +405,6 @@
     st.said['guide:' + id] = 'The guide is still shared: ' + ((r && r.data && r.data.error) || 'Coder\u2019s server could not be reached. Try again.');
     redraw();
   }
-  /** What each role installs, said before it is picked: "Backend: the database plugin, and adds Neon and Supabase to Connectors". */
-  function roleGives(options) {
-    const l = (options || []).filter((o) => o && o.plugin);
-    return l.length ? '<ul class="cpx-gives">' + l.map((o) => '<li><b>' + esc(o.label) + ':</b> the ' + esc(o.plugin) + ' plugin' + (Array.isArray(o.connectors) && o.connectors.length ? ', and adds ' + esc(o.connectors.join(' and ')) + ' to Connectors' : '') + '</li>').join('') + '</ul>' : '';
-  }
-  /** THE ROLE PICKER (the reference app's ShowOnboardingRolePicker): chips, a box for another role, Skip. Coder waits for it. */
-  function roleHTML(e, live, ans) {
-    const q = (e.questions && e.questions[0]) || { question: 'What kind of work do you do?', options: [] };
-    const pid = String(e.pid || '');
-    const sent = st.roleSent[pid];
-    let done = '';
-    if (ans) {
-      const p = Array.isArray(ans.picks) && ans.picks[0];
-      const label = p && Array.isArray(p.options) && p.options.length ? (q.options[p.options[0]] || {}).label : p && p.other ? p.other : '';
-      done = '<div class="cpx-note">' + (ans.choice === 'answers' && label ? 'You picked: <b>' + esc(label) + '</b>' : 'Closed without a pick.') + '</div>';
-    }
-    const on = live && !sent;
-    return '<div class="cpx-card cpx-roles" data-cpx-card="' + esc(pid) + '"><div class="cpx-head"><b>' + esc(q.question) + '</b><span class="cpx-sub">Pick one and Coder installs a plugin for it.</span></div>' +
-      '<div class="cpx-chips" role="group" aria-label="Roles">' + (q.options || []).map((o, k) => '<button type="button" class="cpx-chip" data-cpx="role" data-cpx-pid="' + esc(pid) + '" data-cpx-k="' + k + '"' + (on ? '' : ' disabled') + ' data-tip="' + esc(o.description || '') + '">' + esc(o.label) + '</button>').join('') + '</div>' + (on ? roleGives(q.options) : '') +
-      (on ? '<div class="cpx-other"><input type="text" class="cpx-in" data-cpx-other="' + esc(pid) + '" placeholder="Or type your role" aria-label="Your role" value="' + esc(st.roleOther[pid] || '') + '"><button type="button" class="cpx-btn" data-cpx="role-other" data-cpx-pid="' + esc(pid) + '">Pick</button><button type="button" class="cpx-later" data-cpx="role-skip" data-cpx-pid="' + esc(pid) + '">Skip</button></div>' : '') +
-      (st.said[pid] ? '<div class="cpx-note" role="status">' + esc(st.said[pid]) + '</div>' : '') + done + '</div>' + (on ? '<div class="cd-ask-wait">Needs your input</div>' : '');
-  }
-  async function roleAnswer(pid, choice, answers) {
-    if (!X || st.roleSent[pid]) return;
-    const p = X.project();
-    if (!p) return;
-    st.roleSent[pid] = choice; redraw();
-    const r = await X.call('/projects/' + encodeURIComponent(p.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, ...(answers ? { answers } : {}) }) });
-    if (!r || r.status !== 200) { delete st.roleSent[pid]; st.said[pid] = (r && r.data && r.data.error) || 'Your answer could not be sent. Try again.'; }
-    redraw();
-  }
   /** "Couldn't install: <plugin> (<reason>)", as the reference app's failed-install line. */
   function failText(name, r) { const why = String((r && r.data && r.data.error) || (r ? 'the server said ' + r.status : 'Coder\u2019s server could not be reached')).replace(/[.\s]+$/, ''); return 'Couldn\u2019t install: ' + name + ' (' + why + ')'; }
   function findEvent(id, type) { return (X && X.events ? X.events() : []).find((x) => x && String(x.id) === id && (!type || x.type === type)); }
@@ -467,13 +436,8 @@
     }
     if (act === 'save-skill' || act === 'edit-skill' || act === 'open-skill' || act === 'remove-skill' || act === 'base-again') return propAct(act, b);
     const pid = b.dataset.cpxPid || '';
-    if (act === 'role') return roleAnswer(pid, 'answers', [{ options: [Number(b.dataset.cpxK)], other: '' }]);
-    if (act === 'role-other') { const t = String(st.roleOther[pid] || '').trim(); if (!t) return; return roleAnswer(pid, 'answers', [{ options: [], other: t.slice(0, 100) }]); }
-    if (act === 'role-skip') return roleAnswer(pid, 'skip', null);
   }
   document.addEventListener('click', (ev) => { const b = ev.target && ev.target.closest && ev.target.closest('[data-cpx]'); if (b && !b.disabled) { ev.preventDefault(); onClick(b); } });
-  document.addEventListener('input', (ev) => { const t = ev.target; if (t && t.dataset && t.dataset.cpxOther) st.roleOther[t.dataset.cpxOther] = t.value; });
-  document.addEventListener('keydown', (ev) => { const t = ev.target; if (ev.key === 'Enter' && t && t.dataset && t.dataset.cpxOther) { ev.preventDefault(); const b = t.parentNode.querySelector('[data-cpx="role-other"]'); if (b) onClick(b); } });
 
   // ── THE PANELS ────────────────────────────────────────────────────────────
   /**
@@ -1143,7 +1107,6 @@
     init(x) { X = x; },
     take,
     cardHTML,
-    roleHTML,
     pluginsPanel,
     willInstall,
     problemsOf,

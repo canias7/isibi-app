@@ -18,11 +18,30 @@ test. "Earlier" = a test that was already there (its file named).
 | Scrolling far down | Previews far away are let go | **Fixed**: all were kept | PU13 |
 | Long names, HTML and emoji in a name | Shown as text; cut with … on the card; at most 80 characters kept | Works. **Fixed**: an emoji at the cut was left in half | PU18, tried |
 | Sort: last opened, last updated, name, newest; type filter; pinned first | As named | Works | earlier (pages-b-1207, pages-grid-1130) |
-| Search and rename | The page Coder follows has neither (decided earlier); a page's name comes from its title | As designed | – |
+| Search pages (added 2026-12-22, see below) | Finds any page by title or description | Works | PS1–PS7 |
+| Rename | The page Coder follows has none (decided earlier); a page's name comes from its title | As designed | – |
 | Delete | Everything of the page goes | **Fixed**: its versions, the files and pictures beside it and its shared data stayed, and the pictures still opened from their addresses | PU1 |
 | Delete while the page is open elsewhere | The open copy says it is not there any more | **Fixed**: it stayed open | PU11, tried |
 | Coder can't be reached, or a server failure, on any button | The words say so and the list stays | Works | PU22 |
 | A page whose code loops for ever | The list keeps working | Works in browsers and the desktop app (tried in the real one). **Fixed** for apps where the page shares the app's thread, as on phones: the preview is shown without its scripts the next time. Not tried on a real phone | PU14 |
+
+### Search pages
+
+`PS` = `coder/test/pages-search-1222.test.mjs`. Pictures: `docs/screens/pages-search-1222-*.png`.
+
+| Feature, setting or limit | Expected | Result | Test |
+|---|---|---|---|
+| What matches | Every word typed, in any order, in the title or the description; capitals, accents, Hebrew and Arabic marks, the kind of quote or dash and hidden marks don't count | Works | PS1, PS2 |
+| Which pages | All of them, and the ones shared with you; with a type picked, your pages of that type | Works. The screen gets every page's title and description in one answer, so a search asks the server nothing | PS2, PS3, PS5 |
+| 1,200 pages, fast typing | The last one is found; no preview loads for words half typed (they wait 0.3 seconds after the last letter) | Works | PS5 |
+| Nothing found | "No pages match “…”." (at most 80 characters of what was typed) | Works | PS2, PS6 |
+| ✕ and Escape | Clear the words; Escape over an open page closes the page and keeps them | Works | PS2 |
+| Coming back from a page, or to the screen | The words are still there, until the app or the tab is closed or loaded again | Works | PS2 |
+| The list drawn again while you type (a pin, a sort) | The words and the cursor stay | Works | PS3 |
+| A new page from a template | The words are cleared, so it shows | Works | PS3 |
+| No pages; a slow server; the list can't be read | No box | Works. **Fixed**: a list that couldn't be read also said "No pages yet" | PS4 |
+| Keyboard, screen reader | Tab reaches the box and the ✕; "Search pages", "Clear search", and how many were found is said | Works | PS2 |
+| Phone width, right-to-left words, light and dark, both looks | Fit | Works | PS6, PS7 |
 
 ## A page open
 

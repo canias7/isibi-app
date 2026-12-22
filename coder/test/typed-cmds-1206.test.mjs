@@ -241,14 +241,11 @@ test("TC7 /copy copies the last answer, /copy 2 the one before; no turn", skip, 
   } finally { await browser.close(); }
 });
 
-test("TC8 /feedback opens the feedback drafts list; /fork goes to the runner as /subtask", skip, async () => {
+test("TC8 /feedback opens the report form; /fork goes to the runner as /subtask", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
-    await p.waitForSelector("[data-fb-card]");
-    assert.equal(await p.$(".cd-fbcard-d"), null);
     await cmd(p, "/feedback");
-    // (2026-12-09: /feedback now opens the list of every draft, from all chats, with Send and Discard: feedback-1209.test.mjs.)
     await p.waitForSelector(".cd-fbq");
     assert.equal((await turns(p)).length, 1, "no turn for /feedback");
     await cmd(p, "/fork check the docs");

@@ -878,13 +878,13 @@ jobs:
           path: ${{ runner.temp }}/pages-ai
           if-no-files-found: warn
 
-  # SEND_FEEDBACK, SHARE_ONBOARDING_GUIDE AND SHOW_ONBOARDING_ROLE_PICKER AT THEIR FULL PARAMETERS AND LIMITS ON WINDOWS
+  # FEEDBACK REPORTS AND SHARE_ONBOARDING_GUIDE AT THEIR FULL PARAMETERS AND LIMITS ON WINDOWS
   # (2026-12-22). Coder's real local runner in temp folders, its calls to Coder's server answered by the Worker's own handlers on
   # storage of their own (nothing reaches the real feedback store): coder/test/feedback-ai-live.mjs. feedback-ai: real Grok 4.7 at
   # effort Low (PAID; a hard stop at FEEDBACKAI_MAX_USD, midway through a scenario too); feedback-dry: a scripted model, no AI call.
   # The key goes in as an environment variable of the paid step only; the script takes it out of its environment, nothing prints it.
   feedbackai:
-    name: "send_feedback, share_onboarding_guide and show_onboarding_role_picker at their limits on Windows (${{ inputs.suite }})"
+    name: "feedback reports and share_onboarding_guide at their limits on Windows (${{ inputs.suite }})"
     if: ${{ inputs.suite == 'feedback-ai' || inputs.suite == 'feedback-dry' }}
     runs-on: windows-latest
     timeout-minutes: 45

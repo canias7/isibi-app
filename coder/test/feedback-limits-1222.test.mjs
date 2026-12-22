@@ -2,7 +2,7 @@
 // limits and parameters"). Runs test/feedback-ai-live.mjs with its scripted model (FEEDBACKAI_DRY=1): Coder's real local runner and
 // Coder's Worker's real handlers on storage of its own, every check read from the tool's answer, the cards and that storage. Nothing
 // reaches the real feedback store. The page's side is feedback-page-1222.test.mjs.
-// The checks that fail today are the findings in docs/tool-by-tool.md, section 19 (FO…), not fixed yet (all about drafted feedback, whose future is the owner's call O-FO1, and O-FO3): they are listed here so a
+// The checks that fail today are the findings in docs/tool-by-tool.md, section 19 (FO…), not fixed yet: they are listed here so a
 // change to any of them (fixed, or a new failure) shows.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,19 +15,11 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 // (finding: [scenario | how the check's name starts], …)
 const KNOWN = {
-  FO2: ["fb-otherchats|send_feedback: "],
-  FO3: ["fb-helper|its card shows in the chat"],
-  FO4: ["drafts|a card's Dismissed and Sent are read back"],
-  FO8: ["fb-private|nothing of the private chat is stored"],
-  FO10: ["fb-down|send_feedback: ", "fb-down|the card can be sent"],
-  FO12: ["drafts|two sends of one draft", "drafts|two drafts made"],
-  FO13: ["fb-params|send_feedback: an unknown parameter", "fb-params|send_feedback: title over 200"],
   FO16: ["send-scope|this project means"],
-  "O-FO3": ["role-plan|Plan: nothing is installed"],
 };
 const known = Object.values(KNOWN).flat();
 
-test("FO1222: send_feedback, share_onboarding_guide and show_onboarding_role_picker at every parameter and limit, through the real runner and Worker (scripted model)", { timeout: 600_000, skip: process.platform === "win32" ? "the Windows button runs it (suite feedback-dry)" : false }, () => {
+test("FO1222: a person's report and share_onboarding_guide at every parameter and limit, through the real runner and Worker (scripted model)", { timeout: 600_000, skip: process.platform === "win32" ? "the Windows button runs it (suite feedback-dry)" : false }, () => {
   const out = mkdtempSync(join(tmpdir(), "feedback-dry-"));
   try {
     const r = spawnSync(process.execPath, [join(HERE, "feedback-ai-live.mjs")], { cwd: join(HERE, ".."), env: { ...process.env, FEEDBACKAI_DRY: "1", FEEDBACKAI_QUIET: "1", FEEDBACKAI_OUT: out, FEEDBACKAI_ONLY: "" }, encoding: "utf8", timeout: 580_000 });
@@ -42,7 +34,7 @@ test("FO1222: send_feedback, share_onboarding_guide and show_onboarding_role_pic
       if (!c.pass && !k) failing.push(s.id + "|" + c.name + " — " + c.detail.slice(0, 200));
       if (!c.pass && k) met.add(k);
     }
-    assert.ok(n >= 200, "only " + n + " checks ran");
+    assert.ok(n >= 80, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
     assert.deepEqual(known.filter((k) => !met.has(k)), [], "a finding now passes: take it off KNOWN and the docs' list");
   } finally { rmSync(out, { recursive: true, force: true }); }
@@ -51,7 +43,7 @@ test("FO1222: send_feedback, share_onboarding_guide and show_onboarding_role_pic
 test("FO1222 the paid run's hard stop: with no room left in its budget, not one model call is made", { skip: process.platform === "win32" ? "checked on Linux" : false }, () => {
   const out = mkdtempSync(join(tmpdir(), "feedback-stop-"));
   try {
-    const r = spawnSync(process.execPath, [join(HERE, "feedback-ai-live.mjs")], { cwd: join(HERE, ".."), env: { ...process.env, FEEDBACKAI_DRY: "", XAI_API_KEY: "not-a-key", FEEDBACKAI_MAX_USD: "0.01", FEEDBACKAI_ONLY: "fb-manual,role-plan", FEEDBACKAI_OUT: out }, encoding: "utf8", timeout: 120_000 });
-    assert.match(r.stdout, /STOPPED AT THE BUDGET/); assert.match(r.stdout, /role-plan: skipped, budget reached/); assert.match(r.stdout, /model calls: 0 .*cost \$0\.0000/);
+    const r = spawnSync(process.execPath, [join(HERE, "feedback-ai-live.mjs")], { cwd: join(HERE, ".."), env: { ...process.env, FEEDBACKAI_DRY: "", XAI_API_KEY: "not-a-key", FEEDBACKAI_MAX_USD: "0.01", FEEDBACKAI_ONLY: "share-chat,fb-gone", FEEDBACKAI_OUT: out }, encoding: "utf8", timeout: 120_000 });
+    assert.match(r.stdout, /STOPPED AT THE BUDGET/); assert.match(r.stdout, /share-chat: skipped, budget reached/); assert.match(r.stdout, /model calls: 0 .*cost \$0\.0000/);
   } finally { rmSync(out, { recursive: true, force: true }); }
 });

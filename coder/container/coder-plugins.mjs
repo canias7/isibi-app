@@ -10,7 +10,6 @@
  *   suggest_skills          SuggestSkills           a card of skills to add (Add, Not now)
  *   propose_skills          propose_skills          a card of skills Coder wrote, changes to the owner's own and ones to delete, for them to save (held back)
  *   share_onboarding_guide  ShareOnboardingGuide    ONBOARDING.md as a share link, after the owner's Yes (held back)
- *   show_onboarding_role_picker ShowOnboardingRolePicker  the role chips; waits for the pick, and installs its plugin
  * The owner's plugins, saved skills and shared guides are kept by Coder's Worker (src/coder-plugins.mjs), asked through the
  * environment API (deps.envApi), as pr_read is. The cards are drawn by public/coder.js; Install, Add and Save there go to the
  * Worker's own routes.
@@ -29,19 +28,6 @@ import { frontMatter, nameOk, skillAsks, skillFrom, SKILLS_MAX, SKILL_TEXT_MAX, 
 const frontMatterOf = (t) => frontMatter(String(t || "")).meta;
 export { PLUGIN_TOOL_NAMES, PLUGIN_DEFERRED, PLUGIN_CC_NAMES, PLUGIN_HINTS };
 Object.assign(CC_TOOL, PLUGIN_CC_NAMES);
-/**
- * The roles the picker shows ("the role list is defined by the client"); the Worker's ROLES map each to its plugin. `connectors`:
- * what that plugin adds to Connectors, said on the card before it is picked (2026-12-22, FO15); a test keeps it the catalog's.
- */
-export const ROLE_OPTIONS = Object.freeze([
-  { id: "frontend", label: "Frontend", description: "Web pages and apps people use", plugin: "frontend", connectors: [] },
-  { id: "backend", label: "Backend", description: "Servers, APIs and databases", plugin: "database", connectors: ["Neon", "Supabase"] },
-  { id: "fullstack", label: "Full-stack", description: "A bit of everything", plugin: "code-review", connectors: [] },
-  { id: "devops", label: "DevOps", description: "Deploys, monitoring and incidents", plugin: "monitoring", connectors: ["Sentry", "Cloudflare"] },
-]);
-/** The role someone typed, when it is one of the picker's own ("frontend", "Full stack", "dev-ops"): case, spaces and marks don't count (FO15). */
-const roleKey = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-export const roleTyped = (s) => (roleKey(s) ? ROLE_OPTIONS.find((r) => roleKey(r.label) === roleKey(s) || r.id === roleKey(s)) || null : null);
 export const GUIDE_FILES = Object.freeze(["ONBOARDING.md", "docs/ONBOARDING.md", ".coder/ONBOARDING.md"]);
 export const GUIDE_MAX = 100_000;
 const NAME_RE = SKILL_NAME;
@@ -54,7 +40,6 @@ export const PLUGIN_TOOLS = Object.freeze([
   fn("search_plugins", "Search the owner's Coder plugin catalog by keyword. Call this when a plugin (skills, commands, agents, hooks or connectors bundled as one unit) from the catalog might help complete the task.\n\nExamples:\n- \"use the deploy plugin\" → keywords [\"deploy\"]\n- \"is there something for linting?\" → keywords [\"lint\", \"format\", \"code quality\"]\n\nReturns a ranked list with name, description, what it contains, and whether the plugin is already installed. When results fit, call suggest_plugin_install to render the install card. If nothing relevant, proceed without mentioning that you searched.", { keywords: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Keyword phrases describing the owner's intent." } }, ["keywords"]),
   fn("suggest_plugin_install", "Show the owner a card of suggested plugins from the catalog, each with Install, and Not now. " + PLUGIN_WORDS + " You may suggest plugins without being asked when one fits the task. The owner does not have to answer: carry on with the task either way. Find names with search_plugins first.", { plugins: { type: "array", minItems: 1, maxItems: 3, items: { type: "string" }, description: "The catalog names of 1 to 3 plugins" }, reason: { type: "string", description: "One sentence: why these help with the owner's task" } }, ["plugins"]),
   fn("suggest_skills", "Show the owner a card of skills they can add (Add, Not now). A skill is saved instructions you load with the skill tool when a task matches. Use it when one of the skills that can be added (search_skills lists them) fits the task. The owner does not have to answer: carry on either way.", { skills: { type: "array", minItems: 1, maxItems: 4, items: { type: "string" }, description: "Names of 1 to 4 skills that can be added" }, reason: { type: "string", description: "One sentence: why" } }, ["skills"]),
-  fn("show_onboarding_role_picker", "Show a row of role chips so the owner can pick their role (or type one) and get a matching plugin installed. Use it when onboarding the owner to Coder, or when they ask to set Coder up for their kind of work. Takes no arguments; waits until the owner picks or closes it. Returns { role } or { dismissed: true }.", {}, [], true),
   fn("list_plugins", "List the owner's plugins, each marked (on) or (off): the ones on their Coder account (in every chat of theirs) and, in a chat on their computer, the ones installed on that computer too, with whether the account's load there (as name@synced). Call this when the owner asks what plugins they have, or to confirm what was installed after a suggest_plugin_install card. Pass keywords to filter to a topic; omit to list all. To suggest a plugin they do NOT have yet, use search_plugins, then suggest_plugin_install.", { keywords: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Optional filter; omit to list everything." } }, []),
   fn("list_skills", "List the owner's enabled skills: the repository's (.coder/skills and .coder/commands), the owner's saved skills, and the skills of their installed plugins (named plugin:skill), each loadable with the skill tool. Call this when the owner asks what skills they have. Pass keywords to filter to a topic; omit to list all. To recommend skills they do NOT have yet, use suggest_skills; search_skills finds them. Pass read with the name of one of the owner's saved skills to get its whole text as it is kept, before changing it with propose_skills.", { keywords: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Optional filter; omit to list everything." }, read: { type: "string", description: "The name of one saved skill: gives its whole text, not the list" } }, []),
   fn("search_skills", "Search the owner's skills by keyword. Call this when a skill (a reference document or instruction set the owner has saved or enabled, or one they can add) might help complete the task.\n\nExamples:\n- \"follow the team's PR guidelines\" → keywords [\"pr\", \"review\", \"guidelines\"]\n- \"export this as a slide deck\" → keywords [\"pptx\", \"slides\", \"presentation\"]\n\nReturns a ranked list with name, description, and whether the skill is enabled. When results fit, call suggest_skills to render the add card. If nothing relevant, proceed without mentioning that you searched.", { keywords: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Keyword phrases describing the owner's intent." } }, ["keywords"]),
@@ -171,7 +156,7 @@ const keptText = (t) => String(t).replace(/\r\n?/g, "\n").replace(/[\u0000-\u000
 export const PROPOSED_MAX = 20_000, PROPOSED_DESC_MAX = 250;
 
 /**
- * ONE CALL OF THESE TOOLS. ctx: { args, id, deps, emit, reply, scrub, askQuestions(event), askOwner(card), answerOutcome(a),
+ * ONE CALL OF THESE TOOLS. ctx: { args, id, deps, emit, reply, scrub, askOwner(card), answerOutcome(a),
  * canAsk(), skills (the chat's skill list), root }. Returns "stop" or "no" when the owner's answer ends the turn, else "".
  */
 export async function pluginTool(name, ctx) {
@@ -351,23 +336,6 @@ export async function pluginTool(name, ctx) {
     if (!r.url) return done(r.error || "error: the guide could not be shared", false);
     emit({ type: "guide_shared", id, url: r.url, name: g.path, ...(r.project ? { project: scrub(String(r.project)).slice(0, 200) } : {}), ...(r.updated === true ? { updated: true } : {}), ...(keys ? { keysHidden: true } : {}) });
     return done((r.updated === true ? "Updated the shared " : "Shared ") + g.path + ": " + r.url + (r.updated === true ? "\nIt is the same link as before, now with this text." : "") + "\nGive the owner this link; teammates open it on gofarther.dev." + (keys ? " Anything shaped like a key was hidden in the shared copy: tell the owner, and take the key out of " + g.path + "." : ""));
-  }
-  if (name === "show_onboarding_role_picker") {
-    // (A RUN SET TO ASK NOTHING, 2026-12-22, FO11: a scheduled run that skips what it would ask, or permissions.denyInsteadOfPrompting.
-    // The tool isn't offered there, coder-agent.mjs PROMPT_TOOLS, and no picker shows.)
-    if (ctx.noPrompts === true || (typeof ctx.canAsk === "function" && !ctx.canAsk())) return done(JSON.stringify({ dismissed: true }) + "\n(No one can answer here.)");
-    const a = await ctx.askQuestions({ kind: "role_picker", questions: [{ question: "What kind of work do you do?", header: "Your role", options: ROLE_OPTIONS.map((r) => ({ label: r.label, description: r.description, plugin: r.plugin, ...(r.connectors.length ? { connectors: [...r.connectors] } : {}) })), multiSelect: false }] });
-    if (a.choice === "stop") return "stop";
-    const p = a.choice === "answers" && Array.isArray(a.picks) && a.picks[0] ? a.picks[0] : null;
-    const picked = p ? (Array.isArray(p.options) && p.options.length ? ROLE_OPTIONS[p.options[0]] : roleTyped(p.other)) : null;
-    const typed = p && !picked && typeof p.other === "string" ? p.other.trim().slice(0, 100) : "";
-    // (Claude Code: "an empty object when approved without a pick".)
-    if (!picked && !typed && a.choice === "answers") return done(JSON.stringify({}));
-    if (!picked && !typed) return done(JSON.stringify(a.choice === "chat" ? { dismissed: true, said: String(a.text || "").slice(0, 2000) } : { dismissed: true }));
-    if (!picked) return done(JSON.stringify({ role: typed }) + "\nNo plugin matches that role by name; search_plugins can find one.");
-    const ins = await api({ action: "plugins_install", name: picked.plugin });
-    if (ins.ok) emit({ type: "note", text: "Installed the " + picked.plugin + " plugin for your role (" + picked.label + ")." });
-    return done(JSON.stringify({ role: picked.label, ...(ins.ok ? { installed: picked.plugin } : {}) }) + (ins.ok ? "\nThe " + picked.plugin + " plugin is installed: " + ins.plugin.contents + "." + (ins.added && ins.added.length ? " Its connectors (" + ins.added.join(", ") + ") are in the owner's Connectors, to sign in with Connect." : "") : "\n" + (ins.error || "The matching plugin could not be installed.")));
   }
   return done("Error: No such tool available: " + name, false);
 }

@@ -198,7 +198,7 @@ test("SW2 code: the settings' on/off rows use the shared switch: the Permissions
   assert.match(js, /<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmGuardAll"/);
   assert.doesNotMatch(js, /cdTlHookCheck/);
   assert.match(js, /const sw = \(type, attrs, on, off, title, text\) => '<label class="cd-notify-sw"><input type="' \+ type \+ '" ' \+ \(type === 'checkbox' \? 'class="cd-switch" role="switch" ' : ''\)/);
-  for (const id of ["cdSetPlugSync", "cdSetSbxStrict", "cdSetStop", "cdSetFbDraft", "cdSetPlanClear", "cdSetSuggest", "cdSetCodeMode", "cdSetEditDiff", "cdSetBrowser", "cxAllOff", "gsCardDefault", "gsCardForget", "cdLscDone", "cdLscWt", "cdSetAwake"])
+  for (const id of ["cdSetPlugSync", "cdSetSbxStrict", "cdSetStop", "cdSetPlanClear", "cdSetSuggest", "cdSetCodeMode", "cdSetEditDiff", "cdSetBrowser", "cxAllOff", "gsCardDefault", "gsCardForget", "cdLscDone", "cdLscWt", "cdSetAwake"])
     assert.match(js, new RegExp('<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"'), id);
   for (const k of ["enabled", "autoSubmit", "live"]) assert.match(js, new RegExp('<input type="checkbox" class="cd-switch" role="switch" data-voice-set="' + k + '"'));
   assert.match(js, /const row = \(id, on, title, text\) => '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="'/);
