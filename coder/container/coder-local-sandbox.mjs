@@ -213,7 +213,7 @@ export function fullConfig(cfg, extraDirs = []) {
   const c = {
     enabled: false, failIfUnavailable: false, excludedCommands: [], fsDisabled: false, allowWrite: [], denyWrite: [], denyRead: [], allowRead: [], allowedDomains: [], deniedDomains: [], denyEnv: [], dirs: [], credHidden: [], credOpen: [],
     autoAllow: false, allowUnsandboxed: true, strictAllowlist: false, ignoreViolations: {}, allowLocalBinding: false, allowUnixSockets: [], allowAllUnixSockets: false, allowMachLookup: [],
-    weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false, sources: {}, ignored: [], problems: [],
+    weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false, allowNewRepos: false, sources: {}, ignored: [], problems: [],
     maskEnv: [], maskFiles: [], tlsTerminate: null, allowPlaintextInject: false, awsPairs: null, sigv4: {},
     ...(cfg && typeof cfg === "object" ? cfg : {}),
   };
@@ -386,6 +386,12 @@ export function globToRegex(glob) {
 export const denyGlobRegex = (glob) => globToRegex(String(glob || "").replace(/\/\*\*$/, "")).slice(0, -1) + "(/.*)?$";
 /** A name anywhere beneath a folder: the folder is a name on disk (kept as it is), only the tail is a pattern. */
 const beneath = (dir, tail) => "^" + rxLit(dir) + denyGlobRegex("/" + tail).slice(1);
+/** The repositories already in a folder, up to two levels down (not under a name that starts with a dot): allowNewRepositories. */
+export function nestedRepos(dir) {
+  const out = [], names = (d) => { try { return readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => d + "/" + e.name); } catch { return []; } };
+  for (const a of names(dir)) { if (existsSync(a + "/.git")) out.push(a); for (const b of names(a)) if (existsSync(b + "/.git")) out.push(b); }
+  return out;
+}
 const ancestors = (p) => { const out = []; let d = dirname(p); while (d !== "/" && d !== "." && dirname(d) !== d) { out.push(d); d = dirname(d); } return out; };
 const sub = (p) => "(subpath " + JSON.stringify(p) + ")";
 const lit = (p) => "(literal " + JSON.stringify(p) + ")";
@@ -460,6 +466,14 @@ export function seatbeltProfileStrict(cfg, { folder, home, tmp, socket = "", por
     const filters = [...noWrite.map(sub), ...patterns.map(rgx)];
     L.push(...rule("deny", ["file-write*"], filters, tag));
     L.push(...rule("deny", ["file-write-unlink", "file-write-create"], [...filters, ...here.map(lit), ...noWrite.flatMap(ancestors).map(lit)], tag));
+    // (`allowNewRepositories`, the person's own file only: a clone or `git init` in a new folder up to two levels inside the
+    // chat's folder may write its .git/hooks and .git/config, never under a name that starts with a dot; a repository already
+    // there keeps its own locked. The later rule wins. Claude Code 2.1.346; 2026-12-22.)
+    if (cfg.allowNewRepos) {
+      L.push(...rule("allow", ["file-write*"], here.map((d) => rgx("^" + rxLit(d) + "/[^./][^/]*(/[^./][^/]*)?/\\.git/(hooks|config)(/.*)?$")), tag));
+      const old = [folder, ...plain(cfg.worktreeDirs)].flatMap(nestedRepos).flatMap(both);
+      L.push(...rule("deny", ["file-write*"], old.flatMap((d) => [sub(d + "/.git/hooks"), sub(d + "/.git/config")]), tag));
+    }
     // (A read-denied path inside a writable folder stays where it is: the re-allow above must not let it be renamed away.)
     const inside = readRules(cfg).filter((r) => r.deny).flatMap((r) => both(r.p)).filter((p) => roots.some((w) => p !== w && under(p, w)));
     L.push(...rule("deny", ["file-write-unlink"], [...inside.map(sub), ...inside.flatMap((p) => ancestors(p).filter((a) => roots.some((w) => a !== w && under(a, w)))).map(lit)], tag));

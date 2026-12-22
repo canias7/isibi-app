@@ -45,7 +45,7 @@ test("SC1 with no settings file every key has the reference app's default, and t
     allowWrite: [], denyWrite: [], denyRead: [], allowRead: [], allowedDomains: [], deniedDomains: [], denyEnv: [], dirs: [],
     autoAllow: false, allowUnsandboxed: true, strictAllowlist: false, ignoreViolations: {},
     allowLocalBinding: false, allowUnixSockets: [], allowAllUnixSockets: false, allowMachLookup: [],
-    weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false,
+    weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false, allowNewRepos: false,
     sources: {}, listFrom: { allowedDomains: {} }, ignored: [], problems: [],
     // (Credential masking, 2026-12-07: "unset, so no credentials are protected"; tlsTerminate "unset"; allowPlaintextInject "false".)
     maskEnv: [], maskFiles: [], tlsTerminate: null, allowPlaintextInject: false, awsPairs: null, sigv4: {},
@@ -556,7 +556,7 @@ test("SC12 in a real local chat: the chat's rules, its added folders and the tru
     const rec = join(c.top, "bwrap-args.txt");
     writeFileSync(join(c.bin, "bwrap"), "#!/bin/bash\nprintf '%s\\n' \"$@\" > " + JSON.stringify(rec) + "\nwhile [ \"$1\" != \"--\" ]; do shift; done; shift; exec \"$@\"\n");
     chmodSync(join(c.bin, "bwrap"), 0o755);
-    const r = await runner(c, (req, n) => (n % 2 === 1 ? callTool("bash", { command: "echo inside=$CODER_SANDBOX" }) : say("Done.")));
+    const r = await runner(c, (req) => (req.messages[req.messages.length - 1].role !== "tool" && (req.tools || []).length ? callTool("bash", { command: "echo inside=$CODER_SANDBOX" }) : say("Done."))); // (by the conversation, not the count: a side question shifted it)
     const rules = { allow: ["Edit(//" + out.slice(1) + "/**)"], dirs: [added], trust: false };
     const st = await turn(r, { text: "run it", mode: "bypassPermissions", allowBypass: true, project: "local-sc12", rules });
     assert.match(st.events.filter((e) => e.type === "result").map((e) => String(e.output || "")).join("\n"), /inside=1/);

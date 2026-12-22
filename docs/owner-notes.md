@@ -9,6 +9,42 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: reading, writing and editing files, tested at every limit
+
+- Coder's three file tools were tried at every setting and limit on Linux, a real Mac and real Windows, with no AI call. Every check passes now:
+  464 on Linux, 470 on the Mac, 478 on Windows (grep, glob and notebooks included).
+- **Fixed, the ones that could lose or change work:**
+  - An edit in a file that mixes Windows and Mac line endings changed every line of the file. Now only the edited line changes.
+  - The chat and its helpers shared one list of "files I have read", so one could write over what the other had just changed. Each has its own now.
+  - An edit of a damaged UTF-16 file dropped its last byte. It is refused now, with the reason.
+  - On Windows, hidden names of a file (`file.txt::$DATA`) got around the protected files' list, and names like `con.txt` made files
+    that are hard to open or delete. Both are refused.
+- **Fixed, the smaller ones:** big notebooks can be read a few cells at a time; files over 20 MB have the right line numbers; a wrong input gets a clear
+  error in place of a guess; a missing file suggests the one you probably meant; a rule that allows edits in a folder covers new files there too.
+- The full list, row by row, is in `docs/tool-by-tool.md`, sections 1 to 3.
+
+## 2026-12-22: connectors, hooks, the sandbox and plugins, tested the way you use them
+
+- The Connectors page, your hooks, /sandbox and installing plugins were tried on the real page and with Coder's real desktop code. Most of it worked. What didn't is fixed:
+- **"Always allow" on a connector's tool still asked every time in Manual.** Its card named a setting that isn't on the Permissions page any more. Now Always allow means no question.
+- **A connector on this computer that was turned off couldn't be turned on again from its page.** It now has Turn on and Turn off, and one shared by a folder has Use and Don't use.
+- **On a phone, a connector's name was squeezed to one letter** when it needed a sign-in. The name now has its own line.
+- **A folder with many shared connectors asked about them in a box taller than the window,** so its buttons couldn't be reached. The list now scrolls.
+- A mistyped line of keys in Add local connector was dropped without a word. Now it says which line, without showing the key.
+- Hooks: the ones for "when a chat ends" never ran on your computer; your list of web addresses hooks may call wasn't followed; the same hook in two plugins ran only once; and some hooks weren't told the model, attached files or connector.
+- Hooks on Windows, found by its test run: a hook that ran past its time limit was given up on but its program went on running, and a variable a hook kept for later commands was lost. Both fixed.
+- What was checked, and what is still open: `docs/features/connectors-hooks-sandbox.md`.
+
+## 2026-12-22: the phone, notifications and Keep computer awake, tested through and fixed
+
+- Notifications: a chat that broke off (an error, out of time, or it crashed) now says "Coder stopped" and why. Before, it said "Coder finished", or nothing at all. Clicking a notification now shows the chat even when Settings or Pages covers it. Notifications you switched off stay off even if the server was away when the app opened.
+- Keep computer awake now says so when the computer didn't take it, or when your choice couldn't be saved.
+- On a phone held sideways, no chats showed in the sidebar; now they do. The sidebar and an opened page no longer sit under the notch. The sidebar closes when you pick Plugins. Typing boxes have bigger letters, so an iPhone should no longer zoom in.
+- Settings, General opens at its top again, on computers too.
+- The phone app's "Can't reach Go Farther" page was tiny; it now has phone-sized letters.
+- Remote Control was left out for now. No paid calls. The full list: [`docs/features/remote-phone.md`](features/remote-phone.md).
+- Before: ![before](screens/phone-1222-before.png) After: ![after](screens/phone-1222-after.png)
+
 ## 2026-12-22: on a Mac, a copy inside a chat's copy is seen whatever the letters of its path
 
 - A chat on a GitHub project works in its own copy, and can make another copy inside it. Before a chat's copy is deleted, Coder counts the unsaved work in both.

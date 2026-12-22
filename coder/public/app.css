@@ -22,6 +22,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-card h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
 .gf-sub { margin: 0 0 4px; color: #6b7280; overflow-wrap: anywhere; } /* (2026-12-18: a long email address wraps inside the card.) */
 .gf-card label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 500; margin-bottom: 10px; }
+.gf-card, .gf-card input { min-width: 0; } /* (a narrow phone: the code's box pushed the card off the screen. 2026-12-22) */
 .gf-card input { border: 1px solid #e0dbd2; border-radius: 10px; padding: 10px 12px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; outline: none; }
 .gf-card input:focus { border-color: #0d1b2a; }
 .gf-msg { margin: 0; min-height: 0; color: #b42318; font-size: 13px; }
@@ -90,8 +91,8 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 
 /* A phone: the left side slides in over the chat (☰). */
 @media (max-width: 760px) {
-  .gf-sidewrap { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; transform: translateX(-100%); transition: transform .2s ease; box-shadow: 0 0 40px rgba(13,27,42,.18); }
-  body.gf-side-open .gf-sidewrap { transform: none; }
+  .gf-sidewrap { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; transform: translateX(-100%); transition: transform .2s ease; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); } /* (its own room for the status bar and the home bar: a fixed box gets none of the page's. 2026-12-22) */
+  body.gf-side-open .gf-sidewrap { transform: none; box-shadow: 0 0 40px rgba(13,27,42,.18); } /* (only while open: closed, its shadow lay over the chat's left edge) */
   body.gf-side-open .gf-scrim { display: block; position: fixed; inset: 0; background: rgba(13,27,42,.25); z-index: 30; }
   .gf-col { width: min(252px, calc(100vw - 110px)); }
 }
@@ -132,6 +133,14 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
   .dl-app { min-width: 0; padding: 10px 14px; }
   .dl-app span { display: none; }
   .gf-gate:not(.signing) { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+}
+/* A PHONE ON ITS SIDE, or a very low window (2026-12-22): the chats in the sidebar had no height left, so none showed and none
+   could be opened; now the whole column scrolls. The two download buttons lay over the sign-in card. */
+@media (max-height: 560px) { .gf-recents { flex: none; overflow: visible; } #gfApp #cdIn { max-height: 30vh; } } /* (a long message with the keyboard up pushed the box's own row off the screen) */
+@media (min-width: 701px) and (max-width: 960px) { .gf-gate.signing .gf-dlrow { display: none; } }
+/* TYPING ON A TOUCH SCREEN: an iPhone zooms the whole page into a box whose letters are under 16px, and stays zoomed. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select, #gfApp #cdIn, #gfApp .cd-in-hl { font-size: 16px !important; }
 }
 /* GLOOPY NEEDS YOU (the docs, 2026-11-10): a mark on its tab while it waits for your answer. */
 .gf-tab { position: relative; }
