@@ -833,7 +833,7 @@ export function worktreeDirCheck(root) {
   }
   return "";
 }
-export function localWorktree(folder, name, { run = spawnSync, env = process.env, location = "", prefix = "", cfg = undefined, home = homedir(), shell = "" } = {}) {
+export function localWorktree(folder, name, { run = spawnSync, env = process.env, location = "", prefix = "", cfg = undefined, home = homedir(), shell = "", platform = process.platform } = {}) {
   if (!CHAT_ID.test(String(name || ""))) return null;
   const git = (args, cwd = folder) => { try { return run("git", args, { cwd, env, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }); } catch { return null; } };
   const top = git(["rev-parse", "--show-toplevel"]);
@@ -852,8 +852,12 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
   if (existsSync(join(dir, ".git"))) return { path: realpathSync(dir), branch, root, made: false };
   const set = cfg === undefined ? worktreeSettingsOf(root, home) : cfg;
   const script = "cd -- " + shq(root) + " || exit 3\n" + enterNewScript(name, { fresh: freshBase(set), cfg: set, dir: own ? "" : dir, branch, reuseBranch: true });
-  const sh = shell || (process.platform === "win32" ? (findGitBash({ env, exists: existsSync }).path || "bash") : "/bin/sh");
-  let r = null; try { r = run(sh, ["-c", script], { cwd: root, env, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }); } catch { r = null; }
+  // (ON WINDOWS THE SCRIPT GOES IN THE ENVIRONMENT, 2026-12-22: Git Bash reads its command line by other rules than the ones it was
+  // written by, so this script's quotes fell apart, "unexpected EOF while looking for matching", and no chat or scheduled task
+  // with the Worktree switch on could start.)
+  const win = platform === "win32", args = win ? ["-c", "__cs=$CODER_WORKTREE_SCRIPT; unset CODER_WORKTREE_SCRIPT; eval \"$__cs\""] : ["-c", script];
+  const sh = shell || (win ? (findGitBash({ env, exists: existsSync }).path || "bash") : "/bin/sh");
+  let r = null; try { r = run(sh, args, { cwd: root, env: win ? { ...env, CODER_WORKTREE_SCRIPT: script } : env, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }); } catch { r = null; }
   const m = markOf(r && r.stdout);
   if (!m || m.kind !== "OK") throw new Error("The worktree could not be made: " + (m && m.kind === "ERR" ? m.rest : String((r && (r.stderr || r.stdout)) || "git did not run").trim().split(/\r?\n/).pop()).slice(0, 300));
   return { path: realpathSync(dir), branch, root, made: true };

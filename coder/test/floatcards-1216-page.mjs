@@ -67,11 +67,10 @@ export const SCENARIOS = {
     { type: "findings", level: "medium", text: "", findings: [
       { file: "src/auth/login.js", line: 14, severity: "important", verdict: "CONFIRMED", category: "correctness", short_summary: "Open redirect through ?next=", summary: "The next parameter is followed without checking it stays on this site.", failure_scenario: "A link with ?next=https://evil.example sends a signed-in person to another site." },
       { file: "src/auth/session.js", line: 52, severity: "nit", category: "security", short_summary: "No SameSite on the cookie", summary: "Add SameSite=Lax.", failure_scenario: "A form on another site posts to /logout." }] },
-    { type: "feedback", draftId: "fb0011223344", title: "Grep takes a minute on big repos", area: "grep", details: "grep over 40,000 files took 61 s.\nExpected: under 5 s." },
     { type: "page", id: "pg1", title: "Sales dashboard", artifact: true, version: 2, pageLink: "" },
     { type: "quickstart", suggested: "Dashboard", about: "A page of numbers" },
     { type: "plugins_suggest", id: "ps1", plugins: [{ name: "pdf-tools", description: "Read and fill PDF forms" }] },
-    { type: "done", text: "Here is the review, the feedback draft and the page." },
+    { type: "done", text: "Here is the review and the page." },
   ] },
   asks: { running: false, ev: [
     { type: "writeask", path: ".github/workflows/ci.yml", change: { kind: "create", lines: ["+name: CI", "+on: push"] } },

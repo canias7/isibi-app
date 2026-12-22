@@ -7,7 +7,6 @@ import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
-import { ROLE_OPTIONS, roleTyped } from "../container/coder-plugins.mjs";
 import { inputCheckFor } from "../container/coder-inputs.mjs";
 import { SUBAGENT_AVAILABLE, taggedEmit } from "../container/coder-agents.mjs";
 import { LOCAL_OFF_TOOLS, NO_REPO_OFF, PROMPT_TOOLS, CODER_TOOLS } from "../container/coder-agent.mjs";
@@ -93,18 +92,11 @@ test("FO18 one link for each project; taken down by its owner only; a failing st
   assert.ok(PRIVATE_ENV_REFUSED.includes("guide_share"));
 });
 
-test("FO15 a typed role that is a chip's own; each role's connectors are its plugin's in the catalog", () => {
-  for (const [t, want] of [["frontend", "Frontend"], [" Front-End ", "Frontend"], ["full stack", "Full-stack"], ["FULLSTACK", "Full-stack"], ["dev ops", "DevOps"], ["Backend", "Backend"]]) assert.equal((roleTyped(t) || {}).label, want, t);
-  for (const t of ["", "  ", "--", "Data scientist", "back", undefined]) assert.equal(roleTyped(t), null, String(t));
-  for (const r of ROLE_OPTIONS) { const p = W.PLUGIN_CATALOG.find((x) => x.name === r.plugin); assert.deepEqual([...r.connectors], [...(p.connectors || [])], r.plugin); }
-  assert.deepEqual(ROLE_OPTIONS.map(({ connectors: _c, ...r }) => r), W.ROLES.map((r) => ({ ...r })));
-});
-
-test("FO1, FO3, FO11, FO13 which chats have the two tools, and what they take", () => {
+test("FO1, FO13 which chats have share_onboarding_guide, and what it takes; no role picker", () => {
   assert.ok(!LOCAL_OFF_TOOLS.includes("share_onboarding_guide") && NO_REPO_OFF.includes("share_onboarding_guide"));
-  assert.ok(PROMPT_TOOLS.includes("show_onboarding_role_picker"));
-  assert.ok(!SUBAGENT_AVAILABLE.includes("show_onboarding_role_picker") && SUBAGENT_AVAILABLE.includes("share_onboarding_guide"));
-  for (const n of ["share_onboarding_guide", "show_onboarding_role_picker"]) {
+  assert.ok(!PROMPT_TOOLS.includes("show_onboarding_role_picker") && !CODER_TOOLS.some((t) => t.function.name === "show_onboarding_role_picker"));
+  assert.ok(SUBAGENT_AVAILABLE.includes("share_onboarding_guide"));
+  for (const n of ["share_onboarding_guide"]) {
     assert.equal(CODER_TOOLS.find((t) => t.function.name === n).function.parameters.additionalProperties, false);
     assert.equal(inputCheckFor(n)({ role: "x" }).error, "error: InputValidationError: " + n + " failed due to the following issue:\nAn unexpected parameter `role` was provided");
     assert.deepEqual(inputCheckFor(n)({}), { args: {} });

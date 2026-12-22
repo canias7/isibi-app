@@ -126,7 +126,7 @@ test("LF2 the four panes float alike; the chat narrows to their left; the Browse
     assert.ok(boxes.every((b) => JSON.stringify(b) === JSON.stringify(boxes[0])), "the same place: " + JSON.stringify(boxes));
     // The Browser's header (mock 44f).
     await p.click("#cdBrBtn"); await p.waitForSelector("#cdBrowser:not([hidden])", { timeout: 3000 }); // (again after another pane: it came back, 2026-12-12)
-    assert.deepEqual(await p.$$eval("#cdBrowser .cd-brw-head > *", (a) => a.map((x) => x.className || x.tagName)), ["cd-brw-globe", "cd-brw-url", "cd-web-x", "cd-web-x cd-brw-big", "cd-web-x"]);
+    assert.deepEqual(await p.$$eval("#cdBrowser .cd-brw-head > *", (a) => a.map((x) => x.className || x.tagName)), ["cd-web-x cd-brw-way", "cd-web-x cd-brw-way", "cd-brw-globe", "cd-brw-url", "cd-web-x", "cd-web-x cd-brw-big", "cd-web-x"]);
     assert.ok(await p.$("#cdBrowser .cd-brw-url #cdBrwUrl + #cdBrwMore #cdBrwSt"), "Live sits inside the address bar");
     assert.equal(await p.getAttribute("#cdBrowser [data-bn=reload]", "aria-label"), "Reload");
     assert.equal(await p.$("#cdBrowser [data-bn=back]"), null);
