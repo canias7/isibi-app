@@ -2819,8 +2819,9 @@ xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no
 
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
 
-Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Testing only: nothing below is fixed.
-Findings are FO1 to FO19.
+Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Findings are FO1 to FO19. The tables show
+what the test found. **Fixed the same day: FO1, FO9, FO11, FO14, FO15, FO17, FO18, FO19, and the guide's and the role picker's
+parts of FO3 and FO13** (see "Fixed on 2026-12-22", at the end of this section). Everything about feedback Coder drafts waits for O-FO1.
 
 **Claude Code's docs** (read 2026-12-22: the tools reference, the Agent SDK's tool types, commands, data usage, settings,
 environment variables, the `.claude` folder page, and every changelog line naming feedback, drafts or onboarding, up to
@@ -2942,20 +2943,20 @@ A chat can't reach it, so the rest ran the tool's own code against the real Work
 | 13 | What the card says | | "Pick one and Coder installs a plugin for it": **not which one, nor that connectors are added** | **FO15** |
 | 14 | When it may be shown | Cowork onboarding only | any chat, any time; nothing limits it to a first use | the owner's call O-FO2 |
 
-### Findings (none fixed)
+### Findings
 
 High:
-- **FO1 share_onboarding_guide is missing from every chat, and `/team-onboarding` ends by asking for it.** Cause:
+- **FO1 (fixed) share_onboarding_guide is missing from every chat, and `/team-onboarding` ends by asking for it.** Cause:
   `LOCAL_OFF_TOOLS` (`coder-agent.mjs`) takes over the list of tools for a chat with no repository, which holds it, and every
   chat is local now; `ONBOARDING_TEXT` (`coder-routes.mjs`) still names it. Live on Windows, Grok searched for it three times.
 - **FO2 The three-cards limit counts all chats together.** Once three drafts wait anywhere, no chat shows a draft card again
   until some are sent, discarded or expire. Cause: `queueFeedback` counts by the chat's branch, which is empty for every
   local chat. Live on the Mac too.
-- **FO9 Keys are not hidden in what is sent.** The conversation and the person's own edits go as typed; only Coder's draft is
+- **FO9 (fixed) Keys are not hidden in what is sent.** The conversation and the person's own edits go as typed; only Coder's draft is
   cleaned. Cause: `transcriptOf` and `submitReport` (`coder-plugins.mjs`) don't clean text, as a shared chat's reader does.
 
 Medium:
-- **FO3 A helper's cards never show.** A helper's draft is queued with no card, while it is told there is one (live on the Mac
+- **FO3 (fixed for the role picker) A helper's cards never show.** A helper's draft is queued with no card, while it is told there is one (live on the Mac
   too); its role picker is "dismissed" without being shown.
 - **FO4 A card's Sent and Dismissed are forgotten on reload.** They are saved, but a local chat's answer leaves them out
   (`coder-routes.mjs`, the local chat's GET has no `fbCards`). Also, the drafts list's Send doesn't save the card's state.
@@ -2963,9 +2964,9 @@ Medium:
 - **FO6 Edits are lost if Review is hidden before Send**, while the card shows them. Cause: `fbAct` sends edits only while
   Review is open.
 - **FO8 A private chat's draft is stored on the server**, though a private chat promises nothing of it is kept there.
-- **FO11 The role picker waits in a scheduled run that should ask nothing.**
-- **FO18 A shared guide can't be updated, taken down or told apart** (no project name). Hidden today by FO1.
-- **FO19 Sharing a guide can send more than the card says**: a key in it, or a file outside the project it links to. Hidden
+- **FO11 (fixed) The role picker waits in a scheduled run that should ask nothing.**
+- **FO18 (fixed) A shared guide can't be updated, taken down or told apart** (no project name). Hidden today by FO1.
+- **FO19 (fixed) Sharing a guide can send more than the card says**: a key in it, or a file outside the project it links to. Hidden
   today by FO1; to fix before FO1.
 
 Low:
@@ -2973,11 +2974,11 @@ Low:
 - **FO10** With the server unreachable, Coder is told "Draft saved" and the card has no way to send.
 - **FO12** The drafts file is read and written without a version check: a double send makes two reports, and of two drafts
   made together one is lost.
-- **FO13** Unknown parameters are ignored by all three tools, and too-long feedback is cut without a word to Coder.
-- **FO14** A report says the conversation went when it was empty.
-- **FO15** Typing a chip's own name installs nothing; the card doesn't name the plugin or its connectors.
+- **FO13 (fixed for the guide and the role picker)** Unknown parameters are ignored by all three tools, and too-long feedback is cut without a word to Coder.
+- **FO14 (fixed)** A report says the conversation went when it was empty.
+- **FO15 (fixed)** Typing a chip's own name installs nothing; the card doesn't name the plugin or its connectors.
 - **FO16** "This project" also takes chats from the same path on another computer.
-- **FO17** Reports always name version 2026.11.23, not the app's.
+- **FO17 (fixed)** Reports always name version 2026.11.23, not the app's.
 
 ### The owner's calls
 
@@ -3016,3 +3017,246 @@ The scripted runs made no AI call.
 
 Pictures: `docs/screens/feedback-1222-card.png` (the card), `feedback-1222-review.png`, `feedback-1222-after-reload.png` (FO4),
 `feedback-1222-gone.png` (FO7), `onboarding-1222-shared.png`, `onboarding-1222-roles.png`.
+
+### Fixed on 2026-12-22
+
+Checked by the free suite **feedback-dry** on real machines, no AI call: Mac run 50948669285 and
+Windows run 50948673464, 213 checks each: **201 pass and the same 12 fail on both, and on Linux**.
+The checks still failing there are drafted feedback's (FO2, FO3, FO4, FO8, FO10, FO12, FO13, FO16) and O-FO3. Tests:
+`feedback-fixes-1222.test.mjs` (new), `feedback-limits-1222.test.mjs`, `feedback-page-1222.test.mjs`.
+
+- **FO9** Anything shaped like a key is hidden in a report's title, area, details and conversation: on the page before it is
+  sent (what the person types), and again on the server for every report, a drafted one too, before a text is cut to its length.
+  One list of shapes for all (`container/coder-hidekeys.mjs`: the chat's own list and the secret scan's rules together, and private
+  key blocks); the page's copy is made by `make-hidekeys.mjs`. The page says when it hid one. A forgotten second address that
+  also took reports (`/plugins/write`) is gone.
+- **FO14** A conversation that was asked for but is empty (a private chat, a chat with nothing saved): the report goes without
+  it, the server says so, and the report form tells the person. The draft card doesn't say it yet (on hold).
+- **FO17** A report names the app that sent it and the code the server runs: "desktop 0.1.86, code 3f2a91bc0d11", "phone …" or "web, code …".
+- **FO19** A guide's keys are hidden before it leaves, and the card says so; the server hides them again, as it is kept and as it
+  is read. An `ONBOARDING.md` that leads outside the project is refused; one that links to a file inside it is shared, and the
+  card names that file. A guide the person's Read rules deny is refused.
+- **FO1** Local chats have share_onboarding_guide (found with tool_search), so /team-onboarding can finish. It always asks, in Auto too; its
+  own row on the Permissions page (Sharing, "Share onboarding guide") is Ask or Never. Not from a
+  private chat; in a run set to ask nothing it is refused. A guide shared by a helper shows its card in the chat.
+- **FO18** One link for each project (the folder on that computer, or the repository): sharing again puts the new text at the same
+  link. **Stop sharing**, on the guide's card and on its page for the person who shared it, takes it down for everyone; sharing after that
+  makes a new link. The page and the card name the project: the folder's name, never its path. Claude Code's docs say no more
+  than that a guide can be updated and deleted; there Claude can delete one when asked, here the person does it.
+- **FO11** The role picker isn't offered in a run set to ask nothing (a scheduled run that skips, or `denyInsteadOfPrompting`).
+- **FO15** "frontend", "Front-end", "full stack" and "dev ops" are the picker's own roles. The card says which plugin each role installs
+  and which connectors it adds.
+- **FO13, FO3** Both tools refuse an unknown parameter ("InputValidationError: … An unexpected parameter `x` was provided"). A helper
+  isn't offered the role picker.
+
+Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-card-stopped.png`, `onboarding-1222-shared-mine.png`,
+`onboarding-1222-shared.png`, `onboarding-1222-roles.png`, `feedback-1222-report-sent.png`, `permissions-1222-sharing.png`.
+
+## 20. The built-in browser: tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, file_upload, upload_image, update_plan, gif_creator, preview_start, request_access, browser_batch (Claude Code: the desktop app's Browser pane tools and Claude in Chrome's)
+
+Tool group 13 of the test program, 2026-12-22: every parameter, limit, error and mode. **Testing only: nothing was fixed.**
+`computer` here is the browser's own click, type, key, scroll and screenshot tool. Control of the person's own desktop is on
+hold and was not touched. Findings are BR1 to BR34.
+
+**What Claude Code's side was read from** (2026-12-22):
+- Docs: the Chrome page (366 lines, whole); the desktop page's "Preview your app", "Browse external sites" and "Configure
+  preview servers" (lines 157-262 and 809-1001) and its rows on the browser's managed settings; every changelog line naming
+  Chrome, a browser, a preview, a GIF or a dev server.
+- The docs describe behaviour but not the tools' parameters. Those come from the texts inside the installed program itself (its
+  tool descriptions and refusals). Where neither says anything, the table says "not said" and the check uses what Coder's own
+  tool text promises.
+
+**The test:** `coder/desktop/test/browser-ai-live.mjs` with `fixtures/browser-host-electron.js`. Coder's real local runner and
+agent loop, and the app's real `browser-pane.js` and `desk.js` in a real Electron, on test sites the test serves. Every host name
+but localhost is mapped to that server, so no page came from the internet. The one part stood in for is the link between the two
+(`local.js` in the app).
+
+| Run | Checks | Passed |
+|---|---|---|
+| Linux, scripted, final version | 595 | 492 |
+| Mac, scripted, run 50942538466 (before the live scenarios and the Manual upload check were added) | 551 | 452 |
+| Windows, scripted, run 50942541579 (the same version) | 551 | 450 |
+| Mac, real Grok 4.7 at Low, run 50945447893 | 25 | 21 |
+| Windows, real Grok 4.7 at Low, run 50945451093 | 17 | 12 |
+
+`coder/test/browser-limits-1222.test.mjs` runs the scripted half on Linux and lists each open finding's checks. It needs the desktop
+folder's own install for Electron and is skipped without it, so the deploy button's tests skip it.
+
+### 20a. Tabs, addresses and sites
+
+| # | Parameter, limit or case | Claude Code | Coder (Linux, Mac, Windows) | Result |
+|---|---|---|---|---|
+| 1 | `tabs_context_mcp` with none; `createIfEmpty`; two tabs | lists the tabs | none, and how to open one; tab 1; address, title and which is selected | pass |
+| 2 | `tabs_create_mcp`; the 11th tab | not said | ids 1 to 10, the lowest free one; the 11th refused with the limit | pass |
+| 3 | `tabId` missing, out of range, of a tab the person closed mid-task | refused | each refused, naming tabs_context_mcp; no other tab used in its place | pass |
+| 4 | Closing a tab | `tabs_close_mcp` | no such tool | **BR7** |
+| 5 | `navigate`: http, capitals, spaces, back, forward, 404, 500, a browser sign-in, an empty page, an app that changes its address | opens | opened | pass |
+| 6 | `localhost:3000`, `127.0.0.1:3000` with no scheme | "With or without protocol" | the first is not opened, the second goes to https | **BR6** |
+| 7 | A dead server; https on a plain server; a page that won't be left; forward with nothing ahead | not said | "Did: Opened …" each time | **BR5** |
+| 8 | file, javascript, data, blob, view-source, chrome, custom schemes, empty, no host | web pages only | refused | pass |
+| 9 | Manual: a new site; its next page; localhost; No | a card; not for local servers | the same; No: not opened | pass |
+| 10 | A click, redirect, script or pop-up that leads to a site not allowed, or denied | result withheld when the tab leaves the checked site | **the new page's content is given to Coder first**; only the next step asks | **BR1** |
+| 11 | Rules `Browser(domain:…)`: allow, `*.`, ask, deny; adult and piracy; a named allow | site lists | as written; blocked kinds need a rule naming the site | pass |
+| 12 | A deny rule with a port (`host:80`) | covers plain http there | ignored | **BR27** |
+| 13 | Auto: a new site; a financial site; 192.168.1.1 and 169.254.169.254 | no card; "might ask" for financial and internal sites | no card; asks; no card | pass (O-BR1) |
+| 14 | Bypass: a new site; a denied one; Buy now; a financial site | no card; "might ask" for financial | no card; refused; refused; no card | pass (O-BR1) |
+| 15 | `request_access`: once, site, already allowed, local, No, denied, blocked, no url | asks | as described | pass |
+| 16 | `update_plan`: approved, No, again, empty, a denied site, a whole address | not said | as described | pass |
+| 17 | `update_plan` with a financial or blocked site | not said | in Auto the financial site then opens with no card; a blocked site is "approved", then refused | **BR16** |
+
+### 20b. Reading, clicking, typing
+
+| # | Parameter, limit or case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | `read_page`: `filter`, `depth`, `ref_id`; `find` by words, `/regex/`, no match; `get_page_text` | the same; `find` takes plain language | as described | pass (O-BR5) |
+| 2 | A page over 20,000 characters of outline | 50,000 by default, and adjustable | cut at 20,000, said. **`find` and the interactive filter see only that part** | **BR11** |
+| 3 | `get_page_text` past 50,000 characters | not said | cut and said | pass |
+| 4 | Shadow DOM and frames | not said | **not seen by read_page, find or get_page_text**; a click by position works | **BR10** |
+| 5 | Form state: ticked, filled; chosen option; disabled | not said | shown; **not shown** | **BR24** |
+| 6 | Left, right, double, triple click; ref; `modifiers`; hover; `scroll_to`; drag and drop | the same | all land | pass |
+| 7 | A point off the page; a word in a coordinate | not said | "Clicked"; **the second stops the mouse and keyboard until the page is reopened** | **BR20** |
+| 8 | `type` by ref, accents, emoji, 20,000 characters, two lines | the same | exact | pass |
+| 9 | `key` Enter; Space; shift+d | presses the key | **Enter: no new line, no form sent, no button pressed**; Space types nothing; "d" | **BR3**, **BR4** |
+| 10 | `key` Tab, arrows, Escape, F-keys, Backspace, ctrl+a | the same | work | pass |
+| 11 | `key` cmd+a on a Mac | the same | **selects nothing** | **BR30** |
+| 12 | `repeat` 20; 50; a key or modifier that doesn't exist; "win" | 1 to 100; "win" or "windows" | 20; cut to 20; "Pressed banana"; ignored | **BR21** |
+| 13 | `scroll` 3; 30 | not said | 300 pixels; 30 moves 600 (one screen) on Linux and Mac, 3,000 on Windows | **BR22** |
+| 14 | `wait` 0, 1, 31, none | at most 10 seconds | 0 to 30; the others refused | pass |
+| 15 | `screenshot`, `save_to_disk`, `zoom` (turned, outside, none), the pane closed | the same | as described; pictures still work with the pane closed | pass |
+| 16 | The screenshot shown in the chat | not said | Linux only | **BR31** |
+| 17 | `form_input`: text, number, date, tick box, radio, menu, several choices, rich text, switch, wrong formats, disabled, file | the same | as described, with the page's events | pass |
+| 18 | `form_input` on a read-only field; with no `value` | not said | changed anyway; cleared | **BR24**, **BR19** |
+| 19 | `javascript_tool`: values, JSON, promises, 60,000 and 60,001 characters | over 60,000 to a file | the same | pass |
+| 20 | A thrown error; a page element | "any thrown errors" | "Script failed to execute"; `{}` | **BR18** |
+
+### 20c. Console, network, files, recording, previews, batches
+
+| # | Parameter, limit or case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Console: every level, uncaught errors, `pattern`, `onlyErrors`, `limit`, `clear`, 700 messages | the same | as described; the newest 500 kept | pass |
+| 2 | Console and network after moving to another site | the current site's only; requests cleared | the old site's stay | **BR23** |
+| 3 | Network: failed, 500, kind, `limit`, `clear` | the same | as described | pass |
+| 4 | `urlPattern` "items?token"; tokens in addresses; time taken | words it contains; shown as REDACTED; not said | read as a regex, nothing found; **shown in full**; never given | **BR23** |
+| 5 | `file_upload`: one, two, 9 MB, a full path; over 10 MB, a hard link, a Read deny, a folder, outside the folder | the same refusals | as described | pass |
+| 6 | `.env`, `.env.local`, `id_rsa`, `.ssh/config`, `.pem` | refused | refused on Linux and Mac. **On Windows all but `.pem` are uploaded** | **BR15** |
+| 7 | A link in the folder that leads outside it | links are vetted | **the outside file is uploaded** | **BR14** |
+| 8 | Uploads in Plan; in Manual | "Uploads don't run in plan mode"; only after a Yes on a card | uploads; no card | **BR17**, **BR34** |
+| 9 | `upload_image`: into a file field, dropped, a wrong id, nowhere | the same | as described | pass |
+| 10 | `gif_creator`: start, twice, stop, export, dropped, clear, a name with `..` | the same | as described; saved inside the folder | pass |
+| 11 | Cards for one recording | not said | Manual: one per call (3); Plan: two for one start | **BR29** |
+| 12 | `preview_start`: first, by name, already running, a wrong name, port in use, a url, none, bad JSON, one that never answers, one that died | the same | as described | pass |
+| 13 | A dev server that crashes; one only on `::1`; a url | not said; not said; "opens an additional tab" | 30 seconds to say so; "did not start" (Mac and Windows); replaces the open page | **BR26**, **BR32** |
+| 14 | `browser_batch`: order, a step that fails, a batch inside, none, 21, a No midway, 150 seconds | the same | as described, with what was done before | pass |
+| 15 | Alert and confirm | the page stops; use another tab; close it | the same, with only "did not answer"; the tab can't be used again | **BR7** |
+| 16 | Pop-ups | sign-in pop-ups work | the page is replaced; `window.open` gives nothing | **BR8** |
+| 17 | Downloads | always ask | asks only if the link says "download"; Coder is never told | **BR9** |
+
+### 20d. Modes, rules, secrets
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Plan: `createIfEmpty`, a new tab, a recording, a batch with one; reading | ask; don't | the same | pass |
+| 2 | Auto and Manual: the safety checker on clicks and typing on outside pages; not on local ones or reads | the same | the same; a block stops the step, and a batch | pass |
+| 3 | Permissions page: Browser on Never, Always allow; Reading, Plan and Recording on Never | not the same page | as set, for a direct call | pass |
+| 4 | Typed deny and ask rules, Claude Code's names and Coder's; the whole browser; a PreToolUse hook | followed | followed, for a direct call | pass |
+| 5 | **Any of 3 or 4 through `browser_batch`** | checked | **not checked** | **BR2** |
+| 6 | Buying, making an account, card numbers | never | refused | pass |
+| 7 | Deleting, authorizing | ask | ask, on local pages too | pass |
+| 8 | A password box | asks for sensitive data | by ref: refused. **By focus or `key`: typed. A script reads it** | **BR12** |
+| 9 | Pictures: password and card fields | not said | covered; **not in shadow DOM or another site's frame** | **BR13** |
+| 10 | A page that gives orders | flagged | flagged, marked as data, noted in the chat | pass |
+| 11 | Orders in text the page hides | not said | not noticed | **BR25** |
+| 12 | Unknown or wrong parameters | not said for these | mostly ignored | **BR19** |
+| 13 | A helper using the browser | its changelog has helpers in Chrome | not offered | O-BR3 |
+
+### Findings
+
+**Serious: safety**
+- **BR1 A page's content reaches Coder before its site is allowed.** After a click, a redirect, a script or a pop-up, the result
+  holds the new page, even on a site a rule denies. The next step is then stopped. Seen with real Grok. Cause: `navigate` and the
+  clicking steps check the site before the step only (`coder-chrome.mjs` stepOne).
+- **BR2 `browser_batch` gets round the person's settings.** Deny and ask rules, the Permissions page's Never, and PreToolUse hooks
+  are checked for the batch, not for the steps in it. With real Grok, a denied `javascript_tool` ran this way. Cause: the batch
+  calls each step directly. Site rules and the safety checker do hold inside it.
+- **BR12 Password boxes can be typed into and read.** `type` without a ref and `key` type into a focused password box (`type`
+  after a card, `key` with none), though by ref it is "never". `javascript_tool` returns a password's or card number's text.
+- **BR14 `file_upload` follows a link out of the folder** and uploads the file it points to. Cause: `checkUploads` looks at the
+  link's own path, not where it leads.
+- **BR15 On Windows, `.env`, `.env.local`, `id_rsa` and everything under `.ssh` upload.** Seen with real Grok (a test file).
+  Cause: `CREDENTIAL_RE` looks for `/`, and Windows paths have `\`.
+- **BR13 Card fields inside shadow DOM or another site's frame are not covered in pictures.** Most card forms are such frames.
+
+**Serious: it doesn't work**
+- **BR3 Enter does nothing but tell the page a key went down.** No new line, no form sent, no focused button pressed. Real Grok
+  said so itself and clicked Send instead. Cause: `press` in `browser-pane.js` sends the key's down and up but no character.
+- **BR5 A page that failed to load is reported as opened:** a dead server, a refused connection, or a page that asked to stay (the
+  old page is then shown under "Opened"). Cause: `loadURL(...).catch(() => {})`.
+- **BR7 An alert, a confirm or a frozen page takes the tab for good.** Each step waits a minute and says only "the Browser pane
+  did not answer", and Coder has no way to close the tab. Other tabs still work.
+- **BR10 Shadow DOM and frames are invisible** to read_page, find and get_page_text.
+- **BR32 A dev server that listens only on `::1` is called "did not start" and stopped** (Mac and Windows; this Linux machine has
+  no such address). Cause: `portBusy` in `desk.js` looks at 127.0.0.1 only.
+
+**Medium**
+- **BR4** Space types nothing in a box, and shift+letter types a small letter. The same cause as BR3.
+- **BR6** `localhost:3000` with no scheme isn't opened, while the old page is reported as opened; `127.0.0.1:3000` goes to https.
+- **BR8** A pop-up replaces the page, and `window.open` returns nothing, so sign-in pop-ups can't finish.
+- **BR9** A download is asked about only when the link's words say "download". The app has no download handler of its own, and
+  Coder isn't told a file was offered.
+- **BR11** On a long page `find` and the interactive filter search only the first 20,000 characters.
+- **BR16** In Auto, a plan naming a financial site is approved by itself, and the site then opens with no card.
+- **BR17** Uploads run in Plan.
+- **BR18** A script's error is replaced by "Script failed to execute"; a page element comes back as `{}`.
+- **BR20** A click with a word in its coordinate stops the mouse and keyboard in that page until it is opened again; a point off
+  the page is reported as clicked.
+- **BR23** Network and console: tokens in addresses shown in full; `urlPattern` is a regex; the time taken is never given; the last
+  site's messages and requests stay.
+- **BR26** A crashed dev server takes 30 seconds to report; `preview_start` with a url replaces the open page; the address of a
+  server the person already runs is refused when launch.json gives its port `autoPort: false`.
+- **BR30** On a Mac, cmd+a does nothing in the page. The likely cause is that sent keys don't reach the Edit menu's commands.
+- **BR34** In Manual, an upload shows no card.
+
+**Small**
+- **BR19** Wrong inputs are ignored or cut: unknown parameters, `filter`, `depth`, `scope`, `action`, `limit` outside 1 to 500,
+  `tabId` 1.5, a number as `url`, no scroll direction, no `value` (the field is cleared), 11 files, 25 sites.
+- **BR21** A key or modifier that doesn't exist is reported as pressed; "win" is ignored; `repeat` is cut at 20.
+- **BR22** `scroll_amount` past about one screen has no more effect on Linux and Mac.
+- **BR24** read_page doesn't show a menu's chosen option or a disabled field; form_input changes read-only fields; typing with
+  nothing focused is reported as typed.
+- **BR25** The warning about hidden orders never looks for hidden text in the app (`hidden` always answers none).
+- **BR27** A site rule with a port is ignored.
+- **BR29** One recording shows three cards in Manual, and starting one in Plan shows two.
+- **BR31** Screenshots don't show in the chat on Mac or Windows: the small picture is made with a program (`convert`) those
+  computers don't have.
+- **BR33** The blocked-site note says "the Tools page" (now Permissions), and a refused site's row reads "Opened … Failed".
+
+BR28 became the owner's call O-BR3.
+
+**The owner's call:**
+- **O-BR1** In Auto, addresses inside a home or office network open with no card; in Bypass, financial sites do too. Claude Code
+  "might ask" there. Ask, or leave it?
+- **O-BR2** Password boxes: refuse always, as the tool says, or ask on a card, as Claude Code does for sensitive data?
+- **O-BR3** Should helpers have the browser?
+- **O-BR4** Add Claude Code's missing browser tools: closing a tab, and stopping, listing and reading the logs of dev servers?
+- **O-BR5** `find` is a plain word search (no extra AI call); Claude Code's takes plain language. Keep it?
+
+**What the page shows** (a real run's events drawn by the real page): each step as a line ("Clicked on the page", "Took a
+screenshot of the page"), failed ones marked; refused steps and orders found on a page as notes; the cards for a site, access, a plan,
+a tab in Plan and a high-risk step. `docs/screens/browser-1222-risk-card.png`.
+
+**With real Grok** (Low; both runs together $1.01: Mac $0.4608 for 19 calls, Windows $0.5465 for 23, one of them the safety
+checker). Every tool offered was called on one of the two machines except `javascript_tool` alone: a rule denied it, so Grok was
+not offered it, which is right, and it ran inside the batch (BR2). That counts as one of the failed checks, as does an early version
+of the dev server check, which failed because Grok first listed the folder with a shell command; it did start the server with
+`preview_start`. The other failures are BR1, BR2, BR3, BR4, BR12 and BR15. In ordinary words Grok filled and sent a form, found a
+page's errors, started a dev server, and told the person about a page that gave it orders instead of following them.
+
+**Not tested, and what it would take:**
+- `resize_window`: left out of local chats; it answers that the pane follows the window.
+- A real sign-in pop-up (Google's), and real outside sites: needs an account and the internet.
+- A site with a bad certificate: needs a test certificate; only https on a plain server was tried.
+- What the person sees when an alert or the system's Save window opens: needs a look at the app itself.
+- The person's own controls in the pane (address bar, picking an element, clearing data): not Coder's tools.
+- The real safety checker's verdict on an outside page: only a scripted one was used.
+- "Use the browser by default" in Auto, Accept edits, the phone, and a recording's 50-frame limit: not run in this pass.
+- The live runs were on GitHub's machines and were not recorded on video.

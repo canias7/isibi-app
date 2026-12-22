@@ -93,3 +93,22 @@ export function winShown(p, dirs) {
  * Windows too. Two spellings of one Windows file give the same text.
  */
 export const posixFull = (p) => (typeof p !== "string" || !p ? "" : p.startsWith("/") ? p : driveMsys(p));
+
+/** Whether `p` is a full path on Mac, Linux or Windows: `/x`, a drive path (`D:\x`, `D:/x`) or a network one (`\\server\x`). 2026-12-22, PSW1. */
+export const isFullPath = (p) => typeof p === "string" && (p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p) || /^\\\\[^\\]/.test(p));
+/**
+ * A PATH FROM THE FOLDER THAT HOLDS IT (2026-12-22, PSW1 and PSW2): `p` below `root` as "web/page.txt", always with "/"; "" for
+ * the folder itself; null when it is not inside it. A Windows folder's paths match in any spelling (`D:\a`, `D:/a`, Git Bash's
+ * `/d/a`) and any case, as Windows reads them; on a Mac or Linux, letter for letter.
+ */
+export function relInside(root, p) {
+  if (typeof root !== "string" || typeof p !== "string" || !root || !p) return null;
+  const win = driveMsys(root), net = !win && /^\\\\[^\\]/.test(root);
+  const top = (win || (net ? root.replace(/\\/g, "/") : root)).replace(/\/+$/, "");
+  const full = win ? driveMsys(p) || (p.startsWith("/") ? p : "") : net ? p.replace(/\\/g, "/") : p;
+  const same = (a, b) => (win || net ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (same(full, top) || (full === "/" && !top)) return "";
+  return same(full.slice(0, top.length + 1), top + "/") ? full.slice(top.length + 1) : null;
+}
+/** A Windows drive path with "/" (`D:\a\x` as `D:/a/x`), for a path put into a skill's commands, where Git Bash reads a \ as an escape; any other as it is. */
+export const drivePathSlashed = (p) => (typeof p === "string" && /^[A-Za-z]:[\\/]/.test(p) ? p.replace(/\\/g, "/") : p);

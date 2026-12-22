@@ -13,7 +13,7 @@
   let X = null; // { call, accountChanged(), esc, project(), draw(), running(), events(), showConnectors() }
   // (The desktop app's bridge, for this computer's switch per account plugin; none in a browser.)
   const HERE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.local && typeof window.gofartherDesktop.local.pluginSync === 'function' ? window.gofartherDesktop.local : null;
-  const st = { installed: null, done: {}, said: {}, skills: {}, roleSent: {}, roleOther: {}, loading: false };
+  const st = { installed: null, done: {}, said: {}, ask: {}, saved: null, savedAsked: false, skills: {}, roleSent: {}, roleOther: {}, guides: {}, loading: false };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ICON = {
     plug: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>',
@@ -30,6 +30,31 @@
     redraw();
   }
 
+  // (THE ACCOUNT'S SAVED SKILLS BY NAME, once: a suggested skill says Added while it is saved, however long ago it was added,
+  // and Add again once it was removed. PS15, 2026-12-22.)
+  async function loadSaved() {
+    if (!X || st.saved || st.savedAsked) return;
+    st.savedAsked = true;
+    const r = await X.call('/owner-skills');
+    if (r && r.status === 200 && r.data && Array.isArray(r.data.saved)) { takeSaved(r.data.saved); redraw(); }
+  }
+  const takeSaved = (list) => { st.saved = new Set((list || []).map((s) => String(s && s.name).toLowerCase())); };
+  const isSaved = (name, else_) => (st.saved ? st.saved.has(String(name).toLowerCase()) : else_);
+  // (What was answered on a chat's cards, kept with the chat: `suggestCards`, read with it; each answer is saved. PS15.)
+  function take(cards) {
+    for (const id of Object.keys(cards && typeof cards === 'object' ? cards : {})) {
+      const c = cards[id] || {};
+      if (c.closed) st.done[id] = 'closed';
+      for (const n of Array.isArray(c.added) ? c.added : []) st.done[id + ':' + n] = 'ok';
+      for (const k of Array.isArray(c.saved) ? c.saved : []) st.done[id + '#' + k] = 'ok';
+    }
+  }
+  function keep(card, want) {
+    const p = X && X.project && X.project();
+    // (Not a private chat's: nothing of it is kept.)
+    if (!p || !p.id || (X.privateChat && X.privateChat(p.id))) return;
+    X.call('/suggest-cards', { method: 'POST', body: JSON.stringify({ project: p.id, card, ...want }) }).catch(() => {});
+  }
   // (Both names of an installed plugin: name and name@marketplace, so a card's either name finds it.)
   const installedSet = (list) => new Set(list.flatMap((p) => [p.name, p.id].filter(Boolean)));
   // (THE SUGGESTION CARD'S WARNING, 2026-12-09: plugins run code with access to your files and shell, as the reference app's.)
@@ -58,27 +83,63 @@
         '<p class="cpx-warn cpx-cardwarn">' + esc(CARD_WARN) + '</p>' + said + foot + '</div>';
     }
     if (e.type === 'skills_suggest') {
+      loadSaved();
       const rows = (e.skills || []).map((s) => {
-        const on = s.saved || st.done[key + ':' + s.name] === 'ok';
+        const on = isSaved(s.name, s.saved || st.done[key + ':' + s.name] === 'ok');
         return rowHTML(ICON.skill, s.name, s.description, '', on ? '<span class="cpx-on">Added</span>' : closed ? '' : '<button type="button" class="cpx-btn" data-cpx="add-skill" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(s.name) + '">Add</button>');
       }).join('');
       return '<div class="cpx-card" data-cpx-card="' + esc(key) + '"><div class="cpx-head"><b>Suggested skills</b></div>' + (e.reason ? '<p class="cpx-why">' + esc(e.reason) + '</p>' : '') + rows + said + foot + '</div>';
     }
     if (e.type === 'skills_propose') {
+      loadSaved();
       const rows = (e.skills || []).map((s, k) => {
-        const on = st.done[key + ':' + s.name] === 'ok';
+        // (By its place on the card, not its name: two of one name are two. PS14, 2026-12-22.)
+        const on = st.done[key + '#' + k] === 'ok' && isSaved(s.name, true);
+        const ask = !on && !closed && st.ask[key + '#' + k];
         const open = !!st.skills[key + ':' + k];
-        return '<div class="cpx-prop">' + rowHTML(ICON.skill, s.name, s.description, '', on ? '<span class="cpx-on">Saved</span>' : closed ? '' : '<button type="button" class="cpx-btn" data-cpx="save-skill" data-cpx-id="' + esc(key) + '" data-cpx-k="' + k + '">Save</button>') +
+        return '<div class="cpx-prop">' + rowHTML(ICON.skill, s.name, s.description, '', on ? '<span class="cpx-on">Saved</span>' : closed || ask ? '' : '<button type="button" class="cpx-btn" data-cpx="save-skill" data-cpx-id="' + esc(key) + '" data-cpx-k="' + k + '">Save</button>') +
           '<button type="button" class="cpx-show" data-cpx="show" data-cpx-id="' + esc(key) + '" data-cpx-k="' + k + '" aria-expanded="' + open + '">' + (open ? 'Hide instructions' : 'Review instructions') + '</button>' +
-          (open ? '<pre class="cpx-body">' + esc(s.body) + '</pre>' : '') + '</div>';
+          (open ? '<pre class="cpx-body">' + esc(s.body) + '</pre>' : '') +
+          // (One of your skills has that name: nothing is replaced until you say so. PS2, 2026-12-22.)
+          (ask ? '<div class="cpx-note cpx-replace" role="alert"><span>You already have a skill called <b>' + esc(ask.name) + '</b>' + (ask.description ? ' (' + esc(ask.description) + ')' : '') + '. Saving this one replaces it, and the old one can\u2019t be brought back.</span>' +
+            '<span class="cpx-replace-row"><button type="button" class="cpx-btn" data-cpx="replace-skill" data-cpx-id="' + esc(key) + '" data-cpx-k="' + k + '">Replace it</button><button type="button" class="cpx-later" data-cpx="keep-skill" data-cpx-id="' + esc(key) + '" data-cpx-k="' + k + '">Keep mine</button></span></div>' : '') + '</div>';
       }).join('');
       return '<div class="cpx-card" data-cpx-card="' + esc(key) + '"><div class="cpx-head"><b>Proposed skills</b><span class="cpx-sub">Review them, and save the ones you want in all your chats.</span></div>' + rows + said + foot + '</div>';
     }
+    // (THE GUIDE'S LINK, 2026-12-22: which project it is for, and Stop sharing, which takes it down. A guide taken down since,
+    // here or on its page, is asked about once as the card is drawn, so the card never says a dead link opens.)
     if (e.type === 'guide_shared') {
-      return '<div class="cpx-card"><div class="cpx-head"><b>Onboarding guide shared</b></div>' + rowHTML(ICON.link, String(e.name || 'ONBOARDING.md'), 'Anyone signed in to Coder can open this link.', '', '<button type="button" class="cpx-btn" data-cpx="copy" data-cpx-url="' + esc(e.url) + '">Copy link</button>') +
-        '<div class="cpx-url"><a href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer">' + esc(e.url) + '</a></div>' + said + '</div>';
+      const id = guideId(e.url), gone = guideState(id) === 'gone';
+      const what = String(e.name || 'ONBOARDING.md') + (e.project ? ' · ' + e.project : '');
+      if (gone) return '<div class="cpx-card"><div class="cpx-head"><b>Onboarding guide no longer shared</b></div>' + rowHTML(ICON.link, what, 'Its link opens nothing now.', '', '') + '</div>';
+      const stop = id ? '<button type="button" class="cpx-later" data-cpx="guide-stop" data-cpx-guide="' + esc(id) + '">Stop sharing</button>' : '';
+      const hid = e.keysHidden ? '<div class="cpx-note">A key in the guide was hidden in the shared copy.</div>' : '';
+      return '<div class="cpx-card"><div class="cpx-head"><b>' + (e.updated ? 'Onboarding guide updated' : 'Onboarding guide shared') + '</b></div>' + rowHTML(ICON.link, what, 'Anyone signed in to Coder can open this link.' + (e.updated ? ' It is the same link as before.' : ''), '', '<button type="button" class="cpx-btn" data-cpx="copy" data-cpx-url="' + esc(e.url) + '">Copy link</button>' + stop) +
+        '<div class="cpx-url"><a href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer">' + esc(e.url) + '</a></div>' + hid + (st.said['guide:' + id] ? '<div class="cpx-note" role="status">' + esc(st.said['guide:' + id]) + '</div>' : '') + said + '</div>';
     }
     return '';
+  }
+  const guideId = (url) => (/[?&]share=(guide-[0-9a-f]{16})(?:&|$)/.exec(String(url || '')) || [])[1] || '';
+  function guideState(id) {
+    if (!id || !X || !X.call) return '';
+    if (st.guides[id] === undefined) { st.guides[id] = ''; Promise.resolve(X.call('/shared/' + id)).then((r) => { if (r && r.status === 404 && st.guides[id] === '') { st.guides[id] = 'gone'; redraw(); } }, () => {}); }
+    return st.guides[id];
+  }
+  async function guideStop(id, b) {
+    if (X.sure && !(await X.sure('Stop sharing this guide?', 'Its link will open nothing, for everyone. Your ONBOARDING.md file stays as it is. Sharing it again makes a new link.', 'Stop sharing'))) return;
+    b.disabled = true;
+    const r = await X.call('/shared/' + encodeURIComponent(id), { method: 'DELETE' });
+    if (r && (r.status === 200 || r.status === 404)) { st.guides[id] = 'gone'; delete st.said['guide:' + id]; if (X.guideStopped) X.guideStopped(); else redraw(); return; }
+    b.disabled = false;
+    // (On the guide's own page there is no card to say it on: the button says it.)
+    if (b.closest('.cd-shared')) { b.textContent = 'Still shared. Try again'; return; }
+    st.said['guide:' + id] = 'The guide is still shared: ' + ((r && r.data && r.data.error) || 'Coder\u2019s server could not be reached. Try again.');
+    redraw();
+  }
+  /** What each role installs, said before it is picked: "Backend: the database plugin, and adds Neon and Supabase to Connectors". */
+  function roleGives(options) {
+    const l = (options || []).filter((o) => o && o.plugin);
+    return l.length ? '<ul class="cpx-gives">' + l.map((o) => '<li><b>' + esc(o.label) + ':</b> the ' + esc(o.plugin) + ' plugin' + (Array.isArray(o.connectors) && o.connectors.length ? ', and adds ' + esc(o.connectors.join(' and ')) + ' to Connectors' : '') + '</li>').join('') + '</ul>' : '';
   }
   /** THE ROLE PICKER (the reference app's ShowOnboardingRolePicker): chips, a box for another role, Skip. Coder waits for it. */
   function roleHTML(e, live, ans) {
@@ -93,7 +154,7 @@
     }
     const on = live && !sent;
     return '<div class="cpx-card cpx-roles" data-cpx-card="' + esc(pid) + '"><div class="cpx-head"><b>' + esc(q.question) + '</b><span class="cpx-sub">Pick one and Coder installs a plugin for it.</span></div>' +
-      '<div class="cpx-chips" role="group" aria-label="Roles">' + (q.options || []).map((o, k) => '<button type="button" class="cpx-chip" data-cpx="role" data-cpx-pid="' + esc(pid) + '" data-cpx-k="' + k + '"' + (on ? '' : ' disabled') + ' data-tip="' + esc(o.description || '') + '">' + esc(o.label) + '</button>').join('') + '</div>' +
+      '<div class="cpx-chips" role="group" aria-label="Roles">' + (q.options || []).map((o, k) => '<button type="button" class="cpx-chip" data-cpx="role" data-cpx-pid="' + esc(pid) + '" data-cpx-k="' + k + '"' + (on ? '' : ' disabled') + ' data-tip="' + esc(o.description || '') + '">' + esc(o.label) + '</button>').join('') + '</div>' + (on ? roleGives(q.options) : '') +
       (on ? '<div class="cpx-other"><input type="text" class="cpx-in" data-cpx-other="' + esc(pid) + '" placeholder="Or type your role" aria-label="Your role" value="' + esc(st.roleOther[pid] || '') + '"><button type="button" class="cpx-btn" data-cpx="role-other" data-cpx-pid="' + esc(pid) + '">Pick</button><button type="button" class="cpx-later" data-cpx="role-skip" data-cpx-pid="' + esc(pid) + '">Skip</button></div>' : '') +
       (st.said[pid] ? '<div class="cpx-note" role="status">' + esc(st.said[pid]) + '</div>' : '') + done + '</div>' + (on ? '<div class="cd-ask-wait">Needs your input</div>' : '');
   }
@@ -112,9 +173,11 @@
 
   async function onClick(b) {
     const act = b.dataset.cpx, id = b.dataset.cpxId || '';
-    if (act === 'close') { st.done[id] = 'closed'; return redraw(); }
+    if (act === 'close') { st.done[id] = 'closed'; keep(id, { closed: true }); return redraw(); }
+    if (act === 'keep-skill') { delete st.ask[id + '#' + b.dataset.cpxK]; st.said[id] = 'Your own skill is kept as it was.'; return redraw(); }
     if (act === 'show') { const k = id + ':' + b.dataset.cpxK; st.skills[k] = !st.skills[k]; return redraw(); }
     if (act === 'copy') { try { await navigator.clipboard.writeText(b.dataset.cpxUrl); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Copy failed'; } return; }
+    if (act === 'guide-stop') return guideStop(b.dataset.cpxGuide, b);
     if (act === 'manage') return pluginsPanel({ tab: 'installed', q: b.dataset.cpxName.split('@')[0] });
     if (act === 'details') return pluginsPanel(b.dataset.cpxName.includes('@') ? { confirm: b.dataset.cpxName } : { tab: 'catalog', q: b.dataset.cpxName });
     if (act === 'install') {
@@ -130,16 +193,18 @@
     if (act === 'add-skill') {
       const name = b.dataset.cpxName; b.disabled = true;
       const r = await X.call('/owner-skills', { method: 'POST', body: JSON.stringify({ name }) });
-      if (r && r.status === 200) { st.done[id + ':' + name] = 'ok'; st.said[id] = name + ' is added: Coder can use it from your next message.'; }
+      if (r && r.status === 200) { st.done[id + ':' + name] = 'ok'; if (st.saved) st.saved.add(name.toLowerCase()); keep(id, { added: [name] }); st.said[id] = name + ' is added: Coder can use it from your next message.'; }
       else st.said[id] = (r && r.data && r.data.error) || name + ' could not be added.';
       return redraw();
     }
-    if (act === 'save-skill') {
+    if (act === 'save-skill' || act === 'replace-skill') {
       const e = findEvent(id, 'skills_propose'), s = e && e.skills && e.skills[Number(b.dataset.cpxK)];
       if (!s) return;
       b.disabled = true;
-      const r = await X.call('/owner-skills', { method: 'POST', body: JSON.stringify({ name: s.name, description: s.description, body: s.body }) });
-      if (r && r.status === 200) { st.done[id + ':' + s.name] = 'ok'; st.said[id] = s.name + ' is saved: Coder can use it from your next message.'; }
+      const r = await X.call('/owner-skills', { method: 'POST', body: JSON.stringify({ name: s.name, description: s.description, body: s.body, ...(act === 'replace-skill' ? { replace: true } : {}) }) });
+      const at = id + '#' + b.dataset.cpxK;
+      if (r && r.status === 200) { delete st.ask[at]; st.done[at] = 'ok'; if (st.saved) st.saved.add(s.name.toLowerCase()); keep(id, { saved: [Number(b.dataset.cpxK)] }); st.said[id] = s.name + ' is saved' + (r.data && r.data.replaced ? ', in place of the one you had' : '') + ': Coder can use it from your next message.'; }
+      else if (r && r.status === 409 && r.data && r.data.exists) { st.ask[at] = r.data.was || { name: s.name }; delete st.said[id]; }
       else st.said[id] = (r && r.data && r.data.error) || s.name + ' could not be saved.';
       return redraw();
     }
@@ -168,6 +233,13 @@
   // WHAT A PLUGIN CONTAINS, ON THE PAGE (owner, 2026-11-28): only skills (slash commands count as skills) and connectors,
   // "2 skills · 1 connector"; its helpers and hooks are not shown.
   function shownContents(p) {
+    // (A chat's card carries the contents in words, "1 skill, 1 command, Neon and Supabase connectors", or "from the … marketplace":
+    // they are read from those words. Before, every card said "no skills or connectors". PS1, 2026-12-22.)
+    if (typeof p.contents === 'string' && !p.skills && !p.commands && !p.connectors) {
+      const w = p.contents, num = (re) => Number((re.exec(w) || [])[1]) || 0, cn = /(?:^|, )([^,]+) connectors?$/.exec(w);
+      if (/^from the .* marketplace$/.test(w)) return w;
+      return shownContents({ skills: Array(num(/(\d+) skills?\b/) + num(/(\d+) commands?\b/)), connectors: cn ? cn[1].split(' and ') : [] });
+    }
     const n = (p.skills || []).length + (p.commands || []).length, c = (p.connectors || []).length, l = (p.lspServers || []).length;
     // (Its language servers count too: an LSP-only plugin read "no skills or connectors". 2026-12-09.)
     return [n ? n + ' skill' + (n === 1 ? '' : 's') : '', c ? c + ' connector' + (c === 1 ? '' : 's') : '', l ? l + ' LSP server' + (l === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') || 'no skills or connectors';
@@ -516,7 +588,7 @@
     document.addEventListener('keydown', key);
     const load = async () => {
       const r = await X.call('/owner-skills');
-      if (r && r.status === 200 && r.data) { v.saved = r.data.saved || []; v.plugin = r.data.plugin || []; v.catalog = r.data.catalog || []; v.failed = r.data.failed || []; v.err = ''; }
+      if (r && r.status === 200 && r.data) { v.saved = r.data.saved || []; takeSaved(v.saved); v.plugin = r.data.plugin || []; v.catalog = r.data.catalog || []; v.failed = r.data.failed || []; v.err = ''; }
       else v.err = (r && r.data && r.data.error) || 'Your skills could not be loaded.';
       v.loaded = true;
     };
@@ -735,6 +807,7 @@
   window.CoderPluginsUI = {
     command,
     init(x) { X = x; },
+    take,
     cardHTML,
     roleHTML,
     pluginsPanel,
