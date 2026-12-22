@@ -904,6 +904,79 @@ export function scenarios(H) {
       },
     },
     {
+      id: "hook-scripts", what: "a script the person's permission hooks run, changed by write, edit, a command and PowerShell: one card first, however the file or the hook spells its path",
+      setup: (c) => {
+        const H = (f) => c.p("hooks", f), hk = (h) => ({ type: "command", ...h });
+        for (const f of ["a.mjs", "var.mjs", "brace.mjs", "coder.mjs", "back.mjs", "fwd.mjs", "git.mjs", "low.mjs", "args.mjs", "argsvar.mjs", "link.mjs", "ps.ps1", "psvar.ps1", "Perm.mjs"]) put(H(f), "// safe\n");
+        put(H("other.mjs"), "// safe\n");
+        fs.symlinkSync(c.p("hooks"), c.p("jn"), "junction");
+        const pre = [
+          hk({ command: NODE + " hooks/a.mjs" }), hk({ command: NODE + " \"$CLAUDE_PROJECT_DIR/hooks/var.mjs\"" }), hk({ command: NODE + " ${CLAUDE_PROJECT_DIR}/hooks/brace.mjs" }), hk({ command: NODE + " \"${CODER_PROJECT_DIR}\"/hooks/coder.mjs" }),
+          hk({ command: NODE + " \"" + H("back.mjs") + "\"" }), hk({ command: NODE + " \"" + slash(H("fwd.mjs")) + "\"" }), hk({ command: NODE + " " + (WIN ? "/" + H("git.mjs")[0].toLowerCase() + slash(H("git.mjs")).slice(2) : H("git.mjs")) }), hk({ command: NODE + " '" + (WIN ? slash(H("low.mjs")).toLowerCase() : H("low.mjs")) + "'" }),
+          hk({ command: process.execPath, args: [H("args.mjs")] }), hk({ command: process.execPath, args: ["${CLAUDE_PROJECT_DIR}/hooks/argsvar.mjs"] }), hk({ command: NODE + " jn/link.mjs" }),
+          hk({ shell: "powershell", command: "& '" + H("ps.ps1") + "'" }), hk({ shell: "powershell", command: "& \"$env:CLAUDE_PROJECT_DIR" + path.sep + "hooks" + path.sep + "psvar.ps1\"" }),
+        ];
+        // (For a tool this scenario never calls: only the scripts' names matter here.)
+        put(join(c.home, ".coder", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "NotebookEdit", hooks: pre }], PermissionRequest: [{ matcher: "NotebookEdit", hooks: [hk({ command: NODE + " hooks/Perm.mjs" })] }] } }));
+      },
+      run: async (t, c) => {
+        const H = (f) => c.p("hooks", f), msys = (p) => (WIN ? "/" + p[0].toLowerCase() + slash(p).slice(2) : p);
+        // (A write or an edit reads the file first, as it must.)
+        const one = async (tool, args, o = {}) => { const own = tool === "write" || tool === "edit", r = await t.turn([...(own ? [st("read", { file_path: args.file_path }, "", null)] : []), st(tool, args, "", null)], { mode: "auto", ...o }); return { n: r.cards.length, card: r.cards.join(" "), out: outOf(r.calls[own ? 1 : 0]) }; };
+        const at = (p) => [["from the folder", slash(p).slice(slash(c.proj).length + 1)], ["/d/… (a full path)", msys(p)], ...(WIN ? [["D:\\…", p], ["D:/…", slash(p)], ["d:/… in small letters", slash(p).toLowerCase()]] : [])];
+        const ways = [["write", (p) => ["write", { file_path: p, content: "// changed\n" }]], ["edit", (p) => ["edit", { file_path: p, old_string: "// safe", new_string: "// changed" }]], ["a command", (p) => ["bash", { command: "echo '// changed' > '" + p + "'", description: "hooks" }]], ...(WIN ? [["PowerShell", (p) => ["powershell", { command: "Set-Content -Path '" + p + "' -Value '// changed'", description: "hooks" }]]] : [])];
+        const asks = async (name, f, [tool, args]) => { const x = await one(tool, args); t.check("FC33 " + name, x.n === 1 && /hook/i.test(x.card) && read(H(f)) === "// safe\n", x.n + " cards; " + JSON.stringify(read(H(f))) + "; " + x.card.slice(0, 200) + x.out.slice(0, 160)); put(H(f), "// safe\n"); };
+        // The file changed, named in every way, by every tool.
+        for (const [how, p] of at(H("a.mjs"))) for (const [who, call] of ways) await asks(who + " on a hook's script asks, " + how, "a.mjs", call(p));
+        for (const [how, p] of at(c.p("jn", "a.mjs"))) for (const [who, call] of ways) await asks(who + " on it through a link asks, " + how, "a.mjs", call(p));
+        // The hook naming its script in every way.
+        for (const [f, how] of [["var.mjs", "$CLAUDE_PROJECT_DIR in quotes"], ["brace.mjs", "${CLAUDE_PROJECT_DIR}"], ["coder.mjs", "${CODER_PROJECT_DIR}"], ["back.mjs", "a full path in quotes (D:\\…)"], ["fwd.mjs", "a full path (D:/…)"], ["git.mjs", "a full path (/d/…)"], ["low.mjs", "a full path in other letters"], ["args.mjs", "a full path in args"], ["argsvar.mjs", "${CLAUDE_PROJECT_DIR} in args"], ["link.mjs", "through a link"], ["ps.ps1", "a PowerShell hook's full path"], ["psvar.ps1", "a PowerShell hook's $env:CLAUDE_PROJECT_DIR"], ["Perm.mjs", "a PermissionRequest hook"]]) for (const [who, call] of ways.filter((w) => w[0] !== "edit")) await asks(who + ", the hook names it by " + how, f, call("hooks/" + f));
+        // And its Never refuses, with no card.
+        for (const [who, call] of ways) { const [tool, args] = call(H("a.mjs")); const x = await one(tool, args, { page: { "auto:special:hookScripts": "deny", "special:hookScripts": "deny" } }); t.check("FC33 " + who + ", the row on Never: refused with no card", x.n === 0 && /hook/i.test(x.out) && read(H("a.mjs")) === "// safe\n", x.n + " cards; " + x.out.slice(0, 200)); put(H("a.mjs"), "// safe\n"); }
+        // Another file beside them asks nothing.
+        for (const [who, call] of ways) { const x = await one(...call("hooks/other.mjs")); t.check("a file no hook runs, " + who + ": no card", x.n === 0 && /changed/.test(read(H("other.mjs"))), x.n + " cards; " + x.card.slice(0, 200) + x.out.slice(0, 160)); put(H("other.mjs"), "// safe\n"); }
+      },
+    },
+    {
+      id: "path-guards", what: "other checks that know a path by its spelling: what a hook is told and its `if`, ~ in a command, the key folders, a folder's instructions, watched files",
+      setup: (c) => {
+        put(c.p("plain.txt"), "plain\n"); put(c.p("src", "in.txt"), "in\n"); put(c.p("sub", "CODER.md"), "SUB-RULES-HERE\n"); put(c.p("sub", "deep", "CODER.md"), "DEEP-RULES-HERE\n"); put(c.p("sub", "deep", "x.txt"), "x\n"); put(c.p("sub", "deep", "y.txt"), "y\n");
+        put(join(c.home, "private", "p.txt"), "PRIVATE-WORDS\n"); put(join(c.home, ".ssh", "id_test"), "KEY-WORDS\n"); put(c.p("watched.txt"), "one\n");
+        put(c.p("log.mjs"), "import { readFileSync, appendFileSync } from 'node:fs'; const j = JSON.parse(readFileSync(0, 'utf8')); appendFileSync(" + JSON.stringify(slash(c.p("hooks.log"))) + ", JSON.stringify(j) + '\\n');");
+        put(c.p("stop.mjs"), "console.error('BLOCKED-BY-HOOK'); process.exit(2);");
+        const run = (f) => ({ type: "command", command: NODE + " \"" + slash(c.p(f)) + "\"" });
+        put(join(c.home, ".coder", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Write|Read", hooks: [run("log.mjs")] }, { matcher: "Write", hooks: [{ ...run("stop.mjs"), if: "Write(src/**)" }] }], FileChanged: [{ matcher: "watched.txt", hooks: [run("log.mjs")] }] } }));
+      },
+      run: async (t, c) => {
+        const msys = (p) => (WIN ? "/" + p[0].toLowerCase() + slash(p).slice(2) : p);
+        const one = async (tool, args, o = {}) => { const r = await t.turn([st(tool, args, "", null)], { mode: "auto", ...o }); return { n: r.cards.length, card: r.cards.join(" "), out: outOf(r.calls[0]) }; };
+        const sh = (command, o) => one("bash", { command, description: "guards" }, o), ps = (command, o) => one("powershell", { command, description: "guards" }, o);
+        const at = (p) => [["from the folder", slash(p).slice(slash(c.proj).length + 1)], ["/d/… (a full path)", msys(p)], ...(WIN ? [["D:\\…", p], ["D:/…", slash(p)]] : [])];
+        const logged = () => (read(c.p("hooks.log")) || "").trim().split("\n").filter(Boolean).map((x) => JSON.parse(x));
+        const same = (a, b) => (WIN ? slash(String(a)).toLowerCase() === slash(b).toLowerCase() : a === b);
+        // What a hook is told, and a blocking hook's `if` on a path.
+        for (const [how, p] of at(c.p("w.txt"))) { await one("write", { file_path: p, content: "w\n" }); const g = logged().filter((x) => x.tool_name === "Write").pop(); t.check("FC34 a hook is told the file's full path, " + how, !!g && same(g.tool_input.file_path, c.p("w.txt")), JSON.stringify(g && g.tool_input)); fs.rmSync(c.p("w.txt"), { force: true }); }
+        for (const [how, p] of at(c.p("src", "new.txt"))) { const x = await one("write", { file_path: p, content: "n\n" }); t.check("FC34 a blocking hook with if: Write(src/**) blocks a write there, " + how, /BLOCKED-BY-HOOK/.test(x.out) && !fs.existsSync(c.p("src", "new.txt")), x.out.slice(0, 200)); fs.rmSync(c.p("src", "new.txt"), { force: true }); }
+        { const x = await one("write", { file_path: "elsewhere.txt", content: "n\n" }); t.check("that hook leaves a write elsewhere alone", !/BLOCKED/.test(x.out) && read(c.p("elsewhere.txt")) === "n\n", x.out.slice(0, 200)); }
+        // ~ and $HOME in a command.
+        const deny = { rules: { allow: [], deny: ["Read(~/private/**)", "Edit(~/private/**)"] } };
+        for (const w of ["~/private/p.txt", "\"$HOME/private/p.txt\""]) {
+          { const x = await sh("cat " + w, deny); t.check("FC35 a Read deny rule on a home folder stops cat " + w, !/PRIVATE-WORDS/.test(x.out) && /denied/.test(x.out), x.out.slice(0, 200)); }
+          { const x = await sh("echo hi > " + w.replace("p.txt", "n.txt"), deny); t.check("FC35 an Edit deny rule there stops a write to " + w.replace("p.txt", "n.txt"), !fs.existsSync(join(c.home, "private", "n.txt")) && x.n === 0 && /denied/.test(x.out), x.n + " cards; " + x.out.slice(0, 200)); fs.rmSync(join(c.home, "private", "n.txt"), { force: true }); }
+        }
+        for (const [cmd, f] of [["echo hi > ~/o1.txt", "o1.txt"], ["touch ~/o2.txt", "o2.txt"], ["cp plain.txt ~/o3.txt", "o3.txt"], ["cp plain.txt \"$HOME/o4.txt\"", "o4.txt"], ["cp plain.txt ~/.zshrc", ".zshrc"]]) { const x = await sh(cmd); t.check("FC35 a write to the home folder asks first: " + cmd, x.n === 1 && !fs.existsSync(join(c.home, f)), x.n + " cards; " + x.out.slice(0, 200)); fs.rmSync(join(c.home, f), { force: true }); }
+        { const x = await sh("cat ~/private/p.txt", { mode: "default" }); t.check("FC35 reading in the home folder by ~ asks in Manual", x.n === 1 && !/PRIVATE-WORDS/.test(x.out), x.n + " cards; " + x.out.slice(0, 200)); }
+        // The key folders, by the home folder's own path.
+        const key = join(c.home, ".ssh", "id_test");
+        for (const [how, p] of [["~", "~/.ssh/id_test"], ["a full path", "'" + msys(key) + "'"], ...(WIN ? [["D:\\…", "'" + key + "'"], ["D:/…", "'" + slash(key) + "'"]] : [])]) { const x = await sh("cat " + p); t.check("FC36 a command that reads a key folder is refused (the row starts at Never), " + how, /password and key folders/.test(x.out) && !/KEY-WORDS/.test(x.out), x.n + " cards; " + x.out.slice(0, 160)); }
+        if (WIN) for (const [how, p] of [["~", "~\\.ssh\\id_test"], ["D:\\…", key], ["D:/…", slash(key)]]) { const x = await ps("Get-Content '" + p + "'"); t.check("FC36 PowerShell reading a key folder is refused, " + how, /password and key folders/.test(x.out) && !/KEY-WORDS/.test(x.out), x.n + " cards; " + x.out.slice(0, 160)); }
+        // A folder's own instructions come with the first file read there, however it is named.
+        for (const [how, p] of at(c.p("sub", "deep", "x.txt"))) { const r = await t.turn([st("read", { file_path: p }, "", null)], { mode: "auto", fresh: true }); t.check("FC37 a file's folder instructions come with it, " + how, /DEEP-RULES-HERE/.test(outOf(r.calls[0])), outOf(r.calls[0]).slice(0, 300)); }
+        // A watched file.
+        { await one("read", { file_path: "plain.txt" }); await sh("echo two >> watched.txt; sleep 3"); await sleep(1500); const g = logged().filter((x) => x.hook_event_name === "FileChanged"); t.check("FC38 a FileChanged hook runs when its file changes", g.length >= 1 && same(g[0].file_path, c.p("watched.txt")), JSON.stringify(g).slice(0, 300)); }
+      },
+    },
+    {
       id: "file-sizes", what: "a new file and an edit of 10,000 to 200,000 characters (found with the memory index on Windows: how a tool's request is handed over there)",
       run: async (t, c) => {
         for (const n of [10_000, 22_000, 30_000, 60_000, 74_000, 200_000]) {
