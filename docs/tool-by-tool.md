@@ -4071,3 +4071,29 @@ page's errors, started a dev server, and told the person about a page that gave 
 - **Real Grok on a Mac, run 50976494351: 10 of 11 checks, $0.516.** Uploading a file, a download (one card, then kept), a page that opens in a new
   window, a password box (refused by the tool, left empty, and the person told to type it), a bad certificate named as the reason, and "Use the browser by
   default" with a site denied by a rule. The one that failed is the extra step above, fixed since; the fix is checked by a scripted run only (about $0.14 live).
+
+---
+
+## 21. The release check: every free test on one version (2026-12-22)
+
+All on commit `e37c76bce`; each Mac and Windows log shows it was the one checked out.
+
+- **The deploy's own tests, its four parts, before the fixes:** one failure in each part, twice in a row: WC8, AX5, HKB4 and PS1222. All four were
+  tests left behind by the same day's changes. WC8 and HKB4 pass on `main`, as does AX5; PS1222 is new since. **Fixed in the tests:** WC8 (the forked
+  skills a helper runs are kept with its call), HKB4 (a custom agent's hooks also go by the trust of the folder it came from; an agent's file can't
+  claim it, now checked), AX5 (Manual picked in a scheduled task's chat is Manual, RV13) and the plugins scenarios `skill-listed-nogit` and
+  `skill-listed-past` (the page says "The skills and helper types in …").
+- **The root-only safety tests:** 20 of 20. **The desktop app's:** 760 pass, 2 skipped on Linux. **The phone app's:** 6 of 6.
+- **`plugins-dry`** (Windows 51001429675, Mac 51009512533): 423 of 431 on each; six known, and the two scenarios above.
+- **`feedback-dry`** (Windows 51001333712, Mac 51007693318): 201 of 213; **`browser-dry`** (Windows 51001700113, 813 of 815; Mac 51010685262, 804 of
+  806); **`code-dry`** (Windows 51000935489, 587 of 589; Mac 51007429969, 507 of 508): only the known findings.
+- Every check passed in the files, web, tasks, askyou, plan, sched, gapapp, chats, pages, helpers, modes, tools-app and github suites, on both.
+- **Screen control:** `basic`, `both` and `limits` pass on Windows; `icons`, `dock` and `basic` on three Macs. Two things showed once each, and passed
+  when that Mac was tried again:
+  - `both`, macos-latest (run 50999725922): TextEdit opened but showed no window within about 15 seconds. The cause was not found.
+  - `limits`, macos-15 (run 51013532925): **Stop on the tag, clicked within moments of reaching it, was taken as the person's own click.** The tag
+    lets clicks through until the mouse is over it, and on that slow Mac the click came before that had changed. The risky step was not done and
+    screen control paused, but did not stop. Not fixed: screen control is on hold.
+- **After the fixes** the four parts ran again. One check failed once and passed on its second run: CD200, that what a stopped command had started
+  is gone. It was gone: the process had ended, and the test counted it as running until the machine's first process collected it (up to 0.3
+  seconds, seen twice in 30 tries under load). The test now asks whether it still runs; 42 of 42 tries under load pass.
