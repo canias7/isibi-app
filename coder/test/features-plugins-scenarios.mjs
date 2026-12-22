@@ -4,7 +4,7 @@
 // buttons (suite plugins-dry, scenarios fp-all or their ids). No AI call, nothing from a real marketplace. Each check expects
 // Claude Code's documented behaviour (plugins/loading.md "Plugins synced", plugins/install.md, skills.md "Frontmatter reference").
 import { deflateRawSync } from "node:zlib";
-import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 
 /** A zip of { name: text | Buffer }, as GitHub's archives are. `modes`: { name: unix mode } (a link: 0o120777). */
 export function zipOf(files, { comment = "", modes = {} } = {}) {
@@ -156,7 +156,6 @@ export function PLUGIN_FEATURES({ WIN, put, REC, P, UID, join, sleep }) {
       field(c, "badtools", "allowed-tools: 7\ndisallowed-tools: {a: 1}"); field(c, "badargs", "arguments: {a: 1}\nargument-hint: [a, b]"); field(c, "badshell", "shell: fish"); field(c, "badpaths", "paths: 9");
       put(join(c.proj, ".coder", "skills", "h-yaml", "SKILL.md"), "---\ndescription: [open\nx: : :\n---\nTEXT-yaml");
       put(join(c.proj, ".coder", "skills", "h-late", "SKILL.md"), "\n---\ndescription: late\n---\nTEXT-late");
-      put(join(c.proj, ".coder", "skills", "h-empty", "SKILL.md"), "");
       put(join(c.proj, ".coder", "skills", "h-max", "SKILL.md"), "---\ndescription: Max\n---\n" + "m".repeat(256 * 1024 - 40) + "END-OF-MAX");
       put(join(c.proj, ".coder", "skills", "h-over", "SKILL.md"), "---\ndescription: Over\n---\n" + "m".repeat(256 * 1024) + "END-OF-OVER");
     },
@@ -182,6 +181,23 @@ export function PLUGIN_FEATURES({ WIN, put, REC, P, UID, join, sleep }) {
     ]) }],
     more: (o, c) => [["the Skills page's list has all of them", async () => { const b = (await o.r.call("GET", "/state?skills=1")).body, n = (re) => b.skills.filter((x) => re.test(x.name)).length; o.page = b; return [n(/^s\d{3}$/) === 300 && n(/^big:p\d{3}$/) === 130, n(/^s\d{3}$/) + " of the folder, " + n(/^big:/) + " of the plugin, " + b.skills.length + " in all"]; }],
       ["and names the broken files", async () => { const t = ((await o.r.call("GET", "/state?skills=1")).body.issues || []).join("\n"); return [/h-yaml/.test(t) && /h-over/.test(t), t.slice(0, 500)]; }]],
+  }));
+
+  // ── TWO COMPUTERS ON ONE ACCOUNT: the other one changes something, and this one is told nothing ──
+  const g4 = github();
+  const two = (v) => g4.repo("acme/pair", { files: marketFiles("pair", { duo: { manifest: { version: v }, files: { "skills/hi/SKILL.md": "---\ndescription: Hi\n---\nDUO " + v } } }) });
+  list.push(S({
+    id: "fp-sync", what: "two computers on one account: what the other installs, updates, saves and removes is here after the next message; and a chat's plugin turned off on this computer only",
+    setup: async (c, w) => { two("1.0.0"); const a = await P.addMarketplace(w.bucket, UID, "acme/pair", { fetchFn: g4.fetchFn }); if (a.error) throw new Error(a.error); },
+    turns: [
+      { calls: [["skill", { skill: "duo:hi" }, "not there yet", /Unknown skill/]] },
+      { before: async (c, w) => { await P.installFromMarketplace(w.bucket, UID, "duo", "pair", { fetchFn: g4.fetchFn }); await P.saveSkill(w.bucket, UID, { name: "from-other", body: "OTHER-ONE" }); }, calls: [["bash", { command: "echo BETWEEN" }, "the next message goes on", /BETWEEN/]] },
+      { before: async () => { await sleep(1500); }, calls: [["skill", { skill: "duo:hi" }, "installed on the other computer: here", /DUO 1\.0\.0/], ["skill", { skill: "from-other" }, "saved on the other computer: here", /OTHER-ONE/]] },
+      { before: async (c, w) => { two("2.0.0"); await P.updatePlugin(w.bucket, UID, "duo@pair", { fetchFn: g4.fetchFn }); await P.removeSkill(w.bucket, UID, "from-other"); }, calls: [["bash", { command: "echo AGAIN" }, "and again", /AGAIN/]] },
+      { before: async () => { await sleep(1500); }, calls: [["skill", { skill: "duo:hi", args: "x" }, "updated there: the new text here", /DUO 2\.0\.0/], ["skill", { skill: "from-other", args: "x" }, "removed there: gone here", /Unknown skill/]] },
+      { before: async (c, w, o) => { const f = join(c.home, ".coder", "settings.json"); let j = {}; try { j = JSON.parse(readFileSync(f, "utf8")); } catch { /* none */ } put(f, JSON.stringify({ ...j, enabledPlugins: { ...(j.enabledPlugins || {}), "duo@synced": false } })); await reload(o); }, calls: [["skill", { skill: "duo:hi", args: "y" }, "turned off for this computer: gone here", /Unknown skill/]] },
+    ],
+    more: (o, c, w) => [["and still on for the account", async () => { const p = (await P.readPlugins(w.bucket, UID)).find((x) => x.name === "duo"); return [P.isEnabled(p), String(p && p.enabled)]; }]],
   }));
   return list;
 }

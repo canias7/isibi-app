@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: skills, plugins and marketplaces, tested to their limits
+
+- **A plugin on your account now works fully in chats on your computer.** Before, its skills couldn't find their own scripts, long ones were cut, their
+  settings were ignored, and a plugin with more than 50 skills lost the rest.
+- Turning a plugin off no longer deletes what it had saved. "Keep data" really keeps it, and uninstalling really removes it.
+- A plugin that needs another one brings it along. If it can't, nothing is half installed. An update changes its connectors too.
+- Two changes at the same moment both stay, and a problem in our storage can't wipe your list of plugins or skills.
+- A second marketplace with the same name is refused; before, it silently took the first one's place. Broken entries in a list are named on the Errors tab.
+- The Skills page shows all your skills; it stopped at 200.
+- **On a phone** a plugin's row and settings can be read now. Pictures: `docs/screens/plugins-phone-1222-before.png` and `plugins-phone-1222-after.png`.
+- If saving a plugin's settings fails, what you typed stays.
+- For you to choose: no button on the Plugins page leads to installed plugins or marketplaces, and skills can't be written or edited there.
+- The full list: `docs/features/plugins-skills.md`. No paid call.
+
 ## 2026-12-22: passwords in a chat's environment no longer show
 
 - If a command printed a plain password from the chat's environment (like DB_PASSWORD), it showed in the chat, went to the model and was saved on our server. Now it shows as [hidden] everywhere: commands, live output, files Coder reads, hooks and helpers.

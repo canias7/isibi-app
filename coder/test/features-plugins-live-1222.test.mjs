@@ -12,8 +12,8 @@ test("FPL the account's plugins and skills in a real local chat, scripted model"
   try {
     execFileSync(process.execPath, [new URL("./plugins-ai-live.mjs", import.meta.url).pathname], { env: { ...process.env, PLUGINSAI_DRY: "1", PLUGINSAI_ONLY: "fp-all", PLUGINSAI_OUT: out, PLUGINSAI_QUIET: "1" }, timeout: 270_000, stdio: "ignore" });
     const r = JSON.parse(readFileSync(join(out, "results-linux-dry.json"), "utf8")).results;
-    assert.equal(r.length, 3);
+    assert.equal(r.length, 4);
     assert.deepEqual(r.flatMap((s) => [...(s.error ? [s.id + ": " + s.error] : []), ...s.checks.filter((k) => !k.pass).map((k) => s.id + ": " + k.name + " (" + k.detail + ")")]), []);
-    assert.ok(r.reduce((n, s) => n + s.checks.length, 0) >= 48);
+    assert.ok(r.reduce((n, s) => n + s.checks.length, 0) >= 57);
   } finally { rmSync(out, { recursive: true, force: true }); }
 });
