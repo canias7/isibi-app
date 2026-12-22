@@ -1,6 +1,7 @@
 // WHAT test/params-live.mjs NEEDS TO KNOW OF EACH TOOL (2026-12-22).
 /** A right call of each tool, the smallest there is: the wrong ones are this with one thing wrong. */
 export const GOOD = {
+  read: { path: "a.txt" }, write: { path: "new.txt", content: "x" }, edit: { path: "a.txt", old_string: "WORD", new_string: "WORK" },
   agent: { description: "a helper", prompt: "Say hi.", run_in_background: false },
   artifact: { action: "list" },
   ask_user: { questions: [{ question: "Which one?", header: "Pick", options: [{ label: "A", description: "a" }, { label: "B", description: "b" }], multiSelect: false }] },
@@ -112,15 +113,16 @@ export const NOT_IN_A_LOCAL_CHAT = {
   undo_last_job: "/undo and the page's own undo instead",
   reply_review: "a job started from a GitHub review: paused",
 };
-/** Tested in suites of their own: files (read, write, edit), connectors and MCP. */
+/** Tested in the connectors' suite. */
 export const ELSEWHERE = {
-  read: "files", write: "files", edit: "files", rename_chat: "connectors",
+  rename_chat: "connectors",
   list_mcp_resources: "connectors", read_mcp_resource: "connectors", read_mcp_resource_dir: "connectors", refresh_mcp_tools: "connectors", wait_for_mcp_servers: "connectors",
 };
 /** What a tool does take although its definition says otherwise: { at: which wrong calls, out: its answer, why }. */
 const SENT = /stand-in|doesn't want to proceed/;
 const PR_NUMBER = [{ at: /^pr: a number/, out: SENT, why: "a pull request's number as a number is the same thing, so it is taken" }, { at: /^pr: a decimal/, out: /is not a pull request/, why: "refused: not a pull request" }];
 export const TAKES = {
+  read: [{ at: /^pages: a number/, out: /WORD/, why: "a page number is the page said; a text file has none and is read as it is" }, { at: /^pages: a decimal/, out: /Invalid pages parameter/, why: "refused: no such page" }],
   artifact: [{ at: /^edits: too few$/, out: SENT, why: "an empty list of edits is no edits, as in Claude Code since 2.1.302" }],
   pr_read: PR_NUMBER, pr_update: PR_NUMBER, pr_comments: PR_NUMBER, auto_fix: PR_NUMBER, review: PR_NUMBER,
   // (Claude Code's own TaskCreate repairs a call: docs/tool-by-tool.md, section 12, rows 13 to 21.)
@@ -139,9 +141,14 @@ export const TAKES = {
 /** A refusal that names the place in other words than the parameter's own. */
 export const NAMED = { upload_image: /no image/, artifact: /^error: edit 1 must be/, browser_batch: /step 1/, propose_skills: /each skill needs/, report_findings: /finding 1/, suggest_plugin_install: /name 1 to 3 plugins/, suggest_skills: /name 1 to 4 skills/ };
 /**
- * What test/tool-coverage.json need not list, each with its reason ("*": the whole tool). The paused tools never reach a local
- * chat's agent loop with an effect; their values are called one by one in test/tool-params-1222.test.mjs (TI4, TI5).
+ * What test/tool-coverage.json need not list, each with its reason ("*": the whole tool). The tools a local chat
+ * doesn't have are called with each value in unit tests: remote_trigger and undo_last_job in test/tool-params-1222.test.mjs (TI4,
+ * TI5), request_secret and reply_review in the tests of their own.
  */
 export const NO_TEST_CALL = {
-  remote_trigger: ["*"], request_secret: ["*"], undo_last_job: ["*"], reply_review: ["*"], wait_for_mcp_servers: ["*"],
+  remote_trigger: ["*"], request_secret: ["*"], undo_last_job: ["*"], reply_review: ["*"],
+  // (Left out of a local chat's browser tools: its range is the other tools' own.)
+  resize_window: ["tabId (minimum)", "tabId (maximum)"],
+  // (The connectors' suite, which the coverage list doesn't record.)
+  list_mcp_resources: ["*"], read_mcp_resource: ["*"], read_mcp_resource_dir: ["*"], refresh_mcp_tools: ["*"], wait_for_mcp_servers: ["*"], rename_chat: ["*"],
 };

@@ -39,6 +39,18 @@ test("TI1 the check made from a definition: Claude Code's words, a number or yes
   for (const n of ["bash", "monitor", "agent", "send_message", "workflow", "cron_create", "page_data"]) assert.ok(STRICT_TOOLS.has(n), n);
 });
 
+test("TI1 a command's allowed_domains, which only some chats' definitions have, keeps its own answer and is no unknown parameter", async () => {
+  const A2 = await import("../container/coder-agent.mjs");
+  const ask = async (hostLists, allowed_domains) => {
+    const seen = [], ran = []; let n = 0;
+    await A2.runCoder({ hostLists, send: async (q) => { seen.push(q); return { message: n++ === 0 ? { role: "assistant", content: "", tool_calls: [{ id: "b1", type: "function", function: { name: "bash", arguments: JSON.stringify({ command: "echo hi", description: "Say hi", allowed_domains }) } }] } : { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } }; }, exec: async (x) => { ran.push(x.command); return { code: 0, output: "hi\n" }; }, emit: () => {}, here: () => "/work/p", root: "/work/p" }, { text: "go", mode: "auto" });
+    return [ran.some((c) => /echo hi/.test(c)), JSON.stringify(seen[1].messages)];
+  };
+  for (const h of ["on", "fixed", "none", "off", null]) assert.doesNotMatch((await ask(h, ["registry.npmjs.org"]))[1], /unexpected parameter/, String(h));
+  const [ran, told] = await ask("on", "registry.npmjs.org");
+  assert.equal(ran, false); assert.match(told, /allowed_domains/);
+});
+
 test("TI2 what was passed over is refused: stop_job's other names, notebook_edit's cell_id, artifact's title, force, prompt, type_url", () => {
   assert.match(checkStopJobInput({ task_id: "a1", shell_id: 7 }).error, /shell_id/);
   assert.match(checkStopJobInput({ task_id: "a1", job: ["x"] }).error, /job/);

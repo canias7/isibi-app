@@ -3102,8 +3102,10 @@ async function exitFromLog(deps, log) {
  * chats send it (searchModeTools), and the tools only tool search or a setting brings in.
  */
 export const STOCK_TOOLS = new Map([...CODER_TOOLS, WEB_SEARCH_MODE_TOOL, TOOL_SEARCH_TOOL, TODO_WRITE_TOOL, EXIT_PLAN_TOOL].map((t) => [t.function.name, t]));
+/** A command's `allowed_domains`, in its definition only where Coder's gate can open hosts: known here everywhere, as its own check says why not (HOSTS_FIXED and the rest). */
+const withHosts = (p) => ({ ...p, properties: { ...p.properties, allowed_domains: {} } });
 /** Each of STRICT_TOOLS' input check, from the tool's own definition (TI1, 2026-12-22; coder-inputs.mjs strictCheck). PowerShell takes what bash does. */
-const strictChecks = new Map([...STRICT_TOOLS].flatMap((n) => { const t = n === "repl" ? REPL_TOOL : STOCK_TOOLS.get(n === "powershell" ? "bash" : n); return t ? [[n, strictCheck(ccTool(n, n === "monitor"), t.function.parameters)]] : []; }));
+const strictChecks = new Map([...STRICT_TOOLS].flatMap((n) => { const t = n === "repl" ? REPL_TOOL : STOCK_TOOLS.get(n === "powershell" ? "bash" : n); return t ? [[n, strictCheck(ccTool(n, n === "monitor"), ["bash", "powershell", "monitor"].includes(n) ? withHosts(t.function.parameters) : t.function.parameters)]] : []; }));
 /** The check a call's input meets before its hooks, its card and its run: the tool's own, else its definition's. `has`: whether the chat has the tool (one it doesn't is "No such tool", not a wrong input); Gloopy's tools check their own. */
 const callCheckFor = (name, has) => inputCheckFor(name) || (has(name) ? strictChecks.get(name) || null : null);
 /**

@@ -12,6 +12,7 @@ const sentTo = (action, f) => (out, x) => { const b = x.sent.find((s) => s.actio
 const helper = (args, name, f = () => true, more = {}) => ({ tool: "agent", args: { description: "a helper", prompt: "Say hi.", run_in_background: false, ...args }, name, want: (out, x) => { const m = x.model.find((q) => q.helper); return [!!m && /delivered its report through SubagentHandback|done/.test(out) && f(m, out), m ? "the helper ran on " + m.model + " at effort " + m.effort : "no helper ran"]; }, ...more });
 
 export const RIGHT = [
+  helper({ model: "grok-4.7" }, "model grok-4.7: the helper runs on it", (m) => m.model === undefined || /grok-4\.7/.test(m.model)),
   ...["low", "medium", "high", "xhigh"].map((effort) => helper({ effort }, "effort " + effort + ": the helper runs at it", (m) => m.effort === effort)),
   ...["acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"].map((mode) => helper({ mode }, "mode " + mode + ": ignored, as its definition says; the helper runs in the chat's own", // (Only auto mode gives a helper that way to report.)
     (m, out) => /SubagentHandback/.test(out))),
@@ -23,6 +24,10 @@ export const RIGHT = [
   { tool: "bash", args: { command: "echo keep-sandbox", dangerouslyDisableSandbox: false }, name: "dangerouslyDisableSandbox false: it runs", want: said(/keep-sandbox/) },
   { tool: "bash", args: { command: "echo all-of-them", description: "Say all", timeout: "5000", run_in_background: false, dangerouslyDisableSandbox: "true" }, name: "with every other parameter, a number and true as text: it runs", want: said(/all-of-them/) },
   ...[true, false].map((v) => ({ tool: "bash", args: { command: "node -e \"require('fs').writeFileSync('made.txt','x')\"", dangerouslyDisableSandbox: v }, name: "dangerouslyDisableSandbox " + v + " in Manual: the command's usual card, one; No: it does not run", need: { mode: "default" }, want: (out, x) => [x.reached.filter((r) => r === "a card").length === 1 && !x.exists("made.txt"), x.reached.join(", ")] })),
+  { tool: "read", args: { path: "a.txt", allow_large: false }, name: "allow_large false: the file, as without it", want: said(/WORD/) },
+  { tool: "edit", args: { path: "a.txt", old_string: "W", new_string: "V", replace_all: false }, name: "replace_all false: one place only, so the one W changes", need: { pre: ["read", { path: "a.txt" }] }, want: said(/has been updated/) },
+  { tool: "edit", args: { path: "a.txt", old_string: "V", new_string: "W", replace_all: false }, name: "and back", need: { pre: ["read", { path: "a.txt" }] }, want: said(/has been updated/) },
+  { tool: "cron_create", args: { cron: "0 5 1 1 *", prompt: "Say hi.", recurring: true }, name: "recurring true: again and again, as without it", want: said(/^Scheduled[\s\S]*Recurring: auto-expires/) },
   { tool: "cron_create", args: { cron: "0 5 1 1 *", prompt: "Say hi.", durable: false }, name: "durable false: for this session only, as without it", want: said(/^Scheduled/) },
   { tool: "enter_worktree", args: { name: "wt-values" }, name: "a worktree to leave", want: said(/wt-values/) },
   { tool: "exit_worktree", args: { action: "remove", discard_changes: false }, name: "discard_changes false: a clean one is removed", want: said(/^(?!error)[\s\S]*(removed|Exited)/i) },
