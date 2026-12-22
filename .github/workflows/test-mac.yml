@@ -4,7 +4,7 @@
 # "Computer control on a real Windows screen" job.
 #
 # It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
-# It deploys nothing and changes nothing outside the runner. Only the suites "screen-ai", "bash-ai", "files-ai", "web-ai", "tasks-ai", "askyou-ai", "plan-ai", "pages-ai" and "helpers-ai" make AI calls (paid, real Grok;
+# It deploys nothing and changes nothing outside the runner. Only the suites "screen-ai", "bash-ai", "files-ai", "web-ai", "tasks-ai", "askyou-ai", "plan-ai", "pages-ai", "helpers-ai" and "code-ai" make AI calls (paid, real Grok;
 # 2026-12-20, 2026-12-21).
 #
 # Steps: the macOS version, the screen's size and scale (Retina or not); the permissions (Accessibility, Screen Recording,
@@ -27,9 +27,9 @@ on:
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry]
+        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, code-ai, code-dry]
       scenarios:
-        description: "bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, tasks-ai, tasks-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
+        description: "bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, code-ai, code-dry, tasks-ai, tasks-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
         default: "all"
 
@@ -39,7 +39,7 @@ permissions:
 jobs:
   computer:
     name: "Computer control on a real Mac screen (${{ matrix.os }}, ${{ matrix.tcc }})"
-    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
+    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -644,4 +644,52 @@ jobs:
         with:
           name: helpers-ai-mac-${{ inputs.suite }}
           path: ${{ runner.temp }}/helpers-ai
+          if-no-files-found: warn
+
+  # LSP, UNDO, STOP_JOB AND MEMORY AT THEIR FULL PARAMETERS AND LIMITS ON A REAL MACHINE (2026-12-22, tool group 10). Coder's real
+  # local runner in temp folders, a small stand-in language server and the real TypeScript and Python ones (npm install -g, into a
+  # folder of the runner's): coder/test/code-ai-live.mjs. code-ai: real Grok 4.7 at effort Low (PAID, a hard stop at CODEAI_MAX_USD
+  # that also ends a scenario midway); code-dry: a scripted model, no AI call. The key goes in as an environment variable of the paid
+  # step only; the script takes it out of its own environment and nothing prints it.
+  codeai:
+    name: "lsp, undo, stop_job and memory at their limits on a real Mac (${{ inputs.suite }})"
+    if: ${{ inputs.suite == 'code-ai' || inputs.suite == 'code-dry' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The real language servers, installed as their pages say
+        run: npm install -g --prefix "${{ runner.temp }}/ls" typescript-language-server@5 typescript@5 pyright@1
+      - name: The tools at their limits (scripted model, no AI call)
+        if: ${{ inputs.suite == 'code-dry' }}
+        env:
+          CODEAI_DRY: "1"
+          CODEAI_ONLY: ${{ inputs.scenarios }}
+          CODEAI_OUT: ${{ runner.temp }}/code-ai
+          CODEAI_SERVERS: ${{ runner.temp }}/ls/bin
+        run: node test/code-ai-live.mjs
+      - name: The tools at their limits (real Grok calls)
+        if: ${{ inputs.suite == 'code-ai' }}
+        env:
+          CODEAI_ONLY: ${{ inputs.scenarios }}
+          CODEAI_MAX_USD: "1.2"
+          CODEAI_OUT: ${{ runner.temp }}/code-ai
+          CODEAI_SERVERS: ${{ runner.temp }}/ls/bin
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/code-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-ai-mac-${{ inputs.suite }}
+          path: ${{ runner.temp }}/code-ai
           if-no-files-found: warn
