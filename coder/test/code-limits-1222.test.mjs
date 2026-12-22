@@ -28,7 +28,7 @@ const GROUPS = {
   lsp: ["lsp-ops,lsp-more,lsp-input,lsp-servers,lsp-stuck,lsp-kept,lsp-news,lsp-perms,lsp-hooks", 125],
   undo: ["undo-tool,undo-basic,undo-person,undo-edges,undo-fail,undo-off", 43],
   stop: ["stop-cmd,stop-trees,stop-kinds,stop-reach,stop-perms", 70],
-  memory: ["mem-basic,mem-limits,mem-paths,mem-bash,mem-off,mem-where,mem-page", 80],
+  memory: ["mem-basic,mem-limits,mem-paths,mem-bash,mem-off,mem-where,mem-page,file-sizes", 92],
 };
 for (const [name, [ids, least]] of Object.entries(GROUPS).filter(([n]) => (HALF === "b" ? ["undo", "stop"] : ["lsp", "memory"]).includes(n))) test("FC1222: " + name + " at every parameter and limit, through the real runner (scripted model)", { timeout: 600_000, skip: process.platform === "win32" ? "the Windows button runs it (suite code-dry)" : false }, () => {
   const res = run(ids), failing = [], seen = new Map();

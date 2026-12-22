@@ -33,8 +33,10 @@ delete process.env.XAI_API_KEY;
 const DRY = process.env.PLUGINSAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = (WIN ? "windows" : process.platform === "darwin" ? "mac" : "linux") + (DRY ? "-dry" : "");
-const ONLY = String(process.env.PLUGINSAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
-const MAX_USD = Number(process.env.PLUGINSAI_MAX_USD || 1.2);
+// (PLUGINSAI_ONLY may also hold usd=0.7, a lower stop for this run than PLUGINSAI_MAX_USD: never a higher one.)
+const ASKED = String(process.env.PLUGINSAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
+const ONLY = ASKED.filter((x) => !x.startsWith("usd="));
+const MAX_USD = Math.min(Number(process.env.PLUGINSAI_MAX_USD || 1.2), ...ASKED.filter((x) => /^usd=\d*\.?\d+$/.test(x)).map((x) => Number(x.slice(4))));
 const OUT = process.env.PLUGINSAI_OUT || join(tmpdir(), "plugins-ai");
 const QUIET = process.env.PLUGINSAI_QUIET === "1";
 mkdirSync(OUT, { recursive: true });
@@ -206,7 +208,7 @@ async function run(s, c, w) {
     const res = await r.call("POST", "/turn", { project: w.chat, text, messages, mode: t.mode || "auto", allowBypass: true, model: CODER_DEFAULT_MODEL, effort: "low", rules });
     if (res.status !== 200) throw new Error("turn refused: " + JSON.stringify(res.body).slice(0, 300));
     let st = null; const seen = new Set(), at = Date.now();
-    while (Date.now() - at < (DRY ? 90_000 : 300_000)) {
+    while (Date.now() - at < (DRY ? 90_000 : 180_000)) {
       st = (await r.call("GET", "/state?project=" + w.chat + "&since=0")).body;
       if (st && st.result) break;
       if (OVER) await r.call("POST", "/stop", { project: w.chat }).catch(() => null);
@@ -239,6 +241,7 @@ const { SCENARIOS } = await import("./plugins-ai-scenarios.mjs");
 const SCEN = SCENARIOS({ DRY, WIN, put, installLocal, connector, REC: () => REC, P, UID, symlinkSync, join, sleep });
 
 // ── Run ──
+const transcript = () => {for (const conv of ["main", "sub"]) for (const x of REC[conv].calls) { log((conv === "sub" ? "  [helper] " : "") + "> " + x.name + " " + JSON.stringify(x.args).slice(0, 220)); log("    -> " + String(x.out ?? "(no answer)").slice(0, 700).replace(/\n/g, "\n       ") + (String(x.out || "").length > 700 ? " … (" + x.out.length + " characters)" : "")); } };
 // (Asked for by name: in the order asked, so the most important ones come first under the budget.)
 const LIST = SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && (DRY || s.live)).sort((a, b) => ONLY.indexOf(a.id) - ONLY.indexOf(b.id));
 log("plugins-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + (DRY ? "scripted" : CODER_DEFAULT_MODEL) + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
@@ -253,7 +256,7 @@ for (const s of LIST) {
     const w = await worker("local-pluginsai1", c.proj);
     if (s.setup) await s.setup(c, w);
     o = await run(s, c, w);
-    for (const conv of ["main", "sub"]) for (const x of REC[conv].calls) { log((conv === "sub" ? "  [helper] " : "") + "> " + x.name + " " + JSON.stringify(x.args).slice(0, 220)); log("    -> " + String(x.out ?? "(no answer)").slice(0, 700).replace(/\n/g, "\n       ") + (String(x.out || "").length > 700 ? " … (" + x.out.length + " characters)" : "")); }
+    transcript();
     if (OVER) { error = "stopped midway: the budget is reached ($" + usd().toFixed(2) + ")"; }
     else for (const [name, f] of s.checks(o, c, w)) {
       let pass = false, detail = "";
@@ -261,7 +264,7 @@ for (const s of LIST) {
       checks.push({ name, pass: !!pass, detail: String(detail ?? "").replace(/\s+/g, " ").split(c.top).join("<tmp>").slice(0, 400) });
       log("  " + (pass ? "PASS" : "FAIL") + "  " + name + (detail ? "  — " + checks[checks.length - 1].detail.slice(0, 240) : ""));
     }
-  } catch (e) { error = String((e && e.stack) || e).slice(0, 800); log("ERROR " + error); }
+  } catch (e) { error = String((e && e.stack) || e).slice(0, 800); log("ERROR " + error); if (!o) transcript(); }
   if (!DRY) log("  spent $" + (usd() - before).toFixed(3) + " (total $" + usd().toFixed(3) + ")");
   results.push({ id: s.id, what: s.what, error, ms: o ? o.ms : 0, usd: usd() - before, checks });
   await done(o, c);

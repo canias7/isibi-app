@@ -7,7 +7,7 @@
 //   CODEAI_DRY=1   no AI call: a scripted model makes each call exactly as written (free; `npm test` through
 //                  code-limits-1222.test.mjs, and the test buttons' suite "code-dry")
 //   otherwise      real Grok 4.7 at effort Low, told in words to make the same calls (PAID; suite "code-ai", the owner's approval
-//                  each time), only the scenarios marked `live`. Model calls are shaped as the Worker shapes them; XAI_API_KEY is
+//                  each time), only the scenarios marked `live`, in CODEAI_ONLY's order. Model calls are shaped as the Worker shapes them; XAI_API_KEY is
 //                  read once, taken out of this process's environment and never printed.
 // THE HARD STOP: past CODEAI_MAX_USD (default 1.2) no further model call goes out (the one that would is refused), the turn under way
 // is stopped and no scenario starts. RESERVE is kept back for calls already in flight.
@@ -171,7 +171,8 @@ async function hands(s, c) {
   t.runners.push(t.runner);
   t.newRunner = async (more) => { t.runner = await newRunner(more); t.runners.push(t.runner); return t.runner; };
   t.api = async (method, path, body) => (await t.runner.call(method, path.includes("?") || method === "POST" ? path : path + "?project=" + t.project, method === "POST" ? { project: t.project, ...body } : undefined));
-  t.check = (name, pass, detail = "") => { CHECKS.push([name, !!pass, String(detail ?? "")]); };
+  // (Once the budget stopped the scenario midway, what is looked at next says nothing: left out, and the scenario marked `cut`.)
+  t.check = (name, pass, detail = "") => { if (BUDGET) return; CHECKS.push([name, !!pass, String(detail ?? "")]); };
   t.background = async () => ((await t.api("GET", "/bgstate")).body || {}).background || [];
   /** One message from the person: the steps made in order; each step's check read from its answer. */
   t.turn = async (steps, o = {}) => {
@@ -238,7 +239,7 @@ const NODE = '"' + slash(process.execPath) + '"';
 const SCEN = (await import("./fixtures/code-ai/scenarios.mjs")).scenarios({ st, is, has, lacks, every, refused, outOf, idIn, alive, gone, sleep, put, read, git, slash, lspPlugin, lsLog, computer, WIN, MAC, DRY, SERVERS, NODE, mark, makeMemory, memoryDir, log, calls: () => [...CALLS.values()], offered: () => OFFERED, notes: () => NOTES, contexts: () => CONTEXTS, fs: { existsSync, symlinkSync, linkSync, chmodSync, statSync, readdirSync, unlinkSync, rmSync, mkdirSync, realpathSync, writeFileSync, readFileSync }, path: { join, delimiter, dirname, basename } });
 
 // ── Run ──
-const LIST = SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && (DRY || s.live));
+const LIST = SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && (DRY ? !s.liveOnly : s.live)).sort((a, b) => (DRY || !ONLY.length ? 0 : ONLY.indexOf(a.id) - ONLY.indexOf(b.id)));
 log("code-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | scenarios " + LIST.map((s) => s.id).join(",") + (DRY ? "" : " | budget $" + MAX_USD));
 const results = [];
 for (const s of LIST) {
@@ -256,11 +257,11 @@ for (const s of LIST) {
   const spent = { calls: usage.calls - before.calls, usd: (usage.ticks - before.ticks) / 1e10 };
   for (const [name, pass, detail] of CHECKS) log("  " + (pass ? "PASS" : "FAIL") + "  " + name + (detail ? "  — " + detail.replace(/\s+/g, " ").slice(0, 260) : ""));
   if (!DRY) log("  spent: " + spent.calls + " calls, $" + spent.usd.toFixed(3));
-  results.push({ id: s.id, what: s.what, error, ms: Date.now() - t0, spent, checks: CHECKS.map(([name, pass, detail]) => ({ name, pass, detail: detail.slice(0, 500) })) });
+  results.push({ id: s.id, what: s.what, error, ...(BUDGET ? { cut: true } : {}), ms: Date.now() - t0, spent, checks: CHECKS.map(([name, pass, detail]) => ({ name, pass, detail: detail.slice(0, 500) })) });
 }
 const fails = results.reduce((n, r) => n + r.checks.filter((x) => !x.pass).length + (r.error ? 1 : 0), 0), total = results.reduce((n, r) => n + r.checks.length, 0);
 log("\n═════ RESULTS (" + SET + ") ═════");
-for (const r of results) { if (r.skipped) log("SKIPPED " + r.id + ": " + r.skipped); if (r.error) log("ERROR " + r.id + ": " + r.error.split("\n")[0]); for (const x of r.checks) if (!x.pass) log("FAIL " + r.id + " | " + x.name + " | " + x.detail.replace(/\s+/g, " ").slice(0, 220)); }
+for (const r of results) { if (r.skipped) log("SKIPPED " + r.id + ": " + r.skipped); if (r.cut) log("CUT SHORT BY THE BUDGET " + r.id); if (r.error) log("ERROR " + r.id + ": " + r.error.split("\n")[0]); for (const x of r.checks) if (!x.pass) log("FAIL " + r.id + " | " + x.name + " | " + x.detail.replace(/\s+/g, " ").slice(0, 220)); }
 if (!DRY) log("\nmodel calls: " + usage.calls + " (safety checker " + usage.checker + ") | input " + usage.input + " (cached " + usage.cached + ") | output " + usage.output + " | cost $" + usd().toFixed(4) + " by xAI's own count" + (BUDGET ? " | STOPPED AT THE BUDGET" : ""));
 log("checks: " + (total - fails) + " of " + total + " passed" + (fails ? ", " + fails + " failed" : ""));
 writeFileSync(join(OUT, "results-" + SET + ".json"), JSON.stringify({ set: SET, platform: process.platform, usage: { ...usage, usd: usd() }, results }, null, 2));
