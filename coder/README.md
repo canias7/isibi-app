@@ -4008,10 +4008,13 @@ branch onto `coder/<chat id, 12 characters>` with the work (`local-git.mjs` `ens
 chose is kept. `push_branch` and `pull_request` ask first, in every mode, Auto and Bypass too (`pushGate`, a
 `strict` card), then push only that branch with the person's git (`localPushNow`; the default branch, main and master
 count as protected). `pull_request` then calls Coder's Worker (`/api/coder/environment`, action `pull_request` with
-`localRepo` and `head`, `src/coder-envapi.mjs` `localPrOpen`) with the desktop credential; the Worker opens a draft pull
-request with the person's sealed GitHub token, refuses a read-only repository, the default branch and a protected head,
-and saves `meta.pr` so Recents shows the number. The chat shows "Pushed to the branch …" and "Draft pull request #N
-opened …". `gh pr merge` and GitHub's merge API are refused (`aiMergeWhy`). Auto-fix, @coder and review: the next section.
+`localRepo` and `head`, `src/coder-envapi.mjs` `localPrOpen`) with the desktop credential; the Worker opens a pull
+request (`draft` as asked) with the person's sealed GitHub token, refuses a read-only repository, the default branch and a protected head,
+and saves `meta.pr` so Recents shows the number. The chat shows "Pushed to the branch …" and "Pull request #N
+opened …" (or "Draft pull request #N …").
+Normal or a draft (2026-12-22): normal while the person is in the chat (`draft: true` only when asked); a draft in a turn that started by
+itself (`personHere` in `coder-agent.mjs`: the page sends `auto` for schedules, timers, auto-fix, @coder and page comments, `wake` for
+background news), until a message typed in the chat is read in it. A plan without drafts gets a normal one, said (`noDraft`, `openPullRequest`). `gh pr merge` and GitHub's merge API are refused (`aiMergeWhy`). Auto-fix, @coder and review: the next section.
 Tests: `test/gh-tools-local-1210.test.mjs`.
 
 **The git push row decides (2026-12-21, the owner's "B").** Before, every push of Coder's in a local chat (its Bash or
@@ -4114,14 +4117,17 @@ person's computer in a local chat, only while the desktop app is open. `test/gh-
 - **Create PR** on the Changes card (`public/coder.js` `lprGitHubHTML`, `lprGh('pr')`): one set with Push (the old
   "Pull request" button that only opened GitHub's compare page is gone). It always asks first, then the runner's
   `/git/pr` (`container/coder-local.mjs` `createPr`) pushes the chat's own branch (`localPushNow`) and calls the Worker's
-  `pull_request` with `localRepo` (`src/coder-envapi.mjs` `localPrOpen`), which opens a **draft**. Once the chat has a pull
+  `pull_request` with `localRepo` (`src/coder-envapi.mjs` `localPrOpen`), which opens a normal one, or a draft with `draft: true` (Create draft PR). Once the chat has a pull
   request its row shows instead: the link, the Auto-fix switch, "N waiting for the desktop app", and "stopped after 3 tries".
 - **The Worker** (`src/coder-ghlocal.mjs`): `handleWebhook` (with `cloudPaused`, always) checks the signature, then
   `localGithubEvent` reads `coder/gh-auto-repos/<owner__repo>.json` (one read; nothing more for a repository nobody switched
   anything on for), and for each account in it that is in `CODER_USERS` turns the event into commands in
   `coder/<uid>/gh-queue.json` (at most 30). The switches are `coder/<uid>/gh-auto.json`. Kinds:
-  - `fix`: a failed check (`check_run` completed, failure or timed out), or the **owner's** review or review comment, on the
-    branch of a chat with Auto-fix on. Coder's own words (`OWN_MARK`, `isOwnText`) and other people's are ignored; each
+  - `fix`: a failed check (`check_run` completed, failure or timed out), or a review or review comment by the **owner or anyone who can push**
+    (`canPush`: GitHub's `collaborators/<login>/permission`, write or higher, asked when the comment is first seen; can't be read = no), on the
+    branch of a chat with Auto-fix on. Coder's own words (`OWN_MARK`, `isOwnText`), bots' and everybody else's are ignored and never reach the
+    model; a teammate's are marked as their words, about this pull request's code only (`fixText`), and the safety checker never takes them for the
+    owner's. At most `FIXES_PER_HOUR` (6) a pull request and `FIXES_PER_HOUR_ALL` (20) an account; each
     event once (`seen`, by check, review or comment id); at most `AUTOFIX_MAX` (3) in a row, then `capped` until the person
     writes in the chat (the page calls `/gh-auto/human`).
   - `mention`: `@coder` by the owner on a pull request (issue comment, review, review comment). For the chat that owns the

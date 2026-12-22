@@ -283,7 +283,7 @@ async function worker(chat, folder, g, connected) {
   };
   const auto = async () => JSON.parse((bucket.m.get(GHL.ghAutoKey(UID))) || "{\"chats\":{}}");
   const route = async (what, body) => (await GHL.ghAutoRoute(new Request("https://gofarther.dev/api/coder/gh-auto/" + what, { method: "POST", body: JSON.stringify(body) }), env, bucket, UID, ["gh-auto", what], { fetchFn: g.fetch, json: (b, status = 200) => Response.json(b, { status }) })).json();
-  return { env, bucket, credential, fetchFn, chat, meta: () => JSON.parse(bucket.m.get(metaKey) || "null"), setMeta: (x) => bucket.put(metaKey, JSON.stringify({ ...JSON.parse(bucket.m.get(metaKey)), ...x })), auto, route, poll: () => route("poll", { chat }), human: () => route("human", { chat }), connect: () => saveConnection(env, bucket, UID, { access: TOKEN }, "ana"), expire: () => saveConnection(env, bucket, UID, { access: TOKEN, expires: Date.now() - 1000, refresh: "old", refreshExpires: 0 }, "ana"), disconnect: () => bucket.delete("coder/" + UID + "/github.json") };
+  return { env, bucket, credential, fetchFn, chat, meta: () => JSON.parse(bucket.m.get(metaKey) || "null"), setMeta: (x) => bucket.put(metaKey, JSON.stringify({ ...JSON.parse(bucket.m.get(metaKey)), ...x })), auto, route, poll: () => route("poll", { chat }), human: () => route("human", { chat }), hourLater: async () => { const k = "coder/" + UID + "/gh-auto.json", s = JSON.parse(bucket.m.get(k)); s.fixes = (s.fixes || []).map((x) => ({ ...x, at: x.at - 3_600_001 })); await bucket.put(k, JSON.stringify(s)); }, connect: () => saveConnection(env, bucket, UID, { access: TOKEN }, "ana"), expire: () => saveConnection(env, bucket, UID, { access: TOKEN, expires: Date.now() - 1000, refresh: "old", refreshExpires: 0 }, "ana"), disconnect: () => bucket.delete("coder/" + UID + "/github.json") };
 }
 
 // ── A person's computer in a temp folder ──
@@ -358,7 +358,7 @@ async function turn(w, t) {
   const t0 = Date.now();
   const lines = calls.map(([n, a], k) => "(" + (k + 1) + ") " + n + " " + JSON.stringify(a));
   const text = (typeof t.prompt === "function" ? await t.prompt(w) : t.prompt) || "Tool test on a practice repository; I approve these calls. " + (load ? "Load enter_worktree and exit_worktree with tool_search first. " : "") + "Make exactly these tool calls, one at a time, in this order, with exactly these arguments, odd ones too (no others, nothing added; no other tool; don't retry or fix one that fails or is refused, go on with the next):\n" + lines.join("\n") + "\nThen answer with one short line.";
-  const r = await w.runner.call("POST", "/turn", { project: w.chat, text, messages: w.said || [], ...(w.cwd ? { cwd: w.cwd } : {}), kind: w.kind === "github" ? "github" : "folder", mode: t.mode || "auto", allowBypass: true, effort: "low", rules: { allow: t.allow || [], deny: t.deny || [], ask: t.ask || [], toolsPage: { ...startingChoices(), ...(t.toolsPage || {}) } } });
+  const r = await w.runner.call("POST", "/turn", { project: w.chat, text, messages: w.said || [], ...(w.cwd ? { cwd: w.cwd } : {}), kind: w.kind === "github" ? "github" : "folder", mode: t.mode || "auto", allowBypass: true, effort: "low", ...(t.body || {}), rules: { allow: t.allow || [], deny: t.deny || [], ask: t.ask || [], toolsPage: { ...startingChoices(), ...(t.toolsPage || {}) } } });
   if (r.status !== 200) throw new Error("turn refused: " + JSON.stringify(r.body).slice(0, 300));
   let st = null; const answered = new Set(); let nCard = 0;
   while (Date.now() - t0 < (t.waitMs || (DRY ? 180_000 : 420_000))) {
@@ -416,7 +416,7 @@ for (const s of LIST) {
   log("\n═════ " + s.id + ": " + s.what + " ═════");
   // (A scenario that is test files: each test in them is a check. They run on this machine as they are, no AI call.)
   if (s.tests) {
-    const t0 = Date.now(), r = spawnSync(process.execPath, ["--test", "--test-concurrency=1", "--test-reporter=tap", "--test-timeout=180000", ...s.tests], { encoding: "utf8", maxBuffer: 64e6, timeout: 25 * 60000 }), tap = String(r.stdout || "");
+    const t0 = Date.now(), r = spawnSync(process.execPath, ["--test", "--test-concurrency=1", "--test-reporter=tap", "--test-timeout=180000", ...s.tests], { encoding: "utf8", maxBuffer: 64e6, timeout: 25 * 60000, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "NODE_TEST_CONTEXT")) }), tap = String(r.stdout || "");
     const checks = tap.split(/\r?\n(?=(?:not )?ok \d+ - )/).map((x) => /^(not )?ok \d+ - (.*?)( # SKIP.*)?(?:\r?\n([^]*))?$/.exec(x)).filter(Boolean).map((m) => [m[2] + (m[3] ? " (left out here)" : ""), !m[1], m[1] ? String(m[4] || "").slice(0, 900) : ""]);
     for (const [name, pass, detail] of checks) log("  " + (pass ? "PASS" : "FAIL") + "  " + name + (pass ? "" : "\n" + detail));
     for (const x of tap.split(/\r?\n/).filter((l) => l.startsWith("# LAST: "))) log("  " + x.slice(2, 2500));

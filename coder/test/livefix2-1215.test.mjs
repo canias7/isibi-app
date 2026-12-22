@@ -93,7 +93,7 @@ test("LF4a the fork's bubble is '/subtask <question>'; the queued fork and the o
   assert.match(f, /const task = btwForkTask\(b\), text = '\/subtask ' \+ task;\n\s*const shown = '\/subtask ' \+ String\(b\.q \|\| ''\)\.trim\(\);/);
   assert.match(f, /localSend\(text, \{ typed: true, shown \}\);/);
   assert.match(PAGE, /if \(!\(opts && typeof opts\.shown === 'string' && opts\.shown\) && btwShownOf\(text\)\) opts = \{ \.\.\.\(opts \|\| \{\}\), shown: btwShownOf\(text\) \};/);
-  assert.match(PAGE, /ltBgTurn\(id, \{ text: got\.text, typed: true, \.\.\.\(btwShownOf\(got\.text\) \? \{ shown: btwShownOf\(got\.text\) \} : \{\}\) \}\)/);
+  assert.match(PAGE, /ltBgTurn\(id, \{ text: got\.text, typed: true, nobody: got\.items\.every\(\(q\) => q\.nobody === true\), \.\.\.\(btwShownOf\(got\.text\) \? \{ shown: btwShownOf\(got\.text\) \} : \{\}\) \}\)/);
 });
 
 test("LF4b the agent: the chat's message is what was shown; the fork gets the whole note", async () => {
