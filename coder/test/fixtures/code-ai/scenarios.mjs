@@ -914,7 +914,7 @@ export function scenarios(H) {
           hk({ command: NODE + " hooks/a.mjs" }), hk({ command: NODE + " \"$CLAUDE_PROJECT_DIR/hooks/var.mjs\"" }), hk({ command: NODE + " ${CLAUDE_PROJECT_DIR}/hooks/brace.mjs" }), hk({ command: NODE + " \"${CODER_PROJECT_DIR}\"/hooks/coder.mjs" }),
           hk({ command: NODE + " \"" + H("back.mjs") + "\"" }), hk({ command: NODE + " \"" + slash(H("fwd.mjs")) + "\"" }), hk({ command: NODE + " " + (WIN ? "/" + H("git.mjs")[0].toLowerCase() + slash(H("git.mjs")).slice(2) : H("git.mjs")) }), hk({ command: NODE + " '" + (WIN ? slash(H("low.mjs")).toLowerCase() : H("low.mjs")) + "'" }),
           hk({ command: process.execPath, args: [H("args.mjs")] }), hk({ command: process.execPath, args: ["${CLAUDE_PROJECT_DIR}/hooks/argsvar.mjs"] }), hk({ command: NODE + " jn/link.mjs" }),
-          hk({ shell: "powershell", command: "& '" + H("ps.ps1") + "'" }), hk({ shell: "powershell", command: "& \"$env:CLAUDE_PROJECT_DIR" + path.sep + "hooks" + path.sep + "psvar.ps1\"" }),
+          hk({ shell: "powershell", command: "& '" + H("ps.ps1") + "'" }), hk({ shell: "powershell", command: "& \"$env:CLAUDE_PROJECT_DIR" + (WIN ? "\\hooks\\" : "/hooks/") + "psvar.ps1\"" }),
         ];
         // (For a tool this scenario never calls: only the scripts' names matter here.)
         put(join(c.home, ".coder", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "NotebookEdit", hooks: pre }], PermissionRequest: [{ matcher: "NotebookEdit", hooks: [hk({ command: NODE + " hooks/Perm.mjs" })] }] } }));

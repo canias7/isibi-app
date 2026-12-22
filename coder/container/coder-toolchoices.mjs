@@ -337,13 +337,15 @@ export function keyFolderOf(full, home) {
   for (const k of KEY_FOLDERS) { const at = hl + "/" + k; if (low === at || low.startsWith(at + "/")) return "~/" + k; }
   return "";
 }
+/** The home folder in a command, as a pattern: a Windows one as C:\Users\x, C:/Users/x or Git Bash's /c/Users/x (FC36, 2026-12-22). */
+const homeWords = (h) => { const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), m = /^([A-Za-z]):\/(.*)$/s.exec(h); return m ? "(?:" + m[1] + ":|/" + m[1] + "|/cygdrive/" + m[1] + ")[\\\\/]+" + m[2].split("/").map(esc).join("[\\\\/]+") : esc(h); };
 /** The keys folders a command names (by ~, $HOME or the home folder's own path): the first one, or "". */
 export function keyFolderInCommand(command, home) {
   const t = String(command || "");
   const h = String(home || "").replace(/[\\/]+$/, "").replace(/\\/g, "/");
-  const heads = ["~", "\\$HOME", "\\$\\{HOME\\}", "\\$env:USERPROFILE", "\\$env:HOME", ...(h ? [h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")] : [])];
+  const heads = ["~", "\\$HOME", "\\$\\{HOME\\}", "\\$env:USERPROFILE", "\\$env:HOME", "%USERPROFILE%", ...(h ? [homeWords(h)] : [])];
   for (const k of KEY_FOLDERS) {
-    const re = new RegExp("(?:" + heads.join("|") + ")[\\\\/]" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\//g, "[\\\\/]") + "(?![\\w.-])", "i");
+    const re = new RegExp("(?:" + heads.join("|") + ")[\"']?[\\\\/]+" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\//g, "[\\\\/]") + "(?![\\w.-])", "i");
     if (re.test(t)) return "~/" + k;
   }
   return "";
