@@ -140,7 +140,7 @@ app.whenReady().then(async () => {
   process.on("message", (m) => {
     if (!m || typeof m !== "object") return;
     const back = (x) => { try { process.send({ type: m.type === "test" ? "testReply" : "browserReply", id: m.id, ...x }); } catch { /* closed */ } };
-    const job = m.type === "browser" ? () => pane.forAgent({ chat: m.chat, folder: m.folder, op: String(m.op || ""), args: m.args && typeof m.args === "object" ? m.args : {}, lane: Number(m.lane) || 0 }) : m.type === "test" && test[m.op] ? () => test[m.op](m.args || {}) : null;
+    const job = m.type === "browser" ? () => pane.forAgent({ chat: m.chat, folder: m.folder, op: String(m.op || ""), args: m.args && typeof m.args === "object" ? m.args : {}, lane: Number(m.lane) || 0, helper: String(m.helper || "") }) : m.type === "test" && test[m.op] ? () => test[m.op](m.args || {}) : null;
     if (!job) return;
     Promise.resolve().then(job).then((value) => back({ ok: true, value }), (e) => back({ ok: false, error: String((e && e.message) || e).slice(0, 2000) }));
   });

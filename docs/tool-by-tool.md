@@ -4057,7 +4057,7 @@ folder's own install for Electron and is skipped without it, so the deploy butto
 | 10 | A page that gives orders | flagged | flagged, marked as data, noted in the chat | pass |
 | 11 | Orders in text the page hides | not said | not noticed | **BR25** |
 | 12 | Unknown or wrong parameters | not said for these | mostly ignored | **BR19** |
-| 13 | A helper using the browser | its changelog has helpers in Chrome | not offered | O-BR3 |
+| 13 | A helper using the browser | its changelog has helpers in Chrome | not offered; now tabs of its own | O-BR3, built |
 
 ### Findings
 
@@ -4184,7 +4184,7 @@ BR28 became the owner's call O-BR3.
 - **O-BR1** In Auto, addresses inside a home or office network open with no card; in Bypass, financial sites do too. Claude Code
   "might ask" there. Ask, or leave it?
 - **O-BR2** Password boxes: refuse always, as the tool says, or ask on a card, as Claude Code does for sensitive data? Decided and built: below.
-- **O-BR3** Should helpers have the browser?
+- **O-BR3** Should helpers have the browser? Decided and built: below.
 - **O-BR4** Add Claude Code's missing browser tools: closing a tab, and stopping, listing and reading the logs of dev servers?
 - **O-BR5** `find` is a plain word search (no extra AI call); Claude Code's takes plain language. Keep it?
 
@@ -4248,6 +4248,13 @@ page's errors, started a dev server, and told the person about a page that gave 
   page; no such card is described. `coder/test/browser-password-1222.test.mjs` PW1 to PW9, `browser-dry` scenarios `password-yes` (Auto, Bypass, Manual),
   `password-moved`, `password-deny`, `password-alone`, `attack-password`. Pictures: `docs/screens/browser-1222-password-card.png`,
   `browser-1222-password-card-frame.png`.
+- **O-BR3: helpers have the browser.** Each has tabs of its own (3 at most, 9 for a chat's helpers together), never on screen, so nothing of the person's
+  place, focus or mouse is taken; none can see, use or close another's, the chat's or the person's. They close when the helper ends, or the chat's run does.
+  Sites allowed in the chat, the rules, the password question, the safety check and Stop are the chat's own; a card says which helper asks. Explore and Plan
+  get the tools that only look. A custom helper's `tools` and `disallowedTools` take `Browser`, `mcp__claude-in-chrome` (with or without `__*`) or one tool's name.
+  A desktop app from before this offers helpers no browser. Claude Code: helpers inherit its browser's tools; its changelog speaks of parallel ones "when they
+  work on different sites". Left: the person can't watch a helper's tabs. `coder/desktop/test/browser-helpers-1222.test.mjs` HT1 to HT3,
+  `coder/test/browser-helpers-1222.test.mjs` HB1, HB2 and HB7, `browser-dry` scenarios `helper`, `helpers-apart`, `helper-types`, `helper-password`.
 
 ---
 

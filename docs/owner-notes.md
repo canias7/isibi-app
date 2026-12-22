@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: Helpers can use the browser
+
+- Each helper gets tabs of its own: up to 3 each, 9 together. They can't touch your tabs, the chat's or each other's, and they never take your mouse. The tabs close when the helper is done.
+- The same questions apply, and a card from a helper says which one asks. Explore and Plan helpers only read pages.
+- A helper you wrote can have `Browser` in its tools list, or leave it out.
+- You can't watch a helper's tabs yet: that is your call. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: Coder asks before typing a password
 
 - Coder's browser used to refuse password boxes. Now it asks "Type a password on shop.example.com?", Yes or No, every time, in every mode, Bypass too.

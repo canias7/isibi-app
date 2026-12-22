@@ -339,11 +339,13 @@ function laneFor(args, live) {
   if (args && Number.isInteger(args.tabId)) return args.tabId >= 1 && args.tabId <= max ? args.tabId - 1 : -1;
   return live && live.sel > 0 ? live.sel - 1 : 0;
 }
-const paneFull = (max) => "the Browser pane already has " + max + " tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), or ask the owner to close one";
+const paneFull = (max) => max < PANE_TABS_MAX ? "you already have " + max + " browser tabs, the most a helper can have: use one of them" : "the Browser pane already has " + max + " tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), or ask the owner to close one";
 /** Each browser's chat state (one machine per chat, one Coder hub per machine): its tabs, sites, screenshots. */
 const stateOf_ = new WeakMap();
 export function chromeState(hub) {
   let st = hub && stateOf_.get(hub);
+  // (A helper's: the chat's own allowed sites, by an answer or by Auto; everything else is the helper's. O-BR3.)
+  if (!st && hub && hub.siteOf) { const up = chromeState(hub.siteOf); st = { tabs: new Set([0]), sites: up.sites, byAuto: up.byAuto || (up.byAuto = new Set()), shots: new Map(), shotSeq: 0, rec: new Set(), thumbs: null }; stateOf_.set(hub, st); }
   if (!st) { st = { tabs: new Set([0]), sites: new Map(), shots: new Map(), shotSeq: 0, rec: new Set(), thumbs: null }; if (hub) stateOf_.set(hub, st); }
   return st;
 }

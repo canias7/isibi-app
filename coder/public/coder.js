@@ -11084,6 +11084,8 @@
   }
   function permLineHTML(e, ans, live, sent, body) {
     const L = permLine(e);
+    // (A helper's browser asks as the chat's does, so its card says which helper: they stand by the message box, away from its line. O-BR3.)
+    if (e.agent && !GLOOPY && /^browser_/.test(String(e.tool || ''))) { const lead = 'Its agent \u201c' + e.agent + '\u201d: '; L.detail = ['Asked by the helper \u201c' + e.agent + '\u201d', ...L.detail.map((d) => (String(d).startsWith(lead) ? String(d).slice(lead.length) : d))]; }
     // (A command whose first line is a comment or blank, or that holds a hidden character, opens with its card, so the
     // lines that run are seen without asking: the reference app's fix for "multi-line commands whose first line is a comment".)
     const open = S.permOpen && typeof S.permOpen[e.pid] === 'boolean' ? S.permOpen[e.pid] : !!L.openFirst;

@@ -444,6 +444,10 @@ function sideSize(content) {
 const TABS_MAX = 10;
 // (backgroundThrottling off: a parked page's timers run as a shown one's, so a page Coder works in keeps up.)
 const PREFS = { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
+// A HELPER'S OWN TABS (2026-12-22, tool-by-tool O-BR3): each of a chat's helpers has a set of tabs of its own, so none of the others'
+// can be seen, used or closed by it, nor its by them; never on screen, so the person's place and focus stay theirs. They go when it ends.
+const HELPER_TABS_MAX = 3, HELPERS_TABS_MAX = 9;
+const helperFull = (all) => (all ? "the helpers of this chat already have " + HELPERS_TABS_MAX + " browser tabs open together, the most they can have: close one of yours, or go on without the browser" : "you already have " + HELPER_TABS_MAX + " browser tabs, the most a helper can have: use or close one of them (tabs_context_mcp lists them)");
 const tabsFull = () => "the Browser pane already has " + TABS_MAX + " tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), or ask the owner to close one";
 const noTab = (id) => "there is no tab " + id + " in the Browser pane (tabs_context_mcp lists them)";
 
@@ -492,12 +496,26 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   const SEC = makeSecrets({ cardFields: CARD_FIELDS });
   let shown = "", bounds = null, size = null; // size: the pane's last width and height, kept while it is closed
   const contentOf = (w) => { try { const c = w.getContentSize(); if (Array.isArray(c) && c[0] > 0 && c[1] > 0) return c; } catch { /* a test's window */ } return [1280, 800]; };
-  const keyOf = (chat, folder) => (chat ? "chat:" + String(chat) : String(folder || ""));
-  function setOf(chat, folder) {
-    const key = keyOf(chat, folder);
+  const keyOf = (chat, folder, helper = "") => (chat ? "chat:" + String(chat) : String(folder || "")) + (helper ? "\0helper:" + helper : "");
+  function setOf(chat, folder, helper = "") {
+    const key = keyOf(chat, folder, helper);
     let s = sets.get(key);
-    if (!s) { s = { key, folder: String(folder || ""), chat: chat ? String(chat) : "", tabs: new Map(), sel: 0 }; sets.set(key, s); }
+    if (!s) { s = { key, folder: String(folder || ""), chat: chat ? String(chat) : "", tabs: new Map(), sel: 0, ...(helper ? { helper, of: keyOf(chat, folder) } : {}) }; sets.set(key, s); }
     return s;
+  }
+  const maxOf = (s) => (s.helper ? HELPER_TABS_MAX : TABS_MAX);
+  /** Why one more tab can't be opened in this set, or "". */
+  function noRoom(s) {
+    if (s.tabs.size >= maxOf(s)) return s.helper ? helperFull(false) : tabsFull();
+    if (!s.helper) return "";
+    let n = 0; for (const x of sets.values()) if (x.of === s.of) n += x.tabs.size;
+    return n >= HELPERS_TABS_MAX ? helperFull(true) : "";
+  }
+  /** A helper has ended (`helper`), or all of a chat's have: their tabs go. */
+  function endHelpers(chat, folder, helper = "") {
+    const of = keyOf(chat, folder);
+    for (const s of [...sets.values()]) if (s.helper && s.of === of && (!helper || s.helper === helper)) { for (const id of [...s.tabs.keys()]) closeTab(s, id); sets.delete(s.key); }
+    return { ok: true };
   }
   /** A folder's address from the app itself (a dev server Started from the pane's menu): the chat on screen when it is that folder's. */
   function setForFolder(folder, chat) {
@@ -512,10 +530,11 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     try { const h = t && t.wc.navigationHistory; return { back: !!(h && h.canGoBack()), forward: !!(h && h.canGoForward()) }; } catch { return { back: false, forward: false }; }
   }
   const snap = (s) => { const t = selTab(s); return { folder: s.folder, ...(s.chat ? { chat: s.chat } : {}), url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", tabs: tabList(s), sel: t ? t.id : 0, ...(t && t.broken ? { broken: t.broken } : {}), ...ways(t) }; };
-  const tell = (s, extra = {}) => send("desk:browser", { ...snap(s), ...extra });
+  // (A helper's tabs are no news for the page: it shows the chat's own.)
+  const tell = (s, extra = {}) => { if (!s.helper) send("desk:browser", { ...snap(s), ...extra }); };
   /** A new tab in this chat's pane (the lowest free id), selected unless `select` is false. */
   function newTab(s, { select = true, adopt = null } = {}) {
-    if (s.tabs.size >= TABS_MAX) throw new Error(tabsFull());
+    { const no = noRoom(s); if (no) throw new Error(no); }
     let id = 1;
     while (s.tabs.has(id)) id++;
     // (adopt: a pop-up's own page, made by the page that opened it, which keeps its window: see POP-UPS.)
@@ -535,7 +554,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     // only as far as the site rules let it (coder-chrome.mjs openedTabs).
     wc.setWindowOpenHandler(({ url, referrer, postBody }) => {
       if (!mayGo(url) || !live()) return { action: "deny" };
-      if (s.tabs.size >= TABS_MAX) { note(t, "The page tried to open a new window, but there are already " + TABS_MAX + " tabs."); return { action: "deny" }; }
+      if (noRoom(s)) { note(t, "The page tried to open a new window, but there are already " + (s.helper ? "as many tabs as you can have" : TABS_MAX + " tabs") + "."); return { action: "deny" }; }
       return { action: "allow", overrideBrowserWindowOptions: { webPreferences: { ...PREFS } }, createWindow: (o) => {
         // (With no window kept by the opener, rel=noopener, there is no page yet: it is made and opened here.)
         const own = o && o.webContents ? { webContents: o.webContents, webPreferences: { ...PREFS } } : null;
@@ -1313,8 +1332,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   // (An element's name, as the page told it: a card number in it blanked.)
   const clean = (r) => (r && typeof r === "object" && typeof r.name === "string" ? { ...r, name: redactCardText(r.name) } : r);
   // (Coder's tabId is lane + 1. Lane 0 with no tab 1, as an older runner asks: the selected tab, or the first one opened.)
-  function hub(folder, chat = "") {
-    const s = setOf(chat, folder);
+  function hub(folder, chat = "", helper = "") {
+    const s = setOf(chat, folder, helper);
     const tabFor = (lane) => { const id = (Number(lane) || 0) + 1; return id === 1 && !s.tabs.has(1) ? tabOf(s, 0) : tabOf(s, id); };
     const showMe = () => tell(s, { open: true });
     const act = async (v, a) => {
@@ -1493,8 +1512,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     };
     return {
       running: async () => [...s.tabs.values()].some((t) => !!t.wc.getURL()),
-      tabs: async () => ({ tabs: tabList(s), sel: selTab(s) ? s.sel : 0, max: TABS_MAX }),
-      newTab: async () => { const t = newTab(s); place(); showMe(); return { tabId: t.id, tabs: tabList(s), sel: s.sel, max: TABS_MAX }; },
+      tabs: async () => ({ tabs: tabList(s), sel: selTab(s) ? s.sel : 0, max: maxOf(s), ...(helper ? { helper } : {}) }),
+      newTab: async () => { const t = newTab(s); place(); showMe(); return { tabId: t.id, tabs: tabList(s), sel: s.sel, max: maxOf(s) }; },
       async act(a, lane = 0) {
         const v = tabFor(lane), kind = String((a && a.action) || "");
         showMe();
@@ -1566,8 +1585,10 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   /** One of Coder's browser steps for a chat in `folder` (local.js onBrowser). */
   // (Every answer passes here: the sites it may hold something of go with it (sitesOf), and a password or card number that a box on the
   // page holds, or held, is taken out of its words: browser-secrets.js. 2026-12-22, BR1 and BR12.)
-  async function forAgent({ chat, folder, op, args, lane }) {
-    const h = hub(folder, chat), s = setOf(chat, folder);
+  async function forAgent({ chat, folder, op, args, lane, helper = "" }) {
+    if (op === "endHelper" || op === "endHelpers") return endHelpers(chat, folder, op === "endHelper" ? String(helper || " ") : "");
+    helper = String(helper || "");
+    const h = hub(folder, chat, helper), s = setOf(chat, folder, helper);
     const tab = () => { const id = (Number(lane) || 0) + 1; return s.tabs.get(id) || (id === 1 ? selTab(s) : null); };
     const t0 = tab(), sites = t0 ? sitesOf(t0) : null;
     if (t0) t0.step = sites;
