@@ -19,6 +19,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename, sep as SEP } from "node:path";
+import { passOn } from "./live-answer.mjs";
 import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
@@ -73,20 +74,20 @@ async function workerLike(url, opts) {
   const wasUsd = usd();
   const made = modelCallBody(new TextEncoder().encode(bodyText), { models, cacheKey });
   if (made.error) return new Response(JSON.stringify({ error: { message: made.error } }), { status: made.status, headers: { "content-type": "application/json" } });
-  const r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } });
-  const text = await r.text();
-  usage.calls++;
-  if (isChecker(bodyText)) usage.checker++;
-  const u = usageOf(text);
-  if (u) {
-    usage.input += Number(u.input_tokens) || 0;
-    usage.output += Number(u.output_tokens) || 0;
-    usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
-    usage.ticks += Number(u.cost_in_usd_ticks) || 0;
-    dearest = Math.max(dearest, usd() - wasUsd);
-  }
-  if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
-  return new Response(text, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+  return passOn(fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }), (text, how) => {
+    usage.calls++;
+    if (isChecker(bodyText)) usage.checker++;
+    const u = usageOf(text);
+    if (u) {
+      usage.input += Number(u.input_tokens) || 0;
+      usage.output += Number(u.output_tokens) || 0;
+      usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
+      usage.ticks += Number(u.cost_in_usd_ticks) || 0;
+      dearest = Math.max(dearest, usd() - wasUsd);
+    }
+    if (!how.ok) log("  MODEL " + how.status + ": " + text.slice(0, 300));
+    if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder" : ""));
+  });
 }
 const usd = () => usage.ticks / 1e10;
 let capped = false, dearest = 0;
