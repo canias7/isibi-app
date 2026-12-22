@@ -239,7 +239,9 @@ web("PU13 a list of 300 pages: a screenful of previews, none loaded again by a m
   await g.click("[data-pg-more]"); await g.waitForSelector(".cd-pgc-menu:not([hidden])"); await g.keyboard.press("Escape");
   await menu(g, "p0000000295", "pin"); await g.waitForSelector(".cd-pgc.is-pinned"); await g.waitForTimeout(800);
   assert.equal(await g.$eval(".cd-pgc", (c) => c.dataset.pg), "p0000000295");
-  assert.ok(loads() - n <= 1, loads() - n + " loaded again");
+  // (A row that came into reach as the list scrolled to the menu is loaded for the first time: not counted.)
+  const got = ana.seen.filter((x) => /page-link\//.test(x)), again = got.length - new Set(got).size;
+  assert.ok(again <= 1, again + " loaded again");
   await g.locator(".cd-pgc").last().scrollIntoViewIfNeeded(); await g.waitForTimeout(1500);
   assert.ok((await frames()) < 60, (await frames()) + " held");
   assert.equal(await g.$eval(".cd-pgc", (c) => c.querySelectorAll("iframe").length), 0, "the first is let go");

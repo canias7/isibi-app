@@ -1214,6 +1214,13 @@
   const pageIconOf = (word) => { const k = pageIconKey(word); return PAGE_ICONS[k] || ICON[k] || ICON.page; };
   const pageLooks = (p) => '<span class="cd-pgc-ic" aria-hidden="true">' + pageIconOf(p.icon) + '</span>';
   const pageDesc = (p) => (typeof p.description === 'string' && p.description.trim() ? '<span class="cd-pgc-desc">' + esc(p.description.trim()) + '</span>' : '');
+  // SEARCH PAGES (2026-12-22): the box at the top of Pages keeps the pages whose title or description has every word typed, in
+  // any order. Capitals, accents, invisible marks and the kind of quote or dash don't count. The words stay while the app is open.
+  let pagesFind = '';
+  const foldText = (t) => String(t == null ? '' : t).normalize('NFKD').toLowerCase()
+    .replace(/[\p{Cf}\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u0640\u064b-\u065f\u0670\u06d6-\u06ed\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe00-\ufe0f\ufe20-\ufe2f]/gu, '')
+    .replace(/[ßæœøłđðþıς‘’“”]|\p{Pd}/gu, (c) => ({ 'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'ø': 'o', 'ł': 'l', 'đ': 'd', 'ð': 'd', 'þ': 'th', 'ı': 'i', 'ς': 'σ', '‘': "'", '’': "'", '“': '"', '”': '"' }[c] || '-')).normalize('NFC');
+  const findWords = (q) => foldText(q).split(/\s+/).filter(Boolean);
   async function showPagesList() {
     const body = listPage('pages', 'Pages', 'cd-pages-box');
     let shared = [];
@@ -1248,19 +1255,75 @@
     const setBody = (html) => {
       const t = document.createElement('div'); t.innerHTML = html;
       const grids = new Map([...body.children].filter((x) => x.dataset.grid).map((x) => [x.dataset.grid, x])), next = [...t.children];
-      const keep = new Set(next.map((x) => x.dataset.grid && grids.get(x.dataset.grid)).filter(Boolean));
+      const keep = new Set(next.map((x) => (x.dataset.find ? findBox() : x.dataset.grid && grids.get(x.dataset.grid))).filter(Boolean));
       for (const x of [...body.childNodes]) if (!keep.has(x)) x.remove();
       let at = body.firstChild;
-      for (const x of next) { const o = x.dataset.grid && grids.get(x.dataset.grid); if (o) { patchGrid(o, x); at = o.nextSibling; } else body.insertBefore(x, at); }
+      for (const x of next) {
+        // (The search box is one node for as long as the screen is open: typing goes on through a redraw.)
+        if (x.dataset.find) { const f = findBox(); if (f.parentNode === body) at = f.nextSibling; else body.insertBefore(f, at); continue; }
+        const o = x.dataset.grid && grids.get(x.dataset.grid); if (o) { patchGrid(o, x); at = o.nextSibling; } else body.insertBefore(x, at);
+      }
+      watchPrevs();
+    };
+    const watchPrevs = () => {
       if (near) { near.disconnect(); far.disconnect(); }
       body.querySelectorAll('[data-prev]').forEach((x) => { if (near) { near.observe(x); far.observe(x); } else loadPrev(x); });
     };
+    // (THE SEARCH BOX, 2026-12-22. The list the server sent holds every page's title and description, so a search asks it
+    // nothing: it hides and shows cards. Previews wait until the typing stops, so words half typed load none.)
+    let findEl = null, findWait = 0, findSay = 0;
+    const findBox = () => {
+      if (findEl) return findEl;
+      findEl = document.createElement('div'); findEl.className = 'cd-pg-find'; findEl.setAttribute('role', 'search'); findEl.setAttribute('aria-label', 'Pages');
+      findEl.innerHTML = '<div class="gf-search">' + SIDE_ICON.search.replace('width="18" height="18"', 'width="14" height="14"') + '<input type="search" id="cdPgFind" placeholder="Search pages" aria-label="Search pages" autocomplete="off" spellcheck="false" dir="auto"><button type="button" class="cd-pg-find-x" id="cdPgFindX" aria-label="Clear search" data-tip="Clear" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div><span class="cd-pg-find-say" role="status"></span>';
+      const inp = findEl.querySelector('input');
+      inp.addEventListener('input', () => setFind(inp.value));
+      inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || e.isComposing) return;
+        e.preventDefault(); // (the browser's own way of emptying a search box)
+        if (document.getElementById('cdPageWin')) return; // (over an open page, Escape closes that)
+        if (inp.value) setFind(''); else inp.blur();
+      });
+      findEl.querySelector('button').addEventListener('click', () => { setFind(''); inp.focus(); });
+      return findEl;
+    };
+    const setFind = (v) => {
+      pagesFind = v;
+      if (menuOpen) { menuOpen = ''; showMenu(); }
+      if (near) { near.disconnect(); far.disconnect(); clearTimeout(findWait); findWait = setTimeout(() => { if (body.isConnected) watchPrevs(); }, 300); }
+      showFound();
+    };
+    const folded = new WeakMap();
+    const foldOf = (p) => { let t = folded.get(p); if (t === undefined) folded.set(p, t = foldText(p.title) + '\n' + foldText(p.description)); return t; };
+    /** The cards the words keep shown, the others hidden, and the line for none. */
+    const showFound = () => {
+      const inp = findBox().querySelector('input'), words = findWords(pagesFind), on = words.length > 0;
+      if (inp.value !== pagesFind) inp.value = pagesFind;
+      findEl.querySelector('button').hidden = !pagesFind;
+      const hit = (p) => words.every((w) => foldOf(p).includes(w));
+      let n = 0;
+      for (const [grid, ids] of [['mine', () => all.filter(hit).map((p) => p.id)], ['shared', () => shared.filter(hit).map((p) => p.url)]]) {
+        const g = body.querySelector('[data-grid="' + grid + '"]'); if (!g) continue;
+        const ok = on ? new Set(ids()) : null; let some = 0, last = true;
+        for (const c of g.children) { if (c.dataset.pg || c.dataset.pgWin) { last = !ok || ok.has(c.dataset.pg || c.dataset.pgWin); if (last) some++; } if (c.hidden === last) c.hidden = !last; } // (an open Versions goes with its card)
+        g.hidden = !some; n += some;
+        if (grid === 'shared') g.previousElementSibling.hidden = !some;
+      }
+      const empty = body.querySelector('#cdPgEmpty'), none = body.querySelector('#cdPgNone');
+      if (empty) empty.hidden = on;
+      const q = [...pagesFind.replace(/\s+/g, ' ').trim()], said = q.length > 80 ? q.slice(0, 80).join('') + '…' : q.join('');
+      const line = 'No ' + (filter ? typeName(filter) + ' ' : '') + 'pages match “';
+      if (none) { none.hidden = !on || n > 0; none.innerHTML = none.hidden ? '' : esc(line) + '<bdi>' + esc(said) + '</bdi>”.'; }
+      // (Said once the typing stops, not at each letter.)
+      const say = !on ? '' : n ? n + (n === 1 ? ' page' : ' pages') + ' found' : line + said + '”.', st = findEl.querySelector('[role="status"]');
+      clearTimeout(findSay); if (st.textContent !== say) findSay = setTimeout(() => { st.textContent = say; }, 500);
+    };
     const menuHtml = (key, items) => '<button type="button" class="cd-pgc-more" data-pg-more="' + esc(key) + '" aria-label="More actions" aria-haspopup="menu" aria-expanded="' + (menuOpen === key) + '">⋯</button>' +
       '<div class="cd-pgc-menu" role="menu"' + (menuOpen === key ? '' : ' hidden') + '>' + items + '</div>';
-    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid" data-grid="shared">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url, p.updatedAt) + '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
+    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid" data-grid="shared">' + shared.map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url, p.updatedAt) + '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
       menuHtml('s:' + p.url, '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a>') + '</div></div>').join('') + '</div>' : '';
     let menuOpen = '';
-    let all = [], types = [], filter = '', picking = false, pausedAll = false;
+    let all = [], types = [], filter = '', picking = false, pausedAll = false, read = false; // (read: the list came; before that nothing is said of how many there are)
     // (SORT BY, pages B 2026-12-07: last opened, last updated, name or newest; kept while the page is open: pagesSortBy.)
     const SORTS = [['opened', 'Last opened'], ['updated', 'Last updated'], ['name', 'Name'], ['newest', 'Newest']];
     let sortBy = pagesSortBy;
@@ -1269,9 +1332,11 @@
     const showMenu = () => body.querySelectorAll('[data-pg-more]').forEach((b) => { const on = b.dataset.pgMore === menuOpen; b.setAttribute('aria-expanded', String(on)); const m = b.nextElementSibling; if (m) m.hidden = !on; });
     const paint = (err) => {
       if (!body.isConnected) return;
+      if (read && !all.length && !shared.length) pagesFind = ''; // (no box to clear it with)
       const pages = filter ? all.filter((p) => p.type === filter) : all;
       const have = types.filter((t) => all.some((p) => p.type === t.id));
       setBody('<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
+        (all.length || shared.length ? '<div data-find="1"></div>' : '') +
         '<div class="cd-pg-tools">' + (have.length ? '<div class="cd-pg-filter" role="group" aria-label="Show pages of one type"><button type="button" class="cd-pg-chip' + (filter ? '' : ' is-on') + '" data-pg-type="" aria-pressed="' + !filter + '">All</button>' + have.map((t) => '<button type="button" class="cd-pg-chip' + (filter === t.id ? ' is-on' : '') + '" data-pg-type="' + esc(t.id) + '" aria-pressed="' + (filter === t.id) + '">' + esc(t.name) + '</button>').join('') + '</div>' : '<span></span>') +
         '<span class="cd-pg-acts">' + (all.length ? '<label class="cd-pg-sort">Sort by <select id="cdPgSort" aria-label="Sort pages by">' + SORTS.map((x) => '<option value="' + x[0] + '"' + (sortBy === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' : '') + (all.length ? '<button type="button" class="cd-list-btn cd-pg-pause" id="cdPgPauseAll" aria-pressed="' + pausedAll + '" data-tip="' + (pausedAll ? 'Coder replies to comments sent to it again' : 'Coder stops replying to comments on every page until your next message') + '">' + (pausedAll ? 'Resume all' : 'Pause all') + '</button>' : '') +
         (types.length ? '<button type="button" class="cd-list-btn cd-pg-new" id="cdPgNew" aria-expanded="' + picking + '">New from template</button>' : '') + '</span></div>' +
@@ -1284,7 +1349,8 @@
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pause="' + esc(p.id) + '" data-on="' + (p.repliesPaused ? '0' : '1') + '">' + (p.repliesPaused ? 'Resume replies' : 'Pause replies') + '</button>' +
             '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>' + (openVers === p.id ? '<div class="cd-pgc-vers">' + versHtml(p) + '</div>' : ''); }).join('') + '</div>'
-          : '<p class="cd-list-none">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + sharedHtml());
+          : !read ? '' : '<p class="cd-list-none" id="cdPgEmpty">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + '<p class="cd-list-none cd-pg-none" id="cdPgNone" hidden></p>' + sharedHtml());
+      showFound();
       body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(); } } })));
       // (On the list itself: a card outlives a redraw, so its own listener would be added again at each.)
       body.onclick = (e) => {
@@ -1314,7 +1380,7 @@
         b.disabled = true;
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ create: b.dataset.pgNew }) });
         if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The page could not be made.');
-        all = sortPages(r.data.pages || []); picking = false; filter = '';
+        all = sortPages(r.data.pages || []); picking = false; filter = ''; pagesFind = ''; // (the new page shows)
         paint();
         if (r.data.id) openPage(r.data.id, true);
       }));
@@ -1394,8 +1460,8 @@
     const r = await call('/pages');
     if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'Your pages could not be read.');
     all = sortPages(r.data.pages || []); types = Array.isArray(r.data.types) ? r.data.types : [];
-    pagesSeen(r.data.pages || []);
-    shared = Array.isArray(r.data.shared) ? r.data.shared : []; pausedAll = !!r.data.pausedAll;
+    pagesSeen(r.data.pages || []); read = true;
+    shared = (Array.isArray(r.data.shared) ? r.data.shared : []).filter((p) => p && pageLinkOk(p.url)); pausedAll = !!r.data.pausedAll;
     paint();
   }
   // THE SCHEDULE PAGE, LAYOUT C+2 (owner-approved, 2026-12-01): the cloud scheduled tasks as a list on the left (search;

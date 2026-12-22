@@ -96,6 +96,8 @@
       <a class="dc-sub" href="#pc-kept">What is and isn't kept</a>
       <a class="dc-sub" href="#pc-not">What a private chat can't do</a>
       <a href="#security-scan">Security scan</a>
+      <a href="#pages">Pages</a>
+      <a class="dc-sub" href="#pages-find">Finding a page</a>
       <a href="#keep-chats">Keeping chats</a>
       <a class="dc-sub" href="#keep-what">What is deleted, and what never is</a>
       <a class="dc-sub" href="#keep-first">The first time</a>
@@ -697,6 +699,18 @@
           <li>To keep it quick on a big folder, it skips <code>node_modules</code>, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named or counted in the report. To look at one part closely, add it after the command, for example <code>/security-scan the payments API</code>.</li>
           <li>It uses the chat's own model. Press Stop at any time; nothing has been changed. Typed while Coder is working, <code>/security-scan</code> waits and starts by itself when Coder is done; the ✕ on it takes it back.</li>
           <li>To check only your latest changes, use <code>/security-review</code> instead. It needs a git repository.</li>
+        </ul>
+      </section>
+
+      <section id="pages">
+        <h2>Pages</h2>
+        <p class="dc-lead">The Pages screen, in the sidebar, lists the pages Coder published for you from your chats, and under <b>Shared with you</b> the ones other people shared. Click a page to open it.</p>
+
+        <h3 id="pages-find">Finding a page</h3>
+        <ul>
+          <li>Type in <b>Search pages</b>, at the top. The list narrows as you type to the pages with every word you typed in their title or description, in any order. Capitals and accents don't matter: <code>resume</code> finds “Résumé”.</li>
+          <li>It looks through all your pages, however many there are, and the ones shared with you. If you picked a type, such as Docs, your own pages are searched within that type.</li>
+          <li>The ✕, or Escape, clears the words. They stay when you open a page and come back.</li>
         </ul>
       </section>
 
