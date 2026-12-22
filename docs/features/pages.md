@@ -21,7 +21,7 @@ test. "Earlier" = a test that was already there (its file named).
 | Search and rename | The page Coder follows has neither (decided earlier); a page's name comes from its title | As designed | – |
 | Delete | Everything of the page goes | **Fixed**: its versions, the files and pictures beside it and its shared data stayed, and the pictures still opened from their addresses | PU1 |
 | Delete while the page is open elsewhere | The open copy says it is not there any more | **Fixed**: it stayed open | PU11, tried |
-| Coder can't be reached, or a server failure, on any button | The words say so and the list stays | Works | earlier (page-faults-1205) |
+| Coder can't be reached, or a server failure, on any button | The words say so and the list stays | Works | PU22 |
 | A page whose code loops for ever | The list keeps working | Works in browsers and the desktop app (tried in the real one). **Fixed** for apps where the page shares the app's thread, as on phones: the preview is shown without its scripts the next time. Not tried on a real phone | PU14 |
 
 ## A page open
@@ -58,7 +58,7 @@ test. "Earlier" = a test that was already there (its file named).
 | Compare | Every changed line | **Fixed**: only the first 2,000 lines were compared, so a change further down read "No differences." The first 600 lines of changes are shown, with how many more there are | PU12 |
 | Restore | Published again as the newest | Works | earlier (pages-a-1130, pages-lt6-1202) |
 | Two publishes of one page at the same moment | One goes in; the other is told and gets the live page to build on | **Fixed**: both were told it worked and one was lost | PU3 |
-| 50 versions kept | The oldest go | Works | earlier (pages-limits-1221) |
+| 50 versions kept | The oldest go | Works | PU21 |
 
 ## Sharing
 
@@ -86,14 +86,14 @@ test. "Earlier" = a test that was already there (its file named).
 | On a part that has since moved, changed or gone | Found where it is now; or says it changed, or is no longer there | **Fixed**: it marked the wrong part, or did nothing | PU16 |
 | Someone else's comment while the panel is open | Shows by itself | **Fixed** | PU11 |
 | Send to Coder | Owner and editors only, as documented | **Fixed**: anyone who could comment could start a turn in the owner's chat | PU5 |
-| Pause replies, Pause all | Kept and shown on the card | Works | earlier (pages-1201b), tried |
+| Pause replies, Pause all | Kept and shown on the card | Works | earlier (pages-docs-1201), tried |
 
 ## Live data
 
 | Feature, setting or limit | Expected | Result | Test |
 |---|---|---|---|
 | Two people writing the page's shared data or its database at once | Both are kept | **Fixed**: the later one removed the other, and both were told "saved" | PU2 |
-| Sizes: 256 KB of shared data, 1 MB database, 100 files | Refused in words | Works | earlier (pages-limits-1221, page-runtime-1222) |
+| Sizes: 256 KB of shared data, 100 files added by people, 1 MB database | Refused in words past them | Works | PU21, earlier (pages-1202) |
 
 ## Looks
 

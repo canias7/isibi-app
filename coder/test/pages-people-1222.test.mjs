@@ -344,3 +344,32 @@ web("PU20 a page with files beside it: its script and picture load, commenting o
   const old = await (await g.waitForSelector(".cd-list-vframe")).contentFrame();
   await old.waitForFunction(() => document.getElementById("t") && document.getElementById("t").textContent === "first");
 });
+
+on("PU21 the newest 50 versions are kept; a page's shared data stops at 256 KB and 100 files added by people, each in words", async (s) => {
+  const p = await s.publish("ana", "Many", html("v1"), { capabilities: { state: {}, assets: { upload: "interact" } } }), ana = await s.person("ana");
+  const lk = "coder/" + s.people.ana.id + "/artifacts/pages.json", list = JSON.parse(await (await s.bucket.get(lk)).text());
+  list[0].version = 50; list[0].versions = Array.from({ length: 50 }, (_, i) => ({ version: i + 1, at: new Date(i * 1000).toISOString(), size: 2 })); await s.bucket.put(lk, JSON.stringify(list));
+  for (const v of ["v51", "v52"]) await s.publish("ana", "Many", html(v), { id: p.id });
+  const v = (await ana.api("/pages", { versions: p.id })).data.versions;
+  assert.deepEqual([v.length, v[0].version, v.at(-1).version], [50, 52, 3]);
+  const put = (key, n) => ana.api("/page-cap/" + p.linkId, { cap: "state", op: "set", args: { key, value: "x".repeat(n) } });
+  let last; for (let i = 0; i < 40; i++) { last = await put("k" + i, 15_000); if (last.status !== 200) break; }
+  assert.equal(last.status, 413); assert.match(last.data.error, /256 KB/);
+  const up = async () => { const u = s.people.ana, r = await WORKER.fetch(new Request(ORIGIN + "/api/coder/page-cap/" + p.linkId + "?cap=assets&op=upload&name=a.txt", { method: "POST", headers: { authorization: "Bearer " + u.token, "x-coder-proof": u.proof, "content-type": "text/plain", origin: ORIGIN }, body: "hi" }), s.env, { waitUntil() {} }); return { status: r.status, data: await r.json() }; };
+  for (let i = 0; i < 100; i++) { const r = await up(); assert.equal(r.status, 200, i + JSON.stringify(r.data)); }
+  const no = await up(); assert.equal(no.status, 413); assert.match(no.data.error, /100 files/);
+});
+
+web("PU22 the Pages screen with Coder out of reach: each button says so and the list stays", async (s) => {
+  const p = await s.publish("ana", "Stay", html("x")), ana = await s.person("ana"), g = ana.page;
+  await ana.pages();
+  for (const [how, words] of [["offline", /could not be reached/], [503, /having trouble/]]) for (const b of ["pin", "vers", "pause", "del"]) {
+    ana.fault = (u, m) => (m === "POST" && u.pathname === "/api/coder/pages" ? how : null);
+    await menu(g, p.id, b);
+    if (b === "del") await g.click(".cd-sure-yes");
+    await until(b + " " + how, async () => words.test((await text(g, ".cd-list-err")).join()));
+    assert.equal((await g.$$(".cd-pgc")).length, 1);
+    ana.fault = null; await g.selectOption("#cdPgSort", "name"); await g.selectOption("#cdPgSort", "updated"); // (drawn again, without the error)
+  }
+  assert.deepEqual(ana.errors, []);
+});
