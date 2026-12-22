@@ -15,41 +15,50 @@
  * environment API (deps.envApi), as pr_read is. The cards are drawn by public/coder.js; Install, Add and Save there go to the
  * Worker's own routes.
  */
-import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { CC_TOOL } from "./coder-hooks.mjs";
 
 import { PLUGIN_TOOL_NAMES, PLUGIN_DEFERRED, PLUGIN_CC_NAMES, PLUGIN_HINTS } from "./coder-plugin-names.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
 import { localPluginListNow } from "./local-plugins.mjs";
+import { hideKeys } from "./coder-hidekeys.mjs";
+import { isPrivateChat, PRIVATE_NOT_KEPT } from "./coder-private.mjs";
 import { frontMatter, skillAsks, skillFrom, SKILLS_MAX, SKILL_TEXT_MAX, SYNCED_NS } from "./coder-skills.mjs";
 const frontMatterOf = (t) => frontMatter(String(t || "")).meta;
 export { PLUGIN_TOOL_NAMES, PLUGIN_DEFERRED, PLUGIN_CC_NAMES, PLUGIN_HINTS };
 Object.assign(CC_TOOL, PLUGIN_CC_NAMES);
-/** The roles the picker shows ("the role list is defined by the client"); the Worker's ROLES map each to its plugin. */
+/**
+ * The roles the picker shows ("the role list is defined by the client"); the Worker's ROLES map each to its plugin. `connectors`:
+ * what that plugin adds to Connectors, said on the card before it is picked (2026-12-22, FO15); a test keeps it the catalog's.
+ */
 export const ROLE_OPTIONS = Object.freeze([
-  { id: "frontend", label: "Frontend", description: "Web pages and apps people use", plugin: "frontend" },
-  { id: "backend", label: "Backend", description: "Servers, APIs and databases", plugin: "database" },
-  { id: "fullstack", label: "Full-stack", description: "A bit of everything", plugin: "code-review" },
-  { id: "devops", label: "DevOps", description: "Deploys, monitoring and incidents", plugin: "monitoring" },
+  { id: "frontend", label: "Frontend", description: "Web pages and apps people use", plugin: "frontend", connectors: [] },
+  { id: "backend", label: "Backend", description: "Servers, APIs and databases", plugin: "database", connectors: ["Neon", "Supabase"] },
+  { id: "fullstack", label: "Full-stack", description: "A bit of everything", plugin: "code-review", connectors: [] },
+  { id: "devops", label: "DevOps", description: "Deploys, monitoring and incidents", plugin: "monitoring", connectors: ["Sentry", "Cloudflare"] },
 ]);
+/** The role someone typed, when it is one of the picker's own ("frontend", "Full stack", "dev-ops"): case, spaces and marks don't count (FO15). */
+const roleKey = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+export const roleTyped = (s) => (roleKey(s) ? ROLE_OPTIONS.find((r) => roleKey(r.label) === roleKey(s) || r.id === roleKey(s)) || null : null);
 export const GUIDE_FILES = Object.freeze(["ONBOARDING.md", "docs/ONBOARDING.md", ".coder/ONBOARDING.md"]);
 export const GUIDE_MAX = 100_000;
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 
-const fn = (name, description, properties, required) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
+// (`strict`: an unknown parameter is refused, coder-inputs.mjs NO_ARGS.)
+const fn = (name, description, properties, required, strict = false) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required, ...(strict ? { additionalProperties: false } : {}) } } });
 const PLUGIN_WORDS = "A plugin bundles skills, commands, agents, hooks and connectors, installed or removed as one unit; it stays installed for all the owner's chats.";
 export const PLUGIN_TOOLS = Object.freeze([
   // (Claude Code's own descriptions, word for word where they fit: "claude.ai" is Coder's catalog, "the user" the owner.)
   fn("search_plugins", "Search the owner's Coder plugin catalog by keyword. Call this when a plugin (skills, commands, agents, hooks or connectors bundled as one unit) from the catalog might help complete the task.\n\nExamples:\n- \"use the deploy plugin\" → keywords [\"deploy\"]\n- \"is there something for linting?\" → keywords [\"lint\", \"format\", \"code quality\"]\n\nReturns a ranked list with name, description, what it contains, and whether the plugin is already installed. When results fit, call suggest_plugin_install to render the install card. If nothing relevant, proceed without mentioning that you searched.", { keywords: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Keyword phrases describing the owner's intent." } }, ["keywords"]),
   fn("suggest_plugin_install", "Show the owner a card of suggested plugins from the catalog, each with Install, and Not now. " + PLUGIN_WORDS + " You may suggest plugins without being asked when one fits the task. The owner does not have to answer: carry on with the task either way. Find names with search_plugins first.", { plugins: { type: "array", minItems: 1, maxItems: 3, items: { type: "string" }, description: "The catalog names of 1 to 3 plugins" }, reason: { type: "string", description: "One sentence: why these help with the owner's task" } }, ["plugins"]),
   fn("suggest_skills", "Show the owner a card of skills they can add (Add, Not now). A skill is saved instructions you load with the skill tool when a task matches. Use it when one of the skills that can be added (search_skills lists them) fits the task. The owner does not have to answer: carry on either way.", { skills: { type: "array", minItems: 1, maxItems: 4, items: { type: "string" }, description: "Names of 1 to 4 skills that can be added" }, reason: { type: "string", description: "One sentence: why" } }, ["skills"]),
-  fn("show_onboarding_role_picker", "Show a row of role chips so the owner can pick their role (or type one) and get a matching plugin installed. Use it when onboarding the owner to Coder, or when they ask to set Coder up for their kind of work. Takes no arguments; waits until the owner picks or closes it. Returns { role } or { dismissed: true }.", {}, []),
+  fn("show_onboarding_role_picker", "Show a row of role chips so the owner can pick their role (or type one) and get a matching plugin installed. Use it when onboarding the owner to Coder, or when they ask to set Coder up for their kind of work. Takes no arguments; waits until the owner picks or closes it. Returns { role } or { dismissed: true }.", {}, [], true),
   fn("list_plugins", "List the owner's plugins, each marked (on) or (off): the ones on their Coder account (in every chat of theirs) and, in a chat on their computer, the ones installed on that computer too, with whether the account's load there (as name@synced). Call this when the owner asks what plugins they have, or to confirm what was installed after a suggest_plugin_install card. Pass keywords to filter to a topic; omit to list all. To suggest a plugin they do NOT have yet, use search_plugins, then suggest_plugin_install.", { keywords: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Optional filter; omit to list everything." } }, []),
   fn("list_skills", "List the owner's enabled skills: the repository's (.coder/skills and .coder/commands), the owner's saved skills, and the skills of their installed plugins (named plugin:skill), each loadable with the skill tool. Call this when the owner asks what skills they have. Pass keywords to filter to a topic; omit to list all. To recommend skills they do NOT have yet, use suggest_skills; search_skills finds them.", { keywords: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Optional filter; omit to list everything." } }, []),
   fn("search_skills", "Search the owner's skills by keyword. Call this when a skill (a reference document or instruction set the owner has saved or enabled, or one they can add) might help complete the task.\n\nExamples:\n- \"follow the team's PR guidelines\" → keywords [\"pr\", \"review\", \"guidelines\"]\n- \"export this as a slide deck\" → keywords [\"pptx\", \"slides\", \"presentation\"]\n\nReturns a ranked list with name, description, and whether the skill is enabled. When results fit, call suggest_skills to render the add card. If nothing relevant, proceed without mentioning that you searched.", { keywords: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Keyword phrases describing the owner's intent." } }, ["keywords"]),
   fn("propose_skills", "Show the owner a card of new skills you wrote, for them to review and save to their skills (each with Save). Use it when you notice instructions worth keeping for later chats (a workflow the owner repeats, a checklist they gave you). Each skill: a short name (letters, digits, - and _), a one-line description of when to use it, and its full instructions.", { skills: { type: "array", minItems: 1, maxItems: 4, items: { type: "object", properties: { name: { type: "string" }, description: { type: "string" }, instructions: { type: "string" } }, required: ["name", "description", "instructions"] } } }, ["skills"]),
-  fn("share_onboarding_guide", "Upload the repository's ONBOARDING.md (at its root, docs/ or .coder/) and return a share link teammates can open on gofarther.dev. Call it after the guide is written and saved. The owner is asked first.", {}, []),
+  fn("share_onboarding_guide", "Upload the repository's ONBOARDING.md (at its root, docs/ or .coder/) and return a share link teammates can open on gofarther.dev. Call it after the guide is written and saved. The owner is asked first. Sharing the same project's guide again updates it at the same link. Keys in the guide are hidden in the shared copy. Takes no arguments. The owner takes a guide down with Stop sharing, on its card in the chat or on the guide's page; you can't.", {}, [], true),
 ]);
 
 /**
@@ -78,18 +87,26 @@ export const kwHit = (keywords) => {
  */
 export const skillNameKey = (n) => String(n).normalize("NFKC").replace(/[\s\p{Cf}\u034f\u115f\u1160\u3164\uffa0]+/gu, "").toLowerCase();
 
-/** The guide file in the repository at `root`: { path, text } or { error }. */
-export function readGuide(root) {
+/**
+ * The guide file in the repository at `root`: { path, text, real?, to? } or { error }. A LINK IS JUDGED BY WHERE IT LANDS, as the read
+ * tool judges one (coder-tools.mjs; 2026-12-22, FO19): one that leaves the project is refused, not uploaded; one inside it is read, and
+ * `to` says which file it is. `denied(path)`: whether the owner's rules keep that file from being read.
+ */
+export function readGuide(root, denied = null) {
   for (const rel of GUIDE_FILES) {
     const f = join(String(root || "/"), rel);
     try {
       const st = statSync(f);
       if (!st.isFile()) continue;
+      const top = realpathSync(String(root || "/")), real = realpathSync(f), to = relative(top, real);
+      if (!to || to === ".." || to.startsWith(".." + sep) || isAbsolute(to)) return { error: "error: " + rel + " leads outside the project (it is a link to a file somewhere else), so it was not shared. Write the guide in the project itself." };
+      if (typeof denied === "function" && (denied(f) || denied(real))) return { error: "error: your permission rules keep " + rel + " from being read, so it was not shared." };
+      const linked = to.split(sep).join("/") !== rel;
       if (st.size > GUIDE_MAX * 4) return { error: "error: " + rel + " is too big to share (over " + GUIDE_MAX + " characters)" };
-      const text = readFileSync(f, "utf8");
+      const text = readFileSync(real, "utf8");
       if (text.length > GUIDE_MAX) return { error: "error: " + rel + " is too big to share (over " + GUIDE_MAX + " characters)" };
       if (!text.trim()) return { error: "error: " + rel + " is empty" };
-      return { path: rel, text };
+      return { path: rel, text, ...(linked ? { to: to.split(sep).join("/") } : {}) };
     } catch { /* next */ }
   }
   return { error: "error: there is no ONBOARDING.md in the repository (looked at " + GUIDE_FILES.join(", ") + "). Write it first, then call share_onboarding_guide." };
@@ -240,28 +257,35 @@ export async function pluginTool(name, ctx) {
     return done("ok: the owner now sees a card proposing " + list.map((s) => s.name).join(", ") + "; each one they save is a skill in their later chats. Carry on.");
   }
   if (name === "share_onboarding_guide") {
-    const g = readGuide(ctx.root);
+    // (A private chat keeps nothing on Coder's server, and a shared guide is kept there: no card, coder-private.mjs. The server says no too.)
+    if (isPrivateChat(ctx.deps && ctx.deps.chatId)) { step("Share", "ONBOARDING.md"); return done("error: a guide can't be shared from a private chat. " + PRIVATE_NOT_KEPT, false); }
+    const g = readGuide(ctx.root, ctx.readDenied);
     step("Share", g.path || "ONBOARDING.md");
     if (g.error) return done(g.error, false);
+    // (THE KEYS IN IT ARE HIDDEN BEFORE THE CARD AND BEFORE IT LEAVES, 2026-12-22, FO19: every known shape, and the values of the
+    // chat's own secret variables, `scrub`.)
+    const hid = hideKeys(g.text), text = String(scrub(hid.text)), keys = hid.count || (text !== hid.text ? 1 : 0);
     // (Claude Code's ShareOnboardingGuide needs permission: the owner's Yes on a card first.)
-    const card = { tool: "share_onboarding_guide", id, what: "Share " + g.path + " as a link anyone signed in to Coder can open", why: "Coder wants to upload " + g.path + " (" + g.text.length + " characters) and make a share link.", told: "Permission to use ShareOnboardingGuide was not given." };
+    const card = { tool: "share_onboarding_guide", id, what: "Share " + g.path + " as a link anyone signed in to Coder can open", why: "Coder wants to upload " + g.path + " (" + g.text.length + " characters) and make a share link." + (g.to ? " It is a link to " + g.to + " in this project, so that file's text is what goes." : "") + (keys ? " It looks like there " + (hid.count > 1 ? "are " + hid.count + " keys" : "is a key") + " in it: hidden in the shared copy." : "") + " The page names the project. If this project's guide was shared before, its link shows the new text.", told: "Permission to use ShareOnboardingGuide was not given." };
     const a = typeof ctx.askOwner === "function" && (typeof ctx.canAsk !== "function" || ctx.canAsk()) ? await ctx.askOwner(card) : null;
     if (!a) return done(card.told, false);
     const o = ctx.answerOutcome(a);
     if (o === "stop") return "stop";
     if (o === "said") return done("The owner said no to sharing: " + String(a.comment || ""), false);
     if (o === "no" || o === "time") { emit({ type: "result", id, code: -1, ran: false, output: "Not shared: you said no." }); reply("The owner said no: the guide was not shared."); return "no"; }
-    const r = await api({ action: "guide_share", name: g.path.split("/").pop(), text: g.text });
+    const r = await api({ action: "guide_share", name: g.path.split("/").pop(), text });
     if (!r.url) return done(r.error || "error: the guide could not be shared", false);
-    emit({ type: "guide_shared", id, url: r.url, name: g.path });
-    return done("Shared " + g.path + ": " + r.url + "\nGive the owner this link; teammates open it on gofarther.dev.");
+    emit({ type: "guide_shared", id, url: r.url, name: g.path, ...(r.project ? { project: scrub(String(r.project)).slice(0, 200) } : {}), ...(r.updated === true ? { updated: true } : {}), ...(keys ? { keysHidden: true } : {}) });
+    return done((r.updated === true ? "Updated the shared " : "Shared ") + g.path + ": " + r.url + (r.updated === true ? "\nIt is the same link as before, now with this text." : "") + "\nGive the owner this link; teammates open it on gofarther.dev." + (keys ? " Anything shaped like a key was hidden in the shared copy: tell the owner, and take the key out of " + g.path + "." : ""));
   }
   if (name === "show_onboarding_role_picker") {
-    if (typeof ctx.canAsk === "function" && !ctx.canAsk()) return done(JSON.stringify({ dismissed: true }) + "\n(No one can answer here.)");
-    const a = await ctx.askQuestions({ kind: "role_picker", questions: [{ question: "What kind of work do you do?", header: "Your role", options: ROLE_OPTIONS.map((r) => ({ label: r.label, description: r.description })), multiSelect: false }] });
+    // (A RUN SET TO ASK NOTHING, 2026-12-22, FO11: a scheduled run that skips what it would ask, or permissions.denyInsteadOfPrompting.
+    // The tool isn't offered there, coder-agent.mjs PROMPT_TOOLS, and no picker shows.)
+    if (ctx.noPrompts === true || (typeof ctx.canAsk === "function" && !ctx.canAsk())) return done(JSON.stringify({ dismissed: true }) + "\n(No one can answer here.)");
+    const a = await ctx.askQuestions({ kind: "role_picker", questions: [{ question: "What kind of work do you do?", header: "Your role", options: ROLE_OPTIONS.map((r) => ({ label: r.label, description: r.description, plugin: r.plugin, ...(r.connectors.length ? { connectors: [...r.connectors] } : {}) })), multiSelect: false }] });
     if (a.choice === "stop") return "stop";
     const p = a.choice === "answers" && Array.isArray(a.picks) && a.picks[0] ? a.picks[0] : null;
-    const picked = p && Array.isArray(p.options) && p.options.length ? ROLE_OPTIONS[p.options[0]] : null;
+    const picked = p ? (Array.isArray(p.options) && p.options.length ? ROLE_OPTIONS[p.options[0]] : roleTyped(p.other)) : null;
     const typed = p && !picked && typeof p.other === "string" ? p.other.trim().slice(0, 100) : "";
     // (Claude Code: "an empty object when approved without a pick".)
     if (!picked && !typed && a.choice === "answers") return done(JSON.stringify({}));
