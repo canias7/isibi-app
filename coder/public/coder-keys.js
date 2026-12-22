@@ -72,8 +72,18 @@
     if (put(on || auto || all[0])) return true;
     e.tabIndex = -1; return put(e);
   }
+  // THE / AND @ LISTS: the keyboard stays in the message box while the arrows move in the list, so the box says which one is on.
+  function options() {
+    const list = D.querySelector('.cd-mention[role="listbox"]'), i = D.activeElement;
+    if (!list) { D.querySelectorAll('textarea[aria-activedescendant]').forEach((e) => { e.removeAttribute('aria-activedescendant'); e.removeAttribute('aria-controls'); }); return; }
+    if (!i || i.tagName !== 'TEXTAREA') return;
+    list.id = 'gfOptions'; if (!list.hasAttribute('aria-label')) list.setAttribute('aria-label', 'Suggestions');
+    let on = null; list.querySelectorAll('[role="option"]').forEach((e, n) => { e.id = 'gfOption' + n; const y = e.classList.contains('on'); e.setAttribute('aria-selected', String(y)); if (y) on = e; });
+    i.setAttribute('aria-controls', list.id); if (on) i.setAttribute('aria-activedescendant', on.id); else i.removeAttribute('aria-activedescendant');
+  }
   function check() {
     timer = 0;
+    options();
     const now = found(), a = D.activeElement, lost = !a || a === D.body || !seen(a);
     const gone = open.filter((o) => !now.includes(o.e)), fresh = now.filter((e) => !open.some((o) => o.e === e));
     let back = null, closed = false;

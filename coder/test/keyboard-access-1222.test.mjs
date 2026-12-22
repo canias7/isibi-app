@@ -128,6 +128,16 @@ test("KA6 a screen reader hears an approval at once, a whole answer once, and no
   await ctx.close();
 });
 
+test("KA6b in the / list the message box says which command the arrows are on", skip, async () => {
+  const { p, ctx } = await chatPage(b);
+  await p.focus("#cdIn"); await p.keyboard.type("/re"); await p.waitForTimeout(300);
+  const on = () => p.evaluate(() => { const i = document.getElementById("cdIn"), e = document.getElementById(i.getAttribute("aria-activedescendant") || "none"); return e ? [e.getAttribute("role"), e.getAttribute("aria-selected"), e.classList.contains("on"), e.textContent] : []; });
+  const one = await on(); await press(p, "ArrowDown"); const two = await on();
+  assert.deepEqual([one.slice(0, 3), two.slice(0, 3)], [["option", "true", true], ["option", "true", true]]); assert.notEqual(one[3], two[3]);
+  await p.fill("#cdIn", ""); await p.waitForTimeout(200); assert.equal(await p.getAttribute("#cdIn", "aria-activedescendant"), null);
+  await ctx.close();
+});
+
 test("KA7 in the accessibility tree: the chat's name is a heading, messages say whose they are, and everything to press has a name", skip, async () => {
   const { p, ctx, open } = await site(b);
   await open("local-one");

@@ -4,7 +4,7 @@
 // is quit and opened again. Stand-ins only for what is outside: the sign-in service, and in a dry run the model.
 //   GAPAPP_DRY=1   no AI call: a scripted model (free; the test buttons' suite "app-dry")
 //   otherwise      real Grok 4.7 for the chats' own messages (PAID, suite "app-ai"); each run stops at GAPAPP_MAX_USD.
-// GAPAPP_ONLY: parts, comma-separated ("max=0.4" lowers the budget): timers, task, private, plan, pages, told, reopen, terminal, changes, two, updates. GAPAPP_OUT: the log, results and pictures.
+// GAPAPP_ONLY: parts, comma-separated ("max=0.4" lowers the budget): timers, task, private, plan, pages, told, reopen, terminal, changes, two, updates, schedule, crash, units. GAPAPP_OUT: the log, results and pictures.
 // Nothing else is reachable: every address but gofarther.dev (this file's own server) is refused by the proxy the app is given.
 // Its certificate is made here for this run, trusted only by the app this file starts, and thrown away with the temp folder.
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, readdirSync, statSync, existsSync, rmSync, realpathSync } from "node:fs";
@@ -43,8 +43,9 @@ const top = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "
 const home = join(top, "home"), proj = join(home, "work", "app"), ud = join(top, "ud"), certs = join(top, "certs");
 for (const d of [join(home, ".coder"), proj, ud, certs]) mkdirSync(d, { recursive: true });
 writeFileSync(join(proj, "README.md"), "# App\n");
+const gone = join(home, "work", "gone"); if (wants("schedule")) mkdirSync(gone, { recursive: true }); // (The part "schedule" deletes it.)
 // (A folder the person chose in the system's dialog, which a test cannot click: the list's own file, not yet trusted.)
-writeFileSync(join(ud, "local-folders.json"), JSON.stringify([{ path: proj, trusted: false, at: Date.now() }]));
+writeFileSync(join(ud, "local-folders.json"), JSON.stringify([proj, ...(wants("schedule") ? [gone] : [])].map((f) => ({ path: f, trusted: false, at: Date.now() }))));
 
 // ── The certificate ──
 function ssl(args) { const r = spawnSync("openssl", args, { cwd: certs, encoding: "utf8" }); if (r.status !== 0) throw new Error("openssl: " + (r.stderr || r.error)); }
@@ -213,6 +214,12 @@ async function quitApp(p) {
   if (!(await until(() => a.ended, 15000))) { a.kill(); await until(() => a.ended, 10000); }
   await sleep(1500);
 }
+/** The app killed with no chance to tidy up, as in a crash or a power cut. */
+async function killApp() {
+  const a = app;
+  if (WIN) spawnSync("taskkill", ["/pid", String(a.pid), "/T", "/F"]); else a.kill("SIGKILL");
+  await until(() => a.ended, 15000); await sleep(1500);
+}
 const st = (p, code) => p.run("const S = window.CoderView._state; " + code);
 /** A new chat in the folder, through the new-chat screen, its first message typed and sent. */
 async function newChat(p, text, { priv = false, mode = "" } = {}) {
@@ -240,7 +247,7 @@ async function type(p, text) {
 const idle = (p, ms = 120000) => until(() => st(p, "return S.project && !S.running && (S.events || []).some((e) => e.type === 'done' || e.type === 'error');"), ms);
 /** How many of the model's conversations were started with these words, and when: a timer that fired. */
 const firesOf = (mark, since = 0) => { const seen = []; for (const a of asked) if (a.at >= since && a.users.length && a.users.at(-1).includes(mark) && !a.users.at(-1).includes("SETUP-")) { const n = a.users.filter((u) => u.includes(mark)).length; const last = seen.at(-1); if (!last || last.n !== n || last.first !== a.users[0]) seen.push({ at: a.at, n, first: a.users[0] }); } return seen; };
-const filesWith = (dir, needle) => { const out = [], b = Buffer.from(needle); const walk = (d) => { let l = []; try { l = readdirSync(d, { withFileTypes: true }); } catch { return; } for (const x of l) { const f = join(d, x.name); if (x.isDirectory()) walk(f); else if (x.isFile()) { try { if (readFileSync(f).includes(b)) out.push(f.slice(top.length)); } catch { /* in use */ } } } }; walk(dir); return out; };
+const filesWith = (dir, needle, raw = "") => { const out = [], b = raw ? Buffer.from(raw, "latin1") : Buffer.from(needle); const walk = (d) => { let l = []; try { l = readdirSync(d, { withFileTypes: true }); } catch { return; } for (const x of l) { const f = join(d, x.name); if (x.isDirectory()) walk(f); else if (x.isFile()) { try { if (readFileSync(f).includes(b)) out.push(f.slice(top.length)); } catch { /* in use */ } } } }; walk(dir); return out; };
 const kept = () => { try { return JSON.parse(readFileSync(join(ud, "session-crons.json"), "utf8")).chats || {}; } catch { return {}; } };
 const keptPrompts = () => Object.values(kept()).flat().map((j) => j.prompt);
 const say = (name, args) => name + " " + JSON.stringify(args);
@@ -433,6 +440,10 @@ try {
   await part("terminal", "the terminal: real shells, many tabs, resizing, long output, a long paste, closing midway, popped out", () => desk.terminal({ ...kit, p }));
   await part("changes", "the Changes view over a real repository: every kind of change", () => desk.changes({ ...kit, p }));
   await part("updates", "app updates with the real updater library, from a stand-in server", async () => (await import("./gap-updates.mjs")).updates({ EXE, top, check, until }));
+  const extra = { ...kit, gone, SCRIPT, asked, task, filesWith, store, answerCards, openApp, killApp }, sched = await import("./gap-schedule.mjs");
+  await part("schedule", "scheduled tasks: at their time, a deleted folder, the app killed in the middle of a run", async () => { p = await sched.schedule({ ...extra, p }); });
+  await part("crash", "a private chat when the app crashes and when it is closed by hand; an old chat's files", async () => { p = await sched.crash({ ...extra, p }); });
+  await part("units", "the tests of the files these screens are kept by, on this system", () => sched.units({ check, log }));
   await part("two", "two accounts on one computer", async () => { p = await desk.two({ ...kit, p }); });
 } catch (e) { check("the run went to its end", false, (e && e.stack) || e); if (p) await p.shot("error").catch(() => {}); }
 finally {

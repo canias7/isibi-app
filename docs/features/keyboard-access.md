@@ -42,6 +42,7 @@ used only for testing, and walked through with Tab. The code is in `coder/public
 | Coder's answer | Read once, when whole; never word by word; code only named | Fixed. Before: nothing was said | KA6 |
 | A question, an approval, a key asked for | Said at once | Fixed. Before: nothing was said | KA6 |
 | The seconds counting while Coder thinks | Not read | Fixed. Before: read again and again | KA6 |
+| The / and @ lists | The one the arrows are on is read | Fixed. Before: nothing was said | KA6b |
 | Whose words a message is | "You said", "Coder said" | Added, not visible | KA7 |
 | The chat's name | A heading | Added, not visible | KA7 |
 | Everything to press or fill in | Has a name | Fixed: the notifications switch, the connectors search, a question's choices, the model button (its choice was hidden) | KA7 |

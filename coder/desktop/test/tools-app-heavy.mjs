@@ -96,6 +96,18 @@ export default async function heavyParts(T) {
     await p().click('[data-desk="pv-start"][data-desk-name="broken"]');
     v = await until(async () => { const x = await paneNow(); return /no such module: shop/.test(x.menu) ? x : null; }, 15000) || await paneNow();
     check("one that cannot start says why", /no such module: shop/.test(v.menu), v.menu.slice(0, 300));
+    if (process.platform === "win32") {
+      // A .cmd script (what npm and the rest are) in a folder with a space, given words with spaces and marks.
+      mkdirSync(join(proj, "my tools"), { recursive: true });
+      writeFileSync(join(proj, "my tools", "say.js"), "console.error('GOT ' + process.argv.slice(2).join('|')); process.exit(1);\n");
+      writeFileSync(join(proj, "my tools", "say.cmd"), '@node "%~dp0say.js" %*\r\n');
+      writeFileSync(join(proj, ".coder", "launch.json"), JSON.stringify({ version: "0.0.1", configurations: [{ name: "script", runtimeExecutable: join(proj, "my tools", "say.cmd"), runtimeArgs: ["two words", "a & b", "--x=1"], port: want + 2 }] }));
+      await p().click("#cdBrwMore"); if (!(await p().run("return !!document.querySelector('[data-desk=\"pv-start\"][data-desk-name=\"script\"]');"))) await p().click("#cdBrwMore");
+      await until(() => p().run("return !!document.querySelector('[data-desk=\"pv-start\"][data-desk-name=\"script\"]');"), 6000);
+      await p().click('[data-desk="pv-start"][data-desk-name="script"]');
+      v = await until(async () => { const x = await paneNow(); return /GOT /.test(x.menu) ? x : null; }, 15000) || await paneNow();
+      check("a .cmd script in a folder with a space gets each word whole", /GOT two words\|a & b\|--x=1/.test(v.menu), v.menu.slice(0, 400));
+    }
     await old.close(); await go(at); await sleep(800);
     // Closing the pane while Coder works in it.
     SCRIPT.push({ mark: "PANE-USE", steps: [["navigate", { url: "http://" + at + "/slow" }], ["read_page", {}]], end: "PANE-END" });
@@ -108,12 +120,13 @@ export default async function heavyParts(T) {
   await part("files", "the Files pane: every kind of file, big ones, odd text, a file that changes or goes while open", async () => {
     const F = (n, b) => writeFileSync(join(proj, "kinds", n), b);
     mkdirSync(join(proj, "kinds"), { recursive: true });
+    const ODD = process.platform === "win32" ? "Ünï & 'b'.txt" : "Ünï & <b>.txt"; // (Windows has no < in a name)
     const words = "naïve café – 東京 🦊\nsecond line\n";
     F("utf8.txt", words); F("bom.txt", "\ufeff" + words); F("utf16le.txt", Buffer.from("\ufeff" + words, "utf16le")); F("utf16be.txt", Buffer.from("\ufeff" + words, "utf16le").swap16());
     F("latin1.txt", Buffer.from("caf\xe9 na\xefve\n", "latin1")); F("empty.txt", ""); F("oneline.json", JSON.stringify({ a: "x".repeat(300000) }));
     F("long.log", Array.from({ length: 6000 }, (_, i) => "line " + (i + 1)).join("\n") + "\n");
     F("wide.csv", ("y".repeat(99999) + "\n").repeat(60)); // 6 MB in 60 lines
-    F("pic.png", readFileSync(join(proj, "dot.png"))); F("Ünï & <b>.txt", "odd name\n");
+    F("pic.png", readFileSync(join(proj, "dot.png"))); F(ODD, "odd name\n");
     F("live.txt", "before\n");
     await newChat(p(), task("SETUP-FILES", [])); await idle(p());
     await p().run("const o = document.querySelector('#cdSidePane'); if (!o || o.hidden || o.dataset.mode !== 'files') window.CoderView._state.desk && document.querySelector('[data-desk=\"files\"]').click();");
@@ -130,7 +143,7 @@ export default async function heavyParts(T) {
     v = await open("latin1.txt"); check("an old Windows encoding: shown, View only", v && !v.edit && /View only/.test(v.head), JSON.stringify(v));
     v = await open("empty.txt"); check("an empty file", v && v.edit && v.text === "", JSON.stringify(v));
     v = await open("pic.png"); check("a picture: said that it can't be shown", v && /Can’t show this file/.test(v.said), JSON.stringify(v));
-    v = await open("Ünï & <b>.txt"); check("a name with other letters and marks", v && /odd name/.test(v.text), JSON.stringify(v));
+    v = await open(ODD); check("a name with other letters and marks", v && /odd name/.test(v.text), JSON.stringify(v));
     v = await open("oneline.json"); check("300,000 letters on one line", v && v.text.length > 100 && v.ms < 6000, v && v.ms + " ms");
     v = await open("long.log"); check("6,000 lines: the first 5,000 and said so", v && /Showing the first 5,?000 of 6,?000 lines/.test(v.said), JSON.stringify(v && { ...v, text: "" }));
     v = await open("wide.csv"); check("6 MB in 60 lines: what is said is true", v && !/first 5000 of/.test(v.said) && /first 4 MB/.test(v.said), JSON.stringify(v && { ...v, text: "" }));

@@ -5,22 +5,20 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { suggestConnectorsFor } from "../container/coder-agent.mjs";
+import { connectorFitAsk } from "../container/coder-agent.mjs";
 
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const PUB = new URL("../public/", import.meta.url).pathname;
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 
-test("agent: a search naming connectors, or finding nothing, shows the card; select: never", () => {
-  assert.equal(suggestConnectorsFor("connector tools about issues", 3), true);
-  assert.equal(suggestConnectorsFor("mcp linear", 1), true);
-  assert.equal(suggestConnectorsFor("jira tickets", 0), true);
-  assert.equal(suggestConnectorsFor("web fetch", 1), false);
-  assert.equal(suggestConnectorsFor("select:web_fetch", 0), false);
-  assert.equal(suggestConnectorsFor("", 0), false);
-  const src = read("container/coder-agent.mjs");
-  assert.match(src, /if \(!gTs && !sTs && !subTs && !github && suggestConnectorsFor\(c\.args && c\.args\.query, \(r\.loaded \|\| \[\]\)\.length\)\) emit\(\{ type: "connectors_suggest"/);
+// (Only when one fits, since 2026-12-22, PS17: what fits is connector-fit-1222.test.mjs's.)
+test("agent: what a search asks Coder's server: not for select: or once a connector's tool was found; the message only when nothing was", () => {
+  assert.equal(connectorFitAsk("select:web_fetch", [], "x"), null);
+  assert.equal(connectorFitAsk("", [], "x"), null);
+  assert.equal(connectorFitAsk("linear issues", ["mcp__linear__list_issues"], "x"), null);
+  assert.deepEqual(connectorFitAsk("gmail", [], "check my email"), { action: "connectors_fit", query: "gmail", request: "check my email" });
+  assert.deepEqual(connectorFitAsk("notion page", ["read_page"], "check my email"), { action: "connectors_fit", query: "notion page" });
 });
 
 test("page: Coder's tab only, styles under #gfApp", () => {
@@ -74,7 +72,8 @@ test("page in Chromium: the card's rows, buttons and presses", { skip: !chromium
     const card = page.locator("#gfApp .cd-sg");
     assert.match(await card.locator(".cd-sg-head").innerText(), /^Suggested connectors$/);
     const rows = await card.locator(".cd-sg-row").evaluateAll((els) => els.map((e) => [e.querySelector("b").textContent, e.dataset.sgState, (e.querySelector("button,.cd-sg-on") || {}).textContent]));
-    assert.deepEqual(rows, [["Zapier", "use", "Use"], ["Linear", "on", "On"], ["Neon", "reconnect", "Reconnect"], ["Sentry", "connect", "Connect"]]);
+    // (Linear is connected and on, so it is left out. PS17, 2026-12-22.)
+    assert.deepEqual(rows, [["Zapier", "use", "Use"], ["Neon", "reconnect", "Reconnect"], ["Sentry", "connect", "Connect"]]);
     assert.equal(await card.locator(".cd-sg-err").innerText(), "Can’t reach Neon right now. It may need to be reconnected.");
     assert.equal(await card.locator('.cd-sg-row img[src="/logos/neon.svg"]').count(), 1);
     if (process.env.SG_SHOT) await card.screenshot({ path: process.env.SG_SHOT });

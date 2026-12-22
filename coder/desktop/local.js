@@ -9,6 +9,7 @@
 
 const { spawn: nodeSpawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
+const { writeWhole } = require("./keep-file.js");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -48,11 +49,16 @@ const START_MS = 120_000;
 // (And /sandbox and /sandbox/test, the sandbox panel's routes, 2026-12-05; older builds are asked /state?sandbox=1, =save or =test.)
 const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/forknow", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", "/git/changes", "/git/diff", "/git/push", "/git/pull", "/git/pr", "/git/prstatus", "/git/merge"]);
 
-/** This install's id: random, kept in the app's data folder. Not a secret (the credential made from it is never kept). */
+/**
+ * This install's id: random, kept in the app's data folder. Not a secret (the credential made from it is never kept).
+ * KEPT TWICE (2026-12-22): the page lists only the chats that carry this id, so a damaged file gave the app a new one and every
+ * chat of this computer was gone from the list for good. The copy beside it is used, and the file mended, when it can't be read.
+ */
 function installId(file) {
-  try { const v = JSON.parse(fs.readFileSync(file, "utf8")); if (v && /^[a-f0-9]{32}$/.test(v.id)) return v.id; } catch { /* new */ }
-  const id = crypto.randomBytes(16).toString("hex");
-  try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ id })); } catch { /* this run only */ }
+  const copy = file + ".copy", idIn = (f) => { try { const v = JSON.parse(fs.readFileSync(f, "utf8")); return v && /^[a-f0-9]{32}$/.test(v.id) ? v.id : ""; } catch { return ""; } };
+  const own = idIn(file), id = own || idIn(copy) || crypto.randomBytes(16).toString("hex");
+  if (!own) { try { writeWhole(file, JSON.stringify({ id })); } catch { /* this run only */ } }
+  if (idIn(copy) !== id) { try { writeWhole(copy, JSON.stringify({ id })); } catch { /* the next start */ } }
   return id;
 }
 

@@ -23,6 +23,25 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - For you to choose: a colour-blind theme, and the same darker backing for the other round buttons in Screen control.
 - Not tried with a real screen reader yet, and not run on a Mac. The full list: `docs/features/keyboard-access.md`. No paid call.
 
+## 2026-12-22: suggestion cards: asked once, and connectors only when they fit
+
+- **When Coder suggests a plugin or proposes a skill, you answer once.** In Manual and Plan a permission card came first. Nothing is added or saved until you
+  press the card's own button. If you set these to Ask or Never yourself, that still holds.
+- **"Suggested connectors" shows only when one fits.** It came up after any search that found nothing, even about photos. Now your
+  message or the search has to name the service, or plainly need it ("my email", "my calendar"), and it must not be connected yet. Three at most.
+- Gmail, Google Calendar and Slack have no connector of their own in our list, so for those it offers Zapier, with "Works with Gmail" under it.
+- When Coder shows the card because you asked about connectors, the connected ones are left out too. One you turned off in that chat stays, with Use.
+- Tried on a table of 127 real-sounding searches and requests, 66 of which must show nothing. No paid call. Not run on a Mac yet.
+- Pictures: `docs/screens/connectors-fit-1222-before.png` and `-after.png`.
+
+## 2026-12-22: Schedule, Memory, private chats and keeping chats, tested to their limits
+
+- Schedule: a task whose folder is gone, or a run cut off by closing the app, now says so in History, and the task is not stuck. A damaged list, a wrong computer clock and 29 February no longer stop tasks. Editing a one-time task keeps its date. History has Show more.
+- Memory: leaving before you save keeps your changes. A full disk no longer empties a file. More than 30 folders show.
+- Private chats: checked in the real app, killed in the middle too. Nothing stays, except two small notes in the browser's storage, which are fixed.
+- Keep chats for: picking a shorter time now asks first and says how many chats would go. The chat you have open, and one with a timer to come, are never deleted.
+- These screens now fit small windows and phones. Pictures: `docs/screens/2026-12-22-schedule-*`, `memory-390-*`, `keep-chats-shorter-asks`. Details: `docs/features/schedule-memory-private.md`.
+
 ## 2026-12-22: git rules can't be got around with git's own options
 
 - If git push is on Never or Ask, `git -C folder push`, `git -c … push`, `git --no-pager push` and `git.exe push` now follow it too. Before, they counted
@@ -46,6 +65,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - **Typing `localhost:3000` in the Browser's address box works.** It was refused.
 - A page that doesn't open or crashes now says why. It was a blank white page marked "Live".
+- On Windows, a dev server whose command has spaces in it now starts.
 - "Clear browsing data" now always clears. With no tab open it did nothing and said it had.
 - If Coder or the app is killed in the middle of a turn, Coder remembers your message and the steps it had done.
 - Changes made at the same moment are all kept. Before, six skills, connectors or workflows saved together kept only one.

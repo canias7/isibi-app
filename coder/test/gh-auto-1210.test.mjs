@@ -348,5 +348,5 @@ test("GA16 localGithubEvent: nothing for a repository with no switch on (no prof
 test("GA9e the Schedule page says on a GitHub-event task when its repository isn't watched", () => {
   assert.match(PAGE, /GHA\.refused = r && r\.data && Array\.isArray\(r\.data\.refused\)/);
   assert.match(PAGE, /<p class="cd-sc-dsub cd-sc-refused">Not watched: ' \+ esc\(lscRefused\(t\)\)/);
-  assert.match(PAGE, /ghaSyncEvents\(\)\.then\(\(\) => \{ if \(GHA\.refused && GHA\.refused\.length && body\.isConnected\) paint\(\); \}\)/);
+  assert.match(PAGE, /ghaSyncEvents\(\)\.then\(\(\) => \{ if \(GHA\.refused && GHA\.refused\.length && body\.isConnected && !form\) paint\(\); \}\)/);
 });
