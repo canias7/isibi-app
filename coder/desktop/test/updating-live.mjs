@@ -54,7 +54,9 @@ for (const t of [old, now]) {
   t.worker = (await import(pathToFileURL(join(t.dir, "worker.js")).href)).default;
   t.endpoint = (await import(pathToFileURL(join(t.dir, "container", "coder-model.mjs")).href)).CODER_ENDPOINT;
   const B = await import(pathToFileURL(join(t.dir, "make-agent-bundle.mjs")).href);
-  t.agent = B.writeBundle({ dir: join(t.dir, "container"), out: join(t.pub, "agent"), version: t.name + "-agent", env: {}, log: () => {} });
+  const place = { dir: join(t.dir, "container"), out: join(t.pub, "agent") };
+  if (B.writeBundle) t.agent = B.writeBundle({ ...place, version: t.name + "-agent", env: {}, log: () => {} });
+  else { const { gz, manifest } = B.makeBundle(place.dir, t.name + "-agent"); mkdirSync(place.out, { recursive: true }); writeFileSync(join(place.out, manifest.file), gz); writeFileSync(join(place.out, "manifest.json"), JSON.stringify(manifest)); t.agent = manifest; } // (before 2026-12-20)
 }
 const git = (...a) => execFileSync("git", ["-C", proj, "-c", "user.name=T", "-c", "user.email=t@example.com", ...a], { encoding: "utf8" });
 writeFileSync(join(proj, "README.md"), "# App\n"); writeFileSync(join(proj, "a.txt"), "first\n"); execFileSync("git", ["init", "-q", "-b", "main", proj]); mkdirSync(join(proj, "secret")); writeFileSync(join(proj, "secret", "key.txt"), "TOP-SECRET-LINE\n"); git("add", "-A"); git("commit", "-qm", "start");
@@ -321,7 +323,7 @@ try {
   try {
     log("\n═════ made: the old app makes everything ═════");
     SITE = old; let { p } = await openApp(old);
-    await until(() => JSON.parse(readFileSync(join(ud, "agent", "current.json"), "utf8")).version === "old-agent", 30000);
+    if (old.agent) await until(() => JSON.parse(readFileSync(join(ud, "agent", "current.json"), "utf8")).version === "old-agent", 30000);
     await p.run(`const L = window.gofartherDesktop, f = ${JSON.stringify(proj)}, g = ${JSON.stringify(plain)}; await L.local.trust(f); await L.local.trust(g);
       await L.local.envSave({ id: '', name: 'Work', folders: [f, g], vars: 'API_URL=http://localhost\\nDB_PASSWORD=made-up-secret-9', worktree: false, description: 'The app', network: { mode: 'limited', sites: ['example.com'] } });
       await L.scheduled.create({ name: 'Nightly', prompt: 'Say NIGHTLY', folder: f, mode: 'default', model: '', schedule: { kind: 'daily', time: '03:10' } });
@@ -344,12 +346,13 @@ try {
     check("made: the environment's variables reach the chat", asked.some((a) => a.outs.some((o) => /url=http:\/\/localhost pw=16/.test(o))));
     await p.run("await window.gofartherDesktop.scheduled.runNow((await window.gofartherDesktop.scheduled.list()).find((t) => /tree/i.test(t.name)).name);"); task("SETUP-TREE", [["write", { path: "tree.txt", content: "in the tree\n" }]], "TREE-DONE");
     chats.tree = await until(async () => { const l = await st(p, "return (S.projects || []).map((x) => [x.id, x.title || x.name]);"); const f = l.find((x) => !Object.values(chats).includes(x[0]) && /tree/i.test(x[1])); return f && f[0]; }, 60000) || ""; if (!chats.tree) { delete chats.tree; check("made: a scheduled run made its own chat", false); } else await until(() => asked.some((a) => a.outs.length && a.users.some((u) => u.includes("SETUP-TREE"))), 60000);
-    chats.job = await newChat(p, task("SETUP-JOB", [["bash", { command: "echo JOB-LINE; sleep 600", description: "A long one", run_in_background: true }]], "JOB-STARTED")); await answerCards(p); await idle(p);
+  chats.job = await newChat(p, task("SETUP-JOB", [["bash", { command: "echo JOB-LINE; sleep 600", description: "A long one", run_in_background: true }]], "JOB-STARTED")); await answerCards(p); await idle(p);
     chats.plan = await newChat(p, "Before the plan"); await idle(p); await type(p, "/plan " + task("SETUP-PLAN", [["exit_plan_mode", { plan: "# The plan\n\n1. Step one" }]], "PLANNED")); await sleep(6000);
     chats.yes = await newChat(p, task("SETUP-YES", [["bash", { command: "touch made.txt", description: "Make a file" }]], "TOUCHED")); await sleep(6000);
     chats.always = await newChat(p, task("SETUP-ALWAYS", [["bash", { command: "npm test --version", description: "The version" }]], "MADE-IT"), { before: () => p.run("window.CoderView._state.nlMode = 'default';") }); check("made: a command the settings allow isn't asked about", (await answerCards(p, "yes", 20000)) === 0 && await idle(p));
     chats.ask = await newChat(p, task("SETUP-ASK", [["ask_user", { questions: [{ question: "Which colour?", header: "Colour", options: [{ label: "Red", description: "r" }, { label: "Blue", description: "b" }], multiSelect: false }] }]], "ANSWERED")); await sleep(6000);
     await post("/projects/" + chats.words, { title: "My named chat ünïcode 审查" }); await p.run("localStorage.setItem('gf_pinned', JSON.stringify([" + JSON.stringify(chats.words) + "]));");
+    if (chats.tree) { const at = await st(p, "return JSON.stringify((S.projects || []).find((x) => x.id === '" + chats.tree + "') || null);"), run = asked.filter((a) => a.users.some((u) => u.includes("SETUP-TREE"))); if (!run.some((a) => a.outs.length) || /"empty":true/.test(at) || at === "null") { check("made: the scheduled run in its own copy worked", false, at + " asked " + run.length + " " + JSON.stringify((run.at(-1) || { outs: [] }).outs) + " " + JSON.stringify(await p.run("return (await window.gofartherDesktop.scheduled.list());")).slice(0, 900) + " " + appLog.slice(-300)); delete chats.tree; } }
     log("  chats: " + JSON.stringify(chats)); await p.shot("made"); await quitApp();
     ({ p } = await openApp(old)); was = await look(p); await p.shot("made-again"); await quitApp();
     for (const [n, c] of Object.entries(was.chat)) log("  " + n + ": " + (c ? c.users.length + " messages, " + c.done.length + " answers, reads " + c.msgs + ", pictures " + c.imgs + ", waiting " + c.waiting + ", mode " + c.mode.replace(/\s+/g, " ") + (c.error ? ", error " + c.error : "") : "not on the list"));
@@ -379,7 +382,7 @@ try {
     await part("early", "the NEW app while the site is the old one", async () => {
       restore(made); SITE = old; const { p, stayed } = await openApp(now); still("early", stayed);
       compare("early", was, await look(p)); await p.shot("early"); await goOn("early", p, "EARLY", ["SETUP-FILES", "OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT", "OWN-RULE-IMPORT", "greet"]); // (the older agent doesn't tell the model about own helpers unasked) await everyPage("early", p);
-      check("early: the agent is the site's, not the newer one packed in the app (it stays so until the site is deployed)", JSON.parse(readFileSync(join(ud, "agent", "current.json"), "utf8")).version === "old-agent");
+      check("early: the agent is the site's, not the newer one packed in the app (it stays so until the site is deployed)", !old.agent || JSON.parse(readFileSync(join(ud, "agent", "current.json"), "utf8")).version === "old-agent");
     });
     await part("live", "the site changes under a working chat; the app is updated in the middle of a turn", async () => {
       restore(made); SITE = old; let { p } = await openApp(old);
