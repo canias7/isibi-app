@@ -405,6 +405,32 @@ function link(st, from, to) {
   if (!b.blockedBy.includes(from)) b.blockedBy = [...b.blockedBy, from];
   return true;
 }
+/**
+ * NO DEPENDENCY LOOPS (the owner's call OT1, 2026-12-21; Claude Code's docs say nothing): a task can't wait on itself, and no
+ * new link may close a loop, direct (2 waits on 3, 3 on 2) or longer (2 → 3 → 4 → 2), since no task in it could ever start.
+ * `pairs`: the links the update would add, [blocker, waiter], in order (tasks not on the list are no link and skipped). Answers
+ * the refusal's words, or "" when every link is fine; the list is not changed either way.
+ */
+export function loopProblem(st, pairs) {
+  const waits = new Map(st.tasks.map((t) => [t.id, new Set(t.blockedBy)]));
+  for (const [blocker, waiter] of pairs) {
+    if (!waits.has(blocker) || !waits.has(waiter)) continue;
+    if (blocker === waiter) return "Task #" + waiter + " can't wait on itself: it could never start.";
+    // Does the blocker already wait, directly or through others, on the waiter? (Its path, for the words.)
+    const from = new Map([[blocker, null]]), todo = [blocker];
+    while (todo.length && !from.has(waiter)) {
+      const x = todo.shift();
+      for (const y of waits.get(x) || []) if (!from.has(y) && waits.has(y)) { from.set(y, x); todo.push(y); }
+    }
+    if (from.has(waiter)) {
+      const via = [];
+      for (let x = from.get(waiter); x !== null && x !== blocker; x = from.get(x)) via.unshift("#" + x);
+      return "Task #" + waiter + " can't wait on #" + blocker + ": #" + blocker + " already waits on #" + waiter + (via.length ? " (through " + via.join(", ") + "), so none of them could start." : ", so neither could start.");
+    }
+    waits.get(waiter).add(blocker);
+  }
+  return "";
+}
 /** Metadata merged (Claude Code's: a key set to null is removed). */
 export function mergeMetadata(was, more) {
   const out = { ...(isObj(was) ? was : {}) };
@@ -416,11 +442,20 @@ export function mergeMetadata(was, more) {
  * owner when they differ; metadata merged; `deleted` removes it; `completed` asks the TaskCompleted hooks first
  * (`beforeComplete(task)`: their blocking messages, which stop the whole update); then the new links. Answers
  * `{ data, changed }`: Claude Code's result object, and whether the list changed.
+ * (TL3, 2026-12-21, Claude Code 2.1.334: the TaskCompleted hooks see the task with this update's new subject, description,
+ * activeForm, owner and metadata, not the old ones. TL1, Claude Code 2.1.335: `blocks` or `blockedBy` is named only when a
+ * link was made, so a task that doesn't exist is not reported as added.)
  */
 export async function updateTask(st, input, { beforeComplete = async () => [] } = {}) {
   const taskId = input.taskId;
   const t = findTask(st, taskId);
   if (!t) return { data: { success: false, taskId, updatedFields: [], error: "Task not found" }, changed: false };
+  // (OT1: a link that would make a loop refuses the whole update, before anything changes or any hook runs. Not for `deleted`.)
+  if (input.status !== "deleted") {
+    const pairs = [...(Array.isArray(input.addBlocks) ? input.addBlocks.map((x) => [taskId, x]) : []), ...(Array.isArray(input.addBlockedBy) ? input.addBlockedBy.map((x) => [x, taskId]) : [])];
+    const loop = pairs.length ? loopProblem(st, pairs) : "";
+    if (loop) return { data: { success: false, taskId, updatedFields: [], error: loop }, changed: false };
+  }
   const fields = [], z = {};
   for (const k of ["subject", "description", "activeForm", "owner"]) if (input[k] !== undefined && input[k] !== t[k]) { z[k] = input[k]; fields.push(k); }
   if (input.metadata !== undefined) { z.metadata = mergeMetadata(t.metadata, input.metadata); fields.push("metadata"); }
@@ -432,7 +467,7 @@ export async function updateTask(st, input, { beforeComplete = async () => [] } 
     }
     if (input.status !== from) {
       if (input.status === "completed") {
-        const blocks = await beforeComplete(t);
+        const blocks = await beforeComplete({ ...t, ...z, blocks: t.blocks.slice(), blockedBy: t.blockedBy.slice() });
         if (Array.isArray(blocks) && blocks.length) return { data: { success: false, taskId, updatedFields: [], error: blocks.join("\n") }, changed: false };
       }
       z.status = input.status; fields.push("status");
@@ -442,14 +477,14 @@ export async function updateTask(st, input, { beforeComplete = async () => [] } 
   Object.assign(t, z);
   let linked = false;
   if (Array.isArray(input.addBlocks) && input.addBlocks.length) {
-    const fresh = input.addBlocks.filter((x) => !before.blocks.includes(x));
-    for (const x of fresh) if (link(st, taskId, x)) linked = true;
-    if (fresh.length) fields.push("blocks");
+    let made = false;
+    for (const x of input.addBlocks.filter((x) => !before.blocks.includes(x))) if (link(st, taskId, x)) made = true;
+    if (made) { linked = true; fields.push("blocks"); }
   }
   if (Array.isArray(input.addBlockedBy) && input.addBlockedBy.length) {
-    const fresh = input.addBlockedBy.filter((x) => !before.blockedBy.includes(x));
-    for (const x of fresh) if (link(st, x, taskId)) linked = true;
-    if (fresh.length) fields.push("blockedBy");
+    let made = false;
+    for (const x of input.addBlockedBy.filter((x) => !before.blockedBy.includes(x))) if (link(st, x, taskId)) made = true;
+    if (made) { linked = true; fields.push("blockedBy"); }
   }
   return { data: { success: true, taskId, updatedFields: fields, ...(z.status !== undefined ? { statusChange: { from, to: z.status } } : {}) }, changed: Object.keys(z).length > 0 || linked };
 }
@@ -459,17 +494,27 @@ export function listTasks(st) {
   const done = new Set(shown.filter((t) => t.status === "completed").map((t) => t.id));
   return shown.map((t) => ({ id: t.id, subject: t.subject, status: t.status, ...(t.owner !== undefined ? { owner: t.owner } : {}), blockedBy: t.blockedBy.filter((x) => !done.has(x)) }));
 }
+/** A task's blockers that are not completed (`st`: the list; without it, every blocker). TL2, Claude Code 2.1.332. */
+export function openBlockers(task, st = null) {
+  if (!task) return [];
+  if (!st || !Array.isArray(st.tasks)) return task.blockedBy.slice();
+  const done = new Set(st.tasks.filter((t) => t.status === "completed").map((t) => t.id));
+  return task.blockedBy.filter((x) => !done.has(x));
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // WHAT CODER IS ANSWERED (Claude Code's own texts), and the result objects its PostToolUse hooks get (its tool_response).
 // ---------------------------------------------------------------------------------------------------------------------
 export const createdText = (task) => "Task #" + task.id + " created successfully: " + task.subject;
 export const createdFacts = (task) => ({ task: { id: task.id, subject: task.subject, description: task.description } });
-export const getFacts = (task) => ({ task: task ? { id: task.id, subject: task.subject, description: task.description, status: task.status, blocks: task.blocks.slice(), blockedBy: task.blockedBy.slice() } : null });
-export function getText(task) {
+// (TaskGet leaves out a blocker that is completed, as TaskList does: Claude Code 2.1.332, "TaskGet no longer lists completed
+// blockers". `st`: the list the task is on. TL2, 2026-12-21.)
+export const getFacts = (task, st = null) => ({ task: task ? { id: task.id, subject: task.subject, description: task.description, status: task.status, blocks: task.blocks.slice(), blockedBy: openBlockers(task, st) } : null });
+export function getText(task, st = null) {
   if (!task) return "Task not found";
   const lines = ["Task #" + task.id + ": " + task.subject, "Status: " + task.status, "Description: " + task.description];
-  if (task.blockedBy.length) lines.push("Blocked by: " + task.blockedBy.map((x) => "#" + x).join(", "));
+  const open = openBlockers(task, st);
+  if (open.length) lines.push("Blocked by: " + open.map((x) => "#" + x).join(", "));
   if (task.blocks.length) lines.push("Blocks: " + task.blocks.map((x) => "#" + x).join(", "));
   return lines.join("\n");
 }
@@ -527,13 +572,21 @@ function reminderDue(convo, tools, isOne, turns) {
 // (no task marked `_internal`), each in progress by its activeForm when it has one (Claude Code's docs, "Track todos": a
 // progress display "shows each active item's activeForm label in place of its subject"). The page's own words for the
 // statuses: done (Claude Code's completed), in_progress, pending.
+// (EVERY TASK, TL6 2026-12-21: Claude Code's list has no cap, and its header counts them all; the page shows five at a time.
+// Until then only the first 100 were sent. A task not done whose blockers are not all completed carries `blockedBy`, their
+// ids, as Claude Code's task list marks it "› blocked by #1": TL7.)
 // ---------------------------------------------------------------------------------------------------------------------
-export const PAGE_ITEMS_MAX = 100;
 export function pageItems(st, clean = (s) => s) {
-  return st.tasks.filter((t) => !(isObj(t.metadata) && t.metadata._internal)).slice(0, PAGE_ITEMS_MAX).map((t) => ({
-    text: String(clean(t.status === "in_progress" && filled(t.activeForm) ? t.activeForm : t.subject)).replace(/\s+/g, " ").trim().slice(0, 200),
-    status: t.status === "completed" ? "done" : t.status,
-  }));
+  const shown = st.tasks.filter((t) => !(isObj(t.metadata) && t.metadata._internal));
+  const done = new Set(shown.filter((t) => t.status === "completed").map((t) => t.id));
+  return shown.map((t) => {
+    const open = t.status === "completed" ? [] : t.blockedBy.filter((x) => !done.has(x));
+    return {
+      text: String(clean(t.status === "in_progress" && filled(t.activeForm) ? t.activeForm : t.subject)).replace(/\s+/g, " ").trim().slice(0, 200),
+      status: t.status === "completed" ? "done" : t.status,
+      ...(open.length ? { blockedBy: open.slice(0, 20).map((x) => String(x).slice(0, 20)) } : {}),
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -582,7 +635,7 @@ export function checkTodoInput(args) {
 export const readTodos = (saved) => (isObj(saved) && Array.isArray(saved.todos) && !todoIssues({ todos: saved.todos }).length ? saved.todos.map((t) => ({ content: t.content, status: t.status, activeForm: t.activeForm })) : []);
 /** What the owner sees of it (the page's checklist): each todo, in progress by its activeForm. */
 export function todoItems(todos, clean = (x) => x) {
-  return (Array.isArray(todos) ? todos : []).slice(0, PAGE_ITEMS_MAX).map((t) => ({
+  return (Array.isArray(todos) ? todos : []).map((t) => ({
     text: String(clean(t.status === "in_progress" && filled(t.activeForm) ? t.activeForm : t.content)).replace(/\s+/g, " ").trim().slice(0, 200),
     status: t.status === "completed" ? "done" : t.status,
   }));
@@ -630,6 +683,40 @@ function taskStoreRaw(file) {
     },
   };
 }
+/**
+ * ONE LIST FOR THE CHAT AND ITS HELPERS (TL4, 2026-12-21; Claude Code: a foreground subagent's Task tools work on the session's
+ * own list, read from disk at each call). Each task call is one step on a queue shared by everyone using the same store (the
+ * chat's run and its helpers' runs are given the same `deps.tasks`), and each step reads the list fresh from the file before it
+ * changes it, so a task a helper (or another chat on a named list) added is seen, its id is never given again, and nothing is
+ * written over. Until then each run read the list once and kept its own copy: a helper's task was lost when the chat saved.
+ * `run(fn)`: `fn(st, save)` with the list as it is now; `save()` writes it (a failed save keeps the list in memory, used
+ * instead of the file until a save works). A store without load or save keeps the list in memory for everyone using it.
+ */
+const SHARED_LISTS = new WeakMap();
+export function sharedTaskList(store) {
+  const key = store && typeof store === "object" ? store : null;
+  let e = key ? SHARED_LISTS.get(key) : null;
+  if (!e) { e = { queue: Promise.resolve(), state: null, unsaved: false }; if (key) SHARED_LISTS.set(key, e); }
+  const canLoad = !!(key && typeof key.load === "function");
+  const canSave = !!(key && typeof key.save === "function");
+  const load = async () => {
+    if (!canLoad || (e.unsaved && e.state)) return e.state || (e.state = emptyTasks());
+    try { e.state = readTasks(await key.load()); } catch { e.state = e.state || emptyTasks(); }
+    return e.state;
+  };
+  const save = async () => {
+    if (!canSave || !e.state) return;
+    try { await key.save(e.state); e.unsaved = false; } catch { e.unsaved = true; }
+  };
+  return {
+    run(fn) {
+      const p = e.queue.then(async () => fn(await load(), save));
+      e.queue = p.then(() => {}, () => {});
+      return p;
+    },
+  };
+}
+
 /**
  * WHERE THE CHAT'S TASK LIST IS KEPT (Claude Code: a session's own list, "~/.claude/tasks/<id>", or the one CLAUDE_CODE_TASK_LIST_ID
  * names, "a named directory in ~/.claude/tasks/", its name with anything but letters, digits, _ and - made "-"): the chat's own

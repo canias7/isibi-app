@@ -1,4 +1,4 @@
-import { chatRows } from "./coder-chatmsg.mjs";
+import { chatRows, TITLE_MAX, titleChars, TO_UNITS } from "./coder-chatmsg.mjs";
 import { SUBAGENT_UNTRUSTED_RULE } from "./coder-untrusted.mjs";
 // CLAUDE CODE'S AGENT, SUBAGENTHANDBACK, LISTAGENTS, SENDMESSAGE AND WORKFLOW TOOLS FOR CODER (2026-11-23).
 //
@@ -2141,7 +2141,8 @@ async function sendToChat(c, k, { to, message, summary, notifyIdle, say, no, usa
  * reaches the other chat through the desktop app (server.mjs chatTools().other).
  */
 async function otherChatCall(c, k, args, { say, no, usage, emit }) {
-  const to = oneLine(args.to, 80);
+  // (`to` whole: a chat's title keeps up to 120 characters, and it was cut to 80 before it was matched. OC3, 2026-12-21.)
+  const to = oneLine(args.to, TO_UNITS);
   const verb = { read_chat: "Read a chat", rename_peer_chat: "Renamed a chat", stop_chat: "Stopped a chat" }[c.name];
   emit({ type: "bash", id: c.id, tool: "agent", verb, command: to.slice(0, 120) });
   if (k.isSub || !k.chats || typeof k.chats.other !== "function") return no("error: " + c.name + " works only for the owner's other chats on this computer, from the main chat; nothing was done");
@@ -2149,7 +2150,8 @@ async function otherChatCall(c, k, args, { say, no, usage, emit }) {
   let title = "";
   if (c.name === "rename_peer_chat") {
     title = String(args.title ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
-    if (!title || title.length > 80) return no("error: give a title of 1 to 80 characters");
+    // (Characters, not UTF-16 units: 41 emoji are 41 characters. OC7, 2026-12-21.)
+    if (!title || titleChars(title) > TITLE_MAX) return no("error: give a title of 1 to 80 characters");
   }
   let r = null;
   try { r = await k.chats.other({ read_chat: "read", rename_peer_chat: "rename", stop_chat: "stop" }[c.name], { to, title }); } catch { r = null; }
@@ -2287,7 +2289,7 @@ export async function agentToolCall(c, k) {
   if (OTHER_CHAT_TOOL_NAMES.includes(c.name)) return otherChatCall(c, k, args, { say, no, usage, emit });
 
   if (c.name === "send_message") {
-    const to = oneLine(args.to, 80), message = String(args.message ?? "").trim();
+    const to = oneLine(args.to, TO_UNITS), message = String(args.message ?? "").trim();
     const summary = summaryOf(args.summary, message);
     emit({ type: "bash", id: c.id, tool: "agent", verb: "Messaged an agent", command: (to + (summary ? ": " + summary : "")).slice(0, 240) });
     const notifyIdle = args.notify_when_idle === true;

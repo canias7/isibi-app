@@ -37,7 +37,7 @@ const CALLS = [
   ["monitor", "monitor", { command: "tail -f x.log", description: "d" }], ["taskstop", "stop_job", { task_id: "j1" }],
   ["webfetch", "web_fetch", { url: "https://example.com/", prompt: "x" }], ["workflow", "workflow", { script: "x" }],
   ["croncreate", "cron_create", { cron: "0 * * * *", prompt: "check" }], ["remotetrigger", "remote_trigger", { action: "list" }],
-  ["senduserfile", "send_user_file", { path: "a.txt" }], ["pushnotification", "notify", { message: "done" }],
+  ["senduserfile", "send_user_file", { files: ["a.txt"], status: "normal" }], ["pushnotification", "notify", { message: "done" }],
   ["enterworktree", "enter_worktree", {}], ["exitworktree", "exit_worktree", { action: "keep" }], ["undo", "undo_last_job", {}],
 ];
 // With Plan on, these change something, so the plan comes first whatever the page says.

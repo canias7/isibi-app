@@ -1,5 +1,6 @@
-// CLAUDE CODE PARITY, PASS Z5 (2026-11-23), page side: the question card's auto-continue countdown (askUserQuestionTimeout)
-// and the answer it sends with `afk`; /goal's bar and verdict lines; the Settings row. Screenshots go to Z5_SHOTS when set.
+// CLAUDE CODE PARITY, PASS Z5 (2026-11-23), page side: the question card stays open until answered (no auto-continue since
+// 2026-12-21, O-AY1, as Claude Code's desktop app); /goal's bar and verdict lines; Settings has no auto-continue row.
+// Screenshots go to Z5_SHOTS when set.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync } from "node:fs";
@@ -53,34 +54,24 @@ const openChat = async (page) => {
 };
 const Q = { type: "question", pid: "pabc123", text: "Which database should the sign-up page save to?", header: "Database", options: [{ label: "Postgres (Recommended)", description: "Already in the project." }, { label: "SQLite", description: "A single file." }] };
 
-test("Z5-P1 the question card goes on by itself after askUserQuestionTimeout away: countdown for the last 20s, picks sent with afk", { skip: !chromium && "playwright not installed" }, async () => {
+test("Z5-P1 the question card stays open until answered: no countdown, no answer sent, even with an old saved \"60s\" and the window away", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, st, errors } = await openPage(browser, { events: [{ type: "user", text: "Build the sign-up page" }, Q] });
     await page.waitForSelector("#cdIn", { timeout: 15000 });
     await openChat(page);
     await page.waitForSelector(".cd-ask.is-live", { timeout: 10000 });
-    // (The page's clock is moved on 39 seconds, then a second at a time until the countdown shows: the 60 seconds start when
-    // the saved setting has arrived, and on a slow machine that was after the card was on screen, so one jump of 45 seconds
-    // from the card landed before the countdown. It first shows with 20 seconds to go.)
-    await page.clock.runFor(39_000);
-    for (let k = 0; k < 60 && !/^Continuing/.test(await page.textContent(".cd-ask-wait")); k++) await page.clock.runFor(1_000);
-    // (Any of its 20 seconds: the page's clock also moves on by itself while the test works, more on a slow machine.)
-    assert.match(await page.textContent(".cd-ask-wait"), /^Continuing without you in ([1-9]|1[0-9]|20)s · press any key to wait$/);
-    if (SHOTS) await page.screenshot({ path: SHOTS + "/z5-question-countdown.png" });
-    // A key restarts the timer.
-    await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true })));
-    await page.clock.runFor(2_000);
+    for (let k = 0; k < 70; k++) { await page.clock.runFor(1_000); assert.doesNotMatch(await page.textContent(".cd-ask-wait"), /^Continuing/); }
+    await page.clock.runFor(700_000);
+    await page.waitForTimeout(200);
     assert.equal(await page.textContent(".cd-ask-wait"), "Needs your input · answer above to continue");
-    await page.clock.runFor(61_000);
-    for (let k = 0; k < 50 && !st.posts.some((p) => /\/answer$/.test(p.path)); k++) await page.waitForTimeout(50);
-    const ans = st.posts.find((p) => /\/answer$/.test(p.path));
-    assert.deepEqual({ pid: ans.pid, choice: ans.choice, afk: ans.afk, answers: ans.answers }, { pid: "pabc123", choice: "skip", afk: 60000, answers: undefined }); // (nothing starts picked, 2026-12-07: a timeout sends no answer)
+    assert.ok(!st.posts.some((p) => /\/answer$/.test(p.path)));
+    if (SHOTS) await page.screenshot({ path: SHOTS + "/z5-question-open.png" });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("Z5-P2 never times out while the window has focus, or with the default \"never\"", { skip: !chromium && "playwright not installed" }, async () => {
+test("Z5-P2 never times out while the window has focus, or with an old \"never\"", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     for (const o of [{ focused: true }, { askTimeout: "never" }]) {
@@ -96,7 +87,7 @@ test("Z5-P2 never times out while the window has focus, or with the default \"ne
   } finally { await browser.close(); }
 });
 
-test("Z5-P2b a parked (background) job's question card never counts down or goes on by itself, whatever the setting", { skip: !chromium && "playwright not installed" }, async () => {
+test("Z5-P2b a parked (background) job's question card never counts down or goes on by itself", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, st, errors } = await openPage(browser, { events: [Q], running: false, parked: { pid: Q.pid, at: Date.now() } });
@@ -124,12 +115,13 @@ test("Z5-P3 /goal: the active bar above the box and each verdict in the chat", {
     assert.match(await page.textContent(".cd-goalline.is-working"), /Goal not yet met · check 1Two tests in test\/auth still fail\./);
     assert.match(await page.textContent(".cd-goalline.is-met"), /Goal achieved: npm test passes/);
     if (SHOTS) await page.screenshot({ path: SHOTS + "/z5-goal.png" });
-    // The Settings row for askUserQuestionTimeout.
+    // Settings has no "Question auto-continue" row any more (2026-12-21, O-AY1).
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
-    await page.waitForSelector("#cdSetAskTo", { timeout: 5000 });
-    assert.deepEqual(await page.$$eval("#cdSetAskTo option", (o) => o.map((x) => x.value)), ["never", "60s", "5m", "10m"]);
-    if (SHOTS) await page.locator("#cdSetAskTo").evaluate((x) => x.closest("label").scrollIntoView());
-    if (SHOTS) await page.locator(".cd-settings").screenshot({ path: SHOTS + "/z5-settings-ask-timeout.png" });
+    await page.waitForSelector("#cdSetPagesWrite", { timeout: 5000 });
+    assert.equal(await page.$("#cdSetAskTo"), null);
+    assert.doesNotMatch(await page.textContent(".cd-settings"), /Question auto-continue/);
+    if (SHOTS) await page.locator("#cdSetPagesWrite").evaluate((x) => x.closest("label").scrollIntoView({ block: "center" }));
+    if (SHOTS) await page.screenshot({ path: SHOTS + "/z5-settings-no-ask-timeout.png" });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

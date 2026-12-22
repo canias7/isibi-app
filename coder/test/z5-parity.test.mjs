@@ -91,33 +91,27 @@ test("Z5-3 /goal: impossible clears it; no tool use three checks in a row stops 
   assert.match(page, /◎ \/goal active · /);
 });
 
-test("Z5-4 question auto-continue: askUserQuestionTimeout's values, afkTimeoutMs in the result, Coder told the owner may be away", async () => {
-  assert.deepEqual(R.ASK_TIMEOUT_VALUES, ["never", "60s", "5m", "10m"]);
-  assert.equal(R.prefsChange({}, { askTimeout: "5m" }).prefs.askTimeout, "5m");
-  assert.match(R.prefsChange({}, { askTimeout: "2m" }).error, /never, 60s, 5m, 10m/);
-  assert.deepEqual(Q.AFK_MS, [60000, 300000, 600000]);
+test("Z5-4 no question auto-continue (2026-12-21, O-AY1: as Claude Code's desktop app, a card stays open until answered)", async () => {
+  assert.equal(R.ASK_TIMEOUT_VALUES, undefined);
+  assert.equal(Q.AFK_MS, undefined);
+  assert.equal(Q.afkNote, undefined);
+  // (An old saved value, or one sent, is ignored: not checked, not kept in what the page gets.)
+  const ch = R.prefsChange({}, { askTimeout: "5m" });
+  assert.ok(!ch.error && !("askTimeout" in ch.prefs));
   const DB = { question: "Which database?", header: "DB", options: [{ label: "Postgres", description: "a" }, { label: "SQLite", description: "b" }] };
   const facts = [];
+  // (An `afk` sent with an answer is dropped: the answer is the owner's, with no away note and no afkTimeoutMs.)
   const t = await job([say("", [call("ask_user", { questions: [DB] }, "q1")]), say("Went with Postgres.")], { answers: [{ choice: "answers", picks: [{ options: [0] }], afk: 300000 }], deps: { onToolFacts: (f) => facts.push(f) } });
   const told = t.r.messages.find((m) => m.role === "tool" && m.tool_call_id === "q1").content;
-  assert.match(told, /^Your questions have been answered: "Which database\?"="Postgres"\. .*\n\nThe owner did not respond to the question card within 5 minutes and may be away from their keyboard\. Proceed using your own best judgment; you can ask again later/s);
-  assert.equal(t.events.find((e) => e.type === "permanswer").afk, 300000);
-  // Nothing picked: skipped, with the same note.
-  const u = await job([say("", [call("ask_user", { questions: [DB] }, "q1")]), say("ok")], { answers: [{ choice: "skip", afk: 60000 }] });
-  assert.match(u.r.messages.find((m) => m.role === "tool" && m.tool_call_id === "q1").content, /^The owner did not respond to the question card within 1 minute and may be away/);
-  // An answer the owner gave: no afkTimeoutMs.
-  const v = await job([say("", [call("ask_user", { questions: [DB] }, "q1")]), say("ok")], { answers: [{ choice: "answers", picks: [{ options: [1] }] }] });
-  assert.ok(!("afk" in v.events.find((e) => e.type === "permanswer")));
-  // The result object its hooks get carries afkTimeoutMs only when it closed on its own.
+  assert.match(told, /^Your questions have been answered: "Which database\?"="Postgres"\./);
+  assert.doesNotMatch(told, /may be away/);
+  assert.ok(!("afk" in t.events.find((e) => e.type === "permanswer")));
   const agent = readFileSync(HERE("container/coder-agent.mjs"), "utf8");
-  assert.match(agent, /\.\.\.\(afk \? \{ afkTimeoutMs: afk \} : \{\}\)/);
-  // The machine and the Worker pass `afk` through; the page has the setting, the countdown and its pause while focused.
-  assert.match(readFileSync(HERE("container/server.mjs"), "utf8"), /AFK_MS\.includes\(Number\(body\.afk\)\)/);
+  assert.doesNotMatch(agent, /afkTimeoutMs: afk/);
+  assert.doesNotMatch(readFileSync(HERE("container/server.mjs"), "utf8"), /body\.afk/);
+  assert.doesNotMatch(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /body\.afk|askTimeout:/);
   const page = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(page, /const ASK_COUNTDOWN_MS = 20000;/);
-  assert.match(page, /id="cdSetAskTo"/);
-  assert.match(page, /document\.hasFocus\(\)/);
-  assert.match(page, /Continuing without you in /);
+  for (const gone of [/ASK_COUNTDOWN_MS/, /id="cdSetAskTo"/, /Question auto-continue/, /Continuing without you in /, /function askTick/, /S\.askTimeout/]) assert.doesNotMatch(page, gone);
 });
 
 test("Z5-5 ExitPlanMode's result: hasTaskTool says whether the agent tool is offered", () => {

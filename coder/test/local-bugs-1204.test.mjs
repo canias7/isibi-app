@@ -195,7 +195,7 @@ test("LB4+LB6 through the runner to Coder's Worker (its real handler): a local c
       { name: "artifact", args: { action: "list" } },
       { name: "list_plugins", args: {} },
       { name: "list_mcp_resources", args: {} },
-      { name: "send_user_file", args: { files: ["a.html"] } },
+      { name: "send_user_file", args: { files: ["a.html"], status: "normal" } },
     ],
   });
   for (let i = 1; i <= 4; i++) assert.doesNotMatch(r.reply(i), /could not be reached/, r.replies[i].name);
