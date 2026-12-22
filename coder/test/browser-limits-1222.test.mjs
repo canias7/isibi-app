@@ -157,8 +157,6 @@ const KNOWN = {
   ],
   BR27: [
     "sites-rules|navigate: a deny with port 80 covers plain http on that host",
-    "deny-coder|navigate: navigate: refused",
-    "deny-coder|javascript_tool: javascript_tool: refused",
   ],
   BR28: [
     "helper|a helper can use the browser (Claude Code: a subagent inherits MCP tools; its changelog speaks of parallel subagents in Chrome)",
