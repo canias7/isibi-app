@@ -9,10 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-22: released: everything from the tool tests, and desktop 0.1.87
+## 2026-12-22: reading web pages will keep working on newer versions of Node
 
-All the fixes from testing Coder's tools (the entries below) go to `main`, to gofarther.dev, and into desktop version 0.1.87 for Mac and
-Windows. The ones that matter most are the Windows safety fixes. What's new: `coder/desktop/release-notes/0.1.87.md`.
+- A test stopped the release, and it was right to. On the newest Node 22 and 24 (the program Coder's tools run on), about one web page in four
+  failed with "socket hang up" when Coder's network list was on. Those versions check connections more strictly, and Coder's tripped it.
+- **Today's desktop app has an older Node, so nobody met it;** a later app update would have brought it. Fixed for web pages and for hooks that call a web address.
+- Tried 660 times on both the old and the new Node with no failure; a new test forces the timing that broke it.
+- The other test that stopped the release only looked for its browser in the wrong place on GitHub's machines. Fixed.
+
+## 2026-12-22: released: everything from the tool tests, and desktop 0.1.88
+
+All the fixes from testing Coder's tools (the entries below) go to `main`, to gofarther.dev, and into desktop version 0.1.88 for Mac and
+Windows. The ones that matter most are the Windows safety fixes. What's new: `coder/desktop/release-notes/0.1.88.md`.
+The first try (0.1.87) didn't go out: two tests stopped the site's update, and GitHub never gave the build a Mac.
 
 Not in it: the questions still waiting on you. A few checks with the real AI are still to do.
 

@@ -15,6 +15,8 @@ import * as A from "../container/coder-agents.mjs";
 import * as SV from "../container/server.mjs";
 
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+// (Playwright finds its browser under the real home's cache: kept before HOME moves, as in speed-1214.test.mjs.)
+if (!process.env.PLAYWRIGHT_BROWSERS_PATH && process.env.HOME && existsSync(join(process.env.HOME, ".cache", "ms-playwright"))) process.env.PLAYWRIGHT_BROWSERS_PATH = join(process.env.HOME, ".cache", "ms-playwright");
 process.env.HOME = mkdtempSync(join(tmpdir(), "chatsfix-"));
 const kit = (chats, extra = {}) => {
   const said = [], emitted = [];

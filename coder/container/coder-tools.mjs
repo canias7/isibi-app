@@ -24,6 +24,7 @@ import { lookup as lookupCb } from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import tls from "node:tls";
+import { gateStream } from "./coder-gatestream.mjs";
 import net, { isIP, BlockList } from "node:net";
 import { asText } from "./coder-text.mjs";
 import { isMain, dropOwnNodeEnv } from "./coder-own.mjs";
@@ -2112,7 +2113,7 @@ function viaProxy(url) {
     const c = http.request({ host: px.hostname, port: px.port, method: "CONNECT", path: url.hostname + ":" + (url.port || 443) });
     c.on("connect", (res, sock) => {
       if (res.statusCode !== 200) { sock.destroy(); return cb(new ToolError(res.statusCode === 403 ? "request blocked: no rule or allowlist entry allows host " + url.hostname : "the proxy refused " + url.hostname)); }
-      cb(null, tls.connect({ socket: sock, servername: url.hostname }));
+      cb(null, tls.connect({ socket: gateStream(sock), servername: url.hostname }));
     });
     c.on("error", (e) => cb(e));
     c.end();

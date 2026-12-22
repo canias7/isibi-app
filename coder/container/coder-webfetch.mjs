@@ -15,6 +15,7 @@
 import http, { STATUS_CODES } from "node:http";
 import https from "node:https";
 import tls from "node:tls";
+import { gateStream } from "./coder-gatestream.mjs";
 import zlib from "node:zlib";
 import { isIP } from "node:net";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -1048,7 +1049,7 @@ export function requestOnce(url, { signal = null, proxy = "", lookup = undefined
             // host_not_allowed or blocked-by-allowlist is a block. Round 4; the owner: "yes pls do both".)
             return cb(requestError(PROXY_REFUSED, "ERR_PROXY_TUNNEL"));
           }
-          cb(null, tls.connect({ socket: sock, servername: isIP(host) ? undefined : u.hostname }));
+          cb(null, tls.connect({ socket: gateStream(sock), servername: isIP(host) ? undefined : u.hostname }));
         });
         c.on("error", (e) => cb(e));
         c.end();

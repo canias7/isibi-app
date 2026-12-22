@@ -1232,6 +1232,11 @@ those ran in a second, smaller Windows press. The scripted runs made no AI call.
 
 ---
 
+**Found by the deploy's tests, 2026-12-22 (WF4, fixed):** through Coder's network gate, web_fetch and http hooks failed at times with
+"socket hang up" on Node 22.24 (and 24.24 by its source; the desktop app's Electron has 24.22.2, without that check). Those versions end a request whose connection
+already has something to read; here it was the site's TLS answer. TLS now runs over a stream around the gate's connection (`gateStream`,
+`coder-gatestream.mjs`). Before: 5 of 20 single fetches failed; after: 660 of 660. Test: `gate-early-1222.test.mjs`.
+
 ## 9. Asking you: ask_user, request_secret, notify, send_user_file (Claude Code: AskUserQuestion, request_credential, PushNotification, SendUserFile)
 
 The owner, 2026-12-21: test this group "at its full limits and parameters". **This pass only tested.** Whatever differs from
