@@ -799,6 +799,16 @@ export function scenarios(H) {
           await t.turn([st("write", { file_path: "s" + n + ".txt", content: x }, "FC26 a file of " + n.toLocaleString("en-US") + " characters is written", lacks(/Argument list too long|^error|could not be run/i))]);
           t.check("FC26 it is on the disk, whole: " + n.toLocaleString("en-US"), read(c.p("s" + n + ".txt")) === x, String((read(c.p("s" + n + ".txt")) || "").length));
         }
+        // (The other tools whose requests are as long.)
+        const y = "new words\n".repeat(4500), ok = lacks(/Argument list too long|^error|could not be run/i), cell = JSON.stringify({ cells: [{ cell_type: "code", id: "c1", metadata: {}, source: ["x = 1"], outputs: [], execution_count: null }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+        put(c.p("e.txt"), "start\nend\n"); put(c.p("n.ipynb"), cell);
+        await t.turn([
+          st("read", { file_path: c.p("e.txt") }, "", null), st("read", { file_path: c.p("n.ipynb") }, "", null),
+          st("edit", { file_path: c.p("e.txt"), old_string: "start\n", new_string: y }, "FC26 an edit that puts in 45,000 characters", ok),
+          st("edit", { file_path: c.p("e.txt"), old_string: y, new_string: "short\n" }, "FC26 an edit that takes out 45,000 characters", ok),
+          st("notebook_edit", { notebook_path: c.p("n.ipynb"), cell_id: "c1", new_source: "# note\n".repeat(6000) }, "FC26 a notebook cell of 42,000 characters", ok),
+        ]);
+        t.check("FC26 the edits are on the disk", read(c.p("e.txt")) === "short\nend\n" && [JSON.parse(read(c.p("n.ipynb"))).cells[0].source].flat().join("").length === 42_000, (read(c.p("e.txt")) || "").slice(0, 40) + " " + (read(c.p("n.ipynb")) || "").length);
       },
     },
     {

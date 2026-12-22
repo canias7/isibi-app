@@ -54,6 +54,7 @@ test("FC5 and FC6 on Windows the keeper answers on a named pipe whose name holds
   assert.equal(L.sameUri("file:///d%3A/a/x.ts", true), "file:///D:/a/x.ts");
   assert.equal(L.sameUri("file:///D:/a/x.ts", true), "file:///D:/a/x.ts");
   assert.equal(L.sameUri("file:///d%3A/a", false), "file:///d%3A/a");
+  assert.equal(L.formatUri("file:///d%3A/a/src/x%20y.ts"), "d:/a/src/x y.ts"); assert.equal(L.formatUri("file:///D:/a/x.ts"), "D:/a/x.ts");
   const d = L.keeperDirect("/p");
   assert.deepEqual([d.file, d.args.slice(0, 2), d.env.ELECTRON_RUN_AS_NODE], [process.execPath, ["--no-warnings", L.KEEPER_SCRIPT], "1"]);
 });

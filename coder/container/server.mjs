@@ -40,7 +40,7 @@ import { envCaller } from "./coder-servercall.mjs";
 import { TIMER_MAX_S, ownDirect, shArg } from "./coder-own.mjs";
 import { shellPlan, switchOf, bashDenyOf, psDirectArgs, PS_ARG_MAX, psFileRun, msysToWin } from "./coder-winshell.mjs";
 import { psScript as psScriptOf } from "./coder-ps.mjs";
-import { prFetchRefs, prFetchFailedText, prAmbiguousText, prWorktreeName, ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD, baseUnresolvedText, PARTIAL_CLONE_TEXT, isPartialCloneFailure, worktreeRootOf, worktreeGoneText } from "./coder-worktree.mjs";
+import { prFetchRefs, prFetchFailedText, prAmbiguousText, prWorktreeName, ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD, baseUnresolvedText, PARTIAL_CLONE_TEXT, isPartialCloneFailure, worktreeRootOf, worktreeGoneText, placeIn } from "./coder-worktree.mjs";
 import { memoryLoaded, memorySafe, promptSafe } from "./coder-tools.mjs";
 import { IDLE_PROMPT_MS } from "./coder-fmhooks.mjs";
 import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, hookDirect, setHooksNoGitBash, splitHookOut, asyncHookTexts, sessionEndBudget, sessionEndHookLimit, httpUrlAllowed, runMcpToolHook, stopCapOf } from "./coder-hooks.mjs";
@@ -5645,15 +5645,16 @@ export const saidDir = (p) => String(p).replace(/[\u0000-\u001f\u007f]/g, "?").s
  */
 export async function configDirFor(dir, cwd, { gitRoot = GIT_ROOT } = {}) {
   if (typeof cwd !== "string" || !isAbsolute(cwd) || cwd.includes("\0")) return dir;
-  const recs = [join(gitDirFor(dir, gitRoot), "worktrees") + "/", join(dir, ".git", "worktrees") + "/"];
+  // (Compared in any spelling, placeIn: with a "/" put on the end, a Windows path never matched. 2026-12-22.)
+  const recs = [join(gitDirFor(dir, gitRoot), "worktrees"), join(dir, ".git", "worktrees")];
   let at = await realpath(cwd).catch(() => "");
   for (let i = 0; at && i < 64; i++) {
     const g = await readFile(join(at, ".git"), "utf8").catch(() => null);
     if (g !== null) {
       const m = /^gitdir:\s*(.+)$/m.exec(g);
-      const rec = m ? resolve(at, m[1].trim()) + "/" : "";
-      if (!rec || !recs.some((r) => rec.startsWith(r))) return dir;
-      if (at === dir || at.startsWith(join(dir, ".coder", "worktrees") + "/")) return dir;
+      const rec = m ? resolve(at, m[1].trim()) : "";
+      if (!rec || !recs.some((r) => placeIn(rec, r) && !placeIn(r, rec))) return dir;
+      if (at === dir || placeIn(at, join(dir, ".coder", "worktrees"))) return dir;
       const st = await lstat(at).catch(() => null);
       return st && st.isDirectory() && !st.isSymbolicLink() ? at : dir;
     }
