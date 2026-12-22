@@ -58,6 +58,9 @@ function usageOf(text) {
 async function workerLike(url, opts) {
   if (!/\/api\/coder\/model$/.test(String(url))) throw new Error("unexpected address " + url);
   const bodyText = String(opts.body);
+  // (THE HARD STOP, 2026-12-22: before each paid call, room for one as dear as the dearest so far, or it is not made.)
+  if (capped || usd() + Math.max(0.05, dearest) > MAX_USD) { if (!capped) log("  THE $" + MAX_USD + " STOP: no more paid calls"); capped = true; return new Response(JSON.stringify({ error: { message: "the test's budget is spent" } }), { status: 400, headers: { "content-type": "application/json" } }); }
+  const wasUsd = usd();
   const made = modelCallBody(new TextEncoder().encode(bodyText), { models, cacheKey });
   if (made.error) return new Response(JSON.stringify({ error: { message: made.error } }), { status: made.status, headers: { "content-type": "application/json" } });
   const r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } });
@@ -70,11 +73,13 @@ async function workerLike(url, opts) {
     usage.output += Number(u.output_tokens) || 0;
     usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
     usage.ticks += Number(u.cost_in_usd_ticks) || 0;
+    dearest = Math.max(dearest, usd() - wasUsd);
   }
   if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
   return new Response(text, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
 }
 const usd = () => usage.ticks / 1e10;
+let capped = false, dearest = 0;
 const realSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, fetchFn: workerLike });
 let dryQueue = [];
 const drySend = async (req) => {
@@ -380,6 +385,30 @@ const SCEN = [
     ],
   },
   {
+    id: "sched-plan", what: "Plan mode with the scheduling tools (gap pass, 2026-12-22): the lists run; what schedules something asks on a card, and No schedules nothing",
+    mode: "plan", answer: "no",
+    schedule: (c, t0) => ({ crons: [kept("c0ffee00", "9 * * * *", "kept", t0)] }),
+    setup: (c) => schedPage(c),
+    calls: () => [
+      ["cron_list", {}, "cron_list runs, no card", all(noCard, has(/c0ffee00/))],
+      ["list_scheduled_tasks", {}, "list_scheduled_tasks runs, no card", all(noCard, has(/No scheduled tasks/))],
+      ["cron_create", { cron: "*/5 * * * *", prompt: "planned" }, "cron_create asks in Plan", card],
+      ["schedule_wakeup", { delaySeconds: 300, reason: "r", prompt: "/loop x", noop: false }, "schedule_wakeup asks in Plan", card],
+      ["create_scheduled_task", { taskId: "plan-task", prompt: "do it", cronExpression: "0 9 * * *" }, "create_scheduled_task asks in Plan", (x, c) => [!!x && x.cards.length > 0 && !c.sched.get("plan-task"), x && x.cards[0] ? "[card] " + x.cards[0] : "no card: " + outOf(x).slice(0, 160)]],
+    ],
+    after: (o) => [["No in Plan: nothing scheduled", !(o.result.cronAdds || []).length && !(o.result.wakeup && !o.result.wakeup.stop), JSON.stringify({ adds: o.result.cronAdds, wakeup: o.result.wakeup }).slice(0, 200)]],
+  },
+  {
+    id: "sched-plan-yes", what: "Plan mode, the cards answered Yes: the timer and the task are made, and the chat stays in Plan",
+    mode: "plan", answer: "yes",
+    setup: (c) => schedPage(c),
+    calls: () => [
+      ["cron_create", { cron: "*/5 * * * *", prompt: "planned" }, "cron_create, Yes: scheduled", has(/^Scheduled [0-9a-f]{8} /)],
+      ["create_scheduled_task", { taskId: "plan-task", prompt: "do it", cronExpression: "0 9 * * *" }, "create_scheduled_task, Yes: made", (x, c) => [!!x && !!c.sched.get("plan-task"), outOf(x).slice(0, 160)]],
+    ],
+    after: (o) => [["the chat is still in Plan", !o.ev.some((e) => e.type === "mode" && e.mode !== "plan"), ""], ["the timer goes to the page", (o.result.cronAdds || []).length === 1, ""]],
+  },
+  {
     id: "remote-off", what: "remote_trigger (cloud scheduled tasks) and a delete tool: not a local chat's",
     setup: () => {},
     calls: () => [
@@ -393,7 +422,7 @@ const LIST = SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id));
 log("sched-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | zone " + ZONE + " | model " + CODER_DEFAULT_MODEL + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {
-  if (!DRY && usd() >= MAX_USD) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
+  if (!DRY && (capped || usd() >= MAX_USD)) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
   log("\n═════ " + s.id + ": " + s.what + " ═════");
   const before = { ...usage };
   let o = null, checks = [], error = "";

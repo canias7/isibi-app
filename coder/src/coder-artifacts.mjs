@@ -11,14 +11,14 @@
  * here for Coder's chats), from its own short-lived signed address, sandboxed as Gloopy's pages are; a public link opens it
  * for anyone while it is marked public.
  */
-import { readPause, setPagePause, setAllPause } from "./coder-page-pause.mjs";
+import { readPause, setPagePause, setAllPause, resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { publishRateProblem, countPublish, idemAnswer, keepIdem, contentHash, UNCHANGED_RESEND } from "./coder-artifact-guards.mjs";
 import { readToken, onePage, matchTypes } from "./coder-artifact-paging.mjs";
 import { artifactFilesOp, nextManifest, saveVersion, dropFiles, servedWithFiles, filesAddress, readFile } from "./coder-artifact-files.mjs";
 import { readShare, roleOf, roleAtLeast, sharedRows, watchPage, noticeWatchers, dropShare, nameOf } from "./coder-artifact-share.mjs";
 import { dropComments, readThreads } from "./coder-artifact-comments.mjs";
 import { noteWatch, askRoom, touchWatch, answerRoom, stopChatReplies, WATCH_MAX } from "./coder-page-watch.mjs";
-import { watchersOf } from "./coder-artifact-share.mjs";
+import { watchersOf, dropNotices } from "./coder-artifact-share.mjs";
 // (Open comment threads, for the page card and the /pages list: pages round 2.)
 const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, id).catch(() => [])).filter((t) => !t.resolved).length;
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
@@ -594,6 +594,12 @@ export async function artifactPages(request, env, bucket, uid, { cloudPaused = f
   }
   // (Pages A, 2026-12-07: the answer to a full chat's question, and Ctrl+X Ctrl+K's stop of a chat's replies.)
   if (typeof body.watchRoom === "string") { const r = await answerRoom(bucket, uid, body.watchRoom, body.drop === true); return json(r, r.error ? 404 : 200); }
+  // (A LOCAL CHAT'S TURN STARTED, 2026-12-22: the notices it was given are taken off, and a message of the owner's own ends a
+  // pause of every page's replies, as the cloud's message route does. PG12, PG13.)
+  if (typeof body.turnStarted === "string") {
+    if (Number(body.noticesUpto) > 0) await dropNotices(bucket, uid, body.turnStarted, Number(body.noticesUpto));
+    return json({ ok: true, ...(body.own === true ? { resumed: await resumeAllOnMessage(bucket, uid) } : {}) });
+  }
   if (typeof body.stopChatReplies === "string") return json({ ok: await stopChatReplies(bucket, uid, body.stopChatReplies) });
   if (typeof body.pauseReplies === "string") {
     if (!pick("pauseReplies")) return json({ error: "That page is not there any more." }, 404);

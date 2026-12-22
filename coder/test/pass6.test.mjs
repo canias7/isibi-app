@@ -105,7 +105,9 @@ test("CD387b the Worker tells the machine the owner's start mode (where a plan a
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
   assert.match(read("src/coder-routes.mjs"), /prePlanMode: noAuto\(saved\.mode === "acceptEdits" \? "acceptEdits" : "auto", saved\)/);
-  assert.match(read("container/server.mjs"), /planExit: body\.prePlanMode === "acceptEdits" \? "acceptEdits" : "auto"/);
+  assert.match(read("container/server.mjs"), /planExit: planExitFor\(body\.prePlanMode, !!LOCAL\)/);
+  const { planExitFor } = await import("../container/server.mjs");
+  assert.deepEqual([["acceptEdits", false], ["auto", false], [undefined, false], ["default", true], ["auto", true], ["acceptEdits", true], [undefined, true]].map((x) => planExitFor(...x)), ["acceptEdits", "auto", "auto", "default", "auto", "acceptEdits", "default"]);
   assert.match(read("container/coder-agent.mjs"), /else if \(c\.hook && c\.hook\.decision === "allow" && !dec\.strict && modeW !== "plan"\) dec = \{ verdict: "allow" \};/);
   // In the loop: a watch in Plan with a hook's allow is still asked about.
   const t = await job([say("", [call("monitor", { description: "Deploy feed", ws: { url: "wss://deploys.example.com/live" } }, "m1")]), say("ok")], { hooks: { PreToolUse: hk("allow.sh") }, hookRun: ALLOW, mode: "plan", answers: [{ choice: "no" }] });
