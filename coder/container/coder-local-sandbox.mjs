@@ -740,9 +740,11 @@ export const BRIDGE_JS = "const n=require('net');const a=process.argv.slice(1);c
 /**
  * The shell lines that start the bridge and set the proxy variables before the command (only with a proxy). ALL_PROXY is not
  * set: the bridge speaks HTTP only, and a tool that reads ALL_PROXY expects SOCKS.
+ * (The port's file is named in $TMPDIR in full: a Mac's `mktemp` alone goes to the system's own temp folder whatever $TMPDIR says,
+ * which the sandbox refuses, so on a Mac no sandboxed command reached any site. Found by the real Mac run of 2026-12-22.)
  */
 export function bridgeLines(node, socket, ports = []) {
-  return "__cbf=\"$(mktemp)\"; __cbp=\"$( (ELECTRON_RUN_AS_NODE=1 " + shq(node) + " -e " + shq(BRIDGE_JS) + " " + shq(socket) + " $$" + ports.map((p) => " " + Number(p)).join("") + " >\"$__cbf\" 2>/dev/null </dev/null & echo $!) )\"\n__cbn=0; while [ ! -s \"$__cbf\" ] && [ $__cbn -lt 100 ]; do sleep 0.02; __cbn=$((__cbn+1)); done; __port=\"$(head -n1 \"$__cbf\")\"; rm -f \"$__cbf\"\n"
+  return "__cbf=\"$(mktemp \"${TMPDIR:-/tmp}/coder-net.XXXXXX\")\"; __cbp=\"$( (ELECTRON_RUN_AS_NODE=1 " + shq(node) + " -e " + shq(BRIDGE_JS) + " " + shq(socket) + " $$" + ports.map((p) => " " + Number(p)).join("") + " >\"$__cbf\" 2>/dev/null </dev/null & echo $!) )\"\n__cbn=0; while [ ! -s \"$__cbf\" ] && [ $__cbn -lt 100 ]; do sleep 0.02; __cbn=$((__cbn+1)); done; __port=\"$(head -n1 \"$__cbf\")\"; rm -f \"$__cbf\"\n"
     + "trap 'kill $__cbp 2>/dev/null' EXIT\nexport HTTP_PROXY=\"http://127.0.0.1:$__port\" HTTPS_PROXY=\"http://127.0.0.1:$__port\" http_proxy=\"http://127.0.0.1:$__port\" https_proxy=\"http://127.0.0.1:$__port\" NO_PROXY=\"localhost,127.0.0.1,::1\" no_proxy=\"localhost,127.0.0.1,::1\"\n";
 }
 

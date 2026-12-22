@@ -133,7 +133,7 @@ export function FEATURES({ WIN, put, installLocal, connector, REC, join, sleep }
     more: (o, c) => { const k = kit(c), alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } }; return [
       ["the endless programs are gone", async () => { const p = [...k.of("endless"), ...k.of("guard")]; for (let i = 0; i < 40 && p.some((x) => alive(x.pid)); i++) await sleep(250); return [p.length === 2 && p.every((x) => !alive(x.pid)), p.map((x) => x.pid + ":" + alive(x.pid)).join()]; }],
       ...(process.platform === "linux" ? [["and one it had started in a session of its own", async () => { const on = () => { try { return execFileSync("pgrep", ["-fx", "sleep 4321.75"], { encoding: "utf8" }).trim(); } catch { return ""; } }; for (let i = 0; i < 20 && on(); i++) await sleep(250); const left = on(); for (const p of left.split("\n").filter(Boolean)) process.kill(Number(p)); return [!left, left]; }]] : []),
-      ["the message's hook: named, its limit said, its words dropped", () => [notes(o, 0).some((t) => /Timed out after 1 second; its output was discarded/.test(t) && /slowsay/.test(t)) && !said(0, /SLOW-CONTEXT/), notes(o, 0).join(" | ").slice(0, 300)]],
+      ["the message's hook: named, its limit said, its words dropped", () => [notes(o, 0).some((t) => /Timed out after 1 second; its output was discarded/.test(t) && /hook\.mjs/.test(t)) && !said(0, /SLOW-CONTEXT/), notes(o, 0).join(" | ").slice(0, 300)]],
       ["it did not hold the chat up", () => [o.ms < 40_000, o.ms + " ms"]],
     ]; },
   }));
