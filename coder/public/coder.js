@@ -2383,6 +2383,8 @@
     if (ghStale()) ghEnsure().then(() => { if (box.isConnected) paint(); });
     // (General opens at its top, 2026-12-22: the focus went to a row half-way down, a leftover from when this was a small
     // Commands window, so the page opened scrolled past its first sections.)
+    // (The page itself takes the focus, without scrolling: left in the chat's box behind it, Esc and typing went there.)
+    box.tabIndex = -1; box.style.outline = 'none'; box.focus({ preventScroll: true });
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.pluginSync === 'function') {
       Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
       call('/plugins').then((x) => { psyncList = x && x.status === 200 && x.data && Array.isArray(x.data.installed) ? x.data.installed : []; if (wrap.isConnected) paint(); }, () => {});
