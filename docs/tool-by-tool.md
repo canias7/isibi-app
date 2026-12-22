@@ -2375,3 +2375,203 @@ Manual-mode cards from background helpers (earlier tests, `helper-cards-*`).
 **Grok used:** 113 model calls (35 by the safety checker), 2.31 million input tokens (1.71 million cached) and 18,000
 output: **$2.16** by xAI's own counts (Mac $1.36, Windows $0.80). The scripted runs (Linux, Mac 50906028813, Windows
 50906034641) made no AI call.
+
+## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
+
+Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Testing only: nothing below is fixed.
+Findings are FO1 to FO19.
+
+**Claude Code's docs** (read 2026-12-22: the tools reference, the Agent SDK's tool types, commands, data usage, settings,
+environment variables, the `.claude` folder page, and every changelog line naming feedback, drafts or onboarding, up to
+2.1.354):
+
+- **SendFeedback is gone.** "Removed on December 7, 2026", with its draft cards, its `/feedback` queue and the
+  `feedbackDrafts` setting. It had come in 2.1.247; 2.1.336 still made it draft less often. The page that described its
+  parameters, card keys and limits is no longer there, so Coder's tool is compared here with what it says of itself.
+- **/feedback, /bug and /share stay**: the person writes the report, chooses how much history goes (this session, the
+  default; or the project's sessions of the last 24 hours or 7 days) and "confirm[s] on a consent screen before anything is
+  sent". The confirmation lists what goes (2.1.287). Known key and token patterns are hidden in the saved archive and in the
+  survey's transcripts. A report too big goes without the transcript and says so (2.1.337). Kept 5 years.
+- **ShareOnboardingGuide**: uploads `ONBOARDING.md` and returns a link; called from `/team-onboarding`; Team and Enterprise
+  plans only. No parameters, size limit or update rule are written. The changelog shows a guide can be updated and deleted
+  (2.1.317: it asks which one when none is named, and no longer says "deleted" when the server refused).
+- **ShowOnboardingRolePicker**: "during Cowork onboarding", no arguments, waits; returns `role`, or `dismissed: true`, or
+  `{}` when approved without a pick. It is not in the tools reference, so it is not described as a tool of a coding session.
+
+**The test.** `coder/test/feedback-ai-live.mjs`: Coder's real local runner and agent loop, a fresh temp folder per scenario,
+its server calls and the page's own (Send, Discard, the switch, opening a guide) answered by the Worker's own handlers on
+storage in memory. **Nothing went to the real feedback store**; no real account, plugin or guide was touched.
+`coder/test/feedback-page-1222.test.mjs`: the real page in Chromium over the same handlers. Both run in `npm test`
+(`feedback-limits-1222.test.mjs` holds the first, and checks that the paid run's hard stop makes no call past its budget).
+
+- **Scripted, no AI call** (suite **feedback-dry**): 183 checks each on Linux, Mac (run 50942670220) and Windows (run 50942673327): **153 pass
+  and the same 30 fail on all three**, every one a finding or the owner's call O-FO3. The page: 26 checks in Chromium on
+  Linux, 19 pass, 7 fail (findings).
+- **Live, real Grok 4.7 at effort Low** (suite **feedback-ai**): Mac run 50940301493 (send_feedback) and Windows run
+  50940304643 (the guide, the role picker, two feedback rules). See "What the live runs added".
+
+### 19a. send_feedback
+
+| # | Parameter, limit or case | Coder (Linux, Mac, Windows) | Result |
+|---|---|---|---|
+| 1 | `title` missing, blank, a number; `details` missing, blank, an object | refused: "give a title" / "give the details"; nothing queued | pass |
+| 2 | `title`, `area`, `details` | a draft card with all three; nothing sent | pass |
+| 3 | An unknown parameter (its schema allows none) | **drafted, the parameter dropped silently** | **FO13** |
+| 4 | Title over 200, area over 80, details over 8,000 | cut to the limit; **Coder is not told** | **FO13** |
+| 5 | A key-shaped value in the draft | hidden on the card and in the queue | pass |
+| 6 | Four drafts in one chat | three cards, then "Feedback drafts queued: 4 · nothing sent" | pass |
+| 7 | A chat's first draft while three wait from other chats | **no card, only the count; told "This chat already showed 3 draft cards"** | **FO2** |
+| 8 | The 11th draft; 30 days; the project's shorter clean-up period | the oldest dropped; expired; expired | pass |
+| 9 | Manual, Plan, Auto | the draft card, no permission card | pass |
+| 10 | Permissions page: Always allow, Ask, Never (Manual); Always allow, Never (Auto) | as set; Never refuses and names the page | pass |
+| 11 | Deny and ask rules, `SendFeedback` and `send_feedback`; Ask answered No | both names work: refused and not offered; one card; nothing drafted | pass (since the rules fix of 2026-12-21) |
+| 12 | A PreToolUse hook on `SendFeedback` | blocks, with the hook's words | pass |
+| 13 | "AI-drafted feedback" off; turned off while a turn runs | not offered, refused if called; refused by the server | pass |
+| 14 | A helper the chat waits for | drafted, but **no card shows, though the helper is told one does** | **FO3** |
+| 15 | A background helper | does not have the tool | pass |
+| 16 | A private chat | **the draft's words are kept on the server** | **FO8** |
+| 17 | Coder's server can't be reached | **"Draft saved…"; a card with no buttons; nothing queued** | **FO10** |
+
+**What a send carries, exactly.** From the card, or from the drafts list: the title, area and details; the app version, the
+browser's or app's name and system (its user agent), the model; the account's id; the time; a receipt. **Never the
+conversation**, unless "Add the conversation" is switched on in Review or in the report form. Then the person's messages and
+Coder's answers go, up to 4,000 characters each: **no command output, no file contents read by a tool, no thinking**. File
+text pasted into a message, or quoted in an answer, does go. The folder's path and the chat's name are not added.
+
+| # | The card, the list and sending | Coder | Result |
+|---|---|---|---|
+| 18 | Is the person asked and shown it first? | asked: yes, Send needs two presses. Shown: **only the title and area; the details show only in Review, and nothing says the account, version and system go too** | **FO5** |
+| 19 | Send, Send again | "Press again to send"; then "✓ Sent · receipt fbr_…"; the draft leaves the queue | pass |
+| 20 | Review; edits; a cleared title; Hide, then Send | edits are sent; refused, draft kept; **the card shows the edited title and sends the original** | **FO6** |
+| 21 | Dismiss; No; Turn off | stays queued; the question closes; the switch is off on the server | pass |
+| 22 | Keys 1, 2, 0; while the message box has text | work; do nothing | pass |
+| 23 | Reload after Dismiss; after sending from the list | **both show Review, Send, Dismiss again** | **FO4** |
+| 24 | Failed send: the server refuses; no connection | says why, "Your draft is still saved", Send stays | pass |
+| 25 | Send on a draft that expired, was dropped or was sent elsewhere | **"No draft has that id … Your draft is still saved"** | **FO7** |
+| 26 | `/feedback`: list, Send, Discard, drafting off explained | all work; Send there goes at one press | pass |
+| 27 | This chat; 24 hours; 7 days; an unknown range | the right chats; unknown means this chat | pass |
+| 28 | "This project" with the same folder path on another computer | **that computer's chats go too** | **FO16** |
+| 29 | Another account's chat | none of its words | pass |
+| 30 | A chat with nothing on the server, or a private chat, conversation on | **reported as sent with the conversation; none went** | **FO14** |
+| 31 | Over 900,000 bytes | sent without the conversation, and says so | pass |
+| 32 | A key in a message, or typed into the details | **sent as typed** | **FO9** |
+| 33 | The version named | **always 2026.11.23** | **FO17** |
+| 34 | One draft sent twice at the same moment; two drafts made at the same moment | **two reports; one draft lost, both told "saved"** | **FO12** |
+| 35 | Signed out; an account Coder isn't open to; someone else's draft | 401; 403; not found | pass |
+
+### 19b. share_onboarding_guide
+
+| # | Case | Coder | Result |
+|---|---|---|---|
+| 1 | From a chat | **not there: "No such tool available", and tool_search finds nothing** | **FO1** |
+| 2 | `/team-onboarding` | writes the guide, then **is told to call the missing tool** | **FO1** |
+
+A chat can't reach it, so the rest ran the tool's own code against the real Worker:
+
+| # | Case | Coder | Result |
+|---|---|---|---|
+| 3 | Where it looks | the root, then `docs/`, then `.coder/`; none: refused naming all three | pass |
+| 4 | The card; Yes, No, Stop, no one to ask | names the file, its size and "anyone signed in to Coder can open"; only Yes uploads | pass |
+| 5 | Who can open the link | any signed-in account Coder is open to, read only; signed out 401; other accounts 403 | pass |
+| 6 | HTML, scripts and script links in the guide | shown as text, nothing runs | pass |
+| 7 | 100,000 characters; 100,001; empty; only spaces | shared whole; refused naming the limit; refused; refused (the Worker checks too) | pass |
+| 8 | Sharing again after a change | **a new link each time; the old link keeps the old text** | **FO18** |
+| 9 | Taking a guide down | **no way to; it goes only with the account** | **FO18** |
+| 10 | Which project it is for | **not shown for a local folder** | **FO18** |
+| 11 | A key in the guide | **reaches everyone with the link; the card doesn't warn** | **FO19** |
+| 12 | `ONBOARDING.md` is a link to a file outside the project | **that file's text is uploaded; the card says only ONBOARDING.md** | **FO19** |
+| 13 | An unknown parameter; the server can't be reached | **ignored**; says so, no link | **FO13**; pass |
+
+### 19c. show_onboarding_role_picker
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Frontend, Backend, Full-stack, DevOps | `role`; "a matching plugin installed" | the role; the frontend, database, code-review or monitoring plugin on the account; Backend adds Neon and Supabase, DevOps adds Sentry and Cloudflare to Connectors | pass |
+| 2 | A typed role | `role` | the role, no plugin; cut at 100 characters | pass |
+| 3 | A typed role that is a chip's own name ("frontend") | not written | **"No plugin matches that role by name"** | **FO15** |
+| 4 | Nothing picked; Skip; a message typed instead; Stop | `{}`; `dismissed: true` | `{}`; `dismissed`; `dismissed` with the words; the turn ends | pass |
+| 5 | An answer that isn't a chip, or over 32,768 characters | | refused | pass |
+| 6 | An unknown parameter | takes none | **ignored** | **FO13** |
+| 7 | Already installed; the server can't be reached | | the role, one copy; the role, "could not be reached" | pass |
+| 8 | Manual, Auto | | the picker, no permission card before it | pass |
+| 9 | Plan | | the picker, **and its plugin is installed** | the owner's call O-FO3 |
+| 10 | Permissions page Never and Ask; rules by either name; a hook | | refused, not offered; one card; blocked | pass |
+| 11 | A scheduled run set to skip what it would ask | | **the picker shows and waits, with nobody there** (ask_user isn't offered there) | **FO11** |
+| 12 | A helper | | **offered it; it never shows; told "dismissed"** | **FO3** |
+| 13 | What the card says | | "Pick one and Coder installs a plugin for it": **not which one, nor that connectors are added** | **FO15** |
+| 14 | When it may be shown | Cowork onboarding only | any chat, any time; nothing limits it to a first use | the owner's call O-FO2 |
+
+### Findings (none fixed)
+
+High:
+- **FO1 share_onboarding_guide is missing from every chat, and `/team-onboarding` ends by asking for it.** Cause:
+  `LOCAL_OFF_TOOLS` (`coder-agent.mjs`) takes over the list of tools for a chat with no repository, which holds it, and every
+  chat is local now; `ONBOARDING_TEXT` (`coder-routes.mjs`) still names it. Live on Windows, Grok searched for it three times.
+- **FO2 The three-cards limit counts all chats together.** Once three drafts wait anywhere, no chat shows a draft card again
+  until some are sent, discarded or expire. Cause: `queueFeedback` counts by the chat's branch, which is empty for every
+  local chat. Live on the Mac too.
+- **FO9 Keys are not hidden in what is sent.** The conversation and the person's own edits go as typed; only Coder's draft is
+  cleaned. Cause: `transcriptOf` and `submitReport` (`coder-plugins.mjs`) don't clean text, as a shared chat's reader does.
+
+Medium:
+- **FO3 A helper's cards never show.** A helper's draft is queued with no card, while it is told there is one (live on the Mac
+  too); its role picker is "dismissed" without being shown.
+- **FO4 A card's Sent and Dismissed are forgotten on reload.** They are saved, but a local chat's answer leaves them out
+  (`coder-routes.mjs`, the local chat's GET has no `fbCards`). Also, the drafts list's Send doesn't save the card's state.
+- **FO5 The card doesn't show what it would send**: no details, and no word on the account, version and system.
+- **FO6 Edits are lost if Review is hidden before Send**, while the card shows them. Cause: `fbAct` sends edits only while
+  Review is open.
+- **FO8 A private chat's draft is stored on the server**, though a private chat promises nothing of it is kept there.
+- **FO11 The role picker waits in a scheduled run that should ask nothing.**
+- **FO18 A shared guide can't be updated, taken down or told apart** (no project name). Hidden today by FO1.
+- **FO19 Sharing a guide can send more than the card says**: a key in it, or a file outside the project it links to. Hidden
+  today by FO1; to fix before FO1.
+
+Low:
+- **FO7** "Your draft is still saved" for a draft that is gone.
+- **FO10** With the server unreachable, Coder is told "Draft saved" and the card has no way to send.
+- **FO12** The drafts file is read and written without a version check: a double send makes two reports, and of two drafts
+  made together one is lost.
+- **FO13** Unknown parameters are ignored by all three tools, and too-long feedback is cut without a word to Coder.
+- **FO14** A report says the conversation went when it was empty.
+- **FO15** Typing a chip's own name installs nothing; the card doesn't name the plugin or its connectors.
+- **FO16** "This project" also takes chats from the same path on another computer.
+- **FO17** Reports always name version 2026.11.23, not the app's.
+
+### The owner's calls
+
+- **O-FO1 Keep drafted feedback?** Claude Code removed it on 2026-12-07 and kept only `/feedback` and `/bug`, written by the
+  person. Coder's rule is to follow Claude Code. Removing it also ends FO2, FO3 (its half), FO4 to FO8, FO10 and FO12. Keeping
+  it means a deliberate difference, and those to fix.
+- **O-FO2 Keep the role picker?** Claude Code has it only in Cowork's onboarding. Remove it, show it only on a first use, or
+  leave it?
+- **O-FO3 Should a role picked in Plan install its plugin right away?** The person picked it, but Plan is for changing nothing.
+- **O-FO4 Say what happens to feedback.** Neither the guide at /docs nor the Privacy page mentions feedback reports. They name
+  the account and are kept until the account is deleted.
+
+### What the live runs added
+
+76 model calls in all. FO1, FO2, FO3 and FO15 happened the same way with real Grok. What was different:
+- Grok never sends some bad input: it filled in a missing title or details, wrote 42 and an object as text, and dropped the
+  unknown parameter. Those cases rest on the scripted runs.
+- With the tool off (Never, the switch, a rule), Grok doesn't have it and doesn't call it (4 checks marked "not tried").
+- The two runs used slightly different code: the fix for typed rules arrived on the branch between them. Windows still had the
+  old rules, so its rule checks failed there; the Mac's rule and both later scripted runs pass.
+
+### Not tested
+
+- The page and the phone app on a real iPhone or Android, and the cards seen through Remote Control: needs a phone and a
+  signed-in account.
+- The installed desktop app itself on Mac and Windows: the page ran in Chromium on Linux with the app's bridge stood in for,
+  the runner ran on real machines. It needs a signed-in app.
+- Deleting an account with reports and guides: covered by the account-deletion tests, not run again here.
+- Claude Code's own SendFeedback, ShareOnboardingGuide and role picker side by side: the first is removed, the second needs a
+  Team plan, the third Cowork's onboarding.
+- Two sends at the same moment against the real storage: shown on the stand-in, with a read that takes 30 ms.
+
+**Grok used:** 76 model calls (2 by the safety checker), 2.06 million input tokens (1.50 million cached) and 20,800 output:
+**$1.99** by xAI's own counts (Mac $1.0544, Windows $0.9382), under the $3.00 approved; neither run reached its $1.20 stop.
+The scripted runs made no AI call.
+
+Pictures: `docs/screens/feedback-1222-card.png` (the card), `feedback-1222-review.png`, `feedback-1222-after-reload.png` (FO4),
+`feedback-1222-gone.png` (FO7), `onboarding-1222-shared.png`, `onboarding-1222-roles.png`.
