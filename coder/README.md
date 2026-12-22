@@ -1309,8 +1309,8 @@ PostToolBatch (after a round, its calls and results), PermissionDenied (after th
 checker refuses a call; `retry: true` is said to Coder), StopFailure (when the
 model call fails, matched on the error's kind), CwdChanged (after a cd), FileChanged
 (the files its matcher names, and watchPaths, looked at before each answer) and
-SessionEnd (when the machine stops, within Claude Code's 1.5-second budget,
-`CODER_SESSIONEND_HOOKS_TIMEOUT_MS`). SessionStart, CwdChanged and FileChanged
+SessionEnd (when the chat's runner on this computer ends, since 2026-12-22, or a machine stops, within Claude Code's 1.5-second budget,
+`CODER_SESSIONEND_HOOKS_TIMEOUT_MS`; a longer `timeout` in the person's or the folder's own settings raises it, up to a minute; a plugin's doesn't, and the desktop app waits that much longer before it ends the runner). SessionStart, CwdChanged and FileChanged
 hooks get `CLAUDE_ENV_FILE`, whose exports every later command reads first. A hook
 that leaves a program holding its output answers 10 seconds after it ends (the
 machine's `quietMs`), and an allow, a rewrite or added context from it is not
@@ -3781,7 +3781,7 @@ three are joined:
 | `network.strictAllowlist` | `false` | Other sites are refused, not asked about |
 | `credentials.files`, `credentials.envVars` with `"mode": "deny"` | none | Files commands cannot read; variables removed before each command |
 | `enableWeakerNestedSandbox`, `allowNestedUserNamespaces` | `false` | Linux only |
-| `network.allowLocalBinding`, `allowUnixSockets`, `allowAllUnixSockets`, `allowMachLookup`, `allowAppleEvents`, `enableWeakerNetworkIsolation` | off, none | Mac only, and only in the new profile (see the gaps) |
+| `network.allowLocalBinding`, `allowUnixSockets`, `allowAllUnixSockets`, `allowMachLookup`, `allowAppleEvents`, `enableWeakerNetworkIsolation`, `allowNewRepositories` (a new repository made inside the chat's folder may write its own `.git/hooks` and `.git/config`) | off, none | Mac only, and only in the new profile (see the gaps) |
 
 Also read from the same files: `permissions.additionalDirectories` (writable),
 and the permission rules: an `Edit(...)` allow rule adds a writable path, an
@@ -3796,7 +3796,7 @@ for the person's). A trailing `/**` is the folder itself.
 
 **What a project's two files may not set.** Only the person's own
 `~/.coder/settings.json` may set `filesystem.disabled`,
-`network.strictAllowlist` and `allowAppleEvents`, or set
+`network.strictAllowlist`, `allowAppleEvents` and `allowNewRepositories`, or set
 `allowNestedUserNamespaces` to `true`. A `false` for
 `allowUnsandboxedCommands` in the person's own file holds against a project's
 `true`. With `strictAllowlist` on in the person's own file, a project's

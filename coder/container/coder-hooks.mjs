@@ -39,6 +39,8 @@ const NARROW = new Set(["FileChanged", "StopFailure"]);
 /** The events whose hooks can block or change an action (never under the memory cap: Claude Code's "Permission-gating hooks"). */
 export const GATING_EVENTS = new Set(["PreSkillShellCommand", "PreToolUse", "PermissionRequest", "UserPromptSubmit", "Stop", "SubagentStop", "PreCompact", "PostToolBatch", "PostToolUse", "PostToolUseFailure", "TaskCreated", "TaskCompleted", "UserPromptExpansion", "PreModelSwitch", "ConfigChange", "WorktreeCreate"]);
 /** The events whose hooks get the chat's hook env file (Claude Code: "CLAUDE_ENV_FILE is available for SessionStart, Setup, CwdChanged, and FileChanged hooks"). */
+/** The events whose input carries the model in use and its context window (Claude Code 2.1.345: hookInput). 2026-12-22. */
+export const MODEL_EVENTS = new Set(["PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PermissionDenied", "PostToolBatch", "Stop", "SubagentStop"]);
 export const ENV_FILE_EVENTS = new Set(["SessionStart", "CwdChanged", "FileChanged"]);
 
 /**
@@ -80,12 +82,13 @@ export function timeoutFor(event, given, type = "command") {
 /**
  * SESSIONEND'S BUDGET, in seconds (Claude Code: "SessionEnd hooks have a default timeout of 1.5 seconds … The overall budget
  * rises automatically to match the highest per-hook timeout in your settings files, up to 60 seconds"; its
- * CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS, Coder's CODER_SESSIONEND_HOOKS_TIMEOUT_MS, sets it outright).
+ * CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS, Coder's CODER_SESSIONEND_HOOKS_TIMEOUT_MS, sets it outright). "Timeouts set on
+ * plugin-provided hooks don't raise the budget." (2026-12-22.)
  */
 export function sessionEndBudget(hooks, envMs) {
   const set = Number(envMs);
   if (Number.isFinite(set) && set > 0) return Math.min(600, set / 1000);
-  const own = (Array.isArray(hooks) ? hooks : []).filter((h) => h && h.event === "SessionEnd" && h.ownTimeout).map((h) => h.timeout);
+  const own = (Array.isArray(hooks) ? hooks : []).filter((h) => h && h.event === "SessionEnd" && h.ownTimeout && !h.plugin && h.source !== "plugin").map((h) => h.timeout);
   return Math.min(60, Math.max(1.5, ...own));
 }
 /** ONE SESSIONEND HOOK'S LIMIT, in seconds: its own timeout, else 1.5 (or the budget when the variable set it), never past the budget. */
@@ -297,8 +300,10 @@ export function matcherMatches(matcher, value, narrow = false) {
 // (The same handler is its type, what it runs, and its `if` and shell: two with the same command under different `if` values
 // are two handlers, and each runs when it matches; Claude Code: "If you define the same handler in more than one settings
 // file, it runs once". Bash docs pass 9.)
+// ("A plugin's or skill's copy of the same handler stays separate": two plugins whose hooks are both written
+// "${CLAUDE_PLUGIN_ROOT}/check.sh" run two different scripts, so the plugin is part of the key. 2026-12-22.)
 // (An mcp_tool hook is its server, tool and input: Claude Code's `mcp_tool\0server\0tool\0input`.)
-const handlerKey = (h) => h.type + "\u0000" + (h.type === "command" ? h.command + "\u0000" + JSON.stringify(h.args || null) : h.type === "http" ? h.url : h.type === "mcp_tool" ? h.server + "\u0000" + h.tool + "\u0000" + JSON.stringify(h.input || {}) : h.prompt) + "\u0000" + String(h.if || "") + "\u0000" + String(h.shell || "") + (h.skill ? "\u0000skill:" + h.skill : h.agent ? "\u0000agent:" + h.agent : "");
+const handlerKey = (h) => h.type + "\u0000" + (h.type === "command" ? h.command + "\u0000" + JSON.stringify(h.args || null) : h.type === "http" ? h.url : h.type === "mcp_tool" ? h.server + "\u0000" + h.tool + "\u0000" + JSON.stringify(h.input || {}) : h.prompt) + "\u0000" + String(h.if || "") + "\u0000" + String(h.shell || "") + (h.skill ? "\u0000skill:" + h.skill : h.agent ? "\u0000agent:" + h.agent : "") + (h.plugin || h.pluginId ? "\u0000plugin:" + String(h.pluginId || h.plugin) : "");
 
 /**
  * THE HOOKS THAT RUN FOR ONE EVENT, deduplicated: `value` is what the matcher filters (a tool's name, how a session started,
@@ -854,6 +859,17 @@ export function hookResultSafe(event, run, hook = {}) {
     try { return hookResult(event, { code: 1, stdout: "", stderr: why }, hook); } catch { return { kind: "error", json: null, text: "", reason: "", notice: why }; }
   }
 }
+/**
+ * A HOOK STOPPED AT ITS TIME LIMIT (Claude Code's hooks reference: "On most events, a timed-out hook renders no decision. On
+ * PreModelSwitch, a hook canceled at its timeout blocks the model switch"; on UserPromptSubmit "the transcript shows a notice
+ * naming the hook, the timeout that fired, and that the output was discarded"). 2026-12-22.
+ */
+function timedOutResult(event, hook) {
+  const n = Number(hook && hook.timeout), after = Number.isFinite(n) && n > 0 ? " after " + n + (n === 1 ? " second" : " seconds") : "";
+  const what = String((hook && (hook.command || hook.url || hook.tool || hook.prompt)) || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (event === "PreModelSwitch") return { kind: "block", json: null, text: "", reason: "it timed out" + after, notice: "" };
+  return { kind: "error", json: null, text: "", reason: "", notice: event === "UserPromptSubmit" ? "Timed out" + after + "; its output was discarded" + (what ? " (" + what + ")" : "") : "Timed out" };
+}
 export function hookResult(event, run, hook = {}) {
   const noBash = HOOKS_NO_GIT_BASH && NO_BASH_EVENTS.has(event) && hook.type === "command" && !Array.isArray(hook.args) && hook.onFailure === undefined && !hook.async && !hook.asyncRewake;
   const blocks = (hook.onFailure === "block" && event !== "Stop" && event !== "SubagentStop" && event !== "TaskCompleted" && !hook.async && !hook.asyncRewake) || noBash;
@@ -863,7 +879,7 @@ export function hookResult(event, run, hook = {}) {
   if (run && typeof run.notRun === "string") return { kind: "error", json: null, text: "", reason: "", notice: run.notRun };
   // A prompt or agent hook: its model's answer.
   if (hook.type === "prompt" || hook.type === "agent") {
-    if (run.timedOut) return { kind: "error", json: null, text: "", reason: "", notice: "Timed out" };
+    if (run.timedOut) return timedOutResult(event, hook);
     if (!run || !run.verdict) return { kind: "error", json: null, text: "", reason: "", notice: String((run && run.error) || "The model gave no answer").slice(0, 300) };
     return { kind: "ok", json: null, text: "", reason: "", notice: "", verdict: { ok: run.verdict.ok === true, reason: cap(String(run.verdict.reason || "")), impossible: hook.type === "prompt" && run.verdict.impossible === true } };
   }
@@ -879,7 +895,7 @@ export function hookResult(event, run, hook = {}) {
     const m = run && run.mcp && typeof run.mcp === "object" ? run.mcp : {};
     const err = String((run && run.stderr) || "");
     if (m.withheld && event === "PreToolUse") return { kind: "block", json: null, text: "", reason: "a PreToolUse mcp_tool hook could not run (" + err + "); refusing rather than skipping that gate", notice: "", bare: true };
-    if ((run && run.timedOut) || m.aborted) return fail("timed out") || { kind: "error", json: null, text: "", reason: "", notice: "Timed out" };
+    if ((run && run.timedOut) || m.aborted) return fail("timed out") || timedOutResult(event, hook);
     if (m.ok !== true) return fail("failed", err) || { kind: "error", json: null, text: "", reason: "", notice: err || "MCP tool returned an error" };
     const said = String((run && run.stdout) || "");
     if (blocks && GATING_EVENTS.has(event) && !mcpAnswerCounts(said)) return fail("failed", "the tool's answer is not a hook output: " + said.trim().slice(0, 300));
@@ -887,7 +903,7 @@ export function hookResult(event, run, hook = {}) {
   }
   // An HTTP hook (Claude Code's "HTTP response handling").
   if (run && run.http) {
-    if (run.timedOut) return fail("timed out") || { kind: "error", json: null, text: "", reason: "", notice: "Timed out" };
+    if (run.timedOut) return fail("timed out") || timedOutResult(event, hook);
     const { status, body, error } = run.http;
     if (error) return fail("failed", String(error)) || { kind: "error", json: null, text: "", reason: "", notice: "Request failed: " + String(error).slice(0, 200) };
     if (!(status >= 200 && status < 300)) return fail("failed", "HTTP " + status) || { kind: "error", json: null, text: "", reason: "", notice: "Request failed with status " + status };
@@ -903,7 +919,7 @@ export function hookResult(event, run, hook = {}) {
   }
   const code = run && Number.isInteger(run.code) ? run.code : -1;
   const stdout = String((run && run.stdout) || ""), stderr = String((run && run.stderr) || "");
-  if (run && run.timedOut) return fail("timed out") || { kind: "error", json: null, text: "", reason: "", notice: "Timed out" };
+  if (run && run.timedOut) return fail("timed out") || timedOutResult(event, hook);
   const { json, bad } = readStdout(stdout);
   // A HOOK WHOSE OUTPUT WENT QUIET BEFORE IT ENDED (a program it started still holds it): what it said is not believed when
   // it grants, rewrites or injects, or is JSON cut short, and that counts as exit 2 does.
@@ -915,7 +931,8 @@ export function hookResult(event, run, hook = {}) {
   const firstErr = crashLine(stderr) + (event === "PreToolUse" && code === 127 ? " (the hook's command was not found, so its check may not have run)" : "");
   // (Stop and TaskCompleted: exit 2, nothing on stdout and a missing file in stderr (`No such file` or `can't open`,
   // in any case, the reference's two words: sh says "can't open" for a script it can't open) is a hook that never ran: non-blocking.)
-  if (code === 2 && (event === "Stop" || event === "SubagentStop" || event === "TaskCompleted") && !stdout.trim() && /No such file|can't open/i.test(stderr)) return { kind: "error", json: null, text: "", reason: "", notice: "Failed with non-blocking status code: " + firstErr };
+  // (And a plugin's UserPromptSubmit hook: a plugin with a script missing would otherwise stop every message. 2026-12-22.)
+  if (code === 2 && (event === "Stop" || event === "SubagentStop" || event === "TaskCompleted" || (event === "UserPromptSubmit" && hook && (hook.plugin || hook.source === "plugin"))) && !stdout.trim() && /No such file|can't open/i.test(stderr)) return { kind: "error", json: null, text: "", reason: "", notice: "Failed with non-blocking status code: " + firstErr };
   // (`stderrNl`, not enumerable so the result's shape is unchanged: whether stderr ended with a new line, for pluginNote.)
   if (code === 2) return Object.defineProperty({ kind: "block", json: badShape(event, json) ? null : json, text: "", reason: cap(stderr.trim()), notice: "" }, "stderrNl", { value: /\n$/.test(stderr) });
   if (bad) return fail("failed", notJson(bad)) || { kind: "error", json: null, text: "", reason: "", notice: notJson(bad) };
@@ -1049,7 +1066,7 @@ export function hooksOutcome(event, runs, { tool = "", rewrite = null } = {}) {
     if (event === "SessionStart" && typeof spec.initialUserMessage === "string" && spec.initialUserMessage.trim() && !out.initialUserMessage) out.initialUserMessage = cap(spec.initialUserMessage.trim());
     if (event === "SessionStart" && spec.reloadSkills === true) out.reloadSkills = true;
     if (typeof spec.additionalContext === "string" && spec.additionalContext.trim()) out.context.push(cap(spec.additionalContext));
-    if (result.text && result.text.trim() && (event === "UserPromptSubmit" || event === "SessionStart" || event === "PreCompact")) out.context.push(event === "PreCompact" ? result.text.trim() : cap(result.text.trim()));
+    if (result.text && result.text.trim() && (event === "UserPromptSubmit" || event === "UserPromptExpansion" || event === "SessionStart" || event === "PreCompact")) out.context.push(event === "PreCompact" ? result.text.trim() : cap(result.text.trim()));
     // A BLOCK IN CLAUDE CODE'S WORDS (2.1.322, tried in its command-line version on 2026-11-11, the owner: "yes copy all of
     // them"): its reason is the hook's own, "Blocked by hook" when it gave none; a block by exit 2 is "[command hook]: " and
     // the hook's stderr, "No stderr output" when it printed none. A PreToolUse block is "PreToolUse:Bash hook error: …";
@@ -1308,6 +1325,9 @@ export function withMcpServer(event, extra, server = "") {
   if (t.startsWith("mcp__" + GITHUB_CONNECTOR + "__") && GITHUB_CONNECTOR_TOOLS.includes(t.slice(("mcp__" + GITHUB_CONNECTOR + "__").length))) return { ...extra, mcp_server: { name: GITHUB_CONNECTOR, source: "claudeai" } };
   let name = "";
   try { name = typeof server === "function" ? server(t) : server; } catch { name = ""; }
+  // (A server of this computer's says where its settings came from, "plugin", "user", "project" or "local": local-mcp.mjs. Before,
+  // its calls carried no mcp_server at all. 2026-12-22.)
+  if (name && typeof name === "object") return typeof name.name === "string" && name.name ? { ...extra, mcp_server: { name: name.name, source: String(name.source || "dynamic") } } : extra;
   return typeof name === "string" && name ? { ...extra, mcp_server: { name, source: "claudeai" } } : extra;
 }
 
@@ -1440,13 +1460,17 @@ export function transcriptLines(messages, { session = "", cwd = "", model = "", 
   return { lines: out, last: prev };
 }
 /** The input every hook gets (Claude Code's common fields), with the event's own. */
-export function hookInput(event, { session = "", transcript = "", cwd = "", mode = "auto", effort = "", promptId = "", scratch = "/tmp/coder-scratch", agent = null } = {}, extra = {}) {
+export function hookInput(event, { session = "", transcript = "", cwd = "", mode = "auto", effort = "", promptId = "", scratch = "/tmp/coder-scratch", agent = null, model = "", contextSize = 0 } = {}, extra = {}) {
   // (`agent`: the subagent the hook fires in, { id, type }: Claude Code's agent_id and agent_type, "Present when … the hook
   // fires inside a subagent", on every event there, not only SubagentStart and SubagentStop. 2026-11-27. The event's own
   // fields, SubagentStart's and SubagentStop's, come after and win.)
   const inAgent = agent && typeof agent === "object" && agent.id ? { agent_id: String(agent.id), agent_type: String(agent.type || "") } : {};
+  // (`model` and `context_window`: the model in use and its window in tokens, on the events with a tool's context; Claude Code's
+  // common fields since 2.1.345. 2026-12-22.)
+  // (Last, and never over the event's own: SubagentStop names the helper's model.)
+  const inUse = MODEL_EVENTS.has(event) && !(extra && extra.model !== undefined) ? { ...(model ? { model: String(model) } : {}), ...(Number(contextSize) > 0 ? { context_window: { context_window_size: Number(contextSize) } } : {}) } : {};
   // (`scratchpad_dir`: the chat's scratch folder, as Claude Code's common fields give it: Bash docs pass 9.)
   // (No permission_mode for the events whose examples on Claude Code's hooks page have none; TaskCompleted's has one. 2026-11-19.)
   // (`transcript_path`: the chat's conversation as Claude Code's JSON lines, transcriptLines; batch 8.)
-  return { session_id: String(session), ...(transcript ? { transcript_path: String(transcript) } : {}), ...(promptId ? { prompt_id: String(promptId) } : {}), cwd: String(cwd), ...(scratch ? { scratchpad_dir: String(scratch) } : {}), ...(NO_MODE_EVENTS.has(event) ? {} : { permission_mode: String(mode) }), hook_event_name: event, ...(effort ? { effort: { level: String(effort) } } : {}), ...inAgent, ...extra };
+  return { session_id: String(session), ...(transcript ? { transcript_path: String(transcript) } : {}), ...(promptId ? { prompt_id: String(promptId) } : {}), cwd: String(cwd), ...(scratch ? { scratchpad_dir: String(scratch) } : {}), ...(NO_MODE_EVENTS.has(event) ? {} : { permission_mode: String(mode) }), hook_event_name: event, ...(effort ? { effort: { level: String(effort) } } : {}), ...inAgent, ...extra, ...inUse };
 }
