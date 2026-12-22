@@ -115,7 +115,7 @@ import { writeWholeShell, helperCheckin, checkinMsOf, duplicateAgentNames, dupli
 import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf, coderDocsFor, agentDescWarning } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
-import { connectAgentServers } from "./coder-agentmcp.mjs";
+import { connectAgentServers, filesOf } from "./coder-agentmcp.mjs";
 import { isReloadSkills, reloadSkillsReport } from "./coder-workflow-skills.mjs";
 import { reviewMdFor } from "./coder-reviewmd.mjs";
 import { listingBudgetFor, preCommitSkills, preCommitNote, skillEffort, hasUltrathink, isSkillDoctor, skillDoctorReport, overrideOffText, promptUltrathink, ULTRATHINK_NOTE } from "./coder-skill-settings.mjs";
@@ -128,7 +128,7 @@ import { REPL_TOOL, REPL_TOOL_NAME, CODE_MODE_SYSTEM, REPL_ID_PREFIX, startRepl,
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
 import { headersHelperFor, withHeadersHelper } from "./coder-mcphelper.mjs";
-import { RESOURCE_TOOL_NAMES, mcpInlineMax, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched, artifactInviteOf, INVITE_LINK_TEXT } from "./coder-resources.mjs";
+import { RESOURCE_TOOL_NAMES, mcpInlineMax, savedNote, hasLongLine, fileNameFor, STOP_POLL_MS, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched, artifactInviteOf, INVITE_LINK_TEXT } from "./coder-resources.mjs";
 import { CC_TOOL as RESOURCE_CC_TOOL } from "./coder-hooks.mjs";
 Object.assign(RESOURCE_CC_TOOL, RESOURCE_CC_NAMES);
 // (Claude Code's ArtifactComments, group B 2026-11-30: coder-artifact-comments.mjs.)
@@ -1462,6 +1462,22 @@ export async function connectorPictures(images, { save = null, convert = asPictu
   }
   return { urls, notes };
 }
+/**
+ * A CONNECTOR'S FILES (2026-12-22, CN11): the sounds, files and pictures that can't be shown which came with its answer, each saved
+ * with `save(name, data)` and its path told. -> the notes.
+ */
+export async function connectorFiles(files, { save = null, base = "connector" } = {}) {
+  const notes = [];
+  for (const f of Array.isArray(files) ? files : []) {
+    if (!f || typeof f.data !== "string") continue;
+    const own = String(f.name || "").split(/[?#]/)[0].split(/[/\\:]/).filter(Boolean).pop() || "file";
+    let path = "";
+    if (typeof save === "function") { try { path = String((await save(fileNameFor((String(base) + "-" + f.n + "-" + own).slice(-110), f.type, f.data), f.data)) || ""); } catch { path = ""; } }
+    const what = "File " + f.n + " (" + (f.type || "unknown type") + ", " + Buffer.byteLength(f.data, "base64").toLocaleString("en-US") + " bytes)";
+    notes.push(path ? what + " is saved at " + path + "." : what + " could not be saved.");
+  }
+  return notes;
+}
 async function appTool(deps, tool, args, { ctx = null, timeoutS = 60 } = {}) {
   // (`ctx`: what a tool gets from Coder's loop besides Grok's input, Grep's and Glob's: coder-search.mjs.)
   // (A big request, a picture, travels in a file: toolsCall.)
@@ -2185,16 +2201,19 @@ export function connectorCaller(via, fetchFn = fetch, { roots = [] } = {}) {
     const ask = opts && opts.ask && typeof opts.ask.elicit === "function" ? opts.ask : null;
     const gave = (e) => ({ text: e && e.name === "TimeoutError" ? "error: the connector did not finish within " + Math.round(CONNECTOR_WAIT_MS / 60000) + " minutes" : "error: Coder's server could not be reached", isError: true });
     let r;
-    try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ tool, args, ...(ask ? { ask: true } : {}), ...(folders.length ? { roots: folders } : {}), ...(opts && opts.headers && typeof opts.headers === "object" && Object.keys(opts.headers).length ? { headers: opts.headers } : {}) }), signal: AbortSignal.timeout(CONNECTOR_WAIT_MS) }); }
+    try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ tool, args, ...(ask ? { ask: true } : {}), ...(folders.length ? { roots: folders } : {}), ...(opts && opts.headers && typeof opts.headers === "object" && Object.keys(opts.headers).length ? { headers: opts.headers } : {}) }), signal: opts && opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(CONNECTOR_WAIT_MS)]) : AbortSignal.timeout(CONNECTOR_WAIT_MS) }); }
     catch (e) { return gave(e); }
     let j;
     if (ask && r.ok && /ndjson/i.test(String(r.headers.get("content-type") || ""))) { try { j = await askedCall(r, ask, post); } catch (e) { return gave(e); } }
     else j = await r.json().catch(() => null);
     if (!r.ok || !j) return { text: "error: " + String((j && j.error) || "the connector call failed (" + r.status + ")").slice(0, 300), isError: true };
-    const images = (Array.isArray(j.images) ? j.images : []).filter((x) => x && /^image\/(png|jpeg)$/.test(x.type) && typeof x.data === "string" && /^[A-Za-z0-9+/=]+$/.test(x.data)).slice(0, 4);
+    // (The four kinds and the five pictures the Worker passes on: until 2026-12-22 a GIF, a WebP and the fifth picture were dropped
+    // here, though the answer said "shown to you". CN11.)
+    const images = (Array.isArray(j.images) ? j.images : []).filter((x) => x && /^image\/(png|jpeg|gif|webp)$/.test(x.type) && typeof x.data === "string" && /^[A-Za-z0-9+/=]+$/.test(x.data)).slice(0, 5);
     // (The server's own content blocks, for the PostToolUse hooks: mcpBlocks.)
     const content = Array.isArray(j.content) ? j.content.filter((b) => b && typeof b === "object" && typeof b.type === "string").slice(0, 200) : null;
-    return { text: String(j.text || ""), isError: j.isError === true, ...(images.length ? { images } : {}), ...(content ? { content } : {}) };
+    const files = content ? filesOf(content) : [];
+    return { text: String(j.text || ""), isError: j.isError === true, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(content ? { content } : {}) };
   };
 }
 /**
@@ -2268,6 +2287,8 @@ export function findConnectorTools(tools, query) {
 export const CONNECTOR_WAIT_MS = 31 * 60_000;
 /** A connector's answer longer than this is saved to a file in the scratch folder (Claude Code: over 50,000 characters). */
 export const CONNECTOR_INLINE_MAX = 50_000;
+/** How long tool_search waits for a server still connecting when it finds nothing. */
+export const CONNECTING_SEARCH_MS = 10_000;
 /** A large tool result saved to disk is capped at 1 GB, and its preview says when the saved file was cut short (Claude Code v2.1.265). */
 export const SAVED_RESULT_MAX = 1024 ** 3;
 /** A tool's own threshold (`_meta["anthropic/maxResultSizeChars"]`), at most this. */
@@ -2473,7 +2494,8 @@ export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !==
 // (And the cloud-only three, owner 2026-12-11, "make them work" (the Connectors page still listed them): review, pr_comments and
 // auto_fix, through Coder's server and the open desktop app. reply_review stays the cloud's.)
 export const LOCAL_GH_TOOLS = Object.freeze(["push_branch", "pull_request", "pull", "pr_read", "pr_update", "review", "pr_comments", "auto_fix"]);
-export const localToolOff = (name, deps) => LOCAL_OFF_TOOLS.includes(name) && !(deps && deps.localGh && LOCAL_GH_TOOLS.includes(name));
+// (wait_for_mcp_servers is a local chat's when its runner can answer it, deps.connectorsSettled: CN14, 2026-12-22.)
+export const localToolOff = (name, deps) => LOCAL_OFF_TOOLS.includes(name) && !(name === WAIT_SERVERS && deps && typeof deps.connectorsSettled === "function") && !(deps && deps.localGh && LOCAL_GH_TOOLS.includes(name));
 /** Whether a tool is off in this chat for being a local GitHub workspace's only (pull, on a cloud machine). */
 // (open_in_split_view too, 2026-12-15: only a local chat in the desktop app has a window to open a chat in.)
 export const cloudGhOff = (name, isLocal) => !isLocal && (name === "pull" || name === SPLIT_TOOL_NAME);
@@ -5348,8 +5370,35 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // (A connector tool's server as its name has it, mcp__<server>__<tool>: for an allow rule on a server named with "__"
   // (coder-perms.mjs wholeRule). "" when it can't be told. 2026-11-29.)
   const mcpServerOf = (n) => { const t = mcpByName.get(n); if (!t || typeof t.tool !== "string") return ""; const s = "__" + (t.tool.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64) || "x"); return n.toLowerCase().endsWith(s) && n.length > 5 + s.length ? n.slice(5, n.length - s.length) : ""; };
+  // (CODER_MCP_AUTO_BACKGROUND_MS and CODER_MAX_MCP_OUTPUT_TOKENS as the person sets them, in ~/.coder/settings.json's `env`, their
+  // login shell or the app's own: only the last was read, so on a person's computer neither did anything. 2026-12-22, CN20.)
+  const mcpEnv = { ...process.env, ...(deps.mcpEnv || {}) };
   const mcpBg = new Map();
   let mcpBgN = 0;
+  // (A LONG ONE GOES TO A FILE as any connector's answer does; an error keeps its start and end. 2026-12-22, CN11: it was cut at
+  // 50,000 characters and the rest was lost.)
+  const bgLong = (text, isError) => {
+    if (isError && text.length > CONNECTOR_ERROR_MAX) return text.slice(0, CONNECTOR_ERROR_KEEP) + "\n…(" + (text.length - 2 * CONNECTOR_ERROR_KEEP).toLocaleString("en-US") + " characters left out)…\n" + text.slice(-CONNECTOR_ERROR_KEEP);
+    const cap = mcpInlineMax(mcpEnv);
+    if (text.length <= cap) return text;
+    let f = "";
+    if (typeof deps.saveText === "function") { try { f = String(deps.saveText(text) || ""); } catch { f = ""; } }
+    return f ? savedNote(text.length, f, cap, hasLongLine(text)) : text.slice(0, cap) + "\n…(cut: the answer was " + text.length.toLocaleString("en-US") + " characters)";
+  };
+  /** What came with a connector's answer besides its text, saved to files: { text, urls }. `later`: an answer given in a note. */
+  const connectorKept = async (r, c, t, later = false) => {
+    const save = async (name, data) => { const w = await appTool(deps, "save_upload", { name, data }); return w.code === 0 ? w.output.trim() : ""; };
+    const base = "mcp-" + String(t.server || t.connector || "connector") + "-" + String(c.id);
+    const notes = [];
+    let urls = [], text = String((r && r.text) || "");
+    if (r && Array.isArray(r.images) && r.images.length) {
+      const p = await connectorPictures(r.images, { base, save });
+      notes.push(...p.notes); urls = p.urls;
+      if (later) text = text.replace(/\[picture (\d+), shown to you\]/g, "[picture $1: read its file, below, to see it]");
+    }
+    if (r && Array.isArray(r.files) && r.files.length) notes.push(...await connectorFiles(r.files, { base, save }));
+    return { text: notes.length ? text + "\n\n" + notes.join("\n") : text, urls };
+  };
   /** The background connector calls that have ended: a note for Coder on each, and they leave the list. */
   const takeBgConnectors = () => {
     const out = [];
@@ -5358,7 +5407,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       mcpBg.delete(k);
       const text = scrub(String((b.r && b.r.text) || ""));
       emit({ type: "note", text: b.task ? taskEndLine(b.task.taskId, b.task.server, b.task.tool, b.r && b.r.isError ? "failed" : "completed") : "Background connector call " + k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed." : "finished.") });
-      out.push(k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed" : "finished") + ":\n" + CONNECTOR_DATA + (text.length > CONNECTOR_INLINE_MAX ? text.slice(0, CONNECTOR_INLINE_MAX) + "\n…(cut: the answer was " + text.length.toLocaleString("en-US") + " characters)" : text));
+      out.push(k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed" : "finished") + ":\n" + CONNECTOR_DATA + bgLong(text, b.r && b.r.isError));
     }
     return out;
   };
@@ -5415,7 +5464,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   chatTools.splice(0, chatTools.length, ...webFetchTools(chatTools, webFetch));
   /** Whether the chat's tools include `name` (grep and glob are no longer among them: SEARCH_TOOLS). */
   // (Claude Code's Artifact and its MCP resource tools, before the connectors' own, where the chat can use connectors (deps.mcp): coder-resources.mjs. 2026-11-23.)
-  { const mine = resourceToolsFor({ github, offered: !!offered, hasConnectors: !github && typeof deps.mcp === "function", hasResources: !Array.isArray(connectorsWithResources) || connectorsWithResources.length > 0, local: isLocal, refresh: refreshTools === true }).filter(ownOffered).filter((t) => !(isLocal && localToolOff(t.function.name, deps)));
+  { const mine = resourceToolsFor({ github, offered: !!offered, hasConnectors: !github && typeof deps.mcp === "function", hasResources: !Array.isArray(connectorsWithResources) || connectorsWithResources.length > 0, local: isLocal, waiting: typeof deps.connectorsConnecting === "function" && typeof deps.connectorsSettled === "function" && deps.connectorsConnecting().length > 0, refresh: refreshTools === true }).filter(ownOffered).filter((t) => !(isLocal && localToolOff(t.function.name, deps)));
     const at = chatTools.findIndex((t) => t && t.function && (mcpByName.has(t.function.name) || t.function.name === "connector_search" || t.function.name === "skill"));
     chatTools.splice(at < 0 ? chatTools.length : at, 0, ...mine); }
   // (READ ONLY, 2026-12-19: only the read tools stay offered; grep and glob come back, as with no shell. coder-readonly.mjs.)
@@ -7811,9 +7860,9 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     // (One signal a call, made by whichever comes first: the call, or its turn below, which may come before the call starts.)
     const taskSig = (id) => { if (!mcpTasks.has(id)) { const s = { info: null }; s.p = new Promise((res) => { s.res = res; }); mcpTasks.set(id, s); } return mcpTasks.get(id); };
     const taskOk = !offered && !subagent && asHelper !== true && noBg !== true && String(process.env.CODER_DISABLE_BACKGROUND_TASKS || "") !== "1";
-    const mcpCall = (c) => {
+    const mcpCall = (c, signal = null) => {
       const q = asksOf(c);
-      const o = { ...(q ? { ask: q } : {}) };
+      const o = { ...(q ? { ask: q } : {}), ...(signal ? { signal } : {}) };
       if (taskOk) { const s = taskSig(c.id); o.onTask = (info) => { s.info = info; s.res(info); }; }
       return Object.keys(o).length ? deps.mcp(c.name, c.args || {}, o) : deps.mcp(c.name, c.args || {});
     };
@@ -7827,7 +7876,27 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     const quiet = (c) => quietWith(c, false);
     // (A connector's call, as its turn makes it below, or its group's start.)
     // (Through mcpCall: a connector's questions for the owner come as cards, also for a call started early. Round 3.)
-    const mcpRun = (c) => Promise.resolve().then(() => mcpCall(c)).catch((e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true }));
+    // (THE OWNER'S STOP ENDS IT, 2026-12-22, CN7; Claude Code: Stop ends a connector's call at once, also one waiting for its server
+    // to come back, and tells the server. Looked for every STOP_POLL_MS while it runs; not for an MCP task gone to the background.)
+    const mcpRun = (c) => {
+      const failed = (e) => ({ text: "error: " + String((e && e.message) || e).slice(0, 200), isError: true });
+      if (offered || typeof deps.stopped !== "function") return Promise.resolve().then(() => mcpCall(c)).catch(failed);
+      const ctl = new AbortController();
+      let over = false, timer = null;
+      const ran = Promise.resolve().then(() => mcpCall(c, ctl.signal)).catch(failed).finally(() => { over = true; clearTimeout(timer); });
+      const stop = new Promise((ok) => {
+        const look = async () => {
+          const s = taskOk ? taskSig(c.id) : null;
+          if (over || (s && s.info)) return;
+          let is = false; try { is = (await stopped()) === true; } catch { is = false; }
+          if (over) return;
+          if (is) { ctl.abort("the owner stopped it"); return ok({ text: "error: interrupted by the owner", isError: true }); }
+          timer = setTimeout(look, STOP_POLL_MS);
+        };
+        timer = setTimeout(look, STOP_POLL_MS);
+      });
+      return Promise.race([ran, stop]);
+    };
     const notYet = back ? calls.slice(back.at) : calls;
     // (Gloopy's: all of a round's at once. Coder's go in Claude Code's groups, below.)
     if (offered && notYet.filter(quiet).length > 1) for (const c of notYet.filter(quiet)) mcpEarly.set(c.id, mcpRun(c));
@@ -8511,8 +8580,11 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // (The row's Ask is an ask rule the page added (Artifact), or, for a name the rule reader doesn't know (ArtifactData,
         // ArtifactComments), the page's own list: as the card's "Your Permissions page says" reads it below.)
         const pagesRowAsk = !!askRule0 && PAGES_OWN_CARDS.has(c.name) && (pageMadeRule(ownRules, askRule0) || (!wholeRule(ownRules, "ask", cc) && !plainToolRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)));
+        // (A PRETOOLUSE HOOK'S ASK ON A CONNECTOR'S TOOL, 2026-12-22, CN18: its own card, below, asks with the hook's reason. The page's
+        // Connector tools row asked first, which Bypass answers Yes, so the hook's ask was lost there.)
+        const hookAsksConn = mcpByName.has(c.name) && !!c.hook && c.hook.decision === "ask" && !(wholeRule(ownRules, "ask", cc) && !pageMadeRule(ownRules, askRule0));
         if (pagesRowAsk) c.rowAsk = true;
-        const askRule = pagesRowAsk || wtRowAsk || gifRowQuiet(c.name, c.args, askRule0, cc) ? "" : askRule0;
+        const askRule = hookAsksConn || pagesRowAsk || wtRowAsk || gifRowQuiet(c.name, c.args, askRule0, cc) ? "" : askRule0;
         if (askRule) {
           const gp = await ghCard(c);
           if (gp.error) { ghRefused(c, gp.error); reply(gp.error); continue; }
@@ -8521,7 +8593,12 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
           // permissions to use <tool>, but you haven't granted it yet.".)
           // (A connector tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers it; any other
           // connector tool: an allow with a changed input does not, as the rule still asks about it: hookYesIgnored.)
-          const ruleCard = { tool: c.name, id: c.id, what: scrub(c.name === SPLIT_TOOL_NAME && c.split ? splitAskWhat(c.split.title) : PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : RULE_ASK_WHAT[c.name] ? RULE_ASK_WHAT[c.name](c.args || {}) : "Use " + shownTool(cc)).slice(0, 300), ...(gp.post ? { post: gp.post } : {}), ...(c.name === "create_scheduled_task" && schedTaskMode(c.args && c.args.mode) ? { schedMode: schedTaskMode(c.args && c.args.mode) } : {}), ...workflowRawScript(c), why: c.splitBypass === true && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? SPLIT_BYPASS_WHY : ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
+          const ruleCard = { tool: c.name, id: c.id, what: scrub(c.name === SPLIT_TOOL_NAME && c.split ? splitAskWhat(c.split.title) : PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : RULE_ASK_WHAT[c.name] ? RULE_ASK_WHAT[c.name](c.args || {}) : "Use " + shownTool(cc)).slice(0, 300), ...(gp.post ? { post: gp.post } : {}), ...(c.name === "create_scheduled_task" && schedTaskMode(c.args && c.args.mode) ? { schedMode: schedTaskMode(c.args && c.args.mode) } : {}), ...workflowRawScript(c), why: c.splitBypass === true && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? SPLIT_BYPASS_WHY : ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc),
+            // (AN ASK RULE THE PERSON WROTE ASKS IN BYPASS TOO, 2026-12-22, CN18; Claude Code's "Actions no mode auto-approves": "Tools
+            // matched by an explicit ask rule". A rule on a whole tool, a connector's or Coder's own, was answered Yes there unseen; one
+            // on a command or a file did ask. A page's own Ask is a row's choice, not such a rule.)
+            ...((wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc)) && !pageMadeRule(ownRules, askRule) ? { byRule: true } : {}),
+            ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
           // (Where no one can answer, its PermissionRequest hooks still decide: noOneHooks, fix round 4, D5.)
           // (AUTO-FIX'S STEP, WHATEVER THE ANSWER: live, 2026-11-25, its card showed and no "GitHub · Auto-fix" step ever did.)
           const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
@@ -11589,8 +11666,18 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // loads (postHooks, `tsAnswer`). The chat shows no line for it, as Claude Code shows none.
         // (Gloopy's: its own tools, those held back to load; its connectors keep their connector_search. 2026-11-15.)
         // (A subagent's: its own tools and its connectors' found definitions, the connectors deferred.)
-        const pool = sTs ? [...tools, ...mcpTools.map((t) => asFn(t, true))] : gTs || subTs ? tools : tsPool(modeNow() === "plan" ? !!(await planNow()) : !!planBox), deferred = sTs ? sHold : gTs || subTs ? holding : tsDeferred(pool);
-        const r = runToolSearch(c.args, { pool, deferred, hints: (gTs || subTs) && !sTs ? null : mcpHints, descMax: descUp, failed: gTs || sTs || subTs ? [] : mcpFailed });
+        let pool = sTs ? [...tools, ...mcpTools.map((t) => asFn(t, true))] : gTs || subTs ? tools : tsPool(modeNow() === "plan" ? !!(await planNow()) : !!planBox), deferred = sTs ? sHold : gTs || subTs ? holding : tsDeferred(pool);
+        let r = runToolSearch(c.args, { pool, deferred, hints: (gTs || subTs) && !sTs ? null : mcpHints, descMax: descUp, failed: gTs || sTs || subTs ? [] : mcpFailed });
+        // A SERVER STILL CONNECTING (2026-12-22, CN14; Claude Code's MCP docs: with tool search "the wait happens inside the ToolSearch
+        // call"): nothing found while one is, it is waited for, up to ten seconds or the owner's Stop, and looked again; one that is
+        // still not there is named.
+        if (!r.matches.length && !gTs && !sTs && !subTs && !github && typeof deps.connectorsConnecting === "function" && typeof deps.connectorsSettled === "function" && deps.connectorsConnecting().length) {
+          const until = now() + CONNECTING_SEARCH_MS;
+          while (now() < until && deps.connectorsConnecting().length && !(await stopped())) await deps.connectorsSettled(STOP_POLL_MS);
+          lateConnectors();
+          pool = tsPool(modeNow() === "plan" ? !!(await planNow()) : !!planBox); deferred = tsDeferred(pool);
+          r = runToolSearch(c.args, { pool, deferred, hints: mcpHints, descMax: descUp, failed: mcpFailed, pending: deps.connectorsConnecting() });
+        }
         toolFacts.set(c.id, r.facts);
         if (!gTs && !sTs && !subTs && !github && suggestConnectorsFor(c.args && c.args.query, (r.loaded || []).length)) emit({ type: "connectors_suggest", id: c.id, query: scrub(String(c.args.query || "")).slice(0, 100) });
         c.tsAnswer = (v) => toolSearchAnswer(v, { pool, deferred });
@@ -11733,7 +11820,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // (Its display name, Claude Code's display_name for an MCP tool's permission request: round 6, toolDisplayName.)
         // (A tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers its card; one on Needs
         // approval: an allow with a changed input does not, hookYesIgnored.)
-        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), why: askWhy, ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name) } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
+        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), why: askWhy, ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name), byRule: true } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
         // (Where no one can answer, its PermissionRequest hooks decide first, and it is refused only when none does: noOneHooks,
         // fix round 4, D5. Whatever asks, Needs approval too since follow-up 2.)
         const noOneAsks = !canAsk() && !!askWhy;
@@ -11777,7 +11864,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // Still running after two minutes: to the background; Coder goes on and is told the answer when it comes. (Not while
         // its server's question waits on its card: the move waits until the card closes, as Claude Code's. Stop on the card
         // stops the turn: coder-elicit.mjs.)
-        const bgMs = connectorBgMsFor(process.env, { sub: !!subagent || asHelper === true, noBg: noBg === true, given: deps.connectorBgMs });
+        const bgMs = connectorBgMsFor(mcpEnv, { sub: !!subagent || asHelper === true, noBg: noBg === true, given: deps.connectorBgMs });
         const asTask = taskOk ? taskSig(c.id) : null;
         const later0 = bgMs > 0 ? untilBackground(running, bgMs, asksOf(c)) : running.then((x) => ({ x }));
         const later = asTask ? await Promise.race([later0, asTask.p.then(() => null)]) : await later0;
@@ -11785,7 +11872,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         if (!later) {
           const bgId = "connector-" + (++mcpBgN);
           const b = { label: t.label, done: false, r: null, task: asTask && asTask.info ? asTask.info : null };
-          b.promise = running.then((x) => { b.done = true; b.r = x; });
+          b.promise = running.then(async (x) => { let r2 = x; if (x && (x.images || x.files)) { try { r2 = { ...x, text: (await connectorKept(x, c, t, true)).text }; } catch { r2 = x; } } b.r = r2; b.done = true; });
           mcpBg.set(bgId, b);
           if (b.task) {
             emit({ type: "result", id: c.id, code: 0, output: "Running as MCP task " + b.task.taskId + " in the background (" + bgId + ")." });
@@ -11793,7 +11880,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
             continue;
           }
           emit({ type: "result", id: c.id, code: 0, output: "Still running after 2 minutes: moved to the background (" + bgId + ")." });
-          reply("still running after 2 minutes, so it was moved to the background as " + bgId + ". Go on with other work; you are told its answer when it comes (before your turn ends at the latest).");
+          reply("still running after " + (bgMs % 60_000 ? Math.max(1, Math.round(bgMs / 1000)) + (bgMs < 1500 ? " second" : " seconds") : bgMs / 60_000 + " minute" + (bgMs === 60_000 ? "" : "s")) + ", so it was moved to the background as " + bgId + ". Go on with other work; you are told its answer when it comes (before your turn ends at the latest).");
           continue;
         }
         r = later.x;
@@ -11804,9 +11891,10 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // (ITS PICTURES, 2026-12-15: each original saved to a file and its path told, a GIF shown as its first frame:
         // connectorPictures.)
         let picsNow = null;
-        if (Array.isArray(r.images) && r.images.length) {
-          picsNow = await connectorPictures(r.images, { base: "mcp-" + String(t.server || t.connector || "connector") + "-" + String(c.id), save: async (name, data) => { const w = await appTool(deps, "save_upload", { name, data }); return w.code === 0 ? w.output.trim() : ""; } });
-          if (picsNow.notes.length) r = { ...r, text: String(r.text || "") + "\n\n" + picsNow.notes.join("\n") };
+        // (And its files: a sound, a PDF, a picture of another kind. connectorFiles, 2026-12-22, CN11.)
+        if ((Array.isArray(r.images) && r.images.length) || (Array.isArray(r.files) && r.files.length)) {
+          picsNow = await connectorKept(r, c, t);
+          r = { ...r, text: picsNow.text };
         }
         const out = scrub(String(r.text || ""));
         emit({ type: "result", id: c.id, code: r.isError ? 1 : 0, output: out.slice(0, 4000) });
@@ -11819,15 +11907,20 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         let told = out;
         // (A tool's own maxResultSizeChars counts over both limits; otherwise 50,000 characters or the token limit,
         // CODER_MAX_MCP_OUTPUT_TOKENS, whichever is lower: the MCP docs' output limits, 2026-12-09.)
-        const inlineMax = t.maxChars ? Math.max(CONNECTOR_INLINE_MAX, t.maxChars) : mcpInlineMax(process.env);
+        const inlineMax = t.maxChars ? Math.max(CONNECTOR_INLINE_MAX, t.maxChars) : mcpInlineMax(mcpEnv);
         // A LONG ERROR keeps its start and its end (Claude Code: "the first and last 5,000").
         if (r.isError && out.length > CONNECTOR_ERROR_MAX) told = out.slice(0, CONNECTOR_ERROR_KEEP) + "\n…(" + (out.length - 2 * CONNECTOR_ERROR_KEEP).toLocaleString("en-US") + " characters left out)…\n" + out.slice(-CONNECTOR_ERROR_KEEP);
         else if (out.length > inlineMax) {
-          const file = SCRATCH + "/connector-" + String(c.id).replace(/[^\w-]/g, "").slice(0, 40) + ".txt";
-          let saved = false;
-          try { const w = await deps.exec({ command: TOOLS_CMD + " @REQUEST", timeoutS: 60, tool: true, payload: JSON.stringify({ tool: "write", args: { path: file, content: out.slice(0, SAVED_RESULT_MAX) } }) }); saved = !!w && w.code === 0; } catch { saved = false; }
+          // (IN A LOCAL CHAT, WHERE ITS OTHER LONG ANSWERS GO, deps.saveText, 2026-12-22, CN11: it was written to the paused cloud
+          // machine's scratch folder, which a person's computer does not have, so the save failed and all past 50,000 characters was lost.)
+          let file = "";
+          if (isLocal && typeof deps.saveText === "function") { try { file = String(deps.saveText(out.slice(0, SAVED_RESULT_MAX)) || ""); } catch { file = ""; } }
+          const kept = !!file;
+          if (!kept) file = SCRATCH + "/connector-" + String(c.id).replace(/[^\w-]/g, "").slice(0, 40) + ".txt";
+          let saved = kept;
+          if (!kept) try { const w = await deps.exec({ command: TOOLS_CMD + " @REQUEST", timeoutS: 60, tool: true, payload: JSON.stringify({ tool: "write", args: { path: file, content: out.slice(0, SAVED_RESULT_MAX) } }) }); saved = !!w && w.code === 0; } catch { saved = false; }
           const cutShort = out.length > SAVED_RESULT_MAX;
-          told = saved ? out.slice(0, CONNECTOR_PREVIEW) + (cutShort ? "\n…(the answer, " + out.length.toLocaleString("en-US") + " characters, passed the 1 GB a saved result may be: the saved file was cut short at 1 GB, in " + file + ")" : "\n…(the whole answer, " + out.length.toLocaleString("en-US") + " characters, is saved in " + file + ": read or grep it for the rest)")
+          told = saved ? out.slice(0, CONNECTOR_PREVIEW) + (cutShort ? "\n…(the answer, " + out.length.toLocaleString("en-US") + " characters, passed the 1 GB a saved result may be: the saved file was cut short at 1 GB, in " + file + ")" : "\n…(the whole answer, " + out.length.toLocaleString("en-US") + " characters, is saved in " + file + (hasLongLine(out) ? ": its text is on one very long line, so take what you need with a command (node or jq for JSON) or grep -o, instead of reading it by lines)" : ": read or grep it for the rest)"))
             : out.slice(0, inlineMax) + "\n…(cut: the answer was " + out.length.toLocaleString("en-US") + " characters)";
         }
         // (Coder's line before a connector's answer stays before a PostToolUse hook's new one; the hooks get the answer without it,

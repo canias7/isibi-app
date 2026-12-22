@@ -5,6 +5,7 @@
 // one of each artifact in plan mode, and one in a turn a scheduled task started always ask. The model is stubbed: no paid call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { RESOURCE_TOOL_NAMES } from "../container/coder-resources.mjs";
 
 const A = await import("../container/coder-agent.mjs");
 const G = await import("../container/coder-agents.mjs");
@@ -121,7 +122,7 @@ test("R3-4 a foreground subagent inherits the chat's built-in tools but the firs
   // (Only what the chat has: a foreground extra the chat lacks is not given.)
   const only = G.subagentTools([...A.STOCK_TOOLS.values()], "general-purpose", null, { background: false, inherited: ["bash", "read"] }).map((t) => t.function.name);
   assert.ok(only.includes("bash") && !only.includes("cron_create"));
-  for (const n of G.SUBAGENT_FOREGROUND_EXTRA) assert.ok(A.STOCK_TOOLS.has(n), n + " is one of Coder's tools");
+  for (const n of G.SUBAGENT_FOREGROUND_EXTRA) assert.ok(A.STOCK_TOOLS.has(n) || RESOURCE_TOOL_NAMES.includes(n), n + " is one of Coder's tools");
   assert.ok(G.resolveAgentTools("x", { name: "x", tools: ["CronCreate", "TaskCreate", "ExitPlanMode", "Read"], disallowedTools: [] }).names.includes("cron_create"), "Claude Code's names in a tools field");
 });
 

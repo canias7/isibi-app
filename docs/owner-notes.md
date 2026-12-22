@@ -24,6 +24,17 @@ Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; st
 - **Updates.** Offline, Check for Updates says it couldn't check (it said "up to date"). A failed download says why, and you can try again.
 - Pictures: `docs/screens/changes-terminal-1222-before-changes.png` and `-after-changes.png`; the same two for `terminal-dark`.
 
+## 2026-12-22: the connector tools, tested at every limit
+
+- Tested with pretend connectors, free: every tool a connector gives Coder, its files, refresh, waiting, and renaming a chat.
+  About twenty problems were found and fixed. The ones you could have met:
+- **A long answer from a connector was cut at 50,000 characters and the rest was lost.** It now goes to a file Coder can read. PDFs, sounds and extra pictures are saved too.
+- **In Bypass, a rule of yours that says "ask" on a whole tool didn't ask.** It does now.
+- A connector with more than 100 tools lost the rest. Two connectors with nearly the same name lost one's tools.
+- A slow connector held your first message for up to half a minute. Now five seconds at most, and it joins when it is ready.
+- Stop now really stops the connector's work too. One that crashed no longer says "connected".
+- Two choices wait for you, at the end of section 22 of `docs/tool-by-tool.md`.
+
 ## 2026-12-22: reading, writing and editing files, tested at every limit
 
 - Coder's three file tools were tried at every setting and limit on Linux, a real Mac and real Windows, with no AI call. Every check passes now:

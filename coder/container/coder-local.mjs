@@ -63,6 +63,8 @@ export const LOCAL_ON = Object.freeze({ checker: true });
 // (And /mcp: the chat's MCP servers and connectors, and /mcp's Approve, Reject, Enable, Disable and Reconnect. 2026-12-02.)
 /** How long the Connectors page's ask of this computer's servers may take before it is answered with what is known (the app waits 60 s). */
 export const MCP_PAGE_MS = 25_000;
+/** The longest a message waits for this computer's MCP servers to connect before it starts (MCP_CONNECT_TIMEOUT_MS sets it). */
+export const MCP_TURN_MS = 5_000;
 /** How long a turn waits for a reload of the account's plugins, connectors and skills that the page asked for. 2026-12-14. */
 export const RELOAD_WAIT_MS = 3000;
 /** `p`'s value, or undefined once `ms` have passed (p goes on). */
@@ -1143,7 +1145,11 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
           await readSynced(false);
           // (Folder trust for the folder's connector approvals and headersHelper: "Trust this folder's settings", 2026-12-09.)
           mcp.setTrusted(!!(body.rules && body.rules.trust === true));
-          await mcp.sync({ account: false }).catch(() => null);
+          // (A SERVER SLOW TO START DOES NOT HOLD THE MESSAGE, 2026-12-22, CN14; Claude Code connects its servers in the background, and
+          // waits at most five seconds where it waits at all, MCP_CONNECT_TIMEOUT_MS: until then a server that never answered held
+          // the first message for half a minute, a web one for two. One that connects later is offered in the same turn.)
+          const waitMs = Number(cmdEnv.MCP_CONNECT_TIMEOUT_MS);
+          await withinMs(mcp.sync({ account: false }).catch(() => null), Number.isFinite(waitMs) && waitMs >= 0 && String(cmdEnv.MCP_CONNECT_TIMEOUT_MS || "").trim() ? waitMs : MCP_TURN_MS);
         }
         const acct = mcp.account() || {};
         const ownSkills = await ownerSkillsNow(false);
