@@ -190,7 +190,7 @@ async function tabOf(test, ms = 90000) { const t = await until(async () => (awai
 async function openApp() {
   port = 20000 + Math.floor(Math.random() * 20000); appLog = "";
   const e = {}; for (const [k, v] of Object.entries(process.env)) if (!/TOKEN|SECRET|PASSWORD|_KEY$|^ACTIONS_|PROXY$|_proxy$/i.test(k)) e[k] = v;
-  Object.assign(e, { HOME: home, USERPROFILE: home, HTTPS_PROXY: PROXY, HTTP_PROXY: PROXY, NO_PROXY: "127.0.0.1,localhost", NODE_USE_ENV_PROXY: "1", NODE_EXTRA_CA_CERTS: join(certs, "ca.crt"), CODER_ENABLE_PROMPT_SUGGESTION: "false" });
+  Object.assign(e, { HOME: home, USERPROFILE: home, HTTPS_PROXY: PROXY, HTTP_PROXY: PROXY, NO_PROXY: "127.0.0.1,localhost", NODE_USE_ENV_PROXY: "1", NODE_EXTRA_CA_CERTS: join(certs, "ca.crt"), CODER_ENABLE_PROMPT_SUGGESTION: "false", DB_PASSWORD: "plainword-horse" });
   delete e.ELECTRON_RUN_AS_NODE; delete e.GOFARTHER_HOME;
   if (WIN) { e.APPDATA = join(home, "AppData", "Roaming"); e.LOCALAPPDATA = join(home, "AppData", "Local"); mkdirSync(e.APPDATA, { recursive: true }); mkdirSync(e.LOCALAPPDATA, { recursive: true }); }
   app = spawn(EXE, [DESKTOP, "--no-sandbox", "--password-store=basic", "--use-mock-keychain", "--ignore-certificate-errors", "--proxy-server=" + PROXY, "--remote-debugging-port=" + port, "--user-data-dir=" + ud], { cwd: DESKTOP, env: e, stdio: ["ignore", "pipe", "pipe"] });
@@ -579,6 +579,14 @@ try {
     check("the chat shows the command, not the scan's instructions", (await log2("/security-scan")) >= 1 && !(await log2("project map")));
     SCRIPT.unshift({ mark: "git status --short --untracked-files=all", steps: [], end: "REVIEW-END" });
     await type(p, "/security-review"); check("/security-review starts its review of the changes, new files too", await ended("REVIEW-END"));
+    // 7. A secret value of the chat's environment, printed by a command and in a file Coder changes (hidden-values-1222.test.mjs).
+    writeFileSync(join(proj, "db.env"), "DB_PASSWORD=plainword-horse\n");
+    SCRIPT.unshift({ mark: "SEC-VALUE", steps: [["bash", { command: "echo \"it is $DB_PASSWORD\"; cat db.env", description: "Print" }], ["read", { path: "db.env" }], ["edit", { path: "db.env", old_string: "DB_PASSWORD=[hidden:DB_PASSWORD]", new_string: "DB_PASSWORD=[hidden:DB_PASSWORD]\nDB_USER=ana" }]], end: "VALUE-END plainword-horse" });
+    await type(p, "SEC-VALUE print it"); await answerCards(p, "yes", 15000); await ended("VALUE-END"); await sleep(2500); await p.shot("security-hidden-value");
+    const vals = (asked.findLast((a) => a.users.some((u) => u.includes("SEC-VALUE"))) || { outs: [] }).outs;
+    check("the environment's password: the model gets its mark, never the value", vals.some((o) => /it is \[hidden:DB_PASSWORD\]/.test(o)) && !JSON.stringify(asked).includes("plainword-horse"), vals.slice(-3).join(" | "));
+    check("the chat shows [hidden], and nothing saved on the server has the value", (await log2("\\[hidden\\]")) >= 1 && !(await log2("plainword-horse")) && ![...store.values()].some((x) => Buffer.from(x.v).includes("plainword-horse")));
+    check("the file Coder changed keeps the real value", readFileSync(join(proj, "db.env"), "utf8").replace(/\r/g, "") === "DB_PASSWORD=plainword-horse\nDB_USER=ana\n", readFileSync(join(proj, "db.env"), "utf8"));
     const left = readdirSync(tmpdir()).filter((x) => /^coder-secreview-/.test(x)); await sleep(500);
     check("no snapshot folder is left", left.length === 0 || readdirSync(tmpdir()).filter((x) => /^coder-secreview-/.test(x)).length === 0, left.join(" "));
   });

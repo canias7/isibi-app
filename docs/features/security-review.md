@@ -77,6 +77,7 @@ real one finds the flaws, or is swayed by text in the code, needs paid runs.
 ## Runs
 
 - Linux: `FSR` and `FSRP` pass; 17 of `FSR`'s 19 tests and 5 of `FSRP`'s 6 fail on the code before. The real app: 19 of 19 checks.
-- Windows, the real app: 19 of 19 checks (run 51101922545). The other tests here ran on Linux only.
-- **Mac: not run.** GitHub had no free Mac in two tries (runs 51102530565 and 51108447263 ended before they began). To run it: the
-  Mac button, suite `tools-app-dry`, scenarios `security`.
+- Windows, the real app: 19 of 19 checks (run 51101922545); again with the environment's hidden values, 22 of 22 (run 51124530821).
+  The other tests here ran on Linux only.
+- **Mac: not run.** GitHub had no free Mac in three tries (runs 51102530565, 51108447263 and 51124537357 ended before they began).
+  To run it: the Mac button, suite `tools-app-dry`, scenarios `security`.
