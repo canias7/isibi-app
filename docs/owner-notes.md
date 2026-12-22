@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: stopping programs on Windows, the rest of it
+
+- **A server a command leaves running** (started with `&`) now stays in the Background list on Windows until it ends, and can be stopped, as
+  on a Mac. It used to be shown as finished while it still ran.
+- **Closing a chat or quitting the app on Windows** now also ends the programs that had split off from their command. This part is in
+  the app itself, so it comes with the next app update; the rest comes with the next deploy.
+- **A stop never ends another program,** also when Windows has given it the old program's number.
+- **Code lookups** leave out ignored files even when one of the results is outside the project.
+- **Still open, Windows only:** a program started by another program that has already closed can outlive a stop, although Coder says "stopped".
+  Closing this gap would need a method that antivirus programs often block.
+- **Tested** with a scripted model, free, on this machine, a real Mac and a real Windows machine. Not tried yet with real Grok or in the
+  installed app. Details: `docs/tool-by-tool.md`, section 17.
+
 ## 2026-12-22: the built-in browser is safer (passwords, key files, sites you block)
 
 - **Key files stay on your computer.** On Windows, `.env` files and SSH keys could be uploaded to a page. They are refused now, however the

@@ -564,7 +564,7 @@ export function scenarios(H) {
         const all = [...ways.map((x) => x[0]), ...(setsid ? ["setsid2"] : [])];
         t.check("each of them started", all.every((n) => alive(pid(n))), all.map((n) => n + " " + pid(n)).join(", "));
         await t.turn([st("stop_job", { task_id: idIn(w.calls[1]) }, "a job whose programs left the shell in every way", has(/Successfully stopped/))]);
-        for (const n of all) t.check("stop_job ends \"" + n + "\"", pid(n) > 0 && await gone(pid(n)), "process " + pid(n));
+        for (const n of all) t.check((WIN && n === "orphan" ? "FC32 " : "") + "stop_job ends \"" + n + "\"", pid(n) > 0 && await gone(pid(n)), "process " + pid(n));
         t.check("a program outside still runs", alive(other.pid), "process " + other.pid);
         // THE APP ENDS THE RUNNER, as Stop, Quit and a restart do (desktop/local.js killTree), with a real runner in a process of its own.
         const child = fork(fileURLToPath(new URL("../bash-local-runner.mjs", import.meta.url)), [], { cwd: c.proj, detached: !WIN, stdio: ["ignore", "pipe", "pipe", "ipc"], env: { ...process.env, CODER_LOCAL_RUNNER: "" } });
@@ -606,20 +606,8 @@ export function scenarios(H) {
         t.check("a program started by the number's later owner runs on", await winStop({ pid: gone1.pid, since: from - 120_000, by: from - 119_000, until: from - 60_000 }) && alive(left), "process " + left);
         t.check("for comparison: with the job's real times the same program is the job's, and ends", await winStop({ pid: gone1.pid, since: from, by, until: Date.now() }) && await gone(left), "process " + left);
         t.check("and the right number and time end a running one with what it started", await winStop({ pid: now.pid, since: t0 - 5000, by: t0 }) && await gone(now.pid) && await gone(kid), "processes " + now.pid + ", " + kid);
-        // FOR REAL: a job whose shell has ended, then programs started until Windows gives one of them the shell's number (30 seconds at most).
-        const a = await t.turn([st("bash", { command: STAY("held.pid") + " & sleep 2.5", run_in_background: true, description: "Held" }, "", null), st("bash", { command: "sleep 4; echo ok" }, "", null)]);
-        const { JOBS } = await import("../../../container/server.mjs"), job = [...JOBS.values()].find((j) => j.project === t.project && j.desc === "Held"), shell = Number(job && job.pid) || 0;
-        let took = null, n = 0; const until = Date.now() + 30_000;
-        while (shell && !took && Date.now() < until) {
-          const batch = Array.from({ length: 8 }, () => spawn("findstr.exe", ["x"], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true }));
-          n += batch.length;
-          for (const p of batch) if (p.pid === shell) took = p; else { p.on("error", () => {}); p.stdin.on("error", () => {}); p.stdin.end(); }
-          await Promise.all(batch.filter((p) => p !== took).map((p) => new Promise((ok) => { p.once("exit", ok); p.once("error", ok); })));
-        }
-        t.check("recorded: Windows gave the shell's number to another program", true, shell ? (took ? "yes, after " + n : "not in " + n + " programs") : "the shell's number isn't known here");
-        await t.turn([st("stop_job", { task_id: idIn(a.calls[0]) }, "the job is stopped", has(/Successfully stopped/))]);
-        t.check("its program has ended", pidFrom(c.p("held.pid")) > 0 && await gone(pidFrom(c.p("held.pid"))), "");
-        if (took) { t.check("the program that has the shell's number now runs on", alive(took.pid), "process " + took.pid); took.kill(); }
+        // (Not tried: a number really given on. On a real machine 5,560 programs started in 30 seconds were never given the wanted one, so
+        // it can't be made to happen on demand; the times above say to the stop exactly what it would see then.)
       },
     },
     {

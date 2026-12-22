@@ -2794,6 +2794,28 @@ from the answers, the chat's events, the disk and whether programs are still run
 **Fix runs** (suite code-dry, no AI call; lsp, stop_job and long files): Windows 50959983041 (398 of 399), Mac 50959986213 (396 of 397); the only failing check on each is FC15, held (O-FC2). Windows' everyday suite: 50958420750, all passed.
 Tests: `code-fixes-1222.test.mjs` and the scenarios above.
 
+**What was left, done the same day** (scenarios `stop-left`, `stop-reused`; the runs: RUNS_LEFT):
+
+- **lsp, FC2's other half:** one result outside the repository made git give up on the whole question (code 128), so the ignored files inside stayed
+  in. Those outside are left out of the question; if git still gives up (a submodule), the halves are asked.
+- **A program left with `&` after the shell ended (Windows)** was called finished while it ran, and could not be stopped. Claude Code's docs don't
+  describe this case; they say a command keeps running "until it exits, is stopped, or reaches its time limit". On a Mac Coder keeps the job while
+  anything in its process group runs and its output is open, so a server left with `&` is still the job, and one whose output goes to a file or
+  `/dev/null` is not. Windows now does the same, going by the open output. Stop says "stopped" only once that output has closed too.
+- **The app ending its runner (Windows):** `taskkill` ended the runner before it could look for what had left its tree. The app now closes the
+  runner's channel, the runner ends what its commands started (also what a finished one left with `&`, as on a Mac), and `taskkill` follows
+  after 1.5 seconds only if the runner is still there. Quitting waits for that, 2.5 seconds at most.
+- **`setsid`:** Git for Windows has no such command. The same thing done with its Perl (`POSIX::setsid`), a doubled subshell and a doubled `nohup` all
+  end with their job and with the app.
+- **A process number given to another program (Windows):** a stop took whatever had the job's number, also after the job's shell had ended. It
+  now goes by when the shell started and ended, and never uses the number after that. Checked live: a running program that has the number, what
+  it started, and what an ended owner of the number started all run on. Windows really giving the number on can't be made to happen on
+  demand (5,560 programs in 30 seconds never got it), so the check gives the stop the times it would see then.
+- **FC32 Open, Windows only: a program detached by a program that has itself ended** (not by the shell: Node's `detached: true`, with the parent gone)
+  outlives stop_job and the app, and stop_job says "stopped". Nothing links it to the job but its environment, which Windows shows only by
+  reading the other program's memory from PowerShell, which security software treats as an attack. Claude Code's docs promise ending
+  detached programs on macOS and Linux only.
+
 **Fixed (2026-12-22): undo and memory, FC9 to FC14, FC16, FC20, FC24, FC25 and O-FC3.** Runs of code-dry: Mac 50958904185 (396 of 397), Windows 50958901519 (398 of 399).
 Tests: `undo-memory-1222.test.mjs` and the scenarios above.
 
