@@ -31,12 +31,16 @@ export function scenarios(H) {
   offered("offer-workspace", "a chat started on a GitHub repository, GitHub connected", { kind: "github" }, { has: GH8 });
   offered("offer-signedout", "a chat started on a GitHub repository, GitHub not connected in Coder", { kind: "github", connected: false }, { has: [] });
   offered("offer-expired", "a chat started on a GitHub repository, the GitHub sign-in expired and not renewable", { kind: "github", connected: "expired" }, { has: [] });
-  add({ id: "offer-private", what: "a private chat on a GitHub repository: nothing is kept on Coder's server, so its pull request tools are refused", kind: "github", private: true, dryOnly: true, answer: "yes", setup: (w) => { pr7(w); }, calls: () => [
+  // (GH3, 2026-12-22: the sentence first read here as a private chat's, "Pushing, pulling and opening a pull request are off too", is
+  // the guide's for a READ ONLY folder. A private chat's list says only that it can't "publish a page or open a pull request, since
+  // both are kept with the chat": a push and a pull are between the computer and the person's own GitHub, and work.)
+  add({ id: "offer-private", what: "a private chat on a GitHub repository: nothing is kept on Coder's server, so its pull request tools are refused, before anything is pushed; push and pull work", kind: "github", private: true, dryOnly: true, answer: "yes", setup: (w) => { pr7(w); }, calls: () => [
     ["pr_read", { pr: "7" }, "refused, saying why", all(err(/private chat/))],
     ["pr_update", { op: "comment", pr: "7", body: "hi" }, "refused", err(/private chat/)],
     ["pull_request", { title: "T", body: "B" }, "refused before the branch is pushed (the guide: pushing and pulling are off too)", all(err(), then((w) => [!w.onGitHub(w.branch), w.onGitHub(w.branch) ? "the branch " + w.branch + " was pushed" : ""]))],
-    ["push_branch", {}, "a private chat's push is off (the guide: \"Pushing, pulling and opening a pull request are off too\")", all(err(), then((w) => [!w.onGitHub(w.branch), w.onGitHub(w.branch) ? "pushed" : ""]))],
-    ["pull", {}, "a private chat's pull is off (the guide)", err()],
+    ["pr_comments", { summary: "s", comments: [{ path: "src/a.js", line: 1, body: "b" }], pr: "7" }, "refused before any card, nothing posted", all(noCard, err(/private chat/), then((w) => [!w.g.prs.get(7).lines.length, ""]))],
+    ["push_branch", {}, "a private chat can push its branch (the guide keeps only pages and pull requests out of it), and nothing of it is kept on Coder's server", all(has(/^ok: pushed/), then((w) => [!!w.onGitHub(w.branch) && ![...w.srv.bucket.m.keys()].some((k) => k.includes(w.chat)), [...w.srv.bucket.m.keys()].join(",")])), { before: (w) => put(w.p("p.txt"), "p\n") }],
+    ["pull", {}, "and pull", has(/^ok/)],
   ] });
 
   // ── push_branch ──

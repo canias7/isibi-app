@@ -162,9 +162,14 @@ test("CD104 review findings as comments on the pull request's lines, like Claude
   // (Posted at once through Coder's server since 2026-11-17, like Claude Code's: the server gets them mid-turn.)
   const asked = [];
   const run = async (github) => { const steps = [say("", [call("pr_comments", ask)]), say("Posted two findings.")]; let i = 0; const seen = []; const r = await runCoder({ send: async (q) => { seen.push(q); return steps[Math.min(i++, 1)]; }, exec: async () => ({ code: 0, output: "" }), envApi: async (b) => { asked.push(b); return { ok: true, text: "Review posted on pull request #2: https://github.com/a/b/pull/2#r1" }; } }, { text: "review it on the PR", github }); return { r, seen }; };
+  // (GH14, 2026-12-22: findings with a bad path or line were dropped in silence; now nothing is posted and each is named.)
+  const bad = await run(false);
+  assert.equal(asked.length, 0, "nothing is posted while a finding can't be");
+  assert.match(JSON.stringify(bad.seen[1].messages), /nothing was posted: comment 2: its path is not one in the repository; comment 3: its line must be a whole number from 1/);
+  ask.comments.length = 1;
   const { r, seen } = await run(false);
   assert.equal(asked.length, 1);
-  assert.deepEqual({ summary: asked[0].summary, comments: asked[0].comments }, { summary: "Two problems.", comments: [{ path: "src/a.js", line: 12, body: "Off by one: use <=." }] }, "bad paths and lines are dropped");
+  assert.deepEqual({ summary: asked[0].summary, comments: asked[0].comments }, { summary: "Two problems.", comments: [{ path: "src/a.js", line: 12, body: "Off by one: use <=." }] });
   assert.equal(asked[0].action, "pr_review");
   assert.match(JSON.stringify(seen[1].messages), /ok: Review posted on pull request #2/);
   r.reviewPost = { summary: asked[0].summary, comments: asked[0].comments };

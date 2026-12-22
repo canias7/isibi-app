@@ -521,6 +521,10 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #bbb7b3 }
 .cd-pl-d i { color: #888377 }
 .cd-pl-tog { color: #ecebeb; text-decoration-color: #57554f }
 .cd-pl-tog:hover, .cd-pl-tog:focus-visible { text-decoration-color: #e2e1e0 }
+.cd-post-h { color: #85837f }
+.cd-post-p { border-left: 2px solid #4e4c47 }
+.cd-post-p small { color: #85837f }
+.cd-post-t { color: #ecebeb }
 .cd-pl .cd-perm-opt.cd-pl-btn { background: #33322f; color: #ecebeb }
 .cd-pl .cd-perm-opt.cd-pl-btn:hover:not(:disabled), .cd-pl .cd-perm-opt.cd-pl-btn:focus-visible { background: #3a3935 }
 .cd-pl .cd-perm-opt.cd-pl-btn.is-yes { background: #e1e0df; color: #212121 }

@@ -5,7 +5,7 @@
 // button: /git/pr, /git/prstatus and /git/merge are gone. Coder itself may still run git and gh in a command when asked.)
 // (GITHUB AGAIN, 2026-12-10, the owner's plan: /git/push and /git/pull, run only from the person's own buttons on the card.)
 import { execFile, execFileSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** The paths the desktop app may call for this (also in LOCAL_PATHS and desktop/local.js PATHS; that list still names the
@@ -80,6 +80,55 @@ export const CONNECT_GITHUB = "Connect GitHub in Repositories to push.";
 export const noPushText = (repo) => "You can't push to " + repo + ". It isn't your repository.";
 /** True when git's or GitHub's answer says the person has no push access (not a missing sign-in). */
 export const noPushAccess = (t) => /Permission to [^ ]+ denied|denied to |403|Resource not accessible|not have (push|write)|no (push|write) access/i.test(String(t || ""));
+/**
+ * WHY GIT DIDN'T PUSH, FETCH OR COMMIT, by its real cause (GH7 to GH9, 2026-12-22; before, a repository rule read as "GitHub has newer
+ * commits", a refused sign-in as "couldn't be reached", and a hook's own words were lost).
+ */
+/** git's or a hook's own last words: "remote:" and "error:" taken off, blank and stock lines dropped, at most `max` characters of the end. */
+export function gitWords(text, max = 600) {
+  const l = String(text || "").replace(/\r/g, "\n").split("\n").map((x) => x.replace(/^\s*(?:remote:\s*)?(?:error:\s*)?/, "").replace(/^! ?\[remote rejected\] .*?\((.*)\)\s*$/, "$1").trim())
+    .filter((x) => x && /[A-Za-z0-9]/.test(x) && !/^(To https?:|To git@|failed to push some refs|hint:|Everything up-to-date|(Enumerating|Counting|Compressing|Writing) objects|Delta compression|Resolving deltas|Total \d+)/.test(x));
+  const t = l.join(" · ");
+  return t.length > max ? "… " + t.slice(-max) : t;
+}
+const UNREACHED = "GitHub couldn't be reached. Check the connection and try again";
+const REFUSED_SIGNIN = "GitHub refused the sign-in. Connect GitHub again in Coder (Connectors, GitHub)";
+const offlineSaid = (t) => /Could not resolve host|Failed to connect|Couldn't connect|Connection (timed out|refused|reset|was reset)|Operation timed out|Network is unreachable|Empty reply from server|SSL_ERROR|unexpected disconnect/i.test(t);
+/** A refused push: { kind, why }, kind "protected" | "rule" | "behind" | "denied" | "signin" | "offline" | "other". `mine`: with the app's own GitHub connection. */
+export function pushFailed(text, { repo = "", branch = "", mine = true } = {}) {
+  const t = String(text || ""), words = gitWords(t);
+  if (/GH006|protected branch/i.test(t)) return { kind: "protected", why: "GitHub refused: " + branch + " is protected" };
+  if (/GH013|GH009|rule violations|push protection|\[remote rejected\]|hook declined/i.test(t)) return { kind: "rule", why: "GitHub refused the push by a rule of the repository" + (words ? ": " + words : "") + ". Pulling won't help; change what is pushed, or tell the owner" };
+  if (/non-fast-forward|fetch first|\[rejected\]/i.test(t)) return { kind: "behind", why: "GitHub has newer commits on " + branch };
+  if (offlineSaid(t)) return { kind: "offline", why: UNREACHED };
+  if (noPushAccess(t)) return { kind: "denied", why: mine ? noPushText(repo) : CONNECT_GITHUB };
+  if (/401|Authentication|Invalid username|could not read Username|denied|Permission/i.test(t)) return { kind: "signin", why: mine ? REFUSED_SIGNIN : CONNECT_GITHUB };
+  return { kind: "other", why: "the push didn't go through" + (words ? ": " + words : "") };
+}
+/** A failed fetch, by its cause (a stopped one says nothing: it took too long). */
+export function fetchFailed(text, { repo = "" } = {}) {
+  const t = String(text || "");
+  if (!t.trim() || offlineSaid(t)) return "GitHub couldn't be reached";
+  if (/Repository not found|not found|403|denied/i.test(t)) return "GitHub doesn't let this account read " + repo;
+  if (/401|Authentication|Invalid username|could not read Username/i.test(t)) return REFUSED_SIGNIN;
+  return "GitHub's commits couldn't be fetched (" + gitWords(t, 300) + ")";
+}
+const noIdentity = (t) => /user\.(name|email)|identity|empty ident|auto-detect email/i.test(String(t || ""));
+/** A failed commit: no name and email, else what git or the project's own hook said. */
+export const commitFailed = (c, who) => (noIdentity(c.err + c.out) ? ": git doesn't know " + who + " name and email on this computer" : gitWords(c.err + "\n" + c.out) ? ": " + gitWords(c.err + "\n" + c.out) : "");
+/**
+ * WORK OF THE PERSON'S OWN UNDER WAY IN THE FOLDER (GH2, 2026-12-22): a merge, rebase, cherry-pick or revert not finished yet, and the
+ * files still in conflict. A pull never starts on top of one (its clean-up threw the person's merge away, with what they had
+ * resolved by hand), and a push never commits files still in conflict. → { what, files }, what "" when there is none.
+ */
+export async function underWay(run) {
+  let what = "";
+  for (const [ref, w] of [["MERGE_HEAD", "merge"], ["CHERRY_PICK_HEAD", "cherry-pick"], ["REVERT_HEAD", "revert"]]) if (!what && (await run("git", ["rev-parse", "-q", "--verify", ref])).code === 0) what = w;
+  if (!what) for (const d of ["rebase-merge", "rebase-apply"]) { const p = await run("git", ["rev-parse", "--path-format=absolute", "--git-path", d]); if (!what && p.code === 0 && p.out.trim() && existsSync(p.out.trim())) what = "rebase"; }
+  return { what, files: await conflicted(run) };
+}
+async function conflicted(run) { const u = await run("git", ["diff", "--name-only", "--diff-filter=U", "-z"]); return u.code === 0 ? [...new Set(u.out.split("\0").filter(Boolean))] : []; }
+const named = (files, n = 10) => files.slice(0, n).join(", ") + (files.length > n ? " and " + (files.length - n) + " more" : "");
 /** The environment that gives one git command the token (and turns off the computer's own credential helpers for it). */
 export function githubAuthEnv(token) {
   const basic = Buffer.from("x-access-token:" + String(token)).toString("base64");
@@ -140,6 +189,11 @@ async function defaultBranch(run) {
   for (const b of ["main", "master"]) { const r = await run("git", ["rev-parse", "--verify", "-q", "refs/remotes/origin/" + b]); if (r.code === 0) return b; }
   return "";
 }
+/** The branch's own branch on GitHub, origin/<name>, when it is there though it was never tied to it (a first push refused as behind), or "". GH11. */
+async function ownOnGithub(run) {
+  const b = (await run("git", ["rev-parse", "--abbrev-ref", "HEAD"])).out.trim();
+  return b && b !== "HEAD" && (await run("git", ["rev-parse", "--verify", "-q", "refs/remotes/origin/" + b])).code === 0 ? "origin/" + b : "";
+}
 /** PUSH (the person's button): uncommitted work is committed first, then the branch goes to GitHub. For a pull request, a
  * folder on GitHub's default branch moves to a new branch of its own first, so the pull request has something to compare. */
 async function push(run, cwd, body, auth) {
@@ -150,6 +204,8 @@ async function push(run, cwd, body, auth) {
   const pr = !!(body && body.pr);
   let branch = (await run("git", ["rev-parse", "--abbrev-ref", "HEAD"])).out.trim();
   if (!branch || branch === "HEAD") return { ok: false, error: "This folder isn't on a branch, so there is nothing to push. Switch to a branch first." };
+  const uw = await underWay(run);
+  if (uw.files.length) return { ok: false, error: "This folder has files still in conflict (" + named(uw.files, 5) + "). Finish or undo that " + (uw.what || "merge") + " first, then push." };
   const base = await defaultBranch(run);
   if (pr && base && branch === base) {
     const nb = "coder/" + stamp();
@@ -162,13 +218,14 @@ async function push(run, cwd, body, auth) {
     const msg = String((body && body.message) || "").trim().slice(0, 200) || "Changes from Coder";
     const a = await run("git", ["add", "-A"]);
     const c = a.code === 0 ? await run("git", ["commit", "-m", msg]) : a;
-    if (c.code !== 0) return { ok: false, error: "Your changes could not be committed" + (/user\.(name|email)|identity/i.test(c.err + c.out) ? ": git doesn't know your name and email yet on this computer." : ".") };
+    if (c.code !== 0) return { ok: false, error: "Your changes could not be committed" + commitFailed(c, "your") + "." };
   }
   const ga = await gitAuth(auth, repo, true);
   if (ga.error) return { ok: false, error: noPushAccess(ga.error) ? noPushText(repo) : ga.error, branch };
   const p = await run("git", ["push", "-u", "origin", "HEAD"], { timeout: 120000, env: ga.env });
   if (p.code !== 0) {
-    const why = /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer changes on this branch. Pull them first, then push." : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (ga.env ? (noPushAccess(p.err) ? noPushText(repo) : "GitHub refused the push with your GitHub connection. Check you may push to " + repo + ".") : CONNECT_GITHUB) : "The push didn't go through. Check your connection and try again.";
+    const f = pushFailed(p.err + p.out, { repo, branch, mine: !!ga.env });
+    const why = f.kind === "behind" ? "GitHub has newer changes on this branch. Pull them first, then push." : f.kind === "other" ? "The push didn't go through. Check your connection and try again." : f.why.replace(/[.\s]+$/, "") + ".";
     return { ok: false, error: why, branch };
   }
   return { ok: true, repo, branch, ...(pr ? { url: "https://github.com/" + repo + "/compare/" + (base && base !== branch ? encodeURIComponent(base) + "..." : "") + encodeURIComponent(branch) + "?expand=1" } : {}) };
@@ -180,10 +237,11 @@ async function pull(run, auth) {
   const a = repo ? await gitAuth(auth, repo, false) : { env: null };
   if (a.error) return { ok: false, error: a.error };
   const f = await run("git", ["fetch", "--quiet", "origin"], { timeout: 60000, env: a.env });
-  if (f.code !== 0) return { ok: false, error: "GitHub couldn't be reached. Check your connection and try again." };
+  if (f.code !== 0) { const why = fetchFailed(f.err, { repo }); return { ok: false, error: why === "GitHub couldn't be reached" ? why + ". Check your connection and try again." : why + "." }; }
   const up = await run("git", ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
-  if (up.code !== 0) return { ok: false, error: "This branch isn't on GitHub yet, so there is nothing to pull." };
-  const m = await run("git", ["merge", "--ff-only", "@{u}"], { timeout: 60000 });
+  const from = up.code === 0 && up.out.trim() ? up.out.trim() : await ownOnGithub(run);
+  if (!from) return { ok: false, error: "This branch isn't on GitHub yet, so there is nothing to pull." };
+  const m = await run("git", ["merge", "--ff-only", from], { timeout: 60000 });
   if (m.code !== 0) {
     const t = m.err + m.out;
     const why = /would be overwritten|untracked working tree/i.test(t) ? "GitHub's changes touch files you changed here, so nothing was pulled. Push or put aside your changes first." : /Not possible to fast-forward|diverg|not a fast-forward/i.test(t) ? "Your copy and GitHub's both have new commits, so they can't be joined automatically. Nothing was changed." : "The pull didn't go through. Nothing was changed.";
@@ -337,6 +395,9 @@ export async function localPushNow(run, { chat, message = "", auth = null } = {}
   const o = await run("git", ["remote", "get-url", "origin"]);
   const repo = o.code === 0 ? githubRepoOf(o.out) : "";
   if (!repo) return { ok: false, why: "error: this folder has no GitHub repository to push to" };
+  // (Files still in conflict are never committed for the person: GH2, 2026-12-22.)
+  const uw = await underWay(run);
+  if (uw.files.length) return { ok: false, why: "error: nothing was pushed: this folder has files still in conflict (" + named(uw.files) + ") from a " + (uw.what || "merge") + " under way. Resolve them and git add them first, or ask the owner" };
   const e = await ensureChatBranch(run, chat);
   if (!e.ok) return { ok: false, why: "error: " + e.why };
   const branch = e.branch;
@@ -347,7 +408,7 @@ export async function localPushNow(run, { chat, message = "", auth = null } = {}
   if (st.code === 0 && st.out.trim()) {
     const a = await run("git", ["add", "-A"]);
     const c = a.code === 0 ? await run("git", ["commit", "-m", String(message || "").trim().slice(0, 200) || "Changes from Coder"]) : a;
-    if (c.code !== 0) return { ok: false, why: "error: the changes could not be committed" + (/user\.(name|email)|identity/i.test(c.err + c.out) ? ": git doesn't know the person's name and email on this computer" : "") };
+    if (c.code !== 0) return { ok: false, why: "error: the changes could not be committed" + commitFailed(c, "the person's") };
     changed = true;
   }
   const sha = (await run("git", ["rev-parse", "HEAD"])).out.trim();
@@ -355,7 +416,7 @@ export async function localPushNow(run, { chat, message = "", auth = null } = {}
   if (a.error) return { ok: false, why: "error: " + (noPushAccess(a.error) ? noPushText(repo) : a.error), changed, sha, branch };
   const p = await run("git", ["push", "-u", "origin", "HEAD:refs/heads/" + branch], { timeout: 120000, env: a.env });
   if (p.code !== 0) {
-    const why = /protected branch|GH006/i.test(p.err) ? "GitHub refused: " + branch + " is protected" : /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer commits on " + branch : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (a.env ? (noPushAccess(p.err) ? noPushText(repo) : "GitHub refused the push with the person's GitHub connection (may they push to " + repo + "?)") : CONNECT_GITHUB) : "the push didn't go through";
+    const { why } = pushFailed(p.err + p.out, { repo, branch, mine: !!a.env });
     return { ok: false, why: "error: " + why, changed, sha, branch };
   }
   return { ok: true, pushed: !/Everything up-to-date/i.test(p.err + p.out), changed, sha, branch, repo };
@@ -371,7 +432,8 @@ export function aiMergeWhy(command) {
  * A GITHUB WORKSPACE'S pull TOOL (owner, 2026-12-11: "the workspace decides how GitHub works"): fetches origin with the GitHub
  * connection made in Coder (gitAuth, a read token for this one repository) and brings `branch` from GitHub (left out: the
  * branch's own upstream, else the default branch) into the working copy: a fast-forward when it can, else a merge commit. A
- * merge that conflicts is undone, so the folder is left as it was. Never pushes, never rewrites history.
+ * merge that conflicts is undone, so the folder is left as it was. Never pushes, never rewrites history, and never starts while a
+ * merge (or rebase …) of the person's own is under way: that one is theirs (GH2, 2026-12-22).
  * → { ok, from, how: "up-to-date" | "fast-forward" | "merge", head } or { ok: false, why }.
  */
 export async function localPullNow(run, { branch = "", auth = null } = {}) {
@@ -380,16 +442,18 @@ export async function localPullNow(run, { branch = "", auth = null } = {}) {
   if (want && !/^[A-Za-z0-9._\/-]{1,200}$/.test(want)) return { ok: false, why: "error: branch must be a branch name" };
   const repo = await originRepo(run);
   if (!repo) return { ok: false, why: "error: this folder has no GitHub repository to pull from" };
+  const uw = await underWay(run);
+  if (uw.what || uw.files.length) return { ok: false, why: "error: a " + (uw.what || "merge") + " is already under way in this folder" + (uw.files.length ? " (still in conflict: " + named(uw.files) + ")" : "") + ", so nothing was pulled and it was left as it is. Finish it or undo it first; it may be the owner's own, so ask before touching it" };
   const a = await gitAuth(auth, repo, false);
   if (a.error) return { ok: false, why: "error: " + a.error };
   const f = await run("git", ["fetch", "--quiet", "origin"], { timeout: 120000, env: a.env });
-  if (f.code !== 0) return { ok: false, why: "error: GitHub couldn't be reached, so nothing was pulled" };
+  if (f.code !== 0) return { ok: false, why: "error: " + fetchFailed(f.err, { repo }) + ", so nothing was pulled" };
   let from = "";
   if (want) from = "origin/" + want;
   else {
     const up = await run("git", ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
     if (up.code === 0 && up.out.trim()) from = up.out.trim();
-    else { const def = await defaultBranch(run); if (def) from = "origin/" + def; }
+    else { from = await ownOnGithub(run); if (!from) { const def = await defaultBranch(run); if (def) from = "origin/" + def; } }
   }
   if (!from) return { ok: false, why: "error: there is no branch on GitHub to pull from; give branch" };
   const has = await run("git", ["rev-parse", "--verify", "-q", from + "^{commit}"]);
@@ -398,11 +462,19 @@ export async function localPullNow(run, { branch = "", auth = null } = {}) {
   const before = await head();
   const ff = await run("git", ["merge", "--ff-only", from], { timeout: 60000 });
   if (ff.code === 0) { const now = await head(); return { ok: true, from, how: now === before ? "up-to-date" : "fast-forward", head: now }; }
-  if (/would be overwritten|untracked working tree/i.test(ff.err + ff.out)) return { ok: false, why: "error: GitHub's changes touch files changed here and not committed, so nothing was pulled. Commit them (or push_branch) first." };
+  const inWay = (t) => /would be overwritten|untracked working tree|local changes/i.test(t);
+  const IN_WAY = "error: GitHub's changes touch files changed here and not committed, so nothing was pulled. Commit them (or push_branch) first.";
+  if (inWay(ff.err + ff.out)) return { ok: false, why: IN_WAY };
   const m = await run("git", ["merge", "--no-edit", from], { timeout: 60000 });
   if (m.code !== 0) {
-    await run("git", ["merge", "--abort"]);
-    return { ok: false, why: "error: " + from + " and this copy changed the same lines, so the merge was undone and nothing changed. Tell the owner." };
+    // (THE REAL CAUSE, GH10, 2026-12-22: every failure read as "changed the same lines", and a conflict's files were not named.)
+    const said = m.err + "\n" + m.out, files = await conflicted(run);
+    // (Only the merge started here is undone: none was under way before it.)
+    if ((await run("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"])).code === 0) await run("git", ["merge", "--abort"]);
+    if (files.length) return { ok: false, why: "error: " + from + " and this copy changed the same lines in " + named(files) + ", so the merge was undone and nothing changed. Tell the owner." };
+    if (inWay(said)) return { ok: false, why: IN_WAY };
+    if (noIdentity(said)) return { ok: false, why: "error: joining " + from + " needs a merge commit, and git doesn't know the person's name and email on this computer (git config user.name and user.email), so nothing was pulled." };
+    return { ok: false, why: "error: " + from + " could not be merged, so nothing was pulled" + (gitWords(said) ? ": " + gitWords(said) : "") };
   }
   return { ok: true, from, how: "merge", head: await head() };
 }

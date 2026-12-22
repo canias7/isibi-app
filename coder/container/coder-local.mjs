@@ -918,10 +918,12 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const gitTokenFn = via ? (repo, write) => envCaller(via, fetchFn)({ action: "git_token", repo, write: write === true }) : null;
   async function createPr(body) {
     if (!via) return { ok: false, error: "Sign in again in the desktop app, then try again." };
-    const title = String((body && body.title) || "").trim().slice(0, 200) || "Changes from Coder";
+    // (A private chat has no pull requests: refused before its branch is pushed. GH3, 2026-12-22.)
+    if (priv) return { ok: false, error: "A private chat can't open a pull request, since it is kept with the chat. Push the branch instead, or use an ordinary chat." };
+    const title = String((body && body.title) || "").trim().slice(0, 256) || "Changes from Coder";
     const pushed = await localPushNow(gitRunIn(real, cmdEnv), { chat, message: title, auth: gitTokenFn }).catch(() => ({ ok: false, why: "error: the push didn't go through" }));
     if (!pushed.ok) return { ok: false, error: String(pushed.why || "The push didn't go through.").replace(/^error: /, ""), branch: pushed.branch || "" };
-    const r = await envCaller(via, fetchFn)({ action: "pull_request", localRepo: pushed.repo, head: pushed.branch, title, body: String((body && body.body) || "").slice(0, 8000), draft: true }).catch(() => ({ error: "error: Coder's server could not be reached" }));
+    const r = await envCaller(via, fetchFn)({ action: "pull_request", localRepo: pushed.repo, head: pushed.branch, title, body: String((body && body.body) || "").slice(0, 65_000), draft: true }).catch(() => ({ error: "error: Coder's server could not be reached" }));
     if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
     return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true };
   }

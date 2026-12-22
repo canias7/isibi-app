@@ -7,7 +7,7 @@
  * Nothing here looks up or changes a cloud environment any more.
  */
 import { modelPass } from "./coder-model-gate.mjs";
-import { userToken, readPullRequestComments, openPullRequest, prFailNote, postReview, updatePullRequest, editPullRequest, branchNameOk, defaultBranchOf, branchAt, repoAccess, gh } from "./coder-github.mjs";
+import { userToken, readPullRequestComments, openPullRequest, prFailNote, postReview, updatePullRequest, editPullRequest, branchNameOk, defaultBranchOf, branchAt, repoAccess, gh, ghTrouble, prFiles, GH_BODY_MAX, GITHUB_UNREACHED } from "./coder-github.mjs";
 import { chatLinkFor, madeWith, prStillOpen, noPrNote } from "./coder-routes.mjs";
 import { pluginsApi } from "./coder-plugins.mjs";
 import { artifactNow } from "./coder-artifacts.mjs";
@@ -16,6 +16,7 @@ import { resourceCall, connectorWait } from "./coder-mcp.mjs";
 import { signedIn, desktopOk, DESKTOP_HEADER, privateView } from "./coder-local.mjs";
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { appJwt } from "./coder-mentions.mjs";
+import { pullRefOf, GH_REVIEW_MAX, GH_TITLE_MAX } from "../container/coder-prref.mjs";
 import { setChatAutofix } from "./coder-ghlocal.mjs";
 
 /**
@@ -166,13 +167,15 @@ export async function prRead(env, bucket, uid, meta, body, { fetchFn = fetch } =
   if (meta.jobFromGithub === true || meta.kind === "gloopy") return { error: "error: pull requests are read from a chat on gofarther.dev, not in a job started from GitHub" };
   const repos = chatRepos(meta);
   let repo = typeof body.repo === "string" ? body.repo.trim() : "";
-  let n = Number(body.pr);
-  const url = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100})\/pull\/(\d{1,9})/.exec(String(body.pr || ""));
-  if (url) { repo = url[1]; n = Number(url[2]); }
+  // (One that can't be read is refused, never taken for the chat's own: GH1, 2026-12-22.)
+  const ref = pullRefOf(body.pr);
+  if (ref.error) return { error: ref.error };
+  let n = ref.n || 0;
+  if (ref.repo) repo = ref.repo;
   if (!repo) repo = meta.repo || "";
   const known = repos.find((r) => r.toLowerCase() === repo.toLowerCase());
   if (!known) return { error: "error: " + (repo || "that repository") + " is not one of this chat's repositories (" + (repos.join(", ") || "none") + ")" };
-  if (!(Number.isInteger(n) && n > 0)) n = meta.pr && known === meta.repo ? Number(meta.pr.number) : 0;
+  if (ref.none) n = meta.pr && known === meta.repo ? Number(meta.pr.number) : 0;
   if (!(Number.isInteger(n) && n > 0)) return { error: "error: this chat has no pull request yet; give its number" };
   const t = await userToken(env, bucket, uid, { fetchFn });
   if (!t) return { error: "error: the owner's GitHub connection has ended; they sign in to GitHub again on gofarther.dev" };
@@ -183,15 +186,15 @@ export async function prRead(env, bucket, uid, meta, body, { fetchFn = fetch } =
 async function prTarget(env, bucket, uid, meta, body, fetchFn) {
   if (meta.jobFromGithub === true || meta.kind === "gloopy") return { error: "error: nothing is posted on GitHub as the owner in a job started from GitHub" };
   const repos = chatRepos(meta);
-  let repo = typeof body.repo === "string" ? body.repo.trim() : "", n = Number(body.pr);
-  const url = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100})\/pull\/(\d{1,9})/.exec(String(body.pr || ""));
-  if (url) { repo = url[1]; n = Number(url[2]); }
+  const ref = pullRefOf(body.pr);
+  if (ref.error) return { error: ref.error };
+  let repo = ref.repo || (typeof body.repo === "string" ? body.repo.trim() : ""), n = ref.n || 0;
   if (!repo) repo = meta.repo || "";
   const known = repos.find((r) => r.toLowerCase() === repo.toLowerCase());
   if (!known) return { error: "error: " + (repo || "that repository") + " is not one of this chat's repositories (" + (repos.join(", ") || "none") + ")" };
   const x = (Array.isArray(meta.repos) ? meta.repos : []).find((r) => r && String(r.repo).toLowerCase() === known.toLowerCase());
   if (x ? x.readOnly : known === meta.repo && meta.readOnly) return { error: "error: " + noPrNote(known) };
-  if (!(Number.isInteger(n) && n > 0)) { const own = known === meta.repo ? meta.pr : meta.prs && meta.prs[known]; n = own ? Number(own.number) : 0; }
+  if (ref.none) { const own = known === meta.repo ? meta.pr : meta.prs && meta.prs[known]; n = own ? Number(own.number) : 0; }
   if (!(Number.isInteger(n) && n > 0)) return { error: "error: this chat has no pull request yet; give its number" };
   const t = await userToken(env, bucket, uid, { fetchFn });
   if (!t) return { error: "error: the owner's GitHub connection has ended; they sign in to GitHub again on gofarther.dev" };
@@ -205,10 +208,32 @@ export async function prUpdateNow(env, bucket, uid, meta, body, { fetchFn = fetc
 export async function prReviewNow(env, bucket, uid, meta, body, { fetchFn = fetch } = {}) {
   const g = await prTarget(env, bucket, uid, meta, body, fetchFn);
   if (g.error) return g;
-  const comments = (Array.isArray(body.comments) ? body.comments : []).slice(0, 30);
-  const x = await postReview(g.token, g.repo, g.n, { summary: String(body.summary || "").slice(0, 4000), comments }, fetchFn).catch(() => null);
-  return x && x.ok ? { ok: true, text: "Review posted on pull request #" + g.n + (x.inline ? "" : " (as one comment: GitHub took no line comments)") + ": " + String(x.url || "") } : { error: "error: GitHub did not post the review on pull request #" + g.n };
+  return postedReview(await reviewNow(g.token, g.repo, g.n, body, fetchFn), g.n);
 }
+/** The findings of a review as they are posted: every one, or an error naming the first that can't be. Nothing is dropped (GH14, 2026-12-22). */
+function reviewComments(body) {
+  const list = Array.isArray(body.comments) ? body.comments : [];
+  if (list.length > GH_REVIEW_MAX) return { error: "error: at most " + GH_REVIEW_MAX + " comments in one review; nothing was posted" };
+  const comments = list.map((c) => ({ path: String((c && c.path) || ""), line: Number(c && c.line), body: String((c && c.body) || "") }));
+  const bad = comments.findIndex((c) => !c.path || c.path.length > 1000 || !Number.isInteger(c.line) || c.line < 1 || !c.body.trim());
+  if (bad >= 0) return { error: "error: comment " + (bad + 1) + " needs a path, a line and a body; nothing was posted" };
+  return comments.length ? { comments } : { error: "error: give at least one comment with a path, a line and a body" };
+}
+async function reviewNow(token, repo, n, body, fetchFn) {
+  const c = reviewComments(body);
+  if (c.error) return c;
+  return postReview(token, repo, n, { summary: String(body.summary || "").slice(0, GH_BODY_MAX - 200), comments: c.comments }, fetchFn).catch(() => ({ ok: false, why: GITHUB_UNREACHED }));
+}
+const postedReview = (x, n) => (x.error ? { error: x.error } : x.ok ? { ok: true, text: "Review posted on pull request #" + n + (x.inline ? "" : " (as one comment: GitHub took no line comments" + (x.left ? "; the last " + x.left + " findings did not fit and were left out" : "") + ")") + ": " + String(x.url || "") } : { error: "error: GitHub did not post the review on pull request #" + n + ": " + (x.why || "no reason given") });
+
+/** The person's GitHub sign-in for a local chat's call: { token }, or { error } saying whether it ended or GitHub is out of reach. */
+async function localToken(env, bucket, uid, fetchFn) {
+  let kind = "auth";
+  const t = await userToken(env, bucket, uid, { fetchFn, onFail: (k) => { kind = k; } });
+  return t ? { token: t.token } : { error: "error: " + (kind === "network" ? GITHUB_UNREACHED : "the owner's GitHub connection has ended; they connect GitHub again in Coder") };
+}
+/** Why a repository can't be used now, by its own name (GH7): GitHub's trouble, else that this account isn't shown it. */
+const repoWhy = (acc, repo) => "error: " + (acc.why || "GitHub shows the owner no repository " + repo + "; is Coder's GitHub App installed on it?");
 
 /**
  * A LOCAL GITHUB CHAT'S pull_request (2026-12-10, the cloud's tool brought back): the runner pushed the chat's own branch with
@@ -222,10 +247,10 @@ export async function localPrOpen(env, bucket, uid, id, meta, body, { fetchFn = 
   if (!REPO_NAME.test(repo)) return { error: "error: this folder's GitHub repository could not be read" };
   const head = branchNameOk(body.head);
   if (!head) return { error: "error: the chat's branch is not on GitHub yet" };
-  const t = await userToken(env, bucket, uid, { fetchFn });
-  if (!t) return { error: "error: the owner's GitHub connection has ended; they sign in to GitHub again on gofarther.dev" };
-  const acc = await repoAccess(t.token, repo, { fetchFn }).catch(() => ({ ok: false }));
-  if (!acc.ok) return { error: "error: GitHub shows the owner no repository " + repo + "; is Coder's GitHub App installed on it?" };
+  const t = await localToken(env, bucket, uid, fetchFn);
+  if (t.error) return t;
+  const acc = await repoAccess(t.token, repo, { fetchFn, say: true });
+  if (!acc.ok) return { error: repoWhy(acc, repo) };
   if (acc.readOnly) return { error: "error: " + noPrNote(repo) };
   const def = String((acc.data && acc.data.default_branch) || "");
   if (head === def) return { error: "error: " + head + " is the default branch; Coder never opens a pull request from it or pushes to it" };
@@ -240,7 +265,7 @@ export async function localPrOpen(env, bucket, uid, id, meta, body, { fetchFn = 
   return r;
 }
 const REPO_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
-export const LOCAL_PR_ACTIONS = Object.freeze(["pr_read", "pr_update", "pr_diff", "pr_review", "autofix"]);
+export const LOCAL_PR_ACTIONS = Object.freeze(["pr_read", "pr_update", "pr_diff", "pr_review", "autofix", "pr_own"]);
 
 /**
  * A GITHUB WORKSPACE'S pr_read AND pr_update (2026-12-11): on the workspace's own repository only (`body.localRepo`), a pull
@@ -251,31 +276,29 @@ export const LOCAL_PR_ACTIONS = Object.freeze(["pr_read", "pr_update", "pr_diff"
 export async function localPrCall(env, bucket, uid, meta, body, { fetchFn = fetch, chat = "" } = {}) {
   const repo = String(body.localRepo || "").trim();
   if (!REPO_NAME.test(repo)) return { error: "error: this workspace's GitHub repository could not be read" };
-  let n = Number(body.pr);
-  const url = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100})\/pull\/(\d{1,9})/.exec(String(body.pr || ""));
-  if (url) { if (url[1].toLowerCase() !== repo.toLowerCase()) return { error: "error: " + url[1] + " is not this workspace's repository (" + repo + ")" }; n = Number(url[2]); }
+  // (One that can't be read is refused, never taken for the chat's own: GH1, 2026-12-22.)
+  const ref = pullRefOf(body.pr);
+  if (ref.error) return { error: ref.error };
+  if (ref.repo && ref.repo.toLowerCase() !== repo.toLowerCase()) return { error: "error: " + ref.repo + " is not this workspace's repository (" + repo + ")" };
   if (typeof body.repo === "string" && body.repo.trim() && body.repo.trim().toLowerCase() !== repo.toLowerCase()) return { error: "error: " + body.repo.trim().slice(0, 140) + " is not this workspace's repository (" + repo + ")" };
-  if (!(Number.isInteger(n) && n > 0)) n = meta.pr && meta.prRepo === repo ? Number(meta.pr.number) : 0;
+  const n = ref.none ? (meta.pr && meta.prRepo === repo ? Number(meta.pr.number) : 0) : ref.n;
   if (!(Number.isInteger(n) && n > 0)) return { error: "error: this chat has no pull request yet; give its number" };
-  const t = await userToken(env, bucket, uid, { fetchFn });
-  if (!t) return { error: "error: the owner's GitHub connection has ended; they connect GitHub again in Coder" };
-  const acc = await repoAccess(t.token, repo, { fetchFn }).catch(() => ({ ok: false }));
-  if (!acc.ok) return { error: "error: GitHub shows the owner no repository " + repo + "; is Coder's GitHub App installed on it?" };
+  // (WHICH ONE THE CHAT'S OWN IS, for the card that asks before a post: GH25, 2026-12-22. From the chat's record; GitHub isn't asked.)
+  if (body.action === "pr_own") return { ok: true, text: String(n) };
+  const t = await localToken(env, bucket, uid, fetchFn);
+  if (t.error) return t;
+  const acc = await repoAccess(t.token, repo, { fetchFn, say: true });
+  if (!acc.ok) return { error: repoWhy(acc, repo) };
   try {
     if (body.action === "pr_read") return await readPullRequestComments(t.token, repo, n, { fetchFn });
     if (body.action === "pr_diff") return await readPullRequestDiff(t.token, repo, n, fetchFn);
     if (acc.readOnly) return { error: "error: " + noPrNote(repo) };
-    if (body.action === "pr_review") {
-      const comments = (Array.isArray(body.comments) ? body.comments : []).slice(0, 30).map((c) => ({ path: String((c && c.path) || "").slice(0, 300), line: Number(c && c.line), body: String((c && c.body) || "").slice(0, 3000) })).filter((c) => c.path && Number.isInteger(c.line) && c.line > 0 && c.body);
-      if (!comments.length) return { error: "error: give at least one comment with a path, a line and a body" };
-      const x = await postReview(t.token, repo, n, { summary: String(body.summary || "").slice(0, 4000), comments }, fetchFn).catch(() => null);
-      return x && x.ok ? { ok: true, text: "Review posted on pull request #" + n + (x.inline ? "" : " (as one comment: GitHub took no line comments)") + ": " + String(x.url || "") } : { error: "error: GitHub did not post the review on pull request #" + n };
-    }
+    if (body.action === "pr_review") return postedReview(await reviewNow(t.token, repo, n, body, fetchFn), n);
     if (body.action === "autofix") {
       if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return { error: "error: not a local chat" };
       const on = body.on !== false;
       const pr = await gh(t.token, "/repos/" + repo + "/pulls/" + n, { fetchFn }).catch(() => null);
-      if (!pr || !pr.ok || !pr.data) return { error: "error: GitHub shows no pull request #" + n + " in " + repo };
+      if (!pr || !pr.ok || !pr.data) return { error: "error: " + (ghTrouble(pr) || "GitHub shows no pull request #" + n + " in " + repo) };
       const head = pr.data.head || {}, branch = String(head.ref || "");
       if (on && pr.data.state !== "open") return { error: "error: pull request #" + n + " is " + (pr.data.merged ? "merged" : pr.data.state) + ", so there is nothing to watch" };
       if (on && !(head.repo && String(head.repo.full_name || "").toLowerCase() === repo.toLowerCase())) return { error: "error: pull request #" + n + " comes from a fork; Coder can't push fixes to it" };
@@ -285,18 +308,36 @@ export async function localPrCall(env, bucket, uid, meta, body, { fetchFn = fetc
     const op = String(body.op || "");
     if (!["ready", "draft", "resolve", "reply", "comment"].includes(op)) return { error: "error: op is ready, draft, resolve, reply or comment" };
     return await updatePullRequest(t.token, repo, n, { op, commentId: body.comment_id, body: body.body }, { fetchFn });
-  } catch { return { error: "error: GitHub could not be reached" }; }
+  } catch { return { error: "error: " + GITHUB_UNREACHED }; }
 }
 
-/** A pull request's title, description and diff (its files' patches, bounded), for the review tool in a GitHub workspace. */
+/**
+ * A pull request's title, description and diff (every file GitHub gives, 3,000 at most; its patches bounded), for the review tool
+ * in a GitHub workspace. What is left out is said, by name, and a list GitHub failed to give is an error (GH5, 2026-12-22: the
+ * first 100 files were read as all of them, and a failed list as "0 file(s) changed").
+ */
+export const DIFF_MAX = 200_000;
 export async function readPullRequestDiff(token, repo, n, fetchFn = fetch) {
   const pr = await gh(token, "/repos/" + repo + "/pulls/" + n, { fetchFn }).catch(() => null);
-  if (!pr || !pr.ok || !pr.data) return { error: "error: GitHub shows no pull request #" + n + " in " + repo };
-  const f = await gh(token, "/repos/" + repo + "/pulls/" + n + "/files?per_page=100", { fetchFn }).catch(() => null);
+  if (!pr || !pr.ok || !pr.data) return { error: "error: " + (ghTrouble(pr) || "GitHub shows no pull request #" + n + " in " + repo) };
+  const f = await prFiles(token, repo, n, fetchFn);
+  if (!f.ok && !f.data.length) return { error: "error: GitHub did not give pull request #" + n + "'s files: " + f.why + ". Nothing was reviewed." };
   let size = 0;
-  const files = (f && f.ok && Array.isArray(f.data) ? f.data : []).map((x) => { const patch = size > 200_000 ? "(diff left out: the pull request is large)" : String(x.patch || "(no text diff)"); size += patch.length; return "--- " + x.filename + " (" + x.status + ", +" + (x.additions || 0) + " -" + (x.deletions || 0) + ")\n" + patch; });
-  const d = pr.data;
-  return { text: "Pull request #" + n + " in " + repo + ": " + String(d.title || "") + " (" + String((d.head && d.head.ref) || "") + " into " + String((d.base && d.base.ref) || "") + ", " + (d.merged ? "merged" : d.state) + (d.draft ? ", draft" : "") + ")\n" + String(d.body || "").slice(0, 4000) + "\n\n" + files.length + " file(s) changed:\n\n" + files.join("\n\n") };
+  const left = [], files = [];
+  for (const x of f.data) {
+    const h = "--- " + x.filename + " (" + x.status + ", +" + (x.additions || 0) + " -" + (x.deletions || 0) + ")\n", patch = String(x.patch || "(no text diff)");
+    if (size >= DIFF_MAX) { left.push(x.filename); continue; }
+    const room = DIFF_MAX - size;
+    files.push(h + (patch.length > room ? patch.slice(0, room) + "\n(cut: " + (patch.length - room) + " more characters of this file's diff left out)" : patch));
+    size += h.length + patch.length;
+  }
+  const d = pr.data, all = Math.max(f.data.length, Number(d.changed_files) || 0);
+  const notes = [
+    ...(left.length ? ["The diffs of " + left.length + " more files are left out, as this pull request is large. Say so in the review. They are: " + left.slice(0, 200).join(", ") + (left.length > 200 ? " and " + (left.length - 200) + " more" : "") + "."] : []),
+    ...(!f.ok ? ["GitHub did not give the rest of the files: " + f.why + ". Say in the review that some are missing."] : all > f.data.length ? ["GitHub gives at most " + f.data.length + " of the " + all + " files; the others are left out. Say so in the review."] : []),
+  ];
+  const desc = String(d.body || "");
+  return { text: "Pull request #" + n + " in " + repo + ": " + String(d.title || "") + " (" + String((d.head && d.head.ref) || "") + " into " + String((d.base && d.base.ref) || "") + ", " + (d.merged ? "merged" : d.state) + (d.draft ? ", draft" : "") + ")\n" + (desc.length > 4000 ? desc.slice(0, 4000) + " [cut: " + (desc.length - 4000) + " more characters]" : desc) + "\n\n" + all + " file(s) changed" + (notes.length ? ". " + notes.join(" ") : "") + ":\n\n" + files.join("\n\n") };
 }
 
 /**
@@ -336,10 +377,12 @@ export async function localGitToken(env, bucket, uid, body, { fetchFn = fetch, a
   const repo = String((body && body.repo) || "").trim();
   if (!REPO_NAME.test(repo)) return { error: "error: this folder's GitHub repository could not be read" };
   const write = !!(body && body.write === true);
-  const t = await userToken(env, bucket, uid, { fetchFn });
-  if (!t) return { none: true };
-  const acc = await repoAccess(t.token, repo, { fetchFn }).catch(() => ({ ok: false }));
-  if (!acc.ok) return { error: "error: your GitHub connection can't reach " + repo + ". Is Coder's GitHub App installed on it? (Repositories)" };
+  let kind = "auth";
+  const t = await userToken(env, bucket, uid, { fetchFn, onFail: (k) => { kind = k; } });
+  // (GitHub out of reach while the sign-in is renewed: said, not read as "no GitHub connection". GH7, 2026-12-22.)
+  if (!t) return kind === "network" ? { error: "error: " + GITHUB_UNREACHED } : { none: true };
+  const acc = await repoAccess(t.token, repo, { fetchFn, say: true });
+  if (!acc.ok) return { error: "error: " + (acc.why || "your GitHub connection can't reach " + repo + ". Is Coder's GitHub App installed on it? (Repositories)") };
   if (write && acc.readOnly) return { error: "error: your GitHub connection can read " + repo + " but not push to it" };
   const fn = String((acc.data && acc.data.full_name) || "");
   const name = REPO_NAME.test(fn) ? fn : repo;
@@ -367,7 +410,7 @@ export async function localGitToken(env, bucket, uid, body, { fetchFn = fetch, a
  */
 export async function prOpenNow(env, bucket, uid, id, meta, body, { fetchFn = fetch, token = "" } = {}) {
   if (meta.jobFromGithub === true || meta.kind === "gloopy") return { error: "error: pull requests are opened from a chat on gofarther.dev, not in a job started from GitHub" };
-  const title = String(body.title || "").trim().slice(0, 200);
+  const title = String(body.title || "").trim().slice(0, GH_TITLE_MAX);
   if (!title) return { error: "error: the pull request needs a title" };
   const want = String(body.repo || "").trim();
   const x = want ? (Array.isArray(meta.repos) ? meta.repos : []).find((r) => r && String(r.repo).toLowerCase() === want.toLowerCase()) : null;
@@ -393,9 +436,11 @@ export async function prOpenNow(env, bucket, uid, id, meta, body, { fetchFn = fe
   const open = had ? await prStillOpen(t.token, repo, had, fetchFn) : null;
   let pr = open, existed = !!open;
   const link = await chatLinkFor(env, bucket, uid, meta, id).catch(() => "");
-  const text = String(body.body || "").slice(0, 8000) + madeWith(link, meta.attribution);
+  // (Whole, up to GitHub's 65,536 characters with the line below it; it was cut at 8,000 and nothing said. GH14, 2026-12-22.)
+  const credit = madeWith(link, meta.attribution);
+  const text = String(body.body || "").slice(0, GH_BODY_MAX - credit.length) + credit;
   if (!pr) {
-    pr = await openPullRequest(t.token, repo, { head, base, title, body: text, draft: body.draft === true }, fetchFn).catch(() => null);
+    pr = await openPullRequest(t.token, repo, { head, base, title, body: text, draft: body.draft === true }, fetchFn).catch(() => ({ why: GITHUB_UNREACHED }));
     if (pr && pr.existed) existed = true;
   }
   if (!pr || !pr.number) return { error: "error: GitHub did not open the pull request: " + prFailNote(repo, base, head, pr, "is there a commit on " + head + " that " + base + " lacks?") };
