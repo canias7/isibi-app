@@ -1636,7 +1636,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
   // the subagent running with the reason as its next instruction; at most STOP_AGAIN_MAX times in a row, as for Stop hooks).
   for (let n = 0; typeof k.hookStop === "function" && res.status === "done" && !entry.stalled && n < STOP_AGAIN_MAX; n++) {
     let again = "";
-    try { again = String((await k.hookStop({ agentId: entry.id, type: entry.type, active: n > 0, last: lastWords(res), messages: Array.isArray(res.messages) ? res.messages : [], ...(fm.stop.length ? { hooks: fm.stop } : {}) })) || ""); } catch { again = ""; }
+    try { again = String((await k.hookStop({ agentId: entry.id, type: entry.type, model: entry.model, active: n > 0, last: lastWords(res), messages: Array.isArray(res.messages) ? res.messages : [], ...(fm.stop.length ? { hooks: fm.stop } : {}) })) || ""); } catch { again = ""; }
     if (!again.trim()) break;
     const more = (await once(again, resumable(res.messages))) || { status: "error", messages: [], usage: [] };
     for (const u of Array.isArray(more.usage) ? more.usage : []) allUsage.push(u);

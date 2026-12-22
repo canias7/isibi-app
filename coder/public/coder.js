@@ -165,6 +165,8 @@
     P.appendNext = false;
     P.mount = (wrap, hash, close) => {
       if (typeof sureCloseAll === 'function') sureCloseAll();
+      // (On a phone the sidebar slides away as a page opens: over Plugins it stayed open. 2026-12-22.)
+      try { window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); } catch (e) {}
       if (P.appendNext && P.cur && P.cur.body) {
         P.appendNext = false;
         wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
@@ -2379,7 +2381,8 @@
     };
     paint();
     if (ghStale()) ghEnsure().then(() => { if (box.isConnected) paint(); });
-    { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
+    // (General opens at its top, 2026-12-22: the focus went to a row half-way down, a leftover from when this was a small
+    // Commands window, so the page opened scrolled past its first sections.)
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.pluginSync === 'function') {
       Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
       call('/plugins').then((x) => { psyncList = x && x.status === 200 && x.data && Array.isArray(x.data.installed) ? x.data.installed : []; if (wrap.isConnected) paint(); }, () => {});
@@ -3013,6 +3016,9 @@
       if (x.status === 'pending') return '<span class="pgx-st pgx-off">Waiting for approval</span>' + man;
       if (x.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + man;
       if (x.status === 'connecting') return '<span class="pgx-st pgx-off">Connecting…</span>' + man;
+      // (2026-12-22: these read "Not working" with a Reconnect that could do nothing.)
+      if (x.status === 'rejected') return '<span class="pgx-st pgx-off">Not used</span>' + man;
+      if (x.status === 'skipped' || x.status === 'not configured') return '<span class="pgx-st pgx-off">' + (x.status === 'skipped' ? 'Skipped' : 'Not set up') + '</span>' + man;
       return '<span class="pgx-st pgx-warn" data-tip="' + esc(mcpWhyTitle(x.why)) + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
     };
     const lmLoad = async (tries = 0) => {
@@ -3047,6 +3053,11 @@
         (x.status === 'needs authentication' || (web && !x.signedIn && x.status === 'failed') ? '<button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>' : '') +
         (web && x.signedIn ? '<button type="button" class="cx-btn" data-act="lsignout" data-li="' + i + '">Clear sign-in</button>' : '') +
         (['connected', 'failed', 'connecting', 'needs authentication'].includes(x.status) ? '<button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>' : '') +
+        // (TURN OFF AND ON, AND THE FOLDER'S QUESTION, 2026-12-22: only /mcp had these, so one turned off, or a folder's shared one waiting
+        // for a yes, could not be used again from this page.)
+        (x.status === 'pending' ? '<button type="button" class="cx-btn" data-act="lreject" data-li="' + i + '">Don’t use</button>' : '') +
+        (x.status === 'pending' || x.status === 'rejected' ? '<button type="button" class="cx-btn cx-btn-dark" data-act="lapprove" data-li="' + i + '">Use</button>' : '') +
+        (x.status === 'disabled' ? '<button type="button" class="cx-btn" data-act="lenable" data-li="' + i + '">Turn on</button>' : ['connected', 'failed', 'connecting', 'needs authentication'].includes(x.status) ? '<button type="button" class="cx-btn" data-act="ldisable" data-li="' + i + '">Turn off</button>' : '') +
         (x.removable ? '<button type="button" class="cx-btn" data-act="lremove" data-li="' + i + '">Remove</button>' : '') + '</div></div>' +
         '<p class="cx-url"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span> · ' + esc(x.shown || '') + '</p>' +
         '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + (x.ownClient ? ' · your own OAuth client' : '') + (x.scopes ? ' · scopes: ' + esc(x.scopes) : '') + (x.callbackPort ? ' · sign-in port ' + esc(String(x.callbackPort)) : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
@@ -3175,7 +3186,8 @@
     const perm = async (c, body) => {
       // (A connector on this computer: each tool's choice kept for its folder by the runner, local-mcp.mjs act "tool".)
       if (c.local) {
-        const names = body.tool ? [body.tool] : c.tools.filter((t) => body.group === 'all' || (body.group === 'read') === !!t.readOnly).map((t) => t.name);
+        // (Every tool at once in one go, the ones past the 200 shown here too. 2026-12-22.)
+        const names = body.tool ? [body.tool] : body.group === 'all' ? ['*'] : c.tools.filter((t) => body.group === 'all' || (body.group === 'read') === !!t.readOnly).map((t) => t.name);
         for (const t of names) await lmDo({ action: 'tool', server: c.name, tool: t, perm: body.perm });
         return paint();
       }
@@ -3235,6 +3247,7 @@
       const end = () => wrap.remove();
       box.querySelector('.cd-sure-no').onclick = end;
       wrap.onclick = (e) => { if (e.target === wrap) end(); };
+      box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
       box.querySelector('#cxKey').focus();
       box.onsubmit = async (e) => {
         e.preventDefault();
@@ -3258,12 +3271,12 @@
       // (An add answers before a slow connection ends, 2026-12-11: the list is read again until nothing is "connecting".)
       if (what === 'addlocal') return mcpAddForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); lmSettle(); });
       if (what === 'lunhide') { b.disabled = true; await lmDo({ action: 'disable', server: b.getAttribute('data-name') }, b.getAttribute('data-name') + ' on this computer is off. Chats here use the web connector.'); return paint(); }
-      if (/^l(signin|signout|reconnect|remove)$/.test(what)) {
+      if (/^l(signin|signout|reconnect|remove|enable|disable|approve|reject)$/.test(what)) {
         const x = lmRows()[Number(b.getAttribute('data-li'))];
         if (!x) return;
         if (what === 'lremove' && !(await askSure('Remove ' + x.name + '?', 'It is taken out of ' + (x.scope === 'project' ? 'the folder’s .mcp.json, for everyone who uses the folder' : 'your MCP settings in ~/.coder.json') + ', and its sign-in and tool choices are deleted.', 'Remove'))) return;
         b.disabled = true;
-        const done2 = { lsignout: x.name + ' is signed out.', lreconnect: 'Reconnected ' + x.name + '.', lremove: x.name + ' was removed.' }[what];
+        const done2 = { lsignout: x.name + ' is signed out.', lreconnect: 'Reconnected ' + x.name + '.', lremove: x.name + ' was removed.', lenable: x.name + ' is on.', ldisable: x.name + ' is off.', lapprove: 'Chats in this folder use ' + x.name + '.', lreject: 'Chats in this folder don’t use ' + x.name + '.' }[what];
         const r2 = await lmDo({ action: what.slice(1), server: x.name }, done2);
         if (r2 && what === 'lremove') st.open = '';
         return paint();
@@ -3358,7 +3371,9 @@
     const $ = (id) => box.querySelector('#' + id);
     const local = DESKTOP_APP && 'Notification' in window;
     const localOn = local && Notification.permission === 'granted' && localNotifyOn();
-    const sw = async (field, el) => { const x = await call('/push/settings', { method: 'POST', body: JSON.stringify({ [field]: el.checked }) }); if (x.status === 200) { info[field] = el.checked; S.pushInfo = info; st.note = 'Saved.'; } else { el.checked = !el.checked; st.note = (x.data && x.data.error) || 'Not saved.'; } paint(); };
+    // (What was sent is what is kept: two quick clicks, the first not saved, left the switch showing the other way round. One save
+    // at a time, in the order of the clicks. 2026-12-22.)
+    const sw = (field, el) => { const on = el.checked; st.saving = (st.saving || Promise.resolve()).then(async () => { const x = await call('/push/settings', { method: 'POST', body: JSON.stringify({ [field]: on }) }).catch(() => ({ status: 0 })); if (x.status === 200) { info[field] = on; S.pushInfo = info; st.note = 'Saved.'; } else st.note = (x.data && x.data.error) || 'Not saved.'; if (--st.waiting === 0) paint(); }); st.waiting = (st.waiting || 0) + 1; return st.saving; };
     $('cdPushDecides').onchange = (e) => sw('decides', e.currentTarget);
     $('cdPushActions').onchange = (e) => sw('actions', e.currentTarget);
     if ($('cdPushTest')) $('cdPushTest').onclick = async () => {
@@ -3372,7 +3387,7 @@
       const want = e.currentTarget.checked;
       if (local) {
         if (want) {
-          if ((await Notification.requestPermission()) !== 'granted') { st.note = 'Notifications were not allowed.'; return paint(); }
+          if ((await Promise.resolve().then(() => Notification.requestPermission()).catch(() => 'denied')) !== 'granted') { st.note = 'Notifications were not allowed.'; return paint(); }
           setLocalNotify(true); S.pushInfo = info; startDesktopWatch(); st.note = 'On. This app will show ' + who + '’s notifications while it’s open.';
         } else { setLocalNotify(false); stopDesktopWatch(); st.note = 'Off in this app.'; }
         return paint();
@@ -3846,7 +3861,7 @@
   function showLocal(n) {
     try {
       const x = new Notification(n.title, { body: n.body || '', tag: n.id, icon: '/icons/icon-192.png' });
-      x.onclick = () => { try { window.focus(); if (DESKTOP_DESK) DESKTOP_DESK.focus(); } catch (e) {} x.close(); if (n.id && (!S.project || S.project.id !== n.id)) openProject(n.id); };
+      x.onclick = () => { try { window.focus(); if (DESKTOP_DESK) DESKTOP_DESK.focus(); } catch (e) {} x.close(); if (n.id && chatOnScreen() !== n.id) openProject(n.id); }; // (chatOnScreen: a chat covered by Settings, Pages or New chat is shown too; its click did nothing. 2026-12-22.)
       return true;
     } catch (e) { return false; }
   }
@@ -3857,13 +3872,25 @@
     else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? 'Gloopy' : 'Coder') + '\'s plan is ready' : (GLOOPY ? 'Gloopy' : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
     else if (['question', 'secret', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? 'Gloopy needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
   }
+  // WHICH NOTIFICATIONS ARE ON, asked again until the server says (2026-12-22: asked once as the app opened; with the server away
+  // at that moment, notifications switched off in Settings showed until the app was opened again).
+  const PUSH_AGAIN_MS = () => Number(window.__gfPushAgain) || 15000;
+  async function pushInfoLoad() {
+    if (S.pushInfo || S.pushAsking) return;
+    S.pushAsking = true;
+    const r = await call('/push').catch(() => null);
+    S.pushAsking = false;
+    if (S.pushInfo) return;
+    if (r && r.status === 200 && r.data) S.pushInfo = r.data;
+    else if (!r || r.status !== 401) setTimeout(pushInfoLoad, PUSH_AGAIN_MS());
+  }
   function stopDesktopWatch() { if (S.deskWatch) clearInterval(S.deskWatch); S.deskWatch = 0; }
   async function startDesktopWatch() {
     stopDesktopWatch();
     // (Split view's second pane leaves these to the window's page: shown once, not twice.)
     if (PANE) return;
     if (!DESKTOP_APP || !('Notification' in window) || Notification.permission !== 'granted' || !localNotifyOn()) return;
-    if (!S.pushInfo) { const r = await call('/push'); if (r.status === 200) S.pushInfo = r.data; }
+    pushInfoLoad();
     let seen = S.projects.slice();
     S.deskWatch = setInterval(async () => {
       if (!seen.some((c) => c.status === 'running')) { seen = S.projects.slice(); if (!seen.some((c) => c.status === 'running')) return; }
@@ -8683,7 +8710,10 @@
     const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmimp'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Import from another app’s settings');
     box.innerHTML = '<div class="cd-sure-title">Import from another app’s settings</div><div class="cd-sure-text">Reading the connectors saved in another desktop app on ' + esc(p.computer || 'this computer') + '…</div>';
     wrap.append(box); document.body.append(wrap);
-    const end = () => wrap.remove();
+    // (Escape closes it, as every other connector box: 2026-12-22.)
+    const esc1 = (e) => { if (!wrap.isConnected) return document.removeEventListener('keydown', esc1); if (e.key === 'Escape') { e.preventDefault(); end(); } };
+    const end = () => { document.removeEventListener('keydown', esc1); wrap.remove(); };
+    document.addEventListener('keydown', esc1);
     wrap.onclick = (e) => { if (e.target === wrap) end(); };
     const r = await mcpAsk(p, 'GET', null, '/mcp?importable=1');
     const b = r && r.status === 200 && r.body ? r.body : null;
@@ -8870,9 +8900,16 @@
       const value = field().value.trim();
       if (!value) { note.textContent = kind === 'web' ? 'Type the server’s address.' : 'Type the command that starts the server.'; field().focus(); return; }
       const name = box.querySelector('#lmName').value.trim() || mcpGuessName(kind, value);
+      // (Words that are no address gave no name, and the answer was about the name. 2026-12-22.)
+      if (kind === 'web' && !name) { note.textContent = 'The web address must start with https:// (or http:// for one on this computer).'; field().focus(); return; }
+      // (A LINE OF KEYS THAT CAN'T BE READ IS SAID, 2026-12-22: it was dropped in silence, and the connector then failed to sign in.
+      // By its number: the line may hold a secret.)
+      const keyLine = kind === 'web' ? /^\s*([^:=\s]+)\s*[:=]\s*(.*)$/ : /^\s*([^=\s]+)\s*=(.*)$/;
+      const lines = box.querySelector('#lmKeys').value.split(/\r?\n/), badLine = lines.findIndex((l) => l.trim() && !keyLine.test(l));
+      if (badLine >= 0) { box.querySelector('details').open = true; note.textContent = 'Line ' + (badLine + 1) + ' of Keys isn’t written as ' + (kind === 'web' ? 'Name: value' : 'NAME=value') + '.'; box.querySelector('#lmKeys').focus(); return; }
       const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Adding…';
       const keys = {};
-      for (const line of box.querySelector('#lmKeys').value.split(/\r?\n/)) { const m = kind === 'web' ? /^\s*([^:=\s]+)\s*[:=]\s*(.*)$/.exec(line) : /^\s*([^=\s]+)\s*=(.*)$/.exec(line); if (m) keys[m[1]] = m[2].trim(); }
+      for (const line of lines) { const m = keyLine.exec(line); if (m) keys[m[1]] = m[2].trim(); }
       // (Only the ones typed are sent.)
       const own = {};
       if (kind === 'web') { const cid = box.querySelector('#lmCid').value.trim(), sec = box.querySelector('#lmCsec').value, port = box.querySelector('#lmPort').value.trim(), sc = box.querySelector('#lmScopes').value.trim(); if (cid) own.clientId = cid; if (sec) own.clientSecret = sec; if (port) own.callbackPort = port; if (sc) own.scopes = sc; }
@@ -14575,6 +14612,12 @@
       since = Math.max(since, Number(st.next) || since);
     }
   }
+  /** Why a local turn broke off before its work was done, in a notification's words; '' when it finished (or was stopped). */
+  function ltBroke(run, result) {
+    if (result && !['error', 'failed', 'send', 'no-tool', 'time', 'rounds'].includes(result.status)) return '';
+    const e = (run.evs || []).filter((x) => x && x.type === 'error' && !x.agent && x.text).pop();
+    return e ? String(e.text).slice(0, 200) : 'It ended before the work was done. Open the chat to see why.';
+  }
   async function ltEnd0(run, result) {
     const on = ltOn(run.id), p = on ? S.project : run.p;
     if (on) { S.running = false; S.drafting = null; draw(); }
@@ -14630,7 +14673,12 @@
     // CODER FINISHED, and you aren't looking at this chat (2026-12-02, the reference app's desktop docs: "an OS notification
     // when a Code session finishes a task and you aren't currently viewing that session"; 2026-12-04: it now shows, the
     // code was in the cloud chats' look only).
-    if (result && ltCanNotify() && !ltViewing(run.id) && (S.pushInfo || {}).decides !== false) showLocal({ id: run.id, title: 'Coder finished · ' + ((saved && (saved.title || saved.name)) || p.title || p.name || 'Local chat'), body: 'Open the chat to see what it did.' });
+    // (A TURN THAT BROKE OFF SAYS SO, 2026-12-22: a runner that died told nothing, and an error or the time limit was told as
+    // "Coder finished". Not after your own Stop.)
+    if (!run.stopping && ltCanNotify() && !ltViewing(run.id) && (S.pushInfo || {}).decides !== false) {
+      const name = (saved && (saved.title || saved.name)) || p.title || p.name || 'Local chat', why = ltBroke(run, result);
+      if (result || why) showLocal(why ? { id: run.id, title: 'Coder stopped · ' + name, body: why } : { id: run.id, title: 'Coder finished · ' + name, body: 'Open the chat to see what it did.' });
+    }
     if (on && ltOn(run.id)) { startBgWatch(); lprRefresh(); }
     // (A message typed while it worked that it never read: the next message now. 2026-12-03.)
     // (Not after Coder ended the conversation: the chat is locked, 2026-12-07; what was waiting stays unsent.)
@@ -14829,6 +14877,8 @@
   // awake in Settings > Desktop app ... Closing the laptop lid still puts it to sleep."
   const DESKTOP_AWAKE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.awake ? window.gofartherDesktop.awake : null;
   const AWAKE = { on: false, loaded: false, err: '' };
+  // (On, but the computer did not take it, or the choice could not be written down: said, not shown as plain on. 2026-12-22.)
+  const awakeErr = (v) => (v && v.on && v.holding === false ? 'This computer did not take it, so it can still go to sleep. Turn it off and on to try again.' : v && v.saved === false ? 'It was not saved: it lasts until you quit the app.' : '');
   function deskAppSetHTML() {
     if (GLOOPY || !DESKTOP_AWAKE) return '';
     return '<div class="cd-set-head" id="cdSetDesk">Desktop app</div>' +
@@ -14837,11 +14887,11 @@
   }
   function deskAppSetWire(box, paint) {
     if (GLOOPY || !DESKTOP_AWAKE) return;
-    if (!AWAKE.loaded) Promise.resolve().then(() => DESKTOP_AWAKE.get()).then((v) => { AWAKE.loaded = true; AWAKE.on = !!(v && v.on); if (box.isConnected) paint(); }, () => { AWAKE.loaded = true; });
+    if (!AWAKE.loaded) Promise.resolve().then(() => DESKTOP_AWAKE.get()).then((v) => { AWAKE.loaded = true; AWAKE.on = !!(v && v.on); AWAKE.err = awakeErr(v); if (box.isConnected) paint(); }, () => { AWAKE.loaded = true; AWAKE.err = 'It could not be read. Open this page again to try.'; if (box.isConnected) paint(); });
     const el = box.querySelector('#cdSetAwake');
     if (el) el.onchange = async (e) => {
       const want = !!e.currentTarget.checked;
-      try { const v = await DESKTOP_AWAKE.set(want); AWAKE.on = !!(v && v.on); AWAKE.err = ''; } catch (er) { AWAKE.err = 'It could not be changed. Try again.'; }
+      try { const v = await DESKTOP_AWAKE.set(want); AWAKE.on = !!(v && v.on); AWAKE.err = awakeErr(v); } catch (er) { AWAKE.err = 'It could not be changed. Try again.'; }
       if (box.isConnected) paint();
     };
   }

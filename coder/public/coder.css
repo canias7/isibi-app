@@ -297,6 +297,16 @@
 .cd-sure-row button{font:inherit;font-size:14px;border-radius:10px;padding:8px 14px;cursor:pointer;border:1px solid #e5e3dd;background:#fff;color:#1f1e1d}
 .cd-sure-row .cd-sure-yes{background:#b3261e;border-color:#b3261e;color:#fff}
 .cd-sure-row button:hover{filter:brightness(.96)}
+/* (These two boxes, a folder's question and Import, stand outside the app's root, so their rules start at .cd-sure: they never applied.
+   A long list scrolls inside its box, and a box taller than the window scrolls: its buttons can always be reached. 2026-12-22.) */
+.cd-sure .cx-lm-pend { max-height: min(52vh, 460px); overflow-y: auto; }
+.cd-sure > .cx-addbox { max-height: calc(100vh - 32px); overflow-y: auto; }
+.cd-sure .cx-lm-pend { list-style: none; padding: 0; margin: 12px 0 4px; border-top: 1px solid #e5e3dd; }
+.cd-sure .cx-lm-pend li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 2px; border-bottom: 1px solid #e5e3dd; font-size: 14px; }
+.cd-sure .cx-lm-pend code { flex-basis: 100%; font-size: 12px; color: #6b6a68; word-break: break-all; }
+.cd-sure .cx-lmask { max-width: 480px; }
+.cd-sure .cx-lm-imp li label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.cd-sure .cx-lm-imp li .cd-mcp-warn { flex-basis: 100%; }
 /* Sharing a chat (batch 7 of "Go the reference app way", MISS-54): the Share window and the read-only view of a shared chat. */
 .cd-share-opts { display: grid; gap: 8px; margin: 10px 0 8px; }
 .cd-share-opt { display: grid; text-align: left; gap: 2px; font: inherit; font-size: 14px; border: 1px solid #e5e3dd; border-radius: 10px; padding: 9px 12px; background: #fff; color: #1f1e1d; cursor: pointer; }
@@ -494,7 +504,7 @@
 .cd-pagecard-txt b { font-size: 15px; color: #1f1e1d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-pagecard-txt span { font-size: 13px; color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-pagecard-open { border-radius: 999px; padding: 8px 18px; font: 600 14px Inter, system-ui, sans-serif; cursor: pointer; }
-.cd-pageview { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #fff; }
+.cd-pageview { position: fixed; inset: 0; z-index: 60; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); display: flex; flex-direction: column; background: #fff; }
 .cd-pageview-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #ece8e1; background: #faf9f7; font: 14px Inter, system-ui, sans-serif; }
 .cd-pageview-ic { display: inline-flex; color: #1f1e1d; }
 .cd-pageview-t { font-size: 15px; color: #1f1e1d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2143,7 +2153,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-pwin-copy, .cd-pwin-host .cd-pwin-copy, #gfGloopyApp .cd-pwin-copy { display: none; }
 #gfApp .cd-pwin.is-big .cd-pwin-copy, .cd-pwin-host .cd-pwin.is-big .cd-pwin-copy, #gfGloopyApp .cd-pwin.is-big .cd-pwin-copy { display: inline-block; }
 #gfApp .cd-pwin-frame, .cd-pwin-host .cd-pwin-frame, #gfGloopyApp .cd-pwin-frame { flex: 1; width: 100%; border: 0; background: #fff; }
-@media (max-width: 760px) { .cd-pwin-host .cd-pwin, .cd-pwin-host .cd-pwin.is-big, #gfGloopyApp .cd-pwin, #gfGloopyApp .cd-pwin.is-big { top: 8px; left: 8px; right: 8px; width: auto; height: calc(100vh - 16px); transform: none; } }
+@media (max-width: 760px) { .cd-pwin-host .cd-pwin, .cd-pwin-host .cd-pwin.is-big, #gfGloopyApp .cd-pwin, #gfGloopyApp .cd-pwin.is-big { top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; height: auto; transform: none; } } /* (clear of the status bar: its close button lay under it. 2026-12-22) */
 /* A workflow run in the chat (2026-11-30): one block a run, its phases and their agents. */
 #gfApp .cd-wf { border: 1px solid #e7e3dc; border-radius: 12px; background: #fff; margin: 8px 0; padding: 8px 12px; font-size: 13px; min-width: 0; }
 #gfApp .cd-wf-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 2px 0; cursor: pointer; text-align: left; font: inherit; color: #1f1f1d; min-width: 0; }
@@ -2254,7 +2264,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-bgp-agent .cd-bgp-branch { margin: 0; }
 #gfApp .cd-bgp-agent-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 @media (max-width: 640px) {
-  #gfApp .cd-bgp { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-width: none; max-height: 85vh; border-radius: 18px 18px 0 0; }
+  #gfApp .cd-bgp { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-width: none; max-height: 85vh; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
   #gfApp .cd-bgp.cd-bgp-in { animation: cd-bgp-up .22s ease-out; }
   #gfApp .cd-bgp.cd-bgw { width: auto; }
   #gfApp .cd-bgp.cd-bgw-win { height: 82vh; max-height: 82vh; }
@@ -2929,13 +2939,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cx-lmadd textarea.cd-sure-in { resize: vertical; min-height: 64px; }
 #gfApp .cx-lmseg { display: inline-flex; }
 #gfApp .cx-mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-#gfApp .cx-lm-pend { list-style: none; padding: 0; margin: 12px 0 4px; border-top: 1px solid #e5e3dd; }
-#gfApp .cx-lm-pend li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 2px; border-bottom: 1px solid #e5e3dd; font-size: 14px; }
-#gfApp .cx-lm-pend code { flex-basis: 100%; font-size: 12px; color: #6b6a68; word-break: break-all; }
-#gfApp .cx-lmask { max-width: 480px; }
 #gfApp .cd-mcp-head .cd-mcp-add { margin-left: auto; margin-right: 10px; }
-#gfApp .cx-lm-imp li label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-#gfApp .cx-lm-imp li .cd-mcp-warn { flex-basis: 100%; }
 /* THE CONNECTORS PAGE'S ONE LIST AND ITS + ADD (owner-approved mockup, 2026-12-14): Connector | Type | Status with fixed widths,
    the headers over their values; + Add opens a small menu; the two Add pop-ups with one field, a grey trust line and Advanced. */
 #gfApp .cx-one .cx-row { grid-template-columns: minmax(0, 1fr) 120px 250px; }
@@ -2988,6 +2992,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cx-lmsign .cd-sure-row, #gfApp .cx-lmsecret .cd-sure-row { margin-top: 20px; }
 #gfApp .cx-lmsign .cd-sure-row .cx-btn-dark, #gfApp .cx-lmsecret .cd-sure-row .cx-btn-dark { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
 @media (max-width: 600px) { #gfApp .cx-one .cx-row { grid-template-columns: minmax(0, 1fr) auto auto; } #gfApp .cx-one .cx-scol { justify-content: flex-end; } #gfApp .cx-one .cx-scol .cx-as { display: none; } }
+/* (A PHONE'S WIDTH, 2026-12-22: a long status and its button left a name one letter wide. The name has its own line, its type and status under it.) */
+@media (max-width: 600px) { #gfApp .cx-one .cx-row:not(.cx-head):has(.pgx-st) { grid-template-columns: auto minmax(0, 1fr); row-gap: 6px; } #gfApp .cx-one .cx-row:not(.cx-head):has(.pgx-st) .cx-name { grid-column: 1 / -1; overflow-wrap: anywhere; } #gfApp .cx-one .cx-row:not(.cx-head):has(.pgx-st) .cx-tcol { padding-left: 42px; } }
 /* /usage and folded no-op loop wake-ups (2026-12-09) */
 #gfApp .cd-usage-list { list-style: none; margin: 0 0 6px; padding: 0; line-height: 1.6; }
 #gfApp .cd-usage-list b { font-weight: 600; margin-right: 8px; }
