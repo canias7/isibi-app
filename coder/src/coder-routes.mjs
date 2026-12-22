@@ -299,7 +299,7 @@ import { credentialHost, credentialHeader, credentialPrefix, hostMatches } from 
 import { ghAutoRoute } from "./coder-ghlocal.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix } from "./coder-mentions.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
-import { readPush, writePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES } from "./coder-push.mjs";
+import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES } from "./coder-push.mjs";
 import { listEnvs, readEnvData, writeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
 import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
 import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.mjs";
@@ -786,8 +786,14 @@ export async function rulesScope(meta) {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(meta.folder)));
   return "local-" + String(meta.computerId || "").replace(/[^a-f0-9]/g, "").slice(0, 32) + "/" + [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-export async function rulesOf(bucket, uid, repo) {
-  const r = await getJson(bucket, rulesKey(uid, repo), {});
+export const rulesOf = async (bucket, uid, repo) => goodRules(await getJson(bucket, rulesKey(uid, repo), {}), repo);
+/** A list changed as it is at the moment of writing, whichever of the Worker's copies wrote it last (2026-12-22). `fn(rules)`: false leaves it. */
+async function changeRuleFile(bucket, uid, repo, fn) {
+  let now = null;
+  await updateJson(bucket, rulesKey(uid, repo), (v) => { now = goodRules(v, repo); return fn(now) === false ? undefined : now; }, { fallback: {}, tries: 10 });
+  return now;
+}
+function goodRules(r, repo) {
   const out = { allow: [], ask: [], deny: [] };
   for (const k of Object.keys(out)) out[k] = [...new Set((Array.isArray(r && r[k]) ? r[k] : []).filter((x) => typeof x === "string" && x.length <= 400 && ruleSaved(x)))].slice(0, RULES_MAX);
   // (Its working folders: Claude Code's additionalDirectories.)
@@ -835,10 +841,7 @@ function oneAtATime(key, fn) {
 }
 export const setTrust = (bucket, uid, repo, on) => oneAtATime(rulesKey(uid, repo), () => setTrustNow(bucket, uid, repo, on));
 async function setTrustNow(bucket, uid, repo, on) {
-  const now = await rulesOf(bucket, uid, repo);
-  if (on === true) now.trust = true; else delete now.trust;
-  await putJson(bucket, rulesKey(uid, repo), now);
-  return now;
+  return changeRuleFile(bucket, uid, repo, (now) => { if (on === true) now.trust = true; else delete now.trust; });
 }
 /** A chat's session rules as a job gives them back (`{ allow, ask, deny }`, plain rule texts, 50 each), or null. */
 export function sessionRulesOf(x) {
@@ -861,16 +864,15 @@ export const customTitleOn = (meta) => (meta && meta.titleCustom === true && typ
 export const sessionRulesOn = (meta) => { const s = sessionRulesOf(meta && meta.sessionRules); return s ? { sessionRules: s } : {}; };
 export const changeRules = (bucket, uid, repo, kind, list, opts = {}) => oneAtATime(rulesKey(uid, repo), () => changeRulesNow(bucket, uid, repo, kind, list, opts));
 async function changeRulesNow(bucket, uid, repo, kind, list, { remove = false, add = false } = {}) {
-  const now = await rulesOf(bucket, uid, repo);
+  return changeRuleFile(bucket, uid, repo, (now) => {
   if (kind === "dirs") {
     const dirs = (Array.isArray(list) ? list : []).map((x) => String(x || "").trim()).filter((x) => !dirProblem(x, { local: String(repo).startsWith("local-") }));
-    if (!dirs.length) return now;
+    if (!dirs.length) return false;
     now.dirs = remove ? now.dirs.filter((x) => !dirs.includes(x)) : [...new Set([...now.dirs, ...dirs])].slice(-DIRS_MAX);
-    await putJson(bucket, rulesKey(uid, repo), now);
-    return now;
+    return undefined;
   }
   const want = (Array.isArray(list) ? list : []).map((x) => String(x || "").trim()).filter((x) => x.length <= 400 && ruleSaved(x));
-  if (!["allow", "ask", "deny"].includes(kind) || !want.length) return now;
+  if (!["allow", "ask", "deny"].includes(kind) || !want.length) return false;
   if (remove) now[kind] = now[kind].filter((x) => !want.includes(x));
   else {
     // add: only add (a job's report); never take a rule off another list, so an allow never erases a Never rule.
@@ -878,8 +880,8 @@ async function changeRulesNow(bucket, uid, repo, kind, list, { remove = false, a
     const all = [...new Set([...now[kind], ...want])];
     now[kind] = kind === "allow" && add ? all.slice(-RULES_MAX) : all.slice(0, RULES_MAX);
   }
-  await putJson(bucket, rulesKey(uid, repo), now);
-  return now;
+  return undefined;
+  });
 }
 
 export const memoryKey = (uid, repo) => ["coder", uid, "memory", memorySlug(repo) + ".md"].join("/");
@@ -1957,7 +1959,7 @@ export async function handleCoder(request, env, ctx, deps) {
       return res;
     }
     if (what === "finish" && request.method === "POST") {
-      let b = {}; try { b = await request.json(); } catch { b = {}; }
+      let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
       const who = await readState(env, String(b.state || ""), Date.now());
       if (!who || who !== uid || !b.code) return json({ error: "GitHub did not connect. Try again." }, 400);
       if (!(await finishGithub(env, bucket, uid, String(b.code), fetchFn))) return json({ error: "GitHub did not connect. Try again." }, 502);
@@ -1992,12 +1994,12 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "connectors") {
     const cid = parts[1] || "";
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
-    if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = await request.json(); } catch { b2 = {}; } await writeConnectorSettings(bucket, uid, { allOff: b2.allOff === true }); return json({ ok: true, allOff: b2.allOff === true }); }
+    if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } await writeConnectorSettings(bucket, uid, { allOff: b2.allOff === true }); return json({ ok: true, allOff: b2.allOff === true }); }
     if (!cid && request.method === "GET") return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: (await readConnectors(bucket, uid)).map(connectorOut), catalog: CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
     if (cid && !/^c[a-z0-9]{6,20}$/.test(cid)) return json({ error: "no such connector" }, 404);
     if (cid && request.method === "DELETE") return (await removeConnector(bucket, uid, cid)) ? json({ ok: true }) : json({ error: "no such connector" }, 404);
     if (request.method !== "POST") return json({ error: "method" }, 405);
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     // A WHOLE CONNECTOR SWITCHED OFF OR ON (Claude's "disabled"), or its tool changes marked seen.
     if (cid && parts[2] === "state") {
       const c = await setConnectorState(bucket, uid, cid, { disabled: typeof body.disabled === "boolean" ? body.disabled : undefined, seen: body.seen === true });
@@ -2011,7 +2013,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
     try { r = await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, later: body.later === true, clientId: typeof body.clientId === "string" ? body.clientId : "", clientSecret: typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
-    catch (e) { return json({ error: String((e && e.message) || e).slice(0, 300) }, 400); }
+    catch (e) { if (e instanceof StoreError) throw e; return json({ error: String((e && e.message) || e).slice(0, 300) }, 400); }
     const res = json({ ok: true, connector: connectorOut(r.connector), ...(r.signIn ? { signIn: r.signIn } : {}) });
     if (r.signIn) {
       const host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
@@ -2033,7 +2035,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // refused before GitHub is asked or anything is written, so each stored setting is there when reviews are turned back
     // on. Reading them still works. The page has not shown this setting since 2026-12-04.)
     if (deps.cloudPaused === true) return json({ error: REVIEW_STOPPED, paused: true }, 503);
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const repo = String(body.repo || "").trim();
     if (!REPO.test(repo)) return json({ error: "pick one of your GitHub repositories" }, 400);
     const runs = String(body.runs || "");
@@ -2058,22 +2060,19 @@ export async function handleCoder(request, env, ctx, deps) {
     const cfg = await readPush(env, bucket, uid);
     if (parts.length === 1 && request.method === "GET") return json({ ok: true, key: (await vapidKeys(env, bucket)).publicKey, decides: cfg.decides, actions: cfg.actions, devices: cfg.subs.length });
     if (request.method !== "POST") return json({ error: "method" }, 405);
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     if (parts[1] === "subscribe") {
       const s = cleanSub(body);
       if (!s) return json({ error: "that is not a browser's push address" }, 400);
-      const subs = [...cfg.subs.filter((x) => x.endpoint !== s.endpoint), { ...s, at: Date.now() }].slice(-MAX_DEVICES);
-      await writePush(env, bucket, uid, { ...cfg, subs });
+      const { subs } = await changePush(env, bucket, uid, (c) => ({ ...c, subs: [...c.subs.filter((x) => x.endpoint !== s.endpoint), { ...s, at: Date.now() }].slice(-MAX_DEVICES) }));
       return json({ ok: true, devices: subs.length });
     }
     if (parts[1] === "unsubscribe") {
-      const subs = cfg.subs.filter((x) => x.endpoint !== String(body.endpoint || ""));
-      await writePush(env, bucket, uid, { ...cfg, subs });
+      const { subs } = await changePush(env, bucket, uid, (c) => ({ ...c, subs: c.subs.filter((x) => x.endpoint !== String(body.endpoint || "")) }));
       return json({ ok: true, devices: subs.length });
     }
     if (parts[1] === "settings") {
-      const next = { ...cfg, ...(typeof body.decides === "boolean" ? { decides: body.decides } : {}), ...(typeof body.actions === "boolean" ? { actions: body.actions } : {}) };
-      await writePush(env, bucket, uid, next);
+      const next = await changePush(env, bucket, uid, (c) => ({ ...c, ...(typeof body.decides === "boolean" ? { decides: body.decides } : {}), ...(typeof body.actions === "boolean" ? { actions: body.actions } : {}) }));
       return json({ ok: true, decides: next.decides, actions: next.actions });
     }
     if (parts[1] === "test") {
@@ -2130,9 +2129,12 @@ export async function handleCoder(request, env, ctx, deps) {
     if (request.method !== "POST") return json({ error: "Tools take GET or POST" }, 405);
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") return json({ error: "Which tool, and which choice?" }, 400);
-    const r = changeToolChoice(await toolChoicesOf(bucket, uid), String(body.id || ""), String(body.value || ""), body.list === undefined ? "manual" : String(body.list));
+    // (Changed on the choices as they are at the moment of writing, 2026-12-22: of several rows changed one after the other,
+    // each written over the choices read a moment before, only the last was kept, a Never among the lost ones.)
+    await toolChoicesOf(bucket, uid);
+    let r = null;
+    await updateJson(bucket, toolsKey(uid), (v) => { r = changeToolChoice(cleanToolChoices(v), String(body.id || ""), String(body.value || ""), body.list === undefined ? "manual" : String(body.list)); return r.error ? undefined : r.choices; }, { fallback: {}, tries: 10 });
     if (r.error) return json({ error: r.error }, 400);
-    await putJson(bucket, toolsKey(uid), r.choices);
     return out(r.choices);
   }
   // THE OWNER'S PERMISSION RULES FOR A REPOSITORY (Claude Code's /permissions: "lists all permission rules", where you add
@@ -2162,7 +2164,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const notices = (rules) => { const out = {}; for (const k of ["allow", "ask", "deny"]) for (const x of (rules && rules[k]) || []) { const w = ruleWarning(k, x); if (w && w.notice) out[k + "\n" + x] = w.notice; } return out; };
     if (request.method === "GET") { if (!repo) return json({ error: "Open a chat first: rules are kept for each folder." }, 400); const rules = await rulesOf(bucket, uid, repo); return json({ ok: true, repo, rules, notices: notices(rules) }); }
     if (request.method !== "POST") return json({ error: "method" }, 405);
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const sc = await scopeOf(String(body.repo || ""), String(body.chat || ""));
     const r = sc.name;
     if (!r) return json({ error: "Open a chat first: rules are kept for each folder." }, 400);
@@ -2244,7 +2246,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (request.method === "GET") return json({ ok: true, projects: index, ...(retention ? { retention } : {}), ...(deps.cloudPaused === true ? { cloudPaused: true } : {}) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     // A LOCAL CHAT (2026-11-30, local mode phase 2; src/coder-local.mjs): it runs in a folder on the person's computer, in
     // the desktop app; here only its record, marked where: "local", with the computer and the folder. No GitHub needed.
     if (body.where === "local") {
@@ -2488,7 +2490,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // where it lives.
   if (meta.where === "local") {
     if (action === "local-save" && request.method === "POST") {
-      let b = {}; try { b = await request.json(); } catch { b = {}; }
+      let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
       // (2026-12-13, the audit's data-loss fixes. The steps: a failed read of the stored ones fails this save (503, the page
       // sends it again) and never writes over them. The chat's record: read again at the moment of writing and only the
       // fields a save owns are changed on it (localTurnMeta), with a conditional write, so a rename, a mode, an archive or a
@@ -2581,7 +2583,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (action === "contacts") return gloopyContacts(g);
     if (action === "webhooks") return gloopyWebhooks(g);
     if (action === "files") return gloopyFiles(g);
-    if (action === "signout" && request.method === "POST") { let b = {}; try { b = await request.json(); } catch { b = {}; } const r = await signGloopyOut(g, b.site); return r.ok ? json({ ok: true, said: r.said, sites: await readSignins(bucket, uid), project: await getJson(bucket, keyOf(uid, id, "meta.json"), meta) }) : json({ error: r.error }, r.status || 400); }
+    if (action === "signout" && request.method === "POST") { let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; } const r = await signGloopyOut(g, b.site); return r.ok ? json({ ok: true, said: r.said, sites: await readSignins(bucket, uid), project: await getJson(bucket, keyOf(uid, id, "meta.json"), meta) }) : json({ error: r.error }, r.status || 400); }
     if (action === "signins" && request.method === "GET") return json({ ok: true, sites: await readSignins(bucket, uid), saved: loginList(await readLogins(env, bucket, uid)) });
     // A key from Gloopy's card (2026-11-09) goes through Coder's own key route, into Gloopy's own store (GLOOPY_ENV).
     if (action !== "stop" && action !== "secret" && action !== "queue") return json({ error: "Gloopy has no " + action.slice(0, 40) }, 400);
@@ -2600,7 +2602,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // it closed at once, whether the message then started or not.)
     let closedShown = [];
     const startRun = (async () => {
-      let body = {}; try { body = await request.json(); } catch { body = {}; }
+      let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
       // THE WORKER'S OWN STEP TIMES (2026-11-16: "asked" was still 1.5-2 s live): ms since `gotAt`, kept as timing.w.*.
       const wt = {}, mark = (k) => { wt[k] = Date.now() - gotAt; };
       const soon = (f) => { const q = Promise.resolve().then(f); q.catch(() => {}); return q; };
@@ -3026,7 +3028,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // task and while the session runs"): saved with the chat and told to its running job (from its next step on); a pick
   // other than Plan is also where new chats start.
   if (action === "mode" && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     if (!CHAT_MODES.includes(body.mode)) return json({ error: "The mode is Auto or Plan" }, 400);
     const next = await saveMode(bucket, uid, id, body.mode);
     if (body.mode !== "plan") { const picks = await settingsOf(bucket, uid); if (picks.mode !== body.mode) await changeSettings(bucket, uid, (s) => ({ ...s, mode: body.mode })); }
@@ -3041,7 +3043,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (action === "connectors" && (request.method === "GET" || request.method === "POST")) {
     const list = await readConnectors(bucket, uid);
     if (request.method === "POST") {
-      let b2 = {}; try { b2 = await request.json(); } catch { b2 = {}; }
+      let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; }
       const ids = new Set(list.map((c) => c.id));
       const off = (Array.isArray(b2.off) ? b2.off : []).map(String).filter((x) => ids.has(x)).slice(0, 50);
       const toolsOff = (Array.isArray(b2.toolsOff) ? b2.toolsOff : []).map(String).filter((x) => ids.has(x.split(":")[0])).slice(0, 500);
@@ -3056,7 +3058,7 @@ export async function handleCoder(request, env, ctx, deps) {
   }
   // THE OWNER'S ANSWER ON A CARD A STEP WAITS ON (Claude Code's permission prompt; a plan's approval), for the running job.
   if (action === "answer" && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const pid = String(body.pid || ""), choice = String(body.choice || "");
     // CODER'S KEY CARD SAVED (request_secret, Claude Code's request_credential: "the result only says whether a credential is
     // now configured"; the owner, 2026-11-14: "Do all the talk to you tools execpt for the notify one"): its step is told
@@ -3582,7 +3584,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // TAKE BACK A MESSAGE WAITING FOR CODER (Claude Code: "To take a queued message back, click the ✕ on it. The text returns to
   // the message box … If Claude has already read the message, it stays in the conversation").
   if (action === "queue" && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
     if (body.now !== undefined) return sendNow(String(body.now || ""), queue);
     const q = queue.find((x) => x && x.qid === String(body.remove || ""));
@@ -3620,7 +3622,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // have stopped, and what ended is told to Coder in the turn the card's answer takes up again. coder-park.mjs.)
     if (request.method === "GET" && parkedOf(meta) && !bgListOf(meta.background).length) return json({ ok: true, background: [], finished: finishedListOf(meta.finished), untold: 0, hooks: 0, running: false, project: meta });
     let body = {};
-    if (request.method === "POST") { try { body = await request.json(); } catch { body = {}; } }
+    if (request.method === "POST") { try { body = (await request.json()) || {}; } catch { body = {}; } }
     // THE OWNER MOVES THE RUNNING COMMAND TO THE BACKGROUND (the page's "Run in background", Claude Code's Ctrl+B).
     if (request.method === "POST" && body.move === true) {
       const m = await post("/bgmove", { project: id, ...(typeof body.agent === "string" ? { agent: body.agent.slice(0, 200) } : {}) }).then((r) => r.json()).catch(() => null);
@@ -3682,7 +3684,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // /memory's NEW CLAUDE.md (2026-12-01; the memory docs: "selecting one that doesn't exist yet creates it first"): the machine
   // makes it, empty, in the chat's repository, and it is pushed to the chat's branch like the Push button's save. No AI.
   if (action === "memfile" && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     // EDIT, DELETE AND LIST OF THE REPOSITORY'S INSTRUCTION FILES (owner, 2026-12-01): CLAUDE.md, .claude/CLAUDE.md and
     // .claude/rules/<name>.md, changed by the chat's machine (repoMemoryFile: never through a link, only those paths) and
     // saved to the chat's branch the same way a new one is. The next job reads them from that same checkout.
@@ -3795,7 +3797,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const scopeOf = (v) => (typeof v === "string" && /^[\w:.-]{1,80}$/.test(v) ? v : "");
     const threadOf = (h) => all.filter((x) => (x.h || "") === h).slice(-BTW_KEEP).map(({ h: _h, ...x }) => x);
     if (request.method === "GET") return json({ ok: true, thread: threadOf(scopeOf(new URL(request.url).searchParams.get("helper"))) });
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const q = String(body.question || "").trim();
     if (!q) return json({ error: "Type your side question after /btw, like /btw what was that file called?" }, 400);
     if (q.length > BTW_QUESTION_MAX) return json({ error: "The side question is over " + BTW_QUESTION_MAX + " characters." }, 413);
@@ -3817,7 +3819,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // ARCHIVE A CHAT, AS CLAUDE CODE ON THE WEB ARCHIVES A SESSION (round 6, 2026-11-21): only a mark on the chat. It leaves
   // the main list and is shown under Archived, where it can be opened or unarchived; nothing of it is deleted or stopped.
   if (action === "archive" && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     if (typeof body.archived !== "boolean") return json({ error: "say archived: true or false" }, 400);
     const at = Date.now();
     const { next, res } = await changeMeta(bucket, metaKey, (cur) => { const n = { ...cur }; if (body.archived) n.archived = at; else delete n.archived; return n; });
@@ -3834,7 +3836,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (meta.status === "running") return json({ error: "Coder is still working. Stop it first, or wait." }, 409);
     // (A card its paused job waits on is closed first, as a Stop closes it: coder-park.mjs.)
     if (parkedOf(meta)) meta = await closeParkedCard(bucket, uid, meta);
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const turn = Number(body.turn), code = body.code === true, chat = body.chat === true, asUndo = body.undo === true && code && !chat;
     const qid = typeof body.qid === "string" ? body.qid : "";
     const mark = (Array.isArray(meta.marks) ? meta.marks : []).find((m) => qid ? m.qid === qid : m.turn === turn && !m.qid);
@@ -3943,7 +3945,7 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // AUTO-FIX ON/OFF for this chat's pull request (off until turned on, like Claude Code's: owner item 2).
   if (action === "autofix" && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const next = { ...meta, autofix: body.on !== false, autofixTries: 0 };
     await saveMeta(bucket, uid, next);
     // Watched every minute from now on (or no longer): new review comments, reviews and failed checks (pollAutofix).
@@ -3990,7 +3992,7 @@ export async function handleCoder(request, env, ctx, deps) {
       await saveMeta(bucket, uid, next);
       return json({ ok: true, project: next });
     }
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const repo = String(body.repo || "").trim();
     if (!REPO.test(repo)) return json({ error: "pick one of your GitHub repositories" }, 400);
     if (repo.toLowerCase() === String(meta.repo).toLowerCase() || list.some((r) => r.repo.toLowerCase() === repo.toLowerCase())) return json({ error: repo + " is already in this chat" }, 400);
@@ -4009,7 +4011,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // RENAME THE CHAT from the page (the title's ▾ menu, like Claude Code's; 2026-11-15): plain text, 1-80 characters.
   // (Only the owner's own chats: another account's chat is not under their key, so it is "no such project" above.)
   if (!action && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const title = typeof body.title === "string" ? body.title.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim() : "";
     // (Characters, not UTF-16 units: an emoji is one. OC7 of 2026-12-21, as rename_peer_chat counts them.)
     if (!title || [...title].length > 80) return json({ error: "a chat's name is 1 to 80 characters" }, 400);
@@ -4019,7 +4021,7 @@ export async function handleCoder(request, env, ctx, deps) {
   }
   if (action === "base" && request.method === "POST") {
     if (meta.turn > 0) return json({ error: "this chat's starting branch was picked before its first message; start a new chat to use another one" }, 409);
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const base = typeof body.base === "string" ? body.base : "";
     if (!BRANCH.test(base) || base.startsWith("coder/")) return json({ error: "pick one of the repository's branches" }, 400);
     const t = await userToken(env, bucket, uid, { fetchFn });
@@ -4032,7 +4034,7 @@ export async function handleCoder(request, env, ctx, deps) {
   }
   // SHARE, PRIVATE OR PUBLIC (MISS-54): the chat's visibility, and the record a link is read through.
   if (action === "share" && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     if (body.visibility !== "public" && body.visibility !== "private") return json({ error: "Visibility is Private or Public." }, 400);
     const now = await getJson(bucket, metaKey, meta);
     if (body.visibility === "public") {
@@ -4047,7 +4049,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // /goal (Claude Code's, 2026-11-23; container/coder-goal.mjs): sets the chat's goal (the page then sends the condition as
   // its message, which starts the turn), or clears it. Each job is sent the active goal; its end updates it (goalAfter).
   if (action === "goal" && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     if (body.clear === true) {
       let was = "";
       const { next, res } = await changeMeta(bucket, metaKey, (cur) => { was = cur.goal && typeof cur.goal.condition === "string" ? cur.goal.condition : ""; return { ...cur, goal: null }; });
@@ -4063,7 +4065,7 @@ export async function handleCoder(request, env, ctx, deps) {
   }
   // /autocompact (Claude Code's; applied to this chat from its next message on).
   if (action === "autocompact" && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const got = parseAutoCompact(body.value);
     if (got.error) return json({ error: got.error }, 400);
     const { next, res } = await changeMeta(bucket, metaKey, (cur) => { const n = { ...cur }; if (got.window) n.autoCompactWindow = got.window; else delete n.autoCompactWindow; return n; });
@@ -4116,7 +4118,7 @@ export async function handleCoder(request, env, ctx, deps) {
       await saveEnv(cur);
       return json({ ok: true, secrets: secretList(cur.secrets), reached: await reachRunning(cur) });
     }
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const form = Array.isArray(body.hosts);
     const rawHosts = form ? body.hosts : [body.host];
     const hosts = rawHosts.map((h) => String(h || "").trim()).filter(Boolean);
@@ -4350,7 +4352,7 @@ async function gloopyMessage(g) {
 async function startGloopy(g) {
   const { request, env, bucket, uid, user, id, metaKey, post, summarizeFn } = g;
   let meta = g.meta;
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const text = String(body.text || "").trim();
   const pics = checkImages(body.images);
   if (pics.error) return json({ error: pics.error }, 400);
@@ -4774,7 +4776,7 @@ async function closeForSettings(bucket, uid, id, meta) {
  */
 async function gloopyCard(g, action) {
   const { request, env, bucket, uid, id, post } = g;
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (g.meta.status === "running") return json({ error: "Gloopy is still working on the last message" }, 409);
   // Its time up (a card from a run the owner did not start): over, and said so.
   const was = g.meta.pending && typeof g.meta.pending === "object" ? g.meta.pending : null;
@@ -5011,7 +5013,7 @@ async function gloopySchedules(g) {
   const out = (extra = {}) => json({ ok: true, schedules: schedulesForTurn(sd), paused: !!sd.paused, log: sd.log || [], ...extra });
   if (request.method === "GET") return out();
   if (request.method !== "POST") return json({ error: "Gloopy has no schedules " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const now = Date.now();
   // ALL OF GLOOPY'S BACKGROUND WORK, paused or going again (the audit, 2026-11-10).
   if (typeof body.paused === "boolean") {
@@ -5077,7 +5079,7 @@ async function gloopyPermissions(g) {
   const out = (p) => json({ ok: true, permissions: p, list: PERMISSIONS, modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING });
   if (request.method === "GET") return out(now);
   if (request.method !== "POST") return json({ error: "Gloopy has no permissions " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const set = body.set && typeof body.set === "object" ? body.set : {};
   const bad = Object.entries(set).find(([k, v]) => !PERMISSION_KEYS.includes(k) || !GLOOPY_MODES.includes(v));
   if (bad || !Object.keys(set).length) return json({ error: "Give set: one or more of " + PERMISSION_KEYS.join(", ") + ", each ask, allow or deny." }, 400);
@@ -5104,7 +5106,7 @@ async function gloopyRules(g) {
   const out = (l) => json({ ok: true, rules: l, modes: [...RULE_MODES], words: RULE_WORDS, max: GLOOPY_RULES_MAX });
   if (request.method === "GET") return out(list);
   if (request.method !== "POST") return json({ error: "Gloopy has no rules " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const words = (t) => String(t == null ? "" : t).replace(/\s+/g, " ").replace(/[\p{Cf}\p{Cc}]/gu, "").trim();
   const okMode = (m) => RULE_MODES.includes(m);
   const full = (mode, l) => l.filter((r) => r.mode === mode).length >= GLOOPY_RULES_MAX;
@@ -5142,7 +5144,7 @@ async function gloopySites(g) {
   const out = (l) => json({ ok: true, sites: l, modes: [...SITE_MODES], words: SITE_WORDS, max: SITES_MAX });
   if (request.method === "GET") return out(list);
   if (request.method !== "POST") return json({ error: "Gloopy has no sites " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (body.set && typeof body.set === "object") {
     const host = siteHost(body.set.host), mode = body.set.mode;
     if (!host) return json({ error: "Give the site's address, like shop.example." }, 400);
@@ -5169,7 +5171,7 @@ async function gloopyOptions(g) {
   const { request, bucket, uid } = g;
   if (request.method === "GET") return json({ ok: true, options: await readOptions(bucket, uid) });
   if (request.method !== "POST") return json({ error: "Gloopy has no options " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const set = body.set && typeof body.set === "object" ? body.set : {};
   if (typeof set.monitor !== "boolean") return json({ error: "Give set: { monitor: true or false }." }, 400);
   const next = { ...(await readOptions(bucket, uid)), monitor: set.monitor };
@@ -5185,7 +5187,7 @@ async function gloopyOptions(g) {
  */
 async function gloopyRoute(g) {
   const { request, env, bucket, uid, url } = g;
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const o = await readOptions(bucket, uid);
   if (body.on === false) {
     const next = { ...o, route: false, routeVer: o.routeVer + 1 };
@@ -5262,7 +5264,7 @@ async function gloopyPages(g) {
   const { request, env, bucket, uid } = g;
   if (request.method === "GET") return json({ ok: true, pages: await readPages(bucket, uid) });
   if (request.method !== "POST") return json({ error: "Gloopy has no pages " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const list = await readPages(bucket, uid);
   if (typeof body.open === "string") {
     const p = list.find((x) => x.id === body.open);
@@ -5320,7 +5322,7 @@ async function gloopyJobFile(request, env, bucket, put) {
     const r = await keepFile(bucket, uid, { name, bytes: new Uint8Array(await request.arrayBuffer()), dir: "out" });
     return r.error ? json({ error: r.error }, 400) : json({ ok: true, id: r.id, name: r.name, size: r.size });
   }
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const f = await fileOf(bucket, uid, String(body.id || ""));
   if (!f) return json({ error: "no such file" }, 404);
   return new Response(f.body, { status: 200, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(f.item.name), "cache-control": "no-store" } });
@@ -5351,7 +5353,7 @@ export async function coderJobFile(request, env, bucket, put = false) {
     const kept = await keepAttach(bucket, m[1], m[2], { name, bytes: new Uint8Array(await request.arrayBuffer()), out: true });
     return kept.error ? json({ error: kept.error }, 400) : json({ id: kept.id, name: kept.name, size: kept.size });
   }
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const f = await attachOf(bucket, m[1], m[2], String(body.id || ""));
   if (!f) return json({ error: "no such file" }, 404);
   return new Response(f.body, { status: 200, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(f.item.name), "cache-control": "no-store" } });
@@ -5379,7 +5381,7 @@ async function gloopyVaultAsk(request, env, bucket) {
   const no = () => json({ error: "not allowed" }, 403);
   const uid = await gloopyJob(request, env, bucket);
   if (!uid) return no();
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const perms = await readPermissions(bucket, uid);
   // A PASSWORD GLOOPY'S COMPUTER MADE FOR A NEW ACCOUNT (owner, 2026-11-12: "do all 5"; Grok Bot's "Vault generates the
   // password and saves the login, and the Bot never sees it"): kept before it is typed in, so it is never lost; not while
@@ -5451,7 +5453,7 @@ async function gloopyLogins(g) {
   const list = async (extra = {}) => json({ ok: true, logins: loginList(await readLogins(env, bucket, uid)), ...extra });
   if (request.method === "GET") return list();
   if (request.method !== "POST") return json({ error: "Gloopy has no logins " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (body.add && typeof body.add === "object") {
     const a = body.add;
     if (!loginSiteOk(a.site)) return json({ error: "Type the website, such as github.com." }, 400);
@@ -5549,7 +5551,7 @@ async function gloopyFiles(g) {
   }
   if (request.method === "GET") return json({ ok: true, files: filesForTurn(await readFiles(bucket, uid)) });
   if (request.method !== "POST") return json({ error: "Gloopy has no files " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (typeof body.remove !== "string" || !(await removeFile(bucket, uid, body.remove))) return json({ error: "No file has that id." }, 404);
   return json({ ok: true, files: filesForTurn(await readFiles(bucket, uid)) });
 }
@@ -5563,7 +5565,7 @@ async function gloopyWebhooks(g) {
   const list = await readWebhooks(bucket, uid);
   if (request.method === "GET") return json({ ok: true, webhooks: webhooksForTurn(env, list) });
   if (request.method !== "POST") return json({ error: "Gloopy has no webhooks " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (typeof body.reveal === "string") {
     if (!list.some((x) => x.id === body.reveal)) return json({ error: "No webhook has that id (it may have been stopped, or not allowed)." }, 404);
     return json({ ok: true, id: body.reveal, url: hookAddress(env, body.reveal), key: await hookKey(env, body.reveal) });
@@ -5581,7 +5583,7 @@ async function gloopyCards(g) {
   const list = async (extra = {}) => json({ ok: true, cards: cardList(await readCards(env, bucket, uid)), ...extra });
   if (request.method === "GET") return list();
   if (request.method !== "POST") return json({ error: "Gloopy has no cards " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   // A CARD FROM A PHOTO (owner, 2026-11-13; Grok Bot's Vault "Scan with camera or Upload a photo to fill it from the card"):
   // read once to fill the New card form (src/gloopy-cardscan.mjs); not kept, and nothing of it reaches Gloopy.
   if (body.scan && typeof body.scan === "object") {
@@ -5621,7 +5623,7 @@ async function gloopyContacts(g) {
   const list = async (extra = {}) => json({ ok: true, contacts: contactList(await readContacts(env, bucket, uid)), ...extra });
   if (request.method === "GET") return list();
   if (request.method !== "POST") return json({ error: "Gloopy has no contacts " + request.method }, 400);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (body.add && typeof body.add === "object") {
     if ((await readContacts(env, bucket, uid)).length >= CONTACTS_MAX) return json({ error: "The Vault holds " + CONTACTS_MAX + " contact entries. Remove one first." }, 400);
     const r = await saveContact(env, bucket, uid, body.add);
@@ -5669,7 +5671,7 @@ async function coderBrowser({ request, url, call, post, awake }) {
     return out(r);
   }
   if (request.method !== "POST") return json({ error: "method" }, 405);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (body.wake === true) { let r = null; try { r = await call("/browser/screen", { method: "GET" }); } catch { r = null; } return out(r); }
   if (await asleep()) return json({ error: "Coder's machine is asleep.", asleep: true }, 409);
   const input = body.input && typeof body.input === "object" ? body.input : null;
@@ -5726,7 +5728,7 @@ const takeZone = (body, meta) => { const z = typeof body.tz === "string" && okZo
 
 async function gloopyTakeOver(g) {
   const { request, bucket, uid, id, meta, post } = g;
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   const input = body.input && typeof body.input === "object" ? body.input : null;
   // A PART OF THE PAGE YOU MARKED (dots' annotations): what it shows, for the message you send about it. Also while
   // Gloopy works (it only reads the page).

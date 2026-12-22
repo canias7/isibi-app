@@ -460,7 +460,8 @@ export function aiMergeWhy(command) {
 export async function localPullNow(run, { branch = "", auth = null } = {}) {
   if (!(await isRepo(run))) return { ok: false, why: "error: this folder isn't a git repository" };
   const want = String(branch || "").trim();
-  if (want && !/^[A-Za-z0-9._\/-]{1,200}$/.test(want)) return { ok: false, why: "error: branch must be a branch name" };
+  // (Git's own rules, 2026-12-22: one with #, @, + or an accent was refused.)
+  if (want && (want.length > 244 || want === "@" || /[\u0000-\u0020\u007f~^:?*[\\]|\.\.|@\{|\/\/|^[-/]|[./]$/.test(want))) return { ok: false, why: "error: branch must be a branch name" };
   const repo = await originRepo(run);
   if (!repo) return { ok: false, why: "error: this folder has no GitHub repository to pull from" };
   const uw = await underWay(run);
