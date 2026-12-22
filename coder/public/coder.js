@@ -17112,7 +17112,7 @@
   /** The app's word on the chat's tabs, kept for the strip (the selected tab's address in the bar). → whether it had them. */
   function brTabsTake(B, x) {
     if (!B || !x || !Array.isArray(x.tabs) || (x.chat && B.chat && x.chat !== B.chat)) return false;
-    B.tabs = x.tabs.slice(0, 10); B.sel = Number(x.sel) || 0; B.url = String(x.url || ''); B.title = String(x.title || ''); B.broken = x.broken && x.broken.why ? String(x.broken.why) : '';
+    B.tabs = x.tabs.slice(0, 10); B.sel = Number(x.sel) || 0; B.url = String(x.url || ''); B.title = String(x.title || ''); B.ways = typeof x.back === 'boolean' ? { back: x.back, forward: x.forward === true } : null; B.broken = x.broken && x.broken.why ? String(x.broken.why) : '';
     return true;
   }
   /** What is typed in the address box, as an address: a server on this computer (localhost:3000, 127.0.0.1/admin, [::1]:80) is http, any
@@ -17136,6 +17136,9 @@
     deskBrowserPaint();
     if (action === 'new') { const i = document.getElementById('cdBrwUrl'); if (i) { i.value = i.dataset.was = ''; i.focus(); } }
   }
+  const BRW_WAY = (d) => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>', BRW_KEYS = IS_MAC ? { back: '⌘[', forward: '⌘]' } : { back: 'Alt+←', forward: 'Alt+→' };
+  /** Back or forward in the tab on screen (2026-12-22); the app does nothing when there is nowhere to go. */
+  function brWay(way) { const B = S.desk && S.desk.br; if (B && B.folder && B.ways && B.ways[way]) DESKTOP_DESK.paneNav({ folder: B.folder, chat: B.chat || '', action: way }).catch(() => null); }
   const BRW_BIG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>', BRW_SMALL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
   /** The browser pane bigger (the chat area) or back to its side size: its header button, or Esc. */
   function deskBrowserBig(on) {
@@ -17157,7 +17160,11 @@
     // page's title (or address) and a small x, then +. Only with a desktop app that has tabs (paneTab).
     pane.innerHTML = '<div class="cd-web cd-bw-web">' +
       (BRW_TABS ? '<div class="cd-brw-tabs" id="cdBrwTabs" role="tablist" aria-label="Browser tabs"></div>' : '') +
-      '<div class="cd-web-bar cd-bw-title cd-brw-head"><span class="cd-brw-globe" aria-hidden="true">' + SIDE_ICON.globe + '</span>' +
+      '<div class="cd-web-bar cd-bw-title cd-brw-head">' +
+        // (Back and forward, 2026-12-22: shown only with a desktop app that says whether there is somewhere to go.)
+        '<button type="button" class="cd-web-x cd-brw-way" data-bway="back" aria-label="Back" data-tip="Back (' + BRW_KEYS.back + ')" hidden disabled>' + BRW_WAY('M19 12H5M12 19l-7-7 7-7') + '</button>' +
+        '<button type="button" class="cd-web-x cd-brw-way" data-bway="forward" aria-label="Forward" data-tip="Forward (' + BRW_KEYS.forward + ')" hidden disabled>' + BRW_WAY('M5 12h14M12 5l7 7-7 7') + '</button>' +
+        '<span class="cd-brw-globe" aria-hidden="true">' + SIDE_ICON.globe + '</span>' +
         '<form class="cd-brw-url" id="cdBrwForm"><input class="cd-web-in" id="cdBrwUrl" type="text" inputmode="url" placeholder="No page yet" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address">' +
           '<button type="button" class="cd-brw-live" id="cdBrwMore" aria-label="Dev servers" data-tip="Dev servers" aria-expanded="false"><span class="cd-web-st" id="cdBrwSt"><i></i>Closed</span></button></form>' +
         '<button type="button" class="cd-web-x" data-bn="reload" aria-label="Reload" data-tip="Reload">↻</button>' +
@@ -17172,6 +17179,9 @@
     pane.place = () => deskBrowserPlace();
     pane.querySelectorAll('[data-bn]').forEach((b) => { b.onclick = () => DESKTOP_DESK.paneNav({ folder: B().folder, chat: B().chat, action: b.dataset.bn }).catch(() => null); });
     pane.querySelector('#cdBrwForm').onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector('#cdBrwUrl').value.trim(); if (!v) return; B().note = ''; document.activeElement && document.activeElement.blur(); DESKTOP_DESK.paneNav({ folder: B().folder, chat: B().chat, action: 'go', url: brAddress(v) }).then((x) => { if (brTabsTake(B(), x)) deskBrowserPaint(); }).catch((x) => { B().note = deskErr(x); deskBrowserPaint(); }); };
+    pane.querySelectorAll('[data-bway]').forEach((b) => { b.onclick = () => brWay(b.dataset.bway); });
+    // (The mouse's side buttons over the pane's own bar go through its pages, not the app's. Over the page itself the app takes them.)
+    for (const k of ['mousedown', 'mouseup']) pane.addEventListener(k, (e) => { if (e.button !== 3 && e.button !== 4) return; e.preventDefault(); e.stopPropagation(); if (k === 'mouseup') brWay(e.button === 3 ? 'back' : 'forward'); });
     const strip = pane.querySelector('#cdBrwTabs');
     if (strip) strip.addEventListener('click', (e) => {
       const t = e.target.closest && e.target.closest('[data-btab], [data-btabx], [data-btabnew]'); if (!t) return;
@@ -17184,7 +17194,11 @@
     // the task list and Cmd/Ctrl+W closes the chat). In the pane's page itself the app takes them: browser-pane.js.
     if (BRW_TABS && !S.brTabKeys) { S.brTabKeys = true; window.addEventListener('keydown', (e) => {
       const bp = document.getElementById('cdBrowser'), f = document.activeElement;
-      if (!bp || bp.hidden || !f || !bp.contains(f) || e.altKey || e.shiftKey || !cmdKey(e)) return;
+      if (!bp || bp.hidden || !f || !bp.contains(f)) return;
+      // (Back and forward: the app's own Back has the same keys, and is for when the pane does not have the focus.)
+      const way = e.key === 'BrowserBack' ? 'back' : e.key === 'BrowserForward' ? 'forward' : e.shiftKey || (IS_MAC ? !cmdKey(e) || e.altKey : !e.altKey || e.ctrlKey || e.metaKey) ? '' : (IS_MAC ? { BracketLeft: 'back', BracketRight: 'forward' }[e.code] : { ArrowLeft: 'back', ArrowRight: 'forward' }[e.key]) || '';
+      if (way && S.desk && S.desk.br && S.desk.br.ways) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) brWay(way); return; }
+      if (e.altKey || e.shiftKey || !cmdKey(e)) return;
       const k = String(e.key || '').toLowerCase(), t = e.code === 'KeyT' || k === 't', w = e.code === 'KeyW' || k === 'w';
       if (!t && !w) return;
       e.preventDefault(); e.stopPropagation();
@@ -17212,6 +17226,10 @@
     const strip = pane.querySelector('#cdBrwTabs');
     if (strip) strip.innerHTML = (B.tabs || []).map((t) => { const on = t.id === B.sel, name = brTabName(t); return '<span class="cd-brw-tab' + (on ? ' on' : '') + '" role="presentation"><button type="button" role="tab" aria-selected="' + on + '" data-btab="' + t.id + '" data-tip="' + esc(t.title || t.url || 'New tab') + '"><span class="cd-ell">' + esc(name) + '</span></button><button type="button" class="cd-brw-tx" data-btabx="' + t.id + '" aria-label="Close ' + esc(name) + '" data-tip="Close tab">×</button></span>'; }).join('') +
       '<button type="button" class="cd-brw-tnew" data-btabnew aria-label="New tab" data-tip="New tab (' + (IS_MAC ? '⌘' : 'Ctrl+') + 'T)">+</button>';
+    // (A button that turns grey while it has the keys hands them on, so the keys stay with the pane.)
+    const at = document.activeElement, go = [...pane.querySelectorAll('[data-bway]')];
+    go.forEach((b) => { b.hidden = !B.ways; b.disabled = !(B.ways && B.ways[b.dataset.bway]); });
+    if (go.includes(at) && at.disabled) (go.find((b) => !b.disabled && !b.hidden) || pane.querySelector('[data-bn="reload"]')).focus();
     pane.querySelector('#cdBrwMore').setAttribute('aria-expanded', B.menu === 'more');
     const st = pane.querySelector('#cdBrwSt'); st.className = 'cd-web-st' + (B.url && !B.broken ? ' is-work' : ''); st.innerHTML = '<i></i>' + (B.url && !B.broken ? 'Live' : 'Closed');
     const m = pane.querySelector('#cdBrwMenu'), L = S.desk.launch && S.desk.launch.folder === B.folder ? S.desk.launch : null;

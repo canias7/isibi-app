@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: Back and Forward in the Browser pane
+
+- Two arrows left of the address box. Grey when there is nowhere to go. Each tab has its own history.
+- They stay right after a reload, a new tab, a redirect, a page that changes its own address, and a page that crashed.
+- Keys (Cmd [ and ] on a Mac, Alt and the arrows on Windows) and the mouse's side buttons work too, only while you are in the pane.
+- Going back to a site you never opened or allowed asks first, as opening it does. When Coder goes back, its site card now comes before the page loads, not after.
+- Pictures: `docs/screens/browser-1222-back-forward.png`, `-dark.png`. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: Schedule, Memory, private chats and keeping chats, tested to their limits
 
 - Schedule: a task whose folder is gone, or a run cut off by closing the app, now says so in History, and the task is not stuck. A damaged list, a wrong computer clock and 29 February no longer stop tasks. Editing a one-time task keeps its date. History has Show more.

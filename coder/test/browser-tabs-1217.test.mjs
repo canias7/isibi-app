@@ -151,7 +151,7 @@ test("TB6 the runner's hub asks the desktop app for the tabs and a new tab", asy
 test("TB7 source: the strip is drawn from the app's tabs, its steps go through paneTab with the chat, Cmd/Ctrl+T and W only in the pane", () => {
   assert.match(JS, /const BRW_TABS = !!\(DESKTOP_DESK && typeof DESKTOP_DESK\.paneTab === 'function'\);/);
   assert.match(JS, /DESKTOP_DESK\.paneTab\(\{ folder: B\.folder, chat: B\.chat \|\| '', action, id: id \|\| 0 \}\)/);
-  assert.match(JS, /if \(!bp \|\| bp\.hidden \|\| !f \|\| !bp\.contains\(f\) \|\| e\.altKey \|\| e\.shiftKey \|\| !cmdKey\(e\)\) return;/);
+  assert.match(JS, /if \(!bp \|\| bp\.hidden \|\| !f \|\| !bp\.contains\(f\)\) return;[\s\S]{0,900}if \(e\.altKey \|\| e\.shiftKey \|\| !cmdKey\(e\)\) return;/);
   assert.match(JS, /e\.preventDefault\(\); e\.stopPropagation\(\);\n      const B0 = S\.desk && S\.desk\.br;/);
   assert.match(JS, /\}, true\); \}/, "in the capture phase, before Ctrl+T's task list and Cmd+W's close the chat");
   assert.match(JS, /DESKTOP_DESK\.paneBounds\(r \? \{ folder: B\.folder, chat: B\.chat \|\| '', x: r\.left/);
@@ -209,9 +209,9 @@ const bridge = () => `(() => { const ok = async () => ({ ok: true }); window.__t
 const CHAT = { id: "local-tb1", name: "shop", repo: "", title: "Check the shop's checkout", base: "", branch: "", where: "local", computer: "vm", computerId: CID, folder: A, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 const EVENTS = [{ type: "user", text: "Open the shop, the fetch docs and our issues side by side, then check the checkout bug.", at: Date.now() - 60000 }, { type: "done", text: "I opened the shop on localhost:3000, the MDN page for fetch() and the issues list in three tabs of the Browser pane. The checkout bug is #41: the button's click handler is attached before the cart loads.", at: Date.now() - 30000 }];
 
-async function site(browser) {
+async function site(browser, { more = "" } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, serviceWorkers: "block" });
-  await ctx.addInitScript("Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' });" + bridge());
+  await ctx.addInitScript("Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' });" + bridge() + more);
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method();
@@ -289,5 +289,85 @@ test("TB8 the strip: Coder's tabs show like any other, a click switches, x close
     // Every place sent names the chat.
     assert.ok(await p.evaluate(() => window.__pb.filter((o) => o.folder).every((o) => o.chat === "local-tb1")));
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// ── BACK AND FORWARD (2026-12-22) ───────────────────────────────────────────────────────────────────────────────────────
+// Each tab's own history over the stand-in app above; `told: false`, an app from before the buttons.
+const HISTORY = (told = true) => `(() => { const d = window.gofartherDesktop.desk, T = window.__tabs.T, H = new Map(); window.__went = [];
+  const cur = () => T.tabs.find((x) => x.id === T.sel), of = (t) => { let h = H.get(t); if (!h) H.set(t, h = { list: t.url ? [t.url] : [], at: 0 }); return h; };
+  const more = (r) => { const t = cur(), h = t && of(t); return ${told} && r && Array.isArray(r.tabs) ? { ...r, back: !!h && h.at > 0, forward: !!h && h.at < h.list.length - 1 } : r; };
+  let cb = null; const on = d.onBrowser; d.onBrowser = (f) => { cb = f; return on((m) => f(more(m))); };
+  for (const k of ['paneTab', 'paneBounds']) { const f = d[k]; d[k] = async (o) => more(await f(o)); }
+  const nav = d.paneNav; d.paneNav = async (o) => { window.__went.push(o.action);
+    if (o.action === 'back' || o.action === 'forward') { const t = cur(), h = of(t); h.at += o.action === 'back' ? -1 : 1; t.url = h.list[h.at]; cb(more(await d.paneBounds({ folder: '' }).then(() => ({ folder: '${A}', chat: 'local-tb1', url: t.url, title: '', tabs: T.tabs.map((x) => ({ ...x })), sel: T.sel })))); return { ok: true }; }
+    if (o.action !== 'go') return { ok: true };
+    const t0 = cur(); if (t0) of(t0); const r = await nav(o), t = cur(), h = of(t); if (h.list[h.at] !== t.url) { h.list = [...h.list.slice(0, h.at + 1), t.url]; h.at = h.list.length - 1; } cb(more(r)); return more(r); };
+})();`;
+const waysOf = (p) => p.$$eval("[data-bway]", (bs) => bs.map((b) => (b.hidden ? "hidden" : b.disabled ? "grey" : "on")).join(" "));
+const openPane = async (p) => { await p.click('.gf-item[data-chat="local-tb1"]'); await p.waitForSelector("#cdBrBtn", { timeout: 15000 }); if (!(await p.$("#cdBrowser:not([hidden])"))) await p.click("#cdBrBtn"); await p.waitForSelector("#cdBrowser:not([hidden])"); };
+const goTo = async (p, u) => { await p.fill("#cdBrwUrl", u); await p.press("#cdBrwUrl", "Enter"); await p.waitForFunction((x) => document.querySelector("#cdBrwUrl").value === x, u); };
+
+test("TB9 navigate back and forward ask about the site they lead to before going there, as its address would", async () => {
+  const from = (to) => { const h = paneHub([{ id: 1, url: "http://localhost:3000/", title: "Shop" }], 1), cc = h.cc; h.cc = async (op, a, lane) => (op === "historyUrl" ? { url: to } : cc(op, a, lane)); return h; };
+  const manual = { auto: false, siteRule: () => ({}) };
+  for (const way of ["back", "forward"]) {
+    const h = from("https://news.test/x");
+    let r = await run(h, "navigate", { url: way }, { ctx: manual });
+    assert.deepEqual(r.cards.map((c) => c.site), ["news.test"], way);
+    assert.equal(h.seen.filter((x) => x.action === "back" || x.op === "forward").length, 0, "nothing opened after a No");
+    r = await run(h, "navigate", { url: way }, { ctx: { ...manual, siteRule: () => ({ verdict: "deny", rule: "Browser(domain:news.test)" }) } });
+    assert.match(r.out, /blocks news\.test/); assert.equal(h.seen.filter((x) => x.action === "back" || x.op === "forward").length, 0, "nor one a rule denies");
+    r = await run(h, "navigate", { url: way }, { ctx: manual, answers: [{ choice: "yes" }] });
+    assert.equal(h.seen.filter((x) => x.action === "back" || x.op === "forward").length, 1, "one card, then it goes");
+  }
+});
+
+test("TB10 Back and Forward: grey with nowhere to go, each tab on its own, by click, keys and the mouse's side buttons, only in the pane", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site(browser, { more: HISTORY() });
+    await openPane(p);
+    const [one, two] = ["http://localhost:3000/", "https://github.com/acme/shop/issues"];
+    await goTo(p, one); assert.equal(await waysOf(p), "grey grey");
+    await goTo(p, two); assert.equal(await waysOf(p), "on grey");
+    // Left of the address box, named, with their keys.
+    assert.deepEqual(await p.$$eval("[data-bway]", (bs) => bs.map((b) => [b.getAttribute("aria-label"), b.dataset.tip, b.getBoundingClientRect().right < document.querySelector("#cdBrwForm").getBoundingClientRect().left])), [["Back", "Back (⌘[)", true], ["Forward", "Forward (⌘])", true]]);
+    await p.click('[data-bway="back"]'); await p.waitForFunction((x) => document.querySelector("#cdBrwUrl").value === x, one);
+    assert.equal(await waysOf(p), "grey on");
+    assert.equal(await p.evaluate(() => document.activeElement.dataset.bway), "forward", "the greyed button hands the keys to the other");
+    await p.keyboard.press("Enter"); await p.waitForFunction((x) => document.querySelector("#cdBrwUrl").value === x, two);
+    assert.equal(await waysOf(p), "on grey");
+    // The keys, in the pane's own bar.
+    await p.focus("#cdBrwUrl"); await p.keyboard.press("Meta+BracketLeft"); await p.waitForFunction((x) => document.querySelector("#cdBrwUrl").value === x, one);
+    await p.keyboard.press("Meta+BracketLeft"); assert.equal(await waysOf(p), "grey on", "nowhere to go: nothing happens");
+    await p.keyboard.press("Meta+BracketRight"); await p.waitForFunction((x) => document.querySelector("#cdBrwUrl").value === x, two);
+    // The side buttons over the bar.
+    const side = (n) => p.evaluate((b) => { const f = document.querySelector("#cdBrwForm"), e = new MouseEvent("mouseup", { button: b, bubbles: true, cancelable: true }); f.dispatchEvent(e); return e.defaultPrevented; }, n);
+    assert.equal(await side(3), true); await p.waitForFunction((x) => document.querySelector("#cdBrwUrl").value === x, one);
+    assert.equal(await side(4), true); await p.waitForFunction((x) => document.querySelector("#cdBrwUrl").value === x, two);
+    // With the keys in the message box they are the app's, not the pane's.
+    const n = await p.evaluate(() => window.__went.length);
+    await p.focus("#cdIn"); await p.keyboard.press("Meta+BracketLeft"); await p.waitForTimeout(150);
+    assert.equal(await p.evaluate(() => window.__went.length), n);
+    // A new tab has nowhere to go; the first keeps its own.
+    await p.click("[data-btabnew]"); await p.waitForFunction(() => document.querySelector("#cdBrwUrl").value === ""); assert.equal(await waysOf(p), "grey grey");
+    await p.click('[data-btab="1"]'); await p.waitForFunction((x) => document.querySelector("#cdBrwUrl").value === x, two); assert.equal(await waysOf(p), "on grey");
+    if (SHOTS) { const pic = async (n) => { const b = await p.locator("#cdBrowser").boundingBox(); await p.screenshot({ path: join(SHOTS, n), clip: { ...b, height: 330 } }); }; await pic("browser-back-forward.png"); await p.evaluate(() => { document.documentElement.dataset.theme = "dark"; document.getElementById("gfDarkCss").media = "all"; }); await p.waitForTimeout(300); await pic("browser-back-forward-dark.png"); }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("TB11 a narrow pane keeps the buttons and the address; an app from before them shows none", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    let s = await site(browser, { more: HISTORY() });
+    await openPane(s.p); await goTo(s.p, "http://localhost:3000/"); await goTo(s.p, "https://github.com/acme/shop/issues");
+    await s.p.setViewportSize({ width: 820, height: 800 }); await s.p.waitForTimeout(400);
+    const w = await s.p.$eval("#cdBrowser", (e) => { const r = e.getBoundingClientRect(); return { pane: Math.round(r.width), over: [...e.querySelectorAll(".cd-brw-head > *")].filter((x) => x.getBoundingClientRect().right > r.right + 1 || x.getBoundingClientRect().left < r.left - 1).length, url: e.querySelector("#cdBrwUrl").clientWidth }; });
+    assert.equal(w.over, 0, JSON.stringify(w)); assert.ok(w.url >= 60, JSON.stringify(w));
+    if (SHOTS) await s.p.locator("#cdBrowser").screenshot({ path: join(SHOTS, "browser-back-forward-narrow.png") });
+    s = await site(browser, { more: HISTORY(false) });
+    await openPane(s.p); await goTo(s.p, "http://localhost:3000/"); assert.equal(await waysOf(s.p), "hidden hidden");
   } finally { await browser.close(); }
 });

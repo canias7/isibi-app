@@ -433,6 +433,14 @@ A plugin bundles skills, connectors and more, and is installed or removed as one
 
 In the desktop app, Coder can open websites in the Browser pane, read them and act on them: click, type and fill in forms.
 
+### Back and Forward
+
+- The two arrows left of the address go back and forward in the tab on screen. Each tab keeps its own pages. An arrow is grey when there is nowhere to go.
+
+- While you are in the pane, Cmd [ and Cmd ] on a Mac, or Alt ← and Alt → on Windows, do the same, and so do the side buttons of a mouse.
+
+- Going back to a site follows the same approval as opening it: if you never opened or allowed it, you are asked first. The same goes for Coder.
+
 ### The safety check on websites
 
 - In every mode, Manual, Plan and Auto, Coder's safety check also looks at each click, typing, key press and form entry on a website before it happens, and the same for running a script in the page or putting a file or picture into it. It sees your messages, your project's instructions and Coder's steps, never what the page says.

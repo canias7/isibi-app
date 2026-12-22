@@ -947,6 +947,11 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     const u = String(args.url || "").trim();
     if (!u) throw new Error("give url");
     if (st.pageOk) st.pageOk.delete(lane);
+    // (Its site is asked about before it is opened, as an address's is; an app that can't say where it goes asks after. 2026-12-22.)
+    if ((u === "back" || u === "forward") && live) {
+      let to = ""; try { to = String((await cc("historyUrl", { way: u })).url || ""); } catch { to = ""; }
+      if (siteOfUrl(to)) await siteGate(to, { st, ctx, lane });
+    }
     if (u === "forward") { const r = await cc("forward"); await pageGate(lane, { hub, st, ctx }); return page(r); }
     if (u === "back") { const r = await hub.act({ action: "back" }, lane); await pageGate(lane, { hub, st, ctx }); return page(r); }
     { const sch = nonWebScheme(u); if (sch) throw new Error(nonWebTold(sch)); }
