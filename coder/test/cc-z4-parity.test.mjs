@@ -92,7 +92,7 @@ test("Z4-4 SendFeedback: send moves a draft to Coder's inbox with a receipt (tra
   assert.match(s.receipt, /^fbr_[0-9a-f]{16}$/);
   const sent = JSON.parse(b.m.get("coder-feedback/" + s.receipt + ".json"));
   assert.deepEqual(sent.transcript.map((e) => e.type), ["user", "done"]);
-  assert.equal(sent.env.version, PL.CODER_VERSION);
+  assert.equal(sent.env.version, "web");
   assert.equal(JSON.stringify(sent).includes("chat-1"), false, "the working folder (chat) isn't sent");
   assert.equal((await PL.readFeedback(b, "u1")).length, 0, "the draft is deleted");
   const q2 = await PL.queueFeedback(b, "u1", { title: "x", details: "y" });

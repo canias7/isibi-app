@@ -30,6 +30,25 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   time? (3) should helpers have the browser? (4) add closing a tab and stopping a dev server as tools? (5) keep `find` as a plain
   word search?
 
+## 2026-12-22: Feedback reports and onboarding guides fixed
+
+- **Keys never leave in a report:** anything shaped like a key or password token is hidden in what you type and in the
+  conversation, before the report is sent and again on the server. If one was hidden, Coder says so.
+- **A report says the truth:** when there is no conversation to add (a private chat, or a chat with nothing saved), it says none
+  went. It names the real app version instead of a fixed old date.
+- **/team-onboarding works to the end:** Coder can now share the ONBOARDING.md it wrote, in every normal chat. It always asks first
+  (its own row on the Permissions page, under Sharing: Ask or Never).
+  Keys in the guide are hidden in the shared copy, and a guide that is really a link to a file outside the project is refused.
+- **One link for each project:** sharing the guide again updates the same link. "Stop sharing", on the card in the chat and on the
+  guide's own page, takes it down. The page shows the project's name.
+- **The role picker:** it says which plugin each role installs and which connectors it adds, "frontend" typed by hand counts as
+  Frontend, and it no longer waits in a scheduled run where nobody is there.
+- **Not touched, waiting for your answers:** everything about feedback Coder drafts by itself, whether to keep the role picker, a role
+  picked in Plan, and the words about feedback on the guide and Privacy pages.
+- Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-shared-mine.png`, `onboarding-1222-roles.png`,
+  `feedback-1222-report-sent.png`. Details: `docs/tool-by-tool.md`, section 19, "Fixed on 2026-12-22". Not live yet.
+
+
 ## 2026-12-22: the GitHub tools and worktrees tested at their full limits (nothing changed yet)
 
 - **Which are Coder's own?** Nine of the twelve: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review,

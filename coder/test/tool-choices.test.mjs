@@ -12,7 +12,7 @@ import { withRepoRules } from "../container/server.mjs";
 const EMPTY = { allow: [], ask: [], deny: [] };
 
 test("TC1 the page's rows: every group and tool of the mockup, each with its explanation and the names its rule uses", () => {
-  assert.equal(TOOL_ROWS.length, 60);
+  assert.equal(TOOL_ROWS.length, 61);
   assert.deepEqual([...new Set(TOOL_ROWS.map((r) => r.group))], ["Files", "Running and stopping", "Web", "Browser", "Helpers", "Scheduling", "Sharing", "Side copies", "Connector files", "Loading skills", "Plugins and connectors", "Plugins and skills", "Other"]); // (2026-12-17: Commands is "Running and stopping", the browser rows their own "Browser", Connectors "Connector files": perm-sidebar-1217)
   for (const r of TOOL_ROWS) { assert.ok(r.tip.length > 20 && r.line && r.rules.length, r.id); assert.ok(["allow", "ask", "deny"].includes(r.def), r.id); assert.doesNotMatch(r.tip + r.line + r.name, /\p{Extended_Pictographic}/u); }
   const by = Object.fromEntries(TOOL_ROWS.map((r) => [r.name, r.rules]));
@@ -153,7 +153,7 @@ test("TC8 the Worker keeps the choices per owner (coder/<uid>/tools.json): GET t
   let r = await go("GET");
   let j = await r.json();
   assert.equal(r.status, 200);
-  assert.deepEqual([j.rows.length, j.groups.length, j.choices], [47, 12, { v: 2 }]); // (12 shown groups since "Browser" got its own, 2026-12-17)
+  assert.deepEqual([j.rows.length, j.groups.length, j.choices], [48, 12, { v: 2 }]); // (12 shown groups since "Browser" got its own, 2026-12-17)
   assert.deepEqual(j.lists, ["manual", "auto"]);
   assert.ok(j.commands.length > 20 && j.special.length === 5 && j.folders.length === 1);
   assert.equal([...m.keys()].filter((k) => !k.startsWith("coder/people/")).length, 0, "nothing stored until the owner picks something (the account itself is remembered for sharing pages: group B)");

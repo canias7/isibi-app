@@ -178,6 +178,11 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    `/plugin:skill` runs its skill from the box, the list/search tools take Claude Code's
    `keywords`, enter_worktree copies `.worktreeinclude` files, send_feedback drafts
    join a 10-draft, 30-day queue (`coder/<uid>/feedback-drafts.json`) (tests: `cc-tools-parity`).
+   Since 2026-12-22: share_onboarding_guide is in local chats too, one link for each project
+   (`coder/<uid>/guides.json`; `DELETE /shared/<guide id>` is Stop sharing), and every report and
+   guide has its keys hidden (`container/coder-hidekeys.mjs`; run `node make-hidekeys.mjs` from
+   `coder/` after changing the key shapes, it writes the page's copy `public/coder-hidekeys.js`)
+   (tests: `feedback-fixes-1222`, `feedback-limits-1222`, `feedback-page-1222`).
    Agents and workflows, Claude Code's way (2026-11-23, `coder-agents.mjs`): an agent
    started from the main chat runs in the background unless run_in_background is false
    (a subagent's own agents wait), with outputFile in `/tmp/coder-agents/`; subagents

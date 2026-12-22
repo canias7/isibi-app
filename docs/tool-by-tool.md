@@ -2819,8 +2819,9 @@ xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no
 
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
 
-Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Testing only: nothing below is fixed.
-Findings are FO1 to FO19.
+Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Findings are FO1 to FO19. The tables show
+what the test found. **Fixed the same day: FO1, FO9, FO11, FO14, FO15, FO17, FO18, FO19, and the guide's and the role picker's
+parts of FO3 and FO13** (see "Fixed on 2026-12-22", at the end of this section). Everything about feedback Coder drafts waits for O-FO1.
 
 **Claude Code's docs** (read 2026-12-22: the tools reference, the Agent SDK's tool types, commands, data usage, settings,
 environment variables, the `.claude` folder page, and every changelog line naming feedback, drafts or onboarding, up to
@@ -2942,20 +2943,20 @@ A chat can't reach it, so the rest ran the tool's own code against the real Work
 | 13 | What the card says | | "Pick one and Coder installs a plugin for it": **not which one, nor that connectors are added** | **FO15** |
 | 14 | When it may be shown | Cowork onboarding only | any chat, any time; nothing limits it to a first use | the owner's call O-FO2 |
 
-### Findings (none fixed)
+### Findings
 
 High:
-- **FO1 share_onboarding_guide is missing from every chat, and `/team-onboarding` ends by asking for it.** Cause:
+- **FO1 (fixed) share_onboarding_guide is missing from every chat, and `/team-onboarding` ends by asking for it.** Cause:
   `LOCAL_OFF_TOOLS` (`coder-agent.mjs`) takes over the list of tools for a chat with no repository, which holds it, and every
   chat is local now; `ONBOARDING_TEXT` (`coder-routes.mjs`) still names it. Live on Windows, Grok searched for it three times.
 - **FO2 The three-cards limit counts all chats together.** Once three drafts wait anywhere, no chat shows a draft card again
   until some are sent, discarded or expire. Cause: `queueFeedback` counts by the chat's branch, which is empty for every
   local chat. Live on the Mac too.
-- **FO9 Keys are not hidden in what is sent.** The conversation and the person's own edits go as typed; only Coder's draft is
+- **FO9 (fixed) Keys are not hidden in what is sent.** The conversation and the person's own edits go as typed; only Coder's draft is
   cleaned. Cause: `transcriptOf` and `submitReport` (`coder-plugins.mjs`) don't clean text, as a shared chat's reader does.
 
 Medium:
-- **FO3 A helper's cards never show.** A helper's draft is queued with no card, while it is told there is one (live on the Mac
+- **FO3 (fixed for the role picker) A helper's cards never show.** A helper's draft is queued with no card, while it is told there is one (live on the Mac
   too); its role picker is "dismissed" without being shown.
 - **FO4 A card's Sent and Dismissed are forgotten on reload.** They are saved, but a local chat's answer leaves them out
   (`coder-routes.mjs`, the local chat's GET has no `fbCards`). Also, the drafts list's Send doesn't save the card's state.
@@ -2963,9 +2964,9 @@ Medium:
 - **FO6 Edits are lost if Review is hidden before Send**, while the card shows them. Cause: `fbAct` sends edits only while
   Review is open.
 - **FO8 A private chat's draft is stored on the server**, though a private chat promises nothing of it is kept there.
-- **FO11 The role picker waits in a scheduled run that should ask nothing.**
-- **FO18 A shared guide can't be updated, taken down or told apart** (no project name). Hidden today by FO1.
-- **FO19 Sharing a guide can send more than the card says**: a key in it, or a file outside the project it links to. Hidden
+- **FO11 (fixed) The role picker waits in a scheduled run that should ask nothing.**
+- **FO18 (fixed) A shared guide can't be updated, taken down or told apart** (no project name). Hidden today by FO1.
+- **FO19 (fixed) Sharing a guide can send more than the card says**: a key in it, or a file outside the project it links to. Hidden
   today by FO1; to fix before FO1.
 
 Low:
@@ -2973,11 +2974,11 @@ Low:
 - **FO10** With the server unreachable, Coder is told "Draft saved" and the card has no way to send.
 - **FO12** The drafts file is read and written without a version check: a double send makes two reports, and of two drafts
   made together one is lost.
-- **FO13** Unknown parameters are ignored by all three tools, and too-long feedback is cut without a word to Coder.
-- **FO14** A report says the conversation went when it was empty.
-- **FO15** Typing a chip's own name installs nothing; the card doesn't name the plugin or its connectors.
+- **FO13 (fixed for the guide and the role picker)** Unknown parameters are ignored by all three tools, and too-long feedback is cut without a word to Coder.
+- **FO14 (fixed)** A report says the conversation went when it was empty.
+- **FO15 (fixed)** Typing a chip's own name installs nothing; the card doesn't name the plugin or its connectors.
 - **FO16** "This project" also takes chats from the same path on another computer.
-- **FO17** Reports always name version 2026.11.23, not the app's.
+- **FO17 (fixed)** Reports always name version 2026.11.23, not the app's.
 
 ### The owner's calls
 
@@ -3016,6 +3017,39 @@ The scripted runs made no AI call.
 
 Pictures: `docs/screens/feedback-1222-card.png` (the card), `feedback-1222-review.png`, `feedback-1222-after-reload.png` (FO4),
 `feedback-1222-gone.png` (FO7), `onboarding-1222-shared.png`, `onboarding-1222-roles.png`.
+
+### Fixed on 2026-12-22
+
+Checked by the free suite **feedback-dry** on real machines, no AI call: RUNLINE
+The checks still failing there are drafted feedback's (FO2, FO3, FO4, FO8, FO10, FO12, FO13, FO16) and O-FO3. Tests:
+`feedback-fixes-1222.test.mjs` (new), `feedback-limits-1222.test.mjs`, `feedback-page-1222.test.mjs`.
+
+- **FO9** Anything shaped like a key is hidden in a report's title, area, details and conversation: on the page before it is
+  sent (what the person types), and again on the server for every report, a drafted one too, before a text is cut to its length.
+  One list of shapes for all (`container/coder-hidekeys.mjs`: the chat's own list and the secret scan's rules together, and private
+  key blocks); the page's copy is made by `make-hidekeys.mjs`. The page says when it hid one. A forgotten second address that
+  also took reports (`/plugins/write`) is gone.
+- **FO14** A conversation that was asked for but is empty (a private chat, a chat with nothing saved): the report goes without
+  it, the server says so, and the report form tells the person. The draft card doesn't say it yet (on hold).
+- **FO17** A report names the app that sent it and the code the server runs: "desktop 0.1.86, code 3f2a91bc0d11", "phone …" or "web, code …".
+- **FO19** A guide's keys are hidden before it leaves, and the card says so; the server hides them again, as it is kept and as it
+  is read. An `ONBOARDING.md` that leads outside the project is refused; one that links to a file inside it is shared, and the
+  card names that file. A guide the person's Read rules deny is refused.
+- **FO1** Local chats have share_onboarding_guide (found with tool_search), so /team-onboarding can finish. It always asks, in Auto too; its
+  own row on the Permissions page (Sharing, "Share onboarding guide") is Ask or Never. Not from a
+  private chat; in a run set to ask nothing it is refused. A guide shared by a helper shows its card in the chat.
+- **FO18** One link for each project (the folder on that computer, or the repository): sharing again puts the new text at the same
+  link. **Stop sharing**, on the guide's card and on its page for the person who shared it, takes it down for everyone; sharing after that
+  makes a new link. The page and the card name the project: the folder's name, never its path. Claude Code's docs say no more
+  than that a guide can be updated and deleted; there Claude can delete one when asked, here the person does it.
+- **FO11** The role picker isn't offered in a run set to ask nothing (a scheduled run that skips, or `denyInsteadOfPrompting`).
+- **FO15** "frontend", "Front-end", "full stack" and "dev ops" are the picker's own roles. The card says which plugin each role installs
+  and which connectors it adds.
+- **FO13, FO3** Both tools refuse an unknown parameter ("InputValidationError: … An unexpected parameter `x` was provided"). A helper
+  isn't offered the role picker.
+
+Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-card-stopped.png`, `onboarding-1222-shared-mine.png`,
+`onboarding-1222-shared.png`, `onboarding-1222-roles.png`, `feedback-1222-report-sent.png`.
 
 ## 20. The built-in browser: tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, file_upload, upload_image, update_plan, gif_creator, preview_start, request_access, browser_batch (Claude Code: the desktop app's Browser pane tools and Claude in Chrome's)
 

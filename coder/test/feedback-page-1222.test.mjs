@@ -20,7 +20,6 @@ const KNOWN = new Set([
   "card: a draft that is gone: the message does not say it is still saved", // FO7
   "reload: a dismissed card stays dismissed", // FO4
   "reload: a card sent from the drafts list stays sent", // FO4
-  "role: the card names the plugin a role installs", // FO15
 ]);
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
@@ -138,21 +137,45 @@ test("FO1222 the page: the draft card, failed sends, a reload, the drafts list, 
       a.fail = "offline"; const t2 = await press(); check("failed send, no connection: says so", /couldn’t be reached.*still saved/.test(t2), t2);
       a.fail = null; await PL.removeFeedback(bucket, UID, ids[0]); const t3 = await press(); await a.shot("feedback-1222-gone", ".cd-fbcard"); check("card: a draft that is gone: the message does not say it is still saved", !/still saved/.test(t3), t3); await a.ctx.close();
     }
+    // ── A report of the person's own: a key typed into it never leaves the page; a chat with no conversation says so ──
+    {
+      const { bucket } = await chatWith(0), KEY = "ghp_" + "Z9".repeat(18); await bucket.put("coder/" + UID + "/" + CHAT + "/events.json", "[]");
+      const a = await open(browser, bucket, { bridge: bridgeFor([]) }); await a.openChat("#cdIn"); await a.slash("/bug It broke with " + KEY); await a.page.waitForSelector('[data-fb-f="w:details"]');
+      await a.page.fill('[data-fb-f="w:details"]', "I ran it with " + KEY + " and it failed."); await a.page.locator('[data-fb-tr="w"]').check({ force: true }); await a.shot("feedback-1222-report", ".cd-fbq");
+      await a.page.click("[data-fbw-send]"); await a.page.waitForFunction(() => /Your report was sent/.test(document.body.innerText)); const said = (await a.page.locator(".cd-localnote").allInnerTexts()).pop() || "", body = JSON.stringify(a.posts);
+      check("report: a key typed into it is hidden before it leaves the page", a.posts.length === 1 && !body.includes(KEY) && /with \[hidden\] and it failed/.test(body), body);
+      check("report: it says a key was hidden", /A key in what you wrote was hidden/.test(said), said);
+      check("report: a conversation asked for that is empty: it says none went", /No conversation went with it/.test(said) && a.sent()[0].transcript === undefined, said);
+      await a.shot("feedback-1222-report-sent", ".cd-localnote"); check("report: no page errors", a.errors.length === 0, a.errors.join("; ")); await a.ctx.close();
+    }
+    // ── The guide's card in the chat: its project, Stop sharing, and the same after a reload ──
+    {
+      const { bucket } = await chatWith(0), g = await PL.shareGuide({ CODER_PUBLIC_URL: "https://gofarther.test" }, bucket, UID, { name: "ONBOARDING.md", text: "# Hi" }, { folder: FOLDER, computerId: CID });
+      await bucket.put("coder/" + UID + "/" + CHAT + "/events.json", JSON.stringify([{ type: "user", text: "/team-onboarding", at: Date.now() }, { type: "guide_shared", id: "g1", url: g.url, name: "ONBOARDING.md", project: g.project, keysHidden: true, at: Date.now() }, { type: "done", text: "Shared.", at: Date.now() }]));
+      const a = await open(browser, bucket, { bridge: bridgeFor([]) }); await a.openChat('[data-cpx="guide-stop"]'); const t = await a.page.locator(".cpx-card").innerText(); await a.shot("onboarding-1222-card", ".cpx-card");
+      check("guide card: the file, its project, the link, that a key was hidden, Stop sharing", /ONBOARDING\.md · calc/.test(t) && t.includes(g.url) && /key in the guide was hidden/.test(t) && /Stop sharing/.test(t), t.replace(/\n/g, " · "));
+      await a.page.click('[data-cpx="guide-stop"]'); await a.page.waitForSelector(".cd-sure-yes"); await a.page.click(".cd-sure-no"); check("guide card: Cancel keeps it shared", bucket.m.has("coder-shared/" + g.id + ".json"));
+      await a.page.click('[data-cpx="guide-stop"]'); await a.page.click(".cd-sure-yes"); await a.page.waitForFunction(() => /no longer shared/.test(document.body.innerText)); check("guide card: Stop sharing takes it down and the card says so", !bucket.m.has("coder-shared/" + g.id + ".json")); await a.shot("onboarding-1222-card-stopped", ".cpx-card");
+      await a.openChat(".cpx-card"); await a.page.waitForFunction(() => /no longer shared/.test(document.body.innerText)); check("guide card: after a reload it still says it is no longer shared", (await a.page.locator('[data-cpx="guide-stop"]').count()) === 0); check("guide card: no page errors", a.errors.length === 0, a.errors.join("; ")); await a.ctx.close();
+    }
     // ── A shared guide, as another person sees it ──
     {
-      const bucket = memBucket(), g = await PL.shareGuide({ CODER_PUBLIC_URL: "https://gofarther.test" }, bucket, UID, { name: "ONBOARDING.md", text: "# Welcome\n\nRun `npm test`.\n\n<img src=x onerror=\"window.__pwned=1\"><script>window.__pwned=1</script>\n\n[bad](javascript:window.__pwned=1)\n" });
+      const bucket = memBucket(), g = await PL.shareGuide({ CODER_PUBLIC_URL: "https://gofarther.test" }, bucket, UID, { name: "ONBOARDING.md", text: "# Welcome\n\nRun `npm test`.\n\n<img src=x onerror=\"window.__pwned=1\"><script>window.__pwned=1</script>\n\n[bad](javascript:window.__pwned=1)\n" }, { folder: FOLDER, computerId: CID });
       const a = await open(browser, bucket, { who: "bea", path: g.url.replace("https://gofarther.test", ""), chat: false }); await a.openChat(); await a.page.waitForSelector(".cd-shared-log .cd-ai");
       const t = await a.page.locator(".cd-shared").innerText(); await a.shot("onboarding-1222-shared", ".cd-shared");
       check("guide: another signed-in person sees its text, read only, with who shared it", /Welcome[\s\S]*npm test/.test(t) && /Read only/.test(t) && /Shared by/.test(t) && (await a.page.locator("#cdIn").count()) === 0, t.slice(0, 200));
-      check("guide: HTML, scripts and script links in it do nothing", (await a.page.evaluate(() => window.__pwned)) === undefined && (await a.page.locator('.cd-shared-log a[href^="javascript"], .cd-shared-log img[onerror]').count()) === 0); await a.ctx.close();
+      check("guide: HTML, scripts and script links in it do nothing", (await a.page.evaluate(() => window.__pwned)) === undefined && (await a.page.locator('.cd-shared-log a[href^="javascript"], .cd-shared-log img[onerror]').count()) === 0);
+      check("guide: the page names its project (the folder's name, not its path); no Stop sharing for someone else", /Project: calc/.test(t) && !t.includes(FOLDER) && (await a.page.locator('[data-cpx="guide-stop"]').count()) === 0, t.slice(0, 200)); await a.ctx.close();
+      const o = await open(browser, bucket, { path: g.url.replace("https://gofarther.test", ""), chat: false }); await o.openChat(); await o.page.waitForSelector('.cd-shared [data-cpx="guide-stop"]'); await o.shot("onboarding-1222-shared-mine", ".cd-shared-head");
+      await o.page.click('[data-cpx="guide-stop"]'); await o.page.click(".cd-sure-yes"); await o.page.waitForFunction(() => /You stopped sharing this guide/.test(document.body.innerText)); check("guide: its owner can stop sharing it on its page", !bucket.m.has("coder-shared/" + g.id + ".json")); await o.ctx.close();
     }
     // ── The role picker ──
     {
-      const q = (pid) => ({ type: "question", pid, kind: "role_picker", questions: [{ question: "What kind of work do you do?", header: "Your role", options: ROLE_OPTIONS.map((r) => ({ label: r.label, description: r.description })), multiSelect: false }] });
+      const q = (pid) => ({ type: "question", pid, kind: "role_picker", questions: [{ question: "What kind of work do you do?", header: "Your role", options: ROLE_OPTIONS.map((r) => ({ label: r.label, description: r.description, plugin: r.plugin, ...(r.connectors.length ? { connectors: r.connectors } : {}) })), multiSelect: false }] });
       const { bucket } = await chatWith(0), a = await open(browser, bucket, { bridge: bridgeFor([q("p1a"), q("p2b"), q("p3c")]) }); await a.openChat("#cdIn"); await a.slash("Set me up");
       await a.page.waitForSelector('[data-cpx-card="p1a"] .cpx-chip:not([disabled])'); const t = await a.page.locator('[data-cpx-card="p1a"]').innerText(); await a.shot("onboarding-1222-roles", '[data-cpx-card="p1a"]');
       check("role: the question, four chips, a box for another role, Pick and Skip", /What kind of work/.test(t) && (await a.page.locator('[data-cpx-card="p1a"] .cpx-chip').count()) === 4 && (await a.page.locator('[data-cpx-other="p1a"]').count()) === 1 && /Skip/.test(t), t.replace(/\n/g, " · "));
-      check("role: the card names the plugin a role installs", /(frontend|database|code-review|monitoring) plugin|Neon|Sentry/.test(t + (await a.page.locator('[data-cpx-card="p1a"] .cpx-chip').evaluateAll((l) => l.map((x) => x.dataset.tip).join(" ")))), t.replace(/\n/g, " · "));
+      check("role: the card names the plugin a role installs", /Frontend: the frontend plugin\s*\n/.test(t) && /Backend: the database plugin, and adds Neon and Supabase to Connectors/.test(t) && /DevOps: the monitoring plugin, and adds Sentry and Cloudflare to Connectors/.test(t), t.replace(/\n/g, " · "));
       await a.page.click('[data-cpx-card="p1a"] .cpx-chip >> nth=1'); await a.page.waitForSelector('[data-cpx-card="p2b"] .cpx-chip:not([disabled])');
       check("role: a chip sends that role and the card says what was picked", JSON.stringify((await a.page.evaluate(() => window.__answers))[0].answers) === '[{"options":[1],"other":""}]' && /You picked: Backend/.test(await a.page.locator('[data-cpx-card="p1a"]').innerText()));
       await a.page.click('[data-cpx-card="p2b"] [data-cpx="role-other"]'); await a.page.waitForTimeout(150); const n = (await a.page.evaluate(() => window.__answers)).length;
@@ -165,5 +188,5 @@ test("FO1222 the page: the draft card, failed sends, a reload, the drafts list, 
   if (process.env.FO_PRINT) for (const [n, p, d] of out) console.log((p ? "PASS " : "FAIL ") + n + (p ? "" : " — " + d.replace(/\s+/g, " ").slice(0, 300)));
   assert.deepEqual(out.filter(([n, p]) => !p && !KNOWN.has(n)).map(([n, , d]) => n + " — " + d.slice(0, 300)), [], "new failures");
   assert.deepEqual(out.filter(([n, p]) => p && KNOWN.has(n)).map(([n]) => n), [], "a finding now passes: take it off KNOWN and the docs' list");
-  assert.ok(out.length >= 26, "only " + out.length + " checks ran");
+  assert.ok(out.length >= 36, "only " + out.length + " checks ran");
 });
