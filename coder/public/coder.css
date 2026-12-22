@@ -3131,6 +3131,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-nl-ppub-row input { flex: 1; min-width: 0; box-sizing: border-box; padding: 6px 10px; border: 1px solid #d8d4ce; border-radius: 8px; background: #fff; font: 13px Inter, system-ui, sans-serif; }
 #gfApp .cd-nl-ppub .cd-errline { margin: 6px 0 0; }
 #gfApp .cd-nl-plist > .cd-nl-note { margin: 8px 10px 4px; }
+/* What a list leaves out, said small under it (2026-12-22). */
+#gfApp .cd-nl-pcard .cd-nl-note.cd-nl-short { margin: 4px 14px 8px; font-size: 12px; line-height: 1.45; color: #8a8378; text-align: left; }
 #gfApp .cd-nl-pfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; border-top: 1px solid #e5e3dd; font: 13px Inter, system-ui, sans-serif; color: #8a8f98; }
 #gfApp .cd-nl-pfoot a { color: #0d1b2a; text-decoration: underline; }
 /* The Connect GitHub card on the new-chat page, when GitHub is not connected (owner, 2026-12-13). */
@@ -3153,7 +3155,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .gf-nav.is-off, .gf-nav.is-off, #gfApp .cd-nl-item.is-off { opacity: .5; }
 #gfApp .cd-set-rvcols { display: flex; gap: 8px; align-items: center; }
 #gfApp .cd-set-rvcols > span { width: 84px; font-size: 12px; color: #6b7280; }
-#gfApp .cd-set-rvcols select { width: 84px; }
+#gfApp .cd-set-rvcols > input.cd-switch { margin: 6px 48px 6px 0; }
 /* MESSAGES FROM THE OWNER'S OTHER CHATS (2026-12-11; the owner-approved look of 2026-12-14, coder.js chatMsgHTML): on the
    right like your own message, a light purple bubble, the sending chat's name above it in grey, the time under it, and Coder's
    own round </_ logo (30px, 24px on a phone) where your picture sits, level with the bubble's top. */
