@@ -387,6 +387,17 @@ const SCEN = [
     id: "share-args", what: "share_onboarding_guide with an unknown parameter, and in a chat whose rules keep the guide from being read", dryOnly: true, deny: ["Read(./docs/**)"], setup: (c) => { put(c.p("docs", "ONBOARDING.md"), "# Welcome\n"); },
     calls: () => [["share_onboarding_guide", { file: "README.md" }, "an unknown parameter (it takes none): refused, no card", (x, o) => [/InputValidationError: share_onboarding_guide failed.*An unexpected parameter `file` was provided/s.test(R(x)) && perms(o).length === 0, cut(R(x))]], ["share_onboarding_guide", {}, "a guide a Read deny rule covers: refused, no card", (x, o) => [/permission rules keep docs\/ONBOARDING\.md/.test(R(x)) && perms(o).length === 0 && o.w.guides().length === 0, cut(R(x))]]],
   },
+  ...[["share-never-manual", "the Permissions page's Never, Manual list", { mode: "default", toolsPage: { shareguide: "deny" } }], ["share-never-auto", "the Permissions page's Never, Auto list", { toolsPage: { "auto:shareguide": "deny" } }], ["share-deny", "a deny rule ShareOnboardingGuide", { deny: ["ShareOnboardingGuide"] }]].map(([id, what, more]) => ({
+    id, what: "share_onboarding_guide: " + what, dryOnly: true, ...more, setup: (c) => { put(c.p("ONBOARDING.md"), "# Welcome\n"); }, calls: () => [["share_onboarding_guide", {}, what + ": refused, no card", (x, o) => [refused()(x)[0] && perms(o).length === 0 && o.w.guides().length === 0, cut(R(x))]]],
+  })),
+  {
+    id: "share-manual", what: "share_onboarding_guide in Manual, its row on Ask", dryOnly: true, mode: "default", setup: (c) => { put(c.p("ONBOARDING.md"), "# Welcome\n"); },
+    calls: () => [["share_onboarding_guide", {}, "one card, not two", (x, o) => [perms(o).length === 1 && /share=guide-/.test(R(x)), perms(o).length + " cards"]]],
+  },
+  {
+    id: "share-no", what: "share_onboarding_guide answered No", dryOnly: true, answer: "no", setup: (c) => { put(c.p("ONBOARDING.md"), "# Welcome\n"); }, calls: () => [], raw: [["share_onboarding_guide", {}]],
+    after: async (o) => [["one card, nothing shared", perms(o).length === 1 && o.w.guides().length === 0, perms(o).length + " cards"]],
+  },
   {
     id: "share-private", what: "share_onboarding_guide in a private chat (nothing of it is kept on Coder's servers)", priv: true, dryOnly: true, setup: (c) => { put(c.p("ONBOARDING.md"), "# Welcome\n"); },
     calls: () => [["share_onboarding_guide", {}, "refused, no card, nothing stored", (x, o) => [/private chat/.test(R(x)) && perms(o).length === 0 && o.w.guides().length === 0, cut(R(x))]]],

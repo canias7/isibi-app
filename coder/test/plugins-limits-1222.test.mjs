@@ -23,34 +23,9 @@ const SHOTS = process.env.CODER_SHOTS || "";
 
 // (scenario | check name) of the findings; PS… is the finding's number in docs/tool-by-tool.md.
 const KNOWN = new Set([
-  "rules-ask|ask ListPlugins, answered No: list_plugins does nothing", // PS3
-  "rules-ask|ask ListSkills, answered No: list_skills does nothing", // PS3
-  "rules-ask|ask SearchPlugins, answered No: search_plugins does nothing", // PS3
-  "rules-ask|ask SearchSkills, answered No: search_skills does nothing", // PS3
   "rules-ask|ask SuggestConnectors, answered No: suggest_connectors does nothing", // PS3
-  "rules-ask|ask SuggestPluginInstall, answered No: suggest_plugin_install does nothing", // PS3
-  "rules-ask|ask SuggestSkills, answered No: suggest_skills does nothing", // PS3
-  "rules-ask|ask propose_skills, answered No: propose_skills does nothing", // PS3
   "rules-ask|each asked once", // PS3
-  "rules-deny|deny ListPlugins: list_plugins is refused", // PS3
-  "rules-deny|deny ListSkills: list_skills is refused", // PS3
-  "rules-deny|deny SearchPlugins: search_plugins is refused", // PS3
-  "rules-deny|deny SearchSkills: search_skills is refused", // PS3
   "rules-deny|deny SuggestConnectors: suggest_connectors is refused", // PS3
-  "rules-deny|deny SuggestPluginInstall: suggest_plugin_install is refused", // PS3
-  "rules-deny|deny SuggestSkills: suggest_skills is refused", // PS3
-  "rules-deny|deny list_plugins (Coder's own name): refused", // PS3
-  "rules-deny|deny list_skills (Coder's own name): refused", // PS3
-  "rules-deny|deny propose_skills (Coder's own name): refused", // PS3
-  "rules-deny|deny propose_skills: propose_skills is refused", // PS3
-  "rules-deny|deny search_plugins (Coder's own name): refused", // PS3
-  "rules-deny|deny search_skills (Coder's own name): refused", // PS3
-  "rules-deny|deny suggest_connectors (Coder's own name): refused", // PS3
-  "rules-deny|deny suggest_plugin_install (Coder's own name): refused", // PS3
-  "rules-deny|deny suggest_skills (Coder's own name): refused", // PS3
-  "rules-deny|the denied tools are not offered", // PS3
-  "search-param-rules|deny by Coder's own name, tool_search: refused", // PS3
-  "skill-rules|deny skill, Coder's own name", // PS3
   "skill-rules|deny Skill(skill:…) names the skill by its other name: refused", // PS4
   "skill-rules|deny by the folder's name, called by that name: refused", // PS4
   "skill-listing|after one skill was added in the chat, the last of the others still loads", // PS5

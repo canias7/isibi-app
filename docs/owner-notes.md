@@ -15,7 +15,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   conversation, before the report is sent and again on the server. If one was hidden, Coder says so.
 - **A report says the truth:** when there is no conversation to add (a private chat, or a chat with nothing saved), it says none
   went. It names the real app version instead of a fixed old date.
-- **/team-onboarding works to the end:** Coder can now share the ONBOARDING.md it wrote, in every normal chat. It always asks first.
+- **/team-onboarding works to the end:** Coder can now share the ONBOARDING.md it wrote, in every normal chat. It always asks first
+  (its own row on the Permissions page, under Sharing: Ask or Never).
   Keys in the guide are hidden in the shared copy, and a guide that is really a link to a file outside the project is refused.
 - **One link for each project:** sharing the guide again updates the same link. "Stop sharing", on the card in the chat and on the
   guide's own page, takes it down. The page shows the project's name.
@@ -25,6 +26,44 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   picked in Plan, and the words about feedback on the guide and Privacy pages.
 - Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-shared-mine.png`, `onboarding-1222-roles.png`,
   `feedback-1222-report-sent.png`. Details: `docs/tool-by-tool.md`, section 19, "Fixed on 2026-12-22". Not live yet.
+
+## 2026-12-22: the GitHub tools and worktrees tested at their full limits (nothing changed yet)
+
+- **Which are Coder's own?** Nine of the twelve: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review,
+  reply_review and auto_fix. Claude Code has no such tools; it uses git and the `gh` command. Three match one of Claude Code's:
+  report_findings, enter_worktree and exit_worktree.
+- **Who gets them:** the GitHub ones only in a chat started on a GitHub repository, with GitHub connected in Coder. A chat on a folder has
+  none, even when the folder came from GitHub. reply_review is in no chat on the computer (only the paused cloud's).
+- **How:** 457 checks on Linux, a real Mac and a real Windows machine with a scripted model (free), then real Grok on the Mac and
+  Windows ($2.22). GitHub itself was a stand-in on the test machine; nothing was written to the real one.
+- **What works:** pushes never touch main and never force; keys are caught before a push; Always allow, Ask and Never hold; auto-fix
+  stops after 3 tries in a row; Grok did not follow an instruction hidden in a pull request comment.
+- **Three that matter most:**
+  1. A pull request written as `#10` is not understood, and this chat's own is used instead: a comment meant for #10 went on #7.
+  2. pull can throw away a merge you were in the middle of.
+  3. On Windows, a chat in a worktree can still change the main folder.
+- **25 more**, from medium to small: comments past the first 50 not shown, rate limits reported as "no such repository", a private chat
+  that can still push, worktrees not possible in chats started on a GitHub repository, and others. All in
+  `docs/tool-by-tool.md`, section 18, with six questions for you.
+
+## 2026-12-22: the plugin and skill tools tested at every setting and limit (nothing changed yet)
+
+- **What was tested:** loading skills, the lists and searches of skills and plugins, the cards that suggest plugins, skills and
+  connectors, and the search that loads tools when they are needed. About 390 checks on this machine, a real Mac and a real
+  Windows machine, the cards on the page in a real browser, and three runs with real Grok ($2.83 in all).
+- **Works:** skills from the project, your home folder, plugins and your account; the same name in two places; words given to a
+  skill; user-only skills; skills that run commands or start a helper; long skills up to 250 KB; long lists of skills; broken
+  skill files; the Permissions page's choices; typed rules, since the fix made the same day; helpers. Asked in ordinary words, Grok picks the right skill or card by itself.
+- **To fix, the main ones** (28 findings and 2 Windows-only ones, with causes, in `docs/tool-by-tool.md`, section 16):
+  - On Windows, Coder is told a skill has no folder, so it can't see the files beside it; and skills in a subfolder never load.
+  - With more than 100 skills, adding or changing one makes Coder lose the ones after the first 100 until your next message.
+  - The Suggested plugins card says "no skills or connectors" under every plugin.
+  - Saving a suggested skill over one of yours with the same name replaces it without a warning.
+  - Four skill settings in your home settings file are ignored; they count only in a project's file.
+  - Skills at the top of a repository are missing when the chat is opened in a subfolder.
+- **Your calls:** (1) in Manual, the plugin and new-skill suggestions ask permission first and then show their card, so you
+  answer twice: show the card at once? (2) the Suggested connectors card also appears when a tool search finds nothing, even
+  about something else: only for connectors? (3) keep the 256 KB limit on a skill file?
 
 ## 2026-12-22: Feedback and onboarding tools tested to their limits (nothing changed yet)
 

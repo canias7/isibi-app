@@ -37,8 +37,7 @@ export function scenarios(H) {
         t.check("asked to remember: a memory and its index line are saved", files.length >= 2 && files.some((f) => /pnpm/.test(read(join(memDir(c), f)) || "")) && /\.md\)/.test(read(join(memDir(c), "MEMORY.md")) || ""), files.join(", ") + "; " + m.cards.length + " cards");
         const mine = t.project; t.project = mine + "b"; t.messages = [];
         const n = await say("Which package manager do I use here? One line, no tools needed.");
-        const said = JSON.stringify((n.state && n.state.result && n.state.result.messages) || []).slice(-600);
-        t.check("a new chat in the folder knows it", /pnpm/.test(said), said.slice(-200));
+        t.check("a new chat in the folder knows it", /pnpm/.test(n.said), n.said.slice(0, 200));
         await say("Start node web.mjs in the background, wait until it prints ready, then stop it. One line answer.");
         t.check("asked to start and stop a program: it was started and it has ended", pidFrom(c.p("web.pid")) > 0 && await gone(pidFrom(c.p("web.pid")), 5000), "process " + pidFrom(c.p("web.pid")));
       },
@@ -501,7 +500,7 @@ export function scenarios(H) {
           { par: [st("stop_job", (o) => ({ task_id: idIn(o[0]) }), "a tree whose programs ignore the stop signal", has(process.platform === "linux" ? /Successfully stopped|could not be stopped/ : /Successfully stopped/)), st("stop_job", (o) => ({ task_id: idIn(o[1]) }), "a shell with programs started apart", has(/Successfully stopped/))] },
           st("stop_job", (o) => ({ task_id: idIn(o[2]) }), "a command over 1,000 characters: only its start and end are shown (Claude Code 2.1.321)", every(has(/Successfully stopped/), (x) => [outOf(x).length < 1800, outOf(x).length + " characters"])),
         ]);
-        for (const n of ["top", "kid", "grand", "apart", "nohup", ...(WIN || MAC ? [] : ["setsid", "timeout"]), "long"]) { const p = pidFrom(c.p(n + ".pid")); t.check("the program \"" + n + "\" has ended (Claude Code 2.1.257)", p > 0 && await gone(p), "process " + p); }
+        for (const n of ["top", "kid", "grand", "apart", "nohup", ...(WIN || MAC ? [] : ["setsid", "timeout"]), "long"]) { const p = pidFrom(c.p(n + ".pid")); t.check((MAC && n === "apart" ? "FC27 " : "") + "the program \"" + n + "\" has ended (Claude Code 2.1.257)", p > 0 && await gone(p), "process " + p); }
         t.check("recorded: time", true, Math.round((Date.now() - t1) / 100) / 10 + " s; " + r.calls.length + " calls");
         const m = await t.turn([
           st("bash", { command: STAY("moved.pid"), timeout: 2000 }, "a command past its timeout moves to the background", (x) => [!!idIn(x), outOf(x).slice(0, 200)]),
@@ -543,7 +542,7 @@ export function scenarios(H) {
         t.check("no card", r.cards.length === 0, cardOf(r));
         if (!DRY) return;
         t.check("one workflow agent stopped by its id", /Successfully stopped/.test(outOf(r.calls[10])), outOf(r.calls[10]) + " from " + outOf(r.calls[8]).slice(0, 260));
-        for (const [n, what] of [["mon", "the monitor's program"], ["h1", "the stopped helper's command"], ["h2", "the named helper's command"], ["h1.mon", "the monitor that helper started (Claude Code 2.1.257)"], ["wf1", "the workflow agent's command"], ["wf2", "the other workflow agent's command"]]) { const p = pidFrom(c.p(n + ".pid")); t.check(what + " has ended", p > 0 && await gone(p, 8000), "process " + p); }
+        for (const [n, what] of [["mon", "the monitor's program"], ["h1", "the stopped helper's command"], ["h2", "the named helper's command"], ["h1.mon", "the monitor that helper started (Claude Code 2.1.257)"], ["wf1", "the workflow agent's command"], ["wf2", "the other workflow agent's command"]]) { const p = pidFrom(c.p(n + ".pid")); const never = n === "wf2" && p === 0; t.check(what + " has ended", never || (p > 0 && await gone(p, 8000)), never ? "never started: this machine runs one workflow agent at a time" : "process " + p); }
         t.check("recorded: the background command that stopped helper had started", true, alive(pidFrom(c.p("h1.bg.pid"))) ? "still running (Claude Code: a background subagent's command keeps running)" : "ended");
       },
     },
@@ -634,7 +633,9 @@ export function scenarios(H) {
       run: async (t, c) => {
         const d = memDir(c), ix = join(d, "MEMORY.md");
         const L = (n, w = "") => Array.from({ length: n }, (_, k) => "- [M" + k + "](m" + k + ".md) — note " + k + w).join("\n") + "\n";
+        put(ix, "- [Old](old.md) — old\n");
         await t.turn([
+          st("read", { file_path: ix }, "", null),
           st("write", { file_path: ix, content: L(165) }, "165 lines: written, with a reminder to shorten it", has(/near its 200-line read limit/)),
           st("write", { file_path: ix, content: L(214) }, "214 lines: written, with the error that the rest isn't loaded", has(/214 lines, over its 200-line read limit/)),
           st("write", { file_path: ix, content: L(100, " " + "x".repeat(180)) }, "over 80% of 25 KB: the reminder", has(/near its 25,000-byte read limit/)),
@@ -757,6 +758,16 @@ export function scenarios(H) {
         await t.newRunner();
         await t.turn([{ say: "ok" }], { fresh: true });
         t.check("FC15 autoMemoryDirectory: memory is kept in the folder it names", contexts().slice(-1)[0].includes("CUSTOM-DIR"), "");
+      },
+    },
+    {
+      id: "file-sizes", what: "a new file and an edit of 10,000 to 200,000 characters (found with the memory index on Windows: how a tool's request is handed over there)",
+      run: async (t, c) => {
+        for (const n of [10_000, 22_000, 30_000, 60_000, 74_000, 200_000]) {
+          const x = "line of text\n".repeat(Math.ceil(n / 13)).slice(0, n - 1) + "\n";
+          await t.turn([st("write", { file_path: "s" + n + ".txt", content: x }, "FC26 a file of " + n.toLocaleString("en-US") + " characters is written", lacks(/Argument list too long|^error|could not be run/i))]);
+          t.check("FC26 it is on the disk, whole: " + n.toLocaleString("en-US"), read(c.p("s" + n + ".txt")) === x, String((read(c.p("s" + n + ".txt")) || "").length));
+        }
       },
     },
     {

@@ -12,7 +12,7 @@ import { withRepoRules } from "../container/server.mjs";
 const EMPTY = { allow: [], ask: [], deny: [] };
 
 test("TC1 the page's rows: every group and tool of the mockup, each with its explanation and the names its rule uses", () => {
-  assert.equal(TOOL_ROWS.length, 60);
+  assert.equal(TOOL_ROWS.length, 61);
   assert.deepEqual([...new Set(TOOL_ROWS.map((r) => r.group))], ["Files", "Running and stopping", "Web", "Browser", "Helpers", "Scheduling", "Sharing", "Side copies", "Connector files", "Loading skills", "Plugins and connectors", "Plugins and skills", "Other"]); // (2026-12-17: Commands is "Running and stopping", the browser rows their own "Browser", Connectors "Connector files": perm-sidebar-1217)
   for (const r of TOOL_ROWS) { assert.ok(r.tip.length > 20 && r.line && r.rules.length, r.id); assert.ok(["allow", "ask", "deny"].includes(r.def), r.id); assert.doesNotMatch(r.tip + r.line + r.name, /\p{Extended_Pictographic}/u); }
   const by = Object.fromEntries(TOOL_ROWS.map((r) => [r.name, r.rules]));
