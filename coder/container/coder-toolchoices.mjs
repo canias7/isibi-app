@@ -23,7 +23,7 @@
  * connector's tools (push_branch ..., GITHUB_ROWS) are
  * carried in `toolChoices` and checked by name where Coder decides whether a call asks or is refused.
  */
-import { parseRule, GITHUB_CONNECTOR_TOOLS, githubMcpName, setRowNames } from "./coder-perms.mjs";
+import { parseRule, GITHUB_CONNECTOR_TOOLS, githubMcpName, setRowNames, registerRuleNames, ruleToolName, toolRuleName } from "./coder-perms.mjs";
 
 /**
  * EACH ROW'S STARTING VALUE (the owner, 2026-11-28, a deliberate difference from Claude Code): the Tools page is Coder's only
@@ -128,8 +128,11 @@ export const TOOL_ROWS = Object.freeze([
   // (THE SCHEDULE PAGE'S TASKS FROM A CHAT, the owner's approved list, 2026-12-15: seeing them is allowed; making or changing
   // one asks first, as each run is a new chat that uses Grok.)
   {"id": "listscheduledtasks", "group": "Scheduling", "name": "List scheduled tasks", "line": "See your Schedule page's tasks", "tip": "Lets Coder see the scheduled tasks on your Schedule page: when each runs, whether it is paused, and its folder. It never changes anything.", "rules": ["list_scheduled_tasks"], "def": "allow"},
-  {"id": "createscheduledtask", "group": "Scheduling", "name": "Create scheduled task", "line": "Add a task to your Schedule page", "tip": "Lets Coder add a task to your Schedule page that starts a new chat on a schedule, or once at a set time, while the app is open. Each run uses Grok.", "rules": ["create_scheduled_task"], "def": "ask"},
-  {"id": "updatescheduledtask", "group": "Scheduling", "name": "Change scheduled task", "line": "Change, pause or resume a scheduled task", "tip": "Lets Coder change a task on your Schedule page (its instructions, schedule or folder), or pause and resume it. It can't delete one.", "rules": ["update_scheduled_task"], "def": "ask"},
+  // (CREATE AND CHANGE ASK IN AUTO TOO, the owner's call O2 of 2026-12-21, matching Claude Code: "Creating, changing, or
+  // running a task needs permission" (its tools reference, RemoteTrigger; v2.1.317). Their Auto list offers Ask and starts
+  // there; Always allow is still the owner's to pick.)
+  {"id": "createscheduledtask", "group": "Scheduling", "name": "Create scheduled task", "line": "Add a task to your Schedule page", "tip": "Lets Coder add a task to your Schedule page that starts a new chat on a schedule, or once at a set time, while the app is open. Each run uses Grok.", "rules": ["create_scheduled_task"], "def": "ask", "autoDef": "ask", "autoAsk": true},
+  {"id": "updatescheduledtask", "group": "Scheduling", "name": "Change scheduled task", "line": "Change, pause or resume a scheduled task", "tip": "Lets Coder change a task on your Schedule page (its instructions, schedule or folder), or pause and resume it. It can't delete one.", "rules": ["update_scheduled_task"], "def": "ask", "autoDef": "ask", "autoAsk": true},
   {"id": "remotetrigger", "hidden": true, "group": "Scheduling", "name": "RemoteTrigger", "line": "Scheduled tasks that start new chats", "tip": "Lets Coder set up scheduled tasks that start a new chat on their own.", "rules": ["RemoteTrigger"], "def": "ask"},
   {"id": "artifact", "group": "Sharing", "name": "Pages", "line": "Publish a page", "tip": "Lets Coder publish a page (HTML or Markdown) that you can open, and share with a link if you choose.", "rules": ["Artifact", "artifact"], "def": "ask"},
   {"id": "senduserfile", "hidden": true, "group": "Sharing", "name": "SendUserFile", "line": "Send you a file", "tip": "Lets Coder send you a file to see or download.", "rules": ["SendUserFile"], "def": "allow"},
@@ -342,12 +345,16 @@ export function keyFolderInCommand(command, home) {
 }
 /** Every row with a value in a list: the tool rows, the command rows, the special rows. */
 const LIST_ROWS = Object.freeze([...TOOL_ROWS, ...CMD_ROWS, ...FOLDER_ROWS, ...SPECIAL_ROWS]);
+// (Every row's tool names are tools a typed rule can name, bare or `Name(*)`: coder-perms.mjs plainToolRule. 2026-12-21.)
+registerRuleNames([...TOOL_ROWS, ...GITHUB_ROWS].filter((r) => !r.shellRow).flatMap((r) => r.rules).filter((n) => n !== "mcp__*" && !parseRule(n)));
 const LIST_BY_ID = new Map(LIST_ROWS.map((r) => [r.id, r]));
 /** A row's starting value in a list. */
 export function rowDefault(row, list) {
   if (!row) return "";
   if (row.fixed) return row.fixed;
   if (row.def && typeof row.def === "object") return row.def[list] || row.def.manual;
+  // (A row whose Auto list starts elsewhere than Always allow: `autoDef`, create and update_scheduled_task's Ask, 2026-12-21.)
+  if (list === "auto" && row.autoDef) return row.autoDef;
   // (A tool row in the Auto list: Always allow unless it starts at Never. The safety checker decides there.)
   return list === "auto" ? (row.def === "deny" ? "deny" : "allow") : row.def;
 }
@@ -459,6 +466,8 @@ function names(rule, n) {
   const gh = githubMcpName(n);
   if (gh && names(t, gh)) return true;
   if (n === "mcp__*") return t.startsWith("mcp__");
+  // (The same tool by its other name, Claude Code's or Coder's: cron_create names CronCreate's row. 2026-12-21.)
+  { const a = ruleToolName(t), b = toolRuleName(n); if (a && b && a === b) return true; }
   const x = parseRule(t);
   if (!x) return false;
   if (x.tool === n) return true;
