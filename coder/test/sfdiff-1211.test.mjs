@@ -15,7 +15,7 @@ test("the code: rows open in place, 10 lines high at most, Geist Mono", () => {
   assert.match(js, /data-sf-diff=/);
   assert.match(css, /#gfApp \.cd-sfd \{[^}]*border-radius: 8px;[^}]*max-height: 240px; overflow-y: auto;[^}]*12\.5px\/24px 'Geist Mono'/);
   assert.match(css, /#gfApp \.cd-sfd-l\.a \{ background: #e9f6ec; \}/);
-  assert.match(css, /#gfApp \.cd-sfd-l\.a \.cd-sfd-m \{ color: #1f9d55; \}/);
+  assert.match(css, /#gfApp \.cd-sfd-l\.a \.cd-sfd-m \{ color: #187a41; \}/);
   const fn = js.slice(js.indexOf("function sfDiffHTML"), js.indexOf("function aiMetaHTML"));
   assert.ok(!/Claude|Anthropic/.test(fn));
 });

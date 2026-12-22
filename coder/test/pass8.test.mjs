@@ -570,7 +570,7 @@ test("CD416 Auto mode's details, as Claude Code's docs and program give them: ev
   assert.match(page, /: state === 'bad' && r && typeof r\.notRun === 'string' && r\.notRun \? '<span class="cd-st cd-st-notrun" data-tip="' \+ esc\(notRunWhy\(r\)\) \+ '">not run<\/span>'/);
   assert.match(page, /\(r && typeof r\.notRun === 'string' && r\.notRun \? '<div class="cd-notrun">Not run · ' \+ esc\(r\.notRun\) \+ '<\/div>' : ''\)/);
   const css = fs.readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(css, /\.cd-notrun \{[^}]*color: #9ca3af;/);
+  assert.match(css, /\.cd-notrun \{[^}]*color: #676d78;/);
 });
 
 test("CD417 hooks meeting commands, as Claude Code's hooks reference gives them: a PermissionRequest hook's updatedInput (\"re-evaluated against deny and ask rules\") and updatedPermissions; its suggestions as {toolName, ruleContent} entries; the path placeholder in exec form and PowerShell's ${env:…}; a PowerShell call named PowerShell; `if: PowerShell(…)`; no PostToolUseFailure for a call that never ran, and input checks before PreToolUse; a Bash matcher on a Monitor command; CwdChanged clears only its own variables; \"defer\" ignored", async () => {

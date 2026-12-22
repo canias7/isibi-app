@@ -12108,7 +12108,7 @@
   }
   function escStop(e) {
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return false;
-    if (!escCanStop() || (window.gfKeys && window.gfKeys.closes(e))) return false; // (a menu was open: the key closed it)
+    if (!escCanStop() || (typeof window !== 'undefined' && window.gfKeys && window.gfKeys.closes(e))) return false; // (a menu was open: the key closed it)
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     if (document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]') || S.titleMenu || S.rowMenu || S.modeMenu || S.reviewMenu || S.ctxOpen || S.renaming || S.sideRename || S.commenting) return false;
     if (liveCardEl() || (typeof waitsOnYou === 'function' && waitsOnYou())) return false;

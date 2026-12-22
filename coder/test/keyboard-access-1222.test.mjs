@@ -37,6 +37,19 @@ test("KA1 what the keyboard opens gets the keyboard, and Esc gives it back: ever
   await ctx.close();
 });
 
+test("KA1b Esc pressed the very moment a question opens on a page closes the question, not the page", skip, async () => {
+  const { p, ctx } = await site(b);
+  await go(p, "pages");
+  await p.evaluate(() => {
+    const w = document.createElement("div"); w.className = "cd-sure"; w.innerHTML = '<div class="cd-sure-box" role="dialog" aria-modal="true"><button>Yes</button></div>'; document.body.append(w);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && w.isConnected) w.remove(); }, { once: true });
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  await p.waitForTimeout(300);
+  assert.equal(await p.locator(".cd-sure").count(), 0); assert.equal(await p.evaluate(() => !!window.CoderPage.cur), true, "the page stays");
+  await ctx.close();
+});
+
 test("KA2 Tab stays in a window that covers the page, and leaves a menu by closing it; the arrows move in a menu", skip, async () => {
   const { p, ctx, open } = await site(b);
   await open("local-one");
@@ -96,7 +109,7 @@ test("KA5 Esc with a menu open closes the menu: Coder goes on, and an approval i
 
 test("KA6 a screen reader hears an approval at once, a whole answer once, and nothing when a chat is opened", skip, async () => {
   const { p, ctx } = await chatPage(b);
-  await p.evaluate(() => { window.__heard = []; for (const id of ["gfSay", "gfSayNow"]) new MutationObserver(() => { const t = document.getElementById(id).textContent; if (t) window.__heard.push(id + ": " + t); }).observe(document.getElementById(id), { childList: true }); });
+  await p.evaluate(() => { window.__heard = []; for (const id of ["gfSay", "gfSayNow"]) new MutationObserver(() => { const t = document.getElementById(id).shadowRoot.textContent; if (t) window.__heard.push(id + ": " + t); }).observe(document.getElementById(id).shadowRoot.firstChild, { childList: true }); });
   await say(p, "perm");
   let heard = await p.evaluate(() => window.__heard.splice(0));
   assert.equal(heard.filter((x) => /^gfSayNow: Coder needs you: .*notes\.txt/.test(x)).length, 1, heard.join(" | "));

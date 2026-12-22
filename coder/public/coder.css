@@ -1055,7 +1055,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-mem-item.on { background: #eeeae3; }
 .cd-mem-it { display: flex; justify-content: space-between; gap: 8px; }
 .cd-mem-it b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd-mem-it i { font-style: normal; font-size: 12px; color: #706c65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.cd-mem-it i { font-style: normal; font-size: 12px; color: #67635c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
 .cd-mem-is { display: block; font-size: 13px; color: #6b6a68; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-mem-none { padding: 10px 16px; font-size: 13px; color: #6b6a68; }
 .cd-mem-repo { position: relative; margin-bottom: 10px; }
@@ -3869,4 +3869,10 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 /* (Dark: the band around the pinned box is the dark page's own colour, not a card's.) */
 @media (--gf-dark) {
   #gfApp .cd-nl > .cd-nl-form { box-shadow: 0 0 0 12px #2b2a27, 0 1px 2px rgba(0,0,0,.2); }
+}
+/* (Dark: the few words that were still too close to what is behind them, 4.5 to 1 now. 2026-12-22, keyboard-access.) */
+@media (--gf-dark) {
+  .cd-ask-go kbd { color: #5f5c56; }
+  .cd-del, #gfApp .cd-sf-rh .cd-del, #gfApp .cd-sf-sum .cd-del, #gfApp .cd-sf-file .cd-del, #gfApp .cd-sf-files .cd-del, #gfApp .cd-sp .cd-del { color: #e3857d; }
+  #gfApp .cd-finding.is-important .cd-sev { color: #e3857d; }
 }

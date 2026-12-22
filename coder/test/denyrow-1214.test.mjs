@@ -199,7 +199,7 @@ async function reloaded(saved, name) {
   }
   return out[0];
 }
-const GREY = "rgb(138, 136, 132)";
+const GREY = "rgb(112, 108, 101)";
 const same = (a, b) => { for (const k of ["steps", "rej", "bad", "lines", "cards", "preview", "intr", "qlines", "stopped"]) assert.deepEqual(b[k], a[k], "after a reload, the same " + k); };
 /** A live denial: send, wait for the ask, answer it with `pick`, wait for the turn's end. */
 async function deny(o, pick) {
@@ -437,6 +437,6 @@ test("DR10 the phone's Remote Control view draws the same row and hint, by the s
   assert.match(agent, /if \(closing\.why === "stop"\) \{ emit\(\{ type: "stopped" \}\); return end\("stopped"\); \}\n(?:\s*\/\/[^\n]*\n)+\s*if \(closing\.why === "no"\) emit\(\{ type: "interrupted" \}\);/);
   for (const name of ["intrHTML", "rcpIntrHTML", "planRejHTML", "rejPreview", "rejectedStep", "rejMark", "rejLineHTML"]) assert.doesNotMatch(cut(name), /Claude|Anthropic/, name);
   const css = readFileSync(PUB + "coder.css", "utf8");
-  assert.match(css, /\.cd-st\.cd-st-rej \{[^}]*color: #8a8884;/); assert.match(css, /\.cd-intr \{[^}]*color: #8a8884;/);
+  assert.match(css, /\.cd-st\.cd-st-rej \{[^}]*color: #706c65;/); assert.match(css, /\.cd-intr \{[^}]*color: #706c65;/);
   assert.match(readFileSync(PUB + "coder-dark.css", "utf8"), /\.cd-intr\b/, "the dark sheet was made again");
 });
