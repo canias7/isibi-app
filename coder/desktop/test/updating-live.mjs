@@ -383,6 +383,10 @@ try {
     await part("update", "the NEW app over it all", async () => {
       if (!wants("deploy")) restore(made); SITE = now; const { p, stayed } = await openApp(now); still("update", stayed);
       compare("update", was, await look(p)); await p.shot("update"); await goOn("update", p, "UPDATE"); await everyPage("update", p);
+      const n0 = asked.length; for (const [name, mark] of [["nightly", "NIGHTLY"], ["tree-run", "SETUP-TREE"]]) {
+        await p.run("await window.gofartherDesktop.scheduled.runNow('" + name + "');"); const ran = await until(() => asked.slice(n0).some((a) => a.users.some((u) => u.includes(mark))), 60000);
+        check("update: the old app's task \"" + name + "\" runs when asked", ran, JSON.stringify((await p.run("return (await window.gofartherDesktop.scheduled.list()).find((t) => t.name === '" + name + "');")).history || "")); await sleep(4000);
+      }
       const v = await tabOf(isVoice); await v.run("await voiceApp.account.signOut();"); await until(async () => !(await targets()).some(isCoder), 20000); await signIn(BEN);
       const q = await coderPage(), hers = await look(q).catch((e) => ({ err: String(e) }));
       check("update: a second person signs in and sees none of the first one's chats, tasks or timers", !hers.err && !Object.keys(hers.titles).length && !hers.tasks.length && !Object.keys(hers.crons).length, JSON.stringify(hers.err || { t: hers.titles, k: hers.tasks, c: hers.crons }));
