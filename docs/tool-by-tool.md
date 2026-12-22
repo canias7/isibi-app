@@ -2957,7 +2957,8 @@ Most serious first in each group. **All fixed on 2026-12-22 but PS23, which is t
 - **Tests:** `coder/test/connector-fit-1222.test.mjs` (a table of 127 searches and messages, 66 of which show nothing), the scenarios
   `search-connectors-card` and `suggest-modes`, and nine more checks of the page in Chromium. Not tested with real Grok.
 - **Pictures:** `docs/screens/connectors-fit-1222-before.png`, `connectors-fit-1222-after.png`.
-- RUNS_LINE
+- **Free runs (plugins-dry):** 457 of 459 on Linux and on a real Windows machine (run 51175232887); the two that fail are PS23. Not run on a Mac yet:
+  `plugins-dry`, scenarios `search-connectors-card` and `suggest-modes`.
 
 ### Runs
 - **Scripted, free:** 389 checks each on Linux, a real Mac (run 50940018639: 306 pass, as on Linux) and a real Windows machine (run
