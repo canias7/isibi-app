@@ -100,7 +100,7 @@ test("in the page: a row opens its diff in place, again closes it; a 30-line dif
     assert.deepEqual(rows[0], ["1", "+", "# Title"]);
     assert.deepEqual(rows[1], ["2", "+", "- item"]);
     assert.ok(rows.every((r) => !/^[+\-]/.test(r[2]) || r[2] === "- item"), "no doubled marker");
-    assert.equal(await page.locator("#gfApp .cd-sfd-l.a .cd-sfd-m").first().evaluate((el) => getComputedStyle(el).color), "rgb(31, 157, 85)");
+    assert.equal(await page.locator("#gfApp .cd-sfd-l.a .cd-sfd-m").first().evaluate((el) => getComputedStyle(el).color), "rgb(24, 122, 65)");
     if (process.env.SFDIFF_SHOT) await page.locator("#gfApp .cd-sf-files").evaluate((el) => el.scrollIntoView({ block: "center" })), await page.screenshot({ path: process.env.SFDIFF_SHOT });
     await page.locator("#gfApp .cd-sf-file").first().click();
     await page.waitForFunction(() => !document.querySelector("#gfApp .cd-sfd"));

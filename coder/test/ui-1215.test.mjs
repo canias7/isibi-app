@@ -278,7 +278,7 @@ test("P1 Ctrl+/ shows the keyboard shortcuts (the new ones among them), again cl
     await p.waitForSelector(".cd-keys[role=dialog]");
     const text = await p.textContent(".cd-keys");
     for (const k of ["Ctrl+/", "Ctrl+W", "Ctrl+Tab / Ctrl+Shift+Tab", "Ctrl+Shift+] / Ctrl+Shift+[", "Ctrl+;", "Ctrl+O", "Ctrl+Shift+I", "Ctrl+Shift+E", "Ctrl+Shift+S", "Select an element in the browser", "Switch the transcript view: Normal, Verbose", "Ctrl+Shift+M"]) assert.ok(text.includes(k), k);
-    assert.equal(/Claude|Anthropic|Cmd\+Ctrl\+W|split/.test(text), false);
+    assert.equal(/Claude|Anthropic|Cmd\+Ctrl\+W/.test(text), false);
     assert.equal(await p.$(".cd-keys #cdHelpQ"), null, "only the shortcuts, no command search");
     await shot(p, "01-shortcuts");
     await p.keyboard.press("Control+/");

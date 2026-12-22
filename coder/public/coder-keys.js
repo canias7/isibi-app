@@ -135,9 +135,9 @@
   function esc(e, was, pg) {
     if (!was || e.isComposing) return;
     if (was.matches('.cd-page')) {
-      // (Pages, Schedule and Permissions; the others answer their own Esc. Words being typed are not thrown away.)
+      // (Pages, Schedule, Permissions and Activity; the others answer their own Esc, which first goes back from a skill or a connector to the list. Words being typed are not thrown away.)
       const P = window.CoderPage, a = D.activeElement;
-      if (e.defaultPrevented || !P || !P.cur || P.cur !== pg || top() !== was || D.querySelector('.cd-sure:not(.cd-in-page)') || (typing(a) && a.value)) return;
+      if (e.defaultPrevented || !P || !P.cur || P.cur !== pg || !/^(pages|schedule|permissions|activity)$/.test(P.cur.hash) || top() !== was || D.querySelector('.cd-sure:not(.cd-in-page)') || (typing(a) && a.value)) return;
       if (P.cur.set) P.back(); else P.close();
       return;
     }

@@ -37,16 +37,23 @@ test("KA1 what the keyboard opens gets the keyboard, and Esc gives it back: ever
   await ctx.close();
 });
 
+test("KA1a Esc goes back to the chat from every page", skip, async () => {
+  const { p, ctx } = await site(b), stay = [];
+  for (const h of [...PAGES, "activity"]) { await go(p, h); await p.evaluate(() => document.activeElement && document.activeElement.blur()); await press(p, "Escape"); if (await p.evaluate(() => !!window.CoderPage.cur)) { stay.push(h); await p.evaluate(() => window.CoderPage.close()); } }
+  assert.deepEqual(stay, []);
+  await ctx.close();
+});
+
 test("KA1b Esc pressed the very moment a question opens on a page closes the question, not the page", skip, async () => {
   const { p, ctx } = await site(b);
   await go(p, "pages");
   await p.evaluate(() => {
-    const w = document.createElement("div"); w.className = "cd-sure"; w.innerHTML = '<div class="cd-sure-box" role="dialog" aria-modal="true"><button>Yes</button></div>'; document.body.append(w);
+    const w = document.createElement("div"); w.className = "cd-sure"; w.id = "kaQ"; w.innerHTML = '<div class="cd-sure-box" role="dialog" aria-modal="true"><button>Yes</button></div>'; document.body.append(w);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && w.isConnected) w.remove(); }, { once: true });
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   });
   await p.waitForTimeout(300);
-  assert.equal(await p.locator(".cd-sure").count(), 0); assert.equal(await p.evaluate(() => !!window.CoderPage.cur), true, "the page stays");
+  assert.equal(await p.locator("#kaQ").count(), 0); assert.equal(await p.evaluate(() => !!window.CoderPage.cur), true, "the page stays");
   await ctx.close();
 });
 
