@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: Pages, tested the way people use them
+
+- The Pages screen, open pages, sharing, comments and versions were tried with made-up accounts, up to 1,200 pages. A page's code still can't reach the app or your sign-in. What didn't work is fixed:
+- **Delete really deletes.** Old versions, files and pictures of a deleted page stayed on our server, and the pictures still opened from their links.
+- **A page you make private stays private.** If Coder was publishing it at that moment, it went back to public.
+- **Two people at once both count.** Comments, invites and votes saved at the same moment removed each other.
+- **An open page updates by itself** when there is a new version, and closes for someone you removed. Before, only after a reload.
+- **Only you and editors can press Send to Coder** on a comment. Before, anyone who could comment could start Coder in your chat.
+- What you are writing in a comment no longer disappears. A comment over 4,000 characters is refused, not cut.
+- If our server has a problem, the page says so with a Try again button. It used to say the page is private or does not exist.
+- Versions: View shows pages drawn by code (they were blank), and Compare finds changes far down a long page.
+- A long list of pages is fast now, and the share box fits on a phone. Pictures: `docs/screens/pages-1222-before.png` and `pages-1222-after.png`.
+- Not tried on a real phone or on the live site. No paid call.
+
 ## 2026-12-22: passwords in a chat's environment no longer show
 
 - If a command printed a plain password from the chat's environment (like DB_PASSWORD), it showed in the chat, went to the model and was saved on our server. Now it shows as [hidden] everywhere: commands, live output, files Coder reads, hooks and helpers.
