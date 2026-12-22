@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the built-in browser does what it says (typing, failed pages, pop-ups, downloads, frames)
+
+- **Keys work like a real keyboard's:** Enter sends forms, makes new lines and presses buttons; Space and capitals type; on a Mac,
+  cmd+a and the other editing keys work. A key that doesn't exist is refused instead of "pressed".
+- **A page that didn't load is never "opened":** Coder is told why, in plain words, and the chat's row reads "Didn't open …".
+- **Alerts no longer lock a tab:** one that opens while Coder works is closed and Coder reads what it said. A question from a page is
+  always answered Cancel: Coder never says yes for you. One you brought up yourself waits for you. A frozen page can be left.
+- **Pop-ups open in their own tab,** so sign-in windows can finish and the page you were on stays.
+- **Downloads always ask you first,** whatever the link says. Yes puts the file in your Downloads folder and Coder is told where.
+- **Coder sees inside frames and modern page parts.** A frame from a site you haven't allowed, or blocked, is named but not shown.
+- **Long pages** are searched to the end, menus show what is chosen, hidden orders on a page are noticed, and scripts' errors come in
+  their own words. Dev servers: a crash is told at once, and a server you already run is simply opened.
+- Checked on a real Mac and a real Windows machine with the free scripted test. It reaches you with the next app update: most of it is
+  in the app itself. Pictures: `docs/screens/browser-1222-download-card.png`, `docs/screens/browser-1222-not-opened.png`.
+
 ## 2026-12-22: worktrees fixed, on Windows and in GitHub chats
 
 - **What a worktree is:** a second copy of a project's files, on a branch of its own, so Coder can work without touching yours.
