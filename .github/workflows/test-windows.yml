@@ -599,6 +599,7 @@ jobs:
         env:
           DESK_APP_LIVE: "1"
           PLACES_OUT: ${{ runner.temp }}/places
+          PLACES_PRINT: "1"
           ONLY: ${{ inputs.scenarios }}
         # (scenarios: all, places, app, or one test's name, as "DA7"; that one then runs six times.)
         run: |
