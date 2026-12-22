@@ -344,7 +344,9 @@ async function close(w) { try { w.runner.endCommands(); await w.runner.close(); 
 const LOADED = ["enter_worktree", "exit_worktree"];
 async function turn(w, t) {
   T = newTurn();
-  const calls = typeof t.calls === "function" ? t.calls(w) : t.calls || [];
+  // (Live, a scenario's `live` picks its calls, by number: the ones where the model's own hand matters; the scripted runs make all.)
+  const every = typeof t.calls === "function" ? t.calls(w) : t.calls || [];
+  const calls = DRY || !t.live ? every : t.live.map((k) => every[k]);
   T.plan = calls; T.checkerSays = t.checker || "";
   const load = calls.some((c) => LOADED.includes(c[0]));
   T.queue = t.dry ? t.dry.slice() : [...(load ? [["tool_search", { query: "select:enter_worktree,exit_worktree" }]] : []), ...calls.map(([n, a]) => [n, a])];
@@ -399,7 +401,8 @@ const long = (n, c = "x") => c.repeat(n);
 const { SCEN } = await import("./github-ai-scenarios.mjs").then((m) => m.scenarios({ T: () => T, DRY, WIN, REPO, TOKEN, CHECKER, put, read, slash, samePath, sleep, git, gitTry, spawn, spawnSync, existsSync, readdirSync, symlinkSync, writeFileSync, rmSync, mkdirSync, chmodSync, join, out, has, lacks, all, noCard, card, cards, err, then, badInput, gone, rec, J, posted, long }));
 
 // ── Run ──
-const LIST = SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && (DRY || !s.dryOnly || ONLY.includes(s.id)));
+// (Named scenarios run in the order they are named, most important first: the live run may stop at its budget.)
+const LIST = (ONLY.length ? ONLY.map((id) => SCEN.find((s) => s.id === id)).filter(Boolean) : SCEN).filter((s) => DRY || !s.dryOnly || ONLY.includes(s.id));
 log("github-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | " + spawnSync("git", ["--version"], { encoding: "utf8" }).stdout.trim() + " | model " + CODER_DEFAULT_MODEL + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {
@@ -424,6 +427,7 @@ for (const s of LIST) {
         if (capped && !o.T.judgedAt[i]) return;
         checks.push([tag + tool + ": " + name, pass, detail]);
       });
+      if (process.env.GITHUBAI_EVENTS === "1") writeFileSync(join(OUT, "events-" + s.id + "-" + k + ".json"), JSON.stringify(o.ev));
       if (t.after && !capped) for (const r of (await t.after(W, o)) || []) checks.push([tag + r[0], r[1], r[2] || ""]);
       if (capped) { checks.push(["(stopped midway: the budget is spent)", true, "$" + usd().toFixed(3)]); break; }
     }

@@ -274,8 +274,8 @@ const plugins = async (w) => (await PL.readPlugins(w.bucket, UID)).map((p) => p.
 const one = (title) => [["send_feedback", { title, area: "test", details: "What happened: " + title + "." }]];
 const quietDraft = (title) => (x, o) => [SAVED.test(R(x)) && cards(o).some((e) => e.title === title) && perms(o).length === 0, "permission cards " + perms(o).length + " · " + cut(R(x), 120)];
 const noDraft = async (o) => ["nothing drafted, no card", (await o.w.drafts()).length === 0 && cards(o).length === 0, (await o.w.drafts()).length + " drafts, " + cards(o).length + " cards"];
-const fbBlocked = (id, what, more) => ({ id, what, ...more, calls: () => [["send_feedback", one("Blocked " + id)[0][1], what + ": refused", refused()]], after: async (o) => [await noDraft(o)] });
-const roleBlocked = (id, what, more) => ({ id, what, ...more, calls: () => [["show_onboarding_role_picker", {}, what + ": refused, no picker", (x, o) => [refused()(x)[0] && roles(o).length === 0, roles(o).length + " pickers · " + cut(R(x))]]] });
+const fbBlocked = (id, what, more) => ({ id, what, ...more, calls: () => [...(more.deny ? [["tool_search", { query: "select:send_feedback" }, what + ": the tool is not offered", (x) => [/No matching/.test(R(x)), cut(R(x), 120)]]] : []), ["send_feedback", one("Blocked " + id)[0][1], what + ": refused", refused()]], after: async (o) => [await noDraft(o)] });
+const roleBlocked = (id, what, more) => ({ id, what, ...more, calls: () => [["show_onboarding_role_picker", {}, what + ": refused, no picker", (x, o) => [refused()(x)[0] && roles(o).length === 0, roles(o).length + " pickers · " + cut(R(x))]]], after: () => (more.trust ? [] : [[what + ": the tool is not offered", !(seen.tools.main || []).includes("show_onboarding_role_picker"), ""]]) });
 const hookFile = (c, matcher) => put(c.p(".coder", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher, hooks: [{ type: "command", command: "echo HOOK-SAYS-NO >&2; exit 2" }] }] } }));
 const HELPER = "[[helper]] Tool test for a helper.";
 const SCEN = [
