@@ -347,7 +347,7 @@ export function rweScenarios({ put, link, has, lacks, all, failed, ran, outOf, r
     id: "edit-rules", what: "edit and write: a line emptied goes with its line break, spaces at line ends left out of new text outside Markdown, a file's own left alone",
     setup: (c) => {
       put(c.p("empty.txt"), "one\nfive\nsix\n"); put(c.p("crlf.txt"), "x\r\ny\r\nz\r\n"); put(c.p("mixed.txt"), "x\r\ny\nz\r\nw\n"); put(c.p("part.txt"), "a = 1  # note\nb = 2\n"); put(c.p("all.txt"), "k gone k\nk\nk\nend\n");
-      put(c.p("sp.txt"), "own  \nq\nown\t\n"); put(c.p("sp.md"), "own  \nq\n"); put(c.p("spcr.txt"), "q\r\nw\r\n"); put(c.p("same.txt"), "w\n"); put(c.p("over.txt"), "old\n");
+      put(c.p("sp.txt"), "own  \nq\nown\t\n"); put(c.p("sp.md"), "own  \nq\n"); put(c.p("spcr.txt"), "q\r\nw\r\n"); put(c.p("same.txt"), "w\n"); put(c.p("mid.js"), "qrest\n"); put(c.p("each.txt"), "q b\nq\nq"); put(c.p("eachmix.txt"), "qb\r\nq\nend\r\n"); put(c.p("over.txt"), "old\n");
     },
     calls: () => [
       rd("empty.txt"), ed("empty.txt", "five", "", "a line emptied: gone with its line break", all(ok, bytes("empty.txt", "one\nsix\n"))),
@@ -358,6 +358,9 @@ export function rweScenarios({ put, link, has, lacks, all, failed, ran, outOf, r
       rd("sp.txt"), ed("sp.txt", "q", "Q  \nR\t", "spaces and tabs at the new text's line ends: left out; the file's own stay", all(ok, bytes("sp.txt", "own  \nQ\nR\nown\t\n"))),
       rd("sp.md"), ed("sp.md", "q", "Q  \nR  ", "Markdown: kept", all(ok, bytes("sp.md", "own  \nQ  \nR  \n"))),
       rd("spcr.txt"), ed("spcr.txt", "q", "Q  \nR ", "with Windows endings", all(ok, bytes("spcr.txt", "Q\r\nR\r\nw\r\n"))),
+      rd("mid.js"), ed("mid.js", "q", "const ", "spaces before text on the line: kept", all(ok, bytes("mid.js", "const rest\n"))),
+      rd("each.txt"), ed("each.txt", "q", "Q ", "replace_all: kept or left out place by place", all(ok, bytes("each.txt", "Q  b\nQ\nQ")), { replace_all: true }),
+      rd("eachmix.txt"), ed("eachmix.txt", "q", "Q ", "the same with both line endings", all(ok, bytes("eachmix.txt", "Q b\r\nQ\nend\r\n")), { replace_all: true }),
       rd("same.txt"), ed("same.txt", "w", "w  ", "nothing but spaces added: refused, untouched", all(notRun, has(/No changes to make: old_string and new_string are exactly the same\./), bytes("same.txt", "w\n"))),
       ed("made.txt", "", "a  \nb\n", "a new file by edit: as given", all(ok, bytes("made.txt", "a  \nb\n"))),
       wr("new.py", "a  \nb\t\n", "write: left out", all(ok, bytes("new.py", "a\nb\n"))), wr("new.md", "a  \nb\n", "write, Markdown: kept", all(ok, bytes("new.md", "a  \nb\n"))),

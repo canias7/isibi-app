@@ -7,6 +7,10 @@ Tests: `CHP` = `coder/test/features-chs-page-1222.test.mjs` (the page), `CHS` = 
 buttons: suite `plugins-dry`, scenarios `fx-all` or their ids), `SE` = `coder/desktop/test/session-end-1222.test.mjs`. "Earlier" = a
 test that was already there. The connector tools themselves are tested elsewhere.
 
+Runs: Windows 184 of 184 (51104251117). Mac: 206 of 209 for everything (51095318853); its three are fixed or explained below, and those
+parts then passed, 37 of 37 (51120480289). Linux: every scenario, in the test above. Pictures: `docs/screens/connectors-phone-1222-before.png` and
+`-after.png`, `connectors-ask-1222-after.png`, `connector-off-1222-after.png`.
+
 ## Connectors
 
 | Feature, setting or limit | Expected | Result | Test |

@@ -129,7 +129,7 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 - When an edit takes out all the text on a line, the line goes too, so no blank line is left behind.
 
-- Spaces at the ends of lines are left out of the new text, except in Markdown files (.md, .mdx), where they make a line break. Write does the same. Spaces already in the file stay.
+- Spaces that would end a line are left out of the new text, except in Markdown files (.md, .mdx), where they make a line break. Write does the same. Spaces before other text on the line stay, and so do spaces already in the file.
 
 - With no old text, edit makes a new file, and the folders it goes in. On a file that already has text in it, it says the file already exists.
 

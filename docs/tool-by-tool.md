@@ -613,12 +613,18 @@ The same test, computers and comparison as read's (section 1); permissions, hook
 | Rule | What it does | Where |
 |---|---|---|
 | A line an edit empties | goes with its line break (both characters in a Windows file; in a mixed file the other lines keep theirs) | an empty `new_string` (or one of only spaces, outside Markdown), one line or several, `replace_all` too, every kind of file. Not when `old_string` ends with the line break itself |
-| Spaces and tabs at line ends | left out of the new text, its last line too, even in the middle of a line (`const ` for `q` in `qrest` gives `constrest`) | `edit`'s `new_string` and `write`'s `content`, except in `.md` and `.mdx` (capitals too; `.markdown`, `.rmd` and `.qmd` are not Markdown here). Not the text of an edit with an empty `old_string`. Spaces already in the file stay. If nothing but such spaces would be added, "No changes to make" |
+| Spaces and tabs at line ends | left out of the new text where they would end a line of the saved file, each `replace_all` place on its own; before other text on the line they stay (`const ` for `q` in `qrest` gives `const rest`) | `edit`'s `new_string` and `write`'s `content`, except in `.md` and `.mdx` (capitals too; `.markdown`, `.rmd` and `.qmd` are not Markdown here). Not the text of an edit with an empty `old_string`. Spaces already in the file stay. If nothing but such spaces would be added, "No changes to make" |
 | The lines around an edit of a file never read | the file's first 3 lines and 3 either side of each place, numbered, `[your edit]` for the new lines, lines cut at 200 characters, 30 lines at most | only where Coder allows such an edit: a chat's memory files. Not after a read, even of a part. Every other file is still refused until it is read |
 
-**Kept apart, on purpose:** when the old text is the end of a line that keeps other text (a comment after code), Claude Code takes that line break too
+**Two deliberate differences from Claude Code, because its way can break code:**
+
+1. Line breaks. When the old text is the end of a line that keeps other text (a comment after code), Claude Code takes that line break too
 and joins the next line on (`five` without `ive`, then `six`, became `fsix`); with `replace_all` it then takes only the places at a line's end and still says all
-were replaced. Coder keeps the break of a line that keeps text, and replaces every place. **Not confirmed:** spaces before a lone CR (kept).
+were replaced. Coder keeps the break of a line that keeps text, and replaces every place.
+2. Spaces in the middle of a line. Claude Code also drops the last spaces of the new text when other text follows them (`const ` for `q` in `qrest` gives
+`constrest`). Coder keeps them there.
+
+**Not confirmed:** spaces before a lone CR (kept).
 Runs (`files-dry`): Linux 487 of 487, Mac 493 of 493 (run 51112633978), Windows 501 of 501 (run 51112659292).
 
 ---
