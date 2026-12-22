@@ -1,6 +1,6 @@
 // CLAUDE CODE'S PLUGIN, SKILL AND ONBOARDING TOOLS IN CODER (the owner, 2026-11-23: "every Claude Code tool, none skipped"):
 // ListPlugins, SearchPlugins, SuggestPluginInstall, ListSkills, SearchSkills, SuggestSkills, propose_skills,
-// ShareOnboardingGuide and ShowOnboardingRolePicker (container/coder-plugins.mjs, src/coder-plugins.mjs, public/coder-plugins.js).
+// ShareOnboardingGuide (container/coder-plugins.mjs, src/coder-plugins.mjs, public/coder-plugins.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -35,11 +35,10 @@ test("tools: all nine offered in Coder's chats, none from GitHub; four upfront, 
   for (const n of C.PLUGIN_TOOL_NAMES) { assert.ok(names.includes(n), n); assert.ok(!GITHUB_TOOLS.some((t) => t.function.name === n), n); }
   assert.deepEqual([...C.PLUGIN_DEFERRED].sort(), ["list_plugins", "list_skills", "propose_skills", "search_skills", "share_onboarding_guide"]);
   for (const n of C.PLUGIN_DEFERRED) { assert.ok(DEFERRED_TOOLS.includes(n), n); assert.ok(SEARCH_HINTS[n], n); }
-  for (const n of ["search_plugins", "suggest_plugin_install", "suggest_skills", "show_onboarding_role_picker"]) assert.ok(!DEFERRED_TOOLS.includes(n), n);
+  for (const n of ["search_plugins", "suggest_plugin_install", "suggest_skills"]) assert.ok(!DEFERRED_TOOLS.includes(n), n);
   assert.equal(CC_TOOL.search_plugins, "SearchPlugins");
   assert.equal(CC_TOOL.suggest_plugin_install, "SuggestPluginInstall");
   assert.equal(CC_TOOL.share_onboarding_guide, "ShareOnboardingGuide");
-  assert.equal(CC_TOOL.show_onboarding_role_picker, "ShowOnboardingRolePicker");
   assert.equal(CC_TOOL.propose_skills, "propose_skills");
   // (The tool-search module stays free of Node modules: the Worker loads it.)
   assert.doesNotMatch(read("container/coder-plugin-names.mjs"), /from "node:/);
@@ -138,7 +137,6 @@ function harness({ api = {}, answer = null, owner = null, root = "/nowhere", ski
     deps: { envApi: async (body) => { calls.push(body); const f = api[body.action]; return typeof f === "function" ? f(body) : f || { error: "error: no" }; } },
     emit: (e) => events.push(e), reply: (t) => replies.push(String(t)),
     canAsk: () => true,
-    askQuestions: async (ev) => { events.push({ type: "question", ...ev }); return answer; },
     askOwner: async (card) => { events.push({ type: "permission", ...card }); return owner; },
     answerOutcome: (a) => (a.choice === "stop" ? "stop" : a.choice === "none" ? "no" : a.choice === "no" ? (a.comment ? "said" : "no") : "go"),
   });
@@ -197,22 +195,6 @@ test("share_onboarding_guide: asks first; Yes uploads ONBOARDING.md and gives th
   assert.equal(h.calls.length, 0);
   h = harness({ root, owner: { choice: "stop" } });
   assert.equal(await h.run("share_onboarding_guide"), "stop");
-});
-
-test("show_onboarding_role_picker: waits for the pick, installs its plugin, returns { role }; typed, skipped", async () => {
-  let h = harness({ answer: { choice: "answers", picks: [{ options: [1], other: "" }] }, api: { plugins_install: (b) => W.installPlugin(fakeBucket(), "u1", b.name) } });
-  await h.run("show_onboarding_role_picker");
-  const q = h.events.find((e) => e.type === "question");
-  assert.equal(q.kind, "role_picker");
-  assert.deepEqual(q.questions[0].options.map((o) => o.label), ["Frontend", "Backend", "Full-stack", "DevOps"]);
-  assert.deepEqual(h.calls, [{ action: "plugins_install", name: "database" }]);
-  assert.match(h.replies[0], /^\{"role":"Backend","installed":"database"\}\nThe database plugin is installed/);
-  h = harness({ answer: { choice: "answers", picks: [{ options: [], other: "Data scientist" }] } });
-  await h.run("show_onboarding_role_picker");
-  assert.match(h.replies[0], /^\{"role":"Data scientist"\}/);
-  h = harness({ answer: { choice: "skip" } });
-  await h.run("show_onboarding_role_picker");
-  assert.equal(h.replies[0], '{"dismissed":true}');
 });
 
 test("in Coder's loop: search_plugins reaches Coder's server and its answer goes back to Grok", async () => {
@@ -276,12 +258,11 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
       { type: "skills_suggest", id: "t2", reason: "Clear commit messages help your team.", skills: [{ name: "commit-messages", description: W.SKILL_CATALOG[0].description, saved: false }], at: at - 7000 },
       { type: "skills_propose", id: "t3", skills: [{ name: "release-notes", description: "Write release notes from merged pull requests.", body: "List the pull requests merged since the last tag, group them, and write short notes." }], at: at - 6000 },
       { type: "guide_shared", id: "t4", name: "ONBOARDING.md", url: "https://gofarther.dev/?share=guide-0123456789abcdef", at: at - 5000 },
-      { type: "question", pid: "p1abcdef", kind: "role_picker", questions: [{ question: "What kind of work do you do?", header: "Your role", options: C.ROLE_OPTIONS.map((r) => ({ label: r.label, description: r.description })), multiSelect: false }], at: at - 4000 },
     ];
     const { page, errors, posts, saved } = await openPage(browser, { events });
     await page.waitForSelector("#gfApp .cpx-card .cpx-row", { timeout: 15000 });
     const cards = page.locator("#gfApp .cpx-card");
-    assert.deepEqual(await cards.locator(".cpx-head b").allInnerTexts(), ["Suggested plugins", "Suggested skills", "Proposed skills", "Onboarding guide shared", "What kind of work do you do?"]);
+    assert.deepEqual(await cards.locator(".cpx-head b").allInnerTexts(), ["Suggested plugins", "Suggested skills", "Proposed skills", "Onboarding guide shared"]);
     if (SHOTS) await cards.nth(0).screenshot({ path: path.join(SHOTS, "card-suggested-plugins.png") });
     // Install: Coder's Worker installs it, and the card says so.
     await cards.nth(0).locator('[data-cpx="install"][data-cpx-name="database"]').click();
@@ -306,14 +287,6 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     assert.deepEqual(saved[1], { name: "release-notes", description: "Write release notes from merged pull requests.", body: "List the pull requests merged since the last tag, group them, and write short notes." });
     if (SHOTS) await cards.nth(3).screenshot({ path: path.join(SHOTS, "card-guide-shared.png") });
     assert.equal(await cards.nth(3).locator("a").getAttribute("href"), "https://gofarther.dev/?share=guide-0123456789abcdef");
-    // The role picker: chips while Coder waits; a chip sends the pick to the waiting step.
-    const roles = cards.nth(4);
-    assert.deepEqual(await roles.locator(".cpx-chip").allInnerTexts(), ["Frontend", "Backend", "Full-stack", "DevOps"]);
-    if (SHOTS) await page.locator("#gfApp .cpx-roles").screenshot({ path: path.join(SHOTS, "card-role-picker.png") });
-    await roles.locator('.cpx-chip[data-cpx-k="1"]').click();
-    await page.waitForFunction(() => document.querySelector("#gfApp .cpx-roles .cpx-chip").disabled);
-    const ans = posts.find((x) => x[1] === "/api/coder/projects/c1/answer");
-    assert.deepEqual(JSON.parse(ans[2]), { pid: "p1abcdef", choice: "answers", answers: [{ options: [1], other: "" }] });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

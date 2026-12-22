@@ -1302,10 +1302,6 @@
   "(called)": "feedback-ai-live",
   "(unknown key)": "feedback-ai-live"
  },
- "show_onboarding_role_picker": {
-  "(called)": "feedback-ai-live",
-  "(unknown key)": "feedback-ai-live"
- },
  "skill": {
   "(unknown key)": "params-live",
   "args": "params-live",

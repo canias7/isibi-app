@@ -1,6 +1,6 @@
 // CODER MADE TO MATCH CLAUDE CODE, SHEET ROWS "z4" (2026-11-23): Artifact's 16 MiB limit (32 MiB since 2026-12-21), its db capability and contract and
 // result fields; /code-review --comment, /security-review, /team-onboarding, /rename and /autofix-pr; a feedback report,
-// plugin marketplaces by Git URL with Claude Code's download and archive limits; the role picker's {}; the
+// plugin marketplaces by Git URL with Claude Code's download and archive limits; the
 // PushNotification facts; /clear on an ended chat. No paid calls: nothing reaches Grok or the network (fetch is faked).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +15,6 @@ const R = await import("../container/coder-resources.mjs");
 const ROUTES = await import("../src/coder-routes.mjs");
 const PL = await import("../src/coder-plugins.mjs");
 const MK = await import("../src/coder-marketplace.mjs");
-const CP = await import("../container/coder-plugins.mjs");
 const WT = await import("../container/coder-worktree.mjs");
 const TOOLS = await import("../container/coder-tools.mjs");
 
@@ -170,10 +169,7 @@ test("Z4-7 archive extraction limits: 100,000 entries, 512 MiB a file, 1 GiB in 
 });
 
 // ── SMALLER ROWS ──
-test("Z4-8 the role picker answers {} when approved without a pick; PushNotification's facts carry localSent", async () => {
-  const out = [];
-  await CP.pluginTool("show_onboarding_role_picker", { args: {}, id: "t1", emit: () => {}, reply: (t) => out.push(t), askQuestions: async () => ({ choice: "answers", picks: [{ options: [], other: "" }] }), canAsk: () => true });
-  assert.equal(out[0], "{}");
+test("Z4-8 PushNotification's facts carry localSent", async () => {
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   assert.match(agent, /const facts = notifyFacts\(message, ack, \{ isLocal, acking \}\);\n\s+toolFacts\.set\(c\.id, facts\);/);
 });

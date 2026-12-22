@@ -280,6 +280,15 @@
   // runner died, so it reads as stopped, with no buttons. (A local turn's end also writes that answer into the chat, so it is
   // saved: ltCloseCards. A helper's card is the helper's own, and may still wait after the turn: not these.)
   const cardLeft = (e) => { if (!e || !e.pid || e.late || e.agent || (S.project && S.project.parked && S.project.parked.pid === e.pid)) return false; const i = S.events.indexOf(e); return i >= 0 && S.events.slice(i + 1).some((x) => x && x.type === 'user'); };
+  // THE ROLE PICKER'S CARD, from a chat or an app of before 2026-12-22: never drawn, never waited on. `rolePicked`: the role that was
+  // picked on it, or "".
+  const goneCard = (e) => !!e && e.type === 'question' && e.kind === 'role_picker';
+  const rolePicked = (e) => {
+    const a = S.events.find((x) => x && x.type === 'permanswer' && x.pid === e.pid), p = a && a.choice === 'answers' && Array.isArray(a.picks) && a.picks[0], q = Array.isArray(e.questions) && e.questions[0];
+    if (!p) return '';
+    const o = Array.isArray(p.options) && p.options.length && q && Array.isArray(q.options) ? q.options[p.options[0]] : null;
+    return String((o && o.label) || p.other || '').trim().slice(0, 100);
+  };
   const cardAns = (e) => (e && e.pid ? S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) || (cardLeft(e) ? { type: 'permanswer', pid: e.pid, choice: 'stop' } : null) : null);
   // THE QUESTION CARD'S BOXES (owner, 2026-12-11, mockup 41bq): Other's box and the "Add notes" box under the picked option,
   // each with its count; the notes box sits under the first picked option that is not Other.
@@ -1802,7 +1811,7 @@
   // with what it asked, and the other tasks go on. (The reference app leaves such a run stalled; there each run has its own
   // session, so nothing else waits on it.)
   const SCHED_CARD_MS = SCHED_CARD_MIN * 60000;
-  const schedWaiting = (evs) => [...evs].reverse().find((x) => x && (x.type === 'permission' || x.type === 'question') && x.pid && !(S.permSent && S.permSent[x.pid]) && !evs.some((y) => y && y.type === 'permanswer' && y.pid === x.pid)) || null;
+  const schedWaiting = (evs) => [...evs].reverse().find((x) => x && (x.type === 'permission' || x.type === 'question') && !goneCard(x) && x.pid && !(S.permSent && S.permSent[x.pid]) && !evs.some((y) => y && y.type === 'permanswer' && y.pid === x.pid)) || null;
   function watchScheduled(run, chat) {
     const waitMs = Number(DESKTOP_SCHED.cardWaitMs) > 0 ? Number(DESKTOP_SCHED.cardWaitMs) : SCHED_CARD_MS;
     let pid = '', since = 0;
@@ -3986,7 +3995,7 @@
   }
   // WHAT ONE STEP NOTIFIES (the chat's own notify, an approval, a question): a cloud chat's look and a local turn's both use it.
   function stepNotify(e, id, name, info) {
-    if (!e) return;
+    if (!e || goneCard(e)) return;
     if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? 'Gloopy' : 'Coder · ' + name, body: e.text });
     else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? 'Gloopy' : 'Coder') + '\'s plan is ready' : (GLOOPY ? 'Gloopy' : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
     else if (['question', 'secret', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? 'Gloopy needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
@@ -6208,9 +6217,10 @@
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
       else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
-      // (the reference app's plugin and skill cards, and its role picker: coder-plugins.js, 2026-11-23.)
+      // (the reference app's plugin and skill cards: coder-plugins.js, 2026-11-23.)
       else if (!GLOOPY && window.CoderPluginsUI && (e.type === 'plugins_suggest' || e.type === 'skills_suggest' || e.type === 'skills_propose' || e.type === 'guide_shared')) out.push(window.CoderPluginsUI.cardHTML(e));
-      else if (!GLOOPY && window.CoderPluginsUI && e.type === 'question' && e.kind === 'role_picker') { const ans = (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null); out.push(window.CoderPluginsUI.roleHTML(e, (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans, ans)); }
+      // (THE ROLE PICKER IS GONE since 2026-12-22: an old chat's says what was picked, in words, or nothing.)
+      else if (goneCard(e)) { const w = rolePicked(e); if (w) out.push('<div class="cd-localnote">You picked: ' + esc(w) + '</div>'); }
       else if (e.type === 'question') {
         // CODER'S QUESTIONS, LIKE THE REFERENCE APP'S (owner, 2026-11-06, "2"; up to 4 in one card, owner pick 4,
         // 2026-11-08): each with its header chip and its choices with their explanations, the recommended
@@ -11961,8 +11971,9 @@
   // Coder's running job waits on a question card of yours, the newest step in the chat, still unanswered.
   function waitsOnYou() {
     if (GLOOPY || S.ending) return false;
-    if (!S.running) return !!(S.project && S.project.parked && S.project.parked.kind === 'question' && !S.sending);
     const last = [...S.events].reverse().find((e) => e && !(e.type === 'user' && e.local));
+    if (goneCard(last)) return false;
+    if (!S.running) return !!(S.project && S.project.parked && S.project.parked.kind === 'question' && !S.sending);
     return !!(last && last.type === 'question' && last.pid && !(typeof cardAns === 'function' ? cardAns(last) : last && last.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === last.pid) || null : null));
   }
   // THE BOX IS LOCKED WHILE A QUESTION CARD WAITS (owner, 2026-12-07, as the reference app): the card is answered on the card, or
@@ -11972,7 +11983,7 @@
     if (GLOOPY || !S.project || !Array.isArray(S.events) || !waitsOnYou()) return '';
     const last = [...S.events].reverse().find((e) => e && !(e.type === 'user' && e.local));
     const pid = last && last.pid;
-    if (!pid || last.kind === 'role_picker' || (S.permSent && S.permSent[pid]) || (S.askOwn && S.askOwn[pid])) return '';
+    if (!pid || (S.permSent && S.permSent[pid]) || (S.askOwn && S.askOwn[pid])) return '';
     return S.running || (S.project.parked && S.project.parked.pid === pid) ? pid : '';
   }
   // AN APPROVAL LINE WAITING ON YOU (design 16): the first one still open in Coder's chat. A reply typed in the box answers it
@@ -14558,6 +14569,12 @@
     const shown = !why && showLocal({ id: run.id, title: GLOOPY ? 'Gloopy' : 'Coder · ' + ltName(run), body: e.text });
     ltCall(run.id, 'POST', '/answer', { pid: e.nid, choice: 'notified', localSent: !!shown, ...(shown ? {} : { disabledReason: why || 'no_transport' }) }).catch(() => null);
   }
+  // (A TURN OF AN OLDER AGENT THAT WAITS ON ITS ROLE PICKER, 2026-12-22: no card shows any more, so it is told at once that nothing
+  // was picked, on screen or not, and goes on.)
+  async function roleSkip(id, pid, n = 0) {
+    const r = await ltCall(id, 'POST', '/answer', { pid, choice: 'skip' }).catch(() => null);
+    if (!(r && r.status === 200) && n < 3 && LT.has(id)) setTimeout(() => roleSkip(id, pid, n + 1), 2000);
+  }
   async function ltCall(id, method, path, body) { const a = await authPair(); return DESKTOP_LOCAL.call({ chat: id, method, path, body: body ? { project: id, ...body } : null, ...a }); }
   function ltDrop(id) { const run = LT.get(id); if (run) { clearTimeout(run.timer); LT.delete(id); } if (LCRON.delete(id)) lcTimer(); }
   // WHAT EVERY LOCAL TURN CARRIES: the chat's mode, the rules, the account's own settings from Coder's pages (the runner uses
@@ -14712,6 +14729,7 @@
         // (CODER'S OWN NOTIFY, 2026-12-09: shown or not, the page tells the runner which, so the tool's reply and its hook facts
         // say what really happened: ltNotifyAck.)
         for (const e of fresh) if (e && e.type === 'notify' && e.nid) ltNotifyAck(run, e);
+        for (const e of fresh) if (goneCard(e) && e.pid && !fresh.some((y) => y && y.type === 'permanswer' && y.pid === e.pid)) roleSkip(run.id, e.pid);
         // (A turn taken up again after a reload, ltReattach: its steps from before then were told already, `quietBefore`.)
         if (fresh.length && ltCanNotify() && !ltViewing(run.id)) { const info = S.pushInfo || { decides: true, actions: true }, name = ltName(run); for (const e of fresh) if (!(e && e.type === 'notify' && e.nid) && !(run.quietBefore && e && Number(e.at) > 0 && Number(e.at) < run.quietBefore)) stepNotify(e, run.id, name, info); }
         // (Nothing new: nothing is drawn. A step: drawn, the chat following it only if you were at the bottom.)
@@ -15781,7 +15799,7 @@
   // after the turn ended) waits whatever the turn. Live test 2026-12-20.)
   function rcCards(evs, live, held) {
     const answered = new Set(evs.filter((y) => y && y.type === 'permanswer').map((y) => y.pid));
-    return evs.filter((e) => e && e.pid && (live || e.late || (held && e.agent)) && (e.type === 'permission' || e.type === 'question') && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
+    return evs.filter((e) => e && e.pid && (live || e.late || (held && e.agent)) && (e.type === 'permission' || e.type === 'question') && !goneCard(e) && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
       if (e.type === 'question') return { pid: e.pid, kind: 'question', questions: askQuestions(e).map((q) => ({ text: q.text, header: q.header, multi: q.multi, options: q.options.map((o) => o.label) })) };
       let opts = []; try { opts = permOptions(e).map(([c, label]) => [c, String(label).replace(/<[^>]+>/g, '')]); } catch (er) { opts = [['yes', 'Yes'], ['no', 'No']]; }
       return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', ...(e.agent ? { agent: String(e.agent).slice(0, 120) } : {}), ...(e.desc ? { desc: String(e.desc).slice(0, 300) } : {}), ...(Array.isArray(e.lines) && e.lines.length ? { cmd: e.lines.filter((x) => typeof x === 'string').join(' ').replace(/\s+/g, ' ').trim().slice(0, 400) } : {}), what: String(e.tool === 'secret_scan' ? 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : rcCardWhat(e)).slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts, ...(e.change && typeof e.change === 'object' && (e.change.add || e.change.del) ? { change: { add: Number(e.change.add) || 0, del: Number(e.change.del) || 0 } } : {}) };

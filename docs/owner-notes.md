@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the "What kind of work do you do?" card is gone
+
+- Coder could show a card that asked your role and then installed a plugin and connectors for it. That card is removed.
+- Kept: all the plugins, everything you already installed, and `/team-onboarding` with sharing the guide.
+- An old chat that has the card shows only "You picked: …", or nothing. One that was never answered doesn't hold the chat up.
+- No paid call. Not run on a Mac.
+
 ## 2026-12-22: Coder no longer writes feedback by itself
 
 - Coder used to draft feedback reports on its own and show them as cards. That is gone: the cards, the list of drafts and the

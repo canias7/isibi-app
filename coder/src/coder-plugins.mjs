@@ -1,7 +1,7 @@
 /**
  * PLUGINS, SAVED SKILLS AND SHARED ONBOARDING GUIDES, THE WORKER'S SIDE (the owner, 2026-11-23: "every Claude Code tool, none
  * skipped"; Claude Code's tools reference: ListPlugins, SearchPlugins, SuggestPluginInstall, ListSkills, SearchSkills,
- * SuggestSkills, propose_skills, ShareOnboardingGuide, ShowOnboardingRolePicker; container/coder-plugins.mjs has the tools).
+ * SuggestSkills, propose_skills, ShareOnboardingGuide; container/coder-plugins.mjs has the tools).
  *
  * A PLUGIN, as in Claude Code (plugins.md: "a self-contained directory of components that extends Claude Code"): a name, a
  * description and any of skills, commands, agents, hooks and connectors, installed or removed as one unit. Claude Code keeps
@@ -105,14 +105,6 @@ export const SKILL_CATALOG = Object.freeze([
   sk("explain-code", "Explain how a part of the code works, in plain words.", "Find the entry point, follow the path the data takes, and explain it in plain words with the file:line of each step. Draw a small diagram in text when it helps."),
   sk("refactor-safely", "Change the shape of code without changing what it does.", "Make sure tests cover the code first (add them if not). Change in small steps, running the tests after each. Never mix a refactor with a behaviour change in one commit."),
   sk("security-check", "Look for common security problems in the changes.", "Check the changes for injection (SQL, shell, HTML), secrets in code or logs, missing auth checks, unsafe redirects and SSRF. Report each with file:line and a fix."),
-]);
-
-/** The roles of ShowOnboardingRolePicker ("the role list is defined by the client"), each with its matching plugin. */
-export const ROLES = Object.freeze([
-  { id: "frontend", label: "Frontend", description: "Web pages and apps people use", plugin: "frontend" },
-  { id: "backend", label: "Backend", description: "Servers, APIs and databases", plugin: "database" },
-  { id: "fullstack", label: "Full-stack", description: "A bit of everything", plugin: "code-review" },
-  { id: "devops", label: "DevOps", description: "Deploys, monitoring and incidents", plugin: "monitoring" },
 ]);
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -863,6 +855,7 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
     return { ok: true, plugins: hits.slice(0, q.trim() ? 10 : 200) };
   }
   // (A marketplace plugin is installed on the Plugins page, after Claude Code's trust warning: plugins/security.md.)
+  // (Only an installed app from before 2026-12-22 asks for this, for a role picked on its picker. Coder has no picker now.)
   if (a === "plugins_install") { const m = /^([^@]+)@(.+)$/.exec(String(body.name || "")); return m ? installFromMarketplace(bucket, uid, m[1], m[2], { accepted: body.accepted === true }) : installPlugin(bucket, uid, body.name); }
   if (a === "skills_owner") return { ok: true, skills: await ownerSkills(bucket, uid) };
   if (a === "skills_catalog") {

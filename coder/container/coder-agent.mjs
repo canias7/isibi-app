@@ -2129,8 +2129,7 @@ export const HOSTS_UNCHECKED = "(Its allowed_domains were not opened: no one app
 const PAGES_OWN_CARDS = new Set(["artifact", ARTIFACT_COMMENTS, ARTIFACT_DATA]);
 const RULED_TOOLS = new Set(["bash", "monitor", "read", "write", "edit", "notebook_edit", "grep", "glob", "lsp", "web_fetch", "web_search"]);
 /** Claude Code's tools that it leaves out under permissions.denyInsteadOfPrompting (2.1.325's isEnabled; 2026-11-14). */
-// (And Coder's role picker, which waits for an answer as ask_user does: 2026-12-22, FO11.)
-export const PROMPT_TOOLS = Object.freeze(["ask_user", "enter_plan_mode", "exit_plan_mode", "show_onboarding_role_picker"]);
+export const PROMPT_TOOLS = Object.freeze(["ask_user", "enter_plan_mode", "exit_plan_mode"]);
 /** A fork's exit_plan_mode, refused (Claude Code 2.1.285: a fork "cannot exit plan mode"). */
 export const FORK_NO_PLAN_EXIT = "error: a fork runs under its parent's permission mode and cannot exit plan mode: only the main chat leaves Plan, with the owner's approval. Put your plan in your final report instead.";
 /**
@@ -11764,7 +11763,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         reply(r.text + c.keepTail, { toolsLoaded: r.loaded, ...(r.defs.length ? { toolDefs: r.defs } : {}) });
       } else if (PLUGIN_TOOL_NAMES.includes(c.name) && !github && (!offered || isSubHere())) {
         // (Claude Code's plugin, skill and onboarding tools: coder-plugins.mjs, 2026-11-23.)
-        const o = await pluginTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, skills: skillList, descChars: skillSet && skillSet.descChars, root: deps.root, canAsk, noPrompts: denyInstead === true, askOwner, answerOutcome, askQuestions: (ev) => askQuestions(ev, c.args || {}, c.id),
+        const o = await pluginTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, skills: skillList, descChars: skillSet && skillSet.descChars, root: deps.root, canAsk, noPrompts: denyInstead === true, askOwner, answerOutcome,
           readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }) });
         if (o === "stop") return stopNow(reply);
         if (o === "no") return noEnd(i, "stopped: the owner said no");

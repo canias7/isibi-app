@@ -64,7 +64,6 @@ export const GOOD = {
   send_message: { to: "nope", message: "hi", summary: "says hi" },
   send_user_file: { files: ["a.txt"], status: "normal" },
   share_onboarding_guide: {},
-  show_onboarding_role_picker: {},
   skill: { skill: "nope" },
   stop_chat: { to: "nope" },
   stop_job: { task_id: "nope" },

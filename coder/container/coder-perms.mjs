@@ -1491,9 +1491,9 @@ function ruleParts(text) {
 /**
  * TOOLS THE REFERENCE APP REMOVED (TaskOutput in 2.1.277, and BashOutput before it): "A disallowed_tools entry or deny rule
  * naming TaskOutput or BashOutput is ignored without a warning". A rule naming one is kept, never matches, and gets no word.
- * Batch 7, 2026-12-09. (Coder's own removed tools are the same: SendFeedback, 2026-12-22.)
+ * Batch 7, 2026-12-09. (Coder's own removed tools are the same: SendFeedback and ShowOnboardingRolePicker, 2026-12-22.)
  */
-export const GONE_TOOLS = new Set(["TaskOutput", "BashOutput", "SendFeedback", "send_feedback"]);
+export const GONE_TOOLS = new Set(["TaskOutput", "BashOutput", "SendFeedback", "send_feedback", "ShowOnboardingRolePicker", "show_onboarding_role_picker"]);
 export function ruleKept(text) {
   const r = ruleParts(text);
   if (!r) return false;

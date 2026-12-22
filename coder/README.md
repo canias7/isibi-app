@@ -167,7 +167,7 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    owner (`src/coder-plugins.mjs`: a small built-in catalog, `coder/<uid>/plugins.json`,
    the owner's saved skills in `coder/<uid>/skills.json`). Coder's tools for them
    (`container/coder-plugins.mjs`): search_plugins, suggest_plugin_install,
-   suggest_skills and show_onboarding_role_picker upfront; list_plugins, list_skills,
+   and suggest_skills upfront (no role picker since 2026-12-22); list_plugins, list_skills,
    search_skills, propose_skills and share_onboarding_guide held back for tool_search.
    Installed plugins' skills (`plugin:skill`) and saved skills join the repository's
    for the skill tool. A suggestion card shows at once in every mode (its button is the

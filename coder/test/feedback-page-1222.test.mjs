@@ -1,6 +1,6 @@
 // THE PAGE'S SIDE OF FEEDBACK AND ONBOARDING (2026-12-22; docs/tool-by-tool.md, section 19, findings FO…): the report form, failed
-// sends, a chat from before that holds draft cards, a shared guide as another person sees it, and the role picker's chips, words and
-// Skip. The real page in Chromium, its server calls answered by Coder's Worker's REAL handler (src/coder-routes.mjs handleCoder) on an
+// sends, a chat from before that holds draft cards, a shared guide as another person sees it, and the role
+// picker's old cards. The real page in Chromium, its server calls answered by Coder's Worker's REAL handler (src/coder-routes.mjs handleCoder) on an
 // in-memory stand-in for the bucket: nothing reaches the real feedback store. No AI call.
 // Checks that fail today are the findings, listed in KNOWN: a change to any of them, fixed or new, fails this test.
 import { test } from "node:test";
@@ -11,7 +11,6 @@ import { createRequire } from "node:module";
 import * as ROUTES from "../src/coder-routes.mjs";
 import * as L from "../src/coder-local.mjs";
 import * as PL from "../src/coder-plugins.mjs";
-import { ROLE_OPTIONS } from "../container/coder-plugins.mjs";
 
 const KNOWN = new Set([]);
 let chromium = null;
@@ -84,7 +83,7 @@ const bridgeFor = (events) => `(() => { let ev = [], n = 0, result = null, last 
         if (path === '/state') { const since = Number((/since=([0-9]+)/.exec(q.path) || [])[1]) || 0; return { status: 200, body: { running: !!last && !result, started: 1, events: ev.slice(since), next: ev.length, ...(result ? { result, answered: true } : {}), ...(pid ? { asking: pid } : {}) } }; }
         return { status: 200, body: { ok: true } }; } } }; })();`;
 
-test("FO1222 the page: the report form, failed sends, old draft cards, a shared guide, the role picker (real Worker, in Chromium)", { skip: !chromium && "playwright not installed", timeout: 300_000 }, async () => {
+test("FO1222 the page: the report form, failed sends, old draft cards, a shared guide, old role cards (real Worker, in Chromium)", { skip: !chromium && "playwright not installed", timeout: 300_000 }, async () => {
   const browser = await chromium.launch(), out = [];
   const check = (name, pass, detail = "") => out.push([name, !!pass, String(detail)]);
   try {
@@ -144,24 +143,20 @@ test("FO1222 the page: the report form, failed sends, old draft cards, a shared 
       const o = await open(browser, bucket, { path: g.url.replace("https://gofarther.test", ""), chat: false }); await o.openChat(); await o.page.waitForSelector('.cd-shared [data-cpx="guide-stop"]'); await o.shot("onboarding-1222-shared-mine", ".cd-shared-head");
       await o.page.click('[data-cpx="guide-stop"]'); await o.page.click(".cd-sure-yes"); await o.page.waitForFunction(() => /You stopped sharing this guide/.test(document.body.innerText)); check("guide: its owner can stop sharing it on its page", !bucket.m.has("coder-shared/" + g.id + ".json")); await o.ctx.close();
     }
-    // ── The role picker ──
+    // ── The role picker is gone (2026-12-22): old cards, and an installed app whose agent still shows one ──
     {
-      const q = (pid) => ({ type: "question", pid, kind: "role_picker", questions: [{ question: "What kind of work do you do?", header: "Your role", options: ROLE_OPTIONS.map((r) => ({ label: r.label, description: r.description, plugin: r.plugin, ...(r.connectors.length ? { connectors: r.connectors } : {}) })), multiSelect: false }] });
-      const { bucket } = await chatWith(0), a = await open(browser, bucket, { bridge: bridgeFor([q("p1a"), q("p2b"), q("p3c")]) }); await a.openChat("#cdIn"); await a.slash("Set me up");
-      await a.page.waitForSelector('[data-cpx-card="p1a"] .cpx-chip:not([disabled])'); const t = await a.page.locator('[data-cpx-card="p1a"]').innerText(); await a.shot("onboarding-1222-roles", '[data-cpx-card="p1a"]');
-      check("role: the question, four chips, a box for another role, Pick and Skip", /What kind of work/.test(t) && (await a.page.locator('[data-cpx-card="p1a"] .cpx-chip').count()) === 4 && (await a.page.locator('[data-cpx-other="p1a"]').count()) === 1 && /Skip/.test(t), t.replace(/\n/g, " · "));
-      check("role: the card names the plugin a role installs", /Frontend: the frontend plugin\s*\n/.test(t) && /Backend: the database plugin, and adds Neon and Supabase to Connectors/.test(t) && /DevOps: the monitoring plugin, and adds Sentry and Cloudflare to Connectors/.test(t), t.replace(/\n/g, " · "));
-      await a.page.click('[data-cpx-card="p1a"] .cpx-chip >> nth=1'); await a.page.waitForSelector('[data-cpx-card="p2b"] .cpx-chip:not([disabled])');
-      check("role: a chip sends that role and the card says what was picked", JSON.stringify((await a.page.evaluate(() => window.__answers))[0].answers) === '[{"options":[1],"other":""}]' && /You picked: Backend/.test(await a.page.locator('[data-cpx-card="p1a"]').innerText()));
-      await a.page.click('[data-cpx-card="p2b"] [data-cpx="role-other"]'); await a.page.waitForTimeout(150); const n = (await a.page.evaluate(() => window.__answers)).length;
-      await a.page.fill('[data-cpx-other="p2b"]', "  Data scientist "); await a.page.press('[data-cpx-other="p2b"]', "Enter"); await a.page.waitForSelector('[data-cpx-card="p3c"] .cpx-chip:not([disabled])');
-      check("role: Pick with an empty box does nothing; a typed role goes with Enter, trimmed", n === 1 && (await a.page.evaluate(() => window.__answers))[1].answers[0].other === "Data scientist");
-      await a.page.click('[data-cpx-card="p3c"] [data-cpx="role-skip"]'); await a.page.waitForFunction(() => /Closed without a pick/.test(document.body.innerText));
-      check("role: Skip closes it", (await a.page.evaluate(() => window.__answers))[2].choice === "skip"); check("role: no page errors", a.errors.length === 0, a.errors.join("; ")); await a.ctx.close();
+      const q = (pid) => ({ type: "question", pid, kind: "role_picker", at: Date.now(), questions: [{ question: "What kind of work do you do?", header: "Your role", options: ["Frontend", "Backend", "Full-stack", "DevOps"].map((label) => ({ label, description: label, plugin: "x" })), multiSelect: false }] });
+      const { bucket } = await chatWith(0), KEY = "coder/" + UID + "/" + CHAT + "/events.json", ans = (pid, o) => ({ type: "permanswer", pid, at: Date.now(), ...o }), say = (type, text) => ({ type, text, at: Date.now() });
+      await bucket.put(KEY, JSON.stringify([say("user", "Set me up"), q("r1a"), ans("r1a", { choice: "answers", picks: [{ options: [1], other: "" }] }), q("r2b"), ans("r2b", { choice: "answers", picks: [{ options: [], other: "Data <b>scientist" }] }), q("r3c"), ans("r3c", { choice: "skip" }), say("done", "All set."), say("user", "And again"), q("r4d")]));
+      const a = await open(browser, bucket, { bridge: bridgeFor([q("p1a")]) }); await a.openChat(".cd-ai"); const t = await a.page.locator("#gfApp").innerText(); await a.shot("onboarding-1222-roles-gone", "#gfApp");
+      check("old role cards: what was picked in plain words, nothing for a skipped or unanswered one, no card", (t.match(/You picked: /g) || []).length === 2 && /You picked: Backend/.test(t) && /You picked: Data <b>scientist/.test(t) && !/What kind of work|Closed without a pick|Needs your input|Waiting for you/.test(t) && (await a.page.locator('[data-cpx="role"], .cpx-chip').count()) === 0, t.replace(/\n/g, " · "));
+      await a.slash("Go on"); await a.page.waitForFunction(() => /Done\./.test(document.querySelector("#gfApp").innerText)); const got = await a.page.evaluate(() => window.__answers), t2 = await a.page.locator("#gfApp").innerText();
+      check("one left unanswered doesn't block the chat; an older agent's picker is skipped at once, with no card, and its turn ends", JSON.stringify(got.map((x) => [x.pid, x.choice])) === '[["p1a","skip"]]' && !/What kind of work|Needs your input/.test(t2), JSON.stringify(got));
+      check("old role cards: no page errors", a.errors.length === 0, a.errors.join("; ")); await a.ctx.close();
     }
   } finally { await browser.close(); }
   if (process.env.FO_PRINT) for (const [n, p, d] of out) console.log((p ? "PASS " : "FAIL ") + n + (p ? "" : " — " + d.replace(/\s+/g, " ").slice(0, 300)));
   assert.deepEqual(out.filter(([n, p]) => !p && !KNOWN.has(n)).map(([n, , d]) => n + " — " + d.slice(0, 300)), [], "new failures");
   assert.deepEqual(out.filter(([n, p]) => p && KNOWN.has(n)).map(([n]) => n), [], "a finding now passes: take it off KNOWN and the docs' list");
-  assert.ok(out.length >= 28, "only " + out.length + " checks ran");
+  assert.ok(out.length >= 24, "only " + out.length + " checks ran");
 });

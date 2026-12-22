@@ -3697,7 +3697,8 @@ Everything against stand-ins for GitHub; nothing was written to the real one.
 Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Findings are FO1 to FO19. The tables show
 what the test found. **Fixed the same day: FO1, FO9, FO11, FO14, FO15, FO17, FO18, FO19, and the guide's and the role picker's
 parts of FO3 and FO13** (see "Fixed on 2026-12-22", at the end of this section). **send_feedback was removed the same
-day** (O-FO1, settled: see "Drafted feedback removed", at the end), so 19a and the findings about drafts below are what it was.
+day (O-FO1, settled: see "Drafted feedback removed", at the end), and so was
+show_onboarding_role_picker** (O-FO2, settled: "The role picker removed"). 19a, 19c and their findings below are what they were.
 
 **Claude Code's docs** (read 2026-12-22: the tools reference, the Agent SDK's tool types, commands, data usage, settings,
 environment variables, the `.claude` folder page, and every changelog line naming feedback, drafts or onboarding, up to
@@ -3861,9 +3862,9 @@ Low:
 - **O-FO1 (settled 2026-12-22: removed) Keep drafted feedback?** Claude Code removed it on 2026-12-07 and kept only `/feedback` and `/bug`, written by the
   person. Coder's rule is to follow Claude Code. Removing it also ends FO2, FO3 (its half), FO4 to FO8, FO10 and FO12. Keeping
   it means a deliberate difference, and those to fix.
-- **O-FO2 Keep the role picker?** Claude Code has it only in Cowork's onboarding. Remove it, show it only on a first use, or
+- **O-FO2 (settled 2026-12-22: removed) Keep the role picker?** Claude Code has it only in Cowork's onboarding. Remove it, show it only on a first use, or
   leave it?
-- **O-FO3 Should a role picked in Plan install its plugin right away?** The person picked it, but Plan is for changing nothing.
+- **O-FO3 (settled with O-FO2: there is no picker) Should a role picked in Plan install its plugin right away?** The person picked it, but Plan is for changing nothing.
 - **O-FO4 Say what happens to feedback.** Neither the guide at /docs nor the Privacy page mentions feedback reports. They name
   the account and are kept until the account is deleted.
 
@@ -3941,6 +3942,18 @@ alone opens it empty. On the form, Cancel and Send are level now.
   nothing and says nothing. An older installed app that still asks for a draft is told drafting is off, and is told so at each turn.
 - Tests: `feedback-dry` (scenarios `fb-gone` and `old-drafts`), `feedback-page-1222.test.mjs`, `feedback-1209.test.mjs`. Pictures:
   `docs/screens/feedback-1222-form-before.png`, `feedback-1222-form-after.png`.
+
+### The role picker removed, 2026-12-22
+
+Coder no longer has `show_onboarding_role_picker` (O-FO2; O-FO3 with it): the tool, its card, the plugin and connectors a pick
+installed, its Permissions row. Kept: the plugins themselves (search_plugins and the marketplace), all a person already installed, and the
+onboarding guide with its sharing.
+
+- An old chat's picker is not drawn: a role that was picked shows as "You picked: Backend", a skipped or unanswered one shows nothing. One
+  left unanswered doesn't hold its chat, nor a scheduled run, nor a phone. If an older app's agent still shows one, the page answers it
+  with Skip at once.
+- Rules, Permissions choices and hooks naming ShowOnboardingRolePicker do nothing and say nothing.
+- Tests: `feedback-dry` (scenario `role-gone`), `feedback-page-1222.test.mjs`. `feedback-dry` is 85 checks now, 84 pass; the one left is FO16.
 
 ### An email for each report, 2026-12-22
 

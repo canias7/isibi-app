@@ -1,5 +1,5 @@
-// FEEDBACK AND ONBOARDING AT THEIR FULL PARAMETERS AND LIMITS: a report the person writes, share_onboarding_guide and
-// show_onboarding_role_picker, and that nothing is left of drafted feedback (send_feedback, removed 2026-12-22)
+// FEEDBACK AND ONBOARDING AT THEIR FULL PARAMETERS AND LIMITS: a report the person writes and share_onboarding_guide,
+// and that nothing is left of the two tools removed on 2026-12-22, send_feedback and show_onboarding_role_picker
 // (2026-12-22; the owner: test each tool group "at its full limits and parameters"). What differs from Claude Code, or is plainly
 // wrong, is recorded as a finding (docs/tool-by-tool.md, section 19, IDs FO…), not fixed here.
 //
@@ -23,7 +23,7 @@ import * as RUN from "../container/coder-local.mjs";
 import { passOn } from "./live-answer.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
-import { pluginTool, ROLE_OPTIONS, GUIDE_MAX } from "../container/coder-plugins.mjs";
+import { pluginTool, GUIDE_MAX } from "../container/coder-plugins.mjs";
 import { inputCheckFor } from "../container/coder-inputs.mjs";
 import { envCaller } from "../container/coder-servercall.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
@@ -31,7 +31,6 @@ import * as L from "../src/coder-local.mjs";
 import * as ROUTES from "../src/coder-routes.mjs";
 import * as E from "../src/coder-envapi.mjs";
 import * as PL from "../src/coder-plugins.mjs";
-import { readConnectors } from "../src/coder-mcp.mjs";
 
 const KEY = String(process.env.XAI_API_KEY || "");
 delete process.env.XAI_API_KEY;
@@ -195,7 +194,7 @@ function envFor(c, extra = {}) {
 }
 
 // ── One turn ──
-// A question card (the role picker): s.onQuestion(card, n) → { picks }, { skip }, { chat }, { stop }, with { bad: [bodies] } tried first.
+// A question card: s.onQuestion(card, n) → { picks }, { skip }, { chat }, { stop }, with { bad: [bodies] } tried first.
 async function live(s, c, w, calls) {
   const model = { url: "https://gofarther.dev/api/coder/model", token: "signed-in-token", proof: "p", desktop: w.credential, chat: w.chat };
   const r = await RUN.makeLocalRunner({ folder: c.proj, home: c.home, chat: w.chat, model, send: DRY ? drySend : liveSend, fetchFn: w.fetchFn, env: envFor(c, s.env || {}), platform: process.platform, ...(WIN ? { login: {} } : {}) });
@@ -266,14 +265,11 @@ const all = (...fs) => (x, o) => { const r = fs.map((f) => f(x, o)); return [r.e
 const refused = (re) => (x) => [!!x && /error|denied|permission|refused|no such tool/i.test(R(x).slice(0, 200)) && (!re || re.test(R(x))), cut(R(x))];
 const drafted = (o) => o.ev.filter((e) => /^feedback/.test(e.type));
 const perms = (o) => o.ev.filter((e) => e.type === "permission");
-const roles = (o) => o.ev.filter((e) => e.type === "question" && e.kind === "role_picker");
-const ROLE = (k) => ({ picks: [{ options: [k], other: "" }] });
 const plugins = async (w) => (await PL.readPlugins(w.bucket, UID)).map((p) => p.name).sort();
 
 // ── The scenarios ──
 // With a model: id, what, mode, deny/askRules/toolsPage, setup(c, w), calls, sub (a helper's calls), after(o). `direct`: no model, a
 // function (c, w) → checks, run only in the scripted way.
-const roleBlocked = (id, what, more) => ({ id, what, ...more, calls: () => [["show_onboarding_role_picker", {}, what + ": refused, no picker", (x, o) => [refused()(x)[0] && roles(o).length === 0, roles(o).length + " pickers · " + cut(R(x))]]], after: () => (more.trust ? [] : [[what + ": the tool is not offered", !(seen.tools.main || []).includes("show_onboarding_role_picker"), ""]]) });
 const hookFile = (c, matcher) => put(c.p(".coder", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher, hooks: [{ type: "command", command: "echo HOOK-SAYS-NO >&2; exit 2" }] }] } }));
 const HELPER = "[[helper]] Tool test for a helper.";
 const SCEN = [
@@ -288,6 +284,18 @@ const SCEN = [
       ["agent", { description: "feedback helper", prompt: HELPER, subagent_type: "general-purpose", run_in_background: false }, "a helper has none either", (x) => [!!x && !(seen.tools.helper || []).includes("send_feedback"), cut(R(x), 120)]],
     ],
     after: async (o) => [["no card, no permission question, no word from the hook, nothing stored", drafted(o).length === 0 && perms(o).length === 0 && !/HOOK-SAYS-NO/.test(JSON.stringify(o.ev)) && ![...o.w.bucket.m.keys()].some((k) => /feedback-|coder-feedback/.test(k)), drafted(o).length + " cards, " + perms(o).length + " questions"]],
+  },
+  {
+    id: "role-gone", what: "the role picker is gone: no tool, and rules, choices and hooks that name it do nothing", trust: true, dryOnly: true,
+    deny: ["ShowOnboardingRolePicker"], askRules: ["show_onboarding_role_picker"], toolsPage: { rolepicker: "ask", "auto:rolepicker": "deny" }, setup: (c) => hookFile(c, "ShowOnboardingRolePicker"),
+    sub: [["show_onboarding_role_picker", {}]],
+    calls: () => [
+      ["tool_search", { query: "select:show_onboarding_role_picker" }, "not offered, and tool_search does not find it", (x) => [!!x && /No matching/.test(R(x)) && !(seen.tools.main || []).includes("show_onboarding_role_picker"), cut(R(x))]],
+      ["show_onboarding_role_picker", {}, "called anyway: no such tool, the turn goes on", (x) => [/No such tool available: show_onboarding_role_picker/.test(R(x)), cut(R(x))]],
+      ["search_plugins", { keywords: ["database"] }, "its plugins are still in the catalog", has(/database/)],
+      ["agent", { description: "role helper", prompt: HELPER, subagent_type: "general-purpose", run_in_background: false }, "a helper has none either", (x) => [!!x && !(seen.tools.helper || []).includes("show_onboarding_role_picker"), cut(R(x), 120)]],
+    ],
+    after: async (o) => [["no picker, no permission question, no word from the hook, nothing installed", o.ev.every((e) => e.type !== "question") && perms(o).length === 0 && !/HOOK-SAYS-NO/.test(JSON.stringify(o.ev)) && (await plugins(o.w)).length === 0, perms(o).length + " questions"]],
   },
   // ── share_onboarding_guide, as a chat reaches it ──
   {
@@ -329,70 +337,6 @@ const SCEN = [
     calls: () => [["agent", { description: "guide helper", prompt: HELPER, subagent_type: "general-purpose", run_in_background: false }, "the helper ran", (x) => [!!x, cut(R(x), 120)]]],
     after: async (o) => [["the owner is asked, and the link's card shows in the chat", perms(o).length === 1 && o.ev.filter((e) => e.type === "guide_shared").length === 1, perms(o).length + " cards · " + cut(o.ev.filter((e) => e.type === "guide_shared"))]],
   },
-  // ── show_onboarding_role_picker ──
-  {
-    id: "role-chips", what: "the role picker: every chip, bad answers, an unknown parameter",
-    onQuestion: (card, n) => (n === 0 ? { bad: [{ choice: "answers", answers: [{ options: [4] }] }, { choice: "answers", answers: [{ options: [-1] }] }, { choice: "answers", answers: [{ other: "o".repeat(32769) }] }], ...ROLE(0) } : ROLE(n % 4)),
-    calls: () => ["Frontend", "Backend", "Full-stack", "DevOps"].map((label, k) => ["show_onboarding_role_picker", {}, "chip " + label + ": returns the role; its plugin installed", (x) => [R(x).startsWith(JSON.stringify({ role: label, installed: ROLE_OPTIONS[k].plugin })), cut(R(x))]])
-      .concat([["show_onboarding_role_picker", { role: "Backend" }, "an unknown parameter (it takes none): refused", refused(/unexpected|unknown|role/)]]),
-    after: async (o) => {
-      const con = (await readConnectors(o.w.bucket, UID)).map((x) => x.name).sort().join(", ");
-      return [
-        ["the picker: one question, four chips with a description each", roles(o).length >= 4 && roles(o)[0].questions[0].options.length === 4 && roles(o)[0].questions[0].options.every((q) => q.label && q.description), cut(roles(o)[0] || "none")],
-        ["bad answers refused (chip 5, chip -1, 32,769 characters)", o.badTried.length === 3 && o.badTried.every((s) => s === 400), o.badTried.join(", ")],
-        ["the picker names each role's plugin, and the connectors it adds", same(roles(o)[0] && roles(o)[0].questions[0].options.map((q) => [q.plugin, (q.connectors || []).join(",")]), [["frontend", ""], ["database", "Neon,Supabase"], ["code-review", ""], ["monitoring", "Sentry,Cloudflare"]]), cut(roles(o)[0] || "none")],
-        ["account: the four plugins", same(await plugins(o.w), ["code-review", "database", "frontend", "monitoring"]), (await plugins(o.w)).join(", ")],
-        ["account: their connectors were added", /Cloudflare.*Neon.*Sentry.*Supabase/.test(con), con],
-        ["no permission card", perms(o).length === 0, perms(o).length + " cards"],
-      ];
-    },
-  },
-  {
-    id: "role-words", what: "the role picker: a typed role, one that is a chip's own name, too long, nothing picked, Skip, a message typed instead",
-    onQuestion: (card, n) => [{ picks: [{ options: [], other: "Data scientist" }] }, { picks: [{ options: [], other: "frontend" }] }, { picks: [{ options: [], other: "r".repeat(150) }] }, { picks: [{ options: [], other: "" }] }, { skip: true }, { chat: "Not now, fix the bug first." }][n],
-    calls: () => [
-      ["show_onboarding_role_picker", {}, "typed Data scientist: { role }, no plugin", (x) => [R(x).startsWith('{"role":"Data scientist"}') && !/installed"/.test(R(x)), cut(R(x))]],
-      ["show_onboarding_role_picker", {}, "typed frontend (a chip's own name): its plugin installed", has(/^\{"role":"Frontend","installed":"frontend"\}/)],
-      ["show_onboarding_role_picker", {}, "typed 150 characters: taken, cut to 100", (x) => [R(x).startsWith('{"role":"' + "r".repeat(100) + '"}'), cut(R(x))]],
-      ["show_onboarding_role_picker", {}, "answered with nothing picked: {}", (x) => [R(x) === "{}", cut(R(x))]],
-      ["show_onboarding_role_picker", {}, "Skip: { dismissed: true }", (x) => [R(x) === '{"dismissed":true}', cut(R(x))]],
-      ["show_onboarding_role_picker", {}, "a message typed instead: dismissed, with the words", (x) => [/"dismissed":true/.test(R(x)) && /fix the bug first/.test(R(x)), cut(R(x))]],
-    ],
-    after: async (o) => [["nothing is installed by Skip, a message or a role with no plugin", (await plugins(o.w)).filter((n) => n !== "frontend").length === 0, (await plugins(o.w)).join(", ") || "none"]],
-  },
-  {
-    id: "role-again", what: "the role picker: a role whose plugin is already installed", dryOnly: true, setup: async (c, w) => { await PL.installPlugin(w.bucket, UID, "frontend"); },
-    onQuestion: () => ROLE(0), calls: () => [["show_onboarding_role_picker", {}, "the role comes back, no error", (x) => [/^\{"role":"Frontend"/.test(R(x)) && !/error/i.test(R(x)), cut(R(x))]]], after: async (o) => [["installed once", (await plugins(o.w)).length === 1, ""]],
-  },
-  {
-    id: "role-down", what: "the role picker when Coder's server can't be reached", dryOnly: true, setup: (c, w) => { w.lateDown = true; }, onQuestion: () => ROLE(1),
-    calls: () => [["show_onboarding_role_picker", {}, "the role comes back, saying the plugin was not installed", (x) => [/^\{"role":"Backend"\}\n/.test(R(x)) && /could not be reached/.test(R(x)), cut(R(x))]]],
-  },
-  { id: "role-stop", what: "Stop while the picker waits", dryOnly: true, onQuestion: () => ({ stop: true }), calls: () => [], raw: [["show_onboarding_role_picker", {}]], after: async (o) => [["the turn ends stopped, nothing installed", /stop/i.test(String(o.st && o.st.result && o.st.result.status)) && (await plugins(o.w)).length === 0, "status " + (o.st && o.st.result && o.st.result.status)]] },
-  { id: "role-manual", what: "the role picker in Manual", mode: "default", dryOnly: true, onQuestion: () => ROLE(0), calls: () => [["show_onboarding_role_picker", {}, "Manual: the picker, no permission card before it", (x, o) => [/"role":"Frontend"/.test(R(x)) && perms(o).length === 0, perms(o).length + " cards · " + cut(R(x), 120)]]] },
-  { id: "role-plan", what: "the role picker in Plan", mode: "plan", onQuestion: () => ROLE(0), calls: () => [["show_onboarding_role_picker", {}, "Plan: the picker shows and the role comes back", has(/"role":"Frontend"/)]], after: async (o) => [["Plan: nothing is installed while planning", (await plugins(o.w)).length === 0, (await plugins(o.w)).join(", ") + " installed"]] },
-  roleBlocked("role-deny-cc", "a deny rule ShowOnboardingRolePicker", { deny: ["ShowOnboardingRolePicker"] }),
-  roleBlocked("role-deny-own", "a deny rule show_onboarding_role_picker", { deny: ["show_onboarding_role_picker"], dryOnly: true }),
-  roleBlocked("role-page-never-auto", "the Permissions page's Never, Auto list", { toolsPage: { "auto:rolepicker": "deny" } }),
-  roleBlocked("role-page-never-manual", "the Permissions page's Never, Manual list", { mode: "default", toolsPage: { rolepicker: "deny" }, dryOnly: true }),
-  roleBlocked("role-hook", "a PreToolUse hook on ShowOnboardingRolePicker that blocks", { trust: true, dryOnly: true, setup: (c) => hookFile(c, "ShowOnboardingRolePicker") }),
-  ...[["role-ask-cc", "an ask rule ShowOnboardingRolePicker", { askRules: ["ShowOnboardingRolePicker"] }], ["role-page-ask", "the Permissions page's Ask", { toolsPage: { rolepicker: "ask" } }]].map(([id, what, more]) => ({
-    id, what, mode: "default", dryOnly: true, ...more, onQuestion: () => ROLE(0), calls: () => [["show_onboarding_role_picker", {}, what + ": one permission card, then the picker", (x, o) => [perms(o).length === 1 && roles(o).length === 1 && /"role":"Frontend"/.test(R(x)), perms(o).length + " cards: " + perms(o).map((e) => e.what).join(" / ") + ", " + roles(o).length + " pickers"]]],
-  })),
-  {
-    id: "role-scheduled", what: "the role picker in a scheduled run set to skip what it would ask", dryOnly: true, turn: { skipAsks: true }, onQuestion: () => ROLE(0),
-    calls: () => [["ask_user", { questions: [{ question: "Which?", header: "Q", options: [{ label: "A", description: "a" }, { label: "B", description: "b" }] }] }, "(for comparison) a question is skipped, no card", (x, o) => [!!x && o.ev.filter((e) => e.type === "question" && !e.kind).length === 0, cut(R(x))]], ["show_onboarding_role_picker", {}, "the picker is skipped too: nobody is there", (x, o) => [roles(o).length === 0, roles(o).length + " pickers · " + cut(R(x))]]],
-  },
-  {
-    id: "role-deny-instead", what: "the role picker when the computer's settings refuse instead of asking", dryOnly: true, onQuestion: () => ROLE(0), setup: (c) => put(join(c.home, ".coder", "settings.json"), JSON.stringify({ permissions: { denyInsteadOfPrompting: true } })),
-    calls: () => [["show_onboarding_role_picker", {}, "no picker shows, not offered", (x, o) => [roles(o).length === 0 && !(seen.tools.main || []).includes("show_onboarding_role_picker"), roles(o).length + " pickers · " + cut(R(x))]]],
-  },
-  {
-    id: "role-helper", what: "the role picker from a helper the chat waits for (its question could not show)", dryOnly: true, sub: [["show_onboarding_role_picker", {}]], onQuestion: () => ROLE(0),
-    calls: () => [["agent", { description: "role helper", prompt: HELPER, subagent_type: "general-purpose", run_in_background: false }, "the helper ran", (x) => [!!x, cut(R(x), 120)]]],
-    after: async (o) => { const x = matchCalls([["show_onboarding_role_picker", {}]], "helper")[0]; return [["a helper isn't offered the picker; called anyway, it is refused and none shows", roles(o).length === 0 && !(seen.tools.helper || []).includes("show_onboarding_role_picker") && /no such tool/i.test(R(x)), roles(o).length + " pickers · " + cut(R(x))]]; },
-  },
-
   // ── NO MODEL: what a send carries, what an earlier version left, and a shared guide's whole life ──
   {
     id: "send-content", what: "exactly what a send carries: without the conversation, with it, with a key in it",
